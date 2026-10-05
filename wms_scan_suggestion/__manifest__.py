@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 {
     "name": "Scan Suggestion",
     "summary": "Proposition d'emplacement et son motif dans l'écran de scan "
@@ -7,7 +7,7 @@
     "version": "19.0.2.0.0",
     "category": "Warehouse Management",
     "author": "Qamar Soft",
-    "license": "AGPL-3",
+    "license": "LGPL-3",
     "website": "",
     "depends": [
         # L'écran de scan que l'opérateur tient en main.

@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Matrice des droits, vérifiée sur les groupes EFFECTIFS.
 
 Depuis le 2026-10-03, la matrice suit la logique d'Odoo 19 : un privilège par

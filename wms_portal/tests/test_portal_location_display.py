@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Le client ne voit que la chambre, jamais le chemin interne de l'entrepôt.
 
 TASK-033 (ux-portail-client) : la colonne Emplacement affichait

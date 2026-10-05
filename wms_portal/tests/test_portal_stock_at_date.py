@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Le portail doit rendre le stock de la date demandée, pas celui du jour.
 
 Les trois sorties du portail — écran, XLSX, PDF — interrogeaient

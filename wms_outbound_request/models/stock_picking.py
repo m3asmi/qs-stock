@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Le lien du bon de sortie vers la demande du client (INV-129).
 
 Le nom du champ n'est pas libre : ``wms_reports`` imprime la référence

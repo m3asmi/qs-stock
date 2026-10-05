@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Private, non-serializable capability for outbound-request mutations.
 
 Même forme que ``wms_reception_listing.models.security`` — un jeton propre

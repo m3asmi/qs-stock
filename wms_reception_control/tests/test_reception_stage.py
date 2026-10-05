@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """R2 — l'étape métier de la réception et l'arrivée du camion.
 
 Spécification validée le 2026-09-23 (tasks/spec_circuit_reception.md,

@@ -1,5 +1,5 @@
 # Copyright (C) 2026 Qamar Soft
-# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 """Institutional QR Code URL per company (TASK-079, Decision 28).
 
 The only new field this task adds to `res.company`. Logo, address, phone,

@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """TASK-082 — Proposition de palettes, génération du picking et lien.
 
 Couvre FLOW-089 (cloisonnement par propriétaire dans la proposition),

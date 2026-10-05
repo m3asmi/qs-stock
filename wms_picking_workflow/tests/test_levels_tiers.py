@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Les paliers de validation découlent des niveaux d'Exploitation (2026-10-03).
 
 N1 au Chef d'équipe, N2 au Coordinateur, N3 au Responsable logistique : un

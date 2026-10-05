@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Copyright 2026 Qamar Soft
-     License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html). -->
+     License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html). -->
 <odoo>
     <record id="view_picking_form_wms_loading_control" model="ir.ui.view">
         <field name="name">stock.picking.form.wms.loading.control</field>

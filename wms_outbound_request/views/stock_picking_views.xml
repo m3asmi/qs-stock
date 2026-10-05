@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Copyright 2026 Qamar Soft
-     License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl). -->
+     License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl). -->
 <odoo>
     <!-- Le motif d'une sortie créée hors demande. Le champ
          porte ses groupes : il n'apparaît qu'au coordinateur et au

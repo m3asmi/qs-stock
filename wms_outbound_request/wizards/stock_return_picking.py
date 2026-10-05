@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Le retour natif pose ``return_id`` sous le jeton serveur du module.
 
 ``return_id`` est l'une des origines qui ouvrent la règle « une sortie naît

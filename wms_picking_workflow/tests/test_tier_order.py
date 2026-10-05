@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Le circuit s'exécute du bas vers le haut : N1, puis N2, puis N3.
 
 ``base_tier_validation`` compose les paliers par rang de définition

@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Le lot tapé sur une ligne de contrôle est enregistré.
 
 Constat sur la base de recette le 2026-09-23 : taper un lot dans « Lot / DLC » puis

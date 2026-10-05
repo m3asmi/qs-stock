@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Une demande de sortie sans fichier se saisit à la main (constat du 2026-09-23).
 
 La liste des lignes est en lecture seule et le modèle refuse toute création

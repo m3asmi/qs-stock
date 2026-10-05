@@ -1,11 +1,11 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 {
     "name": "3PL Billing Engine",
     "summary": "Four-tariff 3PL billing: storage (rule-of-23), handling, insurance, forfait",
     "version": "19.0.3.0.0",
     "author": "Qamar Soft",
-    "license": "AGPL-3",
+    "license": "LGPL-3",
     "category": "Warehouse",
     "depends": [
         "contract_variable_quantity",

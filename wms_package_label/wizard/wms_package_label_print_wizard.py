@@ -1,5 +1,5 @@
 # Copyright (C) 2026 Qamar Soft
-# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 """Batch pallet label print order (TASK-072, G-15 / G-16).
 
 UAT-25 requires labels for a rack destined P1..P10 to print in reverse of the

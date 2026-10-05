@@ -1,12 +1,12 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 {
     "name": "Owner-Scoped Client Portal",
     "summary": "3PL client portal: real-time stock view + downloadable history (XLSX/PDF)",
     "version": "19.0.2.0.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
-    "license": "AGPL-3",
+    "license": "LGPL-3",
     # `wms_stock_snapshot` porte `_compute_qty_at_date`, seule source honnête
     # d'un stock à une date passée : `stock.quant` ignore `to_date` sur le
     # socle 19.0 et rendrait le stock du jour sous une date ancienne.

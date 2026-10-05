@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """L'écart de chargement — un objet, pas un message d'erreur.
 
 Le contrôle au chargement est un point critique, et sa règle se ferme

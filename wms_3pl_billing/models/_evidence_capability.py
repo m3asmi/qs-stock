@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 """Process-local capabilities for Recurring contract financial evidence writes."""
 
 _EVIDENCE_WRITE_CONTEXT_KEY = "_wms_evidence_write_capability"

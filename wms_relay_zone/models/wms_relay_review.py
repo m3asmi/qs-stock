@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Revue quotidienne obligatoire des zones relais.
 
 Une fois par jour, le cron ``wms_relay_zone_daily_review`` déclenche

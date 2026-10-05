@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Un bon de sortie ne naît que d'une demande de sortie.
 
 Une sortie hors demande est une prestation non facturée, ou facturée sans

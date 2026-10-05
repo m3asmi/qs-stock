@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 """Assiette du repli forfaitaire historique (``_wms_legacy_overrun_volume``).
 
 Ce chemin est vivant dès que ``wms_forfait_overrun`` n'est pas installé :

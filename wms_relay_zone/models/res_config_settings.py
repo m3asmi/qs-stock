@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Réglages de l'alerte de stagnation en zone relais.
 
 Les deux valeurs vivent dans ``ir.config_parameter`` et non sur ``res.company``

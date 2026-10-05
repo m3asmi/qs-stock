@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Plan de réorganisation — TASK-080.
 
 Un plan matérialise l'écart entre le rangement actuel et le rangement que le

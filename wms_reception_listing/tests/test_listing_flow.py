@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Le listing de réception se mène jusqu'au bout par un utilisateur réel.
 
 Chaque étape passe par les vraies vues (``Form``) et par un magasinier

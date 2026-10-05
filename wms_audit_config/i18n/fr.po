@@ -1,6 +1,6 @@
 # French translation for wms_audit_config
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 # Traduction de la phase 9 : libellés, écrans et messages. Les textes d'aide
 # (help=) restent à traduire, ils ne bloquent pas l'usage.
 msgid ""

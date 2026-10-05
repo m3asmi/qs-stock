@@ -1,5 +1,5 @@
 # Copyright (C) 2026 Qamar Soft
-# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 """Institutional label template, dissociated from the logistics zone
 (TASK-079, INV-120/INV-121).
 

@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 {
     "name": "Warehouse 2D Map",
     "version": "19.0.2.0.0",
@@ -33,5 +33,5 @@
         ],
     },
     "installable": True,
-    "license": "AGPL-3",
+    "license": "LGPL-3",
 }

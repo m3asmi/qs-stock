@@ -4,7 +4,7 @@
     "version": "19.0.3.0.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
-    "license": "AGPL-3",
+    "license": "LGPL-3",
     "depends": ["stock", "account"],
     "data": [
         "security/wms_action_groups.xml",

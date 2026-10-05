@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Import du listing de sortie client (import Excel).
 
 Ce fichier est une **frontière avec l'extérieur** : il transcrit un classeur

@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Bornes de fichier partagées (INV-055) — assistant ET modèle de listing.
 
 Les plafonds durs vivent dans ce module unique afin que l'assistant

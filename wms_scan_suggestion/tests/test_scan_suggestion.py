@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """La proposition d'emplacement dans l'écran de scan (écart 3.3-1).
 
 Le classement lui-même est prouvé par les tests de ``wms_location_engine`` ;

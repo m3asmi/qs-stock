@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 from . import test_reception_control  # noqa: F401
 from . import test_suggestion_reachable  # noqa: F401
 from . import test_derived_values  # noqa: F401

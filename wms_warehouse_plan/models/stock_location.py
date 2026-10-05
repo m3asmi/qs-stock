@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """The chamber is a location, and belonging to one is a fact of the tree.
 
 The business model asks for a single hierarchy — Entrepôt → Chambre → Zone → Allée → Rack

@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """TASK-063 — la marchandise client n'entre jamais au bilan de l'entrepôt.
 
 Ce fichier concentre le test_strategy de la tâche : les deux flux (réception

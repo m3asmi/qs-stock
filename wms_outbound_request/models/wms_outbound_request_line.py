@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Une ligne de la demande de sortie client — le fichier, qualifié.
 
 Le couple ``state`` + ``rejection_reason`` porte le rapport d'import, sur la

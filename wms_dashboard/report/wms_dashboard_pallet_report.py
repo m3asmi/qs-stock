@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Client report: "Situation stock" (temps réel/demande), "Palettes / cartons"
 (temps réel) and "Stock par lot" (à la demande) — three rows of the client
 report table, all satisfied by one owner-scoped, read-only listing of

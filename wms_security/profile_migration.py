@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Réaffectation des utilisateurs des profils retirés le 2026-10-03.
 
 Le passage à la logique Odoo (un privilège par domaine, des niveaux emboîtés)

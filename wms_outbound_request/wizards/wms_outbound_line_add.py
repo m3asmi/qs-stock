@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Ajout manuel d'une ligne à une demande de sortie.
 
 Une commande client passée par téléphone n'a pas de fichier : la ligne se

@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 """Jeu de catégories de zone neutre, pour les tests des modules qui en dépendent.
 
 Un module métier ne cite pas, dans ses tests, les catégories d'un référentiel

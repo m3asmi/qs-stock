@@ -4,7 +4,7 @@
     "version": "19.0.2.0.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
-    "license": "AGPL-3",
+    "license": "LGPL-3",
     "depends": [
         "stock",
         "wms_zone_constraint",

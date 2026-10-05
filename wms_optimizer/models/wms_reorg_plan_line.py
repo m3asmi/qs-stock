@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Ligne d'un plan de réorganisation — une palette, sa source, sa
 destination proposée, et son motif (TASK-080)."""
 from odoo import _, api, fields, models

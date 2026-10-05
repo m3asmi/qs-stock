@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """TASK-086 — FLOW-096 : cloisonnement par propriétaire tient sur les
 nouvelles vues, testé en tant qu'utilisateur portail (UAT-22, INV-137).
 

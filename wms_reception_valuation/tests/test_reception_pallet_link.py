@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """La réception et ses palettes se voient l'une l'autre.
 
 Une réception entrante montre ses palettes par un bouton intelligent, et la

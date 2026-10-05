@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Suivi de la résidence d'une palette en zone relais.
 
 La palette ``wms.pallet`` dérive sa localisation (``location_id``, related)

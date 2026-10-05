@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Garde-fou : le bouton caméra de scan dépend d'un montage muet (TASK-047).
 
 TASK-047 a posé le bouton caméra sur l'écran de scan de stock_barcodes. Ce

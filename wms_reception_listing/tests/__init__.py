@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 from . import test_reception_listing
 from . import test_reception_listing_import_security
 from . import test_picking_owner  # noqa: F401

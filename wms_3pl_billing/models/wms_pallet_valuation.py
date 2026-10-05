@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 """Mode de valorisation et couverture du risque, par palette.
 
 Cette extension porte tout le calcul financier sur ``wms.pallet`` — mode de

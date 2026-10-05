@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """TASK-084 — Bon de livraison cible.
 
 FLOW-092 (INV-133) : une sortie de 10 palettes de 72 cartons, dont une

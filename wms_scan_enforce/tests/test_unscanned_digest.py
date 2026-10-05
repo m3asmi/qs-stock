@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Le relevé quotidien des sorties bloquées faute de scan.
 
 Le scan bloquant n'informe que l'opérateur qui tente de valider ; le relevé

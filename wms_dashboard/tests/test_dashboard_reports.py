@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """TASK-086 — client reports : XLSX/PDF generation, read-only (no write,
 no invoice amount recomputed), and a hand-computed aggregate fixture.
 """

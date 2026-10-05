@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Behavioral tests for the physical chamber plan and proposal boundary.
 
 The warehouse plan gives each storage ``Emplacement`` a structured chamber and

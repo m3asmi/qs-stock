@@ -1,5 +1,5 @@
 /** @odoo-module **/
-// Copyright 2026 Qamar Soft — AGPL-3.0
+// Copyright 2026 Qamar Soft — LGPL-3.0
 "use strict";
 
 import {

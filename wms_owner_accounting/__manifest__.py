@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 {
     "name": "Owner Accounting",
     "summary": "Garantie comptable : la marchandise des clients n'entre "
@@ -7,7 +7,7 @@
     "version": "19.0.2.0.0",
     "category": "Inventory/Warehouse",
     "author": "Qamar Soft",
-    "license": "AGPL-3",
+    "license": "LGPL-3",
     # Aucune nouvelle dépendance au-delà de ce qui est déjà installé (TASK-063,
     # Simplicity Budget). La garantie repose sur le mécanisme natif de
     # stock_account ; stock_owner_restriction fournit le seul signal

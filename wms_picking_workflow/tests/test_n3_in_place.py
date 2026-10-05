@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Le N3 approuve à la place de N1 et N2 (décision de l'exploitant, 2026-09-23).
 
 Écart assumé à la règle N3 : le responsable logistique peut valider seul un

@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Le mécanisme qui pose une politique N3 livrée.
 
 ``_wms_apply_n3_policy`` ne bascule que les sociétés restées au réglage

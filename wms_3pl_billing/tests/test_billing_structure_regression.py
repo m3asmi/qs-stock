@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 """TASK-075 — FLOW-075 : aucun montant ne bouge.
 
 Rejoue, après l'ajout des champs de présentation (wms_billing_code,

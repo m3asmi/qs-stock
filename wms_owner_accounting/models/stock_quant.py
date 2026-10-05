@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Rapport de contrôle (INV-077) : quants sans owner en chambre client.
 
 Aucun champ nouveau (Simplicity Budget) : une « chambre client » est définie

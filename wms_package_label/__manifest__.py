@@ -1,11 +1,11 @@
 # Copyright (C) 2026 Qamar Soft
-# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 {
     "name": "Package Label",
     "summary": "SSCC / pallet barcode generation and label report for stock.package",
     "version": "19.0.2.0.0",
     "author": "Qamar Soft",
-    "license": "AGPL-3",
+    "license": "LGPL-3",
     "category": "Warehouse",
     "depends": [
         "barcodes_generator_abstract",

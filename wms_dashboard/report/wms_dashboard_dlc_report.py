@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Client report: "Situation DLC" (hebdomadaire / mensuelle) — an owner-scoped,
 read-only listing of ``wms.pallet.lot`` lines carrying a known expiry date,
 sorted by nearest expiry first.

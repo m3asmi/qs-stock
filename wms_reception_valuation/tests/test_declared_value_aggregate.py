@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """TASK-055 — wms_valeur_declaree devient un agrégat calculé des palettes.
 
 INV-034 : la valeur déclarée d'une réception est exactement la somme des

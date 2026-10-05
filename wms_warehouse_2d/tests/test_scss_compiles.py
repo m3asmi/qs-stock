@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Une erreur de style casse toute la base : elle ne doit pas passer les tests.
 
 Odoo compile les feuilles SCSS avec libsass à la génération des bundles. Une

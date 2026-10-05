@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Les expressions de vue sont évaluées par le client web, pas par Python.
 
 L'évaluateur d'Odoo 19 ne connaît pas len() : une expression qui l'appelle

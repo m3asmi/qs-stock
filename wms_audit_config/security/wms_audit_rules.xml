@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    TASK-090 — INV-141 à INV-145 : lecture seule du journal d'audit pour la
+    direction générale et le responsable administratif, sans élargir
+    base.group_system.
+
+    Le domaine porte sur `model_id.model`, pas sur la règle d'audit :
+    `auditlog.log` ne porte que douze champs (auditlog/models/auditlog_log.py) et
+    aucun ne référence la règle qui a produit la trace. `create_logs`
+    (auditlog/models/auditlog_rule.py) résout la règle uniquement pour lire
+    `fields_to_exclude_ids` et ne la stocke jamais sur le log. Un `domain_force`
+    sur un `rule_id` inexistant ne filtrerait pas mal : il ferait échouer la
+    lecture (D-090-3).
+
+    `model_id.model in [...]` plutôt que des ids d'`ir.model` résolus par
+    `ref()` : `domain_force` est un texte réévalué par `safe_eval` à chaque
+    lecture, dans un contexte limité à `user` et aux variables de société
+    (`ir_rule._eval_context`) — `ref()` n'existe qu'au chargement des données
+    XML, pas dans ce contexte d'exécution. Comparer les noms techniques traverse
+    la relation `auditlog.log.model_id` sans dépendre d'un id de ligne `ir.model`
+    ni d'un ordre de chargement.
+
+    `auditlog.rule` porte `unique(model_id)` (auditlog_rule.py) : au plus une
+    règle par modèle audité. Filtrer par modèle et filtrer par règle décrivent
+    donc le même ensemble par construction (INV-141), et une trace déjà
+    collectée reste lisible si sa règle est retirée ensuite — le lien n'existe
+    qu'au niveau du modèle, jamais de la règle (INV-145).
+
+    Deux règles métier symétriques, l'une sur les traces, l'autre sur les lignes
+    de traces : sans la seconde, l'ACL (perm_read=1, aucune ir.rule) laisserait
+    `auditlog.log.line` interrogeable directement, hors du chemin log → lignes
+    filtré côté écran. `log_id.model_id.model` traverse
+    `auditlog.log.line.log_id` puis `model_id` — même liste, mêmes groupes.
+
+    Deux règles d'administration, elles aussi symétriques, pour tenir INV-143.
+    Les règles attachées à des groupes ne s'additionnent en OU **qu'entre celles
+    qui matchent l'utilisateur** : `ir_rule._get_rules` ne retourne que les
+    règles globales ou liées à l'un de ses groupes, et `_compute_domain` n'unit
+    que celles-là. `base.group_system` ne portant aucune règle sur
+    `auditlog.log`, un administrateur qui détient en plus un groupe métier ne
+    matcherait que les règles métier — un OU à un seul terme vaut ce terme — et
+    perdrait les journaux hors périmètre métier. Une règle d'administration au domaine
+    toujours vrai rouvre l'union et laisse son accès exactement ce qu'il est
+    aujourd'hui. Sans elle, le durcissement se paie d'une régression silencieuse.
+
+    Aucune règle n'est globale : une règle globale s'appliquerait aussi à
+    l'administrateur système et casserait le menu `auditlog.menu_audit` existant
+    (INV-143, D-090-1).
+
+    Pas de `noupdate`, et un `active` explicite sur chaque enregistrement : l'ACL
+    qui **accorde** la lecture vit dans un CSV réappliqué à chaque mise à jour du
+    module, et les règles qui la **bornent** doivent l'être aussi. Sans `active`
+    dans la liste des champs écrits, une mise à jour ne réécrit que les champs
+    listés et `ir_rule._get_rules` filtre sur `r.active` : une règle désactivée à
+    la main depuis Paramètres > Technique resterait inerte. Et une règle de
+    **restriction** ainsi désactivée ne fait pas perdre la piste, elle en retire
+    la borne — les deux groupes métier liraient alors l'intégralité des journaux.
+    C'est la surface que cette tâche existe pour fermer, d'où le champ.
+-->
+<odoo>
+
+    <record id="rule_auditlog_log_wms_billing_scope" model="ir.rule">
+        <field name="name">Auditlog: billing profiles see only the six audited models</field>
+        <field name="model_id" ref="auditlog.model_auditlog_log"/>
+        <field name="domain_force">[('model_id.model', 'in', [
+            'wms.tariff.config',
+            'account.move',
+            'wms.occupancy.record',
+            'wms.pallet',
+            'stock.picking',
+            'wms.zone.derogation',
+        ])]</field>
+        <field name="groups" eval="[
+            (4, ref('wms_3pl_billing.group_dg')),
+            (4, ref('wms_3pl_billing.group_resp_admin')),
+        ]"/>
+        <field name="active" eval="True"/>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+
+    <record id="rule_auditlog_log_line_wms_billing_scope" model="ir.rule">
+        <field name="name">Auditlog: billing profiles see only lines of the six audited models</field>
+        <field name="model_id" ref="auditlog.model_auditlog_log_line"/>
+        <field name="domain_force">[('log_id.model_id.model', 'in', [
+            'wms.tariff.config',
+            'account.move',
+            'wms.occupancy.record',
+            'wms.pallet',
+            'stock.picking',
+            'wms.zone.derogation',
+        ])]</field>
+        <field name="groups" eval="[
+            (4, ref('wms_3pl_billing.group_dg')),
+            (4, ref('wms_3pl_billing.group_resp_admin')),
+        ]"/>
+        <field name="active" eval="True"/>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+
+    <record id="rule_auditlog_log_system_admin_full" model="ir.rule">
+        <field name="name">Auditlog: system administrators keep the full log</field>
+        <field name="model_id" ref="auditlog.model_auditlog_log"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('base.group_system'))]"/>
+        <field name="active" eval="True"/>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+
+    <record id="rule_auditlog_log_line_system_admin_full" model="ir.rule">
+        <field name="name">Auditlog: system administrators keep the full log lines</field>
+        <field name="model_id" ref="auditlog.model_auditlog_log_line"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('base.group_system'))]"/>
+        <field name="active" eval="True"/>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+
+</odoo>

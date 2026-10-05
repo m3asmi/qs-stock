@@ -1,0 +1,603 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+from odoo import _, api, models
+
+#: Seuil d'occupation : « Orange : emplacement partiellement occupé (< 80 %) ;
+#: Rouge : emplacement plein ». En deçà du seuil, l'emplacement est partiel ;
+#: au-delà, il est annoncé plein — un emplacement rempli à 85 % n'accueillera
+#: plus une palette entière, l'annoncer « partiel » enverrait le cariste pour
+#: rien.
+FULL_THRESHOLD_PERCENT = 80
+
+# fill_state values from stock_location_fill_state module
+FILL_STATE_MAP = {
+    "empty": "empty",
+    "filled": "full",
+    "being_filled": "partial",
+    "being_emptied": "partial",
+    False: "unknown",
+    None: "unknown",
+}
+
+
+def fill_state_label(code):
+    """Libellé affiché pour un état de remplissage.
+
+    Traduit à la lecture, et non figé dans une table : la valeur part en JSON
+    vers le composant du plan, qui la rend telle quelle — sans `_()` ici, le
+    badge affichait « Empty » sous une légende disant « Vide ».
+    """
+    return {
+        "empty": _("Empty"),
+        "full": _("Full"),
+        "partial": _("Partial"),
+        "blocked": _("Blocked"),
+        "unknown": _("Unknown"),
+    }.get(code, _("Unknown"))
+
+
+class WmsWarehouseMap(models.AbstractModel):
+    """Provides map data for the OWL 2D warehouse map component.
+
+    This is a read-only service model — it writes nothing and exposes
+    no stored fields. All data is computed on demand from stock.location
+    and stock.quant records visible to the requesting user.
+
+    Deux familles de filtres, volontairement distinctes :
+
+    - les filtres **de structure** — chambre, zone — retirent des cellules du
+      plan : ils répondent à « montre-moi cette chambre » ;
+    - les filtres **de contenu** — client propriétaire, catégorie d'article —
+      gardent toutes les cellules et signalent celles qui portent la
+      marchandise cherchée : masquer les autres ferait disparaître le plan de
+      l'entrepôt, alors que l'opérateur a justement besoin de le lire en
+      entier pour se repérer.
+    """
+
+    _name = "wms.warehouse.map"
+    _description = "Warehouse Map Data Service"
+
+    @api.model
+    def get_map_data(
+        self,
+        warehouse_id=None,
+        owner_id=None,
+        chamber_id=None,
+        zone_id=None,
+        product_category_id=None,
+    ):
+        """Return structured map data for the OWL warehouse map component.
+
+        :param warehouse_id: optional int, filter to a single warehouse
+        :param owner_id: optional int (res.partner id), filter visible quants by owner
+        :param chamber_id: optional int (wms.chamber id), structural filter
+        :param zone_id: optional int (stock.location id of a zone), structural filter
+        :param product_category_id: optional int (product.category id), content filter
+        :returns: dict with keys:
+            - locations: list of location dicts
+            - meta: grid dimensions for CSS grid layout
+        """
+        Location = self.env["stock.location"]
+        Quant = self.env["stock.quant"]
+
+        locations = Location.search(
+            self._wms_location_domain(warehouse_id, chamber_id, zone_id)
+        )
+
+        # Build quant data: group quants by location (respecting user access)
+        quant_domain = [("location_id", "in", locations.ids)]
+        if owner_id:
+            quant_domain.append(("owner_id", "=", owner_id))
+
+        quants = Quant.search(quant_domain)
+        category_ids = self._wms_category_descendants(product_category_id)
+        pallet_refs_by_package = self._wms_pallet_refs_by_package(quants)
+
+        # Index quants by location_id
+        quant_by_location = {}
+        for quant in quants:
+            loc_id = quant.location_id.id
+            if loc_id not in quant_by_location:
+                quant_by_location[loc_id] = []
+            quant_by_location[loc_id].append(quant)
+
+        # Build location data
+        result_locations = []
+        corridors = set()
+        racks = set()
+
+        for loc in locations:
+            corridor = loc.corridor or ""
+            row = loc.row or ""
+            rack = loc.rack or ""
+            level = loc.level or ""
+
+            # Skip locations with no meaningful position data
+            if not corridor and not rack:
+                continue
+
+            corridors.add(corridor)
+            racks.add(rack)
+
+            raw_fill = loc.fill_state if hasattr(loc, "fill_state") else False
+            loc_quants = quant_by_location.get(loc.id, [])
+            top_products = self._build_product_summary(loc_quants)
+            owner_breakdown = self._build_owner_breakdown(loc_quants)
+
+            slots = self._wms_capacity_slots(loc)
+            fill_percent = self._compute_fill_percent(
+                loc, loc_quants, raw_fill, slots
+            )
+            blocked = self._wms_is_blocked(loc)
+            bucket = self._wms_fill_bucket(
+                fill_percent, raw_fill, blocked, capacity_known=bool(slots)
+            )
+
+            result_locations.append(
+                {
+                    "id": loc.id,
+                    "name": loc.name,
+                    "display_name": loc.display_name,
+                    "corridor": corridor,
+                    "row": row,
+                    "rack": rack,
+                    "level": level,
+                    "fill_state": bucket,
+                    "fill_state_label": fill_state_label(bucket),
+                    "fill_percent": fill_percent,
+                    "blocked": blocked,
+                    "blocked_reason": self._wms_blocked_reason(loc),
+                    "top_products": top_products,
+                    "owner_breakdown": owner_breakdown,
+                    "pallet_refs": self._build_pallet_refs(
+                        loc_quants, pallet_refs_by_package
+                    ),
+                    "has_category_stock": self._wms_has_category_stock(
+                        loc_quants, category_ids
+                    ),
+                    "quant_count": len(loc_quants),
+                }
+            )
+
+        # Compute grid meta: sorted unique corridors and racks as axes
+        sorted_corridors = sorted(corridors)
+        sorted_racks = sorted(racks)
+
+        meta = {
+            "corridors": sorted_corridors,
+            "racks": sorted_racks,
+            "total": len(result_locations),
+        }
+        if not result_locations:
+            # Deux causes très différentes derrière une grille vide, et
+            # l'opérateur ne doit pas les confondre : rien n'est configuré
+            # dans CET entrepôt (aucun emplacement positionné, warehouse_id
+            # excepté), ou le filtre en cours ne retient simplement aucune
+            # cellule (une chambre/zone existante mais vide au regard de ce
+            # filtre, ou un filtre de contenu). warehouse_id reste appliqué
+            # ici : "not_configured" pour l'entrepôt B ne doit pas devenir
+            # "no_match" au seul motif que l'entrepôt A, lui, est configuré.
+            meta["empty_reason"] = (
+                "not_configured"
+                if not self._wms_has_any_configured_location(warehouse_id)
+                else "no_match"
+            )
+
+        return {
+            "locations": result_locations,
+            "meta": meta,
+        }
+
+    # ------------------------------------------------------------------
+    # Filtres
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _wms_location_domain(self, warehouse_id=None, chamber_id=None, zone_id=None):
+        """Domaine des emplacements portés par le plan, filtres de structure inclus."""
+        Location = self.env["stock.location"]
+        domain = [
+            ("usage", "=", "internal"),
+            ("active", "=", True),
+            "|",
+            ("corridor", "!=", False),
+            ("rack", "!=", False),
+        ]
+        if warehouse_id:
+            # Filter by warehouse view location
+            wh_location = (
+                self.env["stock.warehouse"]
+                .browse(warehouse_id)
+                .lot_stock_id.location_id
+            )
+            domain.append(("id", "child_of", wh_location.id))
+        if chamber_id and "wms_chamber_id" in Location._fields:
+            domain.append(("wms_chamber_id", "=", chamber_id))
+        if zone_id and "zone_location_id" in Location._fields:
+            domain.append(("zone_location_id", "=", zone_id))
+        return domain
+
+    @api.model
+    def _wms_has_any_configured_location(self, warehouse_id=None):
+        """Existe-t-il un seul emplacement positionné dans cet entrepôt ?
+
+        Sert uniquement à distinguer, quand la grille filtrée est vide,
+        « rien n'est configuré dans l'entrepôt demandé » de « aucune
+        cellule ne correspond au filtre en cours » : la question porte sur
+        l'entrepôt entier (warehouse_id excepté), sans les filtres de
+        structure plus fins (chambre, zone) ni de contenu (propriétaire,
+        catégorie) que l'appelant a pu demander en plus. warehouse_id doit
+        rester appliqué : un entrepôt B vide ne doit pas être déclaré
+        "no_match" simplement parce qu'un entrepôt A, ailleurs, est
+        configuré.
+        """
+        return bool(
+            self.env["stock.location"].search_count(
+                self._wms_location_domain(warehouse_id)
+            )
+        )
+
+    @api.model
+    def get_map_filters(self, warehouse_id=None):
+        """Valeurs proposées par les quatre filtres du plan.
+
+        Les listes sont construites depuis les emplacements réellement portés
+        par le plan : proposer une chambre absente du plan enverrait
+        l'opérateur sur une grille vide sans lui dire pourquoi.
+        """
+        Location = self.env["stock.location"]
+        locations = Location.search(self._wms_location_domain(warehouse_id))
+
+        chambers = []
+        if "wms_chamber_id" in Location._fields:
+            chambers = [
+                {"id": chamber.id, "display_name": chamber.display_name}
+                for chamber in locations.mapped("wms_chamber_id")
+            ]
+        zones = []
+        if "zone_location_id" in Location._fields:
+            zones = [
+                {"id": zone.id, "display_name": zone.display_name}
+                for zone in locations.mapped("zone_location_id")
+            ]
+        categories = [
+            {"id": categ.id, "display_name": categ.display_name}
+            for categ in self.env["stock.quant"]
+            .search([("location_id", "in", locations.ids)])
+            .mapped("product_id.categ_id")
+        ]
+        return {
+            "chambers": self._wms_sorted_by_name(chambers),
+            "zones": self._wms_sorted_by_name(zones),
+            "product_categories": self._wms_sorted_by_name(categories),
+            "owners": self.get_stock_owners(warehouse_id=warehouse_id),
+        }
+
+    @api.model
+    def _wms_sorted_by_name(self, entries):
+        """Listes déroulantes triées comme elles se lisent."""
+        return sorted(entries, key=lambda entry: entry["display_name"])
+
+    @api.model
+    def _wms_category_descendants(self, product_category_id):
+        """Identifiants de la catégorie demandée et de toutes ses filles.
+
+        Filtrer sur la seule catégorie choisie masquerait le stock rangé dans
+        ses sous-catégories, que l'opérateur considère pourtant comme en
+        faisant partie.
+        """
+        if not product_category_id:
+            return set()
+        return set(
+            self.env["product.category"]
+            .search([("id", "child_of", product_category_id)])
+            .ids
+        )
+
+    @api.model
+    def _wms_has_category_stock(self, quants, category_ids):
+        """L'emplacement porte-t-il de la marchandise de cette catégorie ?
+
+        Sans filtre actif, la réponse est vraie : aucune cellule ne doit être
+        estompée tant que l'opérateur n'a rien demandé.
+        """
+        if not category_ids:
+            return True
+        return any(quant.product_id.categ_id.id in category_ids for quant in quants)
+
+    # ------------------------------------------------------------------
+    # État de l'emplacement
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _wms_is_blocked(self, location):
+        """Emplacement bloqué ou en quarantaine (couleur grise).
+
+        Deux situations, portées par deux modules distincts et lues ici sans
+        en faire des dépendances : un emplacement mis hors service (motif
+        d'inactivité) et une zone relais de quarantaine.
+        """
+        reason = location.wms_inactive_reason if (
+            "wms_inactive_reason" in location._fields
+        ) else False
+        if reason:
+            return True
+        if "wms_relay_kind" in location._fields:
+            return location.wms_relay_kind == "quarantaine"
+        return False
+
+    @api.model
+    def _wms_blocked_reason(self, location):
+        """Motif affiché derrière la couleur grise, jamais un gris muet."""
+        if "wms_inactive_reason" in location._fields and location.wms_inactive_reason:
+            selection = location._fields["wms_inactive_reason"].selection
+            if isinstance(selection, (list, tuple)):
+                return dict(selection).get(location.wms_inactive_reason, "")
+            return location.wms_inactive_reason
+        if (
+            "wms_relay_kind" in location._fields
+            and location.wms_relay_kind == "quarantaine"
+        ):
+            return _("Quarantine")
+        return ""
+
+    @api.model
+    def _wms_fill_bucket(
+        self, fill_percent, raw_fill_state, blocked, capacity_known=False
+    ):
+        """Couleur de la cellule, dérivée du taux d'occupation.
+
+        Le gris l'emporte : un emplacement bloqué ne doit pas s'afficher vert
+        parce qu'il est vide — il n'est pas disponible pour autant.
+
+        Un emplacement dont ni le plafond ni l'état de remplissage ne sont
+        connus reste « inconnu » : l'afficher vert reviendrait à annoncer une
+        place libre que personne n'a vérifiée.
+        """
+        if blocked:
+            return "blocked"
+        if not capacity_known and not raw_fill_state:
+            return "unknown"
+        if fill_percent <= 0:
+            return "empty"
+        if fill_percent < FULL_THRESHOLD_PERCENT:
+            return "partial"
+        return "full"
+
+    @api.model
+    def _wms_capacity_slots(self, location):
+        """Nombre de places palette déclarées sur l'emplacement, ou ``None``.
+
+        Le plafond vient de la catégorie de stockage native. Quand plusieurs
+        types de colis y sont déclarés, le plus grand plafond est retenu : il
+        représente le nombre de places physiques du rayonnage, la restriction
+        de format étant, elle, l'affaire du moteur de proposition.
+        """
+        capacities = location.storage_category_id.capacity_ids
+        if not capacities:
+            return None
+        return max(capacities.mapped("quantity") or [0]) or None
+
+    def _compute_fill_percent(self, location, quants, raw_fill_state, slots=None):
+        """Taux d'occupation réel de l'emplacement, en pourcentage.
+
+        Mesuré en places palette dès qu'un plafond est configuré — c'est la
+        seule lecture qui autorise le seuil de 80 %. Sans plafond,
+        aucun pourcentage ne peut être calculé sans l'inventer : on retombe
+        sur l'état de remplissage, qui ne connaît que vide, en cours et plein.
+
+        Le décompte en places ne vaut que pour de la marchandise rangée en
+        colis. Du stock présent hors colis donnerait zéro place occupée, donc
+        une cellule verte sur un emplacement qui porte pourtant de la
+        marchandise : dans ce cas le plafond est écarté au profit de l'état
+        de remplissage.
+        """
+        slots = self._wms_capacity_slots(location) if slots is None else slots
+        if slots:
+            used = len(location.quant_ids.package_id)
+            if used or not quants:
+                return min(100, int(round(100.0 * used / slots)))
+        if raw_fill_state == "empty":
+            return 0
+        elif raw_fill_state == "filled":
+            return 100
+        elif raw_fill_state in ("being_filled", "being_emptied"):
+            return 50
+        # Fallback: if quants exist, say 50; otherwise 0
+        return 50 if quants else 0
+
+    # ------------------------------------------------------------------
+    # Contenu de l'emplacement
+    # ------------------------------------------------------------------
+
+    def _build_product_summary(self, quants, limit=5):
+        """Return top products by qty from a list of quants.
+
+        Chaque ligne porte aussi la DLC la plus proche et la date d'entrée la
+        plus ancienne : le métier les exige sur la fiche détaillée, et ce sont
+        elles qui disent à l'opérateur ce qui doit sortir en premier.
+        """
+        product_qty = {}
+        for quant in quants:
+            pid = quant.product_id.id
+            pname = quant.product_id.display_name
+            if pid not in product_qty:
+                product_qty[pid] = {
+                    "id": pid,
+                    "name": pname,
+                    "qty": 0.0,
+                    "expiry": "",
+                    "in_date": "",
+                }
+            row = product_qty[pid]
+            row["qty"] += quant.quantity
+            row["expiry"] = self._wms_min_date(row["expiry"], self._wms_expiry(quant))
+            row["in_date"] = self._wms_min_date(
+                row["in_date"], self._wms_entry_date(quant)
+            )
+
+        sorted_products = sorted(
+            product_qty.values(), key=lambda p: p["qty"], reverse=True
+        )
+        return sorted_products[:limit]
+
+    @api.model
+    def _wms_min_date(self, current, candidate):
+        """La plus ancienne des deux dates, chacune pouvant être absente."""
+        if not candidate:
+            return current
+        if not current:
+            return candidate
+        return min(current, candidate)
+
+    @api.model
+    def _wms_expiry(self, quant):
+        """DLC du lot, quand le suivi des dates de péremption est installé."""
+        lot = quant.lot_id
+        if not lot or "expiration_date" not in lot._fields:
+            return ""
+        return lot.expiration_date and str(lot.expiration_date)[:10] or ""
+
+    @api.model
+    def _wms_entry_date(self, quant):
+        """Date d'entrée du stock dans l'emplacement (champ natif)."""
+        return quant.in_date and str(quant.in_date)[:10] or ""
+
+    @api.model
+    def _wms_pallet_refs_by_package(self, quants):
+        """Noms et codes-barres de palette, indexés par colis.
+
+        Une seule recherche pour tout le plan : interroger le référentiel
+        emplacement par emplacement multiplierait les requêtes par le nombre
+        de cellules affichées.
+        """
+        if "wms.pallet" not in self.env:
+            return {}
+        package_ids = [quant.package_id.id for quant in quants if quant.package_id]
+        if not package_ids:
+            return {}
+        refs = {}
+        for pallet in self.env["wms.pallet"].search(
+            [("package_id", "in", package_ids)]
+        ):
+            refs[pallet.package_id.id] = [
+                value for value in (pallet.name, pallet.barcode) if value
+            ]
+        return refs
+
+    @api.model
+    def _build_pallet_refs(self, quants, refs_by_package=None):
+        """Identifiants de palette présents, tels qu'ils sont scannés.
+
+        Le métier veut qu'une recherche accepte « référence produit ou ID
+        palette ». L'identifiant scanné est celui du colis — celui que porte
+        l'étiquette collée sur la palette ; le nom et le code-barres de la
+        fiche palette s'y ajoutent quand le référentiel est installé, car
+        c'est ce que l'opérateur lit à l'écran.
+        """
+        refs_by_package = refs_by_package or {}
+        refs = []
+        for quant in quants:
+            package = quant.package_id
+            if not package:
+                continue
+            for value in [package.name] + refs_by_package.get(package.id, []):
+                if value and value not in refs:
+                    refs.append(value)
+        return refs
+
+    def _build_owner_breakdown(self, quants):
+        """Return per-owner quantity breakdown from a list of quants."""
+        owner_qty = {}
+        for quant in quants:
+            if not quant.owner_id:
+                continue
+            oid = quant.owner_id.id
+            oname = quant.owner_id.display_name
+            if oid not in owner_qty:
+                owner_qty[oid] = {"id": oid, "name": oname, "qty": 0.0}
+            owner_qty[oid]["qty"] += quant.quantity
+
+        return sorted(owner_qty.values(), key=lambda o: o["qty"], reverse=True)
+
+    # ------------------------------------------------------------------
+    # Fiche de localisation imprimable
+    # ------------------------------------------------------------------
+
+    @api.model
+    def action_print_location_sheet(self, location_id):
+        """Action d'impression de la fiche de localisation d'un emplacement.
+
+        Le métier demande un « export PDF de la fiche de localisation » : le
+        plan montre où se trouve la marchandise, la fiche en donne la preuve
+        écrite — emplacement, article, lot, DLC, propriétaire, quantité et
+        date d'entrée.
+        """
+        location = self.env["stock.location"].browse(location_id)
+        location.check_access("read")
+        # `config=False` : l'impression part directement. Avec la valeur par
+        # défaut, Odoo intercale l'assistant de mise en page de l'entreprise
+        # tant qu'elle n'a pas été configurée — un détour incompréhensible
+        # pour un cariste qui vient de cliquer sur une cellule du plan.
+        return self.env.ref(
+            "wms_warehouse_2d.action_report_wms_location_sheet"
+        ).report_action(location, config=False)
+
+    @api.model
+    def get_location_sheet_data(self, location_id):
+        """Contenu imprimé de la fiche de localisation, ligne par ligne."""
+        location = self.env["stock.location"].browse(location_id)
+        location.check_access("read")
+        quants = self.env["stock.quant"].search([("location_id", "=", location.id)])
+        lines = []
+        for quant in quants:
+            lines.append(
+                {
+                    "product": quant.product_id.display_name,
+                    "lot": quant.lot_id.name or "",
+                    "expiry": self._wms_expiry(quant),
+                    "owner": quant.owner_id.display_name or "",
+                    "package": quant.package_id.name or "",
+                    "quantity": quant.quantity,
+                    "uom": quant.product_uom_id.display_name or "",
+                    "in_date": self._wms_entry_date(quant),
+                }
+            )
+        return sorted(lines, key=lambda line: (line["product"], line["lot"]))
+
+    @api.model
+    def get_stock_owners(self, warehouse_id=None):
+        """Return distinct owners that hold stock in internal locations.
+
+        Mirrors the same warehouse scoping used by get_map_data so the
+        dropdown only lists owners visible on the current map.
+
+        :param warehouse_id: optional int — when given, scope to the
+            warehouse's internal locations (same logic as get_map_data).
+        :returns: list of {id, display_name} dicts sorted by display_name.
+        """
+        Quant = self.env["stock.quant"]
+
+        locations = self.env["stock.location"].search(
+            self._wms_location_domain(warehouse_id)
+        )
+
+        # Distinct owners with at least one quant in those locations
+        quants = Quant.search(
+            [
+                ("location_id", "in", locations.ids),
+                ("owner_id", "!=", False),
+                ("quantity", ">", 0),
+            ]
+        )
+
+        seen = {}
+        for quant in quants:
+            owner = quant.owner_id
+            if owner.id not in seen:
+                seen[owner.id] = owner.display_name
+
+        return sorted(
+            [{"id": oid, "display_name": name} for oid, name in seen.items()],
+            key=lambda o: o["display_name"],
+        )

@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Tier definitions for N1/N2/N3 approval workflow on stock.picking.
+
+    Decision (per TASK-022 resolved decisions + open questions):
+      - Incoming pickings (reception): N1 → N2 → N3 (all tiers required)
+      - Outgoing pickings (shipping): N1 → N2 only (N3 reserved for reception)
+      - N3 scope on incoming: all incoming pickings (not threshold-gated),
+        because every reception carries a wms_valeur_declaree > 0 by the
+        @api.constrains rule — so the wms_valeur_declaree > 0 domain is
+        implicitly satisfied on all valid incoming pickings.
+      - approve_sequence = True enforces N1-before-N2-before-N3 order.
+
+    Each set of 3 (or 2) tier.definition records shares approve_sequence=True.
+    base_tier_validation composes the reviews by DESCENDING definition
+    sequence (request_validation searches order="sequence desc"): the highest
+    sequence is asked first. N1 therefore carries the highest sequence
+    (reception N1=30, N2=20, N3=10; shipping N1=20, N2=10). Ranks 10/20/30
+    the other way round asked N3 first (seen on the acceptance database, 2026-09-23).
+-->
+<odoo noupdate="1">
+
+    <!-- ── INCOMING pickings — N1/N2/N3 ──────────────────────────────── -->
+
+    <record id="tier_def_incoming_n1" model="tier.definition">
+        <field name="name">Réception N1 Magasinier</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="review_type">group</field>
+        <field name="reviewer_group_id" ref="wms_picking_workflow.group_n1_magasinier"/>
+        <field name="sequence">30</field>
+        <field name="approve_sequence" eval="True"/>
+        <field name="definition_domain">[('picking_type_code', '=', 'incoming')]</field>
+    </record>
+
+    <record id="tier_def_incoming_n2" model="tier.definition">
+        <field name="name">Réception N2 Chef d'entrepôt</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="review_type">group</field>
+        <field name="reviewer_group_id" ref="wms_picking_workflow.group_n2_chef_entrepot"/>
+        <field name="sequence">20</field>
+        <field name="approve_sequence" eval="True"/>
+        <field name="definition_domain">[('picking_type_code', '=', 'incoming')]</field>
+    </record>
+
+    <record id="tier_def_incoming_n3" model="tier.definition">
+        <field name="name">Réception N3 Responsable logistique</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="review_type">group</field>
+        <field name="reviewer_group_id" ref="wms_picking_workflow.group_n3_resp_logistique"/>
+        <field name="sequence">10</field>
+        <field name="approve_sequence" eval="True"/>
+        <!-- Règle N3 : « Obligatoire si valeur déclarée > seuil OU écart > 5 % ».
+             La condition vit dans `wms_n3_requis`, champ calculé lu ici par
+             `filtered_domain` au moment où le circuit se compose. Son défaut
+             vaut True sur toute réception : la règle ne s'applique qu'une fois
+             le mode basculé et le seuil saisi (INV-146). -->
+        <field name="definition_domain">[('picking_type_code', '=', 'incoming'), ('wms_n3_requis', '=', True)]</field>
+    </record>
+
+    <!-- OUTGOING pickings - N1/N2 -->
+
+    <record id="tier_def_outgoing_n1" model="tier.definition">
+        <field name="name">Expédition N1 Magasinier</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="review_type">group</field>
+        <field name="reviewer_group_id" ref="wms_picking_workflow.group_n1_magasinier"/>
+        <field name="sequence">20</field>
+        <field name="approve_sequence" eval="True"/>
+        <field name="definition_domain">[('picking_type_code', '=', 'outgoing')]</field>
+    </record>
+
+    <record id="tier_def_outgoing_n2" model="tier.definition">
+        <field name="name">Expédition N2 Chef d'entrepôt</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="review_type">group</field>
+        <field name="reviewer_group_id" ref="wms_picking_workflow.group_n2_chef_entrepot"/>
+        <field name="sequence">10</field>
+        <field name="approve_sequence" eval="True"/>
+        <field name="definition_domain">[('picking_type_code', '=', 'outgoing')]</field>
+    </record>
+
+</odoo>

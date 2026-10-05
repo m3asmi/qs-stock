@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem
+        id="menu_wms_warehouse_map"
+        name="Warehouse Map"
+        parent="stock.menu_stock_root"
+        action="action_wms_warehouse_map"
+        sequence="21"
+        groups="stock.group_stock_user"
+    />
+</odoo>

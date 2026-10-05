@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Tariff Config Tree View -->
+    <record id="view_wms_tariff_config_tree" model="ir.ui.view">
+        <field name="name">wms.tariff.config.tree</field>
+        <field name="model">wms.tariff.config</field>
+        <field name="arch" type="xml">
+            <list string="Tariff Configurations">
+                <field name="contract_id"/>
+                <field name="tariff_model"/>
+                <field name="validation_state" widget="badge"
+                       decoration-info="validation_state == 'draft'"
+                       decoration-success="validation_state == 'validated'"/>
+                <field name="rate_storage"/>
+                <field name="late_rule"/>
+                <field name="rate_storage_late"/>
+                <field name="rate_handling_in" optional="hide"/>
+                <field name="rate_handling_out" optional="hide"/>
+                <field name="rate_insurance" optional="hide"/>
+                <field name="forfait_amount" optional="hide"/>
+                <field name="forfait_threshold" optional="hide"/>
+                <field name="rate_overflow" optional="hide"/>
+                <field name="forfait_declared_value" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Tariff Config Form View -->
+    <record id="view_wms_tariff_config_form" model="ir.ui.view">
+        <field name="name">wms.tariff.config.form</field>
+        <field name="model">wms.tariff.config</field>
+        <field name="arch" type="xml">
+            <form string="Tariff Configuration">
+                <header>
+                    <button name="action_validate" type="object" string="Validate"
+                            class="btn-primary"
+                            groups="wms_security.group_tariff_validate"
+                            invisible="validation_state == 'validated'"/>
+                    <field name="validation_state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group string="General">
+                            <field name="contract_id"/>
+                            <field name="line_id"/>
+                            <field name="tariff_model"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Storage" invisible="tariff_model != 'storage'">
+                            <group>
+                                <field name="rate_storage"/>
+                                <field name="late_rule"/>
+                                <field name="late_rule_fixed_day"
+                                       invisible="late_rule != 'fixed_day_23'"/>
+                                <field name="late_threshold_day_display"
+                                       invisible="late_rule == 'none'"/>
+                                <field name="rate_storage_late"
+                                       invisible="late_rule == 'none'"/>
+                            </group>
+                        </page>
+                        <page string="Handling" invisible="tariff_model != 'handling'">
+                            <group>
+                                <field name="rate_handling_in"/>
+                                <field name="rate_handling_out"/>
+                            </group>
+                        </page>
+                        <page string="Insurance" invisible="tariff_model != 'insurance'">
+                            <group>
+                                <field name="rate_insurance"/>
+                            </group>
+                        </page>
+                        <page string="Forfait" invisible="tariff_model != 'forfait'">
+                            <group>
+                                <field name="forfait_amount"/>
+                                <field name="forfait_threshold"/>
+                                <field name="rate_overflow"/>
+                                <field name="forfait_declared_value"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- Standalone action for tariff configs -->
+    <!-- Recherche : sans elle, on ne pouvait ni isoler les tarifs encore en
+         brouillon ni regrouper par modèle tarifaire — la validation d'un
+         tarif se vérifie pourtant contrat par contrat. -->
+    <record id="view_wms_tariff_config_search" model="ir.ui.view">
+        <field name="name">wms.tariff.config.search</field>
+        <field name="model">wms.tariff.config</field>
+        <field name="arch" type="xml">
+            <search string="Configurations tarifaires">
+                <field name="contract_id"/>
+                <filter name="draft" string="À valider"
+                        domain="[('validation_state', '=', 'draft')]"/>
+                <filter name="validated" string="Validés"
+                        domain="[('validation_state', '=', 'validated')]"/>
+                <group>
+                    <filter name="group_contract" string="Contrat" domain="[]"
+                            context="{'group_by': 'contract_id'}"/>
+                    <filter name="group_model" string="Modèle tarifaire" domain="[]"
+                            context="{'group_by': 'tariff_model'}"/>
+                    <filter name="group_state" string="Validation" domain="[]"
+                            context="{'group_by': 'validation_state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_wms_tariff_config" model="ir.actions.act_window">
+        <field name="name">Tariff Configurations</field>
+        <field name="res_model">wms.tariff.config</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_wms_tariff_config_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucune configuration tarifaire.
+            </p>
+            <p>
+                Chaque client sous contrat a besoin d'une configuration : seuil forfaitaire, tarif au dépassement, règles de fin de mois.
+            </p>
+        </field>
+    </record>
+</odoo>

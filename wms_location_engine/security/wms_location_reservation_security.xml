@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!--
+      `wms_portal` ouvre la lecture de `stock.location` aux clients du portail
+      (ils doivent lire le nom de l'emplacement de leur propre stock), et
+      aucune règle d'enregistrement ne la borne. Tant que l'emplacement ne
+      portait qu'un nom, la fuite était mince. Avec la réservation
+      contractuelle, une simple lecture rendrait la carte complète des zones
+      dédiées et de leurs clients — c'est-à-dire qui d'autre entrepose ici.
+
+      La règle est posée par le module qui crée le champ, et non par
+      `wms_portal` : c'est lui qui ouvre le risque, c'est à lui de le fermer,
+      et `wms_portal` n'est pas de ses dépendances.
+
+      Elle ne restreint que la lecture des portails. Un emplacement mutualisé
+      reste visible de tous ; une zone réservée n'est visible que de son
+      client. Poser `groups=` sur le champ lui-même ne conviendrait pas : le
+      filtre dur du moteur cherche ce champ sous l'identité d'un magasinier,
+      qui se verrait alors refuser la recherche.
+    -->
+    <record id="rule_stock_location_portal_reservation" model="ir.rule">
+        <field name="name">Un client du portail ne voit pas les zones réservées à un autre</field>
+        <field name="model_id" ref="stock.model_stock_location"/>
+        <field name="domain_force">
+            ['|',
+             ('wms_reserved_owner_id', '=', False),
+             ('wms_reserved_owner_id', 'child_of', user.partner_id.commercial_partner_id.id)]
+        </field>
+        <field name="groups" eval="[(4, ref('base.group_portal'))]"/>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+
+</odoo>

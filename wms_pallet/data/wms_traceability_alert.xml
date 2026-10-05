@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="mt_pallet_traceability_audit" model="mail.message.subtype">
+            <field name="name">Immutable pallet traceability audit</field>
+            <field name="description">Lot or expiry date changed</field>
+            <field name="res_model">wms.pallet</field>
+            <field name="default">False</field>
+            <field name="internal">True</field>
+            <field name="hidden">True</field>
+        </record>
+
+        <record id="activity_type_traceability_follow_up" model="mail.activity.type">
+            <field name="name">Client traceability follow-up</field>
+            <field name="summary">Client traceability information to follow up</field>
+            <field name="icon">fa-list-check</field>
+            <field name="decoration_type">warning</field>
+            <field name="res_model">wms.pallet</field>
+            <field name="delay_count">0</field>
+            <field name="delay_unit">days</field>
+        </record>
+
+        <record id="activity_type_traceability_critical" model="mail.activity.type">
+            <field name="name">Critical client traceability</field>
+            <field name="summary">Critical traceability: lot and expiry date missing</field>
+            <field name="icon">fa-triangle-exclamation</field>
+            <field name="decoration_type">danger</field>
+            <field name="res_model">wms.pallet</field>
+            <field name="delay_count">0</field>
+            <field name="delay_unit">days</field>
+        </record>
+
+        <record id="ir_cron_missing_traceability_alert" model="ir.cron">
+            <field name="name">Daily Missing Traceability Alert</field>
+            <field name="model_id" ref="model_wms_pallet"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_missing_traceability_alert()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+            <field name="active">True</field>
+            <field name="user_id" ref="base.user_root"/>
+        </record>
+    </data>
+</odoo>

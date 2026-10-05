@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- List view -->
+    <record id="view_wms_overrun_episode_list" model="ir.ui.view">
+        <field name="name">wms.overrun.episode.list</field>
+        <field name="model">wms.overrun.episode</field>
+        <field name="arch" type="xml">
+            <list string="Épisodes de dépassement forfaitaire"
+                  default_order="start_datetime desc"
+                  decoration-success="state == 'billable'"
+                  decoration-warning="state == 'watched'"
+                  decoration-muted="state == 'tolerated'">
+                <field name="owner_id"/>
+                <field name="contract_id" optional="hide"/>
+                <field name="start_datetime"/>
+                <field name="end_datetime"/>
+                <field name="duration_hours" sum="Durée totale" optional="hide"/>
+                <field name="peak_overrun"/>
+                <field name="sustained_overrun" sum="Total soutenu" optional="hide"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'billable'"
+                       decoration-warning="state == 'watched'"
+                       decoration-muted="state == 'tolerated'"/>
+                <field name="billed"/>
+                <field name="surplus_declared_value" sum="Total valeur déclarée surplus"/>
+                <field name="invoice_line_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Form view -->
+    <record id="view_wms_overrun_episode_form" model="ir.ui.view">
+        <field name="name">wms.overrun.episode.form</field>
+        <field name="model">wms.overrun.episode</field>
+        <field name="arch" type="xml">
+            <form string="Épisode de dépassement forfaitaire">
+                <sheet>
+                    <widget name="web_ribbon" title="Facturé" bg_color="text-bg-success"
+                            invisible="not billed"/>
+                    <div class="oe_title">
+                        <h1>
+                            <field name="owner_id" readonly="1"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group string="Période">
+                            <field name="contract_id" readonly="1"/>
+                            <field name="start_datetime" readonly="1"/>
+                            <field name="end_datetime" readonly="1"/>
+                            <field name="duration_hours" readonly="1"/>
+                            <field name="state" readonly="1" widget="badge"
+                                   decoration-success="state == 'billable'"
+                                   decoration-warning="state == 'watched'"
+                                   decoration-muted="state == 'tolerated'"/>
+                        </group>
+                        <group string="Volume">
+                            <field name="peak_overrun" readonly="1"/>
+                            <field name="sustained_overrun" readonly="1"/>
+                            <field name="billed" readonly="1"/>
+                            <field name="invoice_line_id" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Surplus — traçabilité et valeur">
+                        <field name="currency_id" invisible="1"/>
+                        <field name="surplus_avg_declared_value" readonly="1"/>
+                        <field name="surplus_declared_value" readonly="1"/>
+                        <field name="surplus_pallet_ids" readonly="1"
+                               widget="many2many_tags"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- Search view -->
+    <record id="view_wms_overrun_episode_search" model="ir.ui.view">
+        <field name="name">wms.overrun.episode.search</field>
+        <field name="model">wms.overrun.episode</field>
+        <field name="arch" type="xml">
+            <search string="Épisodes de dépassement forfaitaire">
+                <field name="owner_id"/>
+                <field name="contract_id"/>
+                <field name="start_datetime"/>
+                <filter name="billable" string="Facturable"
+                        domain="[('state', '=', 'billable')]"/>
+                <filter name="watched" string="Surveillé"
+                        domain="[('state', '=', 'watched')]"/>
+                <filter name="tolerated" string="Toléré"
+                        domain="[('state', '=', 'tolerated')]"/>
+                <separator/>
+                <filter name="billed" string="Facturé"
+                        domain="[('billed', '=', True)]"/>
+                <filter name="not_billed" string="Non facturé"
+                        domain="[('billed', '=', False)]"/>
+                <group>
+                    <filter name="group_owner" string="Client" domain="[]"
+                            context="{'group_by': 'owner_id'}"/>
+                    <filter name="group_state" string="Statut" domain="[]"
+                            context="{'group_by': 'state'}"/>
+                </group>
+                <searchpanel>
+                    <field name="owner_id" icon="fa-user" enable_counters="1"/>
+                </searchpanel>
+            </search>
+        </field>
+    </record>
+
+    <!-- Action -->
+    <record id="action_wms_overrun_episode" model="ir.actions.act_window">
+        <field name="name">Épisodes de dépassement forfaitaire</field>
+        <field name="res_model">wms.overrun.episode</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_wms_overrun_episode_search"/>
+        <field name="context">{'search_default_group_owner': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucun épisode de dépassement pour l'instant.
+            </p>
+            <p>
+                Un épisode démarre au premier relevé d'Occupation en
+                dépassement du seuil forfaitaire et se ferme au premier
+                retour sous le seuil. Il n'est facturable — pour son
+                volume soutenu, jamais son pic — qu'à partir de 48 h de
+                dépassement continu.
+            </p>
+        </field>
+    </record>
+
+    <menuitem
+        id="menu_wms_overrun_episode"
+        name="Épisodes de dépassement"
+        parent="wms_3pl_billing.menu_wms_billing_activity"
+        action="action_wms_overrun_episode"
+        sequence="30"/>
+
+</odoo>

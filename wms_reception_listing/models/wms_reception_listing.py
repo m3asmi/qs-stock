@@ -1,0 +1,739 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+from odoo import _, api, fields, models
+from odoo.exceptions import AccessError, LockError, UserError
+from psycopg2 import IntegrityError
+
+from .limits import check_file_size
+from .security import SERVER_GUARD, SERVER_GUARD_CONTEXT_KEY, has_server_guard
+
+
+class WmsReceptionListing(models.Model):
+    """Import du Listing client.
+
+    Une réception prévisionnelle se construit en deux temps : l'analyse
+    qualifie chaque ligne du fichier sans rien créer ; la confirmation
+    matérialise les palettes et la réception. L'import est **partiel par
+    conception** (INV-051) : les lignes valides sont importées même si
+    d'autres sont rejetées, et le rapport d'import compte les deux.
+    """
+
+    _name = "wms.reception.listing"
+    _description = "Reception Listing"
+    _order = "id desc"
+    _inherit = ["mail.thread", "mail.activity.mixin"]
+    _rec_name = "name"
+
+    name = fields.Char(
+        required=True,
+        readonly=True,
+        copy=False,
+        index=True,
+        default=lambda self: _("New"),
+    )
+    owner_id = fields.Many2one(
+        comodel_name="res.partner",
+        string="Client (Owner)",
+        required=True,
+        index=True,
+        check_company=False,
+    )
+    filename = fields.Char(string="Filename")
+    raw_file = fields.Binary(
+        string="Original File",
+        readonly=True,
+        attachment=True,
+        help="Fichier d'origine attaché pour traçabilité.",
+    )
+    import_datetime = fields.Datetime(
+        string="Import Date/Time",
+        default=fields.Datetime.now,
+        required=True,
+        readonly=True,
+    )
+    user_id = fields.Many2one(
+        comodel_name="res.users",
+        string="Imported By",
+        default=lambda self: self.env.user,
+        required=True,
+        readonly=True,
+    )
+    state = fields.Selection(
+        selection=[
+            ("draft", "Draft"),
+            ("analyzed", "Analyzed"),
+            ("confirmed", "Confirmed"),
+        ],
+        default="draft",
+        required=True,
+        index=True,
+        # Posé par le serveur seul : un formulaire neuf ne doit pas l'envoyer,
+        # sans quoi la garde de ``create`` refuse « Nouveau ».
+        readonly=True,
+    )
+    picking_id = fields.Many2one(
+        comodel_name="stock.picking",
+        string="Reception Picking",
+        readonly=True,
+        copy=False,
+        check_company=True,
+    )
+    wms_split_delivery = fields.Boolean(
+        string="Split Delivery",
+        help="Le client livre cette annonce en plusieurs camions : à la "
+        "validation, ce qui n'est pas arrivé reste attendu dans un reliquat. "
+        "Sinon, la réception se clôt sur ce qui a été compté et l'écart est "
+        "consigné sur la fiche de contrôle.",
+    )
+    line_ids = fields.One2many(
+        comodel_name="wms.reception.listing.line",
+        inverse_name="listing_id",
+        string="Lines",
+    )
+    # Les lignes à corriger, montrées d'abord : même relation, filtrée.
+    rejected_line_ids = fields.One2many(
+        comodel_name="wms.reception.listing.line",
+        inverse_name="listing_id",
+        string="Lines to Correct",
+        domain=[("state", "=", "rejected")],
+    )
+    # Rapport d'import. Les compteurs sont dérivés des lignes : tout
+    # champ saisissable dériverait en une seconde vérité à maintenir.
+    imported_count = fields.Integer(
+        string="Imported",
+        compute="_compute_report_counters",
+        store=True,
+    )
+    rejected_count = fields.Integer(
+        string="Rejected",
+        compute="_compute_report_counters",
+        store=True,
+    )
+    valid_count = fields.Integer(
+        string="Valid (awaiting confirm)",
+        compute="_compute_report_counters",
+        store=True,
+    )
+    missing_data_count = fields.Integer(
+        string="Missing Data",
+        compute="_compute_report_counters",
+        store=True,
+    )
+    duplicate_count = fields.Integer(
+        string="Duplicates",
+        compute="_compute_report_counters",
+        store=True,
+    )
+    unknown_product_count = fields.Integer(
+        string="Unknown Product",
+        compute="_compute_report_counters",
+        store=True,
+    )
+    inconsistent_count = fields.Integer(
+        string="Inconsistent",
+        compute="_compute_report_counters",
+        store=True,
+    )
+    missing_dlc_count = fields.Integer(
+        string="Missing DLC",
+        compute="_compute_report_counters",
+        store=True,
+    )
+    missing_lot_count = fields.Integer(
+        string="Missing Lot",
+        compute="_compute_report_counters",
+        store=True,
+    )
+    pallet_count = fields.Integer(
+        string="Pallets Created",
+        compute="_compute_pallet_count",
+    )
+    company_id = fields.Many2one(
+        comodel_name="res.company",
+        default=lambda self: self.env.company,
+        required=True,
+        index=True,
+        check_company=True,
+    )
+
+    _name_uniq = models.Constraint(
+        "unique(name)",
+        "A reception listing reference must be unique.",
+    )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if {"state", "picking_id"}.intersection(vals) and not has_server_guard(self):
+                raise AccessError(_("Listing state and reception picking are server-managed."))
+            company = self.env["res.company"].browse(
+                vals.get("company_id") or self.env.company.id
+            )
+            if company not in self.env.companies:
+                raise AccessError(_("You cannot create a listing for another company."))
+            # INV-055 : un appel direct ORM/RPC ne doit pas contourner la borne
+            # de taille que l'assistant applique. Rien de créé via l'ORM direct
+            # ne peut persister une pièce jointe plus grosse que le plafond.
+            if vals.get("raw_file") or vals.get("filename"):
+                check_file_size(self.env, vals.get("raw_file") or b"")
+            if not vals.get("name") or vals["name"] == _("New"):
+                vals["name"] = (
+                    self.env["ir.sequence"].next_by_code("wms.reception.listing")
+                    or _("New")
+                )
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if {"state", "picking_id"}.intersection(vals) and not has_server_guard(self):
+            raise AccessError(_("Listing transitions are server-managed."))
+        if self.filtered(lambda listing: listing.state != "draft") and {
+            "owner_id", "company_id", "raw_file", "filename"
+        }.intersection(vals):
+            raise AccessError(_("An analyzed reception listing cannot be altered."))
+        # INV-055 : même borne que l'assistant, côté serveur, pour tout
+        # write direct ORM/RPC d'un ``raw_file`` arbitraire. Une pièce jointe
+        # hors plafond est refusée avant persistance, en état draft comme
+        # ailleurs — le garde-fou ne dépend pas de l'état du listing.
+        if "raw_file" in vals:
+            check_file_size(self.env, vals.get("raw_file") or b"")
+        if "company_id" in vals and self.env["res.company"].browse(
+            vals["company_id"]
+        ) not in self.env.companies:
+            raise AccessError(_("You cannot move a listing to another company."))
+        return super().write(vals)
+
+    def _mark_analyzed(self):
+        self.ensure_one()
+        if self.state != "draft" or not has_server_guard(self):
+            raise AccessError(_("Listing analysis must be performed by the import wizard."))
+        return super(WmsReceptionListing, self).write({"state": "analyzed"})
+
+    @api.depends("line_ids.state", "line_ids.missing_dlc", "line_ids.missing_lot",
+                 "line_ids.rejection_reason")
+    def _compute_report_counters(self):
+        for listing in self:
+            lines = listing.line_ids
+            listing.imported_count = len(lines.filtered(lambda l: l.state == "imported"))
+            listing.rejected_count = len(lines.filtered(lambda l: l.state == "rejected"))
+            listing.valid_count = len(lines.filtered(lambda l: l.state == "valid"))
+            # Raison préfixée par la catégorie lors du rejet (cf. wizard et
+            # ``_check_valid_pallet_groups`` ci-dessous). Le préfixe est
+            # toujours posé en dehors de ``_()`` — y compris pour
+            # ``inconsistent:`` — précisément pour rester lisible par ce
+            # compteur quelle que soit la langue active : une fois passé
+            # par la traduction, un préfixe ne serait plus reconnaissable
+            # (ex. « incohérent : » côté catalogue fr.po).
+            listing.missing_data_count = len(
+                lines.filtered(
+                    lambda l: l.state == "rejected"
+                    and (l.rejection_reason or "").startswith("missing:")
+                )
+            )
+            listing.duplicate_count = len(
+                lines.filtered(
+                    lambda l: l.state == "rejected"
+                    and (l.rejection_reason or "").startswith("duplicate:")
+                )
+            )
+            listing.unknown_product_count = len(
+                lines.filtered(
+                    lambda l: l.state == "rejected"
+                    and (l.rejection_reason or "").startswith("unknown_product:")
+                )
+            )
+            listing.inconsistent_count = len(
+                lines.filtered(
+                    lambda l: l.state == "rejected"
+                    and (l.rejection_reason or "").startswith("inconsistent:")
+                )
+            )
+            listing.missing_dlc_count = len(
+                lines.filtered(lambda l: l.state in ("valid", "imported") and l.missing_dlc)
+            )
+            listing.missing_lot_count = len(
+                lines.filtered(lambda l: l.state in ("valid", "imported") and l.missing_lot)
+            )
+
+    def _compute_pallet_count(self):
+        for listing in self:
+            listing.pallet_count = len(
+                listing.line_ids.filtered("pallet_id").mapped("pallet_id")
+            )
+
+    def _wms_lock_for_edit(self):
+        """Verrouiller le listing le temps d'une étape, ou dire pourquoi.
+
+        Import, requalification et confirmation lisent et réécrivent les
+        mêmes lignes : le second arrivé est refusé. ``lock_for_update`` le dit
+        par « Cannot grab a lock on records », illisible pour l'opérateur.
+        """
+        try:
+            self.lock_for_update()
+        except LockError as error:
+            raise LockError(
+                _(
+                    "Reception listing %s is being modified by another user. "
+                    "Please try again in a moment."
+                )
+                % ", ".join(self.mapped("name"))
+            ) from error
+
+    def action_confirm(self):
+        """Étape 2 du pipeline : matérialiser les palettes et la réception.
+
+        Trois invariants à respecter ici :
+
+        * INV-051 — ne créer que pour les lignes valides ; les rejetées
+          restent consultables (cf. wizard : ``state`` n'est pas touché).
+        * INV-053 — re-vérifier les doublons contre la base au moment de
+          confirmer ; un autre listing a pu être confirmé entre-temps.
+        * INV-054 — aucun engagement destructeur : un échec partiel laisse
+          l'état du listing à ``analyzed`` pour correction.
+
+        Renvoie un recordset agrégé de palettes créées — utile aux
+        tests comme à un éventuel effet de bord XML.
+        """
+        result = self.env["wms.pallet"]
+        self._wms_lock_for_edit()
+        for listing in self:
+            listing._check_can_confirm()
+            result |= listing._confirm_listing()
+        return result
+
+    def action_requalify_rejected_lines(self):
+        """Requalify corrected quarantined lines without recreating a listing."""
+        self.ensure_one()
+        self._wms_lock_for_edit()
+        if self.state != "analyzed":
+            raise UserError(
+                _(
+                    "Listing %s can only requalify rejected lines while it is analyzed."
+                )
+                % self.name
+            )
+        rejected_lines = self.line_ids.filtered(lambda line: line.state == "rejected")
+        if not rejected_lines:
+            raise UserError(_("Listing %s has no rejected line to requalify.") % self.name)
+        rejected_lines.with_context(
+            **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+        )._requalify()
+        self.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD})._check_valid_pallet_groups()
+        return True
+
+    def action_open_import_wizard(self):
+        """Importer le fichier du client dans ce brouillon, et non à côté."""
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Import Reception Listing"),
+            "res_model": "wms.reception.listing.import",
+            "view_mode": "form",
+            "target": "new",
+            "context": {
+                "default_owner_id": self.owner_id.id,
+                "default_target_listing_id": self.id,
+            },
+        }
+
+    def action_open_reception(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "res_model": "stock.picking",
+            "res_id": self.picking_id.id,
+            "view_mode": "form",
+            "target": "current",
+        }
+
+    def action_open_pallets(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Pallets"),
+            "res_model": "wms.pallet",
+            "view_mode": "list,form",
+            "domain": [("id", "in", self.line_ids.pallet_id.ids)],
+        }
+
+    def action_open_rejected_lines(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Lines to Correct"),
+            "res_model": "wms.reception.listing.line",
+            "view_mode": "list,form",
+            "domain": [("listing_id", "=", self.id), ("state", "=", "rejected")],
+        }
+
+    def action_download_import_sample(self):
+        """Télécharger le classeur exemple de l'import, à côté du bouton d'import."""
+        return {
+            "type": "ir.actions.act_url",
+            "url": "/wms_reception_listing/static/sample/exemple_listing_reception.xlsx",
+            "target": "self",
+        }
+
+    def action_open_import_report(self):
+        """Open report lines in a top-level list, where Odoo's native export is available."""
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Import Report"),
+            "res_model": "wms.reception.listing.line",
+            "view_mode": "list,form",
+            "domain": [("listing_id", "=", self.id)],
+            "context": {"default_listing_id": self.id},
+        }
+
+    def _check_can_confirm(self):
+        self.ensure_one()
+        if self.state != "analyzed":
+            raise UserError(
+                _(
+                    "Listing %s cannot be confirmed: state is %s, expected 'analyzed'."
+                )
+                % (self.name, self.state)
+            )
+        if not self.line_ids.filtered(lambda l: l.state == "valid"):
+            raise UserError(
+                _("Listing %s has no valid line to import.") % self.name
+            )
+
+    def _confirm_listing(self):
+        """Crée les palettes, la réception, attache le fichier d'origine.
+
+        Tenu hors de ``action_confirm`` pour rester testable en isolation :
+        les tests peuvent fabriquer un listing analysé puis appeler cette
+        méthode directement, sans dépendre d'un appel ORM complet.
+        """
+        self.ensure_one()
+        # Lines are immutable once valid, but repeat the group safety check at
+        # the materialisation boundary to protect against trusted server flows.
+        self._check_valid_pallet_groups()
+        valid_lines = self.line_ids.filtered(lambda l: l.state == "valid")
+        valid_lines._lock_duplicate_keys()
+        # Re-vérification des doublons (INV-053) — un autre listing a pu
+        # être confirmé pendant que celui-ci attendait.
+        conflicts = valid_lines._check_db_duplicates(self.owner_id)
+        if conflicts:
+            for line, reason in conflicts:
+                line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
+                    {"state": "rejected", "rejection_reason": reason}
+                )
+            valid_lines -= self.env["wms.reception.listing.line"].browse(
+                [line.id for line, reason in conflicts]
+            )
+        # Raising here would roll the quarantine back and lose the import report.
+        if not valid_lines:
+            return self.env["wms.pallet"]
+
+        try:
+            with self.env.cr.savepoint():
+                return self._materialize_listing(valid_lines)
+        except IntegrityError:
+            conflicts = valid_lines._check_db_duplicates(self.owner_id)
+            for line, reason in conflicts:
+                line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
+                    {"state": "rejected", "rejection_reason": reason}
+                )
+            if conflicts:
+                remaining_lines = self.line_ids.filtered(
+                    lambda line: line.state == "valid"
+                )
+                if remaining_lines:
+                    return self._materialize_listing(remaining_lines)
+                return self.env["wms.pallet"]
+            raise UserError(_("A concurrent confirmation was detected. Please retry."))
+
+    def _materialize_listing(self, valid_lines):
+        """Create material records after duplicate locks and checks succeeded."""
+        self.ensure_one()
+        # Regroupement par (pallet_ref, product_id). Lignes sans pallet_ref
+        # partagent une palette par ligne : la fusion multi-lots ne
+        # s'applique qu'aux lignes qui se déclarent du même colis.
+        groups = self._group_valid_lines_for_pallets(valid_lines)
+        created_pallets = self._materialize_pallet_groups(groups)
+        self._finalize_materialization()
+        return created_pallets
+
+    def _materialize_pallet_groups(self, groups):
+        """Create the pallets and lot allocations for qualified line groups."""
+        self.ensure_one()
+        company = self.company_id
+        pallet_model = self.env["wms.pallet"].with_company(company)
+        lot_model = self.env["wms.pallet.lot"].with_company(company)
+        dimension = self.env.ref(
+            "wms_pallet.pallet_dimension_euro", raise_if_not_found=False
+        )
+        if not dimension:
+            dimension = self.env["wms.pallet.dimension"].search([], limit=1)
+        created_pallets = pallet_model.browse()
+        for group_lines in groups:
+            created_pallets |= self._materialize_pallet_group(
+                group_lines, pallet_model, lot_model, dimension
+            )
+        return created_pallets
+
+    def _materialize_pallet_group(self, group_lines, pallet_model, lot_model, dimension):
+        """Create one pallet and the lot quantities represented by its lines."""
+        self.ensure_one()
+        head = group_lines[0]
+        pallet = pallet_model.create(self._get_pallet_vals(head, group_lines, dimension))
+        self._materialize_pallet_lots(group_lines, pallet, lot_model)
+        return pallet
+
+    def _get_pallet_vals(self, head, group_lines, dimension):
+        """Build materialization values from the first source line of a group."""
+        self.ensure_one()
+        return {
+            "owner_id": self.owner_id.id,
+            "product_id": head.product_id.id,
+            "sanitary_category_id": head.product_id.wms_zone_category_id.id
+            if head.product_id.wms_zone_category_id
+            else False,
+            "client_ref": head.client_ref or head.pallet_ref,
+            "client_product_code": head.product_ref,
+            "carton_qty": sum(group_lines.mapped("quantity")),
+            "dimension_id": dimension.id if dimension else False,
+            "weight": head.weight,
+            "declared_value": head.declared_value or 0.0,
+            "production_date": head.production_date,
+            "company_id": self.company_id.id,
+        }
+
+    def _materialize_pallet_lots(self, group_lines, pallet, lot_model):
+        """Create aggregated lot allocations and mark their lines as imported."""
+        self.ensure_one()
+        lot_quantities = {}
+        for line in group_lines:
+            # INV-052 permits unknown lot and DLC, but every imported source
+            # line must still account for its pallet cartons.
+            lot = self._get_or_create_lot(line)
+            # A client reference identifies a source line, not a lot.
+            # Multiple refs can legitimately name the same lot on one pallet.
+            lot_key = lot.id if lot else (False, line.id)
+            lot_vals = lot_quantities.setdefault(
+                lot_key,
+                {
+                    "pallet_id": pallet.id,
+                    "lot_id": lot.id if lot else False,
+                    "expiry_date": line.expiry_date,
+                    "carton_qty": 0,
+                },
+            )
+            lot_vals["carton_qty"] += line.quantity
+            line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
+                {"state": "imported", "pallet_id": pallet.id}
+            )
+        lot_model.create(list(lot_quantities.values()))
+
+    def _finalize_materialization(self):
+        """Create the forecast receipt, transfer the source file, and confirm."""
+        self.ensure_one()
+        # Réception prévisionnelle : brouillon entrant, sans mouvement de stock
+        # (la création des palettes se suffit ; TASK-062 liera le contrôle
+        # physique au moment de l'arrivée du camion).
+        picking = self._create_incoming_picking()
+        # Chaque palette connaît sa réception dès maintenant, et non plus
+        # seulement à la validation du contrôle physique. Le champ appartient
+        # à wms_reception_valuation, dont ce module ne dépend pas.
+        pallets = self.line_ids.pallet_id
+        if "picking_id" in pallets._fields:
+            pallets.write({"picking_id": picking.id})
+        self._create_expected_moves(picking, pallets)
+        # Attache le fichier d'origine (règle : « le document d'origine
+        # est attaché à la réception »).
+        if self.raw_file:
+            attachment = self.env["ir.attachment"].search(
+                [("res_model", "=", "wms.reception.listing"),
+                 ("res_id", "=", self.id), ("res_field", "=", "raw_file"),
+                 ("type", "=", "binary")], limit=1
+            )
+            if attachment:
+                attachment.write(
+                    {
+                        "res_model": "stock.picking",
+                        "res_id": picking.id,
+                    }
+                )
+        self.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
+            {"state": "confirmed", "picking_id": picking.id}
+        )
+
+    def _create_expected_moves(self, picking, pallets):
+        """La réception montre ce qu'elle attend dès la confirmation.
+
+        Un mouvement par (article, lot) porte la demande — les cartons
+        annoncés, selon la convention 1 unité = 1 carton — et chaque palette
+        reçoit son colis, créé ici. La réception reste un brouillon :
+        ``wms_reception_valuation`` n'en permet la confirmation qu'avec une
+        valeur déclarée, qu'un listing peut ne pas porter. Les lignes
+        détaillées, une par palette dans son colis, naissent à la validation,
+        alignées sur la fiche de contrôle (``wms_reception_control``).
+        """
+        self.ensure_one()
+        package_model = self.env["stock.package"].with_company(self.company_id)
+        demand = {}
+        for pallet in pallets:
+            if not pallet.package_id:
+                pallet.package_id = package_model.create({"name": pallet.name})
+            for allocation in pallet.lot_line_ids:
+                lot = allocation.lot_id if pallet.product_id.tracking != "none" else False
+                key = (pallet.product_id, lot)
+                demand[key] = demand.get(key, 0) + allocation.carton_qty
+        move_model = self.env["stock.move"].with_company(self.company_id)
+        for (product, lot), quantity in demand.items():
+            move_model.create(
+                {
+                    "picking_id": picking.id,
+                    "product_id": product.id,
+                    "wms_announced_lot_id": lot.id if lot else False,
+                    "product_uom_qty": quantity,
+                    "product_uom": product.uom_id.id,
+                    "location_id": picking.location_id.id,
+                    "location_dest_id": picking.location_dest_id.id,
+                }
+            )
+
+    def _group_valid_lines_for_pallets(self, valid_lines):
+        """Regroupe les lignes valides par (pallet_ref, product_id).
+
+        Le tri à l'intérieur d'un groupe importe peu côté ORM : la
+        contrainte d'unicité de lot (``wms.pallet._check_unique_lot_per_pallet``)
+        ne déclenche que si deux lignes portent **le même** ``lot_id`` ; or
+        une fusion multi-lots se définit justement par des lots distincts.
+        Si le fichier présente deux lignes pour le même lot (autre que
+        doublon au sens de l'INV-053), le contrôle se déclenche — c'est le
+        comportement attendu.
+        """
+        groups_dict = {}
+        orphan = []
+        for line in valid_lines:
+            key = (line.pallet_ref or "", line.product_id.id)
+            if not line.pallet_ref:
+                orphan.append(line)
+            else:
+                groups_dict.setdefault(key, []).append(line)
+        Line = self.env["wms.reception.listing.line"]
+        groups = [Line.browse([l.id for l in g]) for g in groups_dict.values()]
+        for line in orphan:
+            groups.append(Line.browse(line.id))
+        return groups
+
+    def _check_valid_pallet_groups(self):
+        """Quarantine invalid same-pallet groups before any pallet is created."""
+        self.ensure_one()
+        Line = self.env["wms.reception.listing.line"]
+        valid_lines = Line.search(
+            [("listing_id", "=", self.id), ("state", "=", "valid")]
+        )
+        groups = {}
+        for line in valid_lines:
+            if line.pallet_ref:
+                groups.setdefault(line.pallet_ref, Line)
+                groups[line.pallet_ref] |= line
+        for pallet_ref, group in groups.items():
+            product_ids = group.mapped("product_id")
+            declared_quantities = set(
+                quantity for quantity in group.mapped("cartons_per_pallet") if quantity
+            )
+            if len(product_ids) > 1:
+                # Le préfixe est concaténé HORS de ``_()`` (comme ``missing:``,
+                # ``duplicate:`` et ``unknown_product:`` ailleurs dans ce
+                # module) : sinon la traduction du message emporte aussi le
+                # préfixe (ex. « incohérent : » en français) et le compteur
+                # ``inconsistent_count`` ne reconnaît plus la ligne.
+                reason = "inconsistent: " + _(
+                    "pallet '%s' contains multiple products; a pallet "
+                    "can contain only one article."
+                ) % pallet_ref
+            elif len(declared_quantities) > 1:
+                reason = "inconsistent: " + _(
+                    "pallet '%s' has conflicting declared carton totals."
+                ) % pallet_ref
+            elif declared_quantities and sum(group.mapped("quantity")) != next(
+                iter(declared_quantities)
+            ):
+                reason = "inconsistent: " + _(
+                    "lines for pallet '%(ref)s' sum %(total)s cartons "
+                    "but declared total is %(declared)s (INV-064)."
+                ) % {
+                    "ref": pallet_ref,
+                    "total": sum(group.mapped("quantity")),
+                    "declared": next(iter(declared_quantities)),
+                }
+            else:
+                continue
+            group.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
+                {"state": "rejected", "rejection_reason": reason}
+            )
+
+    def _get_or_create_lot(self, line):
+        """Cherche un stock.lot par (name, product). Le crée si absent.
+
+        L'autorisation de création tient à une règle métier : un lot peut être inconnu
+        à la réception (ligne taguée ``Lot à compléter``). Ici on ne crée
+        que lorsque le fichier en porte un : la création à partir d'un nom
+        vide n'aurait pas de sens.
+        """
+        self.ensure_one()
+        if not line.lot_name:
+            return self.env["stock.lot"]
+        lot = self.env["stock.lot"].with_company(self.company_id).search(
+            [
+                ("name", "=", line.lot_name),
+                ("product_id", "=", line.product_id.id),
+                # Odoo 19 stock lots may be global (no company) even when
+                # created in a company context. Reuse either scope so a
+                # repeated source lot never creates a second lot identity.
+                ("company_id", "in", [False, self.company_id.id]),
+            ],
+            limit=1,
+        )
+        if lot:
+            return lot
+        return self.env["stock.lot"].with_company(self.company_id).create(
+            {"name": line.lot_name, "product_id": line.product_id.id}
+        )
+
+    def _create_incoming_picking(self):
+        """Crée un brouillon entrant du fournisseur vers le stock.
+
+        Aucun move n'est généré ici : la réception reste prévisionnelle
+        jusqu'au contrôle physique de TASK-062. La création d'un picking
+        en ``draft`` suffit à matérialiser le prévisionnel dans la
+        navigation et à porter la pièce jointe.
+        """
+        self.ensure_one()
+        company = self.company_id
+        warehouse = self.env["stock.warehouse"].with_company(company).search(
+            [("company_id", "=", company.id)], limit=1
+        )
+        picking_type = warehouse.in_type_id if warehouse else False
+        if not picking_type or picking_type.company_id != company:
+            raise UserError(
+                _(
+                    "No incoming picking type found for company %s. Configure a warehouse "
+                    "before confirming a reception listing."
+                )
+                % company.display_name
+            )
+        values = {
+            "picking_type_id": picking_type.id,
+            "partner_id": self.owner_id.id,
+            "origin": self.name,
+            "company_id": self.company_id.id,
+        }
+        # Le cœur d'Odoo n'écrit `owner_id` sur les lignes de mouvement — et
+        # de là sur les quants — que si le transfert le porte
+        # (`stock_picking.py:1269-1271`). `partner_id` ne suffit pas : sans
+        # `owner_id`, le stock reçu n'est rattaché à aucun client, et la
+        # ségrégation multi-client par propriétaire ne s'applique tout
+        # simplement pas au parcours normal de réception.
+        #
+        # Le champ n'est posé que s'il existe : ce module ne dépend pas de
+        # celui qui l'ajoute, et une installation réduite doit rester
+        # installable.
+        if "owner_id" in self.env["stock.picking"]._fields:
+            values["owner_id"] = self.owner_id.id
+        return self.env["stock.picking"].with_company(company).create(values)

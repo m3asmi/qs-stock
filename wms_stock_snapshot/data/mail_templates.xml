@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+
+        <!-- Alerte DLC J+7 (TASK-019) : rendue sur le lot, envoyée au responsable d'entrepôt. -->
+        <record id="mail_template_dlc_alert" model="mail.template">
+            <field name="name">alerte DLC J+7</field>
+            <field name="model_id" ref="stock.model_stock_lot"/>
+            <field name="subject">[{{ user.company_id.name }}] DLC proche : lot {{ object.name }} — {{ object.product_id.display_name }}</field>
+            <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Bonjour,</p>
+    <p>
+        Le lot <strong t-out="object.name"/> de l'article
+        <strong t-out="object.product_id.display_name"/>
+        <t t-if="object.expiration_date">
+            expire le <strong t-out="format_datetime(object.expiration_date, dt_format='short')"/>
+        </t>
+        <t t-else="">
+            n'a plus de date d'expiration renseignée
+        </t>
+        (horizon d'alerte : 7 jours).
+    </p>
+    <p>
+        Une activité « Alerte DLC » a été créée sur le lot pour suivre son traitement
+        (rotation, retour client ou déclassement).
+    </p>
+    <p>— <t t-out="user.company_id.name"/>, alerte automatique du WMS</p>
+</div>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+
+        <!-- Dépassement de seuil forfaitaire (TASK-019) : rendue sur le client
+             propriétaire, envoyée aux destinataires Direction + Commercial. Le nombre de
+             palettes et le seuil sont passés par le contexte de rendu. -->
+        <record id="mail_template_threshold_alert" model="mail.template">
+            <field name="name">dépassement du seuil forfaitaire</field>
+            <field name="model_id" ref="base.model_res_partner"/>
+            <field name="subject">[{{ user.company_id.name }}] Dépassement de forfait : {{ object.name }}</field>
+            <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Bonjour,</p>
+    <p>
+        Le client <strong t-out="object.name"/> occupe actuellement
+        <strong t-out="ctx.get('wms_pallet_count')"/> palettes en stock pour un seuil
+        contractuel de <strong t-out="ctx.get('wms_threshold')"/> palettes.
+    </p>
+    <p>
+        Le surplus relève de la règle « Forfait overrun » du contrat ; cette alerte
+        est envoyée une fois par jour et par client tant que le dépassement persiste.
+    </p>
+    <p>— <t t-out="user.company_id.name"/>, alerte automatique du WMS</p>
+</div>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+
+    </data>
+</odoo>

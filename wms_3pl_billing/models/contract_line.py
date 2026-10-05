@@ -1,0 +1,1211 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+import logging
+
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError, ValidationError
+
+_logger = logging.getLogger(__name__)
+
+WMS_QTY_TYPES = [
+    ("wms_storage", "Storage (pallet/month)"),
+    ("wms_handling", "Handling in/out (HAND)"),
+    ("wms_insurance", "Insurance (RISK)"),
+    ("wms_forfait", "Forfait (flat-rate)"),
+    # TASK-075 posait le raccordement (code SERV) ; TASK-076 fournit le
+    # calcul. Ce type ne passe PAS par wms.tariff.config : le catalogue tarife
+    # prestation par prestation, donc le tarif est le price_unit de la ligne
+    # et la quantité vient d'événements datés (wms.service.event, INV-112).
+    ("wms_service", "Service Accessoire (SERV)"),
+    # TASK-077 (code RISK-OVR) — couverture du risque portant sur le
+    # SURPLUS d'un dépassement forfaitaire. Poste distinct de
+    # « wms_insurance » (code RISK) : celui-là se facture une seule fois
+    # par palette à sa première entrée, celui-ci suit l'épisode de
+    # dépassement et peut donc revenir d'un mois à l'autre (INV-116).
+    ("wms_overrun_insurance", "Couverture du risque sur dépassement (RISK-OVR)"),
+]
+
+# New qty_type values introduced by this module
+WMS_QTY_TYPE_KEYS = {t[0] for t in WMS_QTY_TYPES}
+
+# Stash transaction-local (cr.precommit.data) des palettes dont la couverture
+# vient d'être calculée par _qty_insurance, en attente de la création réelle
+# de la ligne de facture (TASK-055). Même patron que
+# wms_pallet.py::_LOT_SUM_CHECK_KEY : une clé nommée d'après le module et la
+# fonctionnalité, jamais un contournement public.
+_RISK_COVERAGE_PENDING_KEY = "wms_3pl_billing.pending_risk_coverage_pallets"
+
+# Même patron, pour les épisodes de dépassement forfaitaire dont le volume
+# soutenu vient d'être inclus dans _wms_forfait_overflow_episodes
+# (TASK-057), en attente de la création réelle de la ligne de facture. Voir la
+# docstring de _wms_stash_pending_overrun_episodes.
+_OVERRUN_PENDING_KEY = "wms_3pl_billing.pending_overrun_episodes"
+
+# Découpage forfait / dépassement du dernier _qty_forfait, mémorisé pour que
+# _generate_invoice_draft_atomic émette DEUX lignes de facture (INV-110)
+# sans jamais recalculer le dépassement : _wms_forfait_overflow_episodes
+# mémorise ses épisodes candidats au passage, et le rappeler rejouerait cette
+# mémorisation. Le calcul reste donc unique, seule sa restitution est scindée.
+_FORFAIT_SPLIT_PENDING_KEY = "wms_3pl_billing.pending_forfait_split"
+
+# Même patron encore (TASK-077) : la base retenue par
+# _qty_overrun_insurance — réelle ou estimée au prorata, le volume de
+# dépassement, la valeur du surplus et le taux — mémorisée le temps que
+# _generate_invoice_draft_atomic crée la ligne de facture qui la portera.
+# Ces valeurs sont la PREUVE de ce qui a été facturé : les recalculer à la
+# création de la ligne rouvrirait la porte qu'INV-115 ferme, puisqu'un tarif
+# ou une valeur modifiés après coup réécriraient une facture déjà émise.
+_OVERRUN_INSURANCE_PENDING_KEY = "wms_3pl_billing.pending_overrun_insurance"
+
+# Même patron encore : l'assiette du Stock facturable retenue par
+# _qty_storage — une ligne wms.billing.stock.basis par palette — mémorisée
+# le temps que _generate_invoice_draft_atomic crée la ligne de facture
+# qu'elle alimente. Le gel de l'assiette sur cette ligne se fait
+# strictement après le succès réel de account.move.create().
+_STORAGE_BASIS_PENDING_KEY = "wms_3pl_billing.pending_storage_basis"
+
+
+class ContractLine(models.Model):
+    """Extend contract.line with 3PL tariff qty_type values.
+
+    Adds four new selection items to ``qty_type`` and overrides
+    ``_get_quantity_to_invoice`` to dispatch to the four tariff methods
+    when one of the 3PL types is active.
+
+    The DG validation gate is checked here: if the parent contract is not
+    in ``validated`` or ``invoiced`` state, quantity computation raises
+    UserError.
+    """
+
+    _inherit = "contract.line"
+
+    _wms_unique_active_forfait_contract = models.Constraint(
+        "UNIQUE(wms_active_forfait_contract_id)",
+        "Only one active forfait billing line is allowed per contract.",
+    )
+
+    # Extend the qty_type selection — selection_add preserves existing values.
+    # ondelete="set default" is required by Odoo 19 for selection fields that
+    # are required; falls back to the base model default value ("fixed").
+    qty_type = fields.Selection(
+        selection_add=WMS_QTY_TYPES,
+        ondelete={key: "set default" for key in WMS_QTY_TYPE_KEYS},
+    )
+    wms_active_forfait_contract_id = fields.Many2one(
+        "contract.contract",
+        compute="_compute_wms_active_forfait_contract_id",
+        store=True,
+        index=True,
+        copy=False,
+    )
+    wms_service_catalog_id = fields.Many2one(
+        "wms.service.catalog",
+        string="Accessory Service",
+        ondelete="restrict",
+        index=True,
+        help="Prestation accessoire que cette ligne tarife. C'est ce lien qui "
+        "garantit qu'une prestation absente du contrat n'a pas de ligne, "
+        "donc ne peut jamais atterrir sur une facture — l'absence est "
+        "structurelle et non le résultat d'un filtre sur un montant.",
+    )
+
+    @api.depends("contract_id", "qty_type", "is_canceled")
+    def _compute_wms_active_forfait_contract_id(self):
+        for line in self:
+            line.wms_active_forfait_contract_id = (
+                line.contract_id
+                if line.qty_type == "wms_forfait" and not line.is_canceled
+                else False
+            )
+
+    @api.constrains("qty_type", "wms_service_catalog_id", "is_canceled", "contract_id")
+    def _check_wms_service_catalog(self):
+        """Une ligne SERV nomme sa prestation, et une seule ligne par prestation.
+
+        Sans prestation nommée, la ligne ne peut agréger aucun événement : elle
+        facturerait zéro pour toujours, en silence — une prestation rendue et
+        jamais facturée est une perte sèche. Avec deux lignes pour la même
+        prestation, chacune agrégerait les *mêmes* événements et le client
+        serait facturé deux fois. Les deux défauts sont barrés à la saisie.
+        """
+        for line in self:
+            if line.qty_type != "wms_service" or line.is_canceled:
+                continue
+            if not line.wms_service_catalog_id:
+                raise ValidationError(
+                    _(
+                        "La ligne « %(line)s » facture des services "
+                        "accessoires sans dire laquelle des prestations "
+                        "du catalogue elle tarife.",
+                        line=line.name or line.id,
+                    )
+                )
+            if self.search_count(
+                [
+                    ("id", "!=", line.id),
+                    ("contract_id", "=", line.contract_id.id),
+                    ("qty_type", "=", "wms_service"),
+                    ("wms_service_catalog_id", "=", line.wms_service_catalog_id.id),
+                    ("is_canceled", "=", False),
+                ]
+            ):
+                raise ValidationError(
+                    _(
+                        "La prestation « %(service)s » est déjà tarifée par "
+                        "une autre ligne de ce contrat : deux lignes "
+                        "agrégeraient les mêmes prestations rendues et le "
+                        "client serait facturé deux fois.",
+                        service=line.wms_service_catalog_id.display_name,
+                    )
+                )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if (
+                vals.get("qty_type") == "wms_forfait"
+                and not vals.get("is_canceled")
+                and vals.get("contract_id")
+                and self.search_count(
+                    [
+                        ("contract_id", "=", vals["contract_id"]),
+                        ("qty_type", "=", "wms_forfait"),
+                        ("is_canceled", "=", False),
+                    ]
+                )
+            ):
+                raise ValidationError(
+                    _("Only one active forfait billing line is allowed per contract.")
+                )
+        return super().create(vals_list)
+
+    def write(self, vals):
+        for line in self:
+            contract_id = vals.get("contract_id", line.contract_id.id)
+            qty_type = vals.get("qty_type", line.qty_type)
+            is_canceled = vals.get("is_canceled", line.is_canceled)
+            if qty_type == "wms_forfait" and not is_canceled and self.search_count(
+                [
+                    ("id", "!=", line.id),
+                    ("contract_id", "=", contract_id),
+                    ("qty_type", "=", "wms_forfait"),
+                    ("is_canceled", "=", False),
+                ]
+            ):
+                raise ValidationError(
+                    _("Only one active forfait billing line is allowed per contract.")
+                )
+        return super().write(vals)
+
+    # ── Public override ────────────────────────────────────────────────────
+
+    def _get_quantity_to_invoice(
+        self, period_first_date, period_last_date, invoice_date
+    ):
+        """Override to handle 3PL tariff quantity computation.
+
+        Falls through to super() for non-3PL qty_type values so existing
+        ``fixed`` and ``variable`` types are unaffected.
+        """
+        self.ensure_one()
+        line = self.with_company(self.contract_id.company_id)
+
+        if line.qty_type not in WMS_QTY_TYPE_KEYS:
+            return super(ContractLine, line)._get_quantity_to_invoice(
+                period_first_date, period_last_date, invoice_date
+            )
+
+        # DG validation gate
+        line._check_contract_validated()
+
+        if not period_first_date or not period_last_date:
+            return 0.0
+
+        # SERV — court-circuite wms.tariff.config volontairement : les
+        # douze prestations sont tarifées une par une sur la ligne de contrat
+        # (price_unit), pas par un modèle tarifaire commun. Les faire passer
+        # par le garde-fou « no tariff config → 0.0 » rendrait toute prestation
+        # rendue non facturable, ce que la règle des services accessoires interdit.
+        if line.qty_type == "wms_service":
+            return line._qty_services(period_first_date, period_last_date)
+
+        tariff = line._get_tariff_config()
+        if not tariff:
+            _logger.warning(
+                "wms_3pl_billing: no tariff config for line %s (contract %s, type %s) — returning 0",
+                line.id,
+                line.contract_id.name,
+                line.qty_type,
+            )
+            return 0.0
+
+        dispatch = {
+            "wms_storage": line._qty_storage,
+            "wms_handling": line._qty_handling,
+            "wms_insurance": line._qty_insurance,
+            "wms_forfait": line._qty_forfait,
+            "wms_overrun_insurance": line._qty_overrun_insurance,
+        }
+        method = dispatch[line.qty_type]
+        qty = method(tariff, period_first_date, period_last_date)
+        _logger.debug(
+            "wms_3pl_billing: line %s qty_type=%s period=%s→%s qty=%s",
+            line.id,
+            line.qty_type,
+            period_first_date,
+            period_last_date,
+            qty,
+        )
+        return qty
+
+    # ── Private helpers ────────────────────────────────────────────────────
+
+    def _check_contract_validated(self):
+        """Raise UserError if the contract is not validated or invoiced."""
+        contract = self.contract_id
+        state = contract.x_wms_validation_state
+        if state not in ("validated", "invoiced"):
+            raise UserError(
+                _(
+                    "Contract '%s' must be validated by the DG before billing quantities "
+                    "can be computed. Current state: %s"
+                )
+                % (contract.name, state or "draft")
+            )
+
+    def _get_tariff_config(self):
+        """Return the WmsTariffConfig record for this line's tariff model.
+
+        Maps qty_type → tariff_model key and searches the contract's configs.
+        Returns first match or empty recordset.
+        """
+        model_map = {
+            "wms_storage": "storage",
+            "wms_handling": "handling",
+            "wms_insurance": "insurance",
+            "wms_forfait": "forfait",
+            # La couverture du risque sur dépassement lit le MÊME
+            # modèle tarifaire « forfait » que le dépassement lui-même. Ses
+            # deux entrées — palettes contractuelles et valeur déclarée
+            # contractuelle — sont le dénominateur et le numérateur d'une
+            # seule fraction ; les répartir sur deux configurations les
+            # laisserait diverger.
+            "wms_overrun_insurance": "forfait",
+        }
+        tariff_model = model_map.get(self.qty_type)
+        return self.env["wms.tariff.config"].search(
+            [
+                ("contract_id", "=", self.contract_id.id),
+                ("tariff_model", "=", tariff_model),
+                ("validation_state", "=", "validated"),
+            ],
+            limit=1,
+        )
+
+    def _get_owner(self):
+        """Return the owner partner from the contract.
+
+        Reads ``partner_id`` on contract.contract, which is the client/owner
+        in a 3PL context.
+        """
+        return self.contract_id.partner_id
+
+    # ── Tariff methods ─────────────────────────────────────────────────────
+
+    def _qty_storage(self, tariff, period_first_date, period_last_date):
+        """Compute billed storage quantity applying the month-end rule.
+
+        L'assiette et sa source
+        =======================
+
+            Stock facturable = Stock initial + Entrées du mois
+            Entreposage      = Stock facturable × tarif contractuel palette
+
+        La règle s'énonce en toutes lettres sur un exemple chiffré :
+        « Stock au 1er du mois : 400 palettes. Entrées : 250 / Sorties
+        clients : 180. SORTIES ne sont pas significatives et ne concernent
+        pas la facturation. Stock facturable fin de période : 400 + 250 =
+        **650** palettes » — jamais 400 + 250 - 180 = 470, le résultat
+        « intuitif » qu'un développeur de bonne foi prendrait pour la
+        correction d'un bug (FLOW-080). Cette méthode ne soustrait donc
+        RIEN, et ne filtre jamais par emplacement : un transfert interne
+        (Transfert C1→C2, Déplacement R2→R8, passage zone tampon→chambre)
+        déplace une palette sans changer son identité, donc sans
+        changer l'assiette (INV-118, FLOW-081).
+
+        L'assiette vient de ``wms.billing.stock.basis``, une **mesure de
+        facturation dédiée** : une ligne par palette et par période, motif
+        ``initial`` ou ``receipt``, dédoublonnée par référence unique de
+        palette (INV-119). Elle ne vient PLUS de ``wms.stock.snapshot``, et
+        c'est le cœur du correctif : ce relevé calcule un stock physique
+        **net** (entrées − sorties, cumulé, combinaisons à net ≤ 0 écartées,
+        en unité produit). Le brancher sur la facturation facturait 470 au
+        lieu de 650 sur l'exemple de référence, et faisait disparaître toute
+        palette entrée puis sortie dans le même mois — exactement le cas que
+        la règle exige de compter. ``wms.stock.snapshot`` garde son sens de
+        relevé d'inventaire physique et n'est pas modifié ; voir
+        ``docs/analysis/2026-09-07_base_stock_facturable_ecart_S5.md``
+        (option D) et la docstring de ``wms.billing.stock.basis``.
+
+        Le compte se fait par palette (INV-119), donc
+        ``len(rows)`` — jamais une somme de quantités produit : une palette
+        porte plusieurs cartons, et une palette entamée compte toujours pour
+        une palette entière.
+
+        La Règle fin de mois module le TARIF, pas l'assiette
+        ====================================================
+
+        Retourne une « quantité équivalente » exprimée en unités au tarif
+        standard, pour que le ``price_unit`` de la ligne de contrat reste
+        ``rate_storage`` :
+
+            qty_equivalent = pallets_standard
+                             + pallets_late × (rate_late / rate_standard)
+
+        Aucune palette n'est retirée de l'assiette par la Règle fin de mois : seule sa
+        pondération change.
+
+        L'« Ajustement validé » (dernière ligne de la table des évènements) suit la même
+        logique que le reste : un ajustement positif (palettes retrouvées)
+        entre comme une entrée — une palette de plus dans le référentiel ;
+        un ajustement négatif (manquant constaté) n'est jamais retranché, par
+        symétrie avec une sortie client. Décision documentée dans TASK-078, à
+        confirmer en recette comptable.
+        """
+        owner = self._get_owner()
+        if not owner:
+            return 0.0
+
+        rows = self.env["wms.billing.stock.basis"]._wms_measure_period(
+            self.contract_id, period_first_date, period_last_date
+        )
+
+        if not rows:
+            # Bruyant, jamais silencieux : un zéro d'assiette est un mois non
+            # facturé. Le cas légitime existe — un client neuf qui n'a encore
+            # rien stocké — mais il doit rester lisible dans le journal, parce
+            # qu'un zéro dû à des palettes non saisies lui ressemble trait
+            # pour trait et ne se voit nulle part ailleurs.
+            _logger.warning(
+                "wms_3pl_billing: assiette du Stock facturable VIDE pour owner=%s "
+                "contrat=%s période=%s→%s — aucune palette présente à "
+                "l'ouverture ni reçue dans le mois. L'entreposage ne sera "
+                "pas facturé pour cette période ; si le client détenait de "
+                "la marchandise, ses palettes ne sont pas enregistrées.",
+                owner.name,
+                self.contract_id.name,
+                period_first_date,
+                period_last_date,
+            )
+            return 0.0
+
+        # INV-117/INV-118/INV-119 : une palette, une unité. Aucune
+        # soustraction, aucun filtre d'emplacement — voir la docstring.
+        total_pallets = float(len(rows))
+
+        # L'assiette retenue est mémorisée le temps que la facture existe
+        # réellement ; c'est ``contract.contract._wms_link_storage_basis_
+        # invoice_lines`` qui la gèle sur la ligne créée, jamais ici. Même
+        # patron transactionnel que la couverture du risque (INV-029) : si
+        # aucune facture n'est créée, rien n'a été gelé et la mesure reste un
+        # brouillon remesurable.
+        self._wms_stash_pending_storage_basis(rows)
+
+        if tariff.late_rule == "none" or not tariff.rate_storage:
+            return total_pallets
+
+        # Month-end rule: pallets whose first entry falls in the contractual
+        # end-of-month window are billed at the reduced rate.
+        late_qty = self._compute_late_entry_qty(
+            owner, period_first_date, period_last_date, rows, tariff
+        )
+        standard_qty = total_pallets - late_qty
+
+        # Convert to equivalent units at standard rate
+        rate_ratio = (
+            tariff.rate_storage_late / tariff.rate_storage
+            if tariff.rate_storage
+            else 0.0
+        )
+        return standard_qty + (late_qty * rate_ratio)
+
+    def _wms_stash_pending_storage_basis(self, rows):
+        """Mémoriser l'assiette retenue en attente de sa ligne de facture.
+
+        Même patron que :meth:`_wms_stash_pending_risk_coverage` et
+        :meth:`_wms_stash_pending_overrun_episodes` : ``account.move.line``
+        n'existe pas encore quand la quantité est calculée, et geler
+        l'assiette avant que la facture existe la rendrait immuable pour une
+        facture qui pourrait ne jamais être créée.
+        """
+        self.ensure_one()
+        data = self.env.cr.precommit.data.setdefault(_STORAGE_BASIS_PENDING_KEY, {})
+        data[self.id] = rows
+
+    def _wms_pop_pending_storage_basis(self):
+        """Récupérer et oublier l'assiette en attente de rattachement."""
+        self.ensure_one()
+        data = self.env.cr.precommit.data.get(_STORAGE_BASIS_PENDING_KEY, {})
+        return data.pop(self.id, self.env["wms.billing.stock.basis"])
+
+    def _wms_business_day_of(self, timestamp):
+        """Jour métier auquel rattacher ``timestamp`` pour la Règle fin de mois.
+
+        Point d'extension (INV-135, TASK-085) : seul, ce module ne connaît
+        pas de fuseau de clôture et retombe sur le jour calendaire UTC naïf
+        tel qu'Odoo stocke ``reception_datetime`` (comportement historique
+        inchangé). ``wms_audit_config`` surcharge cette méthode pour router
+        la coupure de jour par ``res.company.wms_business_day`` — sans
+        modifier aucune formule de montant.
+        """
+        self.ensure_one()
+        return timestamp.date()
+
+    def _compute_late_entry_qty(
+        self, owner, period_first_date, period_last_date, basis_rows, tariff
+    ):
+        """Nombre de palettes de l'assiette entrées dans la fenêtre de la Règle fin de mois.
+
+        « First entry » is anchored on ``wms.pallet.reception_datetime``
+        (TASK-051) — the authoritative business date a pallet entered the
+        warehouse — never on the earliest ``stock.move.line`` landing in the
+        *current billing period* alone. That period-local heuristic conflated
+        a genuine new arrival with a later internal reslotting move (zone
+        change, relocation) of a pallet that had been in stock for months: if
+        the reslotting fell in the end-of-month window it was misread as a
+        fresh entry and billed at the reduced rate — a silent under-billing
+        defect (TASK-058 fix-request F-1, INV-021).
+
+        Depuis le passage à ``wms.billing.stock.basis``, cet ancrage
+        n'est plus une heuristique à rapprocher d'une ligne de relevé : chaque
+        ligne d'assiette EST une palette et porte sa ``reception_datetime``
+        figée. Le repli par ``stock.move.line`` — et avec lui la possibilité
+        même qu'un reslotting interne soit pris pour une entrée — a donc
+        disparu : il n'y a plus de combinaison orpheline à rattraper.
+
+        Le seuil est celui du contrat (``late_rule``), jamais un jour fixe :
+        un 23 en dur est arithmétiquement faux les cinq mois qui ne comptent
+        pas 30 jours (INV-020).
+        """
+        # Threshold day for this very month, derived from the contractual rule.
+        threshold_date = tariff._wms_get_late_threshold_date(
+            tariff.late_rule, period_first_date
+        )
+        if threshold_date is None:
+            return 0.0
+
+        return float(
+            sum(
+                1
+                for row in basis_rows
+                if self._wms_business_day_of(row.reception_datetime)
+                >= threshold_date
+            )
+        )
+
+    def _qty_handling(self, tariff, period_first_date, period_last_date):
+        """Compute handling charges: (pallets received × rate_in) + (pallets shipped × rate_out).
+
+        Counts validated incoming and outgoing stock.picking for the owner in the
+        billing period.  Returns total handling amount in DH.  Since the contract
+        line price_unit is typically 1 for handling, the quantity IS the amount.
+        """
+        owner = self._get_owner()
+        if not owner:
+            return 0.0
+
+        period_dt_start = fields.Datetime.from_string(
+            fields.Date.to_string(period_first_date) + " 00:00:00"
+        )
+        period_dt_end = fields.Datetime.from_string(
+            fields.Date.to_string(period_last_date) + " 23:59:59"
+        )
+
+        # Incoming validated pickings (receipts)
+        incoming = self.env["stock.picking"].search(
+            [
+                ("partner_id", "=", owner.id),
+                ("picking_type_code", "=", "incoming"),
+                ("state", "=", "done"),
+                ("date_done", ">=", period_dt_start),
+                ("date_done", "<=", period_dt_end),
+                ("company_id", "=", self.contract_id.company_id.id),
+            ]
+        )
+        # Outgoing validated pickings (deliveries)
+        outgoing = self.env["stock.picking"].search(
+            [
+                ("partner_id", "=", owner.id),
+                ("picking_type_code", "=", "outgoing"),
+                ("state", "=", "done"),
+                ("date_done", ">=", period_dt_start),
+                ("date_done", "<=", period_dt_end),
+                ("company_id", "=", self.contract_id.company_id.id),
+            ]
+        )
+
+        malformed = (incoming | outgoing).move_line_ids.filtered(
+            lambda move_line: move_line.state == "done"
+            and move_line.quantity
+            and move_line.owner_id != owner
+        )
+        if malformed:
+            raise UserError(
+                _(
+                    "Handling records for contract '%s' contain missing or "
+                    "inconsistent owner evidence."
+                )
+                % self.contract_id.display_name
+            )
+
+        qty_in = sum(
+            ml.quantity
+            for pick in incoming
+            for ml in pick.move_line_ids
+            if ml.state == "done"
+        )
+        qty_out = sum(
+            ml.quantity
+            for pick in outgoing
+            for ml in pick.move_line_ids
+            if ml.state == "done"
+        )
+
+        total = (qty_in * tariff.rate_handling_in) + (qty_out * tariff.rate_handling_out)
+        _logger.debug(
+            "wms_3pl_billing: handling owner=%s qty_in=%.2f qty_out=%.2f total=%.2f",
+            owner.name,
+            qty_in,
+            qty_out,
+            total,
+        )
+        return total
+
+    def _qty_insurance(self, tariff, period_first_date, period_last_date):
+        """Couverture du risque, une fois par palette, à la première entrée.
+
+        Remplace l'ancien calcul agrégé sur les réceptions
+        (``sum(wms_valeur_declaree) × rate_insurance / 100``) : celui-ci
+        refacturait la même marchandise à chaque période tant qu'elle
+        restait en stock, en violation de UAT-04 (« Même si ces palettes
+        restent trois mois, la contribution n'est pas recalculée chaque
+        mois »). Le montant est désormais porté par la palette elle-même
+        (``wms.pallet.risk_coverage_amount``, TASK-055), et
+        ``risk_coverage_invoiced`` garantit qu'aucune palette n'est comptée
+        deux fois — ni sur cette période, ni sur aucune période ultérieure
+        (INV-029).
+
+        ``tariff`` n'est plus utilisé ici : la résolution du taux se fait
+        désormais par palette (contrat du client → société → 0,17 % de
+        repli — voir ``wms.pallet._wms_resolve_risk_coverage_rate``), le
+        seul rôle de ``tariff`` étant de confirmer qu'un modèle
+        « insurance » existe pour ce contrat (déjà vérifié par l'appelant).
+        """
+        self.ensure_one()
+        owner = self._get_owner()
+        if not owner:
+            return 0.0
+
+        period_dt_start = fields.Datetime.from_string(
+            fields.Date.to_string(period_first_date) + " 00:00:00"
+        )
+        period_dt_end = fields.Datetime.from_string(
+            fields.Date.to_string(period_last_date) + " 23:59:59"
+        )
+
+        pallets = self.env["wms.pallet"].search(
+            [
+                ("owner_id", "=", owner.id),
+                ("company_id", "=", self.contract_id.company_id.id),
+                ("risk_coverage_invoiced", "=", False),
+                ("reception_datetime", ">=", period_dt_start),
+                ("reception_datetime", "<=", period_dt_end),
+            ]
+        )
+        if not pallets:
+            return 0.0
+
+        # Erreur explicite plutôt qu'une couverture à zéro silencieuse
+        # (FLOW-019, edge case) : rien n'est marqué facturé tant qu'une
+        # palette n'est pas prête.
+        for pallet in pallets:
+            pallet._wms_check_ready_for_risk_coverage()
+
+        total = sum(pallets.mapped("risk_coverage_amount"))
+        # TASK-055 fix cycle 1 (F-1, INV-029) : NE PAS marquer
+        # ``risk_coverage_invoiced`` ici. À ce stade, l'appelant
+        # (``_generate_invoice_draft``) n'a pas encore appelé
+        # ``account.move.create()`` — d'autres lignes du même contrat
+        # peuvent encore lever une exception, et ``action_wms_billing_
+        # month_end`` ne fait qu'un ``except Exception: continue`` par
+        # contrat, sans savepoint. Marquer facturé ici rendrait ce drapeau
+        # (à sens unique) définitif même si aucune facture n'est jamais
+        # créée. On se contente donc de mémoriser les palettes candidates ;
+        # c'est ``contract.contract._wms_link_risk_coverage_invoice_lines``
+        # — qui ne s'exécute que strictement après le succès réel de
+        # ``account.move.create()`` — qui écrit désormais
+        # ``risk_coverage_invoiced=True``.
+        self._wms_stash_pending_risk_coverage(pallets)
+        _logger.debug(
+            "wms_3pl_billing: risk coverage owner=%s pallets=%s total=%.2f",
+            owner.name,
+            pallets.mapped("name"),
+            total,
+        )
+        return total
+
+    def _wms_stash_pending_risk_coverage(self, pallets):
+        """Mémoriser les palettes candidates à la couverture de risque.
+
+        ``account.move.line`` n'existe pas encore au moment où
+        ``_qty_insurance`` calcule le montant : le rapprochement — et la
+        pose définitive de ``risk_coverage_invoiced=True`` (TASK-055 fix
+        cycle 1, F-1) — se fait après coup, une fois la facture réellement
+        créée, dans
+        ``contract.contract._wms_link_risk_coverage_invoice_lines``, via
+        ``_wms_pop_pending_risk_coverage_pallets``. Si aucune facture n'est
+        jamais créée pour ce contrat (exception ailleurs dans le contrat,
+        ``account.move.create()`` en échec), ces palettes ne sont jamais
+        mutées : l'entrée reste simplement non récupérée dans
+        ``cr.precommit.data`` jusqu'à la fin de la transaction, sans effet
+        sur la base.
+        """
+        self.ensure_one()
+        data = self.env.cr.precommit.data.setdefault(_RISK_COVERAGE_PENDING_KEY, {})
+        data[self.id] = pallets
+
+    def _wms_pop_pending_risk_coverage_pallets(self):
+        """Récupérer et oublier les palettes en attente de rapprochement."""
+        self.ensure_one()
+        data = self.env.cr.precommit.data.get(_RISK_COVERAGE_PENDING_KEY, {})
+        return data.pop(self.id, self.env["wms.pallet"])
+
+    def _qty_forfait(self, tariff, period_first_date, period_last_date):
+        """Compute flat-rate forfait + overflow.
+
+        Returns forfait_amount + the dépassement forfaitaire charge
+        (TASK-057). ``price_unit`` on the contract line should be
+        1 DH so that quantity = total DH.
+        """
+        owner = self._get_owner()
+        if not owner:
+            self._wms_stash_forfait_split(tariff.forfait_amount, 0.0)
+            return tariff.forfait_amount
+
+        overflow_amount = self._wms_forfait_overflow(
+            tariff, period_first_date, period_last_date, owner
+        )
+        total = tariff.forfait_amount + overflow_amount
+        self._wms_stash_forfait_split(tariff.forfait_amount, overflow_amount)
+        _logger.debug(
+            "wms_3pl_billing: forfait owner=%s forfait_amount=%.2f overflow=%.2f total=%.2f",
+            owner.name,
+            tariff.forfait_amount,
+            overflow_amount,
+            total,
+        )
+        return total
+
+    def _wms_forfait_overflow(self, tariff, period_first_date, period_last_date, owner):
+        """Montant du dépassement forfaitaire (TASK-057).
+
+        Délègue à la machine à états 24 h/48 h de ``wms_forfait_overrun``
+        (``wms.overrun.episode``) quand ce module est installé : facture le
+        volume **soutenu** d'un épisode d'au moins 48 h, au tarif mensuel
+        complet, sans prorata — jamais le pic instantané.
+
+        Replie sur le calcul historique (:meth:`_wms_forfait_overflow_legacy`,
+        l'instantané naïf de fin de période) quand ``wms_forfait_overrun``
+        n'est pas installé : ``wms_3pl_billing`` ne dépend pas de
+        ``wms_forfait_overrun`` — c'est l'inverse qui est vrai (TASK-056),
+        et une dépendance dans les deux sens créerait un cycle de modules
+        Odoo. Le test de présence du modèle (``"wms.overrun.episode" in
+        self.env``) est le patron déjà utilisé dans ce dépôt pour une
+        intégration inter-module optionnelle (voir
+        ``wms_occupancy_record._contract_covers_datetime``, qui teste de
+        la même façon la présence de ``contract_termination``).
+        """
+        self.ensure_one()
+        if "wms.overrun.episode" in self.env:
+            return self._wms_forfait_overflow_episodes(
+                tariff, period_first_date, period_last_date, owner
+            )
+        return self._wms_forfait_overflow_legacy(
+            tariff, period_first_date, period_last_date, owner
+        )
+
+    def _wms_forfait_overflow_legacy(self, tariff, period_first_date, period_last_date, owner):
+        """Calcul historique : dépassement instantané du dernier relevé mensuel.
+
+        Conservé pour que ``wms_3pl_billing`` reste utilisable seul, sans
+        ``wms_forfait_overrun``. TASK-057 documente ce calcul comme le mode
+        d'échec exact qu'il remplace dès que le suivi de l'Occupation est
+        disponible : ni tolérance de 24 h, ni volume soutenu — il facture
+        le pic instantané du dernier relevé mensuel de stock (sur-facturation
+        possible), et n'a aucune notion de dépassement « maintenu ».
+        """
+        volume = self._wms_legacy_overrun_volume(
+            tariff, period_first_date, period_last_date, owner
+        )
+        return volume * tariff.rate_overflow
+
+    def _wms_legacy_snapshot_domain(self, owner, period_first_date, period_last_date):
+        """Relevés MENSUELS du client sur la période — jamais les autres types.
+
+        Le cron quotidien (``snapshot_type = daily``) et les éditions à la
+        demande (``manual``) décrivent le même stock sous un autre angle :
+        les compter reviendrait à facturer deux fois les mêmes palettes.
+        """
+        return [
+            ("owner_id", "=", owner.id),
+            ("company_id", "=", self.contract_id.company_id.id),
+            ("snapshot_type", "=", "monthly"),
+            ("date", ">=", period_first_date),
+            ("date", "<=", period_last_date),
+        ]
+
+    def _wms_legacy_billing_snapshot_date(
+        self, owner, period_first_date, period_last_date
+    ):
+        """Date du relevé mensuel le plus récent de la période, sinon ``False``.
+
+        Filtrer sur ``monthly`` ne suffit pas : ``recurring_rule_type`` vient
+        d'OCA ``contract`` et autorise le trimestre ou l'année. Sommer les
+        relevés mensuels d'une telle période rejouerait, en plus petit,
+        l'erreur de grandeur que ce correctif supprime — le seuil du forfait
+        s'exprime en palettes, pas en palettes-mois.
+        """
+        latest = self.env["wms.stock.snapshot"].search(
+            self._wms_legacy_snapshot_domain(
+                owner, period_first_date, period_last_date
+            ),
+            order="date desc",
+            limit=1,
+        )
+        return latest.date
+
+    def _wms_legacy_overrun_volume(
+        self, tariff, period_first_date, period_last_date, owner
+    ):
+        """Volume de dépassement du calcul historique, en palettes.
+
+        L'assiette est le relevé mensuel le plus récent de la période, pris
+        comme un tout : toutes ses lignes — un emplacement, un produit, un
+        lot chacune — composent le stock d'un même instant et s'additionnent.
+        """
+        billing_date = self._wms_legacy_billing_snapshot_date(
+            owner, period_first_date, period_last_date
+        )
+        if not billing_date:
+            # Se rabattre sur les lignes quotidiennes présentes facturerait
+            # une assiette partielle sans que personne ne le sache ; mieux
+            # vaut ne rien facturer et le dire. Niveau warning comme
+            # l'assiette du Stock facturable vide plus haut dans ce fichier : une assiette
+            # absente se voit, elle ne se devine pas.
+            _logger.warning(
+                "wms_3pl_billing: forfait (legacy, wms_forfait_overrun absent) "
+                "owner=%s période=%s→%s — aucun relevé mensuel "
+                "(wms.stock.snapshot, snapshot_type=monthly) sur la période : "
+                "dépassement forfaitaire non facturé (volume 0).",
+                owner.name,
+                period_first_date,
+                period_last_date,
+            )
+            return 0.0
+        snapshots = self.env["wms.stock.snapshot"].search(
+            self._wms_legacy_snapshot_domain(
+                owner, period_first_date, period_last_date
+            )
+            + [("date", "=", billing_date)]
+        )
+        actual_pallets = sum(snapshots.mapped("qty"))
+        overflow = max(0.0, actual_pallets - tariff.forfait_threshold)
+        _logger.debug(
+            "wms_3pl_billing: forfait (legacy, wms_forfait_overrun absent) "
+            "owner=%s relevé=%s pallets=%.2f threshold=%.2f overflow=%.2f",
+            owner.name,
+            billing_date,
+            actual_pallets,
+            tariff.forfait_threshold,
+            overflow,
+        )
+        return overflow
+
+    def _wms_forfait_overflow_episodes(self, tariff, period_first_date, period_last_date, owner):
+        """Dépassement forfaitaire via la machine à états (TASK-057).
+
+        Le volume facturé du mois est le maximum (jamais la somme,
+        INV-039) des ``sustained_overrun`` des épisodes facturables non
+        encore facturés touchant la période. Lève ``UserError`` (propagée
+        depuis ``wms.overrun.episode._sync_episodes``) sur un trou dans la
+        série d'Occupation (FLOW-023, chemin d'erreur).
+
+        Les épisodes candidats sont seulement mémorisés ici
+        (:meth:`_wms_stash_pending_overrun_episodes`) — jamais marqués
+        facturés à ce stade : ``account.move.line`` n'existe pas encore.
+        Voir l'avertissement de sécurité transactionnelle de TASK-057 et
+        son pendant déjà en place pour la couverture du risque
+        (``_qty_insurance`` ci-dessus, TASK-055 F-1, INV-029) : le
+        rapprochement définitif — et la pose de
+        ``wms.overrun.episode.billed = True`` — se fait dans
+        ``contract.contract._wms_link_overrun_episode_invoice_lines``, qui
+        ne s'exécute que strictement après le succès réel de
+        ``account.move.create()``.
+        """
+        self.ensure_one()
+        volume, episodes = self._wms_billable_overrun_episodes(
+            owner, period_first_date, period_last_date
+        )
+        if not volume:
+            return 0.0
+        if not tariff.rate_overflow:
+            return 0.0
+        self._wms_stash_pending_overrun_episodes(episodes)
+        _logger.debug(
+            "wms_3pl_billing: overrun owner=%s volume=%s episodes=%s rate_overflow=%.2f",
+            owner.name,
+            volume,
+            episodes.ids,
+            tariff.rate_overflow,
+        )
+        return volume * tariff.rate_overflow
+
+    def _wms_billable_overrun_episodes(self, owner, period_first_date, period_last_date):
+        """(volume retenu, épisodes) du mois — l'unique lecture de TASK-057.
+
+        Point d'entrée partagé par les deux postes que le dépassement
+        alimente : le dépassement lui-même (``_wms_forfait_overflow_
+        episodes``) et sa couverture du risque (``_qty_overrun_
+        insurance``). Les deux doivent facturer le MÊME volume ; leur donner
+        chacun son appel les laisserait diverger à la première évolution de
+        la qualification, et la couverture assurerait alors un surplus que le
+        dépassement ne facture pas — ou l'inverse (failure mode (d) de TASK-077).
+
+        Le volume est le maximum (jamais la somme, INV-039) des
+        ``sustained_overrun`` — volume soutenu d'un épisode d'au moins 48 h,
+        jamais le pic instantané. Rien n'est recalculé ici : la
+        qualification appartient à ``wms.overrun.episode``.
+        """
+        self.ensure_one()
+        # Episodes are financial evidence: business roles are deliberately
+        # read-only. This private server-side billing path is the sole writer.
+        Episode = (
+            self.env["wms.overrun.episode"]
+            .sudo()
+            .with_company(self.contract_id.company_id)
+        )
+        return Episode._get_monthly_billable_overrun(
+            owner.id, self.contract_id.id, period_first_date, period_last_date
+        )
+
+    def _wms_stash_pending_overrun_episodes(self, episodes):
+        """Mémoriser les épisodes candidats à la facturation du dépassement.
+
+        Même patron transactionnel que
+        :meth:`_wms_stash_pending_risk_coverage` : si aucune facture n'est
+        jamais créée pour ce contrat (exception ailleurs dans le contrat,
+        ``account.move.create()`` en échec), ces épisodes ne sont jamais
+        mutés — l'entrée reste simplement non récupérée dans
+        ``cr.precommit.data`` jusqu'à la fin de la transaction, sans effet
+        sur la base (TASK-057, avertissement de sécurité transactionnelle).
+        """
+        self.ensure_one()
+        data = self.env.cr.precommit.data.setdefault(_OVERRUN_PENDING_KEY, {})
+        data[self.id] = episodes
+
+    def _wms_pop_pending_overrun_episodes(self):
+        """Récupérer et oublier les épisodes en attente de rapprochement."""
+        self.ensure_one()
+        data = self.env.cr.precommit.data.get(_OVERRUN_PENDING_KEY, {})
+        return data.pop(self.id, self.env["wms.overrun.episode"])
+
+    def _wms_stash_forfait_split(self, forfait_amount, overflow_amount):
+        """Mémoriser le découpage forfait / dépassement du calcul en cours."""
+        self.ensure_one()
+        data = self.env.cr.precommit.data.setdefault(_FORFAIT_SPLIT_PENDING_KEY, {})
+        data[self.id] = (forfait_amount, overflow_amount)
+
+    def _wms_pop_forfait_split(self, total):
+        """Restituer (forfait, dépassement) du dernier ``_qty_forfait``.
+
+        ``total`` est la quantité que ``_get_quantity_to_invoice`` vient de
+        rendre : elle sert de repli si aucun découpage n'a été mémorisé —
+        cas d'un ``qty_type`` forfaitaire sans configuration tarifaire, où
+        la ligne vaut zéro, et cas d'un appelant tiers qui aurait court-
+        circuité ``_qty_forfait``. Le repli attribue tout au forfait plutôt
+        que d'inventer un dépassement : sur-facturer la rubrique B serait
+        le défaut que cette tâche corrige, à l'envers.
+        """
+        self.ensure_one()
+        data = self.env.cr.precommit.data.get(_FORFAIT_SPLIT_PENDING_KEY, {})
+        return data.pop(self.id, (total, 0.0))
+
+    # ── Couverture du risque sur dépassement (TASK-077) ────────────────
+
+    def _wms_retained_overrun_pallets(
+        self, tariff, period_first_date, period_last_date, owner
+    ):
+        """(palettes en dépassement retenues, épisodes) — résultat de TASK-057.
+
+        Même aiguillage que :meth:`_wms_forfait_overflow` : la machine à
+        états d'``wms_forfait_overrun`` quand elle est installée, le calcul
+        de repli sinon. ``wms_3pl_billing`` ne dépend pas de
+        ``wms_forfait_overrun`` (dépendance inverse, TASK-056), donc la couverture
+        doit rester calculable seule. Sans épisodes, aucune valeur réelle du
+        surplus n'est connue : la couverture est alors toujours estimée au prorata.
+        """
+        self.ensure_one()
+        if "wms.overrun.episode" in self.env:
+            return self._wms_billable_overrun_episodes(
+                owner, period_first_date, period_last_date
+            )
+        volume = self._wms_legacy_overrun_volume(
+            tariff, period_first_date, period_last_date, owner
+        )
+        return volume, None
+
+    def _wms_declared_surplus_value(self, overrun_pallets, episodes):
+        """Valeur réelle du surplus communiquée, ou 0,0 si elle ne l'est pas.
+
+        « Si cette valeur n'est pas communiquée, elle est estimée au prorata » :
+        cette méthode répond à la première moitié de la phrase. La
+        valeur communiquée est celle que l'épisode a figée à partir des
+        relevés d'Occupation (``wms.overrun.episode.surplus_declared_value``,
+        INV-071 = ``sustained_overrun × surplus_avg_declared_value``) —
+        lue, jamais réécrite, et jamais recomposée depuis les palettes.
+
+        Plusieurs épisodes facturables dans le même mois : le volume facturé
+        est celui d'un seul d'entre eux (le maximum, INV-039), donc la valeur
+        du surplus retenue est celle de ce même épisode — jamais la somme des
+        épisodes, qui compterait deux fois un surplus dont une seule
+        occurrence est facturée. Si plusieurs épisodes portent ce volume, le
+        plus élevé l'emporte : sous-assurer un surplus attesté serait le
+        défaut le plus coûteux des deux.
+        """
+        if not episodes:
+            return 0.0
+        deciding = episodes.filtered(
+            lambda episode: episode.sustained_overrun == overrun_pallets
+        )
+        values = (deciding or episodes).mapped("surplus_declared_value")
+        return max(values) if values else 0.0
+
+    def _qty_overrun_insurance(self, tariff, period_first_date, period_last_date):
+        """Couverture du risque sur le dépassement — poste RISK-OVR.
+
+        Renvoie un montant en dirhams contre un ``price_unit`` de 1, comme
+        ``_qty_forfait`` et ``_qty_insurance``.
+
+        Formule de référence, dans son ordre de facteurs :
+
+            Couverture du risque sur dépassement =
+                (Nombre de palettes en dépassement / Nombre de palettes
+                 contractuelles)
+              × Valeur déclarée contractuelle
+              × Taux de couverture du risque
+
+        soit, sur l'exemple de référence : (500 / 1 000) × 1 000 000 DH × 0,17 %
+        = 850,00 DH.
+
+        INV-114 — la valeur réelle du surplus et son estimation au prorata
+        sont EXCLUSIVES : dès que la valeur réelle est communiquée, elle
+        remplace l'estimation, elle ne s'y ajoute pas. Les additionner
+        facturerait deux fois le même risque.
+
+        INV-116 — ce poste n'hérite pas de la règle « une seule fois pour la
+        durée de vie » de RISK (``_qty_insurance``, TASK-055) : il n'y a ici
+        aucun drapeau « déjà facturé » sur la palette, parce que la
+        couverture suit l'épisode de dépassement et non la marchandise. Un
+        dépassement qui revient le mois suivant est un nouvel épisode, donc
+        un nouveau risque à couvrir.
+        """
+        self.ensure_one()
+        owner = self._get_owner()
+        if not owner:
+            return 0.0
+
+        overrun_pallets, episodes = self._wms_retained_overrun_pallets(
+            tariff, period_first_date, period_last_date, owner
+        )
+        if not overrun_pallets:
+            # Dépassement nul : il n'y a pas de surplus, donc pas de risque
+            # sur le surplus. Aucune ligne — pas une ligne à zéro : la
+            # relaxation des services accessoires (INV-111) vaut pour une prestation rendue à
+            # tarif nul, jamais pour une absence de fait générateur.
+            return 0.0
+
+        contract = self.contract_id
+        currency = contract.currency_id or contract.company_id.currency_id
+        rate = contract.wms_risk_coverage_rate
+        contractual_pallets = tariff.forfait_threshold
+        contractual_value = tariff.forfait_declared_value
+        real_value = self._wms_declared_surplus_value(overrun_pallets, episodes)
+
+        if real_value:
+            basis = "real"
+            surplus_value = real_value
+        else:
+            basis = "estimated"
+            if not contractual_pallets or not contractual_value:
+                # Division par zéro évitée — et le cas signalé plutôt que
+                # silencieux : sans référentiel contractuel, la couverture n'a pas
+                # de quoi estimer, et une couverture à zéro passée sous
+                # silence laisserait l'entrepôt assurer un surplus gratuitement.
+                _logger.warning(
+                    "wms_3pl_billing: couverture du risque sur dépassement "
+                    "non calculable pour le contrat %s (période %s→%s) : le "
+                    "modèle tarifaire Forfait ne porte pas de palettes "
+                    "contractuelles (%s) et/ou de valeur déclarée "
+                    "contractuelle. Dépassement retenu : %s palettes, non "
+                    "couvertes.",
+                    contract.name,
+                    period_first_date,
+                    period_last_date,
+                    contractual_pallets,
+                    overrun_pallets,
+                )
+                return 0.0
+            surplus_value = (overrun_pallets / contractual_pallets) * contractual_value
+
+        amount = currency.round(surplus_value * (rate / 100.0))
+        if not rate:
+            _logger.warning(
+                "wms_3pl_billing: taux de couverture du risque nul sur le "
+                "contrat %s — la couverture du risque sur dépassement "
+                "de la période %s→%s est facturée à zéro.",
+                contract.name,
+                period_first_date,
+                period_last_date,
+            )
+
+        self._wms_stash_overrun_insurance_basis(
+            {
+                "wms_surplus_basis": basis,
+                "wms_surplus_overrun_pallets": overrun_pallets,
+                "wms_surplus_value": surplus_value,
+                "wms_surplus_rate": rate,
+            }
+        )
+        # Observabilité (TASK-077) : la base retenue, le volume et le montant
+        # au niveau info ; la valeur déclarée est une donnée sensible et ne
+        # sort qu'en debug.
+        _logger.info(
+            "wms_3pl_billing: couverture du risque sur dépassement "
+            "contrat=%s période=%s→%s base=%s épisodes=%s "
+            "palettes_en_dépassement=%s montant=%.2f",
+            contract.name,
+            period_first_date,
+            period_last_date,
+            basis,
+            episodes.ids if episodes else [],
+            overrun_pallets,
+            amount,
+        )
+        _logger.debug(
+            "wms_3pl_billing: couverture du risque sur dépassement "
+            "contrat=%s valeur_du_surplus=%.2f valeur_contractuelle=%.2f "
+            "palettes_contractuelles=%s taux=%s%%",
+            contract.name,
+            surplus_value,
+            contractual_value,
+            contractual_pallets,
+            rate,
+        )
+        return amount
+
+    def _wms_stash_overrun_insurance_basis(self, basis_vals):
+        """Mémoriser la base retenue par le dernier ``_qty_overrun_insurance``.
+
+        Même canal transactionnel que :meth:`_wms_stash_forfait_split` :
+        ``account.move.line`` n'existe pas encore quand le montant est
+        calculé, et ces valeurs doivent atterrir sur la ligne qui le
+        facturera pour qu'une régularisation ultérieure sache sur quoi elle
+        régularise (INV-115).
+        """
+        self.ensure_one()
+        data = self.env.cr.precommit.data.setdefault(
+            _OVERRUN_INSURANCE_PENDING_KEY, {}
+        )
+        data[self.id] = basis_vals
+
+    def _wms_pop_overrun_insurance_basis(self):
+        """Récupérer et oublier la base retenue, ou ``{}`` s'il n'y en a pas."""
+        self.ensure_one()
+        data = self.env.cr.precommit.data.get(_OVERRUN_INSURANCE_PENDING_KEY, {})
+        return data.pop(self.id, {})
+
+    # ── Services accessoires (TASK-076) ───────────────────────────────
+
+    def _wms_service_events(self, period_first_date, period_last_date):
+        """Les prestations confirmées de la période pour cette ligne (INV-112).
+
+        Le rapprochement se fait sur le *contrat*, jamais sur le seul client :
+        un client qui a deux contrats verrait sinon chaque prestation facturée
+        deux fois. Et seul l'état ``confirmed`` compte — une proposition
+        automatique que personne n'a validée n'a été attestée par personne.
+        """
+        self.ensure_one()
+        if not self.wms_service_catalog_id:
+            return self.env["wms.service.event"]
+        return self.env["wms.service.event"].search(
+            [
+                ("contract_id", "=", self.contract_id.id),
+                ("catalog_id", "=", self.wms_service_catalog_id.id),
+                ("state", "=", "confirmed"),
+                ("date", ">=", period_first_date),
+                ("date", "<=", period_last_date),
+            ]
+        )
+
+    def _qty_services(self, period_first_date, period_last_date):
+        """Quantité SERV de la période : la somme des prestations rendues.
+
+        Une quantité, pas un montant — contrairement à ``_qty_forfait`` et
+        ``_qty_insurance`` qui renvoient des dirhams contre un ``price_unit``
+        de 1. Le catalogue tarife à l'unité (« Palette », « Intervention / heure »,
+        « Étiquette / palette ») et le CGI marocain (art. 145-III-5°) exige
+        « les prix, quantité et nature » : une ligne « Filmage, 3, 40,00 DH »
+        les énonce, une ligne « Filmage, 120, 1,00 DH » non.
+        """
+        self.ensure_one()
+        events = self._wms_service_events(period_first_date, period_last_date)
+        qty = sum(events.mapped("quantity"))
+        _logger.debug(
+            "wms_3pl_billing: SERV line %s service=%s period=%s→%s events=%s qty=%s",
+            self.id,
+            self.wms_service_catalog_id.code,
+            period_first_date,
+            period_last_date,
+            len(events),
+            qty,
+        )
+        return qty
+
+    def _wms_service_line_is_billable(self, period_first_date, period_last_date):
+        """Une ligne SERV doit-elle figurer sur la facture (INV-111) ?
+
+        La règle d'affichage — « Si la valeur 0 ; la ligne doit être affichée dans
+        la fac / si libre non » — s'applique ici et nulle part ailleurs. Une
+        prestation *rendue* reste visible même tarifée à zéro : c'est la preuve
+        qu'elle a eu lieu, et sa gratuité est un geste commercial que le client
+        doit voir. La supprimer « parce qu'elle est nulle » viole cette règle.
+
+        La décision se prend donc sur l'existence d'un événement confirmé, et
+        jamais sur un montant : c'est la même règle que pour la rubrique A/B
+        (INV-110) — la classification appartient à la ligne, pas à sa valeur.
+
+        Trois cas restent négatifs, et ce sont bien des absences :
+        - aucune prestation rendue ce mois-ci — la règle vise une prestation
+          rendue à tarif nul, pas une absence de prestation ;
+        - prestation absente du contrat — il n'y a alors aucune ligne du tout,
+          traité en amont (INV-111) ;
+        - tarif nul sur une prestation dont le catalogue coche « ne pas
+          afficher à zéro » — la seconde lecture du « si libre non »,
+          paramétrable prestation par prestation.
+        """
+        self.ensure_one()
+        if not self._wms_service_events(period_first_date, period_last_date):
+            return False
+        if self.price_unit:
+            return True
+        return self.wms_service_catalog_id.show_when_zero

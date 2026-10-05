@@ -1,0 +1,408 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+"""Mode de valorisation et couverture du risque, par palette.
+
+Cette extension porte tout le calcul financier sur ``wms.pallet`` — mode de
+valorisation, prix unitaire au kg, valeur déclarée, montant de couverture du
+risque — pour que ``wms_pallet`` lui-même reste indépendant de la
+facturation (module_map de TASK-055 : « via une extension déclarée dans
+wms_3pl_billing pour ne pas faire dépendre wms_pallet de la facturation »).
+
+INV-032 : rien ici ne touche la comptabilité. Aucun champ de ce
+fichier n'écrit dans ``stock.valuation.layer`` (renommé ``product.value`` en
+Odoo 19), ne modifie ``product.standard_price``, ni ne crée d'écriture
+comptable — la seule trace comptable de la couverture du risque est la
+ligne de facture explicite produite par ``contract.line._qty_insurance``
+(voir contract_line.py), jamais un effet de bord de ce modèle.
+"""
+
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
+
+from ._evidence_capability import has_risk_link_capability
+
+# Champs restreints en écriture après facturation de la couverture du risque
+# (« Modification valeur — Autorisation restreinte + historique »).
+_RESTRICTED_AFTER_INVOICE_FIELDS = {"declared_value", "unit_price_kg"}
+
+# Geler `declared_value` sans geler ce qui la détermine ne gèle rien : c'est un
+# champ calculé stocké et `_compute_declared_value` la reprend de
+# `valuation_mode` et de `weight`, qu'un magasinier écrirait à sa place. Et
+# `picking_id` porte la borne elle-même : un Many2one sans garde se délie, se
+# modifie et se relie. Ces trois champs suivent donc la porte de la valeur
+# qu'ils commandent.
+_VALUATION_EVIDENCE_FIELDS = _RESTRICTED_AFTER_INVOICE_FIELDS | {
+    "valuation_mode",
+    "weight",
+    "picking_id",
+}
+
+
+class WmsPallet(models.Model):
+    _inherit = "wms.pallet"
+
+    valuation_mode = fields.Selection(
+        selection=[
+            ("weight", "Poids × P.U./kg"),
+            ("declared_value", "Valeur déclarée par palette"),
+        ],
+        string="Mode de valorisation",
+        default="weight",
+        required=True,
+        tracking=True,
+        help="Poids × P.U./kg par défaut, ou valeur déclarée par palette en "
+        "option. La bascule reste possible à tout moment tant que la "
+        "couverture du risque n'a pas été facturée.",
+    )
+    unit_price_kg = fields.Monetary(
+        string="P.U./kg",
+        currency_field="currency_id",
+        tracking=True,
+        help="Prix unitaire au kilogramme, utilisé en mode « Poids ».",
+    )
+    # ``declared_value`` existe déjà sur wms.pallet (TASK-051) comme simple
+    # saisie ; cette extension le rend calculé selon le mode, tout en
+    # préservant la saisie manuelle en mode ``declared_value`` grâce à
+    # l'inverse ci-dessous.
+    declared_value = fields.Monetary(
+        compute="_compute_declared_value",
+        inverse="_inverse_declared_value",
+        store=True,
+        tracking=True,
+        help="Valeur déclarée par la palette : calculée en mode « Poids » "
+        "(poids × P.U./kg), saisie en mode « Valeur déclarée ». Base de "
+        "la couverture du risque — jamais un coût de revient.",
+    )
+    risk_coverage_amount = fields.Monetary(
+        string="Couverture du risque",
+        compute="_compute_risk_coverage_amount",
+        store=True,
+        currency_field="currency_id",
+        help="Declared_value × taux. Le taux est résolu contrat → société → "
+        "0,17 % par défaut.",
+    )
+    risk_coverage_invoiced = fields.Boolean(
+        string="Couverture facturée",
+        default=False,
+        copy=False,
+        help="Drapeau de facturation unique (« Répétition mensuelle : Non »). "
+        "Passe à True une seule fois, à la première entrée, et n'en "
+        "revient jamais.",
+    )
+    risk_coverage_invoice_line_id = fields.Many2one(
+        comodel_name="account.move.line",
+        string="Ligne de facture (couverture)",
+        copy=False,
+        readonly=True,
+        help="Ligne de facture ayant réglé la couverture du risque de cette "
+        "palette. Plusieurs palettes d'une même période partagent la même "
+        "ligne agrégée.",
+    )
+
+    # ── Calcul ──────────────────────────────────────────────────────────
+
+    @api.depends("valuation_mode", "weight", "unit_price_kg")
+    def _compute_declared_value(self):
+        for pallet in self:
+            if pallet.valuation_mode == "weight":
+                if pallet.weight and pallet.unit_price_kg:
+                    pallet.declared_value = pallet.weight * pallet.unit_price_kg
+                else:
+                    # Pas de valorisation à zéro silencieuse : le montant
+                    # reste à 0 ici (une palette sans valeur déclarée
+                    # est acceptée, non bloquante), mais toute tentative de
+                    # facturer sa couverture dans cet état lève une erreur
+                    # explicite (_wms_check_ready_for_risk_coverage).
+                    pallet.declared_value = 0.0
+            else:
+                # Mode « Valeur déclarée » : la valeur est saisie par
+                # l'utilisateur (voir _inverse_declared_value). On ne la
+                # recalcule jamais ici — se réassigner soi-même préserve la
+                # dernière valeur connue tant que ce n'est pas le mode
+                # « Poids » qui pilote le champ.
+                pallet.declared_value = pallet.declared_value
+
+    def _inverse_declared_value(self):
+        """Autorise la saisie manuelle en mode « Valeur déclarée ».
+
+        La valeur assignée est déjà persistée par le mécanisme standard
+        d'écriture d'un champ stocké ; cet inverse n'a rien à recopier
+        ailleurs — il existe uniquement pour lever le readonly implicite
+        d'un champ calculé et permettre la saisie utilisateur.
+        """
+        return
+
+    @api.depends("declared_value", "owner_id", "company_id")
+    def _compute_risk_coverage_amount(self):
+        for pallet in self:
+            rate = pallet._wms_resolve_risk_coverage_rate()
+            pallet.risk_coverage_amount = (pallet.declared_value or 0.0) * (
+                rate / 100.0
+            )
+
+    def _wms_resolve_risk_coverage_rate(self):
+        """Taux de couverture : contrat du client → société → repli (INV-031)."""
+        self.ensure_one()
+        if self.owner_id:
+            tariff = self.env["wms.tariff.config"].search(
+                [
+                    ("contract_id.partner_id", "=", self.owner_id.id),
+                    ("contract_id.company_id", "=", self.company_id.id),
+                    ("tariff_model", "=", "insurance"),
+                    ("validation_state", "=", "validated"),
+                ],
+                limit=1,
+            )
+            if tariff:
+                return tariff.rate_insurance
+        if self.company_id.wms_taux_assurance:
+            return self.company_id.wms_taux_assurance
+        return self._wms_default_risk_coverage_rate()
+
+    def _wms_default_risk_coverage_rate(self):
+        """Taux de repli quand ni le contrat ni la société n'en fournissent un.
+
+        Aucun au métier : la couche client pose le sien.
+        """
+        return 0.0
+
+    def _wms_check_ready_for_risk_coverage(self):
+        """Erreur explicite plutôt qu'une couverture à zéro silencieuse.
+
+        Appelé au moment de facturer la couverture (contract_line.py), pas
+        à chaque écriture : une palette en cours de saisie doit pouvoir
+        rester incomplète sans bloquer sa sauvegarde.
+        """
+        self.ensure_one()
+        if self.valuation_mode == "weight" and (
+            not self.weight or not self.unit_price_kg
+        ):
+            raise UserError(
+                _(
+                    "La palette %(name)s est en mode « Poids » mais n'a ni "
+                    "poids ni P.U./kg renseigné : la couverture du risque "
+                    "ne peut pas être calculée. Complétez le poids et le "
+                    "P.U./kg, ou basculez la palette en mode « Valeur "
+                    "déclarée ».",
+                    name=self.name,
+                )
+            )
+
+    # ── Bascule de mode et restriction d'écriture post-facturation ───────
+
+    def _wms_valuation_gate_open(self):
+        """Le profil habilité (« Autorisation restreinte ») passe.
+
+        Les trois portes de l'écart 13 — écriture, création, suppression —
+        partagent cette exception : ce qu'un magasinier ne peut plus faire
+        seul après validation, un responsable Tarifs le peut, et sa
+        modification est tracée.
+        """
+        return self.env.su or self.env.user.has_group(
+            "wms_security.group_tariff_validate"
+        )
+
+    def _wms_check_created_on_validated_reception(self, vals_list):
+        """Ajouter une palette à une réception validée en change la valeur
+        déclarée agrégée, exactement comme en modifier une déjà liée : la
+        borne vaut donc aussi à la création, sans quoi il suffit de créer la
+        palette directement sur la réception close.
+        """
+        if self._wms_valuation_gate_open():
+            return
+        picking_ids = {
+            vals["picking_id"] for vals in vals_list if vals.get("picking_id")
+        }
+        if not picking_ids:
+            return
+        validated = (
+            self.env["stock.picking"]
+            .browse(sorted(picking_ids))
+            .filtered(lambda picking: picking.state == "done")
+        )
+        if validated:
+            raise UserError(
+                _(
+                    "La réception %(picking)s est déjà validée : une palette "
+                    "ne peut plus y être ajoutée que par un profil habilité "
+                    "(Tarifs : validation).",
+                    picking=", ".join(validated.mapped("name")),
+                )
+            )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        server_fields = {
+            "risk_coverage_invoiced",
+            "risk_coverage_invoice_line_id",
+        }
+        if any(server_fields & vals.keys() for vals in vals_list):
+            raise UserError(
+                _(
+                    "Risk-coverage billing fields are server-managed and "
+                    "cannot be supplied when creating a pallet."
+                )
+            )
+        self._wms_check_created_on_validated_reception(vals_list)
+        if "default_valuation_mode" not in self.env.context:
+            for vals in vals_list:
+                # Une palette qui arrive avec sa valeur déclarée (listing
+                # client) et sans P.U./kg n'a que cette valeur pour base : en
+                # mode « Poids », mode par défaut, sa couverture serait
+                # incalculable et la facture de son contrat refusée.
+                if (
+                    "valuation_mode" not in vals
+                    and vals.get("declared_value")
+                    and not vals.get("unit_price_kg")
+                ):
+                    vals["valuation_mode"] = "declared_value"
+        return super().create(vals_list)
+
+    def _wms_check_risk_link_transition(self, vals):
+        transition_fields = {
+            "risk_coverage_invoiced",
+            "risk_coverage_invoice_line_id",
+        }
+        transition_touched = transition_fields & vals.keys()
+        if transition_touched:
+            if not has_risk_link_capability(self):
+                raise UserError(
+                    _(
+                        "Risk-coverage billing fields can only be set by the "
+                        "internal invoice-linking transition."
+                    )
+                )
+            if (
+                vals.get("risk_coverage_invoiced") is not True
+                or not vals.get("risk_coverage_invoice_line_id")
+                or self.filtered(
+                    lambda pallet: (
+                        pallet.risk_coverage_invoiced
+                        or pallet.risk_coverage_invoice_line_id
+                    )
+                )
+            ):
+                raise UserError(
+                    _(
+                        "Risk coverage can only transition once from unbilled "
+                        "to billed with its definitive invoice line."
+                    )
+                )
+
+    def _wms_check_valuation_mode_write(self, vals):
+        if "valuation_mode" in vals:
+            locked = self.filtered("risk_coverage_invoiced")
+            if locked:
+                raise UserError(
+                    _(
+                        "La couverture du risque de la palette %(pallet)s a "
+                        "déjà été facturée : le mode de valorisation ne "
+                        "peut plus être changé.",
+                        pallet=", ".join(locked.mapped("name")),
+                    )
+                )
+
+    def _wms_check_restricted_valuation_write(self, vals):
+        touched = _VALUATION_EVIDENCE_FIELDS & vals.keys()
+        if not touched:
+            return
+        if self._wms_valuation_gate_open():
+            return
+        invoiced = self.filtered("risk_coverage_invoiced")
+        if invoiced:
+            raise UserError(
+                _(
+                    "La palette %(pallet)s a déjà été facturée au titre "
+                    "de la couverture du risque : %(fields)s ne "
+                    "peut plus être modifié que par un profil habilité "
+                    "(Tarifs : validation).",
+                    pallet=", ".join(invoiced.mapped("name")),
+                    fields=", ".join(sorted(touched)),
+                )
+            )
+        # Écart 13 : le verrou précédent ne mordait qu'à la facturation, or
+        # entre la validation de la réception d'origine et la facturation de
+        # fin de mois il peut s'écouler jusqu'à un mois pendant lequel la
+        # marchandise est déjà physiquement entrée et constatée. Message
+        # distinct du précédent : un opérateur doit savoir laquelle des deux
+        # bornes l'arrête. La borne se lit sur la réception d'avant l'écriture
+        # ET sur celle d'après : délier une palette d'une réception validée
+        # lèverait le gel — il suffirait de délier, modifier, relier — et l'y
+        # rattacher change sa valeur déclarée agrégée tout autant que modifier
+        # une palette déjà liée.
+        target = (
+            self.env["stock.picking"].browse(vals["picking_id"])
+            if vals.get("picking_id")
+            else self.env["stock.picking"]
+        )
+        validated = self.filtered(
+            lambda pallet: (
+                pallet.picking_id.state == "done" or target.state == "done"
+            )
+        )
+        if validated:
+            raise UserError(
+                _(
+                    "La réception de la palette %(pallet)s est déjà "
+                    "validée : %(fields)s ne peut plus être modifié "
+                    "que par un profil habilité (Tarifs : validation).",
+                    pallet=", ".join(validated.mapped("name")),
+                    fields=", ".join(sorted(touched)),
+                )
+            )
+
+    def write(self, vals):
+        """Protect risk-link transitions and invoiced valuation evidence."""
+        self._wms_check_risk_link_transition(vals)
+        self._wms_check_valuation_mode_write(vals)
+        self._wms_check_restricted_valuation_write(vals)
+        return super().write(vals)
+
+    def _wms_check_no_risk_evidence_unlink(self):
+        # The evidence check must not depend on the caller's groups, company
+        # rules, or sudo status. Escalation is limited to reading these two
+        # server-managed fields on the exact pallets being deleted.
+        locked = self.sudo().filtered(
+            lambda pallet: (
+                pallet.risk_coverage_invoiced or pallet.risk_coverage_invoice_line_id
+            )
+        )
+        if locked:
+            raise UserError(
+                _(
+                    "Pallets %(pallets)s cannot be deleted because their "
+                    "risk coverage is immutable financial evidence.",
+                    pallets=", ".join(locked.mapped("display_name")[:5]),
+                )
+            )
+
+    def _wms_check_validated_reception_unlink(self):
+        """Supprimer la palette efface la valeur constatée aussi sûrement que
+        la réécrire : sans cette porte, le gel de l'écart 13 se contourne par
+        la corbeille, et ``stock.group_stock_manager`` a le droit de
+        suppression sur ``wms.pallet`` sans être habilité aux tarifs.
+
+        À la différence de la garde post-facturation ci-dessus, qui ne dépend
+        d'aucun groupe, celle-ci porte la même exception que les deux autres
+        bornes de validation : la règle demande une autorisation restreinte, pas
+        une immuabilité.
+        """
+        if self._wms_valuation_gate_open():
+            return
+        validated = self.filtered(
+            lambda pallet: pallet.picking_id.state == "done"
+        )
+        if validated:
+            raise UserError(
+                _(
+                    "La réception de la palette %(pallet)s est déjà "
+                    "validée : la palette ne peut plus être supprimée que "
+                    "par un profil habilité (Tarifs : validation).",
+                    pallet=", ".join(validated.mapped("name")),
+                )
+            )
+
+    def unlink(self):
+        self._wms_check_no_risk_evidence_unlink()
+        self._wms_check_validated_reception_unlink()
+        return super().unlink()

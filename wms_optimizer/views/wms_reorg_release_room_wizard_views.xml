@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_wms_reorg_release_room_wizard_form" model="ir.ui.view">
+        <field name="name">wms.reorg.release.room.wizard.form</field>
+        <field name="model">wms.reorg.release.room.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Libérer une chambre">
+                <group>
+                    <field name="chamber_id"/>
+                </group>
+                <footer>
+                    <button
+                        name="action_generate_plan"
+                        string="Générer le plan"
+                        type="object"
+                        class="btn-primary"
+                    />
+                    <button string="Annuler" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_wms_reorg_release_room_wizard" model="ir.actions.act_window">
+        <field name="name">Libérer une chambre</field>
+        <field name="res_model">wms.reorg.release.room.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- Libérer une chambre produit un plan : l'assistant se lance depuis la
+         liste des plans. Réservé aux responsables, comme son ancien menu. -->
+    <record id="view_wms_reorg_plan_list_release_button" model="ir.ui.view">
+        <field name="name">wms.reorg.plan.list.release.button</field>
+        <field name="model">wms.reorg.plan</field>
+        <field name="inherit_id" ref="view_wms_reorg_plan_list"/>
+        <field name="arch" type="xml">
+            <xpath expr="/list" position="inside">
+                <header>
+                    <button name="%(action_wms_reorg_release_room_wizard)d"
+                            type="action"
+                            string="Libérer une chambre"
+                            display="always"
+                            groups="stock.group_stock_manager"/>
+                </header>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

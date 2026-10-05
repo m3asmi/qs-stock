@@ -1,0 +1,613 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+import base64
+import math
+from datetime import date
+
+from odoo.exceptions import AccessError, UserError
+from odoo.tests.common import tagged
+
+from ..models.security import SERVER_GUARD, SERVER_GUARD_CONTEXT_KEY
+from .common import ReceptionListingCase, make_csv as _make_csv, make_xlsx as _make_xlsx
+
+
+@tagged("post_install", "-at_install")
+class TestReceptionListing(ReceptionListingCase):
+    """Import tolérant du Listing client."""
+
+
+    # ------------------------------------------------------------------
+    # INV-052 — DLC absente et lot absent : importés, jamais rejetés.
+    # ------------------------------------------------------------------
+    def test_missing_dlc_and_lot_never_reject(self):
+        header = [
+            "client_ref", "product_ref", "designation", "quantity",
+            "pallet_ref", "cartons/palette", "lot", "dlc",
+        ]
+        rows = [
+            header,
+            ["C-1", "PA-001", "Produit A", 5, "PAL-1", 5, "LOT-1", ""],
+            ["C-2", "PA-001", "Produit A", 5, "PAL-2", 5, "", date(2027, 6, 1)],
+            ["C-3", "PA-001", "Produit A", 5, "PAL-3", 5, "", ""],
+        ]
+        listing = self._import(_make_xlsx(rows), "listing.xlsx")
+        self.assertEqual(listing.rejected_count, 0)
+        valid = listing.line_ids.filtered(lambda l: l.state == "valid")
+        self.assertEqual(len(valid), 3)
+        # 1re et 3e lignes : DLC absente. 2e et 3e : lot absent.
+        dlc_missing = valid.filtered("missing_dlc")
+        lot_missing = valid.filtered("missing_lot")
+        self.assertEqual(len(dlc_missing), 2)
+        self.assertEqual(len(lot_missing), 2)
+        # Aucune ligne n'est rejetée (INV-052) — c'est la propriété testée.
+        self.assertEqual(listing.missing_dlc_count, 2)
+        self.assertEqual(listing.missing_lot_count, 2)
+
+    # ------------------------------------------------------------------
+    # INV-053 — doublon interne au fichier : rejeté.
+    # ------------------------------------------------------------------
+    def test_internal_duplicate_rejected(self):
+        header = [
+            "client_ref", "product_ref", "designation", "quantity",
+            "pallet_ref", "cartons/palette", "lot", "dlc",
+        ]
+        rows = [
+            header,
+            ["CLI-DUP", "PA-001", "Produit A", 10, "PAL-DUP", 10, "LOT-DUP",
+             date(2027, 1, 1)],
+            ["CLI-DUP", "PA-001", "Produit A", 10, "PAL-DUP2", 10, "LOT-DUP",
+             date(2027, 1, 1)],
+        ]
+        listing = self._import(_make_xlsx(rows), "listing.xlsx")
+        self.assertEqual(listing.duplicate_count, 1)
+        self.assertEqual(len(listing.line_ids.filtered(lambda l: l.state == "rejected")), 1)
+
+    # ------------------------------------------------------------------
+    # INV-053 — doublon contre la base : rejeté.
+    # ------------------------------------------------------------------
+    def test_db_duplicate_rejected(self):
+        header = [
+            "client_ref", "product_ref", "designation", "quantity",
+            "pallet_ref", "cartons/palette", "lot", "dlc",
+        ]
+        first_rows = [
+            header,
+            ["CLI-A", "PA-001", "Produit A", 10, "PAL-A", 10, "LOT-A",
+             date(2027, 1, 1)],
+        ]
+        first = self._import(_make_xlsx(first_rows), "a.xlsx")
+        first.action_confirm()
+
+        # Re-déposer le même fichier : la ligne est désormais un doublon DB.
+        second = self._import(_make_xlsx(first_rows), "a.xlsx")
+        self.assertEqual(second.duplicate_count, 1)
+
+    def test_db_duplicate_is_case_and_whitespace_normalized(self):
+        header = ["client_ref", "product_ref", "quantity", "lot"]
+        first = self._import(
+            _make_csv([header, [" Client-A ", "PA-001", 1, " Lot-A "]]),
+            "first.csv",
+        )
+        first.action_confirm()
+
+        duplicate = self._import(
+            _make_csv([header, ["client-a", "PA-001", 1, "lot-a"]]),
+            "duplicate.csv",
+        )
+
+        self.assertEqual(duplicate.duplicate_count, 1)
+        self.assertEqual(first.line_ids.client_ref, "Client-A")
+        self.assertEqual(first.line_ids.lot_name, "Lot-A")
+
+    def test_in_file_duplicate_uses_unicode_casefold(self):
+        header = ["client_ref", "product_ref", "quantity", "lot"]
+        listing = self._import(
+            _make_csv(
+                [
+                    header,
+                    ["Straße", "PA-001", 1, "LOT-A"],
+                    ["STRASSE", "PA-001", 1, "lot-a"],
+                ]
+            ),
+            "unicode_duplicate.csv",
+        )
+
+        self.assertEqual(listing.valid_count, 1)
+        self.assertEqual(listing.duplicate_count, 1)
+
+    # ------------------------------------------------------------------
+    # FLOW-035 — correction + réimport, pas de duplication.
+    # ------------------------------------------------------------------
+    def test_correction_and_reimport(self):
+        header = [
+            "client_ref", "product_ref", "designation", "quantity",
+            "pallet_ref", "cartons/palette", "lot", "dlc",
+        ]
+        bad = [
+            header,
+            ["CLI-1", "", "Produit A", 10, "PAL-1", 10, "LOT-1",
+             date(2027, 1, 1)],
+        ]
+        listing = self._import(_make_xlsx(bad), "bad.xlsx")
+        self.assertEqual(listing.rejected_count, 1)
+        rejected = listing.line_ids.filtered(lambda l: l.state == "rejected")
+        rejected.write({"product_ref": "PA-001"})
+        listing.action_requalify_rejected_lines()
+        self.assertEqual(rejected.state, "valid")
+        listing.action_confirm()
+        self.assertEqual(listing.imported_count, 1)
+        self.assertEqual(len(listing.line_ids.mapped("pallet_id")), 1)
+
+    def test_requalification_is_guarded_after_confirmation(self):
+        listing = self.env["wms.reception.listing"].with_context(
+            **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+        ).create(
+            {"owner_id": self.owner.id, "state": "confirmed"}
+        )
+        self.env["wms.reception.listing.line"].with_context(
+            **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+        ).create(
+            {
+                "listing_id": listing.id,
+                "state": "rejected",
+                "rejection_reason": "missing: product reference is required.",
+            }
+        )
+        with self.assertRaises(UserError):
+            listing.action_requalify_rejected_lines()
+
+    def test_valid_line_is_immutable_until_explicit_requalification(self):
+        rows = [
+            ["client_ref", "product_ref", "quantity", "lot"],
+            ["C-IMMUTABLE", "PA-001", 1, "LOT-IMMUTABLE"],
+        ]
+        listing = self._import(_make_csv(rows), "immutable.csv")
+        line = listing.line_ids
+
+        with self.assertRaises(AccessError):
+            line.write({"quantity": 2})
+
+        line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
+            {
+                "state": "rejected",
+                "rejection_reason": "missing: correction required.",
+            }
+        )
+        line.write({"quantity": 2})
+        self.assertEqual(line.state, "rejected")
+        listing.action_requalify_rejected_lines()
+        self.assertEqual(line.state, "valid")
+        self.assertEqual(line.quantity, 2)
+
+    def test_confirmation_rechecks_valid_line_safety(self):
+        listing = self.env["wms.reception.listing"].with_context(
+            **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+        ).create({"owner_id": self.owner.id, "state": "analyzed"})
+        self.env["wms.reception.listing.line"].with_context(
+            **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+        ).create([
+            {
+                "listing_id": listing.id,
+                "client_ref": "C-SAFE-1",
+                "product_ref": "PA-001",
+                "product_id": self.product_a.id,
+                "quantity": 1,
+                "cartons_per_pallet": 2,
+                "pallet_ref": "PAL-SAFETY",
+            },
+            {
+                "listing_id": listing.id,
+                "client_ref": "C-SAFE-2",
+                "product_ref": "PB-002",
+                "product_id": self.product_b.id,
+                "quantity": 1,
+                "cartons_per_pallet": 2,
+                "pallet_ref": "PAL-SAFETY",
+            },
+        ])
+
+        self.assertFalse(listing.action_confirm())
+        self.assertEqual(listing.state, "analyzed")
+        self.assertEqual(listing.rejected_count, 2)
+
+    def test_initial_duplicate_check_is_company_scoped_and_generic(self):
+        rows = [
+            ["client_ref", "product_ref", "quantity", "lot"],
+            ["C-COMPANY", "PA-001", 1, "LOT-COMPANY"],
+        ]
+        first = self._import(_make_csv(rows), "first.csv")
+        first.action_confirm()
+
+        duplicate = self._import(_make_csv(rows), "duplicate.csv")
+        self.assertNotIn(first.name, duplicate.line_ids.rejection_reason)
+
+        company = self.env["res.company"].create({"name": "Other Company"})
+        wizard = self.env["wms.reception.listing.import"].with_context(
+            allowed_company_ids=[company.id]
+        ).create(
+            {
+                "owner_id": self.owner.id,
+                "file": _make_csv(rows),
+                "filename": "other-company.csv",
+                "company_id": company.id,
+            }
+        )
+        wizard.action_import()
+        self.assertEqual(wizard.listing_id.valid_count, 1)
+        self.assertEqual(wizard.listing_id.duplicate_count, 0)
+
+    def test_confirmation_conflict_quarantines_without_rollback(self):
+        header = [
+            "client_ref", "product_ref", "designation", "quantity",
+            "pallet_ref", "cartons/palette", "lot", "dlc",
+        ]
+        rows = [
+            header,
+            ["CLI-1", "PA-001", "Produit A", 10, "PAL-1", 10, "LOT-1",
+             date(2027, 1, 1)],
+        ]
+        listing = self._import(_make_xlsx(rows), "listing.xlsx")
+        # Both imports analyze before either materializes; confirming the
+        # competing one models the race that the confirmation recheck covers.
+        competing = self._import(_make_xlsx(rows), "competing.xlsx")
+        competing.action_confirm()
+        pallets = listing.action_confirm()
+        self.assertFalse(pallets)
+        self.assertEqual(listing.state, "analyzed")
+        self.assertEqual(listing.rejected_count, 1)
+        self.assertTrue(listing.line_ids.rejection_reason.startswith("duplicate:"))
+
+    def test_import_report_opens_native_exportable_list(self):
+        listing = self.env["wms.reception.listing"].create(
+            {"owner_id": self.owner.id}
+        )
+        action = listing.action_open_import_report()
+        self.assertEqual(action["res_model"], "wms.reception.listing.line")
+        self.assertEqual(action["domain"], [("listing_id", "=", listing.id)])
+
+    # ------------------------------------------------------------------
+    # FLOW-036 — confirmation : picking brouillon + palettes.
+    # ------------------------------------------------------------------
+    def test_confirmation_creates_picking_and_pallets(self):
+        header = [
+            "client_ref", "product_ref", "designation", "quantity",
+            "pallet_ref", "cartons/palette", "lot", "dlc",
+        ]
+        rows = [
+            header,
+            ["CLI-1", "PA-001", "Produit A", 10, "PAL-1", 10, "LOT-1",
+             date(2027, 1, 1)],
+            ["CLI-2", "PA-001", "Produit A", 8, "PAL-2", 8, "LOT-2",
+             date(2027, 2, 1)],
+        ]
+        listing = self._import(_make_xlsx(rows), "listing.xlsx")
+        pallets = listing.action_confirm()
+        self.assertEqual(len(pallets), 2)
+        self.assertEqual(listing.state, "confirmed")
+        self.assertTrue(listing.picking_id)
+        # Depuis R1 (2026-09-23), la réception annoncée porte ses lignes
+        # attendues ; elle reste un brouillon tant que la valeur déclarée
+        # n'est pas saisie (wms_reception_valuation).
+        self.assertEqual(listing.picking_id.state, "draft")
+        self.assertEqual(sum(listing.picking_id.move_ids.mapped("product_uom_qty")), 18)
+        self.assertEqual(listing.picking_id.picking_type_id.code, "incoming")
+
+    def test_confirmation_links_each_pallet_to_the_reception(self):
+        """Dès la confirmation, chaque palette créée porte sa réception.
+
+        Sans ce lien, la palette ignore d'où elle vient et la réception
+        n'affiche aucune palette tant que le contrôle n'est pas validé.
+        Le champ appartient à wms_reception_valuation, dont ce module ne
+        dépend pas.
+        """
+        if "picking_id" not in self.env["wms.pallet"]._fields:
+            self.skipTest("wms_reception_valuation n'est pas installé")
+        header = [
+            "client_ref", "product_ref", "designation", "quantity",
+            "pallet_ref", "cartons/palette", "lot", "dlc",
+        ]
+        rows = [
+            header,
+            ["CLI-1", "PA-001", "Produit A", 10, "PAL-1", 10, "LOT-1",
+             date(2027, 1, 1)],
+            ["CLI-2", "PA-001", "Produit A", 8, "PAL-2", 8, "LOT-2",
+             date(2027, 2, 1)],
+        ]
+        listing = self._import(_make_xlsx(rows), "listing.xlsx")
+        pallets = listing.action_confirm()
+        self.assertEqual(len(pallets), 2)
+        self.assertEqual(pallets.mapped("picking_id"), listing.picking_id)
+
+    def test_same_pallet_with_multiple_products_is_rejected(self):
+        header = [
+            "client_ref", "product_ref", "designation", "quantity",
+            "pallet_ref", "cartons/palette", "lot", "dlc",
+        ]
+        rows = [
+            header,
+            ["CLI-1", "PA-001", "Produit A", 5, "PAL-1", 10, "LOT-1",
+             date(2027, 1, 1)],
+            ["CLI-2", "PB-002", "Produit B", 5, "PAL-1", 10, "LOT-2",
+             date(2027, 1, 1)],
+        ]
+        listing = self._import(_make_xlsx(rows), "mixed_pallet.xlsx")
+        self.assertEqual(listing.valid_count, 0)
+        self.assertEqual(listing.rejected_count, 2)
+        self.assertTrue(
+            all(
+                "multiple products" in reason
+                for reason in listing.line_ids.mapped("rejection_reason")
+            )
+        )
+
+    # ------------------------------------------------------------------
+    # Le rapport d'import doit compter TOUS les motifs de rejet :
+    # la somme des compteurs par motif doit toujours reconstituer
+    # ``rejected_count``, y compris pour ``unknown_product`` (le cas le
+    # plus fréquent en production) et ``inconsistent``.
+    # ------------------------------------------------------------------
+    def test_report_counters_cover_every_rejection_reason(self):
+        header = [
+            "client_ref", "product_ref", "designation", "quantity",
+            "pallet_ref", "cartons/palette", "lot", "dlc",
+        ]
+        rows = [
+            header,
+            # missing: référence client absente.
+            ["", "PA-001", "Produit A", 5, "PAL-MISS", 5, "LOT-MISS",
+             date(2027, 1, 1)],
+            # valide, puis dupliquée (doublon interne au fichier).
+            ["CLI-DUP", "PA-001", "Produit A", 5, "PAL-DUP1", 5, "LOT-DUP",
+             date(2027, 1, 1)],
+            ["CLI-DUP", "PA-001", "Produit A", 5, "PAL-DUP2", 5, "LOT-DUP",
+             date(2027, 1, 1)],
+            # unknown_product : article absent du catalogue.
+            ["CLI-UNK", "PA-999-UNKNOWN", "Article inconnu", 5, "PAL-UNK", 5,
+             "LOT-UNK", date(2027, 1, 1)],
+            # inconsistent : même palette, deux articles différents.
+            ["CLI-INC1", "PA-001", "Produit A", 5, "PAL-INC", 10, "LOT-INC1",
+             date(2027, 1, 1)],
+            ["CLI-INC2", "PB-002", "Produit B", 5, "PAL-INC", 10, "LOT-INC2",
+             date(2027, 1, 1)],
+        ]
+        listing = self._import(_make_xlsx(rows), "multi_motifs.xlsx")
+
+        self.assertEqual(listing.valid_count, 1)
+        self.assertEqual(listing.rejected_count, 5)
+        self.assertEqual(listing.missing_data_count, 1)
+        self.assertEqual(listing.duplicate_count, 1)
+        self.assertEqual(listing.unknown_product_count, 1)
+        self.assertEqual(listing.inconsistent_count, 2)
+        # L'assertion qui compte vraiment : aucun motif de rejet ne se
+        # perd, quel que soit son préfixe — la somme des compteurs par
+        # motif reconstitue exactement le total des lignes rejetées.
+        self.assertEqual(
+            listing.missing_data_count
+            + listing.duplicate_count
+            + listing.unknown_product_count
+            + listing.inconsistent_count,
+            listing.rejected_count,
+        )
+
+    def test_controlled_multi_lot_merge_respects_inv_064(self):
+        header = [
+            "client_ref", "product_ref", "designation", "quantity",
+            "pallet_ref", "cartons/palette", "lot", "dlc",
+        ]
+        rows = [
+            header,
+            ["CLI-1", "PA-001", "Produit A", 5, "PAL-1", 10, "LOT-1",
+             date(2027, 1, 1)],
+            ["CLI-2", "PA-001", "Produit A", 5, "PAL-1", 10, "LOT-2",
+             date(2027, 2, 1)],
+        ]
+        listing = self._import(_make_xlsx(rows), "multi_lot.xlsx")
+        pallets = listing.action_confirm()
+        self.assertEqual(len(pallets), 1)
+        self.assertEqual(pallets.carton_qty, 10)
+        self.assertEqual(len(pallets.lot_line_ids), 2)
+        self.assertEqual(sum(pallets.lot_line_ids.mapped("carton_qty")), 10)
+
+    def test_same_pallet_same_lot_with_different_client_refs_is_aggregated(self):
+        rows = [
+            [
+                "client_ref", "product_ref", "quantity", "pallet_ref",
+                "cartons/palette", "lot", "dlc",
+            ],
+            ["CLI-1", "PA-001", 5, "PAL-SAME-LOT", 10, "LOT-SAME", date(2027, 1, 1)],
+            ["CLI-2", "PA-001", 5, "PAL-SAME-LOT", 10, "LOT-SAME", date(2027, 1, 1)],
+        ]
+
+        listing = self._import(_make_csv(rows), "same_lot.csv")
+        pallets = listing.action_confirm()
+
+        self.assertEqual(len(pallets), 1)
+        self.assertEqual(listing.imported_count, 2)
+        self.assertEqual(len(pallets.lot_line_ids), 1)
+        self.assertEqual(pallets.lot_line_ids.carton_qty, 10)
+
+    def test_non_finite_numeric_values_are_quarantined(self):
+        rows = [
+            ["client_ref", "product_ref", "quantity", "declared_value", "weight"],
+            ["C-NAN", "PA-001", "NaN", 1, 1],
+            ["C-INF", "PA-001", "Infinity", 1, 1],
+            ["C-OVERFLOW", "PA-001", "1e309", 1, 1],
+            ["C-VALUE", "PA-001", 1, "NaN", 1],
+            ["C-WEIGHT", "PA-001", 1, 1, "-Infinity"],
+        ]
+
+        listing = self._import(_make_csv(rows), "non_finite.csv")
+
+        self.assertEqual(listing.valid_count, 0)
+        self.assertEqual(listing.rejected_count, 5)
+        self.assertTrue(
+            all("numeric value is invalid" in reason for reason in listing.line_ids.mapped("rejection_reason"))
+        )
+        self.assertTrue(
+            all(
+                math.isfinite(line.declared_value) and math.isfinite(line.weight)
+                for line in listing.line_ids
+            )
+        )
+
+    def test_multi_lot_pallet_keeps_unknown_lot_and_dlc_line(self):
+        """INV-052 unknown data remains represented in a multi-lot pallet."""
+        header = [
+            "client_ref", "product_ref", "designation", "quantity",
+            "pallet_ref", "cartons/palette", "lot", "dlc",
+        ]
+        rows = [
+            header,
+            ["CLI-1", "PA-001", "Produit A", 5, "PAL-1", 10, "LOT-1",
+             date(2027, 1, 1)],
+            ["CLI-2", "PA-001", "Produit A", 5, "PAL-1", 10, "", ""],
+        ]
+        listing = self._import(_make_xlsx(rows), "known_and_unknown_lot.xlsx")
+
+        pallets = listing.action_confirm()
+
+        self.assertEqual(listing.state, "confirmed")
+        self.assertEqual(len(pallets), 1)
+        self.assertEqual(pallets.carton_qty, 10)
+        self.assertEqual(len(pallets.lot_line_ids), 2)
+        self.assertEqual(sum(pallets.lot_line_ids.mapped("carton_qty")), 10)
+        unknown_line = pallets.lot_line_ids.filtered(
+            lambda lot_line: not lot_line.lot_id and not lot_line.expiry_date
+        )
+        self.assertEqual(len(unknown_line), 1)
+        self.assertEqual(unknown_line.carton_qty, 5)
+
+    def test_confirmation_uses_listing_company_when_not_active(self):
+        other_company = self.env["res.company"].create({"name": "Other Company"})
+        self.env.user.company_ids |= other_company
+        self.env["stock.warehouse"].with_company(other_company).create(
+            {
+                "name": "Other Warehouse",
+                "code": "OTH",
+                "company_id": other_company.id,
+            }
+        )
+        rows = [
+            ["client_ref", "product_ref", "quantity", "lot"],
+            ["C-OTHER", "PA-001", 1, "LOT-OTHER"],
+        ]
+
+        listing = self._import(
+            _make_csv(rows), "other_company.csv", company=other_company
+        )
+        self.assertNotEqual(self.env.company, other_company)
+        pallets = listing.action_confirm()
+
+        self.assertEqual(listing.picking_id.company_id, other_company)
+        self.assertEqual(listing.picking_id.picking_type_id.company_id, other_company)
+        self.assertEqual(listing.picking_id.picking_type_id.warehouse_id.company_id, other_company)
+        self.assertEqual(pallets.company_id, other_company)
+
+    def test_disordered_columns(self):
+        # Le fichier met les colonnes dans un ordre inattendu.
+        header = [
+            "pallet_ref", "lot", "dlc", "designation", "quantity",
+            "client_ref", "product_ref", "cartons/palette",
+        ]
+        rows = [
+            header,
+            ["PAL-1", "LOT-1", date(2027, 1, 1), "Produit A", 5, "C-1", "PA-001", 5],
+        ]
+        listing = self._import(_make_xlsx(rows), "disorder.xlsx")
+        self.assertEqual(listing.valid_count, 1)
+        line = listing.line_ids.filtered(lambda l: l.state == "valid")
+        self.assertEqual(line.client_ref, "C-1")
+        self.assertEqual(line.product_id, self.product_a)
+
+    # ------------------------------------------------------------------
+    # Edge — toutes rejetées / toutes valides.
+    # ------------------------------------------------------------------
+    def test_all_rejected(self):
+        header = [
+            "client_ref", "product_ref", "designation", "quantity",
+            "pallet_ref", "cartons/palette", "lot", "dlc",
+        ]
+        rows = [
+            header,
+            ["", "PA-001", "Produit A", 10, "PAL-1", 10, "LOT-1", ""],
+            ["C-1", "", "Produit A", 10, "PAL-2", 10, "LOT-2", ""],
+            ["C-2", "PA-001", "Produit A", 0, "PAL-3", 10, "LOT-3", ""],
+        ]
+        listing = self._import(_make_xlsx(rows), "all_bad.xlsx")
+        self.assertEqual(listing.rejected_count, 3)
+        self.assertEqual(listing.valid_count, 0)
+
+    def test_all_valid(self):
+        header = [
+            "client_ref", "product_ref", "designation", "quantity",
+            "pallet_ref", "cartons/palette", "lot", "dlc",
+        ]
+        rows = [
+            header,
+            ["C-1", "PA-001", "Produit A", 10, "PAL-1", 10, "LOT-1",
+             date(2027, 1, 1)],
+            ["C-2", "PA-001", "Produit A", 8, "PAL-2", 8, "LOT-2",
+             date(2027, 2, 1)],
+        ]
+        listing = self._import(_make_xlsx(rows), "all_good.xlsx")
+        self.assertEqual(listing.valid_count, 2)
+        self.assertEqual(listing.rejected_count, 0)
+
+    def test_only_raw_file_attachment_is_reparented(self):
+        rows = [
+            ["client_ref", "product_ref", "quantity", "lot"],
+            ["C-ATT", "PA-001", 1, "LOT-ATT"],
+        ]
+        listing = self._import(_make_csv(rows), "attachment.csv")
+        note = self.env["ir.attachment"].create(
+            {
+                "name": "unrelated.txt",
+                "datas": base64.b64encode(b"unrelated"),
+                "res_model": "wms.reception.listing",
+                "res_id": listing.id,
+                "mimetype": "text/plain",
+            }
+        )
+        listing.action_confirm()
+        note.invalidate_recordset()
+        self.assertEqual(note.res_model, "wms.reception.listing")
+        raw = self.env["ir.attachment"].search([
+            ("res_model", "=", "stock.picking"),
+            ("res_id", "=", listing.picking_id.id),
+            ("res_field", "=", "raw_file"),
+        ])
+        self.assertEqual(len(raw), 1)
+
+    # ------------------------------------------------------------------
+    # Un menu qui porte une action et un enfant n'est plus cliquable
+    # ------------------------------------------------------------------
+
+    def test_aucun_menu_du_module_ne_masque_sa_propre_action(self):
+        """Odoo rend un menu à enfants comme un titre de section inerte.
+
+        Le menu « Listings de réception » portait l'action de la liste *et*
+        le menu d'import en enfant : le titre s'affichait, l'action n'était
+        plus atteignable, et la liste des listings n'existait plus que par
+        son URL. Le défaut est invisible en lecture du XML — il ne naît que
+        de la combinaison — d'où un test qui interroge la règle plutôt que
+        l'entrée fautive : tout menu de ce module qui gagnerait un enfant
+        demain échouerait ici au lieu de disparaître en silence.
+        """
+        menus = self.env["ir.ui.menu"].with_context(active_test=False).search([])
+        fautifs = []
+        for menu in menus:
+            donnee = self.env["ir.model.data"].search([
+                ("model", "=", "ir.ui.menu"),
+                ("res_id", "=", menu.id),
+                ("module", "=", "wms_reception_listing"),
+            ], limit=1)
+            if not donnee:
+                continue
+            if menu.action and menu.child_id:
+                fautifs.append(menu.complete_name)
+        self.assertEqual(
+            fautifs,
+            [],
+            "ces menus portent une action que leurs enfants rendent "
+            "inatteignable : %s" % fautifs,
+        )

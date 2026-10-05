@@ -1,0 +1,299 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+"""R1 — la réception annoncée montre ce qu'elle attend, et reçoit ce qu'on a compté.
+
+Spécification validée le 2026-09-23 (tasks/spec_circuit_reception.md) :
+la confirmation d'un listing donne à sa réception un mouvement par
+(article, lot) et à chaque palette son colis ; la réception reste un
+brouillon, la valeur déclarée étant exigée pour la confirmer. À la
+validation, elle est alignée sur la fiche de contrôle, palette par palette ; un
+écart se clôt sans reliquat, sauf livraison annoncée en plusieurs fois.
+"""
+
+from datetime import date, datetime
+
+from odoo.tests import Form, tagged
+
+from odoo.addons.wms_reception_listing.tests.common import (
+    ReceptionListingCase,
+    make_xlsx,
+)
+
+HEADER = [
+    "client_ref", "product_ref", "designation", "quantity", "pallet_ref",
+    "cartons/palette", "lot", "dlc", "valeur declaree",
+]
+
+
+@tagged("post_install", "-at_install")
+class TestExpectedReception(ReceptionListingCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        (cls.product_a | cls.product_b).write({"tracking": "lot"})
+        # Le circuit N1/N2/N3 est obligatoire à la validation d'une réception :
+        # il est joué, pas neutralisé.
+        cls.reviewers = [
+            cls._reviewer("N1", "group_n1_magasinier", False),
+            cls._reviewer("N2", "group_n2_chef_entrepot", False),
+            cls._reviewer("N3", "group_n3_resp_logistique", True),
+        ]
+
+    @classmethod
+    def _reviewer(cls, name, group_name, manager):
+        stock_group = cls.env.ref(
+            "stock.group_stock_manager" if manager else "stock.group_stock_user"
+        )
+        tier_group = cls.env.ref("wms_picking_workflow.%s" % group_name)
+        return cls.env["res.users"].create(
+            {
+                "name": "R1 %s" % name,
+                "login": "r1_reviewer_%s" % name.lower(),
+                "group_ids": [(6, 0, (stock_group | tier_group).ids)],
+            }
+        )
+
+    def _confirmed_listing(self):
+        rows = [
+            HEADER,
+            ["R1-1", "PA-001", "Produit A", 60, "PAL-R1-1", 60, "L-A1", date(2027, 3, 31), 1000],
+            ["R1-2", "PA-001", "Produit A", 60, "PAL-R1-2", 60, "L-A1", date(2027, 3, 31), 1000],
+            ["R1-3", "PB-002", "Produit B", 48, "PAL-R1-3", 48, "L-B1", date(2027, 2, 28), 800],
+        ]
+        listing = self._import(make_xlsx(rows), "r1.xlsx")
+        pallets = listing.action_confirm()
+        self.assertEqual(len(pallets), 3)
+        return listing, listing.picking_id, pallets
+
+    def _pallet(self, pallets, client_ref):
+        return pallets.filtered(lambda pallet: pallet.client_ref == client_ref)
+
+    def _control(self, picking):
+        action = picking.action_wms_control_reception()
+        form = Form(
+            self.env["wms.reception.control"].with_context(**action["context"])
+        )
+        form.truck_plate = "12345-A-6"
+        form.arrival_datetime = datetime(2026, 9, 23, 8, 0)
+        return form.save()
+
+    def _validate(self, picking):
+        if not picking.review_ids:
+            picking.with_user(self.reviewers[0]).request_validation()
+        for reviewer in self.reviewers:
+            picking.with_user(reviewer).validate_tier()
+        picking.invalidate_recordset(["validation_status", "validated"])
+        result = picking.button_validate()
+        self.assertIs(result, True, "aucun assistant de reliquat ne doit s'ouvrir")
+
+    def test_confirmation_shows_what_is_expected(self):
+        _listing, picking, pallets = self._confirmed_listing()
+        # Brouillon : la confirmation exige une valeur déclarée
+        # (wms_reception_valuation), que le listing peut ne pas porter.
+        self.assertEqual(picking.state, "draft")
+        moves = picking.move_ids
+        self.assertEqual(len(moves), 2, "un mouvement par (article, lot)")
+        demand = {move.product_id: move.product_uom_qty for move in moves}
+        self.assertEqual(demand[self.product_a], 120)
+        self.assertEqual(demand[self.product_b], 48)
+        self.assertEqual(len(pallets.package_id), 3, "un colis par palette")
+
+    def test_each_pallet_is_received_in_its_package(self):
+        _listing, picking, pallets = self._confirmed_listing()
+        self._control(picking)
+        self._validate(picking)
+        for pallet in pallets:
+            quant = pallet.package_id.quant_ids
+            self.assertEqual(quant.quantity, pallet.carton_qty)
+            self.assertEqual(quant.lot_id, pallet.lot_line_ids.lot_id)
+            self.assertEqual(quant.owner_id, self.owner)
+            self.assertEqual(pallet.location_id, picking.location_dest_id)
+            self.assertEqual(pallet.state, "stored", "la palette reçue est rangée")
+
+    def test_counted_cartons_are_what_is_received(self):
+        _listing, picking, pallets = self._confirmed_listing()
+        control = self._control(picking)
+        short = self._pallet(pallets, "R1-2")
+        line = control.line_ids.filtered(lambda l: l.pallet_id == short)
+        with Form(control) as form, form.line_ids.edit(
+            list(control.line_ids).index(line)
+        ) as edit:
+            edit.carton_qty = 57
+            self.assertEqual(edit.quantity, 57, "la quantité suit les cartons")
+        self._validate(picking)
+        self.assertEqual(picking.state, "done")
+        received = picking.move_line_ids.filtered(
+            lambda ml: ml.result_package_id == short.package_id
+        )
+        self.assertEqual(received.quantity, 57)
+        self.assertEqual(short.package_id.quant_ids.quantity, 57)
+        self.assertFalse(picking.backorder_ids, "pas de reliquat par défaut")
+
+    def test_absent_pallet_closes_without_backorder(self):
+        _listing, picking, pallets = self._confirmed_listing()
+        control = self._control(picking)
+        absent = self._pallet(pallets, "R1-3")
+        control.line_ids.filtered(lambda l: l.pallet_id == absent).unlink()
+        self._validate(picking)
+        self.assertEqual(picking.state, "done")
+        self.assertFalse(
+            picking.move_line_ids.filtered(
+                lambda ml: ml.result_package_id == absent.package_id
+            ),
+            "la palette absente n'est pas reçue",
+        )
+        self.assertFalse(picking.backorder_ids)
+        self.assertTrue(control.gap_observation, "l'écart est consigné")
+
+    def test_split_delivery_keeps_a_backorder(self):
+        listing, picking, pallets = self._confirmed_listing()
+        listing.wms_split_delivery = True
+        control = self._control(picking)
+        absent = self._pallet(pallets, "R1-3")
+        control.line_ids.filtered(lambda l: l.pallet_id == absent).unlink()
+        self._validate(picking)
+        self.assertEqual(len(picking.backorder_ids), 1)
+        self.assertEqual(
+            picking.backorder_ids.move_ids.product_id, self.product_b
+        )
+        self.assertEqual(
+            absent.picking_id, picking.backorder_ids,
+            "la palette attendue suit le reliquat",
+        )
+
+    def test_two_lots_of_one_product_stay_two_demands(self):
+        rows = [
+            HEADER,
+            ["R1-L1", "PA-001", "Produit A", 60, "PAL-R1-L1", 60, "L-A1", date(2027, 3, 31), 1000],
+            ["R1-L2", "PA-001", "Produit A", 60, "PAL-R1-L2", 60, "L-A2", date(2027, 4, 30), 1000],
+        ]
+        listing = self._import(make_xlsx(rows), "r1-lots.xlsx")
+        pallets = listing.action_confirm()
+        picking = listing.picking_id
+        control = self._control(picking)
+        # Le lot annoncé est repris sur la fiche : rien à ressaisir.
+        self.assertEqual(set(control.line_ids.lot_id.mapped("name")), {"L-A1", "L-A2"})
+        self.assertEqual(set(control.line_ids.mapped("line_status")), {"conform"})
+        self._validate(picking)
+        moves = picking.move_ids.filtered(lambda move: move.state == "done")
+        self.assertEqual(len(moves), 2, "une demande par lot, jamais fusionnées")
+        self.assertEqual(
+            {move.wms_announced_lot_id.name: move.quantity for move in moves},
+            {"L-A1": 60, "L-A2": 60},
+        )
+        for pallet in pallets:
+            self.assertEqual(
+                pallet.package_id.quant_ids.lot_id, pallet.lot_line_ids.lot_id
+            )
+
+    def test_second_truck_is_prefilled_and_aligned(self):
+        listing, picking, pallets = self._confirmed_listing()
+        listing.wms_split_delivery = True
+        control = self._control(picking)
+        absent = self._pallet(pallets, "R1-3")
+        control.line_ids.filtered(lambda l: l.pallet_id == absent).unlink()
+        self._validate(picking)
+        backorder = picking.backorder_ids
+        self.assertEqual(backorder.wms_reception_listing_id, listing)
+        second = self._control(backorder)
+        self.assertEqual(second.listing_id, listing)
+        self.assertEqual(
+            second.line_ids.pallet_id, absent, "seule la palette attendue est reprise"
+        )
+        self.assertEqual(second.announced_pallet_qty, 1)
+        with Form(second) as form, form.line_ids.edit(0) as edit:
+            edit.carton_qty = 45
+        self._validate(backorder)
+        self.assertEqual(backorder.state, "done")
+        self.assertEqual(absent.package_id.quant_ids.quantity, 45)
+        self.assertFalse(
+            backorder.backorder_ids, "une palette comptée courte n'est pas un reliquat"
+        )
+        self.assertTrue(second.gap_observation, "45 comptés pour 48 annoncés")
+
+    def test_announced_reception_keeps_other_backorder_decisions(self):
+        _listing, picking, _pallets = self._confirmed_listing()
+        other = picking.copy()
+        context = (
+            (picking | other)
+            .with_context(picking_ids_not_to_backorder=[other.id])
+            ._wms_backorder_context()
+            .env.context
+        )
+        self.assertFalse(context.get("skip_backorder"))
+        self.assertEqual(
+            set(context["picking_ids_not_to_backorder"]), {picking.id, other.id}
+        )
+
+    def test_server_written_cartons_are_what_is_received(self):
+        _listing, picking, pallets = self._confirmed_listing()
+        control = self._control(picking)
+        short = self._pallet(pallets, "R1-2")
+        line = control.line_ids.filtered(lambda l: l.pallet_id == short)
+        line.write({"carton_qty": 57})
+        self.assertEqual(line.quantity, 57, "la quantité suit les cartons, hors formulaire")
+        self._validate(picking)
+        self.assertEqual(short.package_id.quant_ids.quantity, 57)
+
+    def test_unannounced_lots_get_their_own_demand(self):
+        _listing, picking, _pallets = self._confirmed_listing()
+        control = self._control(picking)
+        dimension = self.env.ref("wms_pallet.pallet_dimension_euro")
+        for name in ("L-X1", "L-X2"):
+            lot = self.env["stock.lot"].create(
+                {"name": name, "product_id": self.product_a.id}
+            )
+            pallet = self.env["wms.pallet"].create(
+                {
+                    "owner_id": self.owner.id,
+                    "product_id": self.product_a.id,
+                    "sanitary_category_id": self.category.id,
+                    "dimension_id": dimension.id,
+                    "carton_qty": 10,
+                    "declared_value": 100.0,
+                }
+            )
+            self.env["wms.reception.control.line"].create(
+                {
+                    "control_id": control.id,
+                    "pallet_id": pallet.id,
+                    "product_id": self.product_a.id,
+                    "uom_id": self.product_a.uom_id.id,
+                    "carton_qty": 10,
+                    "lot_id": lot.id,
+                    "expiry_date": date(2027, 5, 31),
+                }
+            )
+        self._validate(picking)
+        moves = picking.move_ids.filtered(
+            lambda move: move.state == "done" and move.product_id == self.product_a
+        )
+        self.assertEqual(
+            sorted(tuple(move.move_line_ids.lot_id.mapped("name")) for move in moves),
+            [("L-A1",), ("L-X1",), ("L-X2",)],
+            "un lot non annoncé a sa propre demande",
+        )
+
+    def test_backorder_demands_keep_their_announced_lot(self):
+        rows = [
+            HEADER,
+            ["R1-S1", "PA-001", "Produit A", 60, "PAL-R1-S1", 60, "L-A1", date(2027, 3, 31), 1000],
+            ["R1-S2", "PA-001", "Produit A", 60, "PAL-R1-S2", 60, "L-A2", date(2027, 4, 30), 1000],
+            ["R1-S3", "PA-001", "Produit A", 60, "PAL-R1-S3", 60, "L-A1", date(2027, 3, 31), 1000],
+        ]
+        listing = self._import(make_xlsx(rows), "r1-split-lots.xlsx")
+        pallets = listing.action_confirm()
+        listing.wms_split_delivery = True
+        picking = listing.picking_id
+        control = self._control(picking)
+        control.line_ids.filtered(
+            lambda l: l.pallet_id.client_ref in ("R1-S2", "R1-S3")
+        ).unlink()
+        self._validate(picking)
+        backorder = picking.backorder_ids
+        self.assertEqual(
+            sorted(backorder.move_ids.mapped("wms_announced_lot_id.name")),
+            ["L-A1", "L-A2"],
+            "chaque demande restante garde son lot annoncé",
+        )
+        self.assertEqual(len(pallets.filtered(lambda p: p.picking_id == backorder)), 2)

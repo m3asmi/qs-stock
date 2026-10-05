@@ -1,0 +1,63 @@
+# French translation for wms_relay_zone
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# Passe de traduction intégrale de la suite : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_relay_zone 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+
+#. module: wms_relay_zone
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review__create_uid
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review_line__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_relay_zone
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review__create_date
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review_line__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_relay_zone
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_pallet__display_name
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review__display_name
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review_line__display_name
+#: model:ir.model.fields,field_description:wms_relay_zone.field_stock_location__display_name
+#: model:ir.model.fields,field_description:wms_relay_zone.field_stock_package__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_relay_zone
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review__write_uid
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review_line__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_relay_zone
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review__write_date
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review_line__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_relay_zone
+#: model:ir.model,name:wms_relay_zone.model_wms_pallet
+msgid "Pallet"
+msgstr "Palette"
+
+#. module: wms_relay_zone
+#: model:ir.model,name:wms_relay_zone.model_stock_package
+msgid "Package"
+msgstr "Colis"

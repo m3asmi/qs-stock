@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <!-- Report action: Stock by Client (PDF) -->
+    <record id="action_report_wms_stock_by_client" model="ir.actions.report">
+        <field name="name">Stock Report (by client)</field>
+        <field name="model">wms.report.stock.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">wms_reports.report_wms_stock_by_client</field>
+        <field name="report_file">wms_reports.report_wms_stock_by_client</field>
+    </record>
+
+    <!-- Report action: Stock by Client (XLSX) -->
+    <record id="action_report_wms_stock_by_client_xlsx" model="ir.actions.report">
+        <field name="name">Stock Report (by client) XLSX</field>
+        <field name="model">wms.report.stock.wizard</field>
+        <field name="report_type">xlsx</field>
+        <field name="report_name">wms_reports.report_wms_stock_by_client</field>
+        <field name="report_file">wms_stock_by_client</field>
+    </record>
+
+    <!-- QWeb template: Per-client stock quantities -->
+    <template id="report_wms_stock_by_client">
+        <t t-call="web.html_container">
+            <!-- report_lang and report_dir are injected by _get_report_values (always active) -->
+            <t t-set="doc_lang" t-value="report_lang" />
+            <t t-set="doc_dir" t-value="report_dir or 'ltr'" />
+            <t t-call="web.external_layout" t-lang="doc_lang">
+                <!-- Scoped RTL styles -->
+                <t t-if="doc_dir == 'rtl'">
+                    <style>
+                        .wms-rtl { direction: rtl; text-align: right; }
+                        .wms-rtl table { direction: rtl; }
+                        .wms-rtl th, .wms-rtl td { text-align: right; }
+                        .wms-rtl .text-end { text-align: left !important; }
+                    </style>
+                </t>
+                <div class="page" t-att-dir="doc_dir" t-attf-class="#{' wms-rtl' if doc_dir == 'rtl' else ''}">
+                    <h2>Stock par client</h2>
+                    <p>
+                        <strong>Client :</strong>
+                        <span t-esc="owner_name" />
+                    </p>
+                    <p>
+                        <strong>Date :</strong>
+                        <span t-esc="date" />
+                    </p>
+
+                    <table class="table table-sm table-bordered mt-4">
+                        <thead>
+                            <tr>
+                                <th>Produit</th>
+                                <th>Référence interne</th>
+                                <th>Emplacement</th>
+                                <th class="text-end">Quantité</th>
+                                <th>Unité</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <t t-if="docs">
+                                <t t-foreach="docs" t-as="quant">
+                                    <tr>
+                                        <td>
+                                            <span t-esc="quant.product_id.name" />
+                                        </td>
+                                        <td>
+                                            <span t-esc="quant.product_id.default_code or ''" />
+                                        </td>
+                                        <td>
+                                            <span t-esc="quant.location_id.complete_name" />
+                                        </td>
+                                        <td class="text-end">
+                                            <span t-esc="quant.quantity" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}" />
+                                        </td>
+                                        <td>
+                                            <span t-esc="quant.product_uom_id.name" />
+                                        </td>
+                                    </tr>
+                                </t>
+                            </t>
+                            <t t-else="">
+                                <tr>
+                                    <td colspan="5" class="text-center text-muted">
+                                        Aucune donnée de stock pour ce client à cette date.
+                                    </td>
+                                </tr>
+                            </t>
+                        </tbody>
+                    </table>
+                </div>
+            </t>
+        </t>
+    </template>
+</odoo>

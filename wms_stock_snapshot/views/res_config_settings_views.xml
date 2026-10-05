@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Inventaire > Configuration > Paramètres : destinataires de l'alerte de dépassement. -->
+    <record id="res_config_settings_view_form_wms_snapshot" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.wms.snapshot</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="stock.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@name='operations_setting_container']" position="inside">
+                <setting id="wms_alert_recipient_ids"
+                         string="Destinataires de l'alerte de dépassement"
+                         help="Contacts prévenus quand un client dépasse son seuil forfaitaire. Liste vide : l'alerte part au contact de la société.">
+                    <field name="wms_alert_recipient_ids"
+                           widget="many2many_tags"
+                           options="{'no_create': True}"/>
+                </setting>
+            </xpath>
+        </field>
+    </record>
+</odoo>

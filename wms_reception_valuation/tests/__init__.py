@@ -1,0 +1,4 @@
+from . import test_wms_reception_valuation
+from . import test_declared_value_aggregate
+from . import test_missing_value_digest
+from . import test_reception_pallet_link

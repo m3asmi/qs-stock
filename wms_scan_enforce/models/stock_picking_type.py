@@ -1,0 +1,109 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+import logging
+
+from odoo import api, fields, models
+
+_logger = logging.getLogger(__name__)
+
+# Le prédicat unique : quels codes de type d'opération naissent armés. Les
+# portes (create(), post_init_hook) l'appellent toutes ;
+# aucune ne peut donc diverger des autres (TASK-104).
+_WMS_SCAN_ARMED_CODES = ("outgoing",)
+
+
+class StockPickingType(models.Model):
+    _inherit = "stock.picking.type"
+
+    wms_scan_required = fields.Boolean(
+        string="Scan bloquant à la sortie",
+        default=False,
+        help=(
+            "Si activé, la validation de ce type d'opération est impossible "
+            "tant que toutes les lignes de mouvement n'ont pas été scannées "
+            "(barcode_scan_state != pending). "
+            "ARMÉ PAR DÉFAUT sur les types de sortie : un nouveau type "
+            "d'opération de sortie, l'installation du module et sa mise à "
+            "jour arment automatiquement le blocage. Un responsable "
+            "d'entrepôt peut décocher cette case à tout moment, depuis la "
+            "fiche du type d'opération, pour rouvrir la validation sans "
+            "scan."
+        ),
+    )
+
+    wms_scan_point = fields.Selection(
+        selection=[
+            ("handler", "Manutentionnaire — une fois la palette identifiée"),
+            ("receptionist", "Réceptionniste — à la sortie, avant chargement"),
+            ("both", "Les deux points de contrôle"),
+        ],
+        string="Point de contrôle du scan",
+        default="handler",
+        required=True,
+        help=(
+            "Les deux stratégies de contrôle du scan. "
+            "« Manutentionnaire » est le régime historique — les lignes "
+            "doivent être scannées, sans confirmation supplémentaire. "
+            "« Réceptionniste » exige en plus une confirmation explicite du "
+            "point de sortie avant chargement. « Les deux » exige les deux "
+            "confirmations, chacune horodatée et nominative. "
+            "Sans effet tant que « Scan bloquant à la sortie » est désactivé."
+        ),
+    )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        """Un type de sortie naît armé, sauf volonté explicite du créateur.
+
+        Le code lu est le code **résolu**, jamais celui supposé depuis
+        ``vals`` : ``super()`` d'abord, puis armement sur les enregistrements
+        créés. Lire ``vals["code"]`` avant ``super()`` manquerait
+        ``with_context(default_code="outgoing").create({...})``, puisque
+        ``default_get`` ne résout les clés ``default_*`` du contexte qu'à
+        l'intérieur de ``create`` — le type naîtrait désarmé, en silence
+        (TASK-104, D-résolu). INV-003 : une valeur explicite, y compris
+        ``False``, l'emporte toujours.
+        """
+        records = super().create(vals_list)
+        # Une valeur posée par le contexte (`default_wms_scan_required`) n'apparaît
+        # jamais dans `vals` : `default_get` la résout à l'intérieur de `create`.
+        # Ne regarder que `vals` recouvrirait donc une volonté explicite — la
+        # symétrie exacte du piège que ce `create()` évite pour `code`.
+        context_default = "default_wms_scan_required" in self.env.context
+        to_arm = records.browse()
+        for record, vals in zip(records, vals_list):
+            if context_default or "wms_scan_required" in vals:
+                continue
+            if record.code in _WMS_SCAN_ARMED_CODES:
+                to_arm |= record
+        if to_arm:
+            to_arm.write({"wms_scan_required": True})
+        return records
+
+    @api.model
+    def _wms_arm_outgoing_scan(self):
+        """Armer idempotemment les types de sortie qui ne le sont pas.
+
+        `@api.model` : la méthode cherche globalement et ignore le contenu de
+        `self` — appelée sur un recordset non vide elle armerait quand même
+        tous les types de sortie, ce que la décoration rend explicite.
+
+        Corps unique appelé par le ``post_init_hook`` (installation) ; le parc
+        déjà déployé l'a été par une migration retirée au renommage des
+        modules, consultable dans l'historique.
+        """
+        unarmed = self.search(
+            [
+                ("code", "in", list(_WMS_SCAN_ARMED_CODES)),
+                ("wms_scan_required", "=", False),
+            ]
+        )
+        if unarmed:
+            unarmed.write({"wms_scan_required": True})
+            _logger.info(
+                "wms_scan_enforce: armed 'Scan bloquant à la sortie' on %d "
+                "picking type(s): %s",
+                len(unarmed),
+                ", ".join(unarmed.mapped("display_name")),
+            )
+        return unarmed

@@ -1,0 +1,5 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_auditlog_log_wms_billing_dg,auditlog.log Billing DG (read only),auditlog.model_auditlog_log,wms_3pl_billing.group_dg,1,0,0,0
+access_auditlog_log_wms_billing_resp_admin,auditlog.log Billing Resp. Admin (read only),auditlog.model_auditlog_log,wms_3pl_billing.group_resp_admin,1,0,0,0
+access_auditlog_log_line_wms_billing_dg,auditlog.log.line Billing DG (read only),auditlog.model_auditlog_log_line,wms_3pl_billing.group_dg,1,0,0,0
+access_auditlog_log_line_wms_billing_resp_admin,auditlog.log.line Billing Resp. Admin (read only),auditlog.model_auditlog_log_line,wms_3pl_billing.group_resp_admin,1,0,0,0

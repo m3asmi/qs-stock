@@ -1,0 +1,110 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+"""Client report: "Entrées du mois", "Sorties du mois" and "Mouvements" — one
+owner-scoped, read-only listing of validated ``stock.move.line`` records.
+
+Ownership resolution (domain fact, verified) : the owner of a move line is
+never ``stock.move.line.owner_id`` (Odoo's native consignment, never
+populated in this repo) — it is reached through the pallet the line's
+package carries, ``wms.pallet.owner_id``, via either side of the move
+(``package_id`` — the pallet before the move — or ``result_package_id`` —
+after). A sibling module (``wms_reports``' expedition-by-client report)
+still filters on the native ``move_line.owner_id`` and is therefore silently
+empty in this repo; that module is out of this task's write ownership, so
+it is reported rather than fixed here.
+"""
+import logging
+
+from odoo import models
+
+_logger = logging.getLogger(__name__)
+
+_DIRECTION_CODE = {"in": "incoming", "out": "outgoing"}
+
+
+class WmsDashboardMovementReport(models.AbstractModel):
+    """QWeb/XLSX report model for the owner-scoped movement listing."""
+
+    _name = "report.wms_dashboard.report_wms_dashboard_movement"
+    _inherit = "report.report_xlsx.abstract"
+    _description = "Movement Report (Entrées / Sorties)"
+
+    def _get_move_lines(self, owner_id, date_from, date_to, direction):
+        domain = [
+            ("state", "=", "done"),
+            "|",
+            ("package_id.wms_pallet_id.owner_id", "=", owner_id),
+            ("result_package_id.wms_pallet_id.owner_id", "=", owner_id),
+        ]
+        if date_from:
+            domain.append(("date", ">=", f"{date_from} 00:00:00"))
+        if date_to:
+            domain.append(("date", "<=", f"{date_to} 23:59:59"))
+        code = _DIRECTION_CODE.get(direction)
+        if code:
+            domain.append(("picking_id.picking_type_code", "=", code))
+        return self.env["stock.move.line"].search(domain, order="date asc")
+
+    def _get_report_values(self, docids, data=None):
+        owner_id = data and data.get("owner_id")
+        owner_name = data and data.get("owner_name", "")
+        date_from = data and data.get("date_from")
+        date_to = data and data.get("date_to")
+        direction = (data and data.get("direction")) or "both"
+        owner = self.env["res.partner"].browse(owner_id) if owner_id else self.env["res.partner"]
+        move_lines = self._get_move_lines(owner_id, date_from, date_to, direction)
+        return {
+            "docs": move_lines,
+            "owner": owner,
+            "owner_name": owner_name,
+            "date_from": date_from,
+            "date_to": date_to,
+            "direction": direction,
+            "data": data or {},
+        }
+
+    def generate_xlsx_report(self, workbook, data, objs):
+        owner_id = data and data.get("owner_id")
+        owner_name = data and data.get("owner_name", "Unknown")
+        date_from = data and data.get("date_from")
+        date_to = data and data.get("date_to")
+        direction = (data and data.get("direction")) or "both"
+
+        move_lines = self._get_move_lines(owner_id, date_from, date_to, direction)
+
+        bold = workbook.add_format({"bold": True})
+        number_fmt = workbook.add_format({"num_format": "#,##0.00"})
+
+        sheet = workbook.add_worksheet("Mouvements")
+        sheet.set_column(0, 0, 20)  # Date
+        sheet.set_column(1, 1, 20)  # Sens
+        sheet.set_column(2, 2, 20)  # Picking ref
+        sheet.set_column(3, 3, 40)  # Product
+        sheet.set_column(4, 4, 15)  # Qty
+        sheet.set_column(5, 5, 30)  # Location dest
+
+        row = 0
+        sheet.write(row, 0, f"Mouvements — Client: {owner_name}", bold)
+        sheet.write(row, 3, f"Du: {date_from or ''} Au: {date_to or ''}", bold)
+        row += 2
+
+        headers = ["Date", "Sens", "Référence", "Produit", "Quantité", "Destination"]
+        for col, header in enumerate(headers):
+            sheet.write(row, col, header, bold)
+        row += 1
+
+        if not move_lines:
+            sheet.write(row, 0, "Aucun mouvement pour ce client / cette période.")
+            return
+
+        for line in move_lines:
+            date_val = line.date.strftime("%Y-%m-%d %H:%M") if line.date else ""
+            code = line.picking_id.picking_type_code
+            sens = {"incoming": "Entrée", "outgoing": "Sortie"}.get(code, code or "")
+            sheet.write(row, 0, date_val)
+            sheet.write(row, 1, sens)
+            sheet.write(row, 2, line.picking_id.name or "")
+            sheet.write(row, 3, line.product_id.display_name)
+            sheet.write(row, 4, line.quantity, number_fmt)
+            sheet.write(row, 5, line.location_dest_id.complete_name or "")
+            row += 1

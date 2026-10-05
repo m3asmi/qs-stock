@@ -1,0 +1,339 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+from odoo import _, api, fields, models
+from odoo.exceptions import AccessError, UserError
+
+from .security import has_server_guard
+
+
+_BUSINESS_FIELDS = {
+    "sequence",
+    "client_ref",
+    "product_ref",
+    "product_id",
+    "product_name",
+    "quantity",
+    "cartons_per_pallet",
+    "pallet_ref",
+    "lot_name",
+    "lot_id",
+    "expiry_date",
+    "declared_value",
+    "dimension_name",
+    "weight",
+    "production_date",
+    "missing_dlc",
+    "missing_lot",
+}
+
+
+class WmsReceptionListingLine(models.Model):
+    """Une ligne du Listing client — fichier qualifié, pas encore matière.
+
+    Le couple ``state`` + ``rejection_reason`` porte le rapport d'import :
+
+    * ``valid``     — la ligne a passé les contrôles, palette à créer.
+    * ``rejected``  — la ligne a un motif de rejet (``rejection_reason``
+                     préfixé par la catégorie : ``missing:``,
+                     ``duplicate:``, ``unknown_product:``, ``inconsistent:``).
+    * ``imported``  — la palette existe (``pallet_id`` non vide).
+    """
+
+    _name = "wms.reception.listing.line"
+    _description = "Reception Listing Line"
+    _order = "listing_id, sequence, id"
+    _rec_name = "display_name"
+
+    listing_id = fields.Many2one(
+        comodel_name="wms.reception.listing",
+        required=True,
+        ondelete="cascade",
+        index=True,
+        check_company=True,
+    )
+    company_id = fields.Many2one(
+        related="listing_id.company_id", store=True, readonly=True, index=True,
+    )
+    owner_id = fields.Many2one(
+        related="listing_id.owner_id", store=True, readonly=True, index=True,
+    )
+    sequence = fields.Integer(string="#", default=10)
+
+    # Champs fichier.
+    client_ref = fields.Char(string="Client Reference")
+    product_ref = fields.Char(string="Product Reference")
+    product_id = fields.Many2one(
+        comodel_name="product.product",
+        string="Article",
+        index=True,
+        check_company=True,
+    )
+    product_name = fields.Char(string="Designation")
+    quantity = fields.Integer(string="Quantity (cartons)")
+    cartons_per_pallet = fields.Integer(
+        string="Cartons per Pallet",
+        help="Cartons déclarés sur la palette entière. Si plusieurs lignes "
+        "portent le même ``pallet_ref``, la somme de leurs ``quantity`` "
+        "doit égaler cette valeur.",
+    )
+    pallet_ref = fields.Char(string="Pallet Reference", index=True)
+    lot_name = fields.Char(string="Lot")
+    duplicate_lot_key = fields.Char(
+        compute="_compute_duplicate_keys",
+        store=True,
+        readonly=True,
+        index=True,
+    )
+    duplicate_client_ref_key = fields.Char(
+        compute="_compute_duplicate_keys",
+        store=True,
+        readonly=True,
+        index=True,
+    )
+    lot_id = fields.Many2one(
+        comodel_name="stock.lot", string="Stock Lot", check_company=True,
+    )
+    expiry_date = fields.Date(string="DLC")
+    declared_value = fields.Float(string="Declared Value")
+    dimension_name = fields.Char(string="Dimensions")
+    weight = fields.Float(string="Weight (kg)")
+    production_date = fields.Date(string="Production Date")
+
+    # Résultat de la qualification.
+    state = fields.Selection(
+        selection=[
+            ("valid", "Valid"),
+            ("rejected", "Rejected"),
+            ("imported", "Imported"),
+        ],
+        required=True,
+        default="valid",
+        index=True,
+    )
+    rejection_reason = fields.Text(string="Rejection Reason")
+    missing_dlc = fields.Boolean(
+        string="DLC à compléter",
+        help="Indique que la ligne est importée même sans DLC.",
+    )
+    missing_lot = fields.Boolean(
+        string="Lot à compléter",
+        help="Indique que la ligne est importée même sans lot.",
+    )
+    pallet_id = fields.Many2one(
+        comodel_name="wms.pallet",
+        string="Pallet",
+        readonly=True,
+        index=True,
+        check_company=True,
+    )
+    display_name = fields.Char(
+        compute="_compute_display_name", store=False,
+    )
+
+    _qty_non_negative = models.Constraint(
+        "CHECK(quantity >= 0)",
+        "A line cannot declare a negative quantity.",
+    )
+
+    def init(self):
+        """Database backstop for races on the INV-053 duplicate key."""
+        self.env.cr.execute(
+            "DROP INDEX IF EXISTS wms_reception_listing_line_imported_duplicate_uniq"
+        )
+        self.env.cr.execute(
+            "CREATE UNIQUE INDEX "
+            "wms_reception_listing_line_imported_duplicate_uniq "
+            "ON wms_reception_listing_line "
+            "(company_id, owner_id, product_id, duplicate_lot_key, "
+            "duplicate_client_ref_key) WHERE state = 'imported'"
+        )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not has_server_guard(self):
+            raise AccessError(_("Listing lines can only be created by the import wizard."))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if {"state", "pallet_id", "rejection_reason"}.intersection(vals) and not has_server_guard(self):
+            raise AccessError(_("Listing line qualification and import state are server-managed."))
+        if self.filtered(lambda line: line.state == "imported") and vals:
+            raise AccessError(_("An imported listing line cannot be altered."))
+        if self.filtered(lambda line: line.state == "valid") and _BUSINESS_FIELDS.intersection(vals):
+            raise AccessError(
+                _(
+                    "An analyzed valid listing line cannot be altered. "
+                    "Only rejected lines may be corrected and requalified."
+                )
+            )
+        return super().write(vals)
+
+    def unlink(self):
+        if not has_server_guard(self):
+            raise AccessError(_("Listing lines cannot be deleted outside the import workflow."))
+        return super().unlink()
+
+    @api.depends("sequence", "product_ref", "client_ref")
+    def _compute_display_name(self):
+        for line in self:
+            line.display_name = "#%d — %s / %s" % (
+                line.sequence or 0,
+                line.product_ref or "?",
+                line.client_ref or "?",
+            )
+
+    @api.depends("lot_name", "client_ref")
+    def _compute_duplicate_keys(self):
+        """Store canonical duplicate keys without changing displayed values."""
+        for line in self:
+            line.duplicate_lot_key = self._normalize_duplicate_key(line.lot_name)
+            line.duplicate_client_ref_key = self._normalize_duplicate_key(
+                line.client_ref
+            )
+
+    @api.model
+    def _normalize_duplicate_key(self, value):
+        """Normalize case and outer whitespace at the duplicate-key boundary."""
+        return (value or "").strip().casefold()
+
+    @api.model
+    def _check_db_duplicates(self, owner_id, lines=None):
+        """Détecte les doublons du fichier contre la base (INV-053).
+
+        Un doublon est le quadruplet ``(owner, product, lot, client_ref)``.
+        À défaut de lot, le triplet suffit. La détection s'appuie sur les
+        listings déjà importés : on ne touche jamais aux palettes déjà
+        confirmées (le listing source n'est qu'un index).
+        """
+        if lines is None:
+            lines = self.filtered(lambda l: l.state == "valid")
+        Line = self.env["wms.reception.listing.line"]
+        conflicts = []
+        for line in lines:
+            if not line.product_id:
+                continue
+            key_domain = [
+                ("company_id", "=", line.company_id.id),
+                ("owner_id", "=", owner_id.id),
+                ("product_id", "=", line.product_id.id),
+                ("state", "=", "imported"),
+                ("duplicate_lot_key", "=", line.duplicate_lot_key),
+                ("duplicate_client_ref_key", "=", line.duplicate_client_ref_key),
+            ]
+            existing = Line.search(key_domain, limit=1)
+            if existing:
+                conflicts.append(
+                    (line, "duplicate: %s" % self.env._("already imported in another listing."))
+                )
+        return conflicts
+
+    def _lock_duplicate_keys(self):
+        """Serialize confirmations sharing an INV-053 duplicate key."""
+        keys = sorted({
+            "%s|%s|%s|%s|%s" % (
+                line.company_id.id, line.owner_id.id, line.product_id.id,
+                line.duplicate_lot_key, line.duplicate_client_ref_key,
+            )
+            for line in self
+        })
+        for key in keys:
+            self.env.cr.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [key])
+
+    def _requalify(self):
+        """Turn corrected quarantined lines back into valid candidates safely."""
+        for line in self.sorted("sequence"):
+            self._requalify_one(line)
+
+    def _requalify_one(self, line):
+        """Requalify one line after preserving its rejection when still invalid."""
+        line.ensure_one()
+        self._check_requalifiable(line)
+        reason = self._get_requalification_missing_reason(line)
+        if reason:
+            line._set_rejected_reason(reason)
+            return
+        product = self._find_requalification_product(line)
+        if not product:
+            line._set_rejected_reason(
+                "unknown_product: "
+                + _(
+                    "article '%s' is not in the catalogue "
+                    "(ONSSA category is required and cannot be inferred)."
+                )
+                % line.product_ref
+            )
+            return
+        if self._has_requalification_duplicate(line, product):
+            line._set_rejected_reason(
+                "duplicate: " + _("duplicate of another line in this listing.")
+            )
+            return
+        if line._check_db_duplicates(line.listing_id.owner_id, lines=line):
+            line._set_rejected_reason(
+                "duplicate: " + _("already imported in another listing.")
+            )
+            return
+        line.write(self._get_requalified_vals(line, product))
+
+    def _check_requalifiable(self, line):
+        """Reject unsupported source states before checking corrected values."""
+        line.ensure_one()
+        if line.state != "rejected":
+            raise UserError(_("Only rejected listing lines can be requalified."))
+        if line.listing_id.state != "analyzed":
+            raise UserError(_("Only lines of an analyzed listing can be requalified."))
+
+    def _get_requalification_missing_reason(self, line):
+        """Return the first mandatory-field rejection reason, if any."""
+        line.ensure_one()
+        # Mêmes fragments que le chemin d'import (`_REASON_MISSING + _(…)`) :
+        # sans `_()`, la requalification affichait le motif en anglais alors
+        # que le rejet initial l'affichait en français.
+        if not line.client_ref:
+            return "missing: " + _("client reference is required.")
+        if not line.product_ref:
+            return "missing: " + _("product reference is required.")
+        if line.quantity <= 0:
+            return "missing: " + _("quantity must be positive.")
+        return False
+
+    def _find_requalification_product(self, line):
+        """Find the catalogue product without creating it from import data."""
+        line.ensure_one()
+        return self.env["product.product"].search(
+            [
+                "|",
+                ("default_code", "=", line.product_ref),
+                ("barcode", "=", line.product_ref),
+            ],
+            limit=1,
+        )
+
+    def _has_requalification_duplicate(self, line, product):
+        """Check for an already valid line with the corrected duplicate key."""
+        line.ensure_one()
+        duplicate_domain = [
+            ("listing_id", "=", line.listing_id.id),
+            ("id", "!=", line.id),
+            ("state", "in", ["valid", "imported"]),
+            ("product_id", "=", product.id),
+            ("duplicate_lot_key", "=", line.duplicate_lot_key),
+            ("duplicate_client_ref_key", "=", line.duplicate_client_ref_key),
+        ]
+        return bool(self.search_count(duplicate_domain))
+
+    def _get_requalified_vals(self, line, product):
+        """Build the server-managed state update for a qualified line."""
+        line.ensure_one()
+        return {
+            "product_id": product.id,
+            "product_name": line.product_name or product.name,
+            "state": "valid",
+            "rejection_reason": False,
+            "missing_dlc": not bool(line.expiry_date),
+            "missing_lot": not bool((line.lot_name or "").strip()),
+        }
+
+    def _set_rejected_reason(self, reason):
+        self.ensure_one()
+        self.write({"state": "rejected", "rejection_reason": reason})

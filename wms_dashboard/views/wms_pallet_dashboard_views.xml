@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Dashboard search view on wms.pallet.
+
+        Every dimension below reads a field that already exists on wms.pallet
+        (TASK-051) — this module adds none (Simplicity Budget: "aucun
+        modèle", Impact Checklist: "data_model: none"). "Rayon" is the one
+        exception worth a note: it re-labels the existing `location_id`
+        field with a `filter_domain` that reaches through to
+        `stock_location_position`'s `row` — no new field, but a real
+        dependency (manifest) rather than an optional guard, because the
+        dimension must actually filter (FLOW-097), not just degrade
+        gracefully.
+
+        Odoo 19 hazard (verified during TASK-086): a `<group>` inside
+        `<search>` takes NO attributes — `expand="0"` is rejected outright.
+    -->
+    <record id="view_wms_pallet_dashboard_search" model="ir.ui.view">
+        <field name="name">wms.pallet.dashboard.search</field>
+        <field name="model">wms.pallet</field>
+        <field name="arch" type="xml">
+            <search string="Tableau de bord Palettes">
+                <!-- Palette -->
+                <field name="name" string="Palette"/>
+                <field name="barcode" string="Code-barres"/>
+                <!-- Client -->
+                <field name="owner_id"/>
+                <!-- Article -->
+                <field name="product_id" string="Article"/>
+                <!-- Lot -->
+                <field name="lot_id" string="Lot"/>
+                <!-- Emplacement -->
+                <field name="location_id" string="Emplacement"/>
+                <!-- Rayon : same field, redirected through stock_location_position.row -->
+                <field name="location_id" string="Rayon"
+                       filter_domain="[('location_id.row', 'ilike', self)]"/>
+                <!-- Chambre -->
+                <field name="sanitary_category_id" string="Chambre"/>
+                <!-- Date (réception) -->
+                <field name="reception_datetime" string="Date"/>
+                <!-- DLC -->
+                <field name="expiry_date" string="DLC"/>
+                <!-- Cartons -->
+                <field name="carton_qty" string="Cartons"/>
+
+                <separator/>
+                <!-- Palettes entamées -->
+                <filter name="open_pallets" string="Palettes entamées"
+                        domain="[('is_open', '=', True)]"/>
+                <!-- DLC manquantes : nearest-expiry is computed from the lot
+                     lines, so an absent one already means no lot line carries
+                     an expiry date. -->
+                <filter name="missing_dlc" string="DLC manquantes"
+                        domain="['|', ('lot_line_ids', '=', False),
+                                 ('lot_line_ids.expiry_date', '=', False)]"/>
+                <!-- Lots manquants -->
+                <filter name="missing_lot" string="Lots manquants"
+                        domain="['|', ('lot_line_ids', '=', False),
+                                 ('lot_line_ids.lot_id', '=', False)]"/>
+                <separator/>
+                <filter name="state_stored" string="En stock"
+                        domain="[('state', '=', 'stored')]"/>
+
+                <group>
+                    <filter name="group_owner" string="Client" domain="[]"
+                            context="{'group_by': 'owner_id'}"/>
+                    <filter name="group_product" string="Article" domain="[]"
+                            context="{'group_by': 'product_id'}"/>
+                    <filter name="group_lot" string="Lot" domain="[]"
+                            context="{'group_by': 'lot_id'}"/>
+                    <filter name="group_location" string="Emplacement" domain="[]"
+                            context="{'group_by': 'location_id'}"/>
+                    <filter name="group_chambre" string="Chambre" domain="[]"
+                            context="{'group_by': 'sanitary_category_id'}"/>
+                    <filter name="group_date" string="Date" domain="[]"
+                            context="{'group_by': 'reception_datetime:day'}"/>
+                    <filter name="group_dlc" string="DLC" domain="[]"
+                            context="{'group_by': 'expiry_date'}"/>
+                    <filter name="group_open" string="Palettes entamées" domain="[]"
+                            context="{'group_by': 'is_open'}"/>
+                    <filter name="group_state" string="Statut" domain="[]"
+                            context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_wms_pallet_dashboard_pivot" model="ir.ui.view">
+        <field name="name">wms.pallet.dashboard.pivot</field>
+        <field name="model">wms.pallet</field>
+        <field name="arch" type="xml">
+            <pivot string="Palettes / Cartons">
+                <field name="owner_id" type="row"/>
+                <field name="carton_qty" type="measure"/>
+                <field name="residual_carton_qty" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_wms_pallet_dashboard_graph" model="ir.ui.view">
+        <field name="name">wms.pallet.dashboard.graph</field>
+        <field name="model">wms.pallet</field>
+        <field name="priority">32</field>
+        <field name="arch" type="xml">
+            <graph string="Palettes / Cartons" type="bar" stacked="1">
+                <field name="owner_id" type="row"/>
+                <field name="state" type="col"/>
+                <field name="carton_qty" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="action_wms_pallet_dashboard" model="ir.actions.act_window">
+        <field name="name">Palettes / Cartons</field>
+        <field name="res_model">wms.pallet</field>
+        <field name="view_mode">list,pivot,graph,form</field>
+        <field name="search_view_id" ref="view_wms_pallet_dashboard_search"/>
+        <field name="context">{'search_default_group_owner': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucune palette pour l'instant.
+            </p>
+        </field>
+    </record>
+</odoo>

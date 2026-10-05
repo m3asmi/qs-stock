@@ -1,0 +1,268 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+"""TASK-082 — Proposition de palettes, génération du picking et lien.
+
+Couvre FLOW-089 (cloisonnement par propriétaire dans la proposition),
+INV-127 (aucune palette d'un autre client, même à DLC plus courte) et
+INV-129 (le lien demande ↔ picking survit à la validation).
+"""
+
+from datetime import date
+
+from odoo.exceptions import UserError, ValidationError
+from odoo.tests import Form
+from odoo.tests.common import tagged
+
+from .common import HEADER, OutboundRequestCase
+
+
+class TestOutboundFlow(OutboundRequestCase):
+    def setUp(self):
+        super().setUp()
+        # Article partagé : Alpha et Gamma en possèdent tous deux ; la
+        # palette de Gamma porte la DLC la plus courte (piège FEFO).
+        self.alpha_shared = self._make_pallet(
+            self.product_shared,
+            30,
+            owner=self.alpha,
+            expiry_date=date(2027, 5, 1),
+            name="SA",
+        )
+        self.gamma_shared = self._make_pallet(
+            self.product_shared,
+            30,
+            owner=self.gamma,
+            expiry_date=date(2026, 1, 1),
+            name="SG",
+        )
+
+    def _shared_request(self, quantity=10, strategy=None):
+        request = self._make_request(owner=self.alpha, strategy=strategy)
+        rows = [list(HEADER)] + [
+            [
+                "REF-S",
+                "PS-082",
+                "Article Partagé 082",
+                quantity,
+                "carton",
+                "",
+                "",
+                "",
+            ]
+        ]
+        return self._import(request, rows)
+
+    # ------------------------------------------------------------------
+    # FLOW-089 / INV-127 — cloisonnement par propriétaire
+    # ------------------------------------------------------------------
+    def test_flow_089_only_the_owner_pallets_are_proposed(self):
+        request = self._shared_request()
+        request.action_propose_pallets()
+        line = request.line_ids
+        self.assertEqual(request.state, "proposed")
+        self.assertIn(self.alpha_shared, line.proposed_pallet_ids)
+        self.assertNotIn(self.gamma_shared, line.proposed_pallet_ids)
+
+    def test_availability_ignores_the_other_client_stock(self):
+        request = self._shared_request(quantity=50)
+        line = request.line_ids
+        # Alpha n'a que 30 cartons ; les 30 de Gamma ne comptent pas.
+        self.assertEqual(line.quantity, 30)
+        self.assertTrue(line.is_partial)
+
+    def test_proposal_lists_the_locations_for_the_coordinator(self):
+        request = self._shared_request()
+        request.action_propose_pallets()
+        self.assertIn(self.shelf, request.line_ids.proposed_location_ids)
+        self.assertIn(self.shelf, request.proposed_location_ids)
+
+    def test_open_pallet_strategy_is_honoured(self):
+        """Le mode est transmis au moteur de TASK-081, pas réimplémenté."""
+        request = self._shared_request(strategy="palette_entamee")
+        # Aucune palette entamée : la proposition est vide, la demande reste
+        # exploitable et le picking reste générable (jamais un blocage).
+        request.action_propose_pallets()
+        self.assertFalse(request.line_ids.proposed_pallet_ids)
+        self.alpha_shared.write(
+            {
+                "is_open": True,
+                "residual_carton_qty": 12,
+                "lot_line_ids": [
+                    (1, self.alpha_shared.lot_line_ids.id, {"residual_carton_qty": 12})
+                ],
+            }
+        )
+        request.action_propose_pallets()
+        self.assertIn(self.alpha_shared, request.line_ids.proposed_pallet_ids)
+
+    def test_precise_pallet_of_another_owner_is_refused(self):
+        with self.assertRaises(ValidationError):
+            self._make_request(
+                owner=self.alpha,
+                strategy="palette_precise",
+                pallet=self.gamma_shared,
+            )
+
+    def test_precise_mode_requires_a_pallet(self):
+        with self.assertRaises(ValidationError):
+            self._make_request(owner=self.alpha, strategy="palette_precise")
+
+    # ------------------------------------------------------------------
+    # INV-129 — le lien demande ↔ picking
+    # ------------------------------------------------------------------
+    def test_generate_picking_links_both_ways(self):
+        request = self._shared_request()
+        picking = request.action_generate_picking()
+        self.assertEqual(request.state, "done")
+        self.assertEqual(request.picking_id, picking)
+        self.assertEqual(picking.wms_outbound_request_id, request)
+        self.assertEqual(picking.owner_id, self.alpha)
+        self.assertEqual(picking.origin, request.name)
+        self.assertEqual(len(picking.move_ids), 1)
+        self.assertEqual(picking.move_ids.product_uom_qty, 10)
+        self.assertEqual(request.line_ids.move_id, picking.move_ids)
+
+    def test_picking_carries_the_requested_strategy(self):
+        request = self._shared_request(strategy="fifo")
+        picking = request.action_generate_picking()
+        self.assertEqual(picking.wms_picking_strategy, "fifo")
+
+    def test_default_strategy_is_the_one_of_task_081(self):
+        request = self._make_request()
+        self.assertEqual(request.wms_picking_strategy, "fefo")
+
+    def test_link_survives_validation(self):
+        request = self._shared_request()
+        picking = request.action_generate_picking()
+        picking.action_assign()
+        picking.move_ids.picked = True
+        picking.with_context(skip_backorder=True).button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(picking.wms_outbound_request_id, request)
+        self.assertEqual(request.picking_id, picking)
+
+    def test_backorder_keeps_the_outbound_request_link(self):
+        """INV-129 — un RELIQUAT RÉEL sert encore la demande d'origine.
+
+        ``test_link_survives_validation`` ne prouve le lien qu'à travers une
+        validation complète (``skip_backorder=True``) : aucun second picking
+        n'y est jamais créé. Ce test déclenche le vrai magasin à reliquat
+        d'Odoo — préparation partielle, assistant
+        ``stock.backorder.confirmation`` — pour prouver que le second
+        picking ainsi créé porte, lui aussi, ``wms_outbound_request_id``.
+        C'est ce lien, posé sur CHAQUE picking émis pour la demande, que le
+        contrôle au chargement (``wms_scan_enforce``) doit pouvoir
+        retrouver, y compris sur un reliquat.
+        """
+        request = self._shared_request(quantity=10)
+        picking = request.action_generate_picking()
+        picking.action_assign()
+        picking.move_ids.picked = True
+        # Préparation partielle : 6 sur les 10 demandés -> reliquat.
+        picking.move_ids.quantity = 6
+        res_dict = picking.button_validate()
+        backorder_wizard = Form(
+            self.env["stock.backorder.confirmation"].with_context(
+                res_dict["context"]
+            )
+        ).save()
+        backorder_wizard.process()
+        self.assertEqual(picking.state, "done")
+
+        backorder = self.env["stock.picking"].search(
+            [("backorder_id", "=", picking.id)]
+        )
+        self.assertTrue(backorder, "Odoo aurait dû générer un reliquat")
+        self.assertEqual(backorder.wms_outbound_request_id, request)
+
+        # Le lien côté demande (``picking_id``) est un many2one unique posé
+        # à la génération : il désigne toujours le picking d'origine, pas le
+        # reliquat. C'est le champ posé sur CHAQUE picking, retrouvable par
+        # recherche, qui rend le rapprochement au chargement possible sur les deux.
+        self.assertEqual(request.picking_id, picking)
+        pickings_of_the_request = self.env["stock.picking"].search(
+            [("wms_outbound_request_id", "=", request.id)]
+        )
+        self.assertEqual(pickings_of_the_request, picking | backorder)
+
+    def test_the_link_cannot_be_rewritten(self):
+        request = self._shared_request()
+        picking = request.action_generate_picking()
+        other = self._make_request(owner=self.alpha)
+        with self.assertRaises(UserError):
+            picking.write({"wms_outbound_request_id": other.id})
+
+    def test_generating_twice_is_refused(self):
+        request = self._shared_request()
+        request.action_generate_picking()
+        with self.assertRaises(UserError):
+            request.action_generate_picking()
+
+    def test_generating_without_any_accepted_line_is_refused(self):
+        request = self._make_request()
+        rows = [list(HEADER)] + [
+            ["REF-U", "PB-082", "Article B 082", 3, "carton", "", "", ""]
+        ]
+        self._import(request, rows)
+        with self.assertRaises(UserError):
+            request.action_generate_picking()
+
+    def test_cancelled_request_generates_nothing(self):
+        request = self._shared_request()
+        request.action_cancel()
+        self.assertEqual(request.state, "cancel")
+        with self.assertRaises(UserError):
+            request.action_generate_picking()
+
+    def test_reserved_pallet_belongs_to_the_owner(self):
+        """Régression : ``stock_owner_restriction`` reste opposable.
+
+        La réservation native, orientée par TASK-081, ne doit jamais poser la
+        main sur le colis de Gamma — même s'il porte la DLC la plus courte.
+        """
+        request = self._shared_request()
+        picking = request.action_generate_picking()
+        picking.action_assign()
+        packages = picking.move_ids.move_line_ids.mapped("package_id")
+        self.assertNotIn(self.gamma_shared.package_id, packages)
+        self.assertIn(self.alpha_shared.package_id, packages)
+
+    def test_link_field_name_honours_the_delivery_note_contract(self):
+        """Le champ porte le nom que le BL cherche — vérifié sans dépendance."""
+        field = self.env["stock.picking"]._fields["wms_outbound_request_id"]
+        self.assertEqual(field.type, "many2one")
+        self.assertEqual(field.comodel_name, "wms.outbound.request")
+
+
+@tagged("post_install", "-at_install")
+class TestOutboundDeliveryNoteContract(OutboundRequestCase):
+    """Contrat croisé avec ``wms_reports`` (TASK-084 en amont).
+
+    ``post_install`` est indispensable : les tests ``at_install`` d'un module
+    s'exécutent dès son chargement, donc **avant** celui de
+    ``wms_reports`` — le contrôle serait toujours ignoré et le contrat
+    croisé jamais vérifié.
+    """
+
+    def test_delivery_note_prints_the_client_request_reference(self):
+        request = self._make_request(owner=self.alpha)
+        rows = [list(HEADER)] + [
+            ["REF-S", "PS-082", "Article Partagé 082", 5, "carton", "", "", ""]
+        ]
+        pallet = self._make_pallet(
+            self.product_shared,
+            30,
+            owner=self.alpha,
+            expiry_date=date(2027, 5, 1),
+            name="BL",
+        )
+        self.assertTrue(pallet)
+        self._import(request, rows)
+        picking = request.action_generate_picking()
+        if not hasattr(picking, "_wms_client_request_reference"):
+            self.skipTest("wms_reports is not installed in this run")
+        self.assertIn(
+            "wms_outbound_request_id",
+            picking._wms_bl_client_request_field_candidates(),
+        )
+        self.assertEqual(picking._wms_client_request_reference(), request.name)

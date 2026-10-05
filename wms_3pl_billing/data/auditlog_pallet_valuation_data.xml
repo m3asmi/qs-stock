@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    INV-033 : historique des modifications de la valeur déclarée et du
+    P.U./kg d'une palette après facturation de la couverture du risque.
+    auditlog est déjà présent et installable dans le dépôt (dependency_freshness:
+    not_required pour TASK-055) ; aucune dépendance de manifeste supplémentaire
+    n'est ajoutée ici — auditlog et wms_security sont déjà des dépendances
+    transitives de wms_3pl_billing via wms_pallet → wms_zone_constraint.
+    Même patron que wms_zone_constraint/data/auditlog_data.xml.
+    La règle est créée en 'draft' : elle s'active via Réglages > Technique >
+    Audit > Règles d'audit après installation, comme le reste du repo.
+-->
+<odoo noupdate="1">
+    <record id="auditlog_rule_wms_pallet_valuation" model="auditlog.rule">
+        <field name="name">Audit valeur déclarée / P.U. palette</field>
+        <field name="model_id" ref="wms_pallet.model_wms_pallet"/>
+        <field name="log_read" eval="False"/>
+        <field name="log_create" eval="False"/>
+        <field name="log_write" eval="True"/>
+        <field name="log_unlink" eval="False"/>
+        <field name="log_type">fast</field>
+        <field name="state">draft</field>
+    </record>
+</odoo>

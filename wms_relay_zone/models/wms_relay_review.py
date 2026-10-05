@@ -1,0 +1,337 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+"""Revue quotidienne obligatoire des zones relais.
+
+Une fois par jour, le cron ``wms_relay_zone_daily_review`` déclenche
+``wms.relay.review.action_run_daily_review`` : pour chaque zone relais, les
+palettes présentes sont regroupées par propriétaire (client 3PL) ; on compte
+les palettes et on relève l'âge de résidence le plus ancien — soit la palette
+qui stagne le plus longtemps en attente de mise en emplacement ou d'action.
+
+La revue matérialise aussi les zones relais vides (aucune palette) et, en
+journal, signale les palettes récemment entrées ainsi que les palettes qui
+stagnent (âge >= seuil), pour l'observabilité du WMS.
+
+Le seuil de stagnation est configurable (« date_move > X jours
+configurables ») et la revue qui en relève au moins une est poussée par
+courriel au chef d'entrepôt : un journal ne prévient personne.
+"""
+
+import logging
+
+from odoo import _, api, fields, models
+
+_logger = logging.getLogger(__name__)
+
+# Au-delà de cet âge (jours), une palette est considérée comme stagnante.
+# C'est la valeur livrée ; le seuil réellement appliqué se lit dans le
+# paramètre système et se règle dans les réglages d'inventaire.
+_STAGNATION_THRESHOLD_DAYS = 2
+
+
+class WmsRelayReview(models.Model):
+    _name = "wms.relay.review"
+    _description = "Revue quotidienne des zones relais"
+    _order = "date desc, id desc"
+
+    # Paramètres système de l'alerte de stagnation, sur le patron
+    # des alertes de wms_stock_snapshot : une liste de destinataires vide fait
+    # partir l'alerte au contact de la société plutôt que nulle part.
+    STAGNATION_DAYS_PARAM = "wms_relay_zone.stagnation_threshold_days"
+    STAGNATION_RECIPIENTS_PARAM = "wms_relay_zone.stagnation_recipient_ids"
+    DEFAULT_STAGNATION_DAYS = _STAGNATION_THRESHOLD_DAYS
+
+    date = fields.Date(
+        string="Date de la revue",
+        required=True,
+        default=fields.Date.context_today,
+        index=True,
+    )
+    line_ids = fields.One2many(
+        "wms.relay.review.line",
+        "review_id",
+        string="Lignes de revue",
+    )
+    total_pallet_count = fields.Integer(
+        string="Total palettes en zones relais",
+        compute="_compute_totals",
+        store=True,
+    )
+    zone_count = fields.Integer(
+        string="Zones relais passées en revue",
+        compute="_compute_totals",
+        store=True,
+    )
+    stagnation_threshold_days = fields.Integer(
+        string="Seuil de stagnation (jours)",
+        required=True,
+        default=lambda self: self._wms_stagnation_days(),
+        readonly=True,
+        help="Seuil en vigueur au moment où cette revue a tourné. Il est figé "
+        "sur la revue : un seuil déplacé plus tard ne doit pas réécrire ce "
+        "qu'on a signalé — ou pas signalé — ce jour-là.",
+    )
+    notes = fields.Text(string="Observations")
+
+    @api.depends("line_ids")
+    def _compute_totals(self):
+        for review in self:
+            review.total_pallet_count = sum(
+                review.line_ids.mapped("pallet_count")
+            )
+            review.zone_count = len(review.line_ids.mapped("location_id"))
+
+    @api.model
+    def _wms_stagnation_days(self):
+        """Délai au-delà duquel une palette en zone relais est dite stagnante.
+
+        Règle : « date_move > X jours configurables ». Une valeur illisible
+        ou nulle est ignorée au profit du délai livré — à zéro, toute palette
+        deviendrait stagnante à la seconde où elle entre en zone relais, et
+        l'alerte se noierait elle-même.
+        """
+        raw = (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param(self.STAGNATION_DAYS_PARAM, "")
+        )
+        try:
+            days = int(str(raw).strip())
+        except (TypeError, ValueError):
+            return self.DEFAULT_STAGNATION_DAYS
+        return days if days > 0 else self.DEFAULT_STAGNATION_DAYS
+
+    @api.model
+    def _wms_stagnation_recipients(self):
+        """Destinataires de l'alerte de stagnation (le chef d'entrepôt).
+
+        Résolus depuis ``STAGNATION_RECIPIENTS_PARAM`` (ids ``res.partner``
+        séparés par des virgules) ; à défaut, le contact de la société reçoit
+        l'alerte, pour qu'elle ne tombe jamais dans le vide.
+        """
+        raw = (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param(self.STAGNATION_RECIPIENTS_PARAM, "")
+            or ""
+        )
+        ids = [
+            int(tok)
+            for tok in raw.replace(";", ",").split(",")
+            if tok.strip().isdigit()
+        ]
+        partners = self.env["res.partner"].browse(ids).exists()
+        # La revue nomme les clients propriétaires de chaque zone relais : elle
+        # ne part pas à un contact externe, qui y lirait qui d'autre entrepose
+        # ici.
+        internal = partners.filtered(
+            lambda partner: not any(user.share for user in partner.user_ids)
+        )
+        rejected = partners - internal
+        if rejected:
+            _logger.warning(
+                "wms_relay_zone : alerte de stagnation refusée à %s — un "
+                "contact externe ne lit pas la revue des zones relais.",
+                ", ".join(rejected.mapped("display_name")),
+            )
+        return internal or self.env.company.partner_id
+
+    @api.model
+    def action_run_daily_review(self, date=None):
+        """Exécute la revue quotidienne obligatoire de toutes les zones relais.
+
+        Crée un enregistrement ``wms.relay.review`` avec une ligne par couple
+        (zone relais, propriétaire), y compris les zones vides. Retourne la
+        revue créée (pour le cron et les tests).
+        """
+        review_date = date or fields.Date.context_today(self)
+        review = self.create({"date": review_date})
+        review._populate_lines_from_pallets()
+        # Prévenir ne doit jamais coûter la revue elle-même : une exception qui
+        # s'échapperait d'ici ferait annuler par le planificateur la revue du
+        # jour, qui est obligatoire. Le point de reprise ne suffit pas —
+        # l'exception ne doit pas sortir.
+        try:
+            review._wms_notify_stagnation()
+        except Exception:  # noqa: BLE001 — la revue prime sur son alerte
+            _logger.exception(
+                "wms_relay_zone : revue du %s enregistrée, mais l'alerte de "
+                "stagnation n'a pas pu partir.",
+                review_date,
+            )
+        _logger.info(
+            "Revue quotidienne des zones relais du %s : %d ligne(s), "
+            "%d palette(s) en zones relais.",
+            review_date,
+            len(review.line_ids),
+            review.total_pallet_count,
+        )
+        return review
+
+    def _populate_lines_from_pallets(self):
+        """Peuple ``line_ids`` depuis les palettes présentes en zones relais."""
+        self.ensure_one()
+        Relay = self.env["wms.relay.review.line"]
+        pallets = self.env["wms.pallet"].search(
+            [("location_id.wms_is_relay_zone", "=", True)]
+        )
+        # Âge de résidence frais au moment de la revue.
+        pallets._compute_wms_relay_since()
+
+        grouping = {}
+        for pallet in pallets:
+            zone = pallet.location_id
+            owner = pallet.owner_id
+            key = (zone.id, owner.id)
+            entry = grouping.setdefault(
+                key, {"zone": zone, "owner": owner, "count": 0, "max_age": 0}
+            )
+            entry["count"] += 1
+            entry["max_age"] = max(entry["max_age"], pallet.wms_relay_since)
+            if pallet.wms_relay_since >= self.stagnation_threshold_days:
+                _logger.warning(
+                    "Zone relais %s : palette %s stagne depuis %d jour(s) "
+                    "(propriétaire %s).",
+                    zone.display_name,
+                    pallet.name,
+                    pallet.wms_relay_since,
+                    owner.display_name,
+                )
+
+        lines = []
+        for (zone_id, _owner_id), entry in grouping.items():
+            lines.append(
+                (
+                    0,
+                    0,
+                    {
+                        "review_id": self.id,
+                        "location_id": entry["zone"].id,
+                        "owner_id": entry["owner"].id,
+                        "pallet_count": entry["count"],
+                        "oldest_relay_since": entry["max_age"],
+                    },
+                )
+            )
+
+        # Zones relais vides : une ligne à zéro par zone pour les rendre
+        # observables.
+        relay_zones = self.env["stock.location"].search(
+            [("wms_is_relay_zone", "=", True)]
+        )
+        covered_zones = {entry["zone"].id for entry in grouping.values()}
+        for zone in relay_zones:
+            if zone.id not in covered_zones:
+                lines.append(
+                    (
+                        0,
+                        0,
+                        {
+                            "review_id": self.id,
+                            "location_id": zone.id,
+                            "pallet_count": 0,
+                            "oldest_relay_since": 0,
+                        },
+                    )
+                )
+
+        if lines:
+            self.write({"line_ids": lines})
+
+    def wms_stagnating_lines(self):
+        """Lignes de la revue dont la palette la plus ancienne a franchi le seuil."""
+        self.ensure_one()
+        return self.line_ids.filtered(
+            lambda line: line.pallet_count
+            and line.oldest_relay_since >= self.stagnation_threshold_days
+        )
+
+    def _wms_notify_stagnation(self):
+        """Pousse la revue au chef d'entrepôt dès qu'une zone relais stagne.
+
+        Le journal ne prévient personne : la règle nomme un destinataire.
+        Une revue sans stagnation n'envoie rien — une alerte qui part tous les
+        jours cesse d'être lue au bout d'une semaine.
+
+        :return: nombre de courriels mis en file (0 si rien à signaler)
+        """
+        self.ensure_one()
+        stagnating = self.wms_stagnating_lines()
+        if not stagnating:
+            return 0
+        template = self.env.ref(
+            "wms_relay_zone.mail_template_relay_stagnation",
+            raise_if_not_found=False,
+        )
+        if not template:
+            # Le modèle de courriel est une donnée : s'il a été supprimé, la
+            # revue doit rester exploitable plutôt que d'échouer le cron.
+            _logger.warning(
+                "wms_relay_zone : modèle d'alerte de stagnation introuvable, "
+                "revue du %s non notifiée.",
+                self.date,
+            )
+            return 0
+        rows = [
+            {
+                "zone": line.location_id.display_name,
+                "owner": line.owner_id.display_name or _("Sans propriétaire"),
+                "pallets": line.pallet_count,
+                "age": line.oldest_relay_since,
+            }
+            for line in stagnating
+        ]
+        recipients = self._wms_stagnation_recipients()
+        template.with_context(
+            wms_stagnation_days=self.stagnation_threshold_days,
+            wms_stagnating_rows=rows,
+        ).send_mail(
+            self.id,
+            email_values={"recipient_ids": [(4, partner.id) for partner in recipients]},
+        )
+        _logger.info(
+            "wms_relay_zone : alerte de stagnation envoyée pour la revue du %s "
+            "(%d zone(s) au-delà de %d jour(s)).",
+            self.date,
+            len(stagnating),
+            self.stagnation_threshold_days,
+        )
+        return 1
+
+
+class WmsRelayReviewLine(models.Model):
+    _name = "wms.relay.review.line"
+    _description = "Ligne de revue quotidienne des zones relais"
+    _order = "review_id, location_id, owner_id"
+
+    review_id = fields.Many2one(
+        "wms.relay.review",
+        string="Revue",
+        required=True,
+        ondelete="cascade",
+        index=True,
+    )
+    location_id = fields.Many2one(
+        "stock.location",
+        string="Zone relais",
+        required=True,
+        index=True,
+    )
+    owner_id = fields.Many2one(
+        "res.partner",
+        string="Client (propriétaire)",
+        index=True,
+        help="Client 3PL propriétaire des palettes. Vide pour une ligne "
+        "« zone vide ».",
+    )
+    pallet_count = fields.Integer(
+        string="Palettes présentes",
+        required=True,
+        default=0,
+    )
+    oldest_relay_since = fields.Integer(
+        string="Âge le plus ancien (j)",
+        default=0,
+        help="Âge de résidence maximal des palettes de ce groupe en zone "
+        "relais (jours). 0 si vide.",
+    )

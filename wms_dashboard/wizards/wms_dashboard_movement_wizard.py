@@ -1,0 +1,62 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+"""Wizard for the client "Entrées du mois / Sorties du mois / Mouvements"
+report — a single owner-scoped read of ``stock.move.line``, never a recompute.
+"""
+from odoo import api, fields, models
+from odoo.exceptions import ValidationError
+
+
+class WmsDashboardMovementWizard(models.TransientModel):
+    """Select owner, date range and direction for the movement report."""
+
+    _name = "wms.dashboard.movement.wizard"
+    _description = "Movement Report Wizard (Entrées / Sorties / Mouvements)"
+
+    owner_id = fields.Many2one(
+        comodel_name="res.partner",
+        string="Client (Owner)",
+        required=True,
+        help="Filter validated moves for this owner/client.",
+    )
+    date_from = fields.Date(string="From Date", required=True, default=fields.Date.context_today)
+    date_to = fields.Date(string="To Date", required=True, default=fields.Date.context_today)
+    direction = fields.Selection(
+        selection=[
+            ("both", "Mouvements (Entrées + Sorties)"),
+            ("in", "Entrées"),
+            ("out", "Sorties"),
+        ],
+        default="both",
+        required=True,
+    )
+
+    @api.constrains("date_from", "date_to")
+    def _check_dates(self):
+        for wizard in self:
+            if wizard.date_from and wizard.date_to and wizard.date_from > wizard.date_to:
+                raise ValidationError(
+                    self.env._("'From Date' must be earlier than or equal to 'To Date'.")
+                )
+
+    def _report_data(self):
+        self.ensure_one()
+        return {
+            "owner_id": self.owner_id.id,
+            "owner_name": self.owner_id.name,
+            "date_from": self.date_from.isoformat(),
+            "date_to": self.date_to.isoformat(),
+            "direction": self.direction,
+        }
+
+    def action_print_pdf(self):
+        self.ensure_one()
+        return self.env.ref(
+            "wms_dashboard.action_report_wms_dashboard_movement"
+        ).report_action(self, data=self._report_data())
+
+    def action_print_xlsx(self):
+        self.ensure_one()
+        return self.env.ref(
+            "wms_dashboard.action_report_wms_dashboard_movement_xlsx"
+        ).report_action(self, data=self._report_data())

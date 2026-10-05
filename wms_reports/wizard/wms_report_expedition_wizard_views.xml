@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="view_wms_report_expedition_wizard_form" model="ir.ui.view">
+        <field name="name">wms.report.expedition.wizard.form</field>
+        <field name="model">wms.report.expedition.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Expéditions par client">
+                <group>
+                    <field name="owner_id" />
+                    <field name="date_from" />
+                    <field name="date_to" />
+                </group>
+                <footer>
+                    <button
+                        name="action_print_pdf"
+                        string="Imprimer PDF"
+                        type="object"
+                        class="btn-primary"
+                    />
+                    <button
+                        name="action_print_xlsx"
+                        string="Exporter XLSX"
+                        type="object"
+                        class="btn-secondary"
+                    />
+                    <button string="Annuler" class="btn-secondary" special="cancel" />
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_wms_report_expedition_wizard" model="ir.actions.act_window">
+        <field name="name">Expéditions par Client</field>
+        <field name="res_model">wms.report.expedition.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

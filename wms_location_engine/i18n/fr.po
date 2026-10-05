@@ -1,0 +1,68 @@
+# French translation for wms_location_engine
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# Passe de traduction intégrale des modules : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_location_engine 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+
+#. module: wms_location_engine
+#: model_terms:ir.ui.view,arch_db:wms_location_engine.wms_pallet_dimension_view_form_location_engine
+msgid "Dimension Name"
+msgstr "Nom de la dimension"
+
+#. module: wms_location_engine
+#: model:ir.model.fields,field_description:wms_location_engine.field_wms_location_engine__display_name
+#: model:ir.model.fields,field_description:wms_location_engine.field_wms_pallet__display_name
+#: model:ir.model.fields,field_description:wms_location_engine.field_wms_pallet_dimension__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_location_engine
+#: model:ir.model,name:wms_location_engine.model_wms_pallet
+msgid "Pallet"
+msgstr "Palette"
+
+#. module: wms_location_engine
+#: model_terms:ir.ui.view,arch_db:wms_location_engine.wms_pallet_dimension_view_form_location_engine
+msgid "Odoo Integration"
+msgstr "Intégration Odoo"
+
+#. module: wms_location_engine
+#: model:ir.model.fields,field_description:wms_location_engine.field_wms_pallet_dimension__wms_package_type_id
+msgid "Odoo Package Type"
+msgstr "Type de colis Odoo"
+
+#. module: wms_location_engine
+#: model:ir.model.fields,help:wms_location_engine.field_wms_pallet_dimension__wms_package_type_id
+msgid "Odoo native package type corresponding to this pallet format. Links to the capacities declared on storage categories (stock.storage.category.capacity).  When empty, criterion 7 (dimension) is ignored for this format — the engine cannot evaluate it."
+msgstr "Type de colis natif Odoo correspondant à ce format de palette. Se rattache aux capacités déclarées sur les catégories de stockage (stock.storage.category.capacity). Si vide, le critère 7 (dimension) est ignoré pour ce format — le moteur ne peut pas l'évaluer."
+
+#. module: wms_location_engine
+#: model:ir.model,name:wms_location_engine.model_wms_pallet_dimension
+#: model_terms:ir.ui.view,arch_db:wms_location_engine.wms_pallet_dimension_view_form_location_engine
+msgid "Pallet Dimension"
+msgstr "Format de palette"
+
+#. module: wms_location_engine
+#: model:ir.actions.act_window,name:wms_location_engine.wms_pallet_dimension_action_with_form
+msgid "Pallet Dimensions"
+msgstr "Formats de palette"
+
+#. module: wms_location_engine
+#: model_terms:ir.ui.view,arch_db:wms_location_engine.wms_pallet_dimension_view_form_location_engine
+msgid "Physical Dimensions"
+msgstr "Dimensions physiques"

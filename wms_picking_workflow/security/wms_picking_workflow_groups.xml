@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Paliers de validation des réceptions. Pas de privilège propre
+         depuis le 2026-10-03 : chaque palier est conféré par un niveau du
+         privilège Exploitation de wms_security (en fin de fichier), si bien qu'un
+         responsable valide ce que valide son subordonné. Les groupes restent,
+         le moteur de validation les lit. -->
+    <!-- N1 - Magasinier: first-line warehouse operator -->
+    <record id="group_n1_magasinier" model="res.groups">
+        <field name="name">N1 Magasinier</field>
+        <field name="privilege_id" eval="False"/>
+    </record>
+
+    <!-- N2 - Chef d'entrepot: warehouse supervisor (implies N1) -->
+    <record id="group_n2_chef_entrepot" model="res.groups">
+        <field name="name">N2 Chef d'entrepôt</field>
+        <field name="privilege_id" eval="False"/>
+        <field name="implied_ids" eval="[(4, ref('group_n1_magasinier'))]"/>
+    </record>
+
+    <!-- N3 - Responsable logistique: logistics manager (implies N2 -> N1) -->
+    <record id="group_n3_resp_logistique" model="res.groups">
+        <field name="name">N3 Responsable logistique</field>
+        <field name="privilege_id" eval="False"/>
+        <field name="implied_ids" eval="[(4, ref('group_n2_chef_entrepot'))]"/>
+    </record>
+
+    <!-- N1 au Chef d'équipe, N2 au Coordinateur, N3 au Responsable
+         logistique. Chaque niveau impliquant le précédent, le Responsable
+         porte aussi N2 et N1. -->
+    <record id="wms_security.group_chef_equipe" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('group_n1_magasinier'))]"/>
+    </record>
+    <record id="wms_security.group_coordinateur_logistique" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('group_n2_chef_entrepot'))]"/>
+    </record>
+    <record id="wms_security.group_responsable_logistique" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('group_n3_resp_logistique'))]"/>
+    </record>
+</odoo>

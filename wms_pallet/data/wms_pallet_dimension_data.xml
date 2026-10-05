@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- The Euro pallet, the reference format. Any other format a
+         client handles is that client's data, in that client's module. -->
+    <record id="pallet_dimension_euro" model="wms.pallet.dimension">
+        <field name="name">Euro palette (EUR/EPAL)</field>
+        <field name="length_mm">1200</field>
+        <field name="width_mm">800</field>
+        <field name="height_mm">1800</field>
+        <field name="thickness_mm">144</field>
+        <field name="empty_weight_kg">25.0</field>
+    </record>
+</odoo>

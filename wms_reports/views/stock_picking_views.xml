@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <!-- Add Delivery Note to stock.picking Print menu via binding_model_id on the report action -->
+    <!-- The report action in wms_report_delivery_note.xml uses binding_model_id=stock.model_stock_picking
+         which automatically adds it to the Print menu on stock.picking form/list views. -->
+
+    <!-- TASK-084 : saisie des champs documentaires du BL, rejoints par
+         le transporteur que le bordereau imprime.
+         readonly quand state == 'done' aide la saisie, mais ne suffit pas à
+         INV-134 (un appel RPC direct la contournerait) — la garde réelle vit
+         sur stock.picking.write() (models/stock_picking.py). -->
+    <record id="view_picking_form_wms_bl_fields" model="ir.ui.view">
+        <field name="name">stock.picking.form.wms.bl.fields</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='note']" position="after">
+                <page string="Bon de livraison" name="wms_bl_documentary_fields">
+                    <group>
+                        <group string="Transport">
+                            <field name="wms_carrier_name" readonly="state == 'done'" />
+                            <field name="wms_vehicle_plate" readonly="state == 'done'" />
+                            <field name="wms_driver_name" readonly="state == 'done'" />
+                            <field name="wms_temperature" readonly="state == 'done'" />
+                        </group>
+                        <group string="Autre">
+                            <field name="wms_free_text" readonly="state == 'done'" />
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

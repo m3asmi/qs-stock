@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        INV-137 (UAT-22) — a "Client portail" profile may see only its
+        own owner scope, on every view exposed to it.
+
+        access_wms_pallet_portal (ir.model.access.csv) grants the group READ
+        on wms.pallet — this record rule is what actually narrows it. Unlike
+        wms_portal's rule_stock_quant_portal_owner (stock.quant.owner_id,
+        Odoo's native consignment, never populated in this repo), this one
+        filters on wms.pallet.owner_id — the field that actually carries the
+        client segregation here. It does not touch wms_portal's own rule
+        or model (Regression 1: wms_portal stays as-is).
+
+        global=False (implicit: the record carries `groups`) so it applies
+        only to wms_security.group_client_portail members, never to internal
+        users. perm_read only: the portal profile is read-only here too.
+    -->
+    <record id="rule_wms_pallet_portal_owner" model="ir.rule">
+        <field name="name">Pallet: portal user sees only own owner scope</field>
+        <field name="model_id" ref="wms_pallet.model_wms_pallet"/>
+        <field name="domain_force">
+            [('owner_id', 'child_of', user.partner_id.commercial_partner_id.id)]
+        </field>
+        <field name="groups" eval="[(4, ref('wms_security.group_client_portail'))]"/>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+</odoo>

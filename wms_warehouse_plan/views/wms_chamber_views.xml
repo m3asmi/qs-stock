@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Les chambres sont des emplacements : cet écran est une vue de
+         `stock.location` restreinte à celles qui le sont. Les vues sont
+         imposées à l'action par `ir.actions.act_window.view`, sans quoi Odoo
+         servirait les vues génériques d'emplacement, où rien ne distingue une
+         chambre. -->
+    <!-- Ouvre la liste native des emplacements, filtrée sur les seules
+         positions de rangement (`location_kind = 'bin'`) d'une chambre :
+         le bouton d'occupation de la fiche chambre y mène. -->
+    <record id="wms_chamber_bin_action" model="ir.actions.act_window">
+        <field name="name">Positions de la chambre</field>
+        <field name="res_model">stock.location</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="stock.view_location_tree2"/>
+        <field name="search_view_id" ref="stock.view_location_search"/>
+        <field
+            name="domain"
+        >[('wms_chamber_id', '=', active_id), ('location_kind', '=', 'bin')]</field>
+    </record>
+
+    <record id="wms_chamber_view_list" model="ir.ui.view">
+        <field name="name">wms.chamber.list</field>
+        <field name="model">stock.location</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <!-- Volontairement non éditable en ligne : tant qu'elle l'était,
+                 cliquer une ligne ne menait jamais à la fiche, et le bouton de
+                 génération y restait inatteignable (tâche 002). -->
+            <list
+                string="Chambres"
+                default_order="wms_chamber_sequence, wms_chamber_code"
+            >
+                <field name="wms_chamber_sequence" widget="handle"/>
+                <field name="wms_chamber_code"/>
+                <field name="name"/>
+                <field name="wms_chamber_type"/>
+                <field name="wms_wall_position"/>
+                <field name="wms_zone_category_id"/>
+                <field name="wms_chamber_position_count" string="Positions"/>
+                <field name="wms_chamber_occupied_count" string="Occupées"/>
+                <field name="wms_chamber_free_count" string="Libres"/>
+                <field name="wms_chamber_neutralized_count" string="Neutralisées"/>
+                <button
+                    name="%(wms_location_generator_action)d"
+                    type="action"
+                    string="Générer les emplacements"
+                    icon="fa-th"
+                    invisible="wms_chamber_type != 'storage'"
+                />
+            </list>
+        </field>
+    </record>
+
+    <record id="wms_chamber_view_form" model="ir.ui.view">
+        <field name="name">wms.chamber.form</field>
+        <field name="model">stock.location</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <form string="Chambre">
+                <header>
+                    <button
+                        name="%(wms_location_generator_action)d"
+                        type="action"
+                        string="Générer les emplacements"
+                        class="btn-primary"
+                        invisible="wms_chamber_type != 'storage'"
+                    />
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <!-- Compteurs bornés par chambre (occupation) : le
+                             bouton ouvre la liste native des emplacements,
+                             filtrée sur les seules positions de rangement de
+                             cette chambre. -->
+                        <button
+                            name="%(wms_chamber_bin_action)d"
+                            type="action"
+                            class="oe_stat_button"
+                            icon="fa-cubes"
+                        >
+                            <field
+                                name="wms_chamber_position_count"
+                                widget="statinfo"
+                                string="Positions"
+                            />
+                        </button>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="wms_chamber_code"/>
+                            <field name="wms_chamber_type"/>
+                            <field name="location_id" string="Emplacement parent"/>
+                        </group>
+                        <group>
+                            <field
+                                name="wms_wall_position"
+                                required="wms_chamber_type == 'storage'"
+                            />
+                            <field name="wms_zone_category_id"/>
+                            <!-- Posés par le contexte de l'action : une chambre
+                                 doit être une zone interne, sinon rien de ce
+                                 qu'elle contient n'est jamais proposé. -->
+                            <field name="wms_is_chamber" invisible="1"/>
+                            <field name="is_zone" invisible="1"/>
+                            <field name="usage" invisible="1"/>
+                        </group>
+                    </group>
+                    <group string="Occupation">
+                        <field name="wms_chamber_occupied_count"/>
+                        <field name="wms_chamber_free_count"/>
+                        <field name="wms_chamber_neutralized_count"/>
+                    </group>
+                    <notebook>
+                        <page string="Emplacements de la chambre" name="locations">
+                            <field name="wms_chamber_location_ids" readonly="1">
+                                <list>
+                                    <field name="complete_name"/>
+                                    <field name="wms_depth_position"/>
+                                    <field name="wms_inactive_reason"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="wms_chamber_view_search" model="ir.ui.view">
+        <field name="name">wms.chamber.search</field>
+        <field name="model">stock.location</field>
+        <field name="arch" type="xml">
+            <search string="Chambres">
+                <field name="name"/>
+                <field name="wms_chamber_code"/>
+                <field name="wms_zone_category_id"/>
+                <filter
+                    name="storage"
+                    string="Stockage"
+                    domain="[('wms_chamber_type', '=', 'storage')]"
+                />
+                <filter
+                    name="preparation"
+                    string="Préparation"
+                    domain="[('wms_chamber_type', '=', 'preparation')]"
+                />
+                <filter
+                    name="relay"
+                    string="Relais fictif"
+                    domain="[('wms_chamber_type', '=', 'relay')]"
+                />
+                <group>
+                    <filter
+                        name="group_by_chamber_type"
+                        string="Type de chambre"
+                        domain="[]"
+                        context="{'group_by': 'wms_chamber_type'}"
+                    />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="wms_chamber_action" model="ir.actions.act_window">
+        <field name="name">Chambres</field>
+        <field name="res_model">stock.location</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('wms_is_chamber', '=', True)]</field>
+        <field
+            name="context"
+        >{'default_wms_is_chamber': True, 'default_is_zone': True, 'default_usage': 'internal'}</field>
+        <field name="search_view_id" ref="wms_chamber_view_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucune chambre déclarée.
+            </p>
+            <p>
+                Les chambres décrivent le plan de l'entrepôt : froid positif, froid négatif, ambiant. Ce sont des emplacements, et les positions de rangement se créent dessous.
+            </p>
+        </field>
+    </record>
+
+    <record id="wms_chamber_action_list" model="ir.actions.act_window.view">
+        <field name="sequence">1</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="wms_chamber_view_list"/>
+        <field name="act_window_id" ref="wms_chamber_action"/>
+    </record>
+    <record id="wms_chamber_action_form" model="ir.actions.act_window.view">
+        <field name="sequence">2</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="wms_chamber_view_form"/>
+        <field name="act_window_id" ref="wms_chamber_action"/>
+    </record>
+
+    <menuitem
+        id="wms_chamber_menu"
+        name="Chambres"
+        parent="stock.menu_warehouse_config"
+        action="wms_chamber_action"
+        sequence="7"
+        groups="stock.group_stock_manager"
+    />
+</odoo>

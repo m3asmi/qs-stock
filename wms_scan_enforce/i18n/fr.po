@@ -1,0 +1,89 @@
+# French translation for wms_scan_enforce
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# Passe de traduction intégrale des modules : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_scan_enforce 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_loading_discrepancy__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_loading_discrepancy__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_loading_discrepancy__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_loading_discrepancy__display_name
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__display_name
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking_type__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_loading_discrepancy__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_loading_discrepancy__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_scan_enforce
+#: model:ir.model,name:wms_scan_enforce.model_wms_loading_discrepancy
+msgid "Loading Discrepancy"
+msgstr "Écart de chargement"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_scan_handler_datetime
+msgid "Wms Scan Handler Datetime"
+msgstr "Date/heure du scan manutentionnaire"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_scan_receptionist_datetime
+msgid "Wms Scan Receptionist Datetime"
+msgstr "Date/heure du scan réceptionniste"
+
+#. module: wms_scan_enforce
+#: model:ir.model,name:wms_scan_enforce.model_stock_picking_type
+msgid "Picking Type"
+msgstr "Type de transfert"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wiz_stock_barcodes_read__wms_product_image
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wiz_stock_barcodes_read_inventory__wms_product_image
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wiz_stock_barcodes_read_picking__wms_product_image
+msgid "Product Photo"
+msgstr "Photo du produit"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_loading_discrepancy__state
+msgid "State"
+msgstr "Statut"
+
+#. module: wms_scan_enforce
+#: model:ir.model,name:wms_scan_enforce.model_stock_picking
+msgid "Transfer"
+msgstr "Transfert"

@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="wms_pallet_view_list" model="ir.ui.view">
+        <field name="name">wms.pallet.list</field>
+        <field name="model">wms.pallet</field>
+        <field name="arch" type="xml">
+            <list string="Pallets">
+                <field name="name"/>
+                <field name="owner_id"/>
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <field name="expiry_date"/>
+                <field name="carton_qty" sum="Total cartons"/>
+                <field name="residual_carton_qty" sum="Total cartons restants" optional="show"/>
+                <field name="is_open" readonly="1" optional="show"/>
+                <field name="location_id"/>
+                <field name="state" widget="badge"
+                       decoration-info="state == 'draft'"
+                       decoration-success="state == 'stored'"
+                       decoration-muted="state in ('shipped', 'depleted')"/>
+                <field name="company_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="wms_pallet_view_form" model="ir.ui.view">
+        <field name="name">wms.pallet.form</field>
+        <field name="model">wms.pallet</field>
+        <field name="arch" type="xml">
+            <form string="Pallet">
+                <header>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="draft,stored,shipped"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Identification">
+                            <field name="barcode"/>
+                            <field name="owner_id"/>
+                            <field name="client_ref"/>
+                            <field name="product_id"/>
+                            <field name="product_name" invisible="1"/>
+                            <field name="client_product_code"/>
+                            <field name="sanitary_category_id"/>
+                        </group>
+                        <group string="Physical">
+                            <field name="dimension_id"/>
+                            <field name="carton_qty"/>
+                            <field name="weight"/>
+                            <field name="package_id"/>
+                            <field name="location_id" readonly="1"/>
+                        </group>
+                        <group string="Traceability">
+                            <field name="lot_id" readonly="1"/>
+                            <field name="expiry_date" readonly="1"/>
+                            <field name="production_date"/>
+                            <field name="reception_datetime"/>
+                        </group>
+                        <group string="Entame">
+                            <field name="residual_carton_qty" readonly="1"/>
+                            <field name="is_open" readonly="1"/>
+                            <field name="open_since" readonly="1"
+                                   invisible="not open_since"/>
+                            <field name="opened_by_id" readonly="1"
+                                   invisible="not opened_by_id"/>
+                        </group>
+                        <group string="Contractual">
+                            <field name="declared_value"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Lots" name="lots">
+                            <!-- More than one line is a controlled exception
+                                 and must be visible as such. -->
+                            <field name="is_multi_lot" invisible="1"/>
+                            <div class="alert alert-warning" role="status"
+                                 invisible="not is_multi_lot">
+                                Multi-lot pallet — controlled exception.
+                            </div>
+                            <field name="lot_line_ids">
+                                <list editable="bottom">
+                                    <field name="lot_id"/>
+                                    <field name="expiry_date"/>
+                                    <field name="carton_qty"/>
+                                    <field name="residual_carton_qty" readonly="1"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="wms_pallet_view_search" model="ir.ui.view">
+        <field name="name">wms.pallet.search</field>
+        <field name="model">wms.pallet</field>
+        <field name="arch" type="xml">
+            <search string="Pallets">
+                <field name="name"/>
+                <field name="barcode"/>
+                <field name="owner_id"/>
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <field name="location_id"/>
+                <filter name="filter_draft" string="Draft"
+                        domain="[('state', '=', 'draft')]"/>
+                <filter name="filter_stored" string="Stored"
+                        domain="[('state', '=', 'stored')]"/>
+                <separator/>
+                <!-- FLOW-004 / FLOW-005 : le filtre par lequel le
+                     préparateur trouve la palette à ouvrir sans en ouvrir une
+                     pleine. C'est aussi lui qui alimentera la zone relais
+                     PALETTES-ENTAMÉES (G-11, phase 8). -->
+                <filter name="filter_open" string="Palettes entamées"
+                        domain="[('is_open', '=', True)]"/>
+                <separator/>
+                <filter name="filter_no_lot" string="Lot to complete"
+                        domain="['|', ('lot_line_ids', '=', False), ('lot_line_ids.lot_id', '=', False)]"/>
+                <filter name="filter_no_expiry" string="Expiry date to complete"
+                         domain="['|', ('lot_line_ids', '=', False), ('lot_line_ids.expiry_date', '=', False)]"/>
+                <filter name="filter_incomplete_traceability"
+                        string="Incomplete traceability"
+                        domain="['|', ('lot_line_ids', '=', False), '|', ('lot_line_ids.lot_id', '=', False), ('lot_line_ids.expiry_date', '=', False)]"/>
+                <filter name="filter_client_follow_up"
+                        string="Client information to follow up"
+                        domain="[('state', 'not in', ['shipped', 'depleted']), ('location_id.usage', '=', 'internal'), '|', ('lot_line_ids', '=', False), '|', ('lot_line_ids.lot_id', '=', False), ('lot_line_ids.expiry_date', '=', False)]"/>
+                <separator/>
+                <filter name="filter_shipped" string="Expédiées" domain="[('state', '=', 'shipped')]"/>
+                <filter name="filter_depleted" string="Épuisées" domain="[('state', '=', 'depleted')]"/>
+                <separator/>
+                <filter name="filter_reception_datetime" string="Date de réception" date="reception_datetime"/>
+                <filter name="filter_expiry_date" string="DLC" date="expiry_date"/>
+                <group>
+                    <filter name="group_owner" string="Owner" domain="[]"
+                            context="{'group_by': 'owner_id'}"/>
+                    <filter name="group_product" string="Article" domain="[]"
+                            context="{'group_by': 'product_id'}"/>
+                    <filter name="group_location" string="Location" domain="[]"
+                            context="{'group_by': 'location_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!--
+      FLOW-005 exige un ordre précis : quantité résiduelle croissante, puis DLC
+      la plus proche. Il est porté par `default_order` d'une vue liste dédiée
+      plutôt que par le `_order` du modèle, qui sert au référentiel entier, ni
+      par l'algorithme de réservation d'Odoo, explicitement hors périmètre
+      (G-19, phase 8). Vue primaire autonome et non héritée : `default_order`
+      doit être lisible sur l'arch de l'enregistrement, sans recomposition.
+    -->
+    <record id="wms_pallet_view_list_open" model="ir.ui.view">
+        <field name="name">wms.pallet.list.open</field>
+        <field name="model">wms.pallet</field>
+        <field name="priority">32</field>
+        <field name="arch" type="xml">
+            <list string="Palettes entamées"
+                  default_order="residual_carton_qty asc, expiry_date asc">
+                <field name="name"/>
+                <field name="owner_id"/>
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <field name="expiry_date"/>
+                <field name="residual_carton_qty"/>
+                <field name="carton_qty" optional="hide"/>
+                <field name="open_since" optional="hide"/>
+                <field name="location_id"/>
+                <field name="company_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="wms_pallet_action_open" model="ir.actions.act_window">
+        <field name="name">Palettes entamées</field>
+        <field name="res_model">wms.pallet</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('is_open', '=', True)]</field>
+        <field name="context">{'search_default_filter_open': 1}</field>
+        <!-- Explicite : sans lui, Odoo prend la vue de recherche de
+             wms_dashboard (premier nom par ordre alphabétique), qui n'a pas
+             filter_open et ignore alors le filtre par défaut. -->
+        <field name="search_view_id" ref="wms_pallet_view_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucune palette entamée.
+            </p>
+            <p>
+                C'est le cas normal : toutes les palettes sont complètes. Une palette devient entamée dès qu'une partie de son contenu est sortie.
+            </p>
+        </field>
+    </record>
+
+    <record id="wms_pallet_action_open_list" model="ir.actions.act_window.view">
+        <field name="sequence" eval="1"/>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="wms_pallet_view_list_open"/>
+        <field name="act_window_id" ref="wms_pallet_action_open"/>
+    </record>
+
+    <record id="wms_pallet_action" model="ir.actions.act_window">
+        <field name="name">Pallets</field>
+        <field name="res_model">wms.pallet</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="wms_pallet_view_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucune palette en stock.
+            </p>
+            <p>
+                Les palettes sont créées à la réception, une fois le contrôle validé.
+            </p>
+        </field>
+    </record>
+
+    <menuitem id="menu_wms_pallet"
+              name="Pallets"
+              parent="wms_security.menu_wms_ops_storage"
+              action="wms_pallet_action"
+              sequence="10"/>
+
+    <menuitem id="menu_wms_pallet_open"
+              name="Palettes entamées"
+              parent="wms_security.menu_wms_ops_storage"
+              action="wms_pallet_action_open"
+              sequence="11"/>
+
+    <menuitem id="menu_wms_finance_pallet"
+              name="Palettes"
+              parent="wms_security.menu_wms_finance_logistics"
+              action="wms_pallet_action"
+              sequence="10"/>
+</odoo>

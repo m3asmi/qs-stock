@@ -1,0 +1,9 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_wms_portal_stock_history_portal,wms.portal.stock.history portal read,model_wms_portal_stock_history,base.group_portal,1,0,1,0
+access_wms_portal_stock_history_user,wms.portal.stock.history stock user,model_wms_portal_stock_history,stock.group_stock_user,1,1,1,1
+access_wms_portal_stock_history_finance,wms.portal.stock.history finance,model_wms_portal_stock_history,wms_security.group_finance,1,1,1,1
+access_stock_quant_portal,stock.quant portal read,stock.model_stock_quant,base.group_portal,1,0,0,0
+access_product_product_portal,product.product portal read,product.model_product_product,base.group_portal,1,0,0,0
+access_product_template_portal,product.template portal read,product.model_product_template,base.group_portal,1,0,0,0
+access_stock_location_portal,stock.location portal read,stock.model_stock_location,base.group_portal,1,0,0,0
+access_stock_lot_portal,stock.lot portal read,stock.model_stock_lot,base.group_portal,1,0,0,0

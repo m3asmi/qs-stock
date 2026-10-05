@@ -1,0 +1,346 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# Vocabulaire du projet (dp-docs/domain/UBIQUITOUS_LANGUAGE.md) :
+#   `Reception 3PL`, `Declared value`, `Reception control sheet`.
+#
+# wms_picking_workflow does NOT re-declare _inherit = ["stock.picking",
+# "tier.validation"]. That mixin inheritance is already provided by the
+# stock_picking_tier_validation consumer module (TASK-020). This module
+# depends on that consumer and only contributes:
+#   - N1/N2/N3 res.groups (security/wms_picking_workflow_groups.xml)
+#   - tier.definition seed records (data/tier_definition_data.xml)
+#   - auditlog.rule seed record (data/auditlog_rule_data.xml)
+#   - picking form view extension (views/stock_picking_views.xml)
+#   - the N3 condition carried by `wms_n3_requis` below
+#
+# The mixin fields (need_validation, validated, review_ids, ...) and the
+# button_validate gate remain inherited from stock_picking_tier_validation.
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
+from odoo.orm.identifiers import NewId
+
+
+class StockPicking(models.Model):
+    """Condition du troisième niveau de validation.
+
+    ``base_tier_validation`` compose les paliers d'une réception au moment de
+    ``request_validation()``, en évaluant le ``definition_domain`` de chaque
+    ``tier.definition`` avec ``filtered_domain`` — donc en Python, sur
+    l'enregistrement. Un champ calculé y est lisible, et c'est ce qui permet
+    d'exprimer une règle métier là où le domaine ne sait écrire qu'une
+    comparaison.
+
+    Le champ n'est **pas stocké**, par décision (D-095-2) : il est recalculé à
+    chaque lecture, donc il ne traîne jamais une valeur écrite hier. Un champ
+    stocké exigerait un ``@api.depends`` sur ``wms.reception.control``, modèle
+    optionnel que ce module ne peut pas viser, et une colonne restée en arrière
+    retirerait N3 sans que rien ne le signale.
+
+    Cela ne suffit pourtant pas : le circuit ne se compose qu'**une fois**, à
+    ``request_validation()``. Une réception dont la valeur déclarée monte après
+    coup garderait les paliers composés trop tôt — d'où le contrôle de
+    ``button_validate`` plus bas.
+    """
+
+    _inherit = "stock.picking"
+
+    wms_n3_requis = fields.Boolean(
+        string="Troisième validation requise",
+        compute="_compute_wms_n3_requis",
+        help="Indique si la réception exige la validation du responsable "
+        "logistique, selon le réglage de la société et la règle du cahier "
+        "des charges.",
+    )
+    wms_n3_verrouille = fields.Boolean(
+        string="Troisième validation verrouillée",
+        default=False,
+        readonly=True,
+        copy=False,
+        help="Posé dès qu'un circuit a été composé alors que le troisième "
+        "niveau était exigé. Il ne retombe jamais : une exigence née une fois "
+        "ne se retire pas en abaissant la valeur ou le seuil.",
+    )
+
+    wms_n3_valeur_retenue = fields.Float(
+        string="Valeur déclarée au moment du circuit",
+        digits=(16, 2),
+        readonly=True,
+        copy=False,
+        help="Valeur déclarée telle qu'elle était quand le circuit a été "
+        "composé. Conservée pour que l'on puisse dire, après coup, sur quel "
+        "montant l'exigence a été jugée — et non sur quel montant la réception "
+        "a fini par porter.",
+    )
+
+    def write(self, vals):
+        """Faire tenir la promesse du verrou, que ``readonly`` n'applique pas.
+
+        ``readonly=True`` ne vit que dans la description envoyée au client :
+        le serveur ne le vérifie nulle part à l'écriture (``_check_field_access``
+        applique les groupes de champ, pas ``readonly``). Sans cette garde,
+        n'importe quel profil disposant de l'écriture sur la réception pouvait
+        remettre le verrou à faux — puis, ``restart_validation()`` d'OCA n'étant
+        protégé par aucun groupe, recomposer un circuit à deux niveaux.
+
+        La garde porte sur l'invariant, pas sur un droit : elle vaut aussi sous
+        ``sudo()``, car « une exigence née une fois ne se retire pas » est une
+        règle métier, non une question d'habilitation.
+        """
+        if "wms_n3_verrouille" in vals and not vals["wms_n3_verrouille"]:
+            verrouillees = self.filtered("wms_n3_verrouille")
+            if verrouillees:
+                raise UserError(
+                    _(
+                        "Le troisième niveau de validation a été exigé sur "
+                        "%(picking)s : cette exigence ne se retire pas. Elle a "
+                        "été inscrite quand le circuit a été composé, et la "
+                        "retirer reviendrait à faire entrer la marchandise avec "
+                        "une approbation de moins que ce que la règle demande.",
+                        picking=", ".join(verrouillees.mapped("display_name")),
+                    )
+                )
+        return super().write(vals)
+
+    @api.depends(
+        "picking_type_code",
+        "wms_valeur_declaree",
+        "wms_n3_verrouille",
+        "company_id.wms_n3_mode",
+        "company_id.wms_seuil_n3",
+        "company_id.wms_taux_ecart_n3",
+    )
+    def _compute_wms_n3_requis(self):
+        for picking in self:
+            picking.wms_n3_requis = (
+                picking.wms_n3_verrouille or picking._wms_n3_is_required()
+            )
+
+    def _wms_n3_is_required(self):
+        """La règle N3, dans l'ordre où le métier l'énonce.
+
+        Hors réception, le palier n'a pas lieu d'être : les paliers de sortie
+        ont leurs propres définitions et ne passent pas par ici.
+        """
+        self.ensure_one()
+        if self.picking_type_code != "incoming":
+            return False
+        company = self.company_id or self.env.company
+        # INV-146 : tant que le mode n'a pas été basculé délibérément, toute
+        # réception exige N3 — le comportement d'avant cette tâche.
+        if company.wms_n3_mode != "conditionnel":
+            return True
+        if self.wms_valeur_declaree > company.wms_seuil_n3:
+            return True
+        # Si l'écart n'est pas mesurable, la moitié de la règle est aveugle :
+        # exiger N3 plutôt que de conclure « pas d'écart » à partir de rien.
+        # Désinstaller le module de contrôle de réception affaiblirait sinon un
+        # contrôle obligatoire, sans le moindre signal.
+        if not self._wms_n3_gap_measurable():
+            return True
+        return self._wms_n3_ecart_ratio() > company.wms_taux_ecart_n3
+
+    def _wms_n3_control_sheet(self):
+        """La fiche de contrôle physique de cette réception, s'il y en a une.
+
+        Une réception n'en porte qu'une : `wms.reception.control` pose une
+        contrainte d'unicité sur `picking_id`.
+        """
+        self.ensure_one()
+        if "wms.reception.control" not in self.env:
+            return None
+        if isinstance(self.id, NewId):
+            return None
+        # sudo : la lecture ne sert qu'à mesurer un écart sur la réception
+        # courante, et le circuit se compose parfois pour un profil dont la
+        # règle société ne couvre pas la fiche.
+        return (
+            self.env["wms.reception.control"]
+            .sudo()
+            .search([("picking_id", "=", self.id)], limit=1)
+        )
+
+    def _wms_n3_gap_measurable(self):
+        """L'écart est-il mesurable, ou la règle est-elle aveugle de ce côté ?"""
+        self.ensure_one()
+        return bool(self._wms_n3_control_sheet())
+
+    def _wms_n3_ecart_ratio(self):
+        """Écart entre palettes annoncées et reçues, en pourcentage.
+
+        C'est le seul écart que le système calcule : la valeur déclarée est un
+        agrégat des palettes **reçues**, et aucune valeur annoncée n'existe à
+        laquelle la comparer. Point d'extension unique et déclaré (D-095-3) :
+        si l'entrepôt mesure son écart autrement, cette méthode est la seule à changer.
+
+        Retourne ``0.0`` — jamais une exception — quand la fiche de contrôle
+        n'existe pas, quand le module optionnel qui la porte n'est pas
+        installé, ou quand rien n'a été annoncé : une réception sans annonce
+        n'a pas d'écart, elle a une absence de référence.
+        """
+        self.ensure_one()
+        control = self._wms_n3_control_sheet()
+        if not control:
+            return 0.0
+        if not control.announced_pallet_qty:
+            # Rien d'annoncé et rien reçu : pas d'écart. Rien d'annoncé mais des
+            # palettes sur le quai : c'est l'écart maximal, pas son absence — le
+            # rapporter à zéro laisserait passer l'anomalie la plus grave.
+            # `inf` et non 100 : le taux autorisé peut valoir 100, et
+            # `100.0 > 100.0` est faux — la borne rendait alors muette
+            # l'anomalie que ce branchement existe précisément pour attraper.
+            return 0.0 if not control.received_pallet_qty else float("inf")
+        return abs(control.gap_pallet_qty) / control.announced_pallet_qty * 100.0
+
+    def request_validation(self):
+        """Verrouiller l'exigence à l'instant où le circuit se compose.
+
+        `restart_validation()` d'OCA n'est protégé par aucun groupe : sans ce
+        verrou, quiconque peut écrire sur la réception ramènerait la valeur
+        déclarée sous le seuil — le recalcul d'un champ stocké ne bute pas sur
+        le verrou d'écriture d'OCA —, relancerait la validation et obtiendrait
+        un circuit à deux niveaux. Une exigence née une fois ne se retire donc
+        plus : elle est inscrite sur la réception, et le domaine du palier la
+        relit telle quelle.
+        """
+        for picking in self:
+            if not picking.wms_n3_verrouille and picking._wms_n3_is_required():
+                picking.sudo().write(
+                    {
+                        "wms_n3_verrouille": True,
+                        "wms_n3_valeur_retenue": picking.wms_valeur_declaree,
+                    }
+                )
+        return super().request_validation()
+
+    # ------------------------------------------------------------------
+    # N3 à la place de N1 et N2 — décision de l'exploitant du 2026-09-23
+    # ------------------------------------------------------------------
+    # Écart assumé à la règle N3 : le responsable logistique peut approuver
+    # seul. Ses approbations « à la place » restent visibles : chaque palier
+    # inférieur porte le N3 en done_by et un commentaire qui le dit.
+    # ``base_tier_validation`` lit les approbateurs d'un palier dans les
+    # membres **directs** du groupe (``user_ids``) : l'implication
+    # N3 → N2 → N1 n'y suffit pas, d'où ce chemin explicite.
+    _WMS_LOWER_LEVEL_GROUPS = (
+        "wms_picking_workflow.group_n1_magasinier",
+        "wms_picking_workflow.group_n2_chef_entrepot",
+    )
+
+    # Depuis le 2026-10-03 (logique Odoo, décision de l'exploitant), ce n'est
+    # plus le seul N3 : tout palier supérieur approuve à la place des paliers
+    # qu'il implique — le N2 à la place du N1, le N3 à la place des deux —
+    # avec la même trace.
+    def _wms_user_replaces_lower_tiers(self, user):
+        """Vrai si ``user`` porte un palier supérieur au N1 (N2 ou N3)."""
+        return user.has_group("wms_picking_workflow.group_n2_chef_entrepot")
+
+    def _wms_lower_level_reviews(self, reviews, user):
+        """Paliers inférieurs ouverts que ``user`` tient par implication sans
+        en être approbateur en son nom."""
+        groups = self.env["res.groups"]
+        for xmlid in self._WMS_LOWER_LEVEL_GROUPS:
+            group = self.env.ref(xmlid, raise_if_not_found=False)
+            if group and group in user.all_group_ids:
+                groups |= group
+        return reviews.filtered(
+            lambda review: review.status in ("waiting", "pending")
+            and review.definition_id.reviewer_group_id in groups
+            and user not in review.reviewer_ids
+        )
+
+    def _get_sequences_to_approve(self, user):
+        sequences = super()._get_sequences_to_approve(user)
+        if not self._wms_user_replaces_lower_tiers(user):
+            return sequences
+        open_reviews = self.review_ids.filtered(
+            lambda review: review.status in ("waiting", "pending")
+        )
+        in_place = self._wms_lower_level_reviews(open_reviews, user)
+        if not in_place:
+            return sequences
+        # Un palier supérieur agit à tout moment : les paliers qu'il remplace
+        # et le sien propre (s'il figure au circuit) lui sont ouverts ensemble.
+        own = open_reviews.filtered(lambda review: user in review.reviewer_ids)
+        return sorted(set(sequences) | set((in_place | own).mapped("sequence")))
+
+    def _validate_tier(self, tiers=False):
+        self.ensure_one()
+        user = self.env.user
+        if self._wms_user_replaces_lower_tiers(user):
+            in_place = self._wms_lower_level_reviews(tiers or self.review_ids, user)
+            if in_place:
+                levels = ", ".join(in_place.definition_id.reviewer_group_id.mapped("name"))
+                note = _("Approuvé par %(user)s à la place de %(levels)s.") % {
+                    "user": user.name,
+                    "levels": levels,
+                }
+                # sudo : le palier supérieur n'a pas l'écriture sur un palier dont il n'est
+                # pas approbateur ; la décision est tracée ci-dessous.
+                in_place.sudo().write(
+                    {
+                        "status": "approved",
+                        "done_by": user.id,
+                        "reviewed_date": fields.Datetime.now(),
+                        "comment": note,
+                    }
+                )
+                self.sudo().message_post(body=note)
+        return super()._validate_tier(tiers)
+
+    def button_validate(self):
+        """Refuser une réception dont le circuit a été composé avant la règle.
+
+        ``base_tier_validation`` ne compose les paliers qu'une fois, à
+        ``request_validation()``, et ne les recompose jamais seul. En mode
+        conditionnel, une réception dont la valeur déclarée était encore sous le
+        seuil au moment de la demande garde donc un circuit à deux niveaux — et
+        se validerait avec deux approbations quand bien même la valeur a depuis
+        largement dépassé le seuil. C'est exactement le contournement que la
+        règle N3 vise.
+        """
+        self._wms_check_n3_tier_present()
+        return super().button_validate()
+
+    def _wms_check_n3_tier_present(self):
+        """Le palier N3 doit figurer au circuit de toute réception qui l'exige.
+
+        La présence se juge sur le **groupe de validation**, pas sur l'identité
+        de l'enregistrement : une définition de palier se copie légitimement
+        par société, et comparer les enregistrements ferait alors crier ce
+        contrôle sur un circuit pourtant complet.
+        """
+        reference = self.env.ref(
+            "wms_picking_workflow.tier_def_incoming_n3", raise_if_not_found=False
+        )
+        group = self.env.ref(
+            "wms_picking_workflow.group_n3_resp_logistique",
+            raise_if_not_found=False,
+        )
+        if not reference and not group:
+            return
+        for picking in self:
+            # Sans circuit demandé, il n'y a rien de périmé : le mixin le
+            # composera à la règle du moment.
+            if not picking.review_ids or not picking.wms_n3_requis:
+                continue
+            definitions = picking.review_ids.definition_id
+            # Le palier se reconnaît à son **groupe** de validation : une
+            # définition se copie légitimement par société, et juger sur la
+            # seule identité ferait crier ce contrôle sur un circuit pourtant
+            # complet. Le repli sur le rang a été retiré : `tier.definition`
+            # donne 30 par défaut à toute définition, si bien que n'importe quel
+            # palier ajouté satisfaisait la garde — y compris un palier confié à
+            # un relecteur nommé, qui ne porte aucun groupe. Une garde toujours
+            # vraie ne garde rien.
+            if group and group in definitions.reviewer_group_id:
+                continue
+            raise UserError(
+                _(
+                    "La réception %(picking)s exige désormais la validation du "
+                    "responsable logistique, mais son circuit a été demandé "
+                    "avant que ce soit le cas. Relancez la validation pour "
+                    "recomposer les paliers, puis faites approuver les trois "
+                    "niveaux.",
+                    picking=picking.display_name,
+                )
+            )

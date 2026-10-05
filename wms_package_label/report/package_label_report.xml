@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+Copyright (C) 2026 Qamar Soft
+License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+-->
+<odoo>
+    <!-- Report action — appears in the Print menu on stock.package list/form -->
+    <record id="action_report_package_pallet_label" model="ir.actions.report">
+        <field name="name">Pallet Label</field>
+        <field name="model">stock.package</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">wms_package_label.report_package_pallet_label</field>
+        <field name="report_file">wms_package_label.report_package_pallet_label</field>
+        <field name="binding_model_id" ref="stock.model_stock_package"/>
+        <field name="binding_type">report</field>
+        <field name="paperformat_id" ref="base.paperformat_euro"/>
+    </record>
+
+    <!--
+    TASK-072 (G-16, UAT-24, decision 20): this label MUST NEVER show a
+    location/emplacement. This template already carried no location field
+    when this task started; that is intentional, not incidental, and is
+    locked in by a regression test
+    (tests/test_wms_package_label.py::TestWmsPackageLabelNoLocation) rather
+    than by a display condition: a condition eventually gets flipped
+    "just for one client" and the requirement would be violated silently.
+    Do not add an o.location_id (or similar) field back into this template.
+    Batch print ordering (G-15) is handled entirely outside this
+    template, by wizard/wms_package_label_print_wizard.py, which hands this
+    same report action an already depth-sorted list of ids.
+
+    TASK-079 (INV-120, INV-121, Decision 20 continued): two strictly
+    independent QWeb blocks below (logistics, then institutional), never
+    one conditional gabarit. The logistics block (id palette / barcode /
+    client / article / lot-DLC / quantité) must stay complete and scannable
+    even when the institutional block is entirely empty (FLOW-082); the
+    institutional block resolves its content from wms.label.template
+    (flux then client then catégorie then défaut, see
+    wms_label_template.py) and never touches a field the logistics block
+    already renders.
+    -->
+    <!-- QWeb template -->
+    <template id="report_package_pallet_label">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="package">
+                <t t-call="web.basic_layout">
+                    <t t-set="o" t-value="package"/>
+                    <div class="page">
+                        <!-- ══ Logistics block (INV-120): autonomous, never conditional. ══ -->
+                        <div class="row mb-4">
+                            <div class="col-12 text-center">
+                                <h2 t-field="o.name">PACK0000001</h2>
+                            </div>
+                        </div>
+                        <!-- Barcode image: render the package name as a barcode -->
+                        <div class="row mb-4">
+                            <div class="col-12 text-center">
+                                <div t-field="o.name"
+                                     t-options="{'widget': 'barcode',
+                                                 'humanreadable': 1,
+                                                 'width': 600,
+                                                 'height': 150,
+                                                 'img_style': 'width:280px;height:60px;'}">
+                                    (package barcode)
+                                </div>
+                            </div>
+                        </div>
+                        <!-- Owner -->
+                        <div class="row mb-2">
+                            <div class="col-12 text-center">
+                                <t t-if="o.owner_id">
+                                    <strong>Propriétaire : </strong>
+                                    <span t-field="o.owner_id">Nom du propriétaire</span>
+                                </t>
+                                <t t-else="">
+                                    <em>Aucun propriétaire renseigné</em>
+                                </t>
+                            </div>
+                        </div>
+                        <!-- Article / Lot / DLC / Quantité -->
+                        <div class="row mb-4" t-if="o._wms_label_lines()">
+                            <div class="col-12">
+                                <table class="table table-sm">
+                                    <thead>
+                                        <tr>
+                                            <th>Article</th>
+                                            <th>Lot</th>
+                                            <th>DLC</th>
+                                            <th>Quantité</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr t-foreach="o._wms_label_lines()" t-as="wms_line">
+                                            <td t-esc="wms_line['product']"/>
+                                            <td t-esc="wms_line['lot']"/>
+                                            <td t-esc="wms_line['expiry']"/>
+                                            <td>
+                                                <span t-esc="wms_line['quantity']" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/>
+                                                <span> </span>
+                                                <span t-esc="wms_line['uom']"/>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <!-- ══ Institutional block (INV-121): independent, may render empty. ══ -->
+                        <t t-set="wms_label_tpl" t-value="o._wms_get_label_template()"/>
+                        <!-- One company for the whole block: the pallet's, the user's only as a fallback. -->
+                        <t t-set="wms_label_company" t-value="o.company_id or env.company"/>
+                        <div class="row wms_institutional_block" t-if="wms_label_tpl">
+                            <div class="col-12 text-center mb-2"
+                                 t-if="wms_label_tpl.show_logo and wms_label_company.logo">
+                                <img t-att-src="image_data_uri(wms_label_company.logo)"
+                                     style="max-height:60px;"/>
+                            </div>
+                            <div class="col-12 text-center mb-2"
+                                 t-if="wms_label_tpl.show_signature">
+                                <em t-if="wms_label_tpl.signature_text" t-esc="wms_label_tpl.signature_text"/>
+                                <em t-else="">Stocké et géré par <t t-esc="wms_label_company.name"/></em>
+                            </div>
+                            <div class="col-12 text-center mb-2"
+                                 t-if="wms_label_tpl.show_address and wms_label_company.partner_id.contact_address">
+                                <span t-esc="wms_label_company.partner_id.contact_address"/>
+                            </div>
+                            <div class="col-12 text-center mb-2"
+                                 t-if="wms_label_tpl.show_contact and (wms_label_company.phone or wms_label_company.email or wms_label_company.website)">
+                                <span t-if="wms_label_company.phone" t-esc="wms_label_company.phone"/>
+                                <span t-if="wms_label_company.email"> - <t t-esc="wms_label_company.email"/></span>
+                                <span t-if="wms_label_company.website"> - <t t-esc="wms_label_company.website"/></span>
+                            </div>
+                            <div class="col-12 text-center"
+                                 t-if="wms_label_tpl.show_qr and o._wms_label_qr_src()">
+                                <img t-att-src="o._wms_label_qr_src()"
+                                     style="width:80px;height:80px;"/>
+                            </div>
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

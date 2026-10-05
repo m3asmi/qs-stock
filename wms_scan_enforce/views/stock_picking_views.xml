@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html). -->
+<odoo>
+    <record id="view_picking_form_wms_loading_control" model="ir.ui.view">
+        <field name="name">stock.picking.form.wms.loading.control</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/notebook" position="inside">
+                <page string="Contrôle au chargement"
+                      name="wms_loading_control">
+                    <div class="alert alert-danger" role="alert"
+                         invisible="wms_open_discrepancy_count == 0">
+                        Des écarts entre la demande du client et le chargement
+                        restent à traiter : la validation du bon de livraison
+                        définitif est bloquée tant qu'ils ne sont pas corrigés
+                        ou acceptés avec un motif.
+                    </div>
+                    <group>
+                        <group string="Points de contrôle">
+                            <field name="wms_scan_handler_user_id"/>
+                            <field name="wms_scan_handler_datetime"/>
+                            <field name="wms_scan_receptionist_user_id"/>
+                            <field name="wms_scan_receptionist_datetime"/>
+                        </group>
+                        <group string="Écarts">
+                            <field name="wms_open_discrepancy_count"/>
+                            <field name="wms_accepted_discrepancy_count"/>
+                        </group>
+                    </group>
+                    <button name="action_wms_loading_control" type="object"
+                            string="Comparer à la demande client"
+                            class="btn-primary" invisible="state == 'done'"/>
+                    <button name="action_wms_confirm_scan_handler" type="object"
+                            string="Confirmer le scan manutentionnaire"
+                            invisible="state == 'done' or wms_scan_handler_datetime"/>
+                    <button name="action_wms_confirm_scan_receptionist" type="object"
+                            string="Confirmer le scan réceptionniste"
+                            invisible="state == 'done' or wms_scan_receptionist_datetime"/>
+                    <field name="wms_loading_discrepancy_ids" nolabel="1"
+                           readonly="1"
+                           context="{'default_picking_id': id}">
+                        <list decoration-danger="state == 'open'"
+                              decoration-muted="state == 'resolved'">
+                            <field name="dimension"/>
+                            <field name="product_id"/>
+                            <field name="requested_value"/>
+                            <field name="loaded_value"/>
+                            <field name="acceptance_reason"/>
+                            <field name="accepted_by_id"/>
+                            <field name="state" widget="badge"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,691 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+
+from odoo import _, api, fields, models
+from odoo.exceptions import AccessError, ValidationError
+
+from .reception_control_interface import (
+    SERVER_GUARD,
+    SERVER_GUARD_CONTEXT_KEY,
+    has_server_guard,
+)
+
+
+class WmsReceptionControl(models.Model):
+    """Section A de la fiche — en-tête de la fiche de contrôle de réception.
+
+    La fiche est un événement daté : elle porte le contexte de l'arrivée
+    (camion, N° BL client, réceptionniste, palettes annoncées vs. reçues),
+    distinct de la palette qui conserve son propre état. C'est le contrôle
+    physique qui confirme la quantité réellement entrée dans le WMS.
+
+    Le rapprochement annoncé / reçu vit ici : ``announced_pallet_qty`` vient
+    du listing (TASK-061) quand il existe, ``received_pallet_qty`` est le
+    nombre de lignes de contrôle réellement saisies et fait foi pour le stock
+    entré (INV-060).
+    """
+
+    _name = "wms.reception.control"
+    _description = "Reception Control Sheet"
+    _order = "id desc"
+    _inherit = ["mail.thread", "mail.activity.mixin"]
+    _rec_name = "name"
+    _check_company_auto = True
+    _EVIDENCE_FIELDS = frozenset(
+        {
+            "arrival_datetime",
+            "client_bl_number",
+            "truck_plate",
+            "bl_attachment_ids",
+        }
+    )
+
+    name = fields.Char(
+        string="Reference",
+        required=True,
+        readonly=True,
+        copy=False,
+        index=True,
+        default=lambda self: _("New"),
+    )
+    picking_id = fields.Many2one(
+        comodel_name="stock.picking",
+        string="Reception Picking",
+        ondelete="restrict",
+        index=True,
+        check_company=True,
+        required=True,
+    )
+    listing_id = fields.Many2one(
+        comodel_name="wms.reception.listing",
+        string="Listing client",
+        ondelete="restrict",
+        index=True,
+        check_company=True,
+        help="Annoncé quand la réception est prévue ; vide sur le circuit "
+        "urgent (arrivage non annoncé).",
+    )
+    owner_id = fields.Many2one(
+        comodel_name="res.partner",
+        string="Client (Owner)",
+        required=True,
+        index=True,
+        check_company=False,
+    )
+    company_id = fields.Many2one(
+        comodel_name="res.company",
+        default=lambda self: self.env.company,
+        required=True,
+        index=True,
+    )
+    arrival_datetime = fields.Datetime(
+        string="Arrival",
+        default=fields.Datetime.now,
+        required=True,
+    )
+    client_bl_number = fields.Char(string="Client BL Number")
+    bl_attachment_ids = fields.Many2many(
+        comodel_name="ir.attachment",
+        string="Original Document",
+        help="Document d'origine attaché à la réception.",
+    )
+    truck_plate = fields.Char(string="Truck Plate")
+    receptionist_id = fields.Many2one(
+        comodel_name="res.users",
+        string="Receptionist",
+        default=lambda self: self.env.user,
+        required=True,
+        readonly=True,
+    )
+    announced_pallet_qty = fields.Integer(
+        string="Announced Pallets",
+        compute="_compute_announced_pallet_qty",
+        store=True,
+        help="Palettes annoncées par le listing.",
+    )
+    received_pallet_qty = fields.Integer(
+        string="Received Pallets",
+        compute="_compute_received_pallet_qty",
+        store=True,
+        help="Nombre de lignes de contrôle saisies — c'est lui qui fait foi "
+        "pour le stock entré, et non l'annoncé.",
+    )
+    gap_pallet_qty = fields.Integer(
+        string="Gap (announced - received)",
+        compute="_compute_gap_pallet_qty",
+        store=True,
+        help="Écart annoncé / reçu : toute différence est signalée.",
+    )
+    line_ids = fields.One2many(
+        comodel_name="wms.reception.control.line",
+        inverse_name="control_id",
+        string="Control Lines",
+    )
+    state = fields.Selection(
+        selection=[
+            ("to_check", "À contrôler"),
+            ("checking", "En contrôle"),
+            ("with_reserves", "Avec réserves"),
+            ("validated", "Validée"),
+        ],
+        default="to_check",
+        required=True,
+        index=True,
+    )
+    gap_observation = fields.Text(
+        string="Announced / Received Discrepancy",
+        readonly=True,
+        tracking=True,
+        help="Tout écart annoncé / reçu génère une observation.",
+    )
+
+    _name_uniq = models.Constraint(
+        "unique(name)",
+        "A reception control reference must be unique.",
+    )
+    _picking_uniq = models.Constraint(
+        "unique(picking_id)",
+        "A reception picking can only have one physical control sheet.",
+    )
+
+    @api.depends(
+        "picking_id",
+        "listing_id.line_ids.pallet_id",
+        "listing_id.line_ids.state",
+    )
+    def _compute_announced_pallet_qty(self):
+        for control in self:
+            listing = control.listing_id
+            # Les palettes annoncées : nombre de palettes distinctes du
+            # listing confirmé, à défaut le nombre de lignes valides.
+            announced = 0
+            if listing:
+                eligible = control._wms_expected_listing_lines(
+                    listing.line_ids.filtered(
+                        lambda line: line.state in ("valid", "imported")
+                    )
+                )
+                announced = len(
+                    eligible.filtered("pallet_id").mapped("pallet_id")
+                )
+                if not announced:
+                    announced = len(eligible)
+            control.announced_pallet_qty = announced
+
+    @api.depends("line_ids")
+    def _compute_received_pallet_qty(self):
+        for control in self:
+            control.received_pallet_qty = len(control.line_ids)
+
+    @api.depends("announced_pallet_qty", "received_pallet_qty")
+    def _compute_gap_pallet_qty(self):
+        for control in self:
+            control.gap_pallet_qty = (
+                control.announced_pallet_qty - control.received_pallet_qty
+            )
+
+    @api.onchange("picking_id")
+    def _onchange_picking_id(self):
+        """Dériver le client et le listing de la réception choisie.
+
+        Les deux sont connus de la base au moment où l'on choisit la
+        réception, et `_check_reception_consistency` exige déjà qu'ils
+        concordent. Les faire ressaisir à l'arrivée du camion, c'est demander
+        à l'opérateur de reproduire de mémoire une valeur que la contrainte
+        refusera s'il se trompe.
+
+        Sans le listing, `palettes_announced` reste à zéro et le
+        rapprochement annoncé / reçu de la Section A affiche un écart qui
+        n'existe pas — constaté sur la base de recette le 2026-09-20 : « annoncées 0,
+        reçues 1, écart -1 » pour une réception née d'un listing de trois
+        palettes.
+
+        Le client est dérivé **de façon autoritaire**, y compris sur un
+        client déjà saisi : la contrainte refuse tout client différent de
+        celui du transfert, donc une saisie qui diverge est de toute façon
+        invalide, et la conserver ne ferait que retarder le refus jusqu'à
+        l'enregistrement. Le listing, lui, n'est posé que s'il est vide : un
+        opérateur peut légitimement en rattacher un autre.
+        """
+        for control in self:
+            picking = control.picking_id
+            if not picking:
+                continue
+            if "owner_id" in picking._fields:
+                # Ne dériver que d'un propriétaire posé : la contrainte
+                # compare à `picking.owner_id`, donc recopier `partner_id`
+                # quand `owner_id` est vide fabriquerait l'incohérence.
+                if picking.owner_id:
+                    control.owner_id = picking.owner_id
+            elif picking.partner_id:
+                control.owner_id = picking.partner_id
+            if not control.listing_id:
+                control.listing_id = picking.wms_reception_listing_id
+            if control.listing_id and not control.line_ids:
+                control.line_ids = control._wms_prefill_line_commands(
+                    control.listing_id
+                )
+
+    @api.model
+    def _wms_prefill_line_commands(self, listing):
+        """Une ligne par palette annoncée par le listing, dans son ordre.
+
+        Décision de l'exploitant du 2026-09-23 : l'information se saisit une
+        seule fois. La fiche reprend ce que le listing annonce ; l'opérateur
+        corrige ce qui diffère. Le rapprochement annoncé / reçu est inchangé :
+        une ligne laissée telle quelle n'est pas un écart, une ligne corrigée
+        en est un.
+
+        Cartons = somme annoncée pour la palette ; quantité = cartons, selon
+        la convention constatée sur la base de recette (1 unité = 1 carton). Lot et
+        DLC ne sont repris que si la palette n'en annonce qu'un.
+
+        Une palette multi-lot n'est pas reprise : une ligne de contrôle la
+        refuse tant que son exception contrôlée n'est pas traitée
+        (``_check_pallet_identity``), et la proposer rendrait la fiche entière
+        impossible à enregistrer.
+
+        Réception à l'aveugle (R3, ``res.partner.wms_blind_reception``) : pour
+        un client qui l'a demandée, la ligne ne reprend que la palette et
+        l'article. Cartons, quantité, lot, DLC et poids sont comptés sans voir
+        l'annonce ; l'écart reste calculé contre le listing
+        (``_sync_gap_observation``), pas contre la fiche.
+        """
+        blind = listing.owner_id.commercial_partner_id.wms_blind_reception
+        announced = listing.line_ids.filtered(
+            lambda line: (
+                line.state == "imported"
+                and line.pallet_id
+                and len(line.pallet_id.lot_line_ids) <= 1
+            )
+        )
+        if len(self) == 1:
+            announced = self._wms_expected_listing_lines(announced)
+        commands = []
+        for pallet in announced.pallet_id:
+            lines = announced.filtered(lambda line, p=pallet: line.pallet_id == p)
+            # Le lot est porté par l'allocation de la palette : la ligne de
+            # listing ne garde que son nom (``lot_name``).
+            lots = lines.lot_id | pallet.lot_line_ids.lot_id
+            expiries = set(lines.filtered("expiry_date").mapped("expiry_date"))
+            cartons = sum(lines.mapped("quantity"))
+            product = pallet.product_id
+            identity = {
+                "pallet_id": pallet.id,
+                "product_id": product.id,
+                "uom_id": product.uom_id.id,
+            }
+            if blind:
+                commands.append(fields.Command.create(identity))
+                continue
+            commands.append(
+                fields.Command.create(
+                    {
+                        **identity,
+                        "carton_qty": cartons,
+                        "quantity": cartons,
+                        "lot_id": lots.id if len(lots) == 1 else False,
+                        "expiry_date": (
+                            expiries.pop() if len(expiries) == 1 else False
+                        ),
+                        "weight": sum(lines.mapped("weight")),
+                    }
+                )
+            )
+        return commands
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            self._check_bl_attachment_commands(vals.get("bl_attachment_ids"))
+            vals["receptionist_id"] = self.env.user.id
+            picking = self.env["stock.picking"].browse(vals.get("picking_id"))
+            picking.lock_for_update()
+            picking.invalidate_recordset()
+            owner = self.env["res.partner"].browse(vals.get("owner_id"))
+            if (
+                "owner_id" in picking._fields
+                and picking
+                and not picking.owner_id
+            ):
+                picking.owner_id = owner
+            if vals.get(
+                "state", "to_check"
+            ) != "to_check" and not has_server_guard(self):
+                raise AccessError(
+                    _("Reception control transitions are server-managed.")
+                )
+            vals["name"] = self.env["ir.sequence"].next_by_code(
+                "wms.reception.control"
+            ) or _("New")
+        controls = super().create(vals_list)
+        controls._bind_bl_attachment_uploads()
+        controls._sync_gap_observation()
+        controls._invalidate_tier_approvals()
+        return controls
+
+    def write(self, vals):
+        identity_fields = {
+            "picking_id",
+            "listing_id",
+            "owner_id",
+            "company_id",
+        }
+        self._lock_and_refresh_state()
+        if identity_fields & vals.keys():
+            raise AccessError(
+                _("The reception control identity cannot be changed.")
+            )
+        if "name" in vals:
+            raise AccessError(
+                _("The reception control reference is server-managed.")
+            )
+        if "receptionist_id" in vals:
+            raise AccessError(
+                _("The receptionist identity cannot be changed.")
+            )
+        if "gap_observation" in vals and not has_server_guard(self):
+            raise AccessError(
+                _("The discrepancy observation is server-managed.")
+            )
+        if "state" in vals and not has_server_guard(self):
+            raise AccessError(
+                _("Reception control transitions are server-managed.")
+            )
+        if (
+            self.filtered(lambda control: control.state == "validated")
+            and vals
+        ):
+            raise AccessError(
+                _("A validated reception control cannot be altered.")
+            )
+        if "bl_attachment_ids" in vals:
+            self._check_bl_attachment_commands(vals["bl_attachment_ids"])
+        result = super().write(vals)
+        if "bl_attachment_ids" in vals:
+            self._bind_bl_attachment_uploads()
+        if "listing_id" in vals:
+            self._sync_gap_observation()
+            self._recompute_reserves()
+        if self._EVIDENCE_FIELDS & vals.keys():
+            self._invalidate_tier_approvals()
+        return result
+
+    def unlink(self):
+        self._lock_and_refresh_state(allow_referencing=False)
+        if self.filtered(lambda control: control.state == "validated"):
+            raise AccessError(
+                _("A validated reception control cannot be deleted.")
+            )
+        self._invalidate_tier_approvals()
+        return super().unlink()
+
+    def _check_bl_attachment_commands(self, commands):
+        """Only accept new uploads or files already owned by this control."""
+        if not commands:
+            return
+        for command in commands:
+            operation = command[0]
+            if operation == 0:
+                continue
+            if operation == 5:
+                continue
+            if operation == 6:
+                attachment_ids = command[2]
+            elif operation in (1, 2, 3, 4):
+                attachment_ids = [command[1]]
+            else:
+                raise ValidationError(_("Unsupported attachment operation."))
+            attachments = self.env["ir.attachment"].browse(attachment_ids).exists()
+            if len(attachments) != len(attachment_ids):
+                raise ValidationError(_("An attachment does not exist."))
+            for attachment in attachments:
+                if not self or len(self) != 1:
+                    raise AccessError(
+                        _("Existing attachments cannot be bound while creating a control.")
+                    )
+                if (
+                    attachment.res_model != self._name
+                    or attachment.res_id != self.id
+                    or attachment.company_id != self.company_id
+                ):
+                    raise AccessError(
+                        _("An attachment must already belong to this reception control.")
+                    )
+
+    def _bind_bl_attachment_uploads(self):
+        for control in self:
+            for attachment in control.bl_attachment_ids:
+                if not attachment.res_model and not attachment.res_id:
+                    attachment.write(
+                        {
+                            "res_model": control._name,
+                            "res_id": control.id,
+                            "company_id": control.company_id.id,
+                        }
+                    )
+                if (
+                    attachment.res_model != control._name
+                    or attachment.res_id != control.id
+                    or attachment.company_id != control.company_id
+                ):
+                    raise ValidationError(
+                        _("An attachment must belong to this reception control.")
+                    )
+
+    def _invalidate_tier_approvals(self):
+        """Discard approvals before any changed evidence can be finalized.
+
+        A tier-enabled picking has to expose the upstream reset API.  Continuing
+        without it would allow a former approval to authorize new evidence.
+        """
+        for picking in self.mapped("picking_id"):
+            picking.lock_for_update()
+            picking.invalidate_recordset()
+            if "review_ids" not in picking._fields:
+                continue
+            restart = getattr(picking, "restart_validation", None)
+            if not callable(restart):
+                raise AccessError(
+                    _("Reception evidence cannot change because tier approvals cannot be reset.")
+                )
+            restart()
+            picking.invalidate_recordset(
+                ["review_ids", "validation_status", "validated"]
+            )
+            if picking.review_ids or (
+                "validation_status" in picking._fields
+                and picking.validation_status == "validated"
+            ) or ("validated" in picking._fields and picking.validated):
+                raise ValidationError(
+                    _("Reception evidence cannot change because tier approval reset failed.")
+                )
+
+    def _lock_and_refresh_state(self, *, allow_referencing=True):
+        """Prevent validation and evidence mutation from crossing
+        transactions.
+        """
+        self.lock_for_update(allow_referencing=allow_referencing)
+        self.invalidate_recordset(["state", "line_ids"])
+        self.line_ids.invalidate_recordset()
+
+    @api.constrains("picking_id", "listing_id", "owner_id", "company_id")
+    def _check_reception_identity(self):
+        for control in self:
+            if control.picking_id.picking_type_code != "incoming":
+                raise ValidationError(
+                    _(
+                        "A reception control must reference an incoming "
+                        "picking."
+                    )
+                )
+            if control.picking_id.state in ("done", "cancel"):
+                raise ValidationError(
+                    _(
+                        "A reception control cannot be created for a done or "
+                        "cancelled picking."
+                    )
+                )
+            if control.picking_id.company_id != control.company_id:
+                raise ValidationError(
+                    _("The control company must match the picking company.")
+                )
+            if (
+                "owner_id" in control.picking_id._fields
+                and control.picking_id.owner_id != control.owner_id
+            ):
+                raise ValidationError(
+                    _("The control owner must match the picking owner.")
+                )
+            listing = control.listing_id
+            if not listing:
+                continue
+            if listing.company_id != control.company_id:
+                raise ValidationError(
+                    _("The control company must match the listing company.")
+                )
+            if listing.owner_id != control.owner_id:
+                raise ValidationError(
+                    _("The control owner must match the listing owner.")
+                )
+            if (
+                listing.picking_id
+                and listing.picking_id != control.picking_id
+                and control.picking_id.wms_reception_listing_id != listing
+            ):
+                raise ValidationError(
+                    _("The control picking must match the listing picking.")
+                )
+
+    def action_start_checking(self):
+        """Place the sheet in checking state on the first physical input."""
+        for control in self:
+            if control.state == "to_check":
+                control.with_context(
+                    **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+                ).write({"state": "checking"})
+
+    def _sync_gap_observation(self):
+        """Upsert the single announced/physical discrepancy observation."""
+        for control in self:
+            if not control.listing_id:
+                control.with_context(
+                    **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+                ).write({"gap_observation": False})
+                continue
+            listing_lines = control._wms_expected_listing_lines(
+                control.listing_id.line_ids.filtered(
+                    lambda line: line.state in ("valid", "imported")
+                )
+            )
+            has_gap, announced_cartons, received_cartons = (
+                control._get_listing_gap_metrics(listing_lines)
+            )
+            if not has_gap:
+                control.with_context(
+                    **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+                ).write({"gap_observation": False})
+                continue
+            message = _(
+                "Écart annoncé / reçu : %(announced)s palettes et "
+                "%(announced_cartons)s cartons annoncés ; %(received)s "
+                "palettes et %(received_cartons)s cartons contrôlés "
+                "(INV-059).",
+                announced=control.announced_pallet_qty,
+                announced_cartons=announced_cartons,
+                received=control.received_pallet_qty,
+                received_cartons=received_cartons,
+            )
+            control.with_context(
+                **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+            ).write({"gap_observation": message})
+
+    def _wms_expected_listing_lines(self, listing_lines):
+        """Les lignes du listing que la réception de cette fiche attend.
+
+        Livraison en plusieurs fois : un reliquat n'attend que les palettes
+        qui l'ont suivi (``stock.picking._create_backorder_picking``), pas
+        celles déjà reçues par le premier camion. La réception d'origine
+        attend tout le listing, comme avant.
+        """
+        self.ensure_one()
+        listing = self.listing_id
+        pallet_model = self.env["wms.pallet"]
+        if (
+            not self.picking_id
+            or not listing.picking_id
+            or listing.picking_id == self.picking_id
+            or "picking_id" not in pallet_model._fields
+        ):
+            return listing_lines
+        return listing_lines.filtered(
+            lambda line: line.pallet_id.picking_id == self.picking_id
+        )
+
+    def _get_listing_gap_metrics(self, listing_lines):
+        self.ensure_one()
+        announced_cartons = sum(listing_lines.mapped("quantity"))
+        received_cartons = sum(self.line_ids.mapped("carton_qty"))
+        expected_pallets = listing_lines.filtered("pallet_id").pallet_id
+        has_gap = (
+            self.announced_pallet_qty != self.received_pallet_qty
+            or announced_cartons != received_cartons
+            or (
+                bool(expected_pallets)
+                and expected_pallets != self.line_ids.pallet_id
+            )
+            or self._quantities_by_product(listing_lines, "quantity")
+            != self._quantities_by_product(self.line_ids, "carton_qty")
+            or self._pallet_details_differ(listing_lines)
+        )
+        return has_gap, announced_cartons, received_cartons
+
+    @staticmethod
+    def _quantities_by_product(lines, quantity_field):
+        quantities = {}
+        for line in lines:
+            quantities[line.product_id.id] = quantities.get(
+                line.product_id.id, 0
+            ) + line[quantity_field]
+        return quantities
+
+    def _pallet_details_differ(self, listing_lines):
+        self.ensure_one()
+        for line in self.line_ids:
+            announced = listing_lines.filtered(
+                lambda listed, pallet=line.pallet_id: (
+                    listed.pallet_id == pallet
+                )
+            )
+            if not announced:
+                return True
+            announced_lots = set(
+                announced.filtered("lot_id").mapped("lot_id").ids
+            )
+            announced_expiries = set(
+                announced.filtered("expiry_date").mapped("expiry_date")
+            )
+            if (
+                sum(announced.mapped("quantity")) != line.carton_qty
+                or set(announced.mapped("product_id").ids)
+                != {line.product_id.id}
+                or (
+                    announced_lots
+                    and announced_lots
+                    != ({line.lot_id.id} if line.lot_id else set())
+                )
+                or (
+                    announced_expiries
+                    and announced_expiries
+                    != ({line.expiry_date} if line.expiry_date else set())
+                )
+            ):
+                return True
+        return False
+
+    def _recompute_reserves(self):
+        """Dérive l'état de la fiche de ses lignes (INV-061).
+
+        Tant qu'une ligne est ``non_conform``, la fiche reste au plus
+        ``with_reserves`` : la validation définitive est bloquée (INV-061)
+        jusqu'à traitement ou passage explicite en réserve.
+        """
+        for control in self:
+            if control.state == "validated":
+                continue
+            lines = control.line_ids
+            if not lines:
+                control.with_context(
+                    **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+                ).write({"state": "checking"})
+                continue
+            if lines.filtered(lambda line: line.line_status == "non_conform"):
+                control.with_context(
+                    **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+                ).write({"state": "with_reserves"})
+                continue
+            if lines.filtered(
+                lambda line: (
+                    line.line_status in ("to_complete", "with_reserve")
+                )
+            ):
+                control.with_context(
+                    **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+                ).write({"state": "with_reserves"})
+                continue
+            if control.gap_observation:
+                control.with_context(
+                    **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+                ).write({"state": "with_reserves"})
+                continue
+            control.with_context(
+                **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+            ).write({"state": "checking"})
+
+    def _mark_validated(self):
+        """Finalize controls only after the stock picking reached ``done``."""
+        self.filtered(
+            lambda control: control.state != "validated"
+        ).with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
+            {"state": "validated"}
+        )

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Groupes d'acte : aucun privilège propre. Ils sont conférés par les
+         niveaux des privilèges Exploitation et Facturation
+         (wms_profile_groups.xml) ; privilege_id est vidé explicitement pour
+         les bases qui portaient l'ancien privilège par acte. Lecture des
+         tarifs reçoit son privilège dans wms_profile_groups.xml, où il est
+         le premier niveau de Facturation. -->
+    <record id="group_derogation_request" model="res.groups">
+        <field name="name">Dérogation sanitaire : demander</field>
+        <field name="privilege_id" eval="False"/>
+    </record>
+    <record id="group_derogation_authorize" model="res.groups">
+        <field name="name">Dérogation sanitaire : autoriser</field>
+        <field name="privilege_id" eval="False"/>
+    </record>
+
+    <record id="group_tariff_read" model="res.groups">
+        <field name="name">Lecture des tarifs</field>
+    </record>
+    <record id="group_tariff_propose" model="res.groups">
+        <field name="name">Tarifs : proposition</field>
+        <field name="privilege_id" eval="False"/>
+        <field name="implied_ids" eval="[(4, ref('group_tariff_read'))]"/>
+    </record>
+    <record id="group_tariff_validate" model="res.groups">
+        <field name="name">Tarifs : validation</field>
+        <field name="privilege_id" eval="False"/>
+        <field name="implied_ids" eval="[(4, ref('group_tariff_propose'))]"/>
+    </record>
+</odoo>

@@ -1,0 +1,686 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+"""La demande de sortie du client (TASK-082).
+
+Le métier fait précéder le picking par une demande — « Le client transmet
+généralement son listing J-1 ou J » — et la fait survivre au contrôle de
+chargement. La demande est donc un objet distinct : un picking
+brouillon modifié en préparation perdrait la trace de ce que le client a
+réellement demandé, précisément la référence contre laquelle le chargé sera
+comparé.
+
+Trois invariants tiennent ce modèle :
+
+* **INV-127** — une ligne ne peut porter que sur du stock dont le client de
+  la demande est l'``Owner``. Le cloisonnement est une contrainte re-vérifiée
+  à chaque étape (import, proposition, génération), jamais un filtre
+  d'affichage : un filtre se contourne.
+* **INV-128** — aucune ligne du fichier client n'est ignorée en silence.
+* **INV-129** — le picking généré garde le lien vers sa demande, et
+  réciproquement, y compris après validation.
+"""
+
+import logging
+
+from odoo import _, api, fields, models
+from odoo.exceptions import AccessError, LockError, UserError, ValidationError
+
+from .security import SERVER_GUARD_CONTEXT_KEY, has_server_guard, with_server_guard
+
+_logger = logging.getLogger(__name__)
+
+# Champs dont la valeur est posée par un flux serveur : ni un formulaire ni
+# un appel RPC ne doivent pouvoir les écrire directement.
+_SERVER_FIELDS = {
+    "state",
+    "picking_id",
+    "read_row_count",
+    "blank_row_count",
+    "filename",
+    "raw_file",
+}
+# Champs métier gelés dès que la demande a produit un picking.
+_FROZEN_FIELDS = {
+    "owner_id",
+    "partner_id",
+    "requested_date",
+    "wms_picking_strategy",
+    "strategy_pallet_id",
+    "company_id",
+}
+
+
+class WmsOutboundRequest(models.Model):
+    _name = "wms.outbound.request"
+    _description = "Outbound Client Request"
+    _inherit = ["mail.thread", "mail.activity.mixin"]
+    _order = "id desc"
+    _rec_name = "name"
+
+    name = fields.Char(
+        required=True,
+        readonly=True,
+        copy=False,
+        index=True,
+        default=lambda self: _("New"),
+    )
+    owner_id = fields.Many2one(
+        comodel_name="res.partner",
+        string="Client (Owner)",
+        required=True,
+        index=True,
+        tracking=True,
+        help="Client propriétaire de la marchandise. C'est la clé de "
+        "cloisonnement : la demande ne peut porter que sur son stock.",
+    )
+    partner_id = fields.Many2one(
+        comodel_name="res.partner",
+        string="Delivery Address",
+        help="Destinataire de la livraison. Distinct du propriétaire : un "
+        "client peut faire livrer chez un tiers, cela ne transfère jamais la "
+        "propriété de la marchandise.",
+    )
+    requested_date = fields.Date(
+        string="Requested Date",
+        default=fields.Date.context_today,
+        tracking=True,
+    )
+    wms_picking_strategy = fields.Selection(
+        selection=lambda self: self._selection_picking_strategy(),
+        string="Stratégie de préparation",
+        default="fefo",
+        required=True,
+        tracking=True,
+        help="Mode transmis au bon de sortie généré. Le sélecteur appartient "
+        "au bon de sortie; cette demande le renseigne, elle ne le "
+        "redéfinit pas.",
+    )
+    strategy_pallet_id = fields.Many2one(
+        comodel_name="wms.pallet",
+        string="Palette précise",
+        help="Palette nommément désignée en mode « Palette précise ».",
+    )
+    filename = fields.Char(string="Filename", readonly=True)
+    raw_file = fields.Binary(
+        string="Source Document",
+        readonly=True,
+        attachment=True,
+        help="Fichier client d'origine, conservé sur la demande : c'est la "
+        "pièce contre laquelle le chargement sera comparé.",
+    )
+    import_datetime = fields.Datetime(string="Import Date/Time", readonly=True)
+    user_id = fields.Many2one(
+        comodel_name="res.users",
+        string="Created By",
+        default=lambda self: self.env.user,
+        required=True,
+        readonly=True,
+    )
+    state = fields.Selection(
+        selection=[
+            ("draft", "Draft"),
+            ("proposed", "Proposed"),
+            ("done", "Picking Generated"),
+            ("cancel", "Cancelled"),
+        ],
+        default="draft",
+        required=True,
+        # Posé par le serveur seul (_SERVER_FIELDS) : sans readonly, le
+        # formulaire envoie state='draft' à la création et la garde la refuse.
+        readonly=True,
+        index=True,
+        tracking=True,
+    )
+    line_ids = fields.One2many(
+        comodel_name="wms.outbound.request.line",
+        inverse_name="request_id",
+        string="Lines",
+    )
+    picking_id = fields.Many2one(
+        comodel_name="stock.picking",
+        string="Generated Picking",
+        readonly=True,
+        copy=False,
+        index=True,
+        check_company=True,
+    )
+    company_id = fields.Many2one(
+        comodel_name="res.company",
+        default=lambda self: self.env.company,
+        required=True,
+        index=True,
+    )
+
+    # ── Rapport d'import (INV-128) ───────────────────────────────────────
+    read_row_count = fields.Integer(string="Rows Read", readonly=True)
+    blank_row_count = fields.Integer(
+        string="Blank Rows",
+        readonly=True,
+        help="Lignes entièrement vides du fichier. Comptées plutôt "
+        "qu'ignorées : rien du fichier client ne disparaît en silence.",
+    )
+    accepted_count = fields.Integer(compute="_compute_report_counters", store=True)
+    rejected_count = fields.Integer(compute="_compute_report_counters", store=True)
+    partial_count = fields.Integer(compute="_compute_report_counters", store=True)
+    missing_data_count = fields.Integer(compute="_compute_report_counters", store=True)
+    duplicate_count = fields.Integer(compute="_compute_report_counters", store=True)
+    unknown_product_count = fields.Integer(
+        compute="_compute_report_counters", store=True
+    )
+    unavailable_count = fields.Integer(compute="_compute_report_counters", store=True)
+    owner_mismatch_count = fields.Integer(
+        compute="_compute_report_counters", store=True
+    )
+    invalid_unit_count = fields.Integer(compute="_compute_report_counters", store=True)
+    import_report = fields.Text(
+        string="Import Report", compute="_compute_import_report"
+    )
+    proposed_location_ids = fields.Many2many(
+        comodel_name="stock.location",
+        string="Proposed Locations",
+        compute="_compute_proposed_location_ids",
+    )
+
+    _name_uniq = models.Constraint(
+        "unique(name)",
+        "An outbound request reference must be unique.",
+    )
+
+    # ------------------------------------------------------------------
+    # Sélecteur de stratégie — emprunté, jamais redéfini
+    # ------------------------------------------------------------------
+    @api.model
+    def _selection_picking_strategy(self):
+        """Reprendre la liste de TASK-081 plutôt que la recopier.
+
+        Une seconde liste divergerait au premier mode de préparation ajouté ;
+        ici la demande ne peut proposer que ce que le bon de sortie sait exécuter.
+        """
+        return self.env["stock.picking"]._fields["wms_picking_strategy"].selection
+
+    # ------------------------------------------------------------------
+    # Frontière d'écriture
+    # ------------------------------------------------------------------
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if _SERVER_FIELDS.intersection(vals) and not has_server_guard(self):
+                raise AccessError(
+                    _("Outbound request state and import results are server-managed.")
+                )
+            company = self.env["res.company"].browse(
+                vals.get("company_id") or self.env.company.id
+            )
+            if company not in self.env.companies:
+                raise AccessError(
+                    _("You cannot create an outbound request for another company.")
+                )
+            if not vals.get("name") or vals["name"] == _("New"):
+                vals["name"] = (
+                    self.env["ir.sequence"].next_by_code("wms.outbound.request")
+                    or _("New")
+                )
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if _SERVER_FIELDS.intersection(vals) and not has_server_guard(self):
+            raise AccessError(
+                _("Outbound request transitions are server-managed.")
+            )
+        if _FROZEN_FIELDS.intersection(vals) and self.filtered(
+            lambda request: request.state in ("done", "cancel")
+        ):
+            raise AccessError(
+                _(
+                    "A request that already produced a picking can no longer be "
+                    "altered — it is the reference the loading control compares to."
+                )
+            )
+        if "company_id" in vals and self.env["res.company"].browse(
+            vals["company_id"]
+        ) not in self.env.companies:
+            raise AccessError(
+                _("You cannot move an outbound request to another company.")
+            )
+        return super().write(vals)
+
+    # ------------------------------------------------------------------
+    # Contrôles
+    # ------------------------------------------------------------------
+    @api.constrains("wms_picking_strategy", "strategy_pallet_id", "owner_id")
+    def _check_strategy_pallet(self):
+        """Une palette précise appartenant à un autre client est refusée.
+
+        Même règle que ``wms_picking_strategy`` sur le bon de sortie, posée
+        ici pour que le refus arrive au moment du choix, et non plus tard à
+        la réservation : INV-127 est une contrainte, pas un filtre.
+        """
+        for request in self:
+            if request.wms_picking_strategy != "palette_precise":
+                continue
+            pallet = request.strategy_pallet_id
+            if not pallet:
+                raise ValidationError(
+                    _(
+                        "Mode « Palette précise » : aucune palette n'est "
+                        "désignée sur la demande %s."
+                    )
+                    % request.name
+                )
+            if pallet.owner_id != request.owner_id:
+                raise ValidationError(
+                    _(
+                        "La palette %(pallet)s appartient à %(pallet_owner)s, "
+                        "pas à %(owner)s : une demande ne peut jamais porter "
+                        "sur la marchandise d'un autre client.",
+                        pallet=pallet.name,
+                        pallet_owner=pallet.owner_id.display_name,
+                        owner=request.owner_id.display_name,
+                    )
+                )
+
+    # ------------------------------------------------------------------
+    # Rapport
+    # ------------------------------------------------------------------
+    @api.depends("line_ids.state", "line_ids.rejection_reason", "line_ids.is_partial")
+    def _compute_report_counters(self):
+        for request in self:
+            lines = request.line_ids
+            accepted = lines.filtered(lambda line: line.state == "accepted")
+            rejected = lines.filtered(lambda line: line.state == "rejected")
+            request.accepted_count = len(accepted)
+            request.rejected_count = len(rejected)
+            request.partial_count = len(accepted.filtered("is_partial"))
+            request.missing_data_count = request._count_reason(rejected, "missing:")
+            request.duplicate_count = request._count_reason(rejected, "duplicate:")
+            request.unknown_product_count = request._count_reason(
+                rejected, "unknown_product:"
+            )
+            request.unavailable_count = request._count_reason(rejected, "unavailable:")
+            request.owner_mismatch_count = request._count_reason(
+                rejected, "owner_mismatch:"
+            )
+            request.invalid_unit_count = request._count_reason(rejected, "unit:")
+
+    @api.model
+    def _count_reason(self, lines, prefix):
+        return len(
+            lines.filtered(
+                lambda line: (line.rejection_reason or "").startswith(prefix)
+            )
+        )
+
+    @api.depends(
+        "read_row_count",
+        "blank_row_count",
+        "line_ids.state",
+        "line_ids.rejection_reason",
+        "line_ids.is_partial",
+    )
+    def _compute_import_report(self):
+        """Rapport lisible — la contrepartie textuelle des compteurs.
+
+        INV-128 : chaque ligne rejetée y figure, nommée par son numéro de
+        ligne dans le fichier et par son motif. Un import qui créerait les
+        lignes exploitables sans rendre compte des autres laisserait le
+        client croire sa demande complète.
+        """
+        for request in self:
+            header = [
+                _("Rows read: %s") % request.read_row_count,
+                _("Blank rows skipped: %s") % request.blank_row_count,
+                _("Accepted: %(accepted)s (partial: %(partial)s)")
+                % {
+                    "accepted": request.accepted_count,
+                    "partial": request.partial_count,
+                },
+                _("Rejected: %s") % request.rejected_count,
+                _("  missing data: %s") % request.missing_data_count,
+                _("  duplicates: %s") % request.duplicate_count,
+                _("  unknown article: %s") % request.unknown_product_count,
+                _("  unavailable for this owner: %s") % request.unavailable_count,
+                _("  owner mismatch: %s") % request.owner_mismatch_count,
+                _("  unusable unit: %s") % request.invalid_unit_count,
+            ]
+            details = [
+                line._report_entry()
+                for line in request.line_ids
+                if line.state == "rejected" or line.is_partial
+            ]
+            request.import_report = "\n".join(header + [""] + details)
+
+    @api.depends("line_ids.proposed_location_ids")
+    def _compute_proposed_location_ids(self):
+        for request in self:
+            request.proposed_location_ids = request.line_ids.mapped(
+                "proposed_location_ids"
+            )
+
+    # ------------------------------------------------------------------
+    # Disponibilité par propriétaire (INV-127)
+    # ------------------------------------------------------------------
+    def _wms_owner_pallets(self, product, lot=None):
+        """Palettes servables pour cette demande, et elles seules.
+
+        Deux garde-fous plutôt qu'un :
+
+        1. ``wms.pallet.owner_id`` — la ségrégation métier par client, celle que
+           ``wms_picking_strategy`` applique aussi à la réservation.
+        2. ``stock.quant.owner_id`` — la consignation native d'Odoo. Ce dépôt
+           ne la synchronise pas avec la palette ; quand elle est pourtant
+           renseignée et qu'elle désigne un autre client, la palette est
+           écartée. Deux vérités qui divergent sur la propriété d'une
+           marchandise, c'est le cas où l'on ne sert pas.
+        """
+        self.ensure_one()
+        pallets = self.env["wms.pallet"].search(
+            [
+                ("owner_id", "=", self.owner_id.id),
+                ("product_id", "=", product.id),
+                ("company_id", "=", self.company_id.id),
+                ("state", "=", "stored"),
+                ("residual_carton_qty", ">", 0),
+            ]
+        )
+        pallets = pallets.filtered(
+            lambda pallet: not self._wms_has_foreign_quant_owner(pallet)
+        )
+        if lot:
+            pallets = pallets.filtered(
+                lambda pallet: self._wms_pallet_available(pallet, lot) > 0
+            )
+        return pallets
+
+    def _wms_has_foreign_quant_owner(self, pallet):
+        self.ensure_one()
+        package = pallet.package_id
+        if not package:
+            return False
+        quants = package.quant_ids
+        return any(
+            quant.owner_id and quant.owner_id != self.owner_id for quant in quants
+        )
+
+    @api.model
+    def _wms_pallet_available(self, pallet, lot=None):
+        """Cartons disponibles sur une palette, éventuellement pour un lot."""
+        if not lot:
+            return pallet.residual_carton_qty
+        lot_lines = pallet.lot_line_ids.filtered(lambda line: line.lot_id == lot)
+        return sum(lot_lines.mapped("residual_carton_qty"))
+
+    def _wms_available_cartons(self, product, lot=None):
+        self.ensure_one()
+        return sum(
+            self._wms_pallet_available(pallet, lot)
+            for pallet in self._wms_owner_pallets(product, lot)
+        )
+
+    # ------------------------------------------------------------------
+    # Proposition de palettes — l'ordre appartient à TASK-081
+    # ------------------------------------------------------------------
+    def _wms_probe_move(self, product):
+        """Mouvement en mémoire servant de porte d'entrée à TASK-081.
+
+        Les ordres de sélection (FEFO, palette entamée) vivent sur
+        ``stock.move`` dans ``wms_picking_strategy``. Plutôt que de les
+        recopier — deux règles de sélection finiraient par diverger, et le
+        coordinateur préparerait autre chose que ce que la réservation
+        servira — on leur présente un mouvement non persisté portant le même
+        propriétaire et le même mode. Aucune écriture, aucun effet de bord.
+        """
+        self.ensure_one()
+        picking = self.env["stock.picking"].new(
+            {
+                "owner_id": self.owner_id.id,
+                "partner_id": (self.partner_id or self.owner_id).id,
+                "wms_picking_strategy": self.wms_picking_strategy,
+                "wms_picking_strategy_pallet_id": self.strategy_pallet_id.id,
+            }
+        )
+        return self.env["stock.move"].new(
+            {"product_id": product.id, "picking_id": picking}
+        )
+
+    def _wms_strategy_candidates(self, line):
+        """Palettes proposées pour une ligne, dans l'ordre de la stratégie."""
+        self.ensure_one()
+        product = line.product_id
+        lot = line.lot_id
+        mode = self.wms_picking_strategy
+        if mode == "palette_precise":
+            candidates = self.strategy_pallet_id.filtered(
+                lambda pallet: pallet.product_id == product
+            )
+        elif mode == "palette_entamee":
+            candidates = self._wms_probe_move(product)._wms_open_pallet_candidates()
+        elif mode in ("fefo", "lot_impose"):
+            # « Lot imposé » restreint l'ensemble, pas l'ordre : la
+            # restriction au lot est portée par l'intersection ci-dessous.
+            candidates = self._wms_probe_move(product)._wms_fefo_pallet_candidates()
+        else:
+            # « fifo » et « article » : TASK-081 laisse expressément la
+            # réservation au tri natif d'Odoo (ordre d'entrée). Le pendant
+            # côté palette est la date de réception ; aucune règle nouvelle.
+            candidates = self._wms_owner_pallets(product, lot).sorted(
+                key=lambda pallet: (pallet.reception_datetime, pallet.id)
+            )
+        # INV-127 : la proposition est re-vérifiée contre le stock du client,
+        # même quand elle vient d'un module qui filtre déjà par propriétaire.
+        allowed = self._wms_owner_pallets(product, lot)
+        return candidates.filtered(lambda pallet: pallet in allowed)
+
+    def action_propose_pallets(self):
+        for request in self:
+            request._propose_pallets()
+        return True
+
+    def _propose_pallets(self):
+        self.ensure_one()
+        if self.state not in ("draft", "proposed"):
+            raise UserError(
+                _("Request %s can no longer be proposed: it is %s.")
+                % (self.name, self.state)
+            )
+        for line in self.line_ids.filtered(lambda line: line.state == "accepted"):
+            chosen = self.env["wms.pallet"]
+            remaining = line.quantity
+            for pallet in self._wms_strategy_candidates(line):
+                if remaining <= 0:
+                    break
+                available = self._wms_pallet_available(pallet, line.lot_id)
+                if available <= 0:
+                    continue
+                chosen |= pallet
+                remaining -= min(remaining, available)
+            with_server_guard(line).write(
+                {"proposed_pallet_ids": [fields.Command.set(chosen.ids)]}
+            )
+        if self.state == "draft":
+            with_server_guard(self).write({"state": "proposed"})
+        return True
+
+    # ------------------------------------------------------------------
+    # Génération du picking (INV-129)
+    # ------------------------------------------------------------------
+    def _wms_out_picking_type(self):
+        self.ensure_one()
+        company = self.company_id
+        warehouse = (
+            self.env["stock.warehouse"]
+            .with_company(company)
+            .search([("company_id", "=", company.id)], limit=1)
+        )
+        picking_type = warehouse.out_type_id if warehouse else False
+        if not picking_type or picking_type.company_id != company:
+            raise UserError(
+                _(
+                    "No outgoing picking type found for company %s. Configure a "
+                    "warehouse before generating a delivery."
+                )
+                % company.display_name
+            )
+        return picking_type
+
+    def _wms_lock_for_edit(self):
+        """Verrouiller la demande le temps d'une saisie, ou dire pourquoi.
+
+        Ajout manuel, import et génération du bon lisent les mêmes
+        engagements : le second arrivé est refusé. ``lock_for_update`` le dit
+        par « Cannot grab a lock on records », que l'utilisateur ne peut pas
+        lire ; il reçoit à la place ce qui se passe et quoi faire.
+        """
+        try:
+            self.lock_for_update()
+        except LockError as error:
+            raise LockError(
+                _(
+                    "Outbound request %s is being modified by another user. "
+                    "Please try again in a moment."
+                )
+                % ", ".join(self.mapped("name"))
+            ) from error
+        self.invalidate_recordset()
+
+    def action_generate_picking(self):
+        """Créer le bon de sortie de la demande et garder le lien (INV-129).
+
+        Retourne le picking créé — l'ouverture est le rôle de
+        ``action_generate_picking_and_open``, appelée par le bouton.
+        """
+        self.ensure_one()
+        # Le verrou de l'ajout manuel et de l'import : aucune ligne ne naît
+        # pendant que le bon de sortie se compose.
+        self._wms_lock_for_edit()
+        if self.state in ("done", "cancel"):
+            raise UserError(
+                _("Request %s has already been closed (%s).") % (self.name, self.state)
+            )
+        if self.picking_id:
+            raise UserError(
+                _("Request %(name)s already generated the picking %(picking)s.")
+                % {"name": self.name, "picking": self.picking_id.name}
+            )
+        lines = self.line_ids.filtered(
+            lambda line: line.state == "accepted" and line.quantity > 0
+        )
+        if not lines:
+            raise UserError(
+                _("Request %s has no servable line: nothing to prepare.") % self.name
+            )
+        # La préparation proposée précède toujours le picking : générer sans
+        # proposition laisserait le coordinateur sans liste d'emplacements.
+        self._propose_pallets()
+        picking_type = self._wms_out_picking_type()
+        picking = (
+            with_server_guard(self.env["stock.picking"].with_company(self.company_id))
+            .create(self._wms_picking_vals(picking_type))
+            .with_context(**{SERVER_GUARD_CONTEXT_KEY: None})
+        )
+        move_model = self.env["stock.move"].with_company(self.company_id)
+        for line in lines:
+            move = move_model.create(self._wms_move_vals(line, picking, picking_type))
+            with_server_guard(line).write({"move_id": move.id})
+        picking.action_confirm()
+        with_server_guard(self).write({"state": "done", "picking_id": picking.id})
+        _logger.info(
+            "outbound request %s generated picking %s (%d line(s))",
+            self.name,
+            picking.name,
+            len(lines),
+        )
+        return picking
+
+    def action_generate_picking_and_open(self):
+        picking = self.action_generate_picking()
+        return {
+            "type": "ir.actions.act_window",
+            "res_model": "stock.picking",
+            "res_id": picking.id,
+            "view_mode": "form",
+            "target": "current",
+        }
+
+    def _wms_picking_vals(self, picking_type):
+        self.ensure_one()
+        vals = {
+            "picking_type_id": picking_type.id,
+            # ``partner_id`` est l'adresse de livraison ; ``owner_id`` est le
+            # propriétaire de la marchandise. Les confondre ferait sortir le
+            # stock du mauvais client (UAT-02).
+            "partner_id": (self.partner_id or self.owner_id).id,
+            "owner_id": self.owner_id.id,
+            "origin": self.name,
+            "company_id": self.company_id.id,
+            "wms_picking_strategy": self.wms_picking_strategy,
+            "wms_picking_strategy_pallet_id": self.strategy_pallet_id.id,
+            "wms_outbound_request_id": self.id,
+        }
+        if self.requested_date:
+            vals["scheduled_date"] = fields.Datetime.to_datetime(self.requested_date)
+        return vals
+
+    def _wms_move_vals(self, line, picking, picking_type):
+        self.ensure_one()
+        # Odoo 19 : ``stock.move.name`` n'existe plus, et ``product_uom`` est
+        # calculé depuis l'article — ne rien passer ici évite les deux pièges.
+        vals = {
+            "picking_id": picking.id,
+            "picking_type_id": picking_type.id,
+            "product_id": line.product_id.id,
+            "product_uom_qty": line.quantity,
+            "location_id": picking.location_id.id,
+            "location_dest_id": picking.location_dest_id.id,
+            "company_id": self.company_id.id,
+            "partner_id": (self.partner_id or self.owner_id).id,
+        }
+        if line.lot_id:
+            # Le lot nommé par le client est opposable : ``stock_restrict_lot``
+            # le tient sur toute la chaîne de réservation, et TASK-081 refuse
+            # explicitement un lot imposé indisponible.
+            vals["restrict_lot_id"] = line.lot_id.id
+        return vals
+
+    def action_cancel(self):
+        for request in self:
+            if request.state == "done":
+                raise UserError(
+                    _("Request %s already produced a picking and cannot be cancelled.")
+                    % request.name
+                )
+            with_server_guard(request).write({"state": "cancel"})
+        return True
+
+    # ------------------------------------------------------------------
+    # Navigation
+    # ------------------------------------------------------------------
+    def action_open_import_wizard(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Import Client Listing"),
+            "res_model": "wms.outbound.request.import",
+            "view_mode": "form",
+            "target": "new",
+            "context": {"default_request_id": self.id},
+        }
+
+    def action_download_import_sample(self):
+        """Télécharger le classeur exemple de l'import, à côté du bouton d'import."""
+        return {
+            "type": "ir.actions.act_url",
+            "url": "/wms_outbound_request/static/sample/exemple_demande_sortie.xlsx",
+            "target": "self",
+        }
+
+    def action_open_import_report(self):
+        """Ouvrir les lignes dans une liste de premier niveau (export natif)."""
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Import Report"),
+            "res_model": "wms.outbound.request.line",
+            "view_mode": "list,form",
+            "domain": [("request_id", "=", self.id)],
+            "context": {"default_request_id": self.id},
+        }

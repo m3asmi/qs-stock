@@ -1,0 +1,406 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+"""TASK-081 — Sélecteur Picking strategy sur le bon de sortie.
+
+Couvre FLOW-086 (FEFO par défaut), FLOW-087 (lot imposé prime sur FEFO),
+INV-125 (défaut FEFO) et INV-126 (palette entamée compatible servie avant une
+palette pleine), plus les cas limites et régressions des Test Requirements de la tâche.
+"""
+
+from datetime import date
+
+from odoo.exceptions import UserError, ValidationError
+from odoo.tests.common import TransactionCase
+
+
+class TestWmsPickingStrategy(TransactionCase):
+    @classmethod
+    def _wms_disable_tier_validation(cls):
+        """Neutraliser les paliers d'approbation posés sur les transferts.
+
+        Même garde que ``wms_pallet``/``wms_3pl_billing`` : ce module ne
+        dépend pas de ``wms_picking_workflow``, d'où la vérification de
+        présence avant de toucher ``tier.definition``.
+        """
+        if "tier.definition" not in cls.env:
+            return
+        cls.env["tier.definition"].search(
+            [("model_id.model", "=", "stock.picking")]
+        ).unlink()
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._wms_disable_tier_validation()
+        cls.owner = cls.env["res.partner"].create({"name": "Client TASK-081"})
+        cls.other_owner = cls.env["res.partner"].create(
+            {"name": "Autre client TASK-081"}
+        )
+        category_vals = {"name": "PEC TASK-081"}
+        if "code" in cls.env["wms.zone.category"]._fields:
+            category_vals["code"] = "TEST_081"
+        cls.category = cls.env["wms.zone.category"].create(category_vals)
+        cls.dimension = cls.env.ref("wms_pallet.pallet_dimension_euro")
+        cls.stock = cls.env.ref("stock.stock_location_stock")
+        cls.customer_loc = cls.env.ref("stock.stock_location_customers")
+        cls.supplier_loc = cls.env.ref("stock.stock_location_suppliers")
+        cls.picking_type_out = cls.env.ref("stock.picking_type_out")
+        cls.picking_type_in = cls.env.ref("stock.picking_type_in")
+        cls.internal_picking_type = cls.env.ref("stock.picking_type_internal")
+        cls.other_internal_loc = cls.env["stock.location"].create(
+            {
+                "name": "Chambre Entame TASK-081",
+                "usage": "internal",
+                "location_id": cls.stock.id,
+            }
+        )
+
+    # ------------------------------------------------------------------
+    # Fixtures partagées
+    # ------------------------------------------------------------------
+    def _product(self, name, tracking="none"):
+        vals = {"name": name, "is_storable": True, "tracking": tracking}
+        if "wms_zone_category_id" in self.env["product.product"]._fields:
+            vals["wms_zone_category_id"] = self.category.id
+        return self.env["product.product"].create(vals)
+
+    def _package_with_quant(self, product, quantity, lot=None, name=None):
+        package = self.env["stock.package"].create(
+            {"name": name or "PACK-%s-%s" % (product.id, quantity)}
+        )
+        quant_vals = {
+            "product_id": product.id,
+            "location_id": self.stock.id,
+            "quantity": quantity,
+            "package_id": package.id,
+        }
+        if lot:
+            quant_vals["lot_id"] = lot.id
+        self.env["stock.quant"].create(quant_vals)
+        return package
+
+    def _pallet(self, product, package, carton_qty, owner=None, expiry_date=None, lot=None):
+        vals = {
+            "owner_id": (owner or self.owner).id,
+            "product_id": product.id,
+            "sanitary_category_id": self.category.id,
+            "carton_qty": carton_qty,
+            "dimension_id": self.dimension.id,
+            "package_id": package.id,
+        }
+        if expiry_date is not None or lot is not None:
+            line_vals = {"carton_qty": carton_qty}
+            if expiry_date is not None:
+                line_vals["expiry_date"] = expiry_date
+            if lot is not None:
+                line_vals["lot_id"] = lot.id
+            vals["lot_line_ids"] = [(0, 0, line_vals)]
+        pallet = self.env["wms.pallet"].create(vals)
+        pallet.state = "stored"
+        return pallet
+
+    def _open_pallet_via_internal_transfer(self, product, quantity_out):
+        """Ouvrir une palette par une vraie sortie, comme test_pallet_open.py.
+
+        Une sortie via un transfert interne laisse les cartons quitter le
+        colis de la palette (``result_package_id`` forcé à ``False``), ce qui
+        déclenche le hook d'entame de ``wms_pallet`` — on observe le signal
+        applicatif plutôt que d'écrire ``is_open``/``residual_carton_qty`` à
+        la main.
+        """
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.internal_picking_type.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.other_internal_loc.id,
+            }
+        )
+        self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": product.id,
+                "product_uom": product.uom_id.id,
+                "product_uom_qty": quantity_out,
+                "location_id": self.stock.id,
+                "location_dest_id": self.other_internal_loc.id,
+            }
+        )
+        picking.action_confirm()
+        picking.action_assign()
+        picking.move_ids.move_line_ids.write({"result_package_id": False})
+        picking.with_context(skip_backorder=True).button_validate()
+        return picking
+
+    def _outbound_picking(
+        self, product, quantity, mode=None, pallet=None, partner=None, restrict_lot=None
+    ):
+        """Créer et confirmer un bon de sortie.
+
+        ``stock.picking_type_out`` réserve « à la confirmation »
+        (``reservation_method='at_confirm'``, réglage natif) : la
+        réservation — donc l'orientation de ce module — se déclenche dès
+        ``action_confirm()``, avant tout ``action_assign()`` explicite.
+        ``restrict_lot`` doit donc être fourni ici, sur le mouvement, plutôt
+        qu'écrit après coup.
+        """
+        vals = {
+            "picking_type_id": self.picking_type_out.id,
+            "location_id": self.stock.id,
+            "location_dest_id": self.customer_loc.id,
+            "partner_id": (partner or self.owner).id,
+        }
+        if mode is not None:
+            vals["wms_picking_strategy"] = mode
+        if pallet is not None:
+            vals["wms_picking_strategy_pallet_id"] = pallet.id
+        picking = self.env["stock.picking"].create(vals)
+        move_vals = {
+            "picking_id": picking.id,
+            "product_id": product.id,
+            "product_uom": product.uom_id.id,
+            "product_uom_qty": quantity,
+            "location_id": self.stock.id,
+            "location_dest_id": self.customer_loc.id,
+        }
+        if restrict_lot is not None:
+            move_vals["restrict_lot_id"] = restrict_lot.id
+        self.env["stock.move"].create(move_vals)
+        picking.action_confirm()
+        return picking
+
+    # ------------------------------------------------------------------
+    # INV-125 / FLOW-086 — FEFO s'applique sans rien demander
+    # ------------------------------------------------------------------
+    def test_default_mode_is_fefo(self):
+        picking = self._outbound_picking(self._product("Article Défaut"), 1)
+        self.assertEqual(
+            picking.wms_picking_strategy, "fefo", "INV-125 : défaut FEFO"
+        )
+
+    def test_fefo_reserves_nearest_expiry_pallet_first(self):
+        """FLOW-086 : deux palettes, DLC 15/12 et 20/01, sans mode explicite."""
+        product = self._product("Article FEFO")
+        near_package = self._package_with_quant(product, 40, name="PACK-FEFO-NEAR")
+        near_pallet = self._pallet(
+            product, near_package, 40, expiry_date=date(2026, 12, 15)
+        )
+        far_package = self._package_with_quant(product, 40, name="PACK-FEFO-FAR")
+        self._pallet(product, far_package, 40, expiry_date=date(2027, 1, 20))
+
+        picking = self._outbound_picking(product, 30)
+        picking.action_assign()
+
+        move = picking.move_ids
+        self.assertEqual(move.state, "assigned")
+        self.assertEqual(
+            move.move_line_ids.package_id,
+            near_pallet.package_id,
+            "la palette à la DLC la plus proche (15/12) est réservée en premier",
+        )
+
+    def test_fefo_pallet_without_expiry_is_served_last(self):
+        """Cas limite : une palette sans DLC ne peut pas être classée FEFO."""
+        product = self._product("Article FEFO Sans DLC")
+        undated_package = self._package_with_quant(
+            product, 40, name="PACK-FEFO-UNDATED"
+        )
+        self._pallet(product, undated_package, 40)
+        dated_package = self._package_with_quant(product, 40, name="PACK-FEFO-DATED")
+        dated_pallet = self._pallet(
+            product, dated_package, 40, expiry_date=date(2026, 6, 1)
+        )
+
+        picking = self._outbound_picking(product, 30)
+        picking.action_assign()
+
+        self.assertEqual(
+            picking.move_ids.move_line_ids.package_id,
+            dated_pallet.package_id,
+            "la palette datée passe avant celle sans DLC",
+        )
+
+    # ------------------------------------------------------------------
+    # FLOW-087 / UAT-09 — Le lot imposé prime sur FEFO
+    # ------------------------------------------------------------------
+    def test_lot_impose_overrides_fefo(self):
+        product = self._product("Article Lot Impose", tracking="lot")
+        lot_near = self.env["stock.lot"].create(
+            {"name": "LOT-001", "product_id": product.id}
+        )
+        lot_far = self.env["stock.lot"].create(
+            {"name": "LOT-002", "product_id": product.id}
+        )
+        near_package = self._package_with_quant(
+            product, 30, lot=lot_near, name="PACK-LOT-001"
+        )
+        self._pallet(
+            product, near_package, 30, expiry_date=date(2026, 11, 1), lot=lot_near
+        )
+        far_package = self._package_with_quant(
+            product, 30, lot=lot_far, name="PACK-LOT-002"
+        )
+        self._pallet(
+            product, far_package, 30, expiry_date=date(2027, 3, 1), lot=lot_far
+        )
+
+        picking = self._outbound_picking(
+            product, 20, mode="lot_impose", restrict_lot=lot_far
+        )
+
+        self.assertEqual(picking.move_ids.state, "assigned")
+        self.assertEqual(
+            picking.move_ids.move_line_ids.lot_id,
+            lot_far,
+            "LOT-002 est réservé bien que LOT-001 ait la DLC la plus proche",
+        )
+        # Le mode retenu reste lisible après validation.
+        picking.with_context(skip_backorder=True).button_validate()
+        self.assertEqual(picking.wms_picking_strategy, "lot_impose")
+
+    def test_lot_impose_unavailable_lot_is_refused_explicitly(self):
+        """Cas limite : lot imposé indisponible => refus, jamais un repli FEFO.
+
+        Aucun stock n'existe pour ``empty_lot`` : le mode ``lot_impose`` doit
+        refuser explicitement plutôt que de laisser la réservation partielle
+        passer sous silence ou de se replier sur un autre lot.
+        """
+        product = self._product("Article Lot Indisponible", tracking="lot")
+        empty_lot = self.env["stock.lot"].create(
+            {"name": "LOT-VIDE", "product_id": product.id}
+        )
+
+        with self.assertRaises(UserError):
+            self._outbound_picking(
+                product, 10, mode="lot_impose", restrict_lot=empty_lot
+            )
+
+    def test_lot_impose_without_lot_designated_is_refused(self):
+        product = self._product("Article Lot Non Designe", tracking="lot")
+        package = self._package_with_quant(product, 10, name="PACK-LOT-ND")
+        self._pallet(product, package, 10)
+
+        with self.assertRaises(UserError):
+            self._outbound_picking(product, 5, mode="lot_impose")
+
+    # ------------------------------------------------------------------
+    # INV-126 / UAT-12 — Palette entamée compatible avant palette pleine
+    # ------------------------------------------------------------------
+    def test_palette_entamee_prioritizes_open_pallet_over_full(self):
+        product = self._product("Article Palette Entamee")
+        open_package = self._package_with_quant(product, 72, name="PACK-OPEN")
+        open_pallet = self._pallet(product, open_package, 72)
+        full_package = self._package_with_quant(product, 72, name="PACK-FULL")
+        full_pallet = self._pallet(product, full_package, 72)
+
+        self._open_pallet_via_internal_transfer(product, 20)
+        open_pallet.invalidate_recordset()
+        self.assertTrue(open_pallet.is_open)
+
+        picking = self._outbound_picking(product, 30, mode="palette_entamee")
+        picking.action_assign()
+
+        self.assertEqual(
+            picking.move_ids.move_line_ids.package_id,
+            open_pallet.package_id,
+            "INV-126 : la palette entamée compatible est servie avant la pleine",
+        )
+        self.assertNotEqual(
+            picking.move_ids.move_line_ids.package_id, full_pallet.package_id
+        )
+
+    def test_palette_entamee_falls_back_to_full_pallet_without_error(self):
+        """Cas limite : aucune entamée compatible => continue sur une pleine."""
+        product = self._product("Article Palette Entamee Repli")
+        full_package = self._package_with_quant(product, 72, name="PACK-FULL-ONLY")
+        full_pallet = self._pallet(product, full_package, 72)
+
+        picking = self._outbound_picking(product, 30, mode="palette_entamee")
+        picking.action_assign()
+
+        self.assertEqual(picking.move_ids.state, "assigned")
+        self.assertEqual(
+            picking.move_ids.move_line_ids.package_id, full_pallet.package_id
+        )
+
+    # ------------------------------------------------------------------
+    # Palette précise
+    # ------------------------------------------------------------------
+    def test_palette_precise_reserves_named_pallet(self):
+        product = self._product("Article Palette Precise")
+        package = self._package_with_quant(product, 50, name="PACK-PRECISE")
+        pallet = self._pallet(product, package, 50)
+        other_package = self._package_with_quant(product, 50, name="PACK-AUTRE")
+        self._pallet(product, other_package, 50)
+
+        picking = self._outbound_picking(
+            product, 20, mode="palette_precise", pallet=pallet
+        )
+        picking.action_assign()
+
+        self.assertEqual(
+            picking.move_ids.move_line_ids.package_id, pallet.package_id
+        )
+
+    def test_palette_precise_without_pallet_designated_is_refused(self):
+        product = self._product("Article Palette Precise Non Designee")
+        package = self._package_with_quant(product, 10, name="PACK-PRECISE-ND")
+        self._pallet(product, package, 10)
+
+        with self.assertRaises(UserError):
+            self._outbound_picking(product, 5, mode="palette_precise")
+
+    def test_palette_precise_of_another_owner_is_refused(self):
+        """`stock_owner_restriction` reste opposable : refus explicite."""
+        product = self._product("Article Palette Autre Client")
+        package = self._package_with_quant(product, 10, name="PACK-AUTRE-CLIENT")
+        pallet = self._pallet(product, package, 10, owner=self.other_owner)
+
+        with self.assertRaises(ValidationError):
+            self._outbound_picking(
+                product,
+                5,
+                mode="palette_precise",
+                pallet=pallet,
+                partner=self.owner,
+            )
+
+    # ------------------------------------------------------------------
+    # Régressions
+    # ------------------------------------------------------------------
+    def test_incoming_picking_is_not_affected(self):
+        product = self._product("Article Reception")
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.picking_type_in.id,
+                "location_id": self.supplier_loc.id,
+                "location_dest_id": self.stock.id,
+                "wms_picking_strategy": "palette_entamee",
+            }
+        )
+        self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": product.id,
+                "product_uom": product.uom_id.id,
+                "product_uom_qty": 10,
+                "location_id": self.supplier_loc.id,
+                "location_dest_id": self.stock.id,
+            }
+        )
+        picking.action_confirm()
+        picking.action_assign()
+        self.assertEqual(
+            picking.move_ids.state,
+            "assigned",
+            "une réception n'est jamais bloquée par le sélecteur (Test Requirements)",
+        )
+
+    def test_article_mode_leaves_reservation_free(self):
+        product = self._product("Article Libre")
+        package = self._package_with_quant(product, 15, name="PACK-ARTICLE")
+        self._pallet(product, package, 15)
+
+        picking = self._outbound_picking(product, 10, mode="article")
+        picking.action_assign()
+
+        self.assertEqual(picking.move_ids.state, "assigned")

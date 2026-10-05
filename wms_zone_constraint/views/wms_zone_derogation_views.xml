@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Dérogation sanitaire: list view -->
+    <record id="view_wms_zone_derogation_list" model="ir.ui.view">
+        <field name="name">wms.zone.derogation.list</field>
+        <field name="model">wms.zone.derogation</field>
+        <field name="arch" type="xml">
+            <list string="Dérogations sanitaires" default_order="derogation_datetime desc">
+                <field name="pallet_ref"/>
+                <field name="product_id"/>
+                <field name="location_id"/>
+                <field name="user_id"/>
+                <field name="derogation_datetime"/>
+                <field name="state" widget="badge"
+                       decoration-warning="state == 'active'"
+                       decoration-success="state == 'regularized'"
+                       decoration-muted="state == 'cancelled'"/>
+                <field name="is_flagged" readonly="1"/>
+                <field name="company_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Dérogation sanitaire: form view -->
+    <record id="view_wms_zone_derogation_form" model="ir.ui.view">
+        <field name="name">wms.zone.derogation.form</field>
+        <field name="model">wms.zone.derogation</field>
+        <field name="arch" type="xml">
+            <form string="Dérogation sanitaire">
+                <header>
+                    <button name="action_confirm" type="object" string="Confirmer (deux mains)"
+                            class="oe_highlight" invisible="state != 'draft'"/>
+                    <button name="action_plan_corrective_transfer" type="object"
+                            string="Planifier le transfert correctif"
+                            confirm="Un mouvement interne vers la chambre choisie sera créé et la dérogation régularisée. Continuer ?"
+                            class="oe_highlight" invisible="state != 'active'"/>
+                    <button name="action_cancel" type="object" string="Annuler"
+                            invisible="state not in ('draft', 'active')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,active,regularized"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-info" role="status" invisible="not is_flagged">
+                        Affectation exceptionnelle en cours — cette dérogation ne
+                        constitue pas une validation réglementaire.
+                    </div>
+                    <group>
+                        <group string="Couple dérogé">
+                            <field name="pallet_ref"/>
+                            <field name="product_id" invisible="pallet_ref"/>
+                            <field name="location_id"/>
+                        </group>
+                        <group string="Traçabilité">
+                            <field name="user_id"/>
+                            <field name="derogation_datetime"/>
+                            <field name="confirmed_by_id" invisible="not confirmed_by_id"/>
+                            <field name="confirmed_datetime" invisible="not confirmed_datetime"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group string="Justification">
+                        <field name="justification" nolabel="1"/>
+                    </group>
+                    <group string="Transfert correctif"
+                           invisible="state not in ('active', 'regularized')">
+                        <field name="corrective_dest_location_id" invisible="state != 'active'"/>
+                        <field name="corrective_move_id" invisible="not corrective_move_id"/>
+                        <field name="is_flagged"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <!-- Dérogation sanitaire: search view -->
+    <record id="view_wms_zone_derogation_search" model="ir.ui.view">
+        <field name="name">wms.zone.derogation.search</field>
+        <field name="model">wms.zone.derogation</field>
+        <field name="arch" type="xml">
+            <search string="Dérogations sanitaires">
+                <field name="pallet_ref"/>
+                <field name="product_id"/>
+                <field name="location_id"/>
+                <field name="user_id"/>
+                <!-- Champ filtrable pour la remontée en
+                     tableau de bord (dashboard construit en phase 8, G-22) -->
+                <filter name="filter_exceptional" string="Affectations exceptionnelles"
+                        domain="[('state', '=', 'active')]"/>
+                <filter name="filter_draft" string="En attente de confirmation"
+                        domain="[('state', '=', 'draft')]"/>
+                <filter name="filter_regularized" string="Régularisées"
+                        domain="[('state', '=', 'regularized')]"/>
+                <separator/>
+                <filter name="filter_active" string="Actives" domain="[('state', '=', 'active')]"/>
+                <filter name="filter_cancelled" string="Annulées" domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="filter_derogation_datetime" string="Date de la dérogation" date="derogation_datetime"/>
+                <group>
+                    <filter name="group_location" string="Emplacement" domain="[]"
+                            context="{'group_by': 'location_id'}"/>
+                    <filter name="group_user" string="Demandeur" domain="[]"
+                            context="{'group_by': 'user_id'}"/>
+                    <filter name="group_state" string="Statut" domain="[]"
+                            context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_wms_zone_derogation" model="ir.actions.act_window">
+        <field name="name">Dérogations sanitaires</field>
+        <field name="res_model">wms.zone.derogation</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_wms_zone_derogation_search"/>
+        <field name="context">{'search_default_filter_exceptional': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucune dérogation sanitaire.
+            </p>
+            <p>
+                C'est le cas normal. Une dérogation n'est ouverte que si un responsable autorise un rangement hors contrainte.
+            </p>
+        </field>
+    </record>
+
+    <menuitem id="menu_wms_zone_derogation"
+              name="Dérogations sanitaires"
+              parent="wms_security.menu_wms_ops_storage"
+              action="action_wms_zone_derogation"
+              sequence="20"/>
+
+    <!-- Assistant de dérogation -->
+    <record id="view_wms_zone_derogation_wizard_form" model="ir.ui.view">
+        <field name="name">wms.zone.derogation.wizard.form</field>
+        <field name="model">wms.zone.derogation.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Déroger à la contrainte sanitaire">
+                <div class="alert alert-warning" role="alert" invisible="not warning_message">
+                    <field name="warning_message" nolabel="1" readonly="1"/>
+                </div>
+                <group>
+                    <field name="pallet_ref"/>
+                    <field name="product_id" invisible="pallet_ref"/>
+                    <field name="location_id"/>
+                    <field name="company_id" invisible="1"/>
+                </group>
+                <group string="Justification (obligatoire)">
+                    <field name="justification" nolabel="1" placeholder="Motif de l'arbitrage opérationnel..."/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Créer la dérogation"
+                            class="btn-primary"/>
+                    <button string="Annuler" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_wms_zone_derogation_wizard" model="ir.actions.act_window">
+        <field name="name">Déroger à la contrainte sanitaire</field>
+        <field name="res_model">wms.zone.derogation.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- Le bouton qui ouvre l'assistant porte les mêmes profils que l'ACL de
+         `wms.zone.derogation.wizard` : sans ce filtre, il s'afficherait pour
+         tout utilisateur du stock et ne produirait qu'une erreur d'accès. -->
+    <record id="view_wms_zone_derogation_list_wizard_button" model="ir.ui.view">
+        <field name="name">wms.zone.derogation.list.wizard.button</field>
+        <field name="model">wms.zone.derogation</field>
+        <field name="inherit_id" ref="view_wms_zone_derogation_list"/>
+        <field name="arch" type="xml">
+            <xpath expr="/list" position="inside">
+                <header>
+                    <button name="%(action_wms_zone_derogation_wizard)d"
+                            type="action"
+                            string="Déroger à la contrainte sanitaire"
+                            class="btn-primary"
+                            display="always"
+                            groups="wms_security.group_derogation_request,wms_security.group_derogation_authorize"/>
+                </header>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

@@ -1,0 +1,11 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_wms_zone_category_user,wms.zone.category user,model_wms_zone_category,stock.group_stock_user,1,0,0,0
+access_wms_zone_category_manager,wms.zone.category manager,model_wms_zone_category,stock.group_stock_manager,1,1,1,1
+access_wms_zone_derogation_stock_user,wms.zone.derogation stock user,model_wms_zone_derogation,stock.group_stock_user,1,0,0,0
+access_wms_zone_derogation_request,wms.zone.derogation request,model_wms_zone_derogation,wms_security.group_derogation_request,1,1,1,0
+access_wms_zone_derogation_authorize,wms.zone.derogation authorize,model_wms_zone_derogation,wms_security.group_derogation_authorize,1,1,1,0
+access_wms_zone_derogation_manager,wms.zone.derogation manager,model_wms_zone_derogation,stock.group_stock_manager,1,1,1,0
+access_wms_zone_derogation_finance_read,wms.zone.derogation finance read,model_wms_zone_derogation,wms_security.group_finance,1,0,0,0
+access_wms_zone_derogation_wizard_request,wms.zone.derogation.wizard request,model_wms_zone_derogation_wizard,wms_security.group_derogation_request,1,1,1,1
+access_wms_zone_derogation_wizard_authorize,wms.zone.derogation.wizard authorize,model_wms_zone_derogation_wizard,wms_security.group_derogation_authorize,1,1,1,1
+access_wms_zone_category_finance,wms.zone.category finance read,model_wms_zone_category,wms_security.group_finance,1,0,0,0

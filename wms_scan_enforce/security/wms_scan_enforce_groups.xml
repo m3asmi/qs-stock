@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html). -->
+<odoo>
+    <!--
+        Accepter un écart de chargement est un acte restreint : il fait
+        partir de la marchandise sous un BL qui diverge de la demande du
+        client. Les profils donnent le « Contrôle final » et la dérogation au
+        coordinateur logistique ; l'opérateur, qui a la « Validation sortie »
+        mais pas la dérogation, constate l'écart sans l'accepter — c'est la
+        Segregation of duties du glossaire.
+
+        Le groupe est déclaré ici plutôt que réutilisé : accepter un écart et
+        autoriser une dérogation sont deux actes distincts, que la matrice
+        doit pouvoir répartir différemment.
+    -->
+    <record id="group_loading_discrepancy_accept" model="res.groups">
+        <field name="name">Écart de chargement : accepter</field>
+        <field name="privilege_id" eval="False"/>
+    </record>
+
+    <!-- Le contrôle final commence au Coordinateur logistique ; les
+         niveaux au-dessus (Responsable logistique) l'héritent par la chaîne
+         du privilège Exploitation. Ajouté par (4, ...) : l'implication
+         s'ajoute sans réécrire la matrice de wms_security, qui reste
+         propriétaire de ses niveaux. Le groupe n'a pas de privilège propre :
+         il est conféré, jamais coché seul. -->
+    <record id="wms_security.group_coordinateur_logistique" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('group_loading_discrepancy_accept'))]"/>
+    </record>
+</odoo>

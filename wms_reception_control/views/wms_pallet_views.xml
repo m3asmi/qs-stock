@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="wms_pallet_view_search_reception_control" model="ir.ui.view">
+        <field name="name">wms.pallet.search.reception.control</field>
+        <field name="model">wms.pallet</field>
+        <field name="inherit_id" ref="wms_pallet.wms_pallet_view_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='filter_no_lot']" position="attributes">
+                <attribute name="domain">[('wms_missing_lot', '=', True)]</attribute>
+            </xpath>
+            <xpath expr="//filter[@name='filter_no_expiry']" position="attributes">
+                <attribute name="domain">[('wms_missing_dlc', '=', True)]</attribute>
+            </xpath>
+            <xpath expr="//filter[@name='filter_incomplete_traceability']" position="attributes">
+                <attribute name="domain">['|', ('wms_missing_lot', '=', True), ('wms_missing_dlc', '=', True)]</attribute>
+            </xpath>
+            <xpath expr="//filter[@name='filter_client_follow_up']" position="attributes">
+                <attribute name="domain">[('state', 'not in', ['shipped', 'depleted']), ('location_id.usage', '=', 'internal'), '|', ('wms_missing_lot', '=', True), ('wms_missing_dlc', '=', True)]</attribute>
+            </xpath>
+        </field>
+    </record>
+</odoo>

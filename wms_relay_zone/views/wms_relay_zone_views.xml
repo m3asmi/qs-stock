@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- stock.location : champs de zone relais (form + list) -->
+    <record id="view_stock_location_relay_form_inherit" model="ir.ui.view">
+        <field name="name">stock.location.relay.form.inherit</field>
+        <field name="model">stock.location</field>
+        <field name="inherit_id" ref="stock.view_location_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='wms_groups']" position="inside">
+                <group string="Zone relais" name="wms_relay">
+                    <field name="wms_is_relay_zone"/>
+                    <field name="wms_relay_kind" invisible="not wms_is_relay_zone"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_wms_relay_zone_list" model="ir.ui.view">
+        <field name="name">wms.relay.zone.list</field>
+        <field name="model">stock.location</field>
+        <field name="arch" type="xml">
+            <list string="Zones relais">
+                <field name="complete_name"/>
+                <field name="wms_relay_kind"/>
+                <field name="usage"/>
+                <field name="wms_is_relay_zone"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_wms_relay_zone" model="ir.actions.act_window">
+        <field name="name">Zones relais</field>
+        <field name="res_model">stock.location</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="view_wms_relay_zone_list"/>
+        <field name="domain">[('wms_is_relay_zone','=',True)]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucune zone relais déclarée.
+            </p>
+            <p>
+                Une zone relais accueille temporairement la marchandise avant son rangement définitif.
+            </p>
+        </field>
+    </record>
+
+    <!-- Revue quotidienne des zones relais -->
+    <record id="view_wms_relay_review_list" model="ir.ui.view">
+        <field name="name">wms.relay.review.list</field>
+        <field name="model">wms.relay.review</field>
+        <field name="arch" type="xml">
+            <list string="Revues quotidiennes des zones relais" default_group_by="date">
+                <field name="date"/>
+                <field name="zone_count"/>
+                <field name="total_pallet_count" sum="Total"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_wms_relay_review_form" model="ir.ui.view">
+        <field name="name">wms.relay.review.form</field>
+        <field name="model">wms.relay.review</field>
+        <field name="arch" type="xml">
+            <form string="Revue quotidienne des zones relais">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="date"/>
+                            <field name="zone_count"/>
+                            <field name="total_pallet_count"/>
+                            <field name="stagnation_threshold_days"/>
+                        </group>
+                        <group>
+                            <field name="notes"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Lignes de revue">
+                            <field name="line_ids">
+                                <list>
+                                    <field name="location_id"/>
+                                    <field name="owner_id"/>
+                                    <field name="pallet_count" sum="Total"/>
+                                    <field name="oldest_relay_since"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_wms_relay_review_search" model="ir.ui.view">
+        <field name="name">wms.relay.review.search</field>
+        <field name="model">wms.relay.review</field>
+        <field name="arch" type="xml">
+            <search string="Revues des zones relais">
+                <field name="date"/>
+                <filter name="this_month" string="Ce mois-ci"
+                        domain="[('date', '&gt;=', context_today().strftime('%Y-%m-01'))]"/>
+                <filter name="with_pallets" string="Avec palettes en relais"
+                        domain="[('total_pallet_count', '&gt;', 0)]"/>
+                <separator/>
+                <filter name="filter_date" string="Date de la revue" date="date"/>
+                <group>
+                    <filter name="group_month" string="Mois" domain="[]"
+                            context="{'group_by': 'date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_wms_relay_review" model="ir.actions.act_window">
+        <field name="name">Revues des zones relais</field>
+        <field name="res_model">wms.relay.review</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucune revue quotidienne pour l'instant.
+            </p>
+            <p>
+                Le cron quotidien « Revue quotidienne des zones relais »
+                crée automatiquement une revue par jour. Utilisez
+                « Lancer la revue » pour une exécution manuelle.
+            </p>
+        </field>
+    </record>
+
+    <!-- Exécution manuelle de la revue quotidienne -->
+    <record id="action_wms_relay_review_run_server" model="ir.actions.server">
+        <field name="name">Lancer la revue quotidienne des zones relais</field>
+        <field name="model_id" ref="model_wms_relay_review"/>
+        <field name="state">code</field>
+        <field name="code">review = model.action_run_daily_review()</field>
+    </record>
+
+    <!-- Menus (Inventaire → Opérations → Stockage, réservés aux responsables) -->
+    <menuitem
+        id="menu_wms_relay_zone"
+        name="Zones relais"
+        parent="wms_security.menu_wms_ops_storage"
+        action="action_wms_relay_zone"
+        sequence="30"
+        groups="stock.group_stock_manager"
+    />
+    <menuitem
+        id="menu_wms_relay_review"
+        name="Revues des zones relais"
+        parent="wms_security.menu_wms_ops_storage"
+        action="action_wms_relay_review"
+        sequence="31"
+        groups="stock.group_stock_manager"
+    />
+
+    <!-- La revue manuelle se lance depuis la liste des revues. Elle enregistre
+         une revue et peut envoyer une alerte : elle demande confirmation. -->
+    <record id="view_wms_relay_review_list_run_button" model="ir.ui.view">
+        <field name="name">wms.relay.review.list.run.button</field>
+        <field name="model">wms.relay.review</field>
+        <field name="inherit_id" ref="view_wms_relay_review_list"/>
+        <field name="arch" type="xml">
+            <xpath expr="/list" position="inside">
+                <header>
+                    <button name="%(action_wms_relay_review_run_server)d"
+                            type="action"
+                            string="Lancer la revue"
+                            display="always"
+                            confirm="Lancer maintenant la revue des zones relais ? Une revue datée d'aujourd'hui sera enregistrée et l'alerte de stagnation envoyée s'il y a lieu."
+                            groups="stock.group_stock_manager"/>
+                </header>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

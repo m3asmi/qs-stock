@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Assiette du Stock facturable. Strictement consultable : la mesure
+        est la preuve de ce qui a été facturé, elle ne se saisit ni ne se
+        corrige à la main — le modèle refuse d'ailleurs toute écriture autre
+        que son gel sur la ligne de facture.
+    -->
+    <record id="view_wms_billing_stock_basis_tree" model="ir.ui.view">
+        <field name="name">wms.billing.stock.basis.list</field>
+        <field name="model">wms.billing.stock.basis</field>
+        <field name="arch" type="xml">
+            <list string="Stock facturable" create="false" edit="false" delete="false">
+                <field name="period_start"/>
+                <field name="period_end"/>
+                <field name="owner_id"/>
+                <field name="contract_id"/>
+                <field name="pallet_name"/>
+                <field name="reason"/>
+                <field name="reception_datetime"/>
+                <field name="exit_datetime" optional="show"/>
+                <field name="invoice_id" optional="show"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_wms_billing_stock_basis_search" model="ir.ui.view">
+        <field name="name">wms.billing.stock.basis.search</field>
+        <field name="model">wms.billing.stock.basis</field>
+        <field name="arch" type="xml">
+            <search string="Stock facturable">
+                <field name="owner_id"/>
+                <field name="contract_id"/>
+                <field name="pallet_name"/>
+                <filter name="filter_initial" string="Stock initial"
+                        domain="[('reason', '=', 'initial')]"/>
+                <filter name="filter_receipt" string="Entrées du mois"
+                        domain="[('reason', '=', 'receipt')]"/>
+                <separator/>
+                <filter name="filter_period" string="Période" date="period_start"/>
+                <separator/>
+                <filter name="filter_invoiced" string="Facturée"
+                        domain="[('invoice_id', '!=', False)]"/>
+                <group>
+                    <filter name="group_owner" string="Client"
+                            context="{'group_by': 'owner_id'}" domain="[]"/>
+                    <filter name="group_period" string="Début de période"
+                            context="{'group_by': 'period_start'}" domain="[]"/>
+                    <filter name="group_reason" string="Motif"
+                            context="{'group_by': 'reason'}" domain="[]"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_wms_billing_stock_basis" model="ir.actions.act_window">
+        <field name="name">Stock facturable</field>
+        <field name="res_model">wms.billing.stock.basis</field>
+        <field name="view_mode">list</field>
+        <field name="search_view_id" ref="view_wms_billing_stock_basis_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucune assiette de facturation pour l'instant.
+            </p>
+            <p>
+                L'assiette liste les palettes retenues pour une période. Elle se remplit au calcul de la facture de fin de mois.
+            </p>
+        </field>
+    </record>
+</odoo>

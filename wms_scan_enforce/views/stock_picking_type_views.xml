@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html). -->
+<odoo>
+    <record id="view_picking_type_form_wms_scan" model="ir.ui.view">
+        <field name="name">stock.picking.type.form.wms.scan</field>
+        <field name="model">stock.picking.type</field>
+        <field name="inherit_id" ref="stock.view_picking_type_form"/>
+        <field name="arch" type="xml">
+            <!--
+                Place the scan-required toggle after `create_backorder` in the
+                main configuration group — close to other validation-related options.
+            -->
+            <xpath expr="//field[@name='create_backorder']" position="after">
+                <field name="wms_scan_required"/>
+                <!-- Les deux stratégies de contrôle, paramétrables par
+                     type d'opération. Sans effet tant que le scan bloquant
+                     est désactivé — d'où l'invisible plutôt qu'un champ
+                     toujours affiché, qui suggérerait un contrôle inexistant. -->
+                <field name="wms_scan_point" invisible="not wms_scan_required"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,710 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+
+from odoo import _, api, fields, models
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tools.float_utils import float_compare
+
+
+class StockPicking(models.Model):
+    """Composition avec la validation de réception (TASK-062).
+
+    ``button_validate()`` est déjà surchargé par ``wms_reception_valuation``
+    (TASK-038 : contrôle de la valeur déclarée) et par le mixin
+    ``tier.validation`` porté par ``wms_picking_workflow`` (TASK-021 :
+    validation hiérarchique). Cette surcharge **compose**, elle ne remplace
+    jamais : elle ajoute le contrôle de non-conformité (INV-061) puis appelle
+    ``super()`` pour préserver les deux surcharges existantes (INV-062).
+
+    Aucun second workflow n'est créé : la validation par le responsable
+    habilité (INV-057) reste celle livrée par ``wms_picking_workflow``.
+    """
+
+    _inherit = "stock.picking"
+
+    wms_reception_control_ids = fields.One2many(
+        comodel_name="wms.reception.control",
+        inverse_name="picking_id",
+        string="Reception Controls",
+    )
+    wms_reception_control_count = fields.Integer(
+        string="Control Sheets",
+        compute="_compute_wms_reception_guidance",
+    )
+    wms_reception_listing_id = fields.Many2one(
+        comodel_name="wms.reception.listing",
+        string="Client Listing",
+        compute="_compute_wms_reception_guidance",
+    )
+    wms_reception_next_step = fields.Selection(
+        selection=[
+            ("control", "Control the reception"),
+            ("finish_control", "Finish the control sheet"),
+        ],
+        string="Next Step",
+        compute="_compute_wms_reception_guidance",
+    )
+    # Étape métier (spec R2, invariant 6) : ce que la réception attend, dans
+    # les mots de l'exploitation, à la place de Brouillon / Prêt / Fait.
+    wms_reception_stage = fields.Selection(
+        selection=[
+            ("announced", "Announced"),
+            ("at_dock", "At Dock"),
+            ("to_approve", "To Approve"),
+            ("received", "Received"),
+            ("cancelled", "Cancelled"),
+        ],
+        string="Reception Stage",
+        compute="_compute_wms_reception_stage",
+    )
+
+    @api.depends(
+        lambda self: [
+            name
+            for name in (
+                "state",
+                "picking_type_code",
+                "wms_reception_control_ids",
+                # Le circuit vient de wms_picking_workflow, optionnel.
+                "review_ids.status",
+                "validation_status",
+            )
+            if name.split(".")[0] in self._fields
+        ]
+    )
+    def _compute_wms_reception_stage(self):
+        """Annoncée → à quai → à approuver → reçue ; annulée à part.
+
+        À quai : l'arrivée est enregistrée, donc la fiche de contrôle existe.
+        À approuver : l'approbation N1/N2/N3 est demandée ou en cours. Une
+        approbation refusée ramène la réception à quai : la fiche est à
+        reprendre avant une nouvelle demande. Non stocké : l'étape se lit de
+        l'état de la réception, de ses fiches et de son circuit, qui vient
+        d'un module optionnel.
+        """
+        for picking in self:
+            if picking.picking_type_code != "incoming":
+                picking.wms_reception_stage = False
+            elif picking.state == "cancel":
+                picking.wms_reception_stage = "cancelled"
+            elif picking.state == "done":
+                picking.wms_reception_stage = "received"
+            elif not picking.wms_reception_control_ids:
+                picking.wms_reception_stage = "announced"
+            elif (
+                "review_ids" in picking._fields
+                and picking.review_ids
+                and picking.validation_status != "rejected"
+            ):
+                picking.wms_reception_stage = "to_approve"
+            else:
+                picking.wms_reception_stage = "at_dock"
+
+    @api.depends(
+        "state",
+        "picking_type_code",
+        "wms_reception_control_ids",
+        "backorder_id",
+        "wms_reception_stage",
+    )
+    def _compute_wms_reception_guidance(self):
+        """Ce que la réception attend, pour le dire sur la fiche.
+
+        Une réception entrante ne se valide qu'après une fiche de contrôle
+        physique (``button_validate``) : sans elle, « Valider » est refusé et
+        rien à l'écran ne disait par où passer.
+        """
+        # Un reliquat (livraison en plusieurs fois) relève du listing de la
+        # réception d'origine : le camion suivant est pré-rempli et aligné
+        # comme le premier.
+        origins = {}
+        for picking in self:
+            origin = picking
+            while origin.backorder_id:
+                origin = origin.backorder_id
+            origins[picking] = origin
+        listings = self.env["wms.reception.listing"].search(
+            [("picking_id", "in", [origin.id for origin in origins.values() if origin.id])]
+        )
+        for picking in self:
+            controls = picking.wms_reception_control_ids
+            picking.wms_reception_control_count = len(controls)
+            picking.wms_reception_listing_id = listings.filtered(
+                lambda listing, p=origins[picking]: listing.picking_id == p
+            )[:1]
+            stage = picking.wms_reception_stage
+            if stage == "announced":
+                picking.wms_reception_next_step = "control"
+            elif stage in ("at_dock", "to_approve"):
+                picking.wms_reception_next_step = "finish_control"
+            else:
+                picking.wms_reception_next_step = False
+
+    def action_wms_control_reception(self):
+        """Ouvrir la fiche de contrôle de la réception, ou en ouvrir une neuve.
+
+        La fiche neuve arrive rattachée (réception, client, heure d'arrivée) ;
+        l'onchange de la réception y pose le listing et une ligne par palette
+        annoncée. Il ne reste à saisir que l'immatriculation et les écarts.
+        """
+        self.ensure_one()
+        action = {
+            "type": "ir.actions.act_window",
+            "name": _("Reception Control"),
+            "res_model": "wms.reception.control",
+            "view_mode": "form",
+        }
+        control = self.wms_reception_control_ids[:1]
+        if control:
+            action["res_id"] = control.id
+            return action
+        owner = self.owner_id if "owner_id" in self._fields else False
+        action["context"] = {
+            "default_picking_id": self.id,
+            "default_owner_id": (owner or self.partner_id).id,
+            "default_arrival_datetime": fields.Datetime.now(),
+        }
+        return action
+
+    def action_wms_register_arrival(self):
+        """« Enregistrer l'arrivée » : immatriculation et heure, au portail.
+
+        L'arrivée s'enregistre au début, pas au déchargement (spec R2,
+        invariant 7). Elle crée la fiche de contrôle ; si elle existe déjà,
+        le bouton la rouvre au lieu d'en créer une seconde.
+        """
+        self.ensure_one()
+        if self.wms_reception_control_ids:
+            return self.action_wms_control_reception()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Register Arrival"),
+            "res_model": "wms.reception.arrival",
+            "view_mode": "form",
+            "target": "new",
+            "context": {"default_picking_id": self.id},
+        }
+
+    def action_wms_open_reception_controls(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Control Sheets"),
+            "res_model": "wms.reception.control",
+            "view_mode": "list,form",
+            "domain": [("picking_id", "=", self.id)],
+        }
+
+    def action_wms_open_reception_listing(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Client Listing"),
+            "res_model": "wms.reception.listing",
+            "view_mode": "form",
+            "res_id": self.wms_reception_listing_id.id,
+        }
+
+    def button_validate(self):
+        for picking in self:
+            picking.lock_for_update()
+            picking.invalidate_recordset()
+            if picking.picking_type_id.code != "incoming":
+                continue
+            controls = picking.wms_reception_control_ids
+            if not controls:
+                raise UserError(
+                    _(
+                        "Une fiche de contrôle physique est obligatoire avant "
+                        "de valider une réception, même sans listing client."
+                    )
+                )
+            picking._lock_reception_evidence(controls)
+            controls._check_reception_identity()
+            picking._check_reception_control_state(controls)
+            picking._check_reception_tier_authorization()
+            controls._sync_gap_observation()
+            picking._materialize_reception_control_moves()
+            picking._check_reception_control_quantities()
+            picking._sync_reception_pallet_tracking()
+        result = super(StockPicking, self._wms_backorder_context()).button_validate()
+        done = self.filtered(lambda picking: picking.state == "done")
+        done.mapped("wms_reception_control_ids")._mark_validated()
+        done._wms_store_received_pallets()
+        return result
+
+    def _wms_store_received_pallets(self):
+        """Une palette reçue dans son colis est rangée.
+
+        Son emplacement suit celui de son colis ; son état passe de
+        « brouillon » (annoncée) à « rangée » dès que le colis porte du stock.
+        Une palette contrôlée sans colis (arrivage non annoncé) reste en l'état.
+        """
+        pallets = self.wms_reception_control_ids.line_ids.pallet_id.filtered(
+            lambda pallet: pallet.state == "draft" and pallet.package_id.quant_ids
+        )
+        pallets.write({"state": "stored"})
+
+    def _check_reception_control_state(self, controls):
+        self.ensure_one()
+        for control in controls:
+            if not control.line_ids:
+                raise UserError(
+                    _(
+                        "Une fiche de contrôle physique doit contenir au "
+                        "moins une ligne avant de valider la réception."
+                    )
+                )
+            if control.line_ids.filtered(
+                lambda line: line.line_status == "non_conform"
+            ):
+                raise UserError(
+                    _(
+                        "La réception '%(picking)s' contient des palettes "
+                        "non conformes sur la fiche de contrôle "
+                        "'%(control)s'. Traitez les non-conformités ou "
+                        "passez-les en réserve avant de valider.",
+                        picking=self.name,
+                        control=control.name,
+                    )
+                )
+
+    def write(self, vals):
+        identity_fields = {
+            "owner_id",
+            "company_id",
+            "picking_type_id",
+            "location_id",
+            "location_dest_id",
+        }
+        if identity_fields & vals.keys():
+            self.lock_for_update()
+            self.invalidate_recordset(["wms_reception_control_ids"])
+            if self.wms_reception_control_ids:
+                raise AccessError(
+                    _(
+                        "Reception identity cannot change after a physical "
+                        "control is created."
+                    )
+                )
+        return super().write(vals)
+
+    def _lock_reception_evidence(self, controls):
+        """Lock and refresh all physical evidence used for finalization."""
+        self.ensure_one()
+        self._lock_stock_evidence()
+        controls.invalidate_recordset(["line_ids"])
+        lines = controls.line_ids
+        lines.lock_for_update()
+        lines.invalidate_recordset()
+        controls._lock_and_refresh_state()
+        controls.invalidate_recordset(["picking_id", "owner_id", "company_id"])
+        if controls.filtered(lambda control: control.picking_id != self):
+            raise UserError(
+                _("La fiche de contrôle ne correspond plus à cette réception.")
+            )
+        self.invalidate_recordset(["wms_reception_control_ids"])
+        if self.wms_reception_control_ids != controls:
+            raise UserError(
+                _("Les fiches de contrôle de la réception ont changé.")
+            )
+        listings = controls.listing_id
+        listings.lock_for_update()
+        listings.invalidate_recordset()
+        listing_lines = listings.line_ids
+        listing_lines.lock_for_update()
+        listing_lines.invalidate_recordset()
+        lines = controls.line_ids
+        lines.lock_for_update()
+        lines.invalidate_recordset()
+        pallets = lines.pallet_id
+        pallets.lock_for_update()
+        pallets.invalidate_recordset()
+        lot_lines = pallets.lot_line_ids
+        lot_lines.lock_for_update()
+        lot_lines.invalidate_recordset()
+        lots = lines.lot_id | lot_lines.lot_id
+        lots.lock_for_update()
+        lots.invalidate_recordset()
+        if pallets.filtered(lambda pallet: len(pallet.lot_line_ids) > 1):
+            raise UserError(
+                _(
+                    "Une palette multi-lots exige une exception contrôlée "
+                    "dédiée avant réception."
+                )
+            )
+        lines._check_control_identity()
+
+    def _lock_stock_evidence(self):
+        self.ensure_one()
+        self.invalidate_recordset(["move_ids", "move_line_ids"])
+        moves = self.move_ids.filtered(lambda move: move.state != "cancel")
+        moves.lock_for_update()
+        moves.invalidate_recordset()
+        move_lines = moves.move_line_ids
+        move_lines.lock_for_update()
+        move_lines.invalidate_recordset()
+
+    def _has_reception_tier_process(self):
+        """Return whether an applicable or already-requested tier exists."""
+        self.ensure_one()
+        return "need_validation" in self._fields and (
+            self.need_validation or bool(self.review_ids)
+        )
+
+    def _check_reception_tier_authorization(self):
+        """Fail closed before any reception stock-side mutation.
+
+        The tier consumer checks this again in its own ``button_validate``
+        override.  Its check runs downstream in the MRO, however, after this
+        addon materializes physical control lines into stock moves.  Proving
+        the persisted tier result here keeps a caught downstream
+        ``ValidationError`` from leaving those preliminary mutations in the
+        caller's transaction.
+        """
+        self.ensure_one()
+        tier_fields = self._fields
+        self.invalidate_recordset(
+            [
+                field_name
+                for field_name in (
+                    "need_validation",
+                    "review_ids",
+                    "validation_status",
+                    "validated",
+                )
+                if field_name in tier_fields
+            ]
+        )
+        if not self._has_reception_tier_process():
+            raise UserError(
+                _(
+                    "La réception ne peut pas être rendue définitive sans "
+                    "workflow hiérarchique applicable et approuvé.")
+            )
+        if (
+            "validation_status" not in self._fields
+            or self.validation_status != "validated"
+            or not self.validated
+        ):
+            raise ValidationError(
+                _(
+                    "This reception requires applicable tier workflow validation "
+                    "before it can be finalized."
+                )
+            )
+
+    def _materialize_reception_control_moves(self):
+        """Create stock moves from physical lines when the listing has none."""
+        move_model = self.env["stock.move"]
+        for picking in self:
+            pallets = picking.wms_reception_control_ids.line_ids.pallet_id
+            if "picking_id" in pallets._fields:
+                pallets.write({"picking_id": picking.id})
+            active_moves = picking.move_ids.filtered(
+                lambda move: move.state != "cancel"
+            )
+            if active_moves and picking.wms_reception_listing_id:
+                picking._wms_align_expected_moves_on_control()
+                continue
+            if active_moves or not picking.wms_reception_control_ids.line_ids:
+                continue
+            moves_and_lines = []
+            for line in picking.wms_reception_control_ids.line_ids:
+                move = move_model.create(
+                    {
+                        "picking_id": picking.id,
+                        "product_id": line.product_id.id,
+                        "product_uom_qty": line.quantity,
+                        "product_uom": line.uom_id.id,
+                        "location_id": picking.location_id.id,
+                        "location_dest_id": (
+                            line.validated_location_id
+                            or picking.location_dest_id
+                        ).id,
+                    }
+                )
+                moves_and_lines.append((move, line))
+            picking._finalize_materialized_moves(moves_and_lines)
+
+    def _wms_backorder_context(self):
+        """Une annonce = un camion : l'écart se clôt, sans reliquat.
+
+        Pour les réceptions nées d'un listing, l'assistant de reliquat ne
+        s'ouvre pas : ce qui n'est pas arrivé est annulé et l'écart reste
+        consigné sur la fiche de contrôle — sauf si le listing annonce une
+        livraison en plusieurs fois, où le reste devient un reliquat. Même
+        contexte que les boutons de l'assistant natif. Les autres réceptions
+        gardent le comportement d'Odoo.
+        """
+        closed = self.filtered(
+            lambda picking: picking.wms_reception_listing_id
+            and not (
+                picking.wms_reception_listing_id.wms_split_delivery
+                and picking._wms_pending_pallets()
+            )
+        )
+        if not closed:
+            return self
+        # Un lot hétérogène (réceptions annoncées et non annoncées) garde
+        # l'assistant pour les autres : les exclusions s'ajoutent à celles
+        # qu'il a déjà décidées, elles ne les remplacent pas.
+        not_to_backorder = set(
+            self.env.context.get("picking_ids_not_to_backorder") or []
+        ) | set(closed.ids)
+        return self.with_context(picking_ids_not_to_backorder=list(not_to_backorder))
+
+    def _check_backorder(self):
+        """L'assistant de reliquat ne s'ouvre jamais pour une réception annoncée.
+
+        Close sans reliquat, ou reliquat d'office si le listing annonce une
+        livraison en plusieurs fois (``_wms_backorder_context``).
+        """
+        return super()._check_backorder().filtered(
+            lambda picking: not picking.wms_reception_listing_id
+        )
+
+    def _wms_pending_pallets(self):
+        """Palettes annoncées pour cette réception et absentes de sa fiche.
+
+        Une livraison en plusieurs fois n'attend un camion de plus que pour
+        elles : une palette reçue mais comptée courte est un écart, consigné
+        sur la fiche, pas un reliquat.
+        """
+        self.ensure_one()
+        pallet_model = self.env["wms.pallet"]
+        if "picking_id" not in pallet_model._fields:
+            return pallet_model
+        received = self.wms_reception_control_ids.line_ids.pallet_id
+        return pallet_model.search([("picking_id", "=", self.id)]) - received
+
+    def _create_backorder_picking(self):
+        """Les palettes annoncées non reçues suivent le reliquat.
+
+        Livraison en plusieurs fois : ce qui n'est pas arrivé est attendu par
+        le reliquat, et les palettes correspondantes avec lui — elles portent
+        la valeur déclarée que ``wms_reception_valuation`` exige d'une
+        réception confirmée, et le camion suivant les retrouve sous
+        « Palettes ». Le rattachement se fait tant que le reliquat est encore
+        un brouillon, avant qu'Odoo n'y range les mouvements restants.
+        """
+        backorder = super()._create_backorder_picking()
+        self._wms_pending_pallets().write({"picking_id": backorder.id})
+        return backorder
+
+    def _wms_align_expected_moves_on_control(self):
+        """Aligner la réception annoncée sur ce que la fiche a constaté.
+
+        La confirmation du listing a posé la demande par (article, lot) et le
+        colis de chaque palette. Le contrôle fait foi : chaque palette de la
+        fiche reçoit sa quantité, son lot et son emplacement constatés ; une
+        palette annoncée absente de la fiche n'est pas reçue ; une palette
+        contrôlée non annoncée est ajoutée. Le contrôle INV-060 qui suit
+        vérifie ensuite l'égalité, comme pour toute réception.
+        """
+        self.ensure_one()
+        if self.state == "draft":
+            # Même porte que « Marquer comme à faire » : la valeur déclarée
+            # reste exigée (wms_reception_valuation).
+            self.action_confirm()
+        move_line_model = self.env["stock.move.line"]
+        announced = self.move_line_ids.filtered(
+            lambda move_line: move_line.move_id.state not in ("cancel", "done")
+        )
+        kept = move_line_model
+        for line in self.wms_reception_control_ids.line_ids:
+            pallet = line.pallet_id
+            product = line.product_id
+            if not pallet.package_id:
+                pallet.package_id = self.env["stock.package"].create(
+                    {"name": pallet.name}
+                )
+            target = announced.filtered(
+                lambda move_line, package=pallet.package_id: (
+                    move_line.result_package_id == package
+                )
+            )
+            (target[1:]).unlink()
+            target = target[:1] or self._wms_new_control_move_line(line)
+            lot = self.env["stock.lot"]
+            if product.tracking != "none":
+                lot = line.lot_id or line._get_pending_lot()
+            values = {
+                "quantity": line.uom_id._compute_quantity(
+                    line.quantity, product.uom_id, round=False
+                ),
+                "lot_id": lot.id,
+                "location_dest_id": (
+                    line.validated_location_id or self.location_dest_id
+                ).id,
+                "result_package_id": pallet.package_id.id,
+                "picked": True,
+            }
+            if "owner_id" in target._fields:
+                values["owner_id"] = line.control_id.owner_id.id
+            target.write(values)
+            kept |= target
+        (announced - kept).unlink()
+
+    def _wms_new_control_move_line(self, line):
+        """Ligne de réception d'une palette contrôlée que le listing n'annonçait pas."""
+        self.ensure_one()
+        product = line.product_id
+        moves = self.move_ids.filtered(
+            lambda move: move.product_id == product
+            and move.state not in ("cancel", "done")
+        )
+        lot = line.lot_id
+
+        def serves_the_lot(move):
+            # Un mouvement par (article, lot) : la demande du lot annoncé, ou
+            # celle déjà née ici pour ce même lot non annoncé.
+            if product.tracking == "none":
+                return True
+            if "wms_announced_lot_id" in move._fields and move.wms_announced_lot_id:
+                return move.wms_announced_lot_id == lot
+            return not move.move_line_ids.lot_id or move.move_line_ids.lot_id == lot
+
+        move = moves.filtered(serves_the_lot)[:1]
+        if not move:
+            move = self.env["stock.move"].create(
+                {
+                    "picking_id": self.id,
+                    "product_id": product.id,
+                    "product_uom_qty": line.quantity,
+                    "product_uom": line.uom_id.id,
+                    "location_id": self.location_id.id,
+                    "location_dest_id": self.location_dest_id.id,
+                }
+            )
+            move._action_confirm(merge=False)
+            move.move_line_ids.unlink()
+        return self.env["stock.move.line"].create(
+            {
+                "move_id": move.id,
+                "picking_id": self.id,
+                "product_id": product.id,
+                "product_uom_id": product.uom_id.id,
+                "quantity": 0.0,
+                "location_id": self.location_id.id,
+                "location_dest_id": self.location_dest_id.id,
+            }
+        )
+
+    def _finalize_materialized_moves(self, moves_and_lines):
+        self.ensure_one()
+        moves = self.env["stock.move"].union(
+            *(move for move, _line in moves_and_lines)
+        )
+        self._check_company()
+        moves._action_confirm(merge=False)
+        moves.filtered(
+            lambda move: move.state not in ("draft", "cancel", "done")
+        )._trigger_scheduler()
+        for move, line in moves_and_lines:
+            move._set_quantity_done(line.quantity)
+            if "owner_id" in move.move_line_ids._fields:
+                move.move_line_ids.owner_id = line.control_id.owner_id
+            if line.product_id.tracking != "none":
+                lot = line.lot_id or line._get_pending_lot()
+                move.move_line_ids.lot_id = lot
+
+    def _get_pending_control_lot(self, line, suffix=False):
+        """Compatibility wrapper for the line-owned pending lot identity."""
+        self.ensure_one()
+        if suffix:
+            raise UserError(_("A reception control can only use one pending lot."))
+        return line._get_pending_lot()
+
+    def _sync_reception_pallet_tracking(self):
+        """Persist the accepted physical lot/DLC on the canonical pallet."""
+        self.wms_reception_control_ids.line_ids._sync_pallet_tracking()
+
+    def _check_reception_control_quantities(self):
+        """Require stock details to match the physical control (INV-060)."""
+        for picking in self:
+            controls = picking.wms_reception_control_ids
+            if not controls:
+                continue
+            controlled = picking._get_controlled_quantities(controls)
+            physical = picking._get_physical_quantities(controls, controlled)
+            picking._compare_reception_quantities(controlled, physical)
+
+    def _get_controlled_quantities(self, controls):
+        self.ensure_one()
+        controlled = {}
+        for line in controls.line_ids:
+            product = line.product_id
+            destination = line.validated_location_id or self.location_dest_id
+            lot = self.env["stock.lot"]
+            if product.tracking != "none":
+                lot = line.lot_id or line._get_pending_lot()
+            quantity = line.uom_id._compute_quantity(
+                line.quantity, product.uom_id, round=False
+            )
+            key = (product, destination, lot)
+            controlled[key] = controlled.get(key, 0.0) + quantity
+        return controlled
+
+    def _get_physical_quantities(self, controls, controlled):
+        self.ensure_one()
+        physical = {}
+        move_lines = self.move_line_ids.filtered(
+            lambda move_line: move_line.move_id.state != "cancel"
+        )
+        for move_line in move_lines.filtered(
+            lambda item: item.product_id.tracking != "none" and not item.lot_id
+        ):
+            candidates = [
+                key
+                for key in controlled
+                if key[0] == move_line.product_id
+                and key[1] == move_line.location_dest_id
+            ]
+            if len(candidates) == 1:
+                move_line.lot_id = candidates[0][2]
+        for move_line in move_lines:
+            if (
+                "owner_id" in move_line._fields
+                and move_line.owner_id != controls.owner_id
+            ):
+                raise UserError(
+                    _(
+                        "Le propriétaire physique du transfert doit être "
+                        "le client de la fiche de contrôle."
+                    )
+                )
+            product = move_line.product_id
+            quantity = move_line.product_uom_id._compute_quantity(
+                move_line.quantity, product.uom_id, round=False
+            )
+            lot = (
+                move_line.lot_id
+                if product.tracking != "none"
+                else self.env["stock.lot"]
+            )
+            key = (product, move_line.location_dest_id, lot)
+            physical[key] = physical.get(key, 0.0) + quantity
+        return physical
+
+    def _compare_reception_quantities(self, controlled, physical):
+        for key in set(controlled) | set(physical):
+            product, destination, lot = key
+            if float_compare(
+                controlled.get(key, 0.0),
+                physical.get(key, 0.0),
+                precision_rounding=product.uom_id.rounding,
+            ):
+                raise UserError(
+                    _(
+                        "La quantité contrôlée de %(product)s "
+                        "(%(controlled)s) diffère de la quantité physique "
+                        "du transfert pour l'emplacement %(location)s et "
+                        "le lot %(lot)s (%(physical)s).",
+                        product=product.display_name,
+                        controlled=controlled.get(key, 0.0),
+                        physical=physical.get(key, 0.0),
+                        location=destination.display_name,
+                        lot=lot.display_name or _("sans lot"),
+                    )
+                )

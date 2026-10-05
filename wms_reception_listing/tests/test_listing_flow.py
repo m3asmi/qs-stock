@@ -1,0 +1,213 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+"""Le listing de réception se mène jusqu'au bout par un utilisateur réel.
+
+Chaque étape passe par les vraies vues (``Form``) et par un magasinier
+(``stock.group_stock_user``), jamais par le superutilisateur : c'est ce
+chemin que l'exploitant emprunte, et c'est lui qui bloquait.
+"""
+
+import base64
+from datetime import date
+
+from lxml import etree
+
+from odoo.exceptions import UserError
+from odoo.tests import Form
+from odoo.tools import file_open
+
+from .common import ReceptionListingCase, make_xlsx
+
+SAMPLE = "wms_reception_listing/static/sample/exemple_listing_reception.xlsx"
+HEADER = [
+    "client_ref", "product_ref", "designation", "quantity", "pallet_ref",
+    "cartons/palette", "lot", "dlc",
+]
+
+
+class TestListingFlow(ReceptionListingCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.operator = cls.env["res.users"].create(
+            {
+                "name": "Magasinier listing",
+                "login": "listing_operator",
+                "group_ids": [(6, 0, [cls.env.ref("stock.group_stock_user").id])],
+            }
+        )
+        cls.op_env = cls.env(user=cls.operator)
+
+    def _import_as_operator(self, rows=None, listing=None):
+        if rows is None:
+            with file_open(SAMPLE, "rb") as sample:
+                content = base64.b64encode(sample.read())
+            filename = "exemple_listing_reception.xlsx"
+        else:
+            content, filename = make_xlsx(rows), "listing.xlsx"
+        # Le nom du fichier est posé par le widget de fichier, pas saisi.
+        context = {"default_owner_id": self.owner.id, "default_filename": filename}
+        if listing:
+            context["default_target_listing_id"] = listing.id
+        wizard = Form(
+            self.op_env["wms.reception.listing.import"].with_context(**context)
+        )
+        wizard.file = content
+        record = wizard.save()
+        action = record.action_import()
+        return self.op_env["wms.reception.listing"].browse(action["res_id"])
+
+    def _sample_products(self):
+        for code in ("SARD-10", "CREV-05"):
+            self.env["product.product"].create(
+                {
+                    "name": code,
+                    "default_code": code,
+                    "is_storable": True,
+                    "wms_zone_category_id": self.category.id,
+                }
+            )
+
+    # ------------------------------------------------------------------
+    # Blocage 1 : « Nouveau » sur la liste ne doit pas planter
+    # ------------------------------------------------------------------
+    def test_operator_creates_a_listing_from_its_form(self):
+        form = Form(self.op_env["wms.reception.listing"])
+        form.owner_id = self.owner
+        listing = form.save()
+        self.assertEqual(listing.state, "draft")
+
+    def test_draft_listing_imports_its_file_in_place(self):
+        """Le brouillon créé à la main reçoit son fichier : pas d'impasse."""
+        self._sample_products()
+        form = Form(self.op_env["wms.reception.listing"])
+        form.owner_id = self.owner
+        draft = form.save()
+        action = draft.action_open_import_wizard()
+        self.assertEqual(action["context"]["default_target_listing_id"], draft.id)
+        listing = self._import_as_operator(listing=draft)
+        self.assertEqual(listing, draft, "le fichier remplit ce listing-là")
+        self.assertEqual(draft.state, "analyzed")
+        self.assertEqual(len(draft.line_ids), 3)
+        self.assertEqual(
+            self.op_env["wms.reception.listing"].search_count(
+                [("owner_id", "=", self.owner.id)]
+            ),
+            1,
+            "aucun second listing n'est créé",
+        )
+
+    def test_target_listing_must_be_draft_and_same_client(self):
+        self._sample_products()
+        listing = self._import_as_operator()
+        other = self.env["res.partner"].create({"name": "Autre client"})
+        wizard = self.op_env["wms.reception.listing.import"].create(
+            {
+                "owner_id": other.id,
+                "file": make_xlsx([HEADER]),
+                "filename": "x.xlsx",
+                "target_listing_id": listing.id,
+            }
+        )
+        with self.assertRaises(UserError):
+            wizard.action_import()
+
+    # ------------------------------------------------------------------
+    # Parcours complet : importer, corriger, requalifier, confirmer
+    # ------------------------------------------------------------------
+    def test_operator_runs_the_whole_listing(self):
+        rows = [
+            HEADER,
+            ["F-1", "PA-001", "Produit A", 30, "PAL-F1", 30, "L-1", date(2027, 1, 31)],
+            ["F-2", "ZZ-404", "Inconnu", 20, "PAL-F2", 20, "L-2", date(2027, 1, 31)],
+        ]
+        listing = self._import_as_operator(rows)
+        self.assertEqual(listing.state, "analyzed")
+        self.assertEqual(listing.rejected_count, 1)
+        # La ligne rejetée se corrige dans le formulaire du listing.
+        with Form(listing) as form:
+            index = [line.state for line in listing.line_ids].index("rejected")
+            with form.line_ids.edit(index) as line:
+                line.product_ref = "PB-002"
+        listing.action_requalify_rejected_lines()
+        self.assertEqual(listing.rejected_count, 0)
+        pallets = listing.action_confirm()
+        self.assertEqual(listing.state, "confirmed")
+        self.assertEqual(len(pallets), 2)
+        self.assertTrue(listing.picking_id)
+        self.assertEqual(len(pallets.package_id), 2, "un colis par palette")
+
+    # ------------------------------------------------------------------
+    # Guidage du formulaire
+    # ------------------------------------------------------------------
+    def _form_arch(self):
+        return etree.fromstring(
+            self.op_env["wms.reception.listing"].get_view(view_type="form")["arch"]
+        )
+
+    def test_next_step_banner_for_every_state(self):
+        banners = self._form_arch().xpath(
+            "//div[@role='status'][contains(@class, 'wms_listing_next_step')]"
+        )
+        conditions = " ".join(banner.get("invisible", "") for banner in banners)
+        for state in ("draft", "analyzed", "confirmed"):
+            self.assertIn(state, conditions, "un bandeau pour l'état %s" % state)
+
+    def test_one_primary_button_per_state(self):
+        header = self._form_arch().xpath("//header")[0]
+        primaries = header.xpath("button[contains(@class, 'btn-primary')]")
+        names = {button.get("name") for button in primaries}
+        self.assertEqual(
+            names,
+            {
+                "action_open_import_wizard",
+                "action_requalify_rejected_lines",
+                "action_confirm",
+                "action_open_reception",
+            },
+        )
+        # Aucune paire de boutons principaux n'est visible ensemble : chaque
+        # condition exclut les autres (état, ou lignes rejetées ou non).
+        conditions = {b.get("name"): b.get("invisible") for b in primaries}
+        self.assertIn("rejected_count", conditions["action_requalify_rejected_lines"])
+        self.assertIn("rejected_count", conditions["action_confirm"])
+
+    def test_smart_buttons_and_rejected_lines_first(self):
+        arch = self._form_arch()
+        box = arch.xpath("//div[@name='button_box']")[0]
+        names = {button.get("name") for button in box.xpath(".//button")}
+        self.assertTrue(
+            {"action_open_reception", "action_open_pallets", "action_open_rejected_lines"}
+            <= names
+        )
+        pages = arch.xpath("//notebook/page")
+        self.assertEqual(pages[0].get("name"), "rejected_lines", "à corriger d'abord")
+        self.assertTrue(pages[0].xpath(".//field[@name='rejection_reason']"))
+
+    def test_rejected_lines_button_opens_them(self):
+        rows = [
+            HEADER,
+            ["R-1", "ZZ-404", "Inconnu", 20, "PAL-R1", 20, "L-2", date(2027, 1, 31)],
+        ]
+        listing = self._import_as_operator(rows)
+        action = listing.action_open_rejected_lines()
+        lines = self.op_env[action["res_model"]].search(action["domain"])
+        self.assertEqual(lines, listing.line_ids.filtered(lambda l: l.state == "rejected"))
+
+    def test_concurrent_edit_gets_a_readable_message(self):
+        from unittest.mock import patch
+
+        from odoo.exceptions import LockError
+
+        listing = self._import_as_operator(
+            [HEADER, ["C-1", "PA-001", "Produit A", 30, "PAL-C1", 30, "L-1", date(2027, 1, 31)]]
+        )
+        Listing = type(self.env["wms.reception.listing"])
+        with patch.object(
+            Listing, "lock_for_update", side_effect=LockError("Cannot grab a lock on records")
+        ):
+            with self.assertRaises(LockError) as caught:
+                listing.action_confirm()
+        self.assertIn(listing.name, str(caught.exception))
+        self.assertNotIn("Cannot grab", str(caught.exception))
+        self.assertEqual(listing.state, "analyzed")

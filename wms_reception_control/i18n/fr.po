@@ -1,0 +1,811 @@
+# French translation for wms_reception_control
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# Passe de traduction intégrale de la suite : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_reception_control 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#. module: wms_reception_control
+#. odoo-python
+#: model:ir.model.fields,field_description:wms_reception_control.field_stock_picking__wms_reception_control_count
+#: code:addons/wms_reception_control/models/stock_picking.py:0
+msgid "Control Sheets"
+msgstr "Fiches de contrôle"
+
+#. module: wms_reception_control
+#. odoo-python
+#: model:ir.model.fields,field_description:wms_reception_control.field_stock_picking__wms_reception_listing_id
+#: code:addons/wms_reception_control/models/stock_picking.py:0
+msgid "Client Listing"
+msgstr "Listing client"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_stock_picking__wms_reception_next_step
+msgid "Next Step"
+msgstr "Étape suivante"
+
+#. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__stock_picking__wms_reception_next_step__control
+msgid "Control the reception"
+msgstr "Contrôler la réception"
+
+#. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__stock_picking__wms_reception_next_step__finish_control
+msgid "Finish the control sheet"
+msgstr "Terminer la fiche de contrôle"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/stock_picking.py:0
+msgid "Reception Control"
+msgstr "Contrôle de réception"
+
+
+#. module: wms_reception_control
+#: model:ir.model.constraint,message:wms_reception_control.constraint_wms_reception_control_line_carton_qty_non_negative
+msgid "A control line cannot declare a negative carton count."
+msgstr "Une ligne de contrôle ne peut pas déclarer un nombre de cartons négatif."
+
+#. module: wms_reception_control
+#: model:ir.model.constraint,message:wms_reception_control.constraint_wms_reception_control_line_quantity_non_negative
+msgid "A control line cannot declare a negative quantity."
+msgstr "Une ligne de contrôle ne peut pas déclarer une quantité négative."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "A multi-lot pallet requires a dedicated controlled exception before reception."
+msgstr "Une palette multi-lots exige une exception contrôlée dédiée avant réception."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+#: model:ir.model.constraint,message:wms_reception_control.constraint_wms_reception_control_line_pallet_uniq
+msgid "A pallet can only be physically received once."
+msgstr "Une palette ne peut être réceptionnée physiquement qu'une seule fois."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/stock_picking.py:0
+msgid "A reception control can only use one pending lot."
+msgstr "Une fiche de contrôle de réception ne peut utiliser qu'un seul lot en attente."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "A reception control cannot be created for a done or cancelled picking."
+msgstr "Une fiche de contrôle de réception ne peut pas être créée pour une réception terminée ou annulée."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "A reception control location must be internal or transit."
+msgstr "Un emplacement de contrôle de réception doit être interne ou de transit."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "A reception control must reference an incoming picking."
+msgstr "Une fiche de contrôle de réception doit référencer une réception entrante."
+
+#. module: wms_reception_control
+#: model:ir.model.constraint,message:wms_reception_control.constraint_wms_reception_control_name_uniq
+msgid "A reception control reference must be unique."
+msgstr "La référence d'une fiche de contrôle de réception doit être unique."
+
+#. module: wms_reception_control
+#: model:ir.model.constraint,message:wms_reception_control.constraint_wms_reception_control_picking_uniq
+msgid "A reception picking can only have one physical control sheet."
+msgstr "Une réception ne peut porter qu'une seule fiche de contrôle physique."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/ir_attachment.py:0
+msgid "A reception-control attachment cannot be rebound."
+msgstr "Une pièce jointe de fiche de contrôle de réception ne peut pas être rattachée à une autre fiche."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/ir_attachment.py:0
+msgid "A reception-control attachment must reference its control."
+msgstr "Une pièce jointe de fiche de contrôle de réception doit référencer sa fiche de contrôle."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "A serial-tracked reception control line must contain exactly one unit."
+msgstr "Une ligne de contrôle de réception à article sérialisé doit contenir exactement une unité."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "A validated reception control cannot be altered."
+msgstr "Une fiche de contrôle de réception validée ne peut pas être modifiée."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "A validated reception control cannot be deleted."
+msgstr "Une fiche de contrôle de réception validée ne peut pas être supprimée."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__message_needaction
+msgid "Action Needed"
+msgstr "Nécessite une action"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__activity_ids
+msgid "Activities"
+msgstr "Activités"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__activity_exception_decoration
+msgid "Activity Exception Decoration"
+msgstr "Indicateur d’exception d’activité"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__activity_state
+msgid "Activity State"
+msgstr "Statut de l'activité"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__activity_type_icon
+msgid "Activity Type Icon"
+msgstr "Icône de type d'activité"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "An attachment does not exist."
+msgstr "Cette pièce jointe n'existe pas."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "An attachment must already belong to this reception control."
+msgstr "Une pièce jointe doit déjà appartenir à cette fiche de contrôle de réception."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "An attachment must belong to this reception control."
+msgstr "Une pièce jointe doit appartenir à cette fiche de contrôle de réception."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__gap_observation
+msgid "Announced / Received Discrepancy"
+msgstr "Écart annoncé / reçu"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__announced_pallet_qty
+msgid "Announced Pallets"
+msgstr "Palettes annoncées"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__arrival_datetime
+msgid "Arrival"
+msgstr "Arrivée"
+
+#. module: wms_reception_control
+#: model:ir.model,name:wms_reception_control.model_ir_attachment
+msgid "Attachment"
+msgstr "Pièce jointe"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__message_attachment_count
+msgid "Attachment Count"
+msgstr "Nombre de pièces jointes"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__owner_id
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_form
+msgid "Client (Owner)"
+msgstr "Client (propriétaire)"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__client_bl_number
+msgid "Client BL Number"
+msgstr "N° BL client"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__company_id
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_form
+msgid "Control Line"
+msgstr "Ligne de contrôle"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__line_ids
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_form
+msgid "Control Lines"
+msgstr "Lignes de contrôle"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__control_id
+msgid "Control Sheet"
+msgstr "Fiche de contrôle"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_form
+msgid "Contrôle Emplacement"
+msgstr "Contrôle emplacement"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__create_uid
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__create_date
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_ir_attachment__display_name
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_pallet__display_name
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__display_name
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__display_name
+#: model:ir.model.fields,field_description:wms_reception_control.field_stock_picking__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "Existing attachments cannot be bound while creating a control."
+msgstr "Impossible de rattacher des pièces jointes existantes lors de la création d'une fiche de contrôle."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__expiry_date
+msgid "Expiry (DLC)"
+msgstr "DLC"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_pallet__wms_missing_dlc
+msgid "Expiry Date to Complete"
+msgstr "DLC à compléter"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__message_follower_ids
+msgid "Followers"
+msgstr "Abonnés"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__message_partner_ids
+msgid "Followers (Partners)"
+msgstr "Abonnés (Partenaires)"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control__activity_type_icon
+msgid "Font awesome icon e.g. fa-tasks"
+msgstr "Icône Font Awesome par ex. fa-tasks"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__gap_pallet_qty
+msgid "Gap (announced - received)"
+msgstr "Écart (annoncé - reçu)"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__has_message
+msgid "Has Message"
+msgstr "A un message"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__activity_exception_icon
+msgid "Icon"
+msgstr "Icône"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control__activity_exception_icon
+msgid "Icon to indicate an exception activity."
+msgstr "Icône pour indiquer une activité d'exception."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control__message_needaction
+msgid "If checked, new messages require your attention."
+msgstr "Si coché, de nouveaux messages demandent votre attention."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control__message_has_error
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control__message_has_sms_error
+msgid "If checked, some messages have a delivery error."
+msgstr "Si coché, certains messages ont une erreur de livraison."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__message_is_follower
+msgid "Is Follower"
+msgstr "Est un abonné"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__write_uid
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__write_date
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__line_status
+msgid "Line Status"
+msgstr "Statut de la ligne"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "Lines cannot be added to a validated reception control."
+msgstr "Impossible d'ajouter des lignes à une fiche de contrôle de réception validée."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "Lines of a validated reception control cannot be altered."
+msgstr "Les lignes d'une fiche de contrôle de réception validée ne peuvent pas être modifiées."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "Lines of a validated reception control cannot be deleted."
+msgstr "Les lignes d'une fiche de contrôle de réception validée ne peuvent pas être supprimées."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_pallet__wms_missing_lot
+msgid "Lot to Complete"
+msgstr "Lot à compléter"
+
+#. module: wms_reception_control
+#: model:ir.model,name:wms_reception_control.model_wms_reception_control_line
+msgid "Reception Control Line"
+msgstr "Ligne de contrôle de réception"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__message_has_error
+msgid "Message Delivery error"
+msgstr "Erreur d'envoi du message"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_pallet.py:0
+msgid "Missing-data pallet tags only support boolean searches."
+msgstr "Les étiquettes de palette à données manquantes ne prennent en charge que les recherches booléennes."
+
+#. module: wms_reception_control
+#: model:ir.actions.act_window,name:wms_reception_control.wms_reception_control_mobile_action
+msgid "Mobile reception controls"
+msgstr "Contrôle mobile"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__my_activity_date_deadline
+msgid "My Activity Deadline"
+msgstr "Échéance de mon activité"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "New"
+msgstr "Nouveau"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__activity_date_deadline
+msgid "Next Activity Deadline"
+msgstr "Date limite de l'activité à venir"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__activity_summary
+msgid "Next Activity Summary"
+msgstr "Résumé de l'activité suivante"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__activity_type_id
+msgid "Next Activity Type"
+msgstr "Type d'activités à venir"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__message_needaction_counter
+msgid "Number of Actions"
+msgstr "Nombre d'actions"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__message_has_error_counter
+msgid "Number of errors"
+msgstr "Nombre d'erreurs"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control__message_needaction_counter
+msgid "Number of messages requiring action"
+msgstr "Nombre de messages nécessitant une action"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control__message_has_error_counter
+msgid "Number of messages with delivery error"
+msgstr "Nombre de messages avec des erreurs d'envoi"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "Only a draft pallet can be added to a reception control."
+msgstr "Seule une palette à l'état brouillon peut être ajoutée à une fiche de contrôle de réception."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__bl_attachment_ids
+msgid "Original Document"
+msgstr "Document d'origine"
+
+#. module: wms_reception_control
+#: model:ir.model,name:wms_reception_control.model_wms_pallet
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__pallet_id
+msgid "Pallet"
+msgstr "Palette"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__pending_lot_id
+msgid "Pending Lot"
+msgstr "Lot en attente"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_tree
+msgid "Picking"
+msgstr "Transfert"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__quantity
+msgid "Quantity"
+msgstr "Quantité"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__received_pallet_qty
+msgid "Received Pallets"
+msgstr "Palettes reçues"
+
+#. module: wms_reception_control
+#: model:ir.model,name:wms_reception_control.model_wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_form
+msgid "Reception Control Sheet"
+msgstr "Fiche de contrôle de réception"
+
+#. module: wms_reception_control
+#: model:ir.actions.act_window,name:wms_reception_control.wms_reception_control_action
+#: model:ir.model.fields,field_description:wms_reception_control.field_stock_picking__wms_reception_control_ids
+#: model:ir.ui.menu,name:wms_reception_control.wms_reception_control_action_menuitem
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_tree
+msgid "Reception Controls"
+msgstr "Contrôles de réception"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__picking_id
+msgid "Reception Picking"
+msgstr "Réception"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "Reception control transitions are server-managed."
+msgstr "Les transitions de la fiche de contrôle de réception sont gérées par le serveur."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "Reception evidence cannot change because tier approval reset failed."
+msgstr "Les éléments de la réception ne peuvent pas changer car la réinitialisation des validations hiérarchiques a échoué."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "Reception evidence cannot change because tier approvals cannot be reset."
+msgstr "Les éléments de la réception ne peuvent pas changer car les validations hiérarchiques ne peuvent pas être réinitialisées."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/stock_picking.py:0
+msgid "Reception identity cannot change after a physical control is created."
+msgstr "L'identité de la réception ne peut plus changer après la création d'une fiche de contrôle physique."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__receptionist_id
+msgid "Receptionist"
+msgstr "Réceptionniste"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__name
+msgid "Reference"
+msgstr "Référence"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__activity_user_id
+msgid "Responsible User"
+msgstr "Utilisateur responsable"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__message_has_sms_error
+msgid "SMS Delivery error"
+msgstr "Erreur d'envoi SMS"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control_line__pending_lot_id
+msgid "Stable technical lot used for stock traceability until the physical lot is completed."
+msgstr "Lot technique stable utilisé pour la traçabilité du stock jusqu'à ce que le lot physique soit renseigné."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__state
+msgid "State"
+msgstr "Statut"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control__activity_state
+msgid "Status based on activities\nOverdue: Due date is already passed\nToday: Activity date is today\nPlanned: Future activities."
+msgstr "Statut basé sur les activités\nEn retard : la date d'échéance est déjà dépassée\nAujourd'hui : la date d'activité est aujourd'hui\nPlanifiée : activités futures"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__suggested_location_id
+msgid "Suggested Location"
+msgstr "Emplacement suggéré"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/ir_attachment.py:0
+msgid "The attachment company must match the reception control company."
+msgstr "La société de la pièce jointe doit correspondre à la société de la fiche de contrôle de réception."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "The control company must match the listing company."
+msgstr "La société de la fiche de contrôle doit correspondre à la société du listing."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "The control company must match the picking company."
+msgstr "La société de la fiche de contrôle doit correspondre à la société de la réception."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "The control owner must match the listing owner."
+msgstr "Le propriétaire de la fiche de contrôle doit correspondre au propriétaire du listing."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "The control owner must match the picking owner."
+msgstr "Le propriétaire de la fiche de contrôle doit correspondre au propriétaire de la réception."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "The control picking must match the listing picking."
+msgstr "La réception de la fiche de contrôle doit correspondre à la réception du listing."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "The discrepancy observation is server-managed."
+msgstr "L'observation de l'écart est gérée par le serveur."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "The line lot must belong to the controlled product."
+msgstr "Le lot de la ligne doit appartenir à l'article contrôlé."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "The line product must match the pallet product."
+msgstr "L'article de la ligne doit correspondre à l'article de la palette."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "The pallet company must match the control company."
+msgstr "La société de la palette doit correspondre à la société de la fiche de contrôle."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "The pallet is already linked to another reception."
+msgstr "La palette est déjà liée à une autre réception."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "The pallet owner must match the reception control owner."
+msgstr "Le propriétaire de la palette doit correspondre au propriétaire de la fiche de contrôle de réception."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "The pending lot identity is server-managed."
+msgstr "L'identité du lot en attente est gérée par le serveur."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "The reception control identity cannot be changed."
+msgstr "L'identité de la fiche de contrôle de réception ne peut pas être modifiée."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "The reception control reference is server-managed."
+msgstr "La référence de la fiche de contrôle de réception est gérée par le serveur."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "The receptionist identity cannot be changed."
+msgstr "L'identité du réceptionniste ne peut pas être modifiée."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/stock_picking.py:0
+msgid "This reception requires applicable tier workflow validation before it can be finalized."
+msgstr "Cette réception exige la validation du workflow hiérarchique applicable avant de pouvoir être rendue définitive."
+
+#. module: wms_reception_control
+#: model:ir.model,name:wms_reception_control.model_stock_picking
+msgid "Transfer"
+msgstr "Transfert"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__truck_plate
+msgid "Truck Plate"
+msgstr "Matriculation camion"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control__activity_exception_decoration
+msgid "Type of the exception activity on record."
+msgstr "Type d'activité d'exception enregistrée."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__unit_price_kg
+msgid "Unit Price (kg)"
+msgstr "Prix unitaire (kg)"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__uom_id
+msgid "Unit of Measure"
+msgstr "Unité de mesure"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "Unsupported attachment operation."
+msgstr "Opération de pièce jointe non prise en charge."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__validated_location_id
+msgid "Validated Location"
+msgstr "Emplacement validé"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__website_message_ids
+msgid "Website Messages"
+msgstr "Messages du site web"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control__website_message_ids
+msgid "Website communication history"
+msgstr "Historique de communication du site web"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__weight
+msgid "Weight (kg)"
+msgstr "Poids (kg)"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/ir_attachment.py:0
+msgid "You are not allowed to attach a document to this control."
+msgstr "Vous n'êtes pas autorisé à joindre un document à cette fiche de contrôle."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__suggested_location_2_id
+msgid "Suggested Location 2"
+msgstr "Emplacement suggéré 2"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__suggested_location_3_id
+msgid "Suggested Location 3"
+msgstr "Emplacement suggéré 3"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__suggested_capacity
+msgid "Suggested Capacity"
+msgstr "Capacité de la proposition"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__suggested_capacity_2
+msgid "Suggested Capacity 2"
+msgstr "Capacité de la proposition 2"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__suggested_capacity_3
+msgid "Suggested Capacity 3"
+msgstr "Capacité de la proposition 3"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_res_partner__wms_blind_reception
+#: model:ir.model.fields,field_description:wms_reception_control.field_res_users__wms_blind_reception
+msgid "Blind Reception"
+msgstr "Réception à l'aveugle"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_res_partner__wms_blind_reception
+#: model:ir.model.fields,help:wms_reception_control.field_res_users__wms_blind_reception
+msgid ""
+"La fiche de contrôle d'une réception de ce client ne reprend du listing que "
+"la palette et l'article : cartons, lot et DLC sont comptés sans voir "
+"l'annonce. L'écart annoncé / reçu reste calculé contre le listing."
+msgstr ""
+"La fiche de contrôle d'une réception de ce client ne reprend du listing que "
+"la palette et l'article : cartons, lot et DLC sont comptés sans voir "
+"l'annonce. L'écart annoncé / reçu reste calculé contre le listing."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_stock_picking__wms_reception_stage
+msgid "Reception Stage"
+msgstr "Étape de réception"
+
+#. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__stock_picking__wms_reception_stage__announced
+msgid "Announced"
+msgstr "Annoncée"
+
+#. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__stock_picking__wms_reception_stage__at_dock
+msgid "At Dock"
+msgstr "À quai"
+
+#. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__stock_picking__wms_reception_stage__to_approve
+msgid "To Approve"
+msgstr "À approuver"
+
+#. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__stock_picking__wms_reception_stage__received
+msgid "Received"
+msgstr "Reçue"
+
+#. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__stock_picking__wms_reception_stage__cancelled
+msgid "Cancelled"
+msgstr "Annulée"
+
+#. module: wms_reception_control
+#: model:ir.model,name:wms_reception_control.model_wms_reception_arrival
+msgid "Reception Arrival"
+msgstr "Arrivée d'un camion"
+
+#. module: wms_reception_control
+#: code:addons/wms_reception_control/models/stock_picking.py:0
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_arrival_view_form
+msgid "Register Arrival"
+msgstr "Enregistrer l'arrivée"
+
+#. module: wms_reception_control
+#: code:addons/wms_reception_control/wizards/wms_reception_arrival.py:0
+msgid "Only an incoming reception has an arrival."
+msgstr "Seule une réception entrante a une arrivée."

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    TASK-090 — menu « Journal d'audit » sous le menu de facturation 3PL, pour la
+    direction générale et le responsable administratif seuls (INV-141).
+
+    Aucune vue dédiée : la liste/formulaire/recherche livrées par `auditlog`
+    (view_auditlog_log_tree/_form/_search) sont réutilisées telles quelles
+    (Open Question 2 du contrat) — elles montrent déjà le détail ligne à
+    ligne, et les dupliquer les ferait dériver d'une mise à jour du module
+    amont. `context` désactive create/edit/delete au niveau de l'écran ;
+    l'écriture reste de toute façon bloquée par l'ACL en lecture seule
+    (INV-142), ce `context` évite seulement une tentative visible dans l'UI.
+
+    Le domaine reprend exactement celui de
+    `rule_auditlog_log_wms_billing_scope` (security/wms_audit_rules.xml) :
+    défense en profondeur et cohérence d'affichage, la restriction réelle
+    tient côté serveur dans l'`ir.rule`.
+-->
+<odoo>
+
+    <record id="action_wms_audit_log" model="ir.actions.act_window">
+        <field name="name">Audit Log</field>
+        <field name="res_model">auditlog.log</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('model_id.model', 'in', [
+            'wms.tariff.config',
+            'account.move',
+            'wms.occupancy.record',
+            'wms.pallet',
+            'stock.picking',
+            'wms.zone.derogation',
+        ])]</field>
+        <field name="context">{'create': False, 'edit': False, 'delete': False}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucune trace d'audit sur la période.
+            </p>
+            <p>
+                Le journal conserve les modifications des tarifs, des factures et des dérogations. Élargissez la période si vous cherchez un événement ancien.
+            </p>
+        </field>
+    </record>
+
+    <menuitem
+        id="menu_wms_audit_log"
+        name="Audit Log"
+        parent="wms_3pl_billing.menu_wms_billing_control"
+        action="action_wms_audit_log"
+        sequence="10"
+        groups="wms_3pl_billing.group_dg,wms_3pl_billing.group_resp_admin"/>
+
+</odoo>

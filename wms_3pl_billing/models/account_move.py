@@ -1,0 +1,1074 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+import logging
+
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError, ValidationError
+
+from ._evidence_capability import (
+    has_evidence_write_capability,
+    with_evidence_write_capability,
+)
+
+_logger = logging.getLogger(__name__)
+
+# TASK-075 — les cinq codes d'articles de la facturation 3PL. Backés par les
+# product.product de data/wms_billing_products.xml (Resolved Decisions :
+# « les codes sont des produits, pas des chaînes de caractères ») ; cette
+# Selection ne fait que classer la ligne, elle ne pilote jamais le produit
+# facturé (qui reste contract_line.product_id, inchangé — FLOW-075).
+WMS_BILLING_CODES = [
+    ("STO", "STO — Entreposage"),
+    ("STO-LW", "STO-LW — Entreposage (dernière semaine)"),
+    ("HAND", "HAND — Manutention"),
+    ("RISK", "RISK — Couverture des risques"),
+    ("SERV", "SERV — Services accessoires"),
+    # TASK-077 — sixième code, hors des cinq codes de base parce qu'il vise
+    # autre chose : la couverture du risque portant sur le SURPLUS d'un
+    # dépassement forfaitaire. Distinct de RISK (INV-116) — RISK se facture
+    # une fois par palette à sa première entrée, RISK-OVR suit
+    # l'épisode de dépassement et revient avec lui.
+    ("RISK-OVR", "RISK-OVR — Couverture du risque sur dépassement"),
+]
+
+# qty_type (contract.line, voir contract_line.py) → code d'article. "wms_forfait"
+# combine forfait d'entreposage + dépassement en une seule quantité
+# (contract_line._qty_forfait, TASK-057) : ce calcul n'est pas touché par
+# cette tâche (« lu, jamais réécrit »), donc la ligne qu'il produit reste
+# unique et porte le code STO — rubrique A ou B selon
+# _compute_wms_invoice_rubric ci-dessous, qui lit le montant sans jamais le
+# modifier. "wms_service" est raccordé sans calcul (TASK-076).
+_WMS_QTY_TYPE_TO_CODE = {
+    "wms_storage": "STO",
+    "wms_handling": "HAND",
+    "wms_insurance": "RISK",
+    "wms_forfait": "STO",
+    "wms_service": "SERV",
+    "wms_overrun_insurance": "RISK-OVR",
+}
+
+_LOCKED_MOVE_FINANCIAL_FIELDS = {
+    "x_wms_contract_id",
+    "x_wms_period_start",
+    "x_wms_period_end",
+    "company_id",
+    "partner_id",
+    "currency_id",
+    "journal_id",
+    "move_type",
+    "name",
+    "date",
+    "ref",
+    "invoice_date",
+    "invoice_date_due",
+    "invoice_payment_term_id",
+    "invoice_cash_rounding_id",
+    "fiscal_position_id",
+    "payment_reference",
+    "state",
+    "x_wms_validation_state",
+    "invoice_line_ids",
+    "line_ids",
+}
+
+_WMS_IDENTITY_FIELDS = {
+    "x_wms_contract_id",
+    "x_wms_period_start",
+    "x_wms_period_end",
+    "x_wms_validation_state",
+    "move_type",
+    "company_id",
+    "partner_id",
+    "currency_id",
+    "journal_id",
+    "invoice_payment_term_id",
+    "invoice_date",
+}
+
+_LOCKED_LINE_FINANCIAL_FIELDS = {
+    "name",
+    "sequence",
+    "date",
+    "invoice_date",
+    "ref",
+    "is_storno",
+    "display_type",
+    "quantity",
+    "price_unit",
+    "discount",
+    "product_id",
+    "product_uom_id",
+    "account_id",
+    "tax_ids",
+    "group_tax_id",
+    "tax_line_id",
+    "tax_repartition_line_id",
+    "tax_tag_ids",
+    "tax_base_amount",
+    "extra_tax_data",
+    "contract_line_id",
+    "balance",
+    "amount_currency",
+    "debit",
+    "credit",
+    "currency_id",
+    "partner_id",
+    "date_maturity",
+    "analytic_distribution",
+    "deductible_amount",
+    "discount_date",
+    "discount_amount_currency",
+    "discount_balance",
+    "price_subtotal",
+    "price_total",
+    "move_id",
+}
+
+
+class AccountMove(models.Model):
+    """Extend account.move with 3PL validation state and DG gate on posting."""
+
+    _inherit = "account.move"
+
+    _wms_unique_active_contract_period = models.Constraint(
+        "UNIQUE(x_wms_active_contract_period_key)",
+        "Only one non-cancelled 3PL invoice is allowed per contract and period.",
+    )
+
+    x_wms_validation_state = fields.Selection(
+        selection=[
+            ("draft", "Billing Draft"),
+            ("validated", "Validated (resp. admin)"),
+            ("invoiced", "Invoiced (DG confirmed)"),
+        ],
+        string="3PL Invoice State",
+        default="draft",
+        copy=False,
+        tracking=True,
+        help=(
+            "Controls the approval workflow for 3PL invoices. "
+            "DG must confirm before the invoice can be posted."
+        ),
+    )
+
+    x_wms_contract_id = fields.Many2one(
+        "contract.contract",
+        string="Source Contract",
+        ondelete="set null",
+        copy=False,
+        help="The recurring contract that generated this invoice.",
+    )
+
+    x_wms_period_start = fields.Date(
+        string="Billing Period Start",
+        copy=False,
+    )
+
+    x_wms_period_end = fields.Date(
+        string="Billing Period End",
+        copy=False,
+    )
+    x_wms_active_contract_period_key = fields.Char(
+        compute="_compute_wms_active_contract_period_key",
+        store=True,
+        index=True,
+        copy=False,
+    )
+
+    @api.depends(
+        "move_type",
+        "state",
+        "x_wms_contract_id",
+        "x_wms_period_start",
+        "x_wms_period_end",
+    )
+    def _compute_wms_active_contract_period_key(self):
+        for move in self:
+            if (
+                move.move_type == "out_invoice"
+                and move.state != "cancel"
+                and move.x_wms_contract_id
+                and move.x_wms_period_start
+                and move.x_wms_period_end
+            ):
+                move.x_wms_active_contract_period_key = "%s:%s:%s" % (
+                    move.x_wms_contract_id.id,
+                    move.x_wms_period_start,
+                    move.x_wms_period_end,
+                )
+            else:
+                move.x_wms_active_contract_period_key = False
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        forged = any(
+            any(
+                vals.get(field_name)
+                for field_name in (
+                    "x_wms_contract_id",
+                    "x_wms_period_start",
+                    "x_wms_period_end",
+                )
+            )
+            or vals.get("x_wms_validation_state", "draft") != "draft"
+            for vals in vals_list
+        )
+        if forged and not has_evidence_write_capability(self):
+            raise UserError(_("3PL invoice identity cannot be forged directly."))
+        for vals in vals_list:
+            if any(
+                vals.get(field_name)
+                for field_name in (
+                    "x_wms_contract_id",
+                    "x_wms_period_start",
+                    "x_wms_period_end",
+                )
+            ):
+                self._wms_validate_billing_identity_values(vals)
+            if (
+                vals.get("move_type") == "out_invoice"
+                and vals.get("x_wms_contract_id")
+                and vals.get("x_wms_period_start")
+                and vals.get("x_wms_period_end")
+                and self.search_count(
+                    [
+                        ("move_type", "=", "out_invoice"),
+                        ("state", "!=", "cancel"),
+                        ("x_wms_contract_id", "=", vals["x_wms_contract_id"]),
+                        ("x_wms_period_start", "=", vals["x_wms_period_start"]),
+                        ("x_wms_period_end", "=", vals["x_wms_period_end"]),
+                    ]
+                )
+            ):
+                raise ValidationError(
+                    _(
+                        "Only one non-cancelled 3PL invoice is allowed per "
+                        "contract and period."
+                    )
+                )
+        return super().create(vals_list)
+
+    @api.model
+    def _wms_billing_identity_contract(self, vals):
+        identity = {
+            field_name: vals.get(field_name)
+            for field_name in (
+                "x_wms_contract_id",
+                "x_wms_period_start",
+                "x_wms_period_end",
+            )
+        }
+        if not all(identity.values()):
+            raise UserError(
+                _("A 3PL invoice requires a complete contract and period identity.")
+            )
+        contract = (
+            self.env["contract.contract"].browse(identity["x_wms_contract_id"]).exists()
+        )
+        if not contract:
+            raise UserError(_("The 3PL source contract does not exist."))
+        return identity, contract
+
+    @api.model
+    def _wms_expected_billing_identity(self, contract, period_end):
+        expected = {
+            "move_type": "out_invoice",
+            "company_id": contract.company_id.id,
+            "partner_id": contract.partner_id.id,
+            "currency_id": contract.currency_id.id,
+            "invoice_date": period_end,
+        }
+        if contract.journal_id:
+            expected["journal_id"] = contract.journal_id.id
+        expected["invoice_payment_term_id"] = contract.payment_term_id.id
+        return expected
+
+    @api.model
+    def _wms_validate_expected_billing_identity(self, vals, contract, expected):
+        labels = {
+            "move_type": _("type"),
+            "company_id": _("company"),
+            "partner_id": _("partner"),
+            "currency_id": _("currency"),
+            "journal_id": _("journal"),
+            "invoice_payment_term_id": _("payment term"),
+            "invoice_date": _("invoice date"),
+        }
+        for field_name, expected_value in expected.items():
+            if vals.get(field_name) != expected_value:
+                raise UserError(
+                    _(
+                        "The 3PL invoice %(field)s must match source contract "
+                        "'%(contract)s'.",
+                        field=labels[field_name],
+                        contract=contract.display_name,
+                    )
+                )
+
+    @api.model
+    def _wms_validate_billing_line_values(self, vals, contract, required):
+        invoice_line_commands = vals.get("invoice_line_ids") or []
+        created_line_values = [
+            command[2]
+            for command in invoice_line_commands
+            if command and command[0] == 0
+        ]
+        if required and (
+            not created_line_values
+            or any(
+                not line_values.get("contract_line_id")
+                or self.env["contract.line"]
+                .browse(line_values["contract_line_id"])
+                .contract_id
+                != contract
+                for line_values in created_line_values
+            )
+        ):
+            raise UserError(
+                _(
+                    "A 3PL invoice requires contract-generated invoice lines "
+                    "belonging to its source contract."
+                )
+            )
+
+    @api.model
+    def _wms_validate_billing_identity_values(self, vals, require_line_values=True):
+        identity, contract = self._wms_billing_identity_contract(vals)
+        expected = self._wms_expected_billing_identity(
+            contract, identity["x_wms_period_end"]
+        )
+        self._wms_validate_expected_billing_identity(vals, contract, expected)
+        if identity["x_wms_period_start"] > identity["x_wms_period_end"]:
+            raise UserError(_("The 3PL billing period start must not exceed its end."))
+        self._wms_validate_billing_line_values(vals, contract, require_line_values)
+        return contract
+
+    def _wms_validate_canonical_invoice_lines(self, contract, required):
+        invalid_lines = self.invoice_line_ids.filtered(
+            lambda line: (
+                not line.contract_line_id
+                or line.contract_line_id.contract_id != contract
+            )
+        )
+        if required and (not self.invoice_line_ids or invalid_lines):
+            raise UserError(
+                _(
+                    "The existing 3PL invoice does not have the expected "
+                    "contract-generated invoice-line shape."
+                )
+            )
+
+    def _wms_validate_canonical_billing_move(
+        self, contract, period_start, period_end, require_lines=True
+    ):
+        self.ensure_one()
+        expected_values = {
+            "move_type": self.move_type,
+            "company_id": self.company_id.id,
+            "partner_id": self.partner_id.id,
+            "currency_id": self.currency_id.id,
+            "journal_id": self.journal_id.id,
+            "invoice_payment_term_id": self.invoice_payment_term_id.id,
+            "invoice_date": self.invoice_date,
+            "x_wms_contract_id": self.x_wms_contract_id.id,
+            "x_wms_period_start": self.x_wms_period_start,
+            "x_wms_period_end": self.x_wms_period_end,
+        }
+        self._wms_validate_billing_identity_values(
+            expected_values, require_line_values=False
+        )
+        if not contract.journal_id and (
+            self.journal_id.company_id != contract.company_id
+            or self.journal_id.type != "sale"
+        ):
+            raise UserError(
+                _(
+                    "The 3PL invoice journal must be a sales journal of the contract company."
+                )
+            )
+        if self.state == "posted" and self.x_wms_validation_state != "invoiced":
+            raise UserError(
+                _("A posted 3PL invoice must have completed the 3PL approval workflow.")
+            )
+        if (
+            self.x_wms_contract_id != contract
+            or self.x_wms_period_start != period_start
+            or self.x_wms_period_end != period_end
+        ):
+            raise UserError(
+                _("The existing 3PL invoice has a different source identity.")
+            )
+        self._wms_validate_canonical_invoice_lines(contract, require_lines)
+        return True
+
+    # ── Validation actions ─────────────────────────────────────────────────
+
+    def action_wms_invoice_validate(self):
+        """Resp. Admin validates the invoice billing data."""
+        for move in self:
+            if not self.env.user.has_group("wms_3pl_billing.group_resp_admin"):
+                raise UserError(
+                    _(
+                        "Only users in the Billing Admin group can validate invoices."
+                    )
+                )
+            if move.x_wms_validation_state != "draft":
+                raise UserError(
+                    _("Invoice is already in state '%s'.") % move.x_wms_validation_state
+                )
+            with_evidence_write_capability(move).write(
+                {"x_wms_validation_state": "validated"}
+            )
+
+    def action_wms_invoice_confirm(self):
+        """DG confirms the invoice — sets state to invoiced."""
+        for move in self:
+            if not self.env.user.has_group("wms_3pl_billing.group_dg"):
+                raise UserError(
+                    _("Only users in the Billing DG group can confirm invoices.")
+                )
+            if move.x_wms_validation_state != "validated":
+                raise UserError(
+                    _(
+                        "Invoice must be validated by Resp. Admin before DG can confirm. "
+                        "Current state: %s"
+                    )
+                    % move.x_wms_validation_state
+                )
+            with_evidence_write_capability(move).write(
+                {"x_wms_validation_state": "invoiced"}
+            )
+
+    # ── DG gate on action_post ─────────────────────────────────────────────
+
+    def action_post(self):
+        """Override to block posting of 3PL invoices that are not DG-confirmed."""
+        wms_invoices = self.filtered(
+            lambda m: m.x_wms_contract_id or m.x_wms_validation_state != "draft"
+        )
+        for move in wms_invoices:
+            if move.x_wms_validation_state != "invoiced":
+                raise UserError(
+                    _(
+                        "Invoice '%s' cannot be posted. "
+                        "It must first be validated by Resp. Admin and confirmed by DG. "
+                        "Current billing state: %s"
+                    )
+                    % (move.name, move.x_wms_validation_state or "draft")
+                )
+        protected_self = with_evidence_write_capability(self)
+        return super(AccountMove, protected_self).action_post()
+
+    def _wms_has_financial_evidence(self):
+        """Extension point: whether this move contains immutable evidence."""
+        self.ensure_one()
+        line_ids = self.line_ids.ids
+        if not line_ids:
+            return False
+        # TASK-055 owns these pallet links. sudo is restricted to an
+        # existence check against this move's exact invoice lines.
+        return bool(
+            self.env["wms.pallet"]
+            .sudo()
+            .search_count(
+                [
+                    ("risk_coverage_invoice_line_id", "in", line_ids),
+                ]
+            )
+        )
+
+    def _wms_financial_evidence_moves(self):
+        if has_evidence_write_capability(self):
+            return self.browse()
+        return self.filtered(lambda move: move._wms_has_financial_evidence())
+
+    def _wms_check_financial_evidence_lifecycle(self, operation):
+        if self._wms_financial_evidence_moves():
+            raise UserError(
+                _(
+                    "This invoice cannot be %(operation)s because it is "
+                    "immutable financial evidence.",
+                    operation=operation,
+                )
+            )
+
+    def write(self, vals):
+        touched = _LOCKED_MOVE_FINANCIAL_FIELDS & vals.keys()
+        if touched and self._wms_financial_evidence_moves():
+            raise UserError(
+                _(
+                    "This invoice is immutable financial evidence: %(fields)s.",
+                    fields=", ".join(sorted(touched)),
+                )
+            )
+        if "x_wms_validation_state" in vals and not has_evidence_write_capability(self):
+            raise UserError(
+                _("3PL invoice validation state cannot be changed directly.")
+            )
+        wms_identified = self.filtered(
+            lambda move: (
+                move.x_wms_contract_id
+                or move.x_wms_period_start
+                or move.x_wms_period_end
+            )
+        )
+        if (
+            _WMS_IDENTITY_FIELDS.intersection(vals)
+            and wms_identified
+            and not has_evidence_write_capability(self)
+        ):
+            raise UserError(_("3PL invoice identity cannot be changed directly."))
+        if (
+            any(
+                vals.get(field_name)
+                for field_name in (
+                    "x_wms_contract_id",
+                    "x_wms_period_start",
+                    "x_wms_period_end",
+                )
+            )
+            and not wms_identified
+            and not has_evidence_write_capability(self)
+        ):
+            raise UserError(_("3PL invoice identity cannot be changed directly."))
+        return super().write(vals)
+
+    def button_cancel(self):
+        self._wms_check_financial_evidence_lifecycle(_("cancelled"))
+        return super().button_cancel()
+
+    def button_draft(self):
+        self._wms_check_financial_evidence_lifecycle(_("reset to draft"))
+        return super().button_draft()
+
+    def unlink(self):
+        self._wms_check_financial_evidence_lifecycle(_("deleted"))
+        return super().unlink()
+
+
+class AccountMoveLine(models.Model):
+    _inherit = "account.move.line"
+
+    # ── TASK-075 — code, contrat d'origine, période, rubrique ──
+    # « en amont on ne touche pas [au calcul], en aval on structure » : ces
+    # champs ne lisent que ce que contract.line._get_quantity_to_invoice a
+    # déjà produit (quantity, contract_line_id) — ils n'écrivent jamais dans
+    # une méthode de calcul de quantité et ne changent donc aucun montant.
+    wms_billing_code = fields.Selection(
+        selection=WMS_BILLING_CODES,
+        string="3PL Billing Code",
+        compute="_compute_wms_billing_code",
+        store=True,
+        index=True,
+        help="Code d'article, dérivé du qty_type du contrat d'origine (toute "
+        "ligne de facture 3PL porte un de ces cinq codes; les lignes hors "
+        "facturation 3PL restent vides).",
+    )
+    wms_contract_origin_id = fields.Many2one(
+        "contract.contract",
+        string="3PL Source Contract",
+        related="contract_line_id.contract_id",
+        store=True,
+        index=True,
+        help="Contrat d'origine de la ligne : chaque ligne de facture 3PL doit "
+        "être rattachable à ce qui l'a produite.",
+    )
+    wms_period_start = fields.Date(
+        related="move_id.x_wms_period_start",
+        store=True,
+        string="3PL Period Start",
+        help="Période de facturation portée par la facture.",
+    )
+    wms_period_end = fields.Date(
+        related="move_id.x_wms_period_end",
+        store=True,
+        string="3PL Period End",
+    )
+    wms_forfait_portion = fields.Selection(
+        selection=[
+            ("forfait", "Forfait"),
+            ("overrun", "Dépassement"),
+        ],
+        string="3PL Forfait Portion",
+        readonly=True,
+        index=True,
+        help="Part que cette ligne facture sur une ligne de contrat « Forfait "
+        "» : le forfait lui-même, ou son dépassement. Posée à la "
+        "génération de la facture, jamais recalculée : le dépassement "
+        "dépend d'épisodes d'occupation datés, et un tarif modifié après "
+        "coup ne doit pas réécrire une facture émise.",
+    )
+    wms_invoice_rubric = fields.Selection(
+        selection=[
+            ("A", "A — Couvert par le forfait"),
+            ("B", "B — Hors forfait et dépassements"),
+        ],
+        string="3PL Invoice Rubric",
+        compute="_compute_wms_invoice_rubric",
+        store=True,
+        index=True,
+        help="Structure de la facture forfaitaire en deux rubriques, calculée "
+        "jamais saisie. Vide sur une facture non-3PL ou quand le contrat "
+        "d'origine n'est pas Forfaitaire : la notion de rubrique ne "
+        "s'applique qu'aux factures forfaitaires.",
+    )
+    wms_contract_type_at_issue = fields.Selection(
+        # Même sélection que contract.contract.wms_contract_type.
+        selection=[
+            ("non_forfaitaire", "Non forfaitaire"),
+            ("forfaitaire", "Forfaitaire"),
+        ],
+        string="3PL Contract Type at Issue",
+        readonly=True,
+        copy=False,
+        help="Régime contractuel en vigueur à l'émission de la ligne, posé une "
+        "fois à la création et jamais recalculé : la rubrique A/B se lit "
+        "sur ce cliché, si bien qu'une bascule ultérieure du contrat ne "
+        "réécrit pas une facture déjà émise. Vide sur les lignes "
+        "antérieures à ce gel, qui gardent la lecture du régime courant.",
+    )
+
+    # ── TASK-077 — base retenue et régularisation sur valeur réelle ───
+    # Ces champs sont la trace de CE QUI A ÉTÉ FACTURÉ, posés une fois à la
+    # génération (contract_contract._wms_invoice_line_command) et jamais
+    # recalculés : la régularisation autorise une correction après coup, et une
+    # correction n'a de sens que contre une base figée. Recalculer la base
+    # au moment de régulariser reviendrait à réémettre un montant complet,
+    # exactement ce qu'INV-115 interdit.
+    wms_surplus_basis = fields.Selection(
+        selection=[
+            ("estimated", "Estimée au prorata"),
+            ("real", "Valeur réelle déclarée"),
+        ],
+        string="Base du surplus",
+        readonly=True,
+        copy=False,
+        help="Base sur laquelle la couverture du risque sur dépassement a été "
+        "facturée : la valeur réelle du surplus si le client l'avait "
+        "communiquée, son estimation au prorata sinon — jamais les deux. "
+        "Figée à l'émission; une régularisation ultérieure ne la réécrit "
+        "pas, elle ajoute son écart en regard.",
+    )
+    wms_surplus_overrun_pallets = fields.Float(
+        string="Palettes en dépassement",
+        digits=(16, 2),
+        readonly=True,
+        copy=False,
+        help="Nombre de palettes en dépassement retenu, tel qu'il a été "
+        "qualifié (volume soutenu d'un épisode d'au moins 48 h, jamais le "
+        "pic). Reproduit ici comme preuve, jamais recalculé.",
+    )
+    wms_surplus_value = fields.Monetary(
+        string="Valeur du surplus retenue",
+        currency_field="currency_id",
+        readonly=True,
+        copy=False,
+        help="Valeur du surplus sur laquelle le montant a été calculé.",
+    )
+    wms_surplus_rate = fields.Float(
+        string="Taux de couverture appliqué (%)",
+        digits=(10, 4),
+        readonly=True,
+        copy=False,
+        help="Taux de couverture du risque appliqué à l'émission. Figé : un "
+        "taux renégocié après coup ne doit pas changer l'écart d'une "
+        "régularisation portant sur une facture déjà partie.",
+    )
+    wms_surplus_real_value = fields.Monetary(
+        string="Valeur réelle du surplus déclarée",
+        currency_field="currency_id",
+        copy=False,
+        help="Valeur réelle du surplus, communiquée par le client APRÈS "
+        "l'émission (clause finale). La renseigner ne change aucun "
+        "montant : elle alimente l'action de régularisation, qui émet "
+        "l'écart et lui seul. Saisie restreinte au Resp. Admin, comme "
+        "toute donnée de valeur déclarée.",
+    )
+    wms_regularisation_origin_id = fields.Many2one(
+        "account.move.line",
+        string="Régularise la ligne",
+        readonly=True,
+        index=True,
+        copy=False,
+        ondelete="set null",
+        help="Ligne de couverture du risque sur dépassement que cette ligne "
+        "régularise. C'est ce lien qui rattache la régularisation à sa "
+        "période d'origine, la facture de régularisation ne portant "
+        "délibérément aucune identité de période 3PL.",
+    )
+    wms_regularisation_line_ids = fields.One2many(
+        "account.move.line",
+        "wms_regularisation_origin_id",
+        string="Régularisations",
+    )
+    wms_regularisation_delta = fields.Monetary(
+        string="Écart régularisé",
+        currency_field="currency_id",
+        readonly=True,
+        copy=False,
+        help="Écart signé porté par cette ligne de régularisation : négatif "
+        "pour un avoir, positif pour un complément. Le signe est porté ici "
+        "et non déduit du type de pièce, pour que le cumul d'une période se "
+        "lise par une simple somme.",
+    )
+    wms_surplus_total_billed = fields.Monetary(
+        string="Cumul facturé sur le surplus",
+        currency_field="currency_id",
+        compute="_compute_wms_surplus_total_billed",
+        help="Montant initial de la ligne plus la somme signée de ses "
+        "régularisations. C'est le montant réellement dû au titre pour la "
+        "période : il doit converger vers la valeur réelle × taux, jamais "
+        "s'en écarter par accumulation.",
+    )
+
+    @api.depends(
+        "price_subtotal",
+        "wms_regularisation_line_ids.wms_regularisation_delta",
+    )
+    def _compute_wms_surplus_total_billed(self):
+        for line in self:
+            line.wms_surplus_total_billed = line.price_subtotal + sum(
+                line.wms_regularisation_line_ids.mapped("wms_regularisation_delta")
+            )
+
+    @api.depends("contract_line_id.qty_type")
+    def _compute_wms_billing_code(self):
+        for line in self:
+            line.wms_billing_code = _WMS_QTY_TYPE_TO_CODE.get(
+                line.contract_line_id.qty_type, False
+            )
+
+    @api.depends(
+        "wms_billing_code",
+        "wms_forfait_portion",
+        "wms_contract_type_at_issue",
+        "contract_line_id.qty_type",
+        "contract_line_id.contract_id.wms_contract_type",
+    )
+    def _compute_wms_invoice_rubric(self):
+        for line in self:
+            contract = line.contract_line_id.contract_id
+            # Le régime lu est celui figé à l'émission de la ligne (INV-110) :
+            # une facture déjà partie ne change pas de rubrique parce que le
+            # contrat a basculé depuis. Les lignes antérieures à ce gel n'ont
+            # pas de cliché et gardent la lecture du régime courant.
+            regime = line.wms_contract_type_at_issue or contract.wms_contract_type
+            if not contract or regime != "forfaitaire" or not line.wms_billing_code:
+                line.wms_invoice_rubric = False
+                continue
+            if line.wms_billing_code in ("SERV", "RISK-OVR"):
+                # Rubrique B : tout Services accessoires (INV-110), et
+                # la couverture du risque sur dépassement (INV-116) — par
+                # définition hors forfait, puisqu'elle ne naît que de ce que
+                # le forfait ne couvre plus.
+                line.wms_invoice_rubric = "B"
+                continue
+            if line.contract_line_id.qty_type == "wms_forfait":
+                # INV-110 se lit désormais sur la ligne elle-même : le forfait
+                # et son dépassement sont deux lignes distinctes, chacune
+                # portant sa part dans wms_forfait_portion.
+                #
+                # L'ancienne lecture — « quantity > forfait_amount ⇒ B » —
+                # basculait TOUTE la ligne fusionnée en B dès le premier
+                # dépassement, si bien que le sous-total A affichait zéro un
+                # mois où le forfait avait pourtant été intégralement consommé.
+                # Elle relisait de surcroît le tarif courant, modifiable après
+                # émission, pour classer une facture déjà partie.
+                line.wms_invoice_rubric = (
+                    "B" if line.wms_forfait_portion == "overrun" else "A"
+                )
+                continue
+            # STO / STO-LW / HAND / RISK : couverts par le forfait (rubrique A)
+            # sur un contrat Forfaitaire.
+            line.wms_invoice_rubric = "A"
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not has_evidence_write_capability(self):
+            target_move_ids = {
+                vals.get("move_id") for vals in vals_list if vals.get("move_id")
+            }
+            evidence_moves = (
+                self.env["account.move"]
+                .browse(target_move_ids)
+                ._wms_financial_evidence_moves()
+            )
+            if evidence_moves:
+                raise UserError(
+                    _(
+                        "Lines cannot be added to an invoice that is immutable "
+                        "financial evidence."
+                    )
+                )
+        self._wms_freeze_contract_type(vals_list)
+        return super().create(vals_list)
+
+    @api.model
+    def _wms_freeze_contract_type(self, vals_list):
+        """Fige le régime contractuel sur chaque ligne 3PL à sa création.
+
+        Point de passage unique de toutes les lignes portant un
+        ``contract_line_id`` (génération mensuelle, régularisation sur valeur réelle, services
+        accessoires) : la rubrique A/B (INV-110) se lit ensuite sur ce cliché,
+        jamais sur l'état courant du contrat.
+        """
+        ContractLine = self.env["contract.line"]
+        for vals in vals_list:
+            if vals.get("wms_contract_type_at_issue") or not vals.get("contract_line_id"):
+                continue
+            contract = ContractLine.browse(vals["contract_line_id"]).contract_id
+            if not contract:
+                continue
+            # Un contrat sans régime renseigné n'est pas Forfaitaire : la ligne
+            # est émise hors rubrique, et doit le rester (INV-110).
+            vals["wms_contract_type_at_issue"] = (
+                contract.wms_contract_type or "non_forfaitaire"
+            )
+
+    # ── Régularisation sur la valeur réelle du surplus (TASK-077) ─────
+
+    def _wms_assert_surplus_declaration_rights(self):
+        """La valeur déclarée est une donnée restreinte (TASK-077).
+
+        Même barrière pour la saisie de la valeur réelle et pour l'émission
+        de la régularisation : les séparer laisserait un utilisateur sans
+        droit préparer le chiffre qu'un autre déclencherait.
+        """
+        if self.env.su:
+            return
+        if not self.env.user.has_group("wms_3pl_billing.group_resp_admin"):
+            raise UserError(
+                _(
+                    "La valeur réelle du surplus et sa régularisation "
+                    "relèvent du Resp. Admin : la valeur déclarée d'un client "
+                    "est une donnée restreinte."
+                )
+            )
+
+    def _wms_assert_regularisable_surplus_line(self):
+        """Refuser tout ce qui n'est pas une couverture sur dépassement régularisable."""
+        self.ensure_one()
+        if self.wms_regularisation_origin_id:
+            raise UserError(
+                _(
+                    "Cette ligne est elle-même une régularisation : elle se "
+                    "corrige en régularisant la ligne d'origine, pas en "
+                    "empilant les écarts sur un écart."
+                )
+            )
+        if self.wms_billing_code != "RISK-OVR" or not self.wms_surplus_basis:
+            raise UserError(
+                _(
+                    "Seule une ligne de couverture du risque sur dépassement "
+                    " émise par le calcul de facturation porte une base "
+                    "régularisable."
+                )
+            )
+
+    def _wms_assert_regularisation_period_open(self):
+        """Refus explicite sur un exercice clos (Open Questions).
+
+        Tant que l'exercice comptable de la facture d'origine n'est pas
+        clos, la régularisation reste ouverte ; au-delà elle est refusée,
+        parce que corriger un exercice clos pose un problème comptable que
+        seule la recette comptable peut trancher. Le refus s'appuie sur les
+        dates de verrouillage de la société — jamais sur leur variante
+        « utilisateur », qu'un conseiller peut franchir : la règle ferme la
+        porte, il ne la met pas sur le loquet.
+        """
+        self.ensure_one()
+        move = self.move_id
+        company = move.company_id or self.env.company
+        locks = [
+            lock_date
+            for lock_date in (company.fiscalyear_lock_date, company.hard_lock_date)
+            if lock_date
+        ]
+        if not locks:
+            return
+        lock_date = max(locks)
+        origin_date = move.invoice_date or move.date
+        if origin_date and origin_date <= lock_date:
+            raise UserError(
+                _(
+                    "La facture d'origine %(move)s est datée du %(date)s, "
+                    "dans un exercice clos au %(lock)s : la "
+                    "régularisation y est refusée. Une correction sur "
+                    "exercice clos est une décision comptable, pas une "
+                    "opération de facturation.",
+                    move=move.display_name,
+                    date=origin_date,
+                    lock=lock_date,
+                )
+            )
+
+    def action_wms_regularise_overrun_insurance(self):
+        """Émettre l'ÉCART entre ce qui a été facturé et ce qui est dû (INV-115).
+
+        « Si la valeur réelle du surplus est communiquée ultérieurement, le
+        système doit permettre une régularisation sur la base de la valeur
+        réelle déclarée ».
+
+        Le montant émis est ``valeur réelle × taux − déjà facturé net``, où
+        « déjà facturé net » inclut les régularisations précédentes. Émettre
+        ``valeur réelle × taux`` tout court doublerait la facturation : sur
+        l'exemple de référence, 850 DH déjà émis sur une estimation de
+        500 000 DH puis une valeur réelle de 400 000 DH doivent produire un
+        avoir de 170 DH — cumul 680 DH — et non 680 DH de plus, cumul
+        1 530 DH.
+        """
+        self.ensure_one()
+        self._wms_assert_surplus_declaration_rights()
+        self._wms_assert_regularisable_surplus_line()
+        self._wms_assert_regularisation_period_open()
+
+        currency = self.currency_id or self.company_id.currency_id
+        real_value = self.wms_surplus_real_value
+        if not real_value:
+            raise UserError(
+                _(
+                    "Renseignez d'abord la valeur réelle du surplus "
+                    "communiquée par le client : sans elle, il n'y a rien à "
+                    "régulariser."
+                )
+            )
+
+        due_total = currency.round(real_value * (self.wms_surplus_rate / 100.0))
+        already_billed = currency.round(
+            self.price_subtotal
+            + sum(self.wms_regularisation_line_ids.mapped("wms_regularisation_delta"))
+        )
+        delta = currency.round(due_total - already_billed)
+        if currency.is_zero(delta):
+            raise UserError(
+                _(
+                    "La valeur réelle déclarée conduit au montant déjà "
+                    "facturé (%(amount)s) : il n'y a aucun écart à "
+                    "régulariser.",
+                    amount=already_billed,
+                )
+            )
+
+        move = self._wms_create_surplus_regularisation_move(delta, currency)
+        _logger.info(
+            "wms_3pl_billing: régularisation sur valeur réelle — ligne d'origine=%s "
+            "facture=%s période=%s→%s déjà_facturé=%.2f dû=%.2f écart=%.2f "
+            "pièce=%s",
+            self.id,
+            self.move_id.display_name,
+            self.wms_period_start,
+            self.wms_period_end,
+            already_billed,
+            due_total,
+            delta,
+            move.display_name,
+        )
+        _logger.debug(
+            "wms_3pl_billing: régularisation sur valeur réelle — ligne d'origine=%s "
+            "valeur_réelle=%.2f valeur_estimée_initiale=%.2f taux=%s%%",
+            self.id,
+            real_value,
+            self.wms_surplus_value,
+            self.wms_surplus_rate,
+        )
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Régularisation sur valeur réelle"),
+            "res_model": "account.move",
+            "res_id": move.id,
+            "view_mode": "form",
+            "target": "current",
+        }
+
+    def _wms_create_surplus_regularisation_move(self, delta, currency):
+        """Créer l'avoir (écart négatif) ou le complément (écart positif).
+
+        La pièce ne porte DÉLIBÉRÉMENT aucune identité de facturation 3PL
+        (``x_wms_contract_id`` / ``x_wms_period_*``) : cette identité est
+        contrainte à une seule facture non annulée par contrat et par
+        période, si bien qu'un complément la portant entrerait en collision
+        avec la facture qu'il corrige. Le rattachement à la période
+        d'origine passe donc par ``wms_regularisation_origin_id``, qui pointe
+        la ligne facturée elle-même — un lien plus précis que la période.
+        """
+        self.ensure_one()
+        origin_move = self.move_id
+        price_unit = self.price_unit or 1.0
+        label = _(
+            "%(name)s — régularisation sur valeur réelle (période "
+            "%(start)s→%(end)s, facture %(move)s)",
+            name=self.name or "",
+            start=self.wms_period_start or origin_move.invoice_date,
+            end=self.wms_period_end or origin_move.invoice_date,
+            move=origin_move.display_name,
+        )
+        move_vals = {
+            "move_type": "out_refund" if delta < 0.0 else "out_invoice",
+            "partner_id": origin_move.partner_id.id,
+            "company_id": origin_move.company_id.id,
+            "currency_id": currency.id,
+            "journal_id": origin_move.journal_id.id,
+            "invoice_date": fields.Date.context_today(self),
+            "ref": label,
+            "invoice_line_ids": [
+                (
+                    0,
+                    0,
+                    {
+                        "product_id": self.product_id.id,
+                        "name": label,
+                        "quantity": abs(delta) / price_unit,
+                        "price_unit": price_unit,
+                        "account_id": self.account_id.id,
+                        "tax_ids": [(6, 0, self.tax_ids.ids)],
+                        "contract_line_id": self.contract_line_id.id,
+                        "wms_regularisation_origin_id": self.id,
+                        "wms_regularisation_delta": delta,
+                        "wms_surplus_basis": "real",
+                        "wms_surplus_overrun_pallets": (
+                            self.wms_surplus_overrun_pallets
+                        ),
+                        "wms_surplus_value": self.wms_surplus_real_value,
+                        "wms_surplus_rate": self.wms_surplus_rate,
+                    },
+                )
+            ],
+        }
+        return self.env["account.move"].create(move_vals)
+
+    def _wms_financial_evidence_moves(self, vals=None):
+        if has_evidence_write_capability(self):
+            return self.env["account.move"]
+        moves = self.mapped("move_id")
+        if vals and vals.get("move_id"):
+            moves |= self.env["account.move"].browse(vals["move_id"])
+        return moves._wms_financial_evidence_moves()
+
+    def write(self, vals):
+        # TASK-077 : la valeur réelle du surplus reste saisissable après
+        # l'émission — c'est tout l'objet de la régularisation — mais
+        # elle n'est pas dans _LOCKED_LINE_FINANCIAL_FIELDS parce qu'elle ne
+        # change aucun montant : seule l'action de régularisation en émet un.
+        # Elle reste en revanche une valeur déclarée, donc restreinte.
+        if "wms_surplus_real_value" in vals:
+            self._wms_assert_surplus_declaration_rights()
+        touched = _LOCKED_LINE_FINANCIAL_FIELDS & vals.keys()
+        if touched and self._wms_financial_evidence_moves(vals):
+            raise UserError(
+                _(
+                    "This invoice line belongs to immutable financial evidence: "
+                    "%(fields)s.",
+                    fields=", ".join(sorted(touched)),
+                )
+            )
+        return super().write(vals)
+
+    def unlink(self):
+        if self._wms_financial_evidence_moves():
+            raise UserError(
+                _(
+                    "This invoice line cannot be deleted because its invoice "
+                    "is immutable financial evidence."
+                )
+            )
+        return super().unlink()

@@ -1,0 +1,687 @@
+# French translation for wms_pallet
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# Passe de traduction intégrale des modules : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_pallet 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet_traceability.py:0
+msgid "%(count)s pallet(s) require client information. Open this activity to see the company/client filtered list."
+msgstr "%(count)s palette(s) nécessitent une information client. Ouvrez cette activité pour voir la liste filtrée par société/client."
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet_lot.py:0
+msgid "(new)"
+msgstr "(nouveau)"
+
+#. module: wms_pallet
+#: model:ir.model.constraint,message:wms_pallet.constraint_wms_pallet_lot_carton_qty_positive
+msgid "A lot line must carry at least one carton."
+msgstr "Une ligne de lot doit porter au moins un carton."
+
+#. module: wms_pallet
+#: model:ir.model.constraint,message:wms_pallet.constraint_wms_pallet_package_uniq
+msgid "A package can carry only one pallet."
+msgstr "Un colis ne peut porter qu'une seule palette."
+
+#. module: wms_pallet
+#: model:ir.model.constraint,message:wms_pallet.constraint_wms_pallet_barcode_uniq
+msgid "A pallet barcode must be unique — it is the field scanning relies on."
+msgstr "Le code-barres d'une palette doit être unique : c'est le champ sur lequel repose le scan."
+
+#. module: wms_pallet
+#: model:ir.model.constraint,message:wms_pallet.constraint_wms_pallet_carton_qty_positive
+msgid "A pallet must hold at least one carton."
+msgstr "Une palette doit contenir au moins un carton."
+
+#. module: wms_pallet
+#: model:ir.model.constraint,message:wms_pallet.constraint_wms_pallet_name_uniq
+msgid "A pallet reference must be unique across the whole database."
+msgstr "La référence de palette doit être unique dans toute la base de données."
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__message_needaction
+msgid "Action Needed"
+msgstr "Nécessite une action"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_dimension__active
+msgid "Active"
+msgstr "Actif"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__activity_ids
+msgid "Activities"
+msgstr "Activités"
+
+#. module: wms_pallet
+#: model:ir.model,name:wms_pallet.model_mail_activity
+msgid "Activity"
+msgstr "Activité"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__activity_exception_decoration
+msgid "Activity Exception Decoration"
+msgstr "Indicateur d’exception d’activité"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__activity_state
+msgid "Activity State"
+msgstr "Statut de l'activité"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__activity_type_icon
+msgid "Activity Type Icon"
+msgstr "Icône de type d'activité"
+
+#. module: wms_pallet
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__generate_type
+msgid "Allow to generate barcode, including a number  (a base) in the final barcode.\n\n - 'Base Set Manually' : User should set manually the value of the barcode base\n - 'Base managed by Sequence': System will generate the base via a sequence"
+msgstr "Permet de générer un code-barres incluant un numéro (une base) dans le code-barres final.\n\n - « Base indiquée manuellement » : l'utilisateur doit indiquer lui-même la valeur de la base du code-barres\n - « Base gérée par séquence » : le système génère la base via une séquence"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__message_attachment_count
+msgid "Attachment Count"
+msgstr "Nombre de pièces jointes"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__barcode
+msgid "Barcode"
+msgstr "Code-barres"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__barcode_base
+msgid "Barcode Base"
+msgstr "Base du code-barres"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__barcode_rule_id
+msgid "Barcode Rule"
+msgstr "Règle de code-barres"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__lot_id
+msgid "Call Lot"
+msgstr "Lot d'appel"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__client_product_code
+msgid "Client Article Code"
+msgstr "Code article client"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__client_ref
+msgid "Client Reference"
+msgstr "Référence client"
+
+#. module: wms_pallet
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_search
+msgid "Client information to follow up"
+msgstr "Information client à suivre"
+
+#. module: wms_pallet
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__owner_id
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet_lot__owner_id
+msgid "Client owning the goods. One pallet belongs to exactly one client — several clients on a pallet is forbidden."
+msgstr "Client propriétaire de la marchandise. Une palette appartient à un seul client — plusieurs clients sur une même palette sont interdits."
+
+#. module: wms_pallet
+#: model:mail.activity.type,name:wms_pallet.activity_type_traceability_follow_up
+msgid "Client traceability follow-up"
+msgstr "Suivi de traçabilité client"
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet_traceability.py:0
+#: model:mail.activity.type,summary:wms_pallet.activity_type_traceability_follow_up
+msgid "Client traceability information to follow up"
+msgstr "Information de traçabilité client à suivre"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: wms_pallet
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_form
+msgid "Contractual"
+msgstr "Contractuel"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__create_uid
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_dimension__create_uid
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_lot__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__create_date
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_dimension__create_date
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_lot__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_pallet
+#: model:mail.activity.type,name:wms_pallet.activity_type_traceability_critical
+msgid "Critical client traceability"
+msgstr "Traçabilité client critique"
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet_traceability.py:0
+#: model:mail.activity.type,summary:wms_pallet.activity_type_traceability_critical
+msgid "Critical traceability: lot and expiry date missing"
+msgstr "Traçabilité critique : lot et DLC manquants"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__currency_id
+msgid "Currency"
+msgstr "Devise"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__declared_value
+msgid "Declared Value"
+msgstr "Valeur déclarée"
+
+#. module: wms_pallet
+#: model:ir.model.fields.selection,name:wms_pallet.selection__wms_pallet__state__depleted
+msgid "Depleted"
+msgstr "Épuisée"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__product_name
+msgid "Designation"
+msgstr "Désignation"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_mail_activity__display_name
+#: model:ir.model.fields,field_description:wms_pallet.field_mail_message__display_name
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__display_name
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_dimension__display_name
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_lot__display_name
+#: model:ir.model.fields,field_description:wms_pallet.field_stock_move__display_name
+#: model:ir.model.fields,field_description:wms_pallet.field_stock_move_line__display_name
+#: model:ir.model.fields,field_description:wms_pallet.field_stock_package__display_name
+#: model:ir.model.fields,field_description:wms_pallet.field_stock_package_type__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_pallet
+#: model:ir.model.fields.selection,name:wms_pallet.selection__wms_pallet__state__draft
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_search
+msgid "Draft"
+msgstr "Brouillon"
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet_lot.py:0
+msgid "Empty"
+msgstr "Vide"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_dimension__empty_weight_kg
+msgid "Empty Weight (kg)"
+msgstr "Poids à vide (kg)"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_lot__expiry_date
+msgid "Expiry Date (DLC)"
+msgstr "DLC"
+
+#. module: wms_pallet
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_search
+msgid "Expiry date to complete"
+msgstr "DLC à compléter"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__message_follower_ids
+msgid "Followers"
+msgstr "Abonnés"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__message_partner_ids
+msgid "Followers (Partners)"
+msgstr "Abonnés (Partenaires)"
+
+#. module: wms_pallet
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__activity_type_icon
+msgid "Font awesome icon e.g. fa-tasks"
+msgstr "Icône Font Awesome par ex. fa-tasks"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__generate_type
+msgid "Generate Type"
+msgstr "Type de génération"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__has_message
+msgid "Has Message"
+msgstr "A un message"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_dimension__height_mm
+msgid "Height (mm)"
+msgstr "Hauteur (mm)"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__activity_exception_icon
+msgid "Icon"
+msgstr "Icône"
+
+#. module: wms_pallet
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__activity_exception_icon
+msgid "Icon to indicate an exception activity."
+msgstr "Icône pour indiquer une activité d'exception."
+
+#. module: wms_pallet
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__message_needaction
+msgid "If checked, new messages require your attention."
+msgstr "Si coché, de nouveaux messages demandent votre attention."
+
+#. module: wms_pallet
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__message_has_error
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__message_has_sms_error
+msgid "If checked, some messages have a delivery error."
+msgstr "Si coché, certains messages ont une erreur de livraison."
+
+#. module: wms_pallet
+#: model:mail.message.subtype,name:wms_pallet.mt_pallet_traceability_audit
+msgid "Immutable pallet traceability audit"
+msgstr "Audit immuable de traçabilité palette"
+
+#. module: wms_pallet
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_search
+msgid "Incomplete traceability"
+msgstr "Traçabilité incomplète"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__message_is_follower
+msgid "Is Follower"
+msgstr "Est un abonné"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__write_uid
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_dimension__write_uid
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_lot__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__write_date
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_dimension__write_date
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_lot__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_dimension__length_mm
+msgid "Length (mm)"
+msgstr "Longueur (mm)"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__location_id
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_search
+msgid "Location"
+msgstr "Emplacement"
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet_lot.py:0
+msgid "Lot %(lot)s belongs to article %(lot_product)s but pallet %(pallet)s carries %(pallet_product)s. A pallet holds one article only."
+msgstr "Le lot %(lot)s appartient à l'article %(lot_product)s, mais la palette %(pallet)s porte %(pallet_product)s. Une palette ne porte qu'un seul article."
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_lot__lot_id
+msgid "Lot / Serial"
+msgstr "Lot / Série"
+
+#. module: wms_pallet
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__lot_id
+msgid "Lot bearing the nearest expiry date — the FEFO call lot. Computed from the lot lines, never entered directly."
+msgstr "Lot portant la DLC la plus proche — le lot d'appel FEFO. Calculé à partir des lignes de lot, jamais saisi directement."
+
+#. module: wms_pallet
+#: model:mail.message.subtype,description:wms_pallet.mt_pallet_traceability_audit
+msgid "Lot or expiry date changed"
+msgstr "Modification du lot ou de la DLC"
+
+#. module: wms_pallet
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_search
+msgid "Lot to complete"
+msgstr "Lot à compléter"
+
+#. module: wms_pallet
+#: model:ir.model,name:wms_pallet.model_wms_pallet_dimension
+msgid "Pallet Dimension"
+msgstr "Format de palette"
+
+#. module: wms_pallet
+#: model:ir.model,name:wms_pallet.model_wms_pallet_lot
+msgid "Pallet Lot Line"
+msgstr "Ligne de lot de palette"
+
+#. module: wms_pallet
+#: model:ir.actions.server,name:wms_pallet.ir_cron_missing_traceability_alert_ir_actions_server
+msgid "Daily Missing Traceability Alert"
+msgstr "Alerte quotidienne traçabilité manquante"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__message_has_error
+msgid "Message Delivery error"
+msgstr "Erreur d'envoi du message"
+
+#. module: wms_pallet
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_form
+msgid "Multi-lot pallet — controlled exception."
+msgstr "Palette multi-lots — exception contrôlée."
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__my_activity_date_deadline
+msgid "My Activity Deadline"
+msgstr "Échéance de mon activité"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_dimension__name
+msgid "Name"
+msgstr "Nom"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__expiry_date
+msgid "Nearest Expiry (DLC)"
+msgstr "DLC la plus proche"
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "New"
+msgstr "Nouveau"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__activity_date_deadline
+msgid "Next Activity Deadline"
+msgstr "Date limite de l'activité à venir"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__activity_summary
+msgid "Next Activity Summary"
+msgstr "Résumé de l'activité suivante"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__activity_type_id
+msgid "Next Activity Type"
+msgstr "Type d'activités à venir"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__message_needaction_counter
+msgid "Number of Actions"
+msgstr "Nombre d'actions"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__message_has_error_counter
+msgid "Number of errors"
+msgstr "Nombre d'erreurs"
+
+#. module: wms_pallet
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__message_needaction_counter
+msgid "Number of messages requiring action"
+msgstr "Nombre de messages nécessitant une action"
+
+#. module: wms_pallet
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__message_has_error_counter
+msgid "Number of messages with delivery error"
+msgstr "Nombre de messages avec des erreurs d'envoi"
+
+#. module: wms_pallet
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__sanitary_category_id
+msgid "ONSSA category driving chamber compatibility. Not required at ORM level until the ONSSA reference data is loaded."
+msgstr "Catégorie sanitaire déterminant la compatibilité de chambre. Non obligatoire au niveau ORM tant que les données de référence ONSSA ne sont pas chargées."
+
+#. module: wms_pallet
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_search
+msgid "Owner"
+msgstr "Client (propriétaire)"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__owner_id
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_lot__owner_id
+msgid "Owner (Client)"
+msgstr "Client (propriétaire)"
+
+#. module: wms_pallet
+#: model:ir.model,name:wms_pallet.model_stock_package
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__package_id
+msgid "Package"
+msgstr "Colis"
+
+#. module: wms_pallet
+#: model:ir.model,name:wms_pallet.model_wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_lot__pallet_id
+#: model:ir.model.fields,field_description:wms_pallet.field_stock_package__wms_pallet_id
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_form
+msgid "Pallet"
+msgstr "Palette"
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "Pallet %(pallet)s declares %(pallet_qty)s cartons but its lot lines total %(line_qty)s."
+msgstr "La palette %(pallet)s déclare %(pallet_qty)s cartons, mais ses lignes de lot totalisent %(line_qty)s."
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "Pallet %(pallet)s is not in draft: its article cannot change. A pallet belongs to exactly one article. Move it back to draft to correct a data-entry error."
+msgstr "La palette %(pallet)s n'est pas à l'état brouillon : son article ne peut pas changer. Une palette porte un seul article. Repassez-la à l'état brouillon pour corriger une erreur de saisie."
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "Pallet %(pallet)s is not in draft: its owner cannot change. A pallet belongs to exactly one client. Move it back to draft to correct a data-entry error."
+msgstr "La palette %(pallet)s n'est pas à l'état brouillon : son propriétaire ne peut pas changer. Une palette appartient à un seul client. Repassez-la à l'état brouillon pour corriger une erreur de saisie."
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "Pallet %s cannot be stored without a location. Attach it to a package first."
+msgstr "La palette %s ne peut pas être rangée sans emplacement. Rattachez-la d'abord à un colis."
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "Pallet %s declares the same lot twice. Merge the lines instead."
+msgstr "La palette %s déclare le même lot deux fois. Fusionnez plutôt les lignes."
+
+#. module: wms_pallet
+#: model:ir.actions.act_window,name:wms_pallet.wms_pallet_dimension_action
+#: model:ir.ui.menu,name:wms_pallet.menu_wms_pallet_dimension
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_dimension_view_list
+msgid "Pallet Dimensions"
+msgstr "Formats de palette"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__name
+msgid "Pallet Reference"
+msgstr "Référence palette"
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/mail_activity.py:0
+msgid "Pallet traceability audit entries are immutable."
+msgstr "Les entrées d'audit de traçabilité palette sont immuables."
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/mail_activity.py:0
+msgid "Pallet traceability audit entries cannot be created manually."
+msgstr "Les entrées d'audit de traçabilité palette ne peuvent pas être créées manuellement."
+
+#. module: wms_pallet
+#: model:ir.actions.act_window,name:wms_pallet.wms_pallet_action
+#: model:ir.ui.menu,name:wms_pallet.menu_wms_pallet
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_list
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_search
+msgid "Pallets"
+msgstr "Palettes"
+
+#. module: wms_pallet
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_form
+msgid "Physical"
+msgstr "Caractéristiques physiques"
+
+#. module: wms_pallet
+#: model:ir.model,name:wms_pallet.model_stock_move_line
+msgid "Product Moves (Stock Move Line)"
+msgstr "Mouvements de produit (Ligne de mouvement de stock)"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__production_date
+msgid "Production Date"
+msgstr "Date de production"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__reception_datetime
+msgid "Reception Date/Time"
+msgstr "Date/Heure de réception"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__activity_user_id
+msgid "Responsible User"
+msgstr "Utilisateur responsable"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__message_has_sms_error
+msgid "SMS Delivery error"
+msgstr "Erreur d'envoi SMS"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__sanitary_category_id
+msgid "Sanitary Category"
+msgstr "Catégorie sanitaire"
+
+#. module: wms_pallet
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__barcode_rule_id
+msgid "Select a rule to generate a barcode"
+msgstr "Sélectionnez une règle pour générer un code-barres."
+
+#. module: wms_pallet
+#: model:ir.model.fields.selection,name:wms_pallet.selection__wms_pallet__state__shipped
+msgid "Shipped"
+msgstr "Expédiée"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__state
+msgid "State"
+msgstr "Statut"
+
+#. module: wms_pallet
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__activity_state
+msgid "Status based on activities\nOverdue: Due date is already passed\nToday: Activity date is today\nPlanned: Future activities."
+msgstr "Statut basé sur les activités\nEn retard : la date d'échéance est déjà dépassée\nAujourd'hui : la date d'activité est aujourd'hui\nPlanifiée : activités futures"
+
+#. module: wms_pallet
+#: model:ir.model,name:wms_pallet.model_stock_move
+msgid "Stock Move"
+msgstr "Mouvement de stock"
+
+#. module: wms_pallet
+#: model:ir.model,name:wms_pallet.model_stock_package_type
+msgid "Stock package type"
+msgstr "Type de colis de stock"
+
+#. module: wms_pallet
+#: model:ir.model.fields.selection,name:wms_pallet.selection__wms_pallet__state__stored
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_search
+msgid "Stored"
+msgstr "Stockée"
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "The barcode of pallet %s cannot be changed: labels are already printed and scanning relies on it."
+msgstr "Le code-barres de la palette %s ne peut pas être modifié : les étiquettes sont déjà imprimées et le scan en dépend."
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_dimension__thickness_mm
+msgid "Thickness (mm)"
+msgstr "Épaisseur (mm)"
+
+#. module: wms_pallet
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__barcode_base
+msgid "This value is used to generate barcode according to the setting of the barcode rule."
+msgstr "Cette valeur est utilisée pour générer le code-barres selon le paramétrage de la règle de code-barres."
+
+#. module: wms_pallet
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_form
+msgid "Traceability"
+msgstr "Traçabilité"
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet_lot.py:0
+msgid "Traceability line %(line)s updated: lot %(old_lot)s -> %(new_lot)s; expiry date %(old_expiry)s -> %(new_expiry)s."
+msgstr "Ligne de traçabilité %(line)s mise à jour : lot %(old_lot)s -> %(new_lot)s ; DLC %(old_expiry)s -> %(new_expiry)s."
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet_traceability.py:0
+msgid "Traceability to complete - %(owner)s"
+msgstr "Traçabilité à compléter - %(owner)s"
+
+#. module: wms_pallet
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__activity_exception_decoration
+msgid "Type of the exception activity on record."
+msgstr "Type d'activité d'exception enregistrée."
+
+#. module: wms_pallet
+#: model:wms.pallet.dimension,name:wms_pallet.pallet_dimension_euro
+msgid "Euro palette (EUR/EPAL)"
+msgstr "Palette Euro (EUR/EPAL)"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__website_message_ids
+msgid "Website Messages"
+msgstr "Messages du site web"
+
+#. module: wms_pallet
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__website_message_ids
+msgid "Website communication history"
+msgstr "Historique de communication du site web"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__weight
+msgid "Weight (kg)"
+msgstr "Poids (kg)"
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_dimension__width_mm
+msgid "Width (mm)"
+msgstr "Largeur (mm)"
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet_traceability.py:0
+msgid "You cannot open traceability alerts for this client."
+msgstr "Impossible d'ouvrir les alertes de traçabilité pour ce client."
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet_traceability.py:0
+msgid "You cannot open traceability alerts for this company."
+msgstr "Impossible d'ouvrir les alertes de traçabilité pour cette société."

@@ -1,0 +1,335 @@
+# French translation for wms_zone_constraint
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# Passe de traduction intégrale de la suite : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_zone_constraint 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__message_needaction
+msgid "Action Needed"
+msgstr "Nécessite une action"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_category__active
+#: model:ir.model.fields.selection,name:wms_zone_constraint.selection__wms_zone_derogation__state__active
+msgid "Active"
+msgstr "Actif"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__activity_ids
+msgid "Activities"
+msgstr "Activités"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__activity_exception_decoration
+msgid "Activity Exception Decoration"
+msgstr "Indicateur d’exception d’activité"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__activity_state
+msgid "Activity State"
+msgstr "Statut de l'activité"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__activity_type_icon
+msgid "Activity Type Icon"
+msgstr "Icône de type d'activité"
+
+#. module: wms_zone_constraint
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_category_form
+msgid "Archived"
+msgstr "Archivé"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__message_attachment_count
+msgid "Attachment Count"
+msgstr "Nombre de pièces jointes"
+
+#. module: wms_zone_constraint
+#. odoo-python
+#: code:addons/wms_zone_constraint/models/stock_move.py:0
+msgid "Cannot move product '%(product)s' (storage category: %(prod_cat)s) into zone '%(zone)s' (zone category: %(zone_cat)s). These storage categories are incompatible."
+msgstr "Impossible de déplacer l'article « %(product)s » (catégorie sanitaire : %(prod_cat)s) vers la zone « %(zone)s » (catégorie sanitaire : %(zone_cat)s). Ces catégories sanitaires sont incompatibles."
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_category__name
+msgid "Category Name"
+msgstr "Nom de la catégorie"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_category__code
+msgid "Code"
+msgstr "Code"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_category__code
+msgid ""
+"Short technical code, never translated: what an operator reads on the "
+"chamber plan and in the location engine's messages."
+msgstr ""
+"Code technique court, jamais traduit : ce que l'opérateur lit sur le plan "
+"des chambres et dans les messages du moteur d'emplacement."
+
+#. module: wms_zone_constraint
+#: model:ir.model,name:wms_zone_constraint.model_res_company
+msgid "Companies"
+msgstr "Sociétés"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__company_id
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation_wizard__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__confirmed_datetime
+msgid "Confirmed Datetime"
+msgstr "Date de confirmation"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_category__create_uid
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__create_uid
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation_wizard__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_category__create_date
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__create_date
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation_wizard__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_category__display_name
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__display_name
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation_wizard__display_name
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_product_template__display_name
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_res_company__display_name
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_stock_location__display_name
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_stock_move__display_name
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_stock_move_line__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__message_follower_ids
+msgid "Followers"
+msgstr "Abonnés"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__message_partner_ids
+msgid "Followers (Partners)"
+msgstr "Abonnés (Partenaires)"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_derogation__activity_type_icon
+msgid "Font awesome icon e.g. fa-tasks"
+msgstr "Icône Font Awesome par ex. fa-tasks"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__has_message
+msgid "Has Message"
+msgstr "A un message"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__activity_exception_icon
+msgid "Icon"
+msgstr "Icône"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_derogation__activity_exception_icon
+msgid "Icon to indicate an exception activity."
+msgstr "Icône pour indiquer une activité d'exception."
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_derogation__message_needaction
+msgid "If checked, new messages require your attention."
+msgstr "Si coché, de nouveaux messages demandent votre attention."
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_derogation__message_has_error
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_derogation__message_has_sms_error
+msgid "If checked, some messages have a delivery error."
+msgstr "Si coché, certains messages ont une erreur de livraison."
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_category__incompatible_category_ids
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_category_form
+msgid "Incompatible Categories"
+msgstr "Catégories incompatibles"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__message_is_follower
+msgid "Is Follower"
+msgstr "Est un abonné"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_category__write_uid
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__write_uid
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation_wizard__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_category__write_date
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__write_date
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation_wizard__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_zone_constraint
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_product_template_zone_constraint_inherit
+msgid "Zone Constraint"
+msgstr "Sanitaire ONSSA"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__message_has_error
+msgid "Message Delivery error"
+msgstr "Erreur d'envoi du message"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__my_activity_date_deadline
+msgid "My Activity Deadline"
+msgstr "Échéance de mon activité"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__activity_date_deadline
+msgid "Next Activity Deadline"
+msgstr "Date limite de l'activité à venir"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__activity_summary
+msgid "Next Activity Summary"
+msgstr "Résumé de l'activité suivante"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__activity_type_id
+msgid "Next Activity Type"
+msgstr "Type d'activités à venir"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__message_needaction_counter
+msgid "Number of Actions"
+msgstr "Nombre d'actions"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__message_has_error_counter
+msgid "Number of errors"
+msgstr "Nombre d'erreurs"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_derogation__message_needaction_counter
+msgid "Number of messages requiring action"
+msgstr "Nombre de messages nécessitant une action"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_derogation__message_has_error_counter
+msgid "Number of messages with delivery error"
+msgstr "Nombre de messages avec des erreurs d'envoi"
+
+#. module: wms_zone_constraint
+#: model:ir.model,name:wms_zone_constraint.model_product_template
+msgid "Product"
+msgstr "Produit"
+
+#. module: wms_zone_constraint
+#: model:ir.model,name:wms_zone_constraint.model_stock_move_line
+msgid "Product Moves (Stock Move Line)"
+msgstr "Mouvements de produit (Ligne de mouvement de stock)"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_product_product__wms_zone_category_id
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_product_template__wms_zone_category_id
+msgid "Product Storage Category"
+msgstr "Catégorie sanitaire"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_category__incompatible_category_ids
+msgid "Products assigned to any of these categories cannot be moved into zones that carry this category."
+msgstr "Les articles affectés à l'une de ces catégories ne peuvent pas être déplacés vers des zones qui portent cette catégorie."
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__activity_user_id
+msgid "Responsible User"
+msgstr "Utilisateur responsable"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__message_has_sms_error
+msgid "SMS Delivery error"
+msgstr "Erreur d'envoi SMS"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__state
+msgid "State"
+msgstr "Statut"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_derogation__activity_state
+msgid "Status based on activities\nOverdue: Due date is already passed\nToday: Activity date is today\nPlanned: Future activities."
+msgstr "Statut basé sur les activités\nEn retard : la date d'échéance est déjà dépassée\nAujourd'hui : la date d'activité est aujourd'hui\nPlanifiée : activités futures"
+
+#. module: wms_zone_constraint
+#: model:ir.model,name:wms_zone_constraint.model_stock_move
+msgid "Stock Move"
+msgstr "Mouvement de stock"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_product_product__wms_zone_category_id
+#: model:ir.model.fields,help:wms_zone_constraint.field_product_template__wms_zone_category_id
+msgid "Storage category for this product. Stock moves will be blocked when the destination zone's storage category is declared incompatible with this category."
+msgstr "Catégorie sanitaire de cet article. Les mouvements de stock seront bloqués lorsque la catégorie sanitaire de la zone de destination est déclarée incompatible avec cette catégorie."
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_stock_location__wms_zone_category_id
+msgid "Storage category for this zone. Stock moves into this zone will be blocked if the product's storage category is declared incompatible."
+msgstr "Catégorie sanitaire de cette zone. Les mouvements de stock vers cette zone seront bloqués si la catégorie sanitaire de l'article est déclarée incompatible."
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_derogation__activity_exception_decoration
+msgid "Type of the exception activity on record."
+msgstr "Type d'activité d'exception enregistrée."
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_category__active
+msgid "Uncheck to disable this category without deleting it (useful during data migration to bypass the zone constraint)."
+msgstr "Décochez pour désactiver cette catégorie sans la supprimer (utile lors d'une migration de données, pour contourner la contrainte de zone)."
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__website_message_ids
+msgid "Website Messages"
+msgstr "Messages du site web"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_derogation__website_message_ids
+msgid "Website communication history"
+msgstr "Historique de communication du site web"
+
+#. module: wms_zone_constraint
+#: model:ir.actions.act_window,name:wms_zone_constraint.action_wms_zone_category
+#: model:ir.ui.menu,name:wms_zone_constraint.menu_wms_zone_category
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_category_list
+msgid "Zone Storage Categories"
+msgstr "Catégories sanitaires"
+
+#. module: wms_zone_constraint
+#: model:ir.model,name:wms_zone_constraint.model_wms_zone_category
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_stock_location__wms_zone_category_id
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_category_form
+msgid "Zone Storage Category"
+msgstr "Catégorie sanitaire"

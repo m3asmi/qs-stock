@@ -1,0 +1,533 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+
+from datetime import date, datetime
+
+from psycopg2 import IntegrityError
+
+from odoo.exceptions import AccessError, ValidationError
+from odoo.tests.common import TransactionCase
+from odoo.tools import mute_logger
+
+
+class TestWmsPallet(TransactionCase):
+    """Référentiel Palette : référence, réception sans lot ni DLC, propriétaire figé."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.owner = cls.env["res.partner"].create({"name": "Client Alpha"})
+        cls.other_owner = cls.env["res.partner"].create({"name": "Client Beta"})
+        # wms_onssa_ma (TASK-053) adds a mandatory `code` to the category and makes
+        # the category itself mandatory on articles. The fixture adapts to
+        # whether that layer is installed, so this suite is valid either way
+        # rather than only in the configuration it was written in.
+        category_vals = {"name": "PEC congelés"}
+        if "code" in cls.env["wms.zone.category"]._fields:
+            category_vals["code"] = "TEST_PEC"
+        cls.category = cls.env["wms.zone.category"].create(category_vals)
+        # wms_onssa_ma (TASK-053) makes the ONSSA category mandatory on articles.
+        # The fixture supplies it so this suite stays valid whether or not that
+        # module is installed; without it, setUpClass fails as soon as it is.
+        cls.product = cls.env["product.product"].create(
+            {
+                "name": "Sardine congelée",
+                "is_storable": True,
+                "tracking": "lot",
+                "wms_zone_category_id": cls.category.id,
+            }
+        )
+        cls.other_product = cls.env["product.product"].create(
+            {
+                "name": "Haricot vert",
+                "is_storable": True,
+                "wms_zone_category_id": cls.category.id,
+            }
+        )
+        cls.dimension = cls.env.ref("wms_pallet.pallet_dimension_euro")
+        cls.stock = cls.env.ref("stock.stock_location_stock")
+        cls.other_loc = cls.env["stock.location"].create(
+            {"name": "Chambre B", "usage": "internal", "location_id": cls.stock.id}
+        )
+        cls.package = cls.env["stock.package"].create({"name": "PACK-A"})
+        # Odoo 19 refuses to move an empty package ("Cannot move an empty
+        # package"), so a package only has a location once it holds stock.
+        cls.env["stock.quant"].create({
+            "product_id": cls.product.id,
+            "location_id": cls.stock.id,
+            "quantity": 40.0,
+            "package_id": cls.package.id,
+        })
+        cls.lot_a = cls.env["stock.lot"].create(
+            {"name": "LOT-A", "product_id": cls.product.id}
+        )
+        cls.lot_b = cls.env["stock.lot"].create(
+            {"name": "LOT-B", "product_id": cls.product.id}
+        )
+        cls.lot_c = cls.env["stock.lot"].create(
+            {"name": "LOT-C", "product_id": cls.product.id}
+        )
+
+    def _pallet_vals(self, **overrides):
+        vals = {
+            "owner_id": self.owner.id,
+            "product_id": self.product.id,
+            "sanitary_category_id": self.category.id,
+            "carton_qty": 40,
+            "dimension_id": self.dimension.id,
+            "reception_datetime": datetime(2026, 8, 20, 8, 0, 0),
+        }
+        vals.update(overrides)
+        return vals
+
+    def _create(self, **overrides):
+        return self.env["wms.pallet"].create(self._pallet_vals(**overrides))
+
+    # ------------------------------------------------------------------
+    # 1. Création : séquence, code-barres, état initial
+    # ------------------------------------------------------------------
+    def test_create_sets_sequence_barcode_and_draft_state(self):
+        pallet = self._create()
+        self.assertTrue(
+            pallet.name.startswith("PAL-"),
+            "La référence doit suivre la séquence PAL-00001",
+        )
+        self.assertEqual(len(pallet.name), 9, "Format attendu PAL- + 5 chiffres")
+        self.assertTrue(pallet.barcode, "Le code-barres est obligatoire")
+        self.assertEqual(pallet.state, "draft")
+        self.assertEqual(pallet.product_name, self.product.name)
+
+    def test_sequence_is_monotonic_across_pallets(self):
+        first = self._create()
+        second = self._create()
+        self.assertNotEqual(first.name, second.name)
+        self.assertNotEqual(first.barcode, second.barcode)
+
+    # ------------------------------------------------------------------
+    # 2. location_id suit le package (INV-004)
+    # ------------------------------------------------------------------
+    def test_location_follows_package_and_tracks_moves(self):
+        pallet = self._create(package_id=self.package.id)
+        self.assertEqual(pallet.location_id, self.stock)
+
+        self.package.location_id = self.other_loc
+        self.assertEqual(
+            pallet.location_id,
+            self.other_loc,
+            "location_id dérive du package, jamais saisi directement (INV-004)",
+        )
+
+        self.package.location_id = self.stock
+        self.assertEqual(pallet.location_id, self.stock, "Deux déplacements de suite")
+
+    # ------------------------------------------------------------------
+    # 3. stored exige un emplacement (INV-005)
+    # ------------------------------------------------------------------
+    def test_stored_state_requires_location(self):
+        pallet = self._create()
+        self.assertFalse(pallet.location_id)
+        with self.assertRaises(ValidationError):
+            pallet.state = "stored"
+
+    def test_stored_state_accepted_with_location(self):
+        pallet = self._create(package_id=self.package.id)
+        pallet.state = "stored"
+        self.assertEqual(pallet.state, "stored")
+
+    # ------------------------------------------------------------------
+    # 4. Données de dimension
+    # ------------------------------------------------------------------
+    def test_euro_pallet_dimension_data(self):
+        euro = self.env.ref("wms_pallet.pallet_dimension_euro")
+        self.assertEqual(euro.length_mm, 1200)
+        self.assertEqual(euro.width_mm, 800)
+        self.assertEqual(euro.height_mm, 1800)
+        self.assertEqual(euro.thickness_mm, 144)
+        self.assertAlmostEqual(euro.empty_weight_kg, 25.0, places=2)
+
+    def test_is_multi_lot_follows_the_lot_lines(self):
+        """Le bandeau « palette multi-lot » de la fiche lit ce booléen : le
+        client web ne sait pas évaluer len() dans une expression de vue."""
+        pallet = self._create(
+            carton_qty=20,
+            lot_line_ids=[
+                (0, 0, {"lot_id": self.lot_a.id, "expiry_date": date(2026, 12, 1),
+                        "carton_qty": 20}),
+            ],
+        )
+        self.assertFalse(pallet.is_multi_lot)
+        pallet.write({
+            "carton_qty": 30,
+            "lot_line_ids": [
+                (0, 0, {"lot_id": self.lot_b.id, "expiry_date": date(2026, 10, 15),
+                        "carton_qty": 10}),
+            ],
+        })
+        self.assertTrue(pallet.is_multi_lot)
+
+    # ------------------------------------------------------------------
+    # 5-6. Lot d'appel et DLC la plus proche (INV-063)
+    # ------------------------------------------------------------------
+    def test_nearest_expiry_drives_lot_and_date(self):
+        pallet = self._create(
+            carton_qty=30,
+            lot_line_ids=[
+                (0, 0, {"lot_id": self.lot_a.id, "expiry_date": date(2026, 12, 1),
+                        "carton_qty": 20}),
+                (0, 0, {"lot_id": self.lot_b.id, "expiry_date": date(2026, 10, 15),
+                        "carton_qty": 10}),
+            ],
+        )
+        self.assertEqual(pallet.expiry_date, date(2026, 10, 15))
+        self.assertEqual(pallet.lot_id, self.lot_b, "Lot d'appel FEFO")
+
+        pallet.write({
+            "carton_qty": 35,
+            "lot_line_ids": [
+                (0, 0, {"lot_id": self.lot_c.id, "expiry_date": date(2026, 9, 1),
+                        "carton_qty": 5}),
+            ],
+        })
+        self.assertEqual(pallet.expiry_date, date(2026, 9, 1))
+        self.assertEqual(pallet.lot_id, self.lot_c, "Recalcul après ajout d'une ligne")
+
+    def test_single_lot_line_drives_both_fields(self):
+        pallet = self._create(
+            carton_qty=12,
+            lot_line_ids=[
+                (0, 0, {"lot_id": self.lot_a.id, "expiry_date": date(2027, 1, 31),
+                        "carton_qty": 12}),
+            ],
+        )
+        self.assertEqual(pallet.lot_id, self.lot_a)
+        self.assertEqual(pallet.expiry_date, date(2027, 1, 31))
+
+    def test_pallet_without_lot_line_is_accepted(self):
+        pallet = self._create()
+        self.assertFalse(pallet.lot_id)
+        self.assertFalse(pallet.expiry_date)
+        self.assertTrue(pallet.exists(), "Lot et DLC inconnus → réception autorisée")
+
+    def test_expiry_without_lot_is_accepted(self):
+        pallet = self._create(
+            carton_qty=8,
+            lot_line_ids=[(0, 0, {"expiry_date": date(2026, 11, 5), "carton_qty": 8})],
+        )
+        self.assertEqual(pallet.expiry_date, date(2026, 11, 5))
+        self.assertFalse(pallet.lot_id, "Une DLC sans lot ne fabrique pas de lot d'appel")
+
+    def test_missing_expiry_is_not_treated_as_zero_or_infinite(self):
+        pallet = self._create(
+            carton_qty=20,
+            lot_line_ids=[
+                (0, 0, {"lot_id": self.lot_a.id, "carton_qty": 10}),
+                (0, 0, {"lot_id": self.lot_b.id, "expiry_date": date(2026, 10, 1),
+                        "carton_qty": 10}),
+            ],
+        )
+        self.assertEqual(pallet.expiry_date, date(2026, 10, 1))
+        self.assertEqual(pallet.lot_id, self.lot_b)
+
+    def test_single_lot_line_without_expiry_still_sets_lot(self):
+        pallet = self._create(
+            carton_qty=6,
+            lot_line_ids=[(0, 0, {"lot_id": self.lot_a.id, "carton_qty": 6})],
+        )
+        self.assertFalse(pallet.expiry_date)
+        self.assertEqual(pallet.lot_id, self.lot_a)
+
+    def test_two_lots_without_expiry_leave_call_lot_empty(self):
+        pallet = self._create(
+            carton_qty=10,
+            lot_line_ids=[
+                (0, 0, {"lot_id": self.lot_a.id, "carton_qty": 5}),
+                (0, 0, {"lot_id": self.lot_b.id, "carton_qty": 5}),
+            ],
+        )
+        self.assertFalse(pallet.expiry_date)
+        self.assertFalse(pallet.lot_id, "Aucun tie-break arbitraire entre deux lots")
+
+    # ------------------------------------------------------------------
+    # Régressions : unicité, 1-1 package, mono-client, mono-article
+    # ------------------------------------------------------------------
+    @mute_logger("odoo.sql_db")
+    def test_duplicate_name_is_refused(self):
+        pallet = self._create()
+        other = self._create()
+        with self.assertRaises(IntegrityError):
+            with self.env.cr.savepoint():
+                other.name = pallet.name
+
+    @mute_logger("odoo.sql_db")
+    def test_duplicate_barcode_is_refused(self):
+        """L'unicité se vérifie à la création : la réécriture est interdite.
+
+        Depuis INV-003, un code-barres posé ne se réécrit plus, donc le doublon
+        ne peut apparaître qu'au moment de la création.
+        """
+        pallet = self._create()
+        with self.assertRaises(IntegrityError):
+            with self.env.cr.savepoint():
+                self._create(barcode=pallet.barcode)
+
+    @mute_logger("odoo.sql_db")
+    def test_package_is_bound_to_a_single_pallet(self):
+        self._create(package_id=self.package.id)
+        with self.assertRaises(IntegrityError):
+            with self.env.cr.savepoint():
+                self._create(package_id=self.package.id)
+
+    def test_package_with_pallet_cannot_be_deleted(self):
+        self._create(package_id=self.package.id)
+        with self.assertRaises(Exception):
+            with self.env.cr.savepoint():
+                self.package.unlink()
+
+    def test_single_owner_single_product(self):
+        pallet = self._create(
+            carton_qty=10,
+            lot_line_ids=[
+                (0, 0, {"lot_id": self.lot_a.id, "carton_qty": 10}),
+            ],
+        )
+        foreign_lot = self.env["stock.lot"].create(
+            {"name": "LOT-X", "product_id": self.other_product.id}
+        )
+        with self.assertRaises(ValidationError):
+            pallet.write({
+                "carton_qty": 20,
+                "lot_line_ids": [(0, 0, {"lot_id": foreign_lot.id, "carton_qty": 10})],
+            })
+
+    def test_duplicate_lot_on_same_pallet_is_refused(self):
+        with self.assertRaises(ValidationError):
+            self._create(
+                carton_qty=10,
+                lot_line_ids=[
+                    (0, 0, {"lot_id": self.lot_a.id, "carton_qty": 5}),
+                    (0, 0, {"lot_id": self.lot_a.id, "carton_qty": 5}),
+                ],
+            )
+
+    # ------------------------------------------------------------------
+    # Cohérence des cartons (INV-064) et carton_qty > 0
+    # ------------------------------------------------------------------
+    def test_lot_carton_total_must_match_pallet(self):
+        with self.assertRaises(ValidationError):
+            self._create(
+                carton_qty=40,
+                lot_line_ids=[
+                    (0, 0, {"lot_id": self.lot_a.id, "carton_qty": 10}),
+                ],
+            )
+
+    @mute_logger("odoo.sql_db")
+    def test_zero_carton_qty_is_refused(self):
+        # Guarded by a database CHECK rather than a Python constraint: the rule
+        # is absolute and must hold even for writes that bypass the ORM.
+        with self.assertRaises(IntegrityError):
+            with self.env.cr.savepoint():
+                self._create(carton_qty=0)
+
+    @mute_logger("odoo.sql_db")
+    def test_negative_carton_qty_is_refused(self):
+        with self.assertRaises(IntegrityError):
+            with self.env.cr.savepoint():
+                self._create(carton_qty=-5)
+
+    # ------------------------------------------------------------------
+    # expiry_date / lot_id non saisissables (INV-063)
+    # ------------------------------------------------------------------
+    def test_expiry_and_lot_are_readonly_computed(self):
+        pallet_model = self.env["wms.pallet"]
+        self.assertTrue(
+            pallet_model._fields["expiry_date"].compute,
+            "expiry_date doit être calculée depuis les lignes (INV-063)",
+        )
+        self.assertTrue(pallet_model._fields["expiry_date"].store)
+        self.assertFalse(pallet_model._fields["expiry_date"].inverse)
+        self.assertTrue(pallet_model._fields["lot_id"].compute)
+        self.assertTrue(pallet_model._fields["lot_id"].store)
+        self.assertFalse(pallet_model._fields["lot_id"].inverse)
+
+    # ------------------------------------------------------------------
+    # INV-003 — le code-barres est immuable
+    # ------------------------------------------------------------------
+    def test_barcode_cannot_be_rewritten(self):
+        """Un code-barres réécrit rend la palette introuvable au scan.
+
+        L'étiquette est imprimée en réception ; le scan d'expédition s'appuie
+        dessus. Une réécriture ne produit aucun signal avant le quai.
+        """
+        pallet = self._create()
+        original = pallet.barcode
+        with self.assertRaises(ValidationError):
+            pallet.barcode = "AUTRE-CODE"
+        pallet.invalidate_recordset()
+        self.assertEqual(pallet.barcode, original, "Aucune écriture ne doit passer")
+
+    def test_writing_the_same_barcode_is_not_an_error(self):
+        pallet = self._create()
+        pallet.barcode = pallet.barcode
+        self.assertTrue(pallet.barcode)
+
+    # ------------------------------------------------------------------
+    # Le propriétaire est figé dès que la palette est rangée
+    # ------------------------------------------------------------------
+    def test_owner_cannot_change_once_stored(self):
+        """La ségrégation par client est le premier pilier du WMS.
+
+        Un changement de propriétaire sur une palette en stock ferait basculer
+        la marchandise d'un client dans le compte d'un autre, avec effet sur la
+        facturation et sur la couverture du risque.
+        """
+        pallet = self._create(package_id=self.package.id)
+        pallet.state = "stored"
+        with self.assertRaises(ValidationError):
+            pallet.owner_id = self.other_owner
+        pallet.invalidate_recordset()
+        self.assertEqual(pallet.owner_id, self.owner)
+
+    def test_owner_can_still_be_corrected_in_draft(self):
+        """Corriger une erreur de saisie reste possible, par un geste explicite."""
+        pallet = self._create()
+        pallet.owner_id = self.other_owner
+        self.assertEqual(pallet.owner_id, self.other_owner)
+
+    def test_returning_to_draft_reopens_the_owner(self):
+        pallet = self._create(package_id=self.package.id)
+        pallet.state = "stored"
+        pallet.state = "draft"
+        pallet.owner_id = self.other_owner
+        self.assertEqual(pallet.owner_id, self.other_owner)
+
+    def test_product_cannot_change_once_stored(self):
+        """Règle : « 1 palette = 1 client + 1 article » tout au long du cycle de vie.
+
+        Un changement d'article sur une palette en stock relabelliserait
+        silencieusement la marchandise, avec effet sur INV-002, la
+        facturation par article et la couverture du risque.
+        """
+        pallet = self._create(package_id=self.package.id)
+        pallet.state = "stored"
+        with self.assertRaises(ValidationError):
+            pallet.product_id = self.other_product
+        pallet.invalidate_recordset()
+        self.assertEqual(pallet.product_id, self.product)
+
+    def test_product_can_still_be_corrected_in_draft(self):
+        """Corriger une erreur de saisie reste possible, par un geste explicite."""
+        pallet = self._create()
+        pallet.product_id = self.other_product
+        self.assertEqual(pallet.product_id, self.other_product)
+
+    def test_returning_to_draft_reopens_the_product(self):
+        pallet = self._create(package_id=self.package.id)
+        pallet.state = "stored"
+        pallet.state = "draft"
+        pallet.product_id = self.other_product
+        self.assertEqual(pallet.product_id, self.other_product)
+
+    # ------------------------------------------------------------------
+    # declared_value non bloquante
+    # ------------------------------------------------------------------
+    def test_declared_value_is_optional(self):
+        pallet = self._create()
+        self.assertEqual(pallet.declared_value, 0.0)
+
+    # ------------------------------------------------------------------
+    # Non-régression de wms_package_label
+    # ------------------------------------------------------------------
+    def test_package_without_pallet_keeps_its_own_behaviour(self):
+        """Non-régression de `wms_package_label` : un colis sans palette vit sa vie.
+
+        La version précédente de ce test vérifiait qu'une recherche ne trouvait
+        rien — ce qui aurait été vrai même sans le module. Celle-ci exerce le
+        colis : il se crée, reçoit du stock, se déplace et s'archive, sans
+        qu'aucune contrainte de `wms_pallet` ne s'y oppose.
+        """
+        loose = self.env["stock.package"].create({"name": "PACK-LOOSE"})
+        self.env["stock.quant"].create({
+            "product_id": self.product.id,
+            "location_id": self.stock.id,
+            "quantity": 5.0,
+            "package_id": loose.id,
+        })
+        loose.location_id = self.other_loc
+        self.assertEqual(loose.location_id, self.other_loc)
+        self.assertFalse(loose.wms_pallet_id, "Aucune palette ne lui est rattachée")
+        # Le colis d'une palette est protégé par ondelete="restrict" ; celui-ci
+        # ne l'est que par ses quants, comportement natif d'Odoo. La différence
+        # est exactement ce que le test doit montrer.
+        with self.assertRaises(Exception):
+            with self.env.cr.savepoint():
+                loose.unlink()
+
+    def test_multi_company_rule_isolates_pallets(self):
+        """La règle d'enregistrement isole bien par société.
+
+        Le domaine `company_ids + [False]` est correct, mais rien ne le
+        vérifiait : une règle inopérante ne se voit qu'au moment où deux
+        sociétés partagent une base.
+        """
+        other_company = self.env["res.company"].create({"name": "Société Casablanca"})
+        mine = self._create()
+        theirs = self._create(company_id=other_company.id)
+
+        user = self.env["res.users"].create({
+            "name": "Utilisateur société courante",
+            "login": "single_company@wms.test",
+            "company_id": self.env.company.id,
+            "company_ids": [(6, 0, [self.env.company.id])],
+            "group_ids": [(4, self.env.ref("stock.group_stock_user").id)],
+        })
+        visible = self.env["wms.pallet"].with_user(user).search([])
+        self.assertIn(mine, visible)
+        self.assertNotIn(
+            theirs, visible,
+            "Une palette d'une autre société ne doit pas être visible",
+        )
+
+    # ------------------------------------------------------------------
+    # ACL : suppression d'une ligne de lot réservée aux managers
+    # ------------------------------------------------------------------
+    def test_stock_user_cannot_unlink_lot_line(self):
+        """`wms.pallet.lot` ne doit pas s'unlink pour un simple magasinier.
+
+        Une ligne supprimée par un utilisateur `stock.group_stock_user` peut
+        être suivie d'une écriture de `residual_carton_qty` (déjà permise) qui
+        satisfait le contrôle de somme différé sans que rien ne signale la
+        perte du lot/DLC de la ligne effacée — aucun mouvement physique ne
+        l'exige, et rien ne peut la reconstituer. La suppression reste
+        réservée à `stock.group_stock_manager`, seul habilité aux opérations
+        destructrices sur les autres modèles `wms_pallet` (le colis lui-même,
+        `wms.pallet`).
+        """
+        pallet = self._create(
+            carton_qty=10,
+            lot_line_ids=[(0, 0, {"lot_id": self.lot_a.id, "carton_qty": 10})],
+        )
+        line = pallet.lot_line_ids
+        user = self.env["res.users"].create({
+            "name": "Magasinier",
+            "login": "warehouse_user@wms.test",
+            "group_ids": [(4, self.env.ref("stock.group_stock_user").id)],
+        })
+        with self.assertRaises(AccessError):
+            line.with_user(user).unlink()
+        self.assertTrue(line.exists(), "La ligne ne doit pas avoir été supprimée")
+
+    def test_stock_manager_can_still_unlink_lot_line(self):
+        """Non-régression : le manager conserve le droit de suppression."""
+        pallet = self._create(
+            carton_qty=10,
+            lot_line_ids=[(0, 0, {"lot_id": self.lot_a.id, "carton_qty": 10})],
+        )
+        line = pallet.lot_line_ids
+        manager = self.env["res.users"].create({
+            "name": "Responsable entrepôt",
+            "login": "warehouse_manager@wms.test",
+            "group_ids": [(4, self.env.ref("stock.group_stock_manager").id)],
+        })
+        line.with_user(manager).unlink()
+        self.assertFalse(line.exists())

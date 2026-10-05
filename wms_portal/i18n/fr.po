@@ -1,0 +1,187 @@
+# French translation for wms_portal
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# Passe de traduction intégrale de la suite : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_portal 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+
+#. module: wms_portal
+#: model:ir.model.fields,field_description:wms_portal.field_wms_portal_stock_history__history_date
+msgid "As-of Date"
+msgstr "Date de référence"
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
+msgid "As-of date"
+msgstr "Date de référence"
+
+#. module: wms_portal
+#: model:ir.model.fields,field_description:wms_portal.field_wms_portal_stock_history__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_portal
+#: model:ir.model.fields,field_description:wms_portal.field_wms_portal_stock_history__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_portal
+#: model:ir.model.fields,field_description:wms_portal.field_wms_portal_stock_history__display_name
+#: model:ir.model.fields,field_description:wms_portal.field_report_wms_portal_stock_history_xlsx__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
+msgid "Download PDF"
+msgstr "Télécharger PDF"
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
+msgid "Download XLSX"
+msgstr "Télécharger XLSX"
+
+#. module: wms_portal
+#: model:ir.model.fields,field_description:wms_portal.field_wms_portal_stock_history__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_portal
+#: model:ir.model.fields,field_description:wms_portal.field_wms_portal_stock_history__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_stock
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
+#: model_terms:ir.ui.view,arch_db:wms_portal.report_stock_history_pdf
+msgid "Location"
+msgstr "Emplacement"
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_stock
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
+#: model_terms:ir.ui.view,arch_db:wms_portal.report_stock_history_pdf
+msgid "Lot/Serial"
+msgstr "Lot/série"
+
+#. module: wms_portal
+#: model:ir.model,name:wms_portal.model_report_wms_portal_stock_history_xlsx
+msgid "Portal — Stock History XLSX Report"
+msgstr "Portail — Rapport historique de stock XLSX"
+
+#. module: wms_portal
+#: model:ir.model,name:wms_portal.model_wms_portal_stock_history
+msgid "Portal — Stock-at-a-date Export Payload"
+msgstr "Portail — Données d'export du stock à une date"
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_home_stock
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_stock
+msgid "My Stock"
+msgstr "Mon stock"
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
+msgid "No stock found for this date."
+msgstr "Aucun stock trouvé pour cette date."
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_stock
+msgid "No stock on hand for your account."
+msgstr "Aucun stock disponible pour votre compte."
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_stock
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
+#: model_terms:ir.ui.view,arch_db:wms_portal.report_stock_history_pdf
+msgid "Owner"
+msgstr "Propriétaire"
+
+#. module: wms_portal
+#: model:ir.model.fields,field_description:wms_portal.field_wms_portal_stock_history__owner_partner_ids
+msgid "Owner Partners"
+msgstr "Clients propriétaires"
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.report_stock_history_pdf
+msgid "Owners:"
+msgstr "Propriétaires :"
+
+#. module: wms_portal
+#: model:ir.model.fields,help:wms_portal.field_wms_portal_stock_history__owner_partner_ids
+msgid "Partners whose stock is included in this export."
+msgstr "Partenaires dont le stock est inclus dans cet export."
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_stock
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
+#: model_terms:ir.ui.view,arch_db:wms_portal.report_stock_history_pdf
+msgid "Product"
+msgstr "Produit"
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_stock
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
+#: model_terms:ir.ui.view,arch_db:wms_portal.report_stock_history_pdf
+msgid "Qty"
+msgstr "Qté"
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_stock
+msgid "Real-Time Stock"
+msgstr "Stock en temps réel"
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
+msgid "Show"
+msgstr "Afficher"
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
+msgid "Stock History"
+msgstr "Historique du stock"
+
+#. module: wms_portal
+#: model:ir.actions.report,name:wms_portal.action_report_stock_history_pdf
+msgid "Stock History PDF"
+msgstr "Historique du stock PDF"
+
+#. module: wms_portal
+#: model:ir.actions.report,name:wms_portal.action_report_stock_history_xlsx
+msgid "Stock History XLSX"
+msgstr "Historique du stock XLSX"
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.report_stock_history_pdf
+msgid "Stock History —"
+msgstr "Historique du stock —"
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
+msgid "Stock as of"
+msgstr "Stock au"
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
+msgid "Stock as of date"
+msgstr "Stock à une date donnée"
+
+#. module: wms_portal
+#: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_stock
+msgid "View History / Download"
+msgstr "Voir l'historique / Télécharger"

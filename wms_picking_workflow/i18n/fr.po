@@ -1,0 +1,18 @@
+# French translation for wms_picking_workflow
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# Traduction de la phase 9 : libellés, écrans et messages. Les textes d'aide
+# (help=) restent à traduire, ils ne bloquent pas l'usage.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_picking_workflow 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-10 00:00+0000\n"
+"PO-Revision-Date: 2026-09-10 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"

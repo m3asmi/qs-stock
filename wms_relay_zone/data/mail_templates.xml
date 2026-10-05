@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+
+        <!-- Stagnation en zone relais : rendue sur la revue quotidienne,
+             envoyée au chef d'entrepôt. Les lignes au-delà du seuil et le seuil
+             lui-même sont passés par le contexte de rendu — le corps ne refait
+             aucun calcul, il affiche ce que la revue a conclu. -->
+        <record id="mail_template_relay_stagnation" model="mail.template">
+            <field name="name">stagnation en zone relais</field>
+            <field name="model_id" ref="model_wms_relay_review"/>
+            <field name="subject">[{{ user.company_id.name }}] Stagnation en zone relais — revue du {{ object.date }}</field>
+            <field name="email_from">{{ user.company_id.email_formatted or user.company_id.name }}</field>
+            <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Bonjour,</p>
+    <p>
+        La revue des zones relais du <strong t-out="object.date"/> relève des palettes
+        immobilisées depuis <strong t-out="ctx.get('wms_stagnation_days')"/> jour(s) ou plus.
+    </p>
+    <table style="border-collapse: collapse; margin: 12px 0;">
+        <tr>
+            <th style="text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid #ccc;">Zone relais</th>
+            <th style="text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid #ccc;">Client propriétaire</th>
+            <th style="text-align: right; padding: 4px 12px 4px 0; border-bottom: 1px solid #ccc;">Palettes</th>
+            <th style="text-align: right; padding: 4px 0; border-bottom: 1px solid #ccc;">Plus ancienne (jours)</th>
+        </tr>
+        <tr t-foreach="ctx.get('wms_stagnating_rows') or []" t-as="row">
+            <td style="padding: 4px 12px 4px 0;" t-out="row['zone']"/>
+            <td style="padding: 4px 12px 4px 0;" t-out="row['owner']"/>
+            <td style="padding: 4px 12px 4px 0; text-align: right;" t-out="row['pallets']"/>
+            <td style="padding: 4px 0; text-align: right;" t-out="row['age']"/>
+        </tr>
+    </table>
+    <p>
+        Une zone relais est un lieu de passage : ces palettes attendent une mise en
+        emplacement, un transfert ou une décision. Le détail complet figure sur la revue
+        du jour, dans Inventaire → Rapports → Revue des zones relais.
+    </p>
+    <p>— <t t-out="user.company_id.name"/>, alerte automatique du WMS</p>
+</div>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+
+    </data>
+</odoo>

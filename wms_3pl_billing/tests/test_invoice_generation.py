@@ -1,0 +1,728 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+"""
+Recurring contract integration tests for the full month-end invoice-generation path.
+
+Covers the previously-untested ``_generate_invoice_draft`` /
+``action_wms_billing_month_end`` account.move-creation path. This is the
+coverage gap that let the ``contract.line`` has-no-``tax_ids`` crash ship:
+the existing suite only exercised ``_get_quantity_to_invoice`` (qty math) in
+isolation and never reached the draft-invoice builder.
+
+Uses ``AccountTestInvoicingCommon`` so a chart of accounts, journals, income
+accounts and sale taxes exist (``product_a`` carries ``taxes_id``).
+"""
+
+import datetime
+from unittest.mock import patch
+
+from psycopg2 import IntegrityError
+
+from odoo import Command
+from odoo.exceptions import UserError, ValidationError
+from odoo.tests import tagged
+
+
+from odoo.addons.wms_3pl_billing.models._evidence_capability import (
+    with_evidence_write_capability,
+)
+
+from odoo.addons.wms_stock_snapshot.models.wms_stock_snapshot import (
+    with_snapshot_creation_capability,
+)
+
+from .common_invoice_generation import TestWmsInvoiceGenerationBase
+
+
+def _wms_category_vals(env):
+    """Catégorie ONSSA, uniquement là où le champ existe.
+
+    Le champ vient de wms_zone_constraint et devient obligatoire avec wms_onssa_ma ;
+    aucun des deux n'est une dépendance de ce module, d'où la double garde.
+    """
+    if "wms_zone_category_id" not in env["product.template"]._fields:
+        return {}
+    category = env.ref("wms_onssa_ma.cat_alimentaire_ambiant", raise_if_not_found=False)
+    return {"wms_zone_category_id": category.id} if category else {}
+
+
+def _backfill_category_on_create(original_create):
+    """Wrap ``ProductTemplate.create`` to supply the ONSSA category.
+
+    ``AccountTestInvoicingCommon`` (via ``ProductCommon``, in Odoo core) creates
+    its own demo products (``product_a``, ``service_product``, ...) inside
+    ``super().setUpClass()``, before this test file gets a chance to pass
+    ``wms_zone_category_id`` explicitly — those vals dicts live in Odoo core,
+    out of this module's reach. This wrapper posts the same ambient category
+    Approach C uses everywhere else, only where the field exists, only for the
+    duration of ``setUpClass()``. It is not a model default: nothing changes
+    outside this test file's own setup window.
+    """
+
+    def _create(self, vals_list):
+        if "wms_zone_category_id" in self._fields:
+            category = self.env.ref(
+                "wms_onssa_ma.cat_alimentaire_ambiant", raise_if_not_found=False
+            )
+            if category:
+                items = [vals_list] if isinstance(vals_list, dict) else vals_list
+                for vals in items:
+                    vals.setdefault("wms_zone_category_id", category.id)
+        return original_create(self, vals_list)
+
+    return _create
+
+
+@tagged("post_install", "-at_install")
+class TestWmsInvoiceGeneration(TestWmsInvoiceGenerationBase):
+    """End-to-end month-end invoice-generation behavior."""
+
+    def test_generate_invoice_draft_creates_taxed_invoice(self):
+        """Full path: a draft out_invoice with the right qty/price/account/taxes.
+
+        RED on the unfixed code (``line.tax_ids`` → AttributeError, no move).
+        GREEN after deriving taxes from ``product_id.taxes_id``.
+        """
+        self._validate_and_confirm()
+
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, self.period_start, self.period_end
+        )
+
+        # A draft customer invoice was created for the owner.
+        self.assertTrue(move, "No invoice was created (expected a draft account.move)")
+        self.assertEqual(move.move_type, "out_invoice")
+        self.assertEqual(move.state, "draft")
+        self.assertEqual(move.partner_id, self.owner)
+        self.assertEqual(move.company_id, self.contract.company_id)
+        self.assertEqual(move.currency_id, self.contract.company_id.currency_id)
+        self.assertEqual(move.x_wms_validation_state, "draft")
+        self.assertEqual(move.x_wms_contract_id, self.contract)
+
+        # Exactly one billable invoice line.
+        inv_lines = move.invoice_line_ids
+        self.assertEqual(len(inv_lines), 1)
+        inv_line = inv_lines
+
+        # Quantity = snapshot qty (rule-of-23 with no late entries → 21.0).
+        self.assertAlmostEqual(inv_line.quantity, 21.0, places=2)
+        self.assertAlmostEqual(inv_line.price_unit, 10.0, places=2)
+
+        # Income account = contract line's product income account.
+        expected_account = self.env["contract.contract"]._get_invoice_account(self.line)
+        self.assertEqual(inv_line.account_id.id, expected_account)
+
+        # Taxes derive from the product's sale taxes, company-scoped.
+        expected_taxes = self.product.taxes_id.filtered(
+            lambda t: not t.company_id or t.company_id == self.contract.company_id
+        )
+        self.assertTrue(expected_taxes, "Fixture product must carry sale taxes")
+        self.assertEqual(inv_line.tax_ids, expected_taxes)
+
+    def test_income_account_falls_back_to_the_sale_journal(self):
+        """Article et catégorie sans compte de produits : la ligne prend le
+        compte par défaut du journal de vente, jamais un compte vide."""
+        self.product.property_account_income_id = False
+        self.product.categ_id.property_account_income_categ_id = False
+        self._validate_and_confirm()
+
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, self.period_start, self.period_end
+        )
+
+        self.assertTrue(move.journal_id.default_account_id)
+        self.assertEqual(
+            move.invoice_line_ids.account_id, move.journal_id.default_account_id
+        )
+
+    def test_storage_basis_is_frozen_onto_its_invoice_line(self):
+        """L'assiette produite est rattachée à la facture qu'elle a servie.
+
+        L'assiette est la pièce que le client peut contester six mois plus
+        tard : elle doit rester lisible ligne à ligne (une palette, un motif)
+        et rattachée à la ligne de facture qui l'a facturée. Le rattachement
+        n'est posé qu'ICI, strictement après le succès réel de
+        ``account.move.create()`` — voir
+        ``contract.contract._wms_link_storage_basis_invoice_lines``.
+        """
+        self._validate_and_confirm()
+
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, self.period_start, self.period_end
+        )
+
+        storage_line = move.invoice_line_ids.filtered(
+            lambda inv_line: inv_line.contract_line_id == self.line
+        )
+        self.assertEqual(len(storage_line), 1)
+        self.assertAlmostEqual(storage_line.quantity, 21.0, places=2)
+
+        rows = self.env["wms.billing.stock.basis"].search(
+            [
+                ("contract_id", "=", self.contract.id),
+                ("period_start", "=", self.period_start),
+                ("period_end", "=", self.period_end),
+            ]
+        )
+        self.assertEqual(len(rows), 21, "une ligne d'assiette par palette")
+        self.assertEqual(rows.mapped("invoice_line_id"), storage_line)
+        self.assertEqual(rows.mapped("invoice_id"), move)
+        self.assertEqual(
+            set(rows.mapped("reason")),
+            {"receipt"},
+            "les 21 palettes sont reçues pendant la période facturée",
+        )
+        self.assertTrue(
+            all(rows.mapped("pallet_name")),
+            "chaque ligne porte la référence de sa palette (INV-119)",
+        )
+
+    def test_invoiced_storage_basis_is_never_recomputed(self):
+        """Une facture émise ne se réécrit pas : l'assiette gelée est finale.
+
+        Une palette antidatée après coup — correction de saisie tardive,
+        import rétroactif — ne doit pas pouvoir gonfler l'assiette d'une
+        période déjà facturée. C'est la garantie qui rend l'assiette
+        opposable ; sans elle, le montant facturé et sa justification
+        divergeraient silencieusement.
+        """
+        self._validate_and_confirm()
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, self.period_start, self.period_end
+        )
+        self.assertAlmostEqual(move.invoice_line_ids.quantity, 21.0, places=2)
+
+        self._wms_pallets(5)
+
+        requantified = self.line._get_quantity_to_invoice(
+            self.period_start, self.period_end, self.period_end
+        )
+
+        self.assertAlmostEqual(
+            requantified,
+            21.0,
+            places=2,
+            msg="l'assiette gelée est rendue telle quelle, jamais remesurée",
+        )
+        self.assertEqual(
+            self.env["wms.billing.stock.basis"].search_count(
+                [
+                    ("contract_id", "=", self.contract.id),
+                    ("period_start", "=", self.period_start),
+                ]
+            ),
+            21,
+        )
+
+    def test_contract_and_unlinked_move_wms_identity_cannot_be_forged(self):
+        with self.assertRaises(UserError):
+            self.env["contract.contract"].sudo().create(
+                {
+                    "name": "Forged validated contract",
+                    "partner_id": self.owner.id,
+                    "x_wms_validation_state": "invoiced",
+                }
+            )
+        with self.assertRaises(UserError):
+            self.contract.sudo().write({"x_wms_validation_state": "invoiced"})
+        with self.assertRaises(UserError):
+            self.env["account.move"].sudo().create(
+                {
+                    "move_type": "out_invoice",
+                    "partner_id": self.owner.id,
+                    "x_wms_contract_id": self.contract.id,
+                    "x_wms_period_start": self.period_start,
+                    "x_wms_period_end": self.period_end,
+                }
+            )
+        ordinary_move = (
+            self.env["account.move"]
+            .sudo()
+            .create({"move_type": "out_invoice", "partner_id": self.owner.id})
+        )
+        explicit_false_identity_move = (
+            self.env["account.move"]
+            .sudo()
+            .create(
+                {
+                    "move_type": "out_invoice",
+                    "partner_id": self.owner.id,
+                    "x_wms_contract_id": False,
+                    "x_wms_period_start": False,
+                    "x_wms_period_end": False,
+                }
+            )
+        )
+        self.assertFalse(explicit_false_identity_move.x_wms_contract_id)
+        ordinary_move.write(
+            {
+                "x_wms_contract_id": False,
+                "x_wms_period_start": False,
+                "x_wms_period_end": False,
+            }
+        )
+        with self.assertRaises(UserError):
+            ordinary_move.write({"x_wms_contract_id": self.contract.id})
+
+    def test_contract_period_unique_constraint_and_cancelled_replacement(self):
+        self._validate_and_confirm()
+        first = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, self.period_start, self.period_end
+        )
+        with self.assertRaises(ValidationError):
+            self.env["contract.contract"]._generate_invoice_draft(
+                self.contract, self.period_start, self.period_end
+            )
+
+        first.button_cancel()
+        replacement = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, self.period_start, self.period_end
+        )
+        self.assertTrue(replacement)
+        self.assertNotEqual(first, replacement)
+        self.assertEqual(first.state, "cancel")
+        self.assertEqual(
+            replacement.x_wms_active_contract_period_key,
+            "%s:%s:%s" % (self.contract.id, self.period_start, self.period_end),
+        )
+
+    def test_internal_creation_rejects_partial_or_noncanonical_identity(self):
+        self._validate_and_confirm()
+        with self.assertRaisesRegex(UserError, "complete contract and period"):
+            self.env["contract.contract"]._wms_create_billing_move(
+                {
+                    "move_type": "out_invoice",
+                    "partner_id": self.owner.id,
+                    "x_wms_contract_id": self.contract.id,
+                }
+            )
+        with self.assertRaisesRegex(UserError, "partner"):
+            self.env["contract.contract"]._wms_create_billing_move(
+                {
+                    "move_type": "out_invoice",
+                    "partner_id": self.env["res.partner"]
+                    .create({"name": "Wrong invoice owner"})
+                    .id,
+                    "company_id": self.contract.company_id.id,
+                    "currency_id": self.contract.currency_id.id,
+                    "journal_id": self.contract.journal_id.id,
+                    "invoice_date": self.period_end,
+                    "x_wms_contract_id": self.contract.id,
+                    "x_wms_period_start": self.period_start,
+                    "x_wms_period_end": self.period_end,
+                }
+            )
+
+    def test_existing_exact_identity_move_is_validated_not_silently_accepted(self):
+        self._validate_and_confirm()
+        wrong_partner = self.env["res.partner"].create({"name": "Legacy wrong owner"})
+        malformed = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, self.period_start, self.period_end
+        )
+        with_evidence_write_capability(malformed).write(
+            {"partner_id": wrong_partner.id}
+        )
+        malformed = malformed.with_env(self.env)
+        with self.assertRaisesRegex(UserError, "partner"):
+            self.env["contract.contract"]._wms_validate_existing_billing_move(
+                malformed, self.contract, self.period_start, self.period_end
+            )
+
+    def test_unlinked_wms_invoice_identity_determinants_are_immutable(self):
+        self._validate_and_confirm()
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, self.period_start, self.period_end
+        )
+        self.assertFalse(move._wms_has_financial_evidence())
+        attempts = {
+            "x_wms_period_start": self.period_start + datetime.timedelta(days=1),
+            "company_id": self.env.company.id,
+            "partner_id": self.env["res.partner"].create({"name": "Other"}).id,
+            "currency_id": self.env.ref("base.EUR").id,
+            "journal_id": move.journal_id.id,
+            "invoice_payment_term_id": False,
+            "move_type": "entry",
+            "invoice_date": self.period_start,
+        }
+        for field_name, value in attempts.items():
+            with self.subTest(field=field_name), self.assertRaises(UserError):
+                move.write({field_name: value})
+
+    def test_cross_company_identity_is_rejected_before_period_uniqueness(self):
+        self._validate_and_confirm()
+        self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, self.period_start, self.period_end
+        )
+        other_data = self.setup_other_company(name="Wrong invoice company")
+        self.env.user.company_ids = [Command.link(other_data["company"].id)]
+        with self.assertRaisesRegex(UserError, "company"):
+            self.env["contract.contract"]._wms_create_billing_move(
+                {
+                    "move_type": "out_invoice",
+                    "partner_id": self.owner.id,
+                    "company_id": other_data["company"].id,
+                    "currency_id": self.contract.currency_id.id,
+                    "journal_id": other_data["default_journal_sale"].id,
+                    "invoice_date": self.period_end,
+                    "x_wms_contract_id": self.contract.id,
+                    "x_wms_period_start": self.period_start,
+                    "x_wms_period_end": self.period_end,
+                }
+            )
+
+    def test_month_end_cron_creates_invoice(self):
+        """action_wms_billing_month_end reaches account.move.create without crashing.
+
+        Drives the cron entry point against a current-month period so the
+        contract is picked up; asserts a draft invoice now exists for the owner
+        (previously invoices_created=0 due to the AttributeError).
+        """
+        self._validate_and_confirm()
+
+        # Re-home the snapshot/line onto the current month so the cron's
+        # month-end period selects them.
+        today = datetime.date.today()
+        period_start = today.replace(day=1)
+
+        self._create_done_picking(
+            self.env.company,
+            self.owner,
+            21.0,
+            datetime.datetime.combine(period_start, datetime.time(12)),
+            picking_code="incoming",
+            product=self.product,
+        )
+
+        before = self.env["account.move"].search_count(
+            [("x_wms_contract_id", "=", self.contract.id)]
+        )
+        self.env["contract.contract"].action_wms_billing_month_end()
+        after = self.env["account.move"].search_count(
+            [("x_wms_contract_id", "=", self.contract.id)]
+        )
+        self.assertGreater(
+            after,
+            before,
+            "Month-end cron created no invoice for the validated contract",
+        )
+
+    def test_invoice_generation_no_product_taxes(self):
+        """Edge: product with NO sale taxes → invoice still created, empty taxes.
+
+        Mis-derivation or a hard tax requirement would raise; the line must come
+        out untaxed with no error.
+        """
+        self._validate_and_confirm()
+
+        notax_product = self.env["product.product"].create(
+            {
+                "name": "Untaxed Storage Service",
+                "type": "service",
+                "uom_id": self.env.ref("uom.product_uom_unit").id,
+                "taxes_id": [Command.clear()],
+                "property_account_income_id": self.company_data[
+                    "default_account_revenue"
+                ].id,
+                **_wms_category_vals(self.env),
+            }
+        )
+        self.line.product_id = notax_product
+
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, self.period_start, self.period_end
+        )
+
+        self.assertTrue(move, "Invoice must still be created for an untaxed product")
+        self.assertEqual(len(move.invoice_line_ids), 1)
+        self.assertFalse(
+            move.invoice_line_ids.tax_ids,
+            "Untaxed product must yield an empty tax set",
+        )
+
+    def test_cross_company_invoice_values_and_environment_follow_contract(self):
+        accounting = self._cross_company_accounting()
+        other_company, revenue_account, receivable_account, journal, sale_tax = (
+            accounting
+        )
+        self.env.user.company_ids = [Command.link(other_company.id)]
+        contract_currency = self.env.ref("base.USD")
+        owner = self.env["res.partner"].create({"name": "TASK-057 EUR Owner"})
+        owner.with_company(
+            other_company
+        ).property_account_receivable_id = receivable_account
+        contract, handling_line = self._cross_company_contract(
+            other_company, owner, journal, contract_currency, revenue_account, sale_tax
+        )
+        self._seed_cross_company_evidence(other_company, owner)
+        contract.action_wms_validate()
+        contract.action_wms_confirm_invoicing()
+        self.assertEqual(contract.currency_id, contract_currency)
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            contract, self.period_start, self.period_end
+        )
+        self.assertTrue(move)
+        self._assert_cross_company_invoice(
+            move,
+            other_company,
+            contract_currency,
+            journal,
+            revenue_account,
+            sale_tax,
+            handling_line,
+        )
+
+    def test_month_end_creates_fresh_company_scoped_snapshots_and_invoices(self):
+        data = self._setup_two_company_month_end_storage(3.0, 7.0)
+
+        self.env["contract.contract"].action_wms_billing_month_end()
+
+        snapshots = self.env["wms.stock.snapshot"].search(
+            [
+                ("date", "=", data["period_end"]),
+                ("owner_id", "=", data["owner"].id),
+                ("product_id", "=", self.product.id),
+                ("snapshot_type", "=", "monthly"),
+            ]
+        )
+        current_snapshot = snapshots.filtered(
+            lambda snapshot: snapshot.company_id == self.env.company
+        )
+        other_snapshot = snapshots.filtered(
+            lambda snapshot: snapshot.company_id == data["other_company"]
+        )
+        current_move = self.env["account.move"].search(
+            [("x_wms_contract_id", "=", data["current_contract"].id)]
+        )
+        other_move = self.env["account.move"].search(
+            [("x_wms_contract_id", "=", data["other_contract"].id)]
+        )
+        self.assertEqual(current_snapshot.qty, 3.0)
+        self.assertEqual(other_snapshot.qty, 7.0)
+        self.assertEqual(current_move.invoice_line_ids.quantity, 3.0)
+        self.assertEqual(other_move.invoice_line_ids.quantity, 7.0)
+        self.assertEqual(current_move.company_id, self.env.company)
+        self.assertEqual(other_move.company_id, data["other_company"])
+
+    def _current_company_snapshot_ids(self, data):
+        return (
+            self.env["wms.stock.snapshot"]
+            .search(
+                [
+                    ("date", "=", data["period_end"]),
+                    ("company_id", "=", self.env.company.id),
+                ]
+            )
+            .ids
+        )
+
+    def test_stale_storage_snapshot_fails_closed_and_other_company_continues(self):
+        data = self._setup_two_company_month_end_storage(5.0, 7.0)
+        current_warehouse = self.env["stock.warehouse"].search(
+            [("company_id", "=", self.env.company.id)], limit=1
+        )
+        stale = with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(
+            {
+                "date": data["period_end"],
+                "owner_id": data["owner"].id,
+                "location_id": current_warehouse.lot_stock_id.id,
+                "product_id": self.product.id,
+                "qty": 999.0,
+                "snapshot_type": "monthly",
+                "company_id": self.env.company.id,
+            }
+        )
+        before_snapshot_ids = self._current_company_snapshot_ids(data)
+
+        result = self.env["contract.contract"].action_wms_billing_month_end()
+
+        failed_moves = self.env["account.move"].search(
+            [("x_wms_contract_id", "=", data["current_contract"].id)]
+        )
+        valid_move = self.env["account.move"].search(
+            [("x_wms_contract_id", "=", data["other_contract"].id)]
+        )
+        after_snapshot_ids = self._current_company_snapshot_ids(data)
+        self.assertFalse(failed_moves)
+        self.assertTrue(valid_move)
+        self.assertEqual(valid_move.invoice_line_ids.quantity, 7.0)
+        self.assertEqual(before_snapshot_ids, after_snapshot_ids)
+        self.assertEqual(stale.qty, 999.0)
+        self.assertGreaterEqual(result["error_count"], 1)
+
+    def test_snapshot_orm_failure_rolls_back_partial_work_and_batch_continues(self):
+        data = self._setup_two_company_month_end_storage(5.0, 7.0)
+        snapshot = self.env["wms.stock.snapshot"]
+        hooks = self._snapshot_failure_hooks(snapshot, data)
+        model_class, original_compute, partial_ids, failing_compute, tracking_create = (
+            hooks
+        )
+        current_snapshots = snapshot.with_company(self.env.company)
+        self.assertTrue(original_compute(current_snapshots, data["period_end"]))
+        snapshot_domain = [
+            ("date", "=", data["period_end"]),
+            ("company_id", "=", self.env.company.id),
+        ]
+
+        with (
+            patch.object(model_class, "_compute_qty_at_date", failing_compute),
+            patch.object(model_class, "create", tracking_create),
+        ):
+            with self.assertRaises(IntegrityError):
+                with self.env.cr.savepoint():
+                    current_snapshots._create_snapshot(data["period_end"])
+            self.assertTrue(partial_ids)
+            self.assertFalse(snapshot.browse(partial_ids).exists())
+            self.assertFalse(snapshot.search(snapshot_domain))
+            partial_ids.clear()
+            result = self.env["contract.contract"].action_wms_billing_month_end()
+            self.assertTrue(partial_ids)
+        self.assertFalse(snapshot.search(snapshot_domain))
+        self.assertFalse(snapshot.browse(partial_ids).exists())
+        self._assert_failed_company_has_no_invoice_evidence(snapshot, data)
+        self.assertGreaterEqual(result["error_count"], 1)
+
+
+@tagged("post_install", "-at_install")
+class TestWmsMonthEndNotification(TestWmsInvoiceGenerationBase):
+    """Fin de mois : « Notification responsable logistique — Email automatique ».
+
+    Avant cette série, le traitement de fin de mois s'arrêtait à l'étape 6 : les
+    brouillons étaient écrits, et personne n'était prévenu qu'il fallait les
+    vérifier avant que la Direction générale ne les valide.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.Contract = self.env["contract.contract"]
+        self.Params = self.env["ir.config_parameter"].sudo()
+        self.Mail = self.env["mail.mail"]
+
+    def _month_end_mails(self):
+        return self.Mail.search(
+            [("model", "=", "res.company"), ("res_id", "=", self.env.company.id)]
+        )
+
+    def _run_month_end_with_one_invoice(self):
+        self._validate_and_confirm()
+        today = datetime.date.today()
+        period_start = today.replace(day=1)
+        self._create_done_picking(
+            self.env.company,
+            self.owner,
+            21.0,
+            datetime.datetime.combine(period_start, datetime.time(12)),
+            picking_code="incoming",
+            product=self.product,
+        )
+        return self.Contract.action_wms_billing_month_end()
+
+    # ── L'envoi ──────────────────────────────────────────────────────────
+
+    def test_month_end_notifies_once_for_the_whole_run(self):
+        """Quinze clients font quinze factures, pas quinze courriels."""
+        responsable = self.env["res.partner"].create(
+            {"name": "Responsable logistique", "email": "resp@example.com"}
+        )
+        self.Params.set_param(
+            self.Contract.MONTH_END_RECIPIENTS_PARAM, str(responsable.id)
+        )
+        before = len(self._month_end_mails())
+
+        result = self._run_month_end_with_one_invoice()
+
+        self.assertGreaterEqual(result["created_count"], 1)
+        self.assertEqual(result["notified"], 1)
+        mails = self._month_end_mails()
+        self.assertEqual(len(mails) - before, 1)
+        self.assertIn(responsable, mails[-1].recipient_ids)
+
+    def test_notification_lists_the_drafts_to_check(self):
+        self._run_month_end_with_one_invoice()
+
+        body = self._month_end_mails()[-1].body_html
+
+        self.assertIn(self.owner.name, body)
+        self.assertIn("Fin de mois", self._month_end_mails()[-1].subject)
+        self.assertIn("facture(s) brouillon", self._month_end_mails()[-1].subject)
+
+    def test_nothing_created_and_nothing_failed_means_nothing_sent(self):
+        """Rien à facturer, rien en échec : il n'y a rien à dire."""
+        before = len(self._month_end_mails())
+
+        notified = self.Contract._wms_notify_month_end(
+            self.env["account.move"],
+            datetime.date(2026, 9, 1),
+            datetime.date(2026, 9, 30),
+            error_count=0,
+        )
+
+        self.assertEqual(notified, 0)
+        self.assertEqual(len(self._month_end_mails()), before)
+
+    def test_a_month_that_produces_nothing_still_warns(self):
+        """Un mois sans facture est le cas où prévenir compte le plus.
+
+        Sans ce courriel, un mois entier peut passer sans facturer un seul
+        client, et la seule trace serait une ligne de journal serveur.
+        """
+        before = len(self._month_end_mails())
+
+        notified = self.Contract._wms_notify_month_end(
+            self.env["account.move"],
+            datetime.date(2026, 9, 1),
+            datetime.date(2026, 9, 30),
+            error_count=3,
+        )
+
+        self.assertEqual(notified, 1)
+        mails = self._month_end_mails()
+        self.assertEqual(len(mails) - before, 1)
+        self.assertIn("en échec", mails[-1].subject)
+        self.assertIn("ne seront pas facturés", mails[-1].body_html)
+
+    def test_a_deleted_template_does_not_lose_the_invoices(self):
+        """La facturation est déjà écrite : un modèle manquant ne l'annule pas."""
+        self.env.ref("wms_3pl_billing.mail_template_month_end_review").unlink()
+
+        result = self._run_month_end_with_one_invoice()
+
+        self.assertGreaterEqual(result["created_count"], 1)
+        self.assertEqual(result["notified"], 0)
+
+    # ── Les destinataires ────────────────────────────────────────────────
+
+    def test_recipients_read_from_parameter_first(self):
+        chosen = self.env["res.partner"].create({"name": "Destinataire réglé"})
+        self.Params.set_param(
+            self.Contract.MONTH_END_RECIPIENTS_PARAM, str(chosen.id)
+        )
+        self.assertEqual(self.Contract._wms_month_end_recipients(), chosen)
+
+    def test_recipients_fall_back_to_the_logistics_manager_group(self):
+        """La notification vise un rôle, pas une personne."""
+        self.Params.set_param(self.Contract.MONTH_END_RECIPIENTS_PARAM, "")
+        group = self.env.ref("wms_security.group_responsable_logistique")
+        member = self.env["res.users"].create(
+            {
+                "name": "Responsable du mois",
+                "login": "resp_logistique_mois",
+                "email": "resp.mois@example.com",
+                "group_ids": [(4, group.id)],
+            }
+        )
+
+        recipients = self.Contract._wms_month_end_recipients()
+
+        self.assertIn(member.partner_id, recipients)
+
+    def test_recipients_never_resolve_to_nobody(self):
+        """Une facture brouillon que personne ne vérifie part fausse."""
+        self.Params.set_param(self.Contract.MONTH_END_RECIPIENTS_PARAM, "")
+        group = self.env.ref("wms_security.group_responsable_logistique")
+        self.env["res.users"].search(
+            [("all_group_ids", "in", group.id)]
+        ).write({"group_ids": [(3, group.id)]})
+
+        recipients = self.Contract._wms_month_end_recipients()
+
+        self.assertTrue(recipients)

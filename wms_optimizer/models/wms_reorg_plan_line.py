@@ -1,0 +1,105 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+"""Ligne d'un plan de réorganisation — une palette, sa source, sa
+destination proposée, et son motif (TASK-080)."""
+from odoo import _, api, fields, models
+from odoo.exceptions import ValidationError
+
+
+class WmsReorgPlanLine(models.Model):
+    _name = "wms.reorg.plan.line"
+    _description = "Ligne de plan de réorganisation"
+    _order = "plan_id, sequence, id"
+
+    plan_id = fields.Many2one(
+        comodel_name="wms.reorg.plan",
+        required=True,
+        ondelete="cascade",
+        index=True,
+    )
+    sequence = fields.Integer(
+        default=10,
+        help="Ordre de transfert : l'ordre dans lequel le cariste traite les "
+        "palettes du plan.",
+    )
+    pallet_id = fields.Many2one(
+        comodel_name="wms.pallet",
+        required=True,
+        ondelete="restrict",
+        index=True,
+    )
+    owner_id = fields.Many2one(
+        comodel_name="res.partner",
+        string="Client",
+        related="pallet_id.owner_id",
+        store=True,
+    )
+    source_location_id = fields.Many2one(
+        comodel_name="stock.location",
+        string="Emplacement actuel",
+        required=True,
+    )
+    dest_location_id = fields.Many2one(
+        comodel_name="stock.location",
+        string="Emplacement proposé",
+        help="Vide lorsqu'aucune destination compatible et disponible n'a été "
+        "trouvée : le plan reste partiel plutôt que d'en inventer une.",
+    )
+    reason = fields.Char(
+        string="Motif",
+        required=True,
+    )
+    move_id = fields.Many2one(
+        comodel_name="stock.move",
+        string="Transfert",
+        readonly=True,
+        copy=False,
+        help="Renseigné à l'exécution du plan (action_execute) : le "
+        "mouvement du transfert interne généré pour cette ligne.",
+    )
+    company_id = fields.Many2one(
+        comodel_name="res.company",
+        related="plan_id.company_id",
+        store=True,
+    )
+    state = fields.Selection(
+        selection=[
+            ("unresolved", "Sans destination"),
+            ("proposed", "Proposée"),
+            ("in_progress", "En cours"),
+            ("done", "Exécutée"),
+            ("cancelled", "Abandonnée"),
+        ],
+        compute="_compute_state",
+        store=True,
+    )
+
+    @api.depends("dest_location_id", "move_id.state")
+    def _compute_state(self):
+        for line in self:
+            if not line.dest_location_id:
+                line.state = "unresolved"
+            elif not line.move_id:
+                line.state = "proposed"
+            elif line.move_id.state == "done":
+                line.state = "done"
+            elif line.move_id.state == "cancel":
+                line.state = "cancelled"
+            else:
+                line.state = "in_progress"
+
+    @api.constrains("source_location_id", "dest_location_id")
+    def _check_source_dest_differ(self):
+        for line in self:
+            if (
+                line.dest_location_id
+                and line.dest_location_id == line.source_location_id
+            ):
+                raise ValidationError(
+                    _(
+                        "La palette %(pallet)s ne peut pas être transférée "
+                        "vers son propre emplacement (%(location)s).",
+                        pallet=line.pallet_id.display_name,
+                        location=line.source_location_id.display_name,
+                    )
+                )

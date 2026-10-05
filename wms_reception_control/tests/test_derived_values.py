@@ -1,0 +1,363 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+
+"""La fiche dérive ce que la base sait déjà, et rien de plus.
+
+Constaté sur la base de recette le 2026-09-20, en créant une fiche à la main dans
+l'interface : choisir la réception laissait « Client » et « Listing client »
+vides alors que le transfert portait l'un et que le listing portait l'autre,
+et choisir la palette laissait « Article » vide alors que `wms.pallet` le
+rend obligatoire. Conséquence visible : « palettes annoncées 0, reçues 1,
+écart -1 » pour une réception née d'un listing de trois palettes.
+
+Depuis le 2026-09-23 (décision de l'exploitant : l'information se saisit une
+seule fois), la fiche ouverte sur une réception née d'un listing reçoit une
+ligne par palette annoncée, cartons, lot et DLC compris : l'opérateur corrige
+ce qui diffère au lieu de tout ressaisir. Une palette choisie à la main — donc
+non annoncée — ne dérive toujours que son article : il n'y a rien d'annoncé à
+reprendre.
+"""
+
+from datetime import date, datetime
+
+from odoo import Command
+from odoo.tests import Form
+from odoo.tests.common import TransactionCase, tagged
+
+from odoo.addons.wms_reception_listing.models.security import (
+    SERVER_GUARD as LISTING_SERVER_GUARD,
+    SERVER_GUARD_CONTEXT_KEY as LISTING_SERVER_GUARD_CONTEXT_KEY,
+)
+
+
+class DerivedValuesCase(TransactionCase):
+    """Fixture commune, sans test : réception, client, article, palettes."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.warehouse = cls.env.ref("stock.warehouse0")
+        cls.in_type = cls.warehouse.in_type_id
+        cls.supplier = cls.env.ref("stock.stock_location_suppliers")
+        cls.stock_location = cls.env.ref("stock.stock_location_stock")
+        cls.owner = cls.env["res.partner"].create({"name": "Derived Client"})
+        cls.category = cls.env["wms.zone.category"].create(
+            {"name": "Derived Category", "code": "DERIVED_CAT"}
+        )
+        cls.product = cls.env["product.product"].create(
+            {
+                "name": "Derived Product",
+                "default_code": "DERIVED-001",
+                "is_storable": True,
+                "wms_zone_category_id": cls.category.id,
+            }
+        )
+        cls.dimension = cls.env["wms.pallet.dimension"].search([], limit=1)
+
+    def _make_picking(self):
+        vals = {
+            "picking_type_id": self.in_type.id,
+            "location_id": self.supplier.id,
+            "location_dest_id": self.stock_location.id,
+        }
+        if "owner_id" in self.env["stock.picking"]._fields:
+            vals["owner_id"] = self.owner.id
+        else:
+            vals["partner_id"] = self.owner.id
+        return self.env["stock.picking"].create(vals)
+
+    def _make_pallet(self):
+        return self.env["wms.pallet"].create(
+            {
+                "owner_id": self.owner.id,
+                "product_id": self.product.id,
+                "sanitary_category_id": self.category.id,
+                "dimension_id": self.dimension.id,
+                "carton_qty": 10,
+                "company_id": self.env.company.id,
+            }
+        )
+
+    def _make_listing_on(self, picking):
+        listing = self.env["wms.reception.listing"].create(
+            {"owner_id": self.owner.id, "company_id": self.env.company.id}
+        )
+        listing.with_context(
+            **{LISTING_SERVER_GUARD_CONTEXT_KEY: LISTING_SERVER_GUARD}
+        ).write({"state": "confirmed", "picking_id": picking.id})
+        return listing
+
+    def _announce(self, listing, pallet, quantity, lot=False, expiry=False):
+        return (
+            self.env["wms.reception.listing.line"]
+            .with_context(
+                **{LISTING_SERVER_GUARD_CONTEXT_KEY: LISTING_SERVER_GUARD}
+            )
+            .create(
+                {
+                    "listing_id": listing.id,
+                    "owner_id": self.owner.id,
+                    "company_id": self.env.company.id,
+                    "product_id": self.product.id,
+                    "quantity": quantity,
+                    "pallet_id": pallet.id,
+                    "client_ref": "PF-REF-%s" % (lot.name if lot else pallet.name),
+                    "lot_name": lot.name if lot else False,
+                    "lot_id": lot and lot.id,
+                    "expiry_date": expiry,
+                    "weight": 100.0,
+                    "state": "imported",
+                }
+            )
+        )
+
+    def _lot(self, name):
+        return self.env["stock.lot"].create(
+            {"name": name, "product_id": self.product.id}
+        )
+
+    def _setup_listing(self):
+        picking = self._make_picking()
+        listing = self._make_listing_on(picking)
+        first, second = self._make_pallet(), self._make_pallet()
+        self._announce(listing, first, 10, self._lot("PF-1"), date(2027, 1, 31))
+        lot_2, lot_3 = self._lot("PF-2"), self._lot("PF-3")
+        self._announce(listing, second, 6, lot_2, date(2027, 2, 28))
+        self._announce(listing, second, 4, lot_3, date(2027, 3, 31))
+        # Comme une confirmation de listing : la palette porte ses deux lots.
+        second.write(
+            {
+                "lot_line_ids": [
+                    Command.create(
+                        {"lot_id": lot_2.id, "expiry_date": date(2027, 2, 28), "carton_qty": 6}
+                    ),
+                    Command.create(
+                        {"lot_id": lot_3.id, "expiry_date": date(2027, 3, 31), "carton_qty": 4}
+                    ),
+                ]
+            }
+        )
+        return picking, listing, first, second
+
+
+@tagged("post_install", "-at_install")
+class TestDerivedValues(DerivedValuesCase):
+    """INV-057 : l'opérateur ne ressaisit pas ce que le système possède."""
+
+    def test_choosing_the_reception_derives_the_client(self):
+        picking = self._make_picking()
+        form = Form(self.env["wms.reception.control"])
+        form.picking_id = picking
+        self.assertEqual(
+            form.owner_id,
+            self.owner,
+            "le client du transfert ne doit pas être ressaisi",
+        )
+
+    def test_choosing_the_reception_attaches_its_listing(self):
+        picking = self._make_picking()
+        listing = self._make_listing_on(picking)
+        form = Form(self.env["wms.reception.control"])
+        form.picking_id = picking
+        self.assertEqual(
+            form.listing_id,
+            listing,
+            "sans le listing, le rapprochement annoncé / reçu est faux",
+        )
+
+    def test_a_reception_without_listing_leaves_the_field_empty(self):
+        """Le circuit urgent existe : un arrivage non annoncé n'a pas de listing."""
+        form = Form(self.env["wms.reception.control"])
+        form.picking_id = self._make_picking()
+        self.assertFalse(
+            form.listing_id,
+            "aucun listing ne porte ce transfert : le champ reste vide",
+        )
+
+    def test_choosing_the_pallet_derives_the_article(self):
+        pallet = self._make_pallet()
+        picking = self._make_picking()
+        form = Form(self.env["wms.reception.control"])
+        form.picking_id = picking
+        with form.line_ids.new() as line:
+            line.pallet_id = pallet
+            self.assertEqual(
+                line.product_id,
+                self.product,
+                "l'article est obligatoire sur la palette comme sur la ligne",
+            )
+
+    def test_the_unit_of_measure_is_left_alone(self):
+        """Aucune contrainte ne rattache l'unité à l'article.
+
+        Y toucher depuis la palette se perdrait en silence, comme l'a relevé
+        la revue : mieux vaut ne pas la dériver du tout.
+        """
+        pallet = self._make_pallet()
+        form = Form(self.env["wms.reception.control"])
+        form.picking_id = self._make_picking()
+        with form.line_ids.new() as line:
+            before = line.uom_id
+            line.pallet_id = pallet
+            self.assertEqual(
+                line.uom_id, before, "la dérivation ne doit pas toucher l'unité"
+            )
+
+    def test_the_physical_findings_are_never_pre_filled(self):
+        """Une palette choisie à la main n'a rien d'annoncé à reprendre.
+
+        Sur une réception sans listing, les cartons, le lot et la DLC d'une
+        palette ajoutée à la main restent à constater : la palette ne porte
+        que ce qu'on lui a déclaré, pas ce qu'on a vu.
+        """
+        pallet = self._make_pallet()
+        form = Form(self.env["wms.reception.control"])
+        form.picking_id = self._make_picking()
+        with form.line_ids.new() as line:
+            line.pallet_id = pallet
+            self.assertFalse(
+                line.carton_qty,
+                "les cartons de la palette annoncée ne sont pas un constat",
+            )
+            self.assertFalse(line.lot_id, "le lot se lit sur l'étiquette")
+            self.assertFalse(line.expiry_date, "la DLC se lit sur l'étiquette")
+
+
+@tagged("post_install", "-at_install")
+class TestPrefilledFromListing(DerivedValuesCase):
+    """La fiche reprend le listing : une ligne par palette annoncée."""
+
+    def test_the_sheet_receives_one_line_per_announced_pallet(self):
+        picking, _listing, first, second = self._setup_listing()
+        form = Form(self.env["wms.reception.control"])
+        form.picking_id = picking
+        self.assertEqual(len(form.line_ids), 1, "la palette multi-lot n'est pas reprise")
+        with form.line_ids.edit(0) as line:
+            self.assertEqual(line.pallet_id, first)
+            self.assertEqual(line.product_id, self.product)
+            self.assertEqual(line.uom_id, self.product.uom_id)
+            self.assertEqual(line.carton_qty, 10)
+            self.assertEqual(line.quantity, 10)
+            self.assertEqual(line.lot_id.name, "PF-1")
+            self.assertEqual(line.expiry_date, date(2027, 1, 31))
+
+    def test_an_unchanged_prefill_is_not_a_gap(self):
+        picking, listing, first, _second = self._setup_listing()
+        # Une palette mono-lot : le rapprochement ne doit rien signaler.
+        listing.line_ids.filtered(lambda l: l.pallet_id != first).with_context(
+            **{LISTING_SERVER_GUARD_CONTEXT_KEY: LISTING_SERVER_GUARD}
+        ).unlink()
+        form = Form(self.env["wms.reception.control"])
+        form.picking_id = picking
+        form.arrival_datetime = datetime(2026, 9, 23, 8, 0)
+        form.truck_plate = "12345-A-6"
+        control = form.save()
+        self.assertEqual(len(control.line_ids), 1)
+        self.assertEqual(control.gap_pallet_qty, 0)
+        self.assertFalse(control.gap_observation)
+
+    def test_the_reception_button_opens_a_prefilled_sheet(self):
+        """« Contrôler la réception » ouvre une fiche neuve déjà remplie."""
+        picking, listing, _first, _second = self._setup_listing()
+        action = picking.action_wms_control_reception()
+        self.assertEqual(action["res_model"], "wms.reception.control")
+        self.assertNotIn("res_id", action)
+        form = Form(
+            self.env["wms.reception.control"].with_context(**action["context"])
+        )
+        self.assertEqual(form.picking_id, picking)
+        self.assertEqual(form.owner_id, self.owner)
+        self.assertEqual(form.listing_id, listing)
+        self.assertEqual(len(form.line_ids), 1)
+        form.truck_plate = "12345-A-6"
+        control = form.save()
+        self.assertEqual(sum(control.line_ids.mapped("carton_qty")), 10)
+        # Une fiche existe : le bouton la rouvre au lieu d'en créer une autre.
+        reopened = picking.action_wms_control_reception()
+        self.assertEqual(reopened["res_id"], control.id)
+
+    def test_existing_lines_are_never_doubled(self):
+        picking, listing, first, _second = self._setup_listing()
+        control = self.env["wms.reception.control"].new(
+            {
+                "picking_id": picking.id,
+                "listing_id": listing.id,
+                "line_ids": [
+                    Command.create(
+                        {
+                            "pallet_id": first.id,
+                            "product_id": self.product.id,
+                            "uom_id": self.product.uom_id.id,
+                            "carton_qty": 9,
+                            "quantity": 9,
+                        }
+                    )
+                ],
+            }
+        )
+        control._onchange_picking_id()
+        self.assertEqual(len(control.line_ids), 1)
+        self.assertEqual(control.line_ids.carton_qty, 9)
+
+
+@tagged("post_install", "-at_install")
+class TestBlindReception(DerivedValuesCase):
+    """R3 : un client à l'aveugle fait compter sans montrer l'annonce."""
+
+    def _blind_listing(self):
+        picking, listing, first, _second = self._setup_listing()
+        listing.line_ids.filtered(lambda l: l.pallet_id != first).with_context(
+            **{LISTING_SERVER_GUARD_CONTEXT_KEY: LISTING_SERVER_GUARD}
+        ).unlink()
+        self.owner.wms_blind_reception = True
+        return picking, first
+
+    def test_a_blind_client_sheet_shows_only_pallet_and_article(self):
+        picking, first = self._blind_listing()
+        form = Form(self.env["wms.reception.control"])
+        form.picking_id = picking
+        self.assertEqual(len(form.line_ids), 1)
+        with form.line_ids.edit(0) as line:
+            self.assertEqual(line.pallet_id, first)
+            self.assertEqual(line.product_id, self.product)
+            self.assertFalse(line.carton_qty, "les cartons se comptent à l'aveugle")
+            self.assertFalse(line.quantity)
+            self.assertFalse(line.lot_id, "le lot se lit sur l'étiquette")
+            self.assertFalse(line.expiry_date, "la DLC se lit sur l'étiquette")
+            self.assertFalse(line.weight)
+
+    def test_the_blind_count_is_measured_against_the_listing(self):
+        picking, _first = self._blind_listing()
+        form = Form(self.env["wms.reception.control"])
+        form.picking_id = picking
+        form.arrival_datetime = datetime(2026, 9, 23, 8, 0)
+        form.truck_plate = "12345-A-6"
+        with form.line_ids.edit(0) as line:
+            line.carton_qty = 8
+            self.assertEqual(line.quantity, 8, "la quantité suit les cartons comptés")
+        control = form.save()
+        self.assertIn("10", control.gap_observation, "annoncé : 10 cartons")
+        self.assertIn("8", control.gap_observation, "compté : 8 cartons")
+
+    def test_an_exact_blind_count_is_not_a_gap(self):
+        """Compter juste, c'est aussi relever le lot et la DLC de l'étiquette."""
+        picking, _first = self._blind_listing()
+        form = Form(self.env["wms.reception.control"])
+        form.picking_id = picking
+        form.arrival_datetime = datetime(2026, 9, 23, 8, 0)
+        form.truck_plate = "12345-A-6"
+        with form.line_ids.edit(0) as line:
+            line.carton_qty = 10
+            line.lot_id = self.env["stock.lot"].search([("name", "=", "PF-1")])
+            line.expiry_date = date(2027, 1, 31)
+        control = form.save()
+        self.assertFalse(control.gap_observation)
+
+    def test_another_client_keeps_the_prefilled_sheet(self):
+        picking, _first = self._blind_listing()
+        self.owner.wms_blind_reception = False
+        form = Form(self.env["wms.reception.control"])
+        form.picking_id = picking
+        with form.line_ids.edit(0) as line:
+            self.assertEqual(line.carton_qty, 10)
+            self.assertEqual(line.lot_id.name, "PF-1")

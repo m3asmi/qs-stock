@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Mode de valorisation, P.U./kg et couverture du risque sur la
+    fiche palette. Vue déclarée ici (wms_3pl_billing) et non dans
+    wms_pallet, au même titre que les champs qu'elle affiche (module_map de
+    TASK-055).
+-->
+<odoo>
+    <record id="wms_pallet_view_form_valuation" model="ir.ui.view">
+        <field name="name">wms.pallet.form.valuation</field>
+        <field name="model">wms.pallet</field>
+        <field name="inherit_id" ref="wms_pallet.wms_pallet_view_form"/>
+        <field name="arch" type="xml">
+            <field name="declared_value" position="before">
+                <field name="valuation_mode"/>
+                <field name="unit_price_kg" invisible="valuation_mode != 'weight'"/>
+            </field>
+            <field name="declared_value" position="after">
+                <field name="risk_coverage_amount" readonly="1"/>
+                <field name="risk_coverage_invoiced" readonly="1"/>
+                <field name="risk_coverage_invoice_line_id" readonly="1"
+                       invisible="not risk_coverage_invoice_line_id"/>
+            </field>
+        </field>
+    </record>
+</odoo>

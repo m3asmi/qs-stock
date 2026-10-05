@@ -1,0 +1,110 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# Vocabulaire du projet (dp-docs/domain/UBIQUITOUS_LANGUAGE.md) :
+#   `Declared value`, `Reception 3PL`.
+from odoo import _, api, fields, models
+from odoo.exceptions import ValidationError
+
+#: Partagé avec `res.config.settings` : deux listes divergentes finiraient par
+#: proposer à l'écran un mode que le modèle ne connaît pas.
+N3_MODE_SELECTION = [
+    ("toujours", "N3 exigé sur toute réception"),
+    ("conditionnel", "N3 exigé au-delà du seuil ou de l'écart"),
+]
+
+
+class ResCompany(models.Model):
+    """Réglages du troisième niveau de validation des réceptions.
+
+    La règle métier ne rend N3 obligatoire que « si valeur déclarée >
+    seuil OU écart > 5 % » — mais il ne chiffre nulle part ce seuil. Le montant
+    est donc un réglage de la société, et non une constante.
+
+    Le défaut du champ reste ``toujours`` ; une politique livrée par les
+    données d'un module client (mode, seuil) est posée par
+    ``_wms_apply_n3_policy`` sur les seules sociétés restées au réglage d'usine
+    (INV-146 : une décision prise sur la base n'est jamais écrasée).
+    """
+
+    _inherit = "res.company"
+
+    wms_n3_mode = fields.Selection(
+        selection=N3_MODE_SELECTION,
+        string="Troisième niveau de validation",
+        default="toujours",
+        required=True,
+        help="« N3 exigé sur toute réception » reproduit le comportement "
+        "historique. « N3 exigé au-delà du seuil ou de l'écart » applique la "
+        "règle conditionnelle, et exige un seuil renseigné.",
+    )
+    wms_seuil_n3 = fields.Monetary(
+        string="Seuil de valeur déclarée (N3)",
+        currency_field="currency_id",
+        default=0.0,
+        help="Au-dessus de ce montant, la réception exige la validation du "
+        "responsable logistique. Sans valeur, le mode conditionnel ne peut "
+        "pas être activé.",
+    )
+    wms_taux_ecart_n3 = fields.Float(
+        string="Écart déclenchant N3 (%)",
+        default=5.0,
+        help="Écart entre palettes annoncées et palettes reçues, en "
+        "pourcentage, au-delà duquel la réception exige la validation du "
+        "responsable logistique.",
+    )
+
+    @api.constrains("wms_taux_ecart_n3")
+    def _check_wms_taux_ecart(self):
+        """Le taux reste un pourcentage, et le 5 % de la règle N3 reste atteignable.
+
+        Sans borne, un taux porté à 10 000 % neutraliserait en silence la
+        moitié de la règle : l'écart ne déclencherait plus jamais N3, et rien
+        ne le signalerait.
+        """
+        for company in self:
+            if not 0 < company.wms_taux_ecart_n3 <= 100:
+                raise ValidationError(
+                    _(
+                        "Société %(company)s : l'écart déclenchant le troisième "
+                        "niveau de validation doit être un pourcentage compris "
+                        "entre 0 exclu et 100 inclus.",
+                        company=company.display_name,
+                    )
+                )
+
+    @api.constrains("wms_n3_mode", "wms_seuil_n3")
+    def _check_wms_n3_threshold(self):
+        """INV-147 — le mode conditionnel ne s'arme jamais à vide.
+
+        Un seuil nul avec le mode conditionnel rendrait la condition
+        « valeur déclarée > seuil » vraie pour toute réception de valeur
+        positive, ou fausse pour une réception à zéro — dans les deux cas
+        c'est un réglage que personne n'a voulu. Le refus vaut mieux qu'un
+        circuit d'approbation silencieusement faux.
+        """
+        for company in self:
+            if company.wms_n3_mode == "conditionnel" and company.wms_seuil_n3 <= 0:
+                raise ValidationError(
+                    _(
+                        "Société %(company)s : le seuil de valeur déclarée doit "
+                        "être renseigné avant d'exiger N3 uniquement au-delà du "
+                        "seuil. Sans seuil, le troisième niveau de validation ne "
+                        "serait plus exigé de façon fiable.",
+                        company=company.display_name,
+                    )
+                )
+
+    @api.model
+    def _wms_apply_n3_policy(self, mode, threshold):
+        """Pose la politique N3 livrée sur les sociétés restées au réglage d'usine.
+
+        Appelée par les données du module client qui porte les valeurs, à
+        son installation. Une société dont le mode ou le seuil a déjà été touché
+        garde son réglage : la politique livrée ne remplace jamais une
+        décision prise sur la base.
+        """
+        untouched = self.sudo().search(
+            [("wms_n3_mode", "=", "toujours"), ("wms_seuil_n3", "<=", 0.0)]
+        )
+        untouched.write({"wms_n3_mode": mode, "wms_seuil_n3": threshold})
+        return untouched

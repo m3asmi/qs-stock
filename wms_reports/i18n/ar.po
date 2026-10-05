@@ -1,0 +1,151 @@
+# Arabic translation for wms_reports
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_reports 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-06-06 00:00+0000\n"
+"PO-Revision-Date: 2026-06-06 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: Arabic\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+msgid "Bon de livraison"
+msgstr "وصل التسليم"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+msgid "Référence"
+msgstr "المرجع"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_stock_by_client
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Date"
+msgstr "التاريخ"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+msgid "Origine"
+msgstr "المصدر"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+msgid "Client (Propriétaire)"
+msgstr "العميل (المالك)"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+msgid "Photo"
+msgstr "صورة"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+msgid "Référence interne"
+msgstr "المرجع الداخلي"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+msgid "Produit"
+msgstr "المنتج"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+msgid "Qté demandée"
+msgstr "الكمية المطلوبة"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+msgid "Qté faite"
+msgstr "الكمية المنجزة"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+msgid "Unité"
+msgstr "الوحدة"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+msgid "Lot / N° de série"
+msgstr "الدفعة / رقم التسلسل"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+msgid "Aucun mouvement de stock."
+msgstr "لا توجد حركات مخزون."
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+msgid "Signature Expéditeur"
+msgstr "توقيع المرسل"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+msgid "Signature Destinataire"
+msgstr "توقيع المستلم"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_stock_by_client
+msgid "Stock par client"
+msgstr "المخزون حسب العميل"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_stock_by_client
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Client"
+msgstr "العميل"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_stock_by_client
+msgid "Emplacement"
+msgstr "الموقع"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_stock_by_client
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Quantité"
+msgstr "الكمية"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_stock_by_client
+msgid "Aucune donnée de stock pour ce client à cette date."
+msgstr "لا توجد بيانات مخزون لهذا العميل في هذا التاريخ."
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Expéditions par client"
+msgstr "الشحنات حسب العميل"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Période"
+msgstr "الفترة"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Référence BL"
+msgstr "مرجع وصل التسليم"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Qté Expédiée"
+msgstr "الكمية المشحونة"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Destination"
+msgstr "الوجهة"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Aucune expédition pour ce client sur cette période."
+msgstr "لا توجد شحنات لهذا العميل خلال هذه الفترة."

@@ -1,0 +1,6 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_wms_reorg_plan_user,wms.reorg.plan user,model_wms_reorg_plan,stock.group_stock_user,1,0,1,0
+access_wms_reorg_plan_manager,wms.reorg.plan manager,model_wms_reorg_plan,stock.group_stock_manager,1,1,1,1
+access_wms_reorg_plan_line_user,wms.reorg.plan.line user,model_wms_reorg_plan_line,stock.group_stock_user,1,0,1,0
+access_wms_reorg_plan_line_manager,wms.reorg.plan.line manager,model_wms_reorg_plan_line,stock.group_stock_manager,1,1,1,1
+access_wms_reorg_release_room_wizard_user,wms.reorg.release.room.wizard user,model_wms_reorg_release_room_wizard,stock.group_stock_user,1,1,1,1

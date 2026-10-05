@@ -1,0 +1,45 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+{
+    "name": "3PL Billing Engine",
+    "summary": "Four-tariff 3PL billing: storage (rule-of-23), handling, insurance, forfait",
+    "version": "19.0.3.0.0",
+    "author": "Qamar Soft",
+    "license": "AGPL-3",
+    "category": "Warehouse",
+    "depends": [
+        "contract_variable_quantity",
+        "stock_quantity_history_location",
+        # La notification de fin de mois déclare un mail.template.
+        "mail",
+        "wms_reception_valuation",
+        "wms_stock_snapshot",
+        # TASK-058 (cycle 1, F-1): _compute_late_entry_qty now anchors the
+        # "first month of storage" on wms.pallet.reception_datetime
+        # (TASK-051) instead of a period-local move heuristic.
+        "wms_pallet",
+        "wms_security",
+    ],
+    "data": [
+        "security/wms_billing_groups.xml",
+        "security/ir.model.access.csv",
+        "data/wms_billing_cron.xml",
+        "data/wms_disarm_oca_invoice_cron.xml",
+        "data/mail_templates.xml",
+        "data/auditlog_pallet_valuation_data.xml",
+        "data/wms_billing_products.xml",
+        "views/wms_tariff_config_views.xml",
+        "views/wms_billing_snapshot_views.xml",
+        "views/wms_billing_stock_basis_views.xml",
+        "views/contract_line_views.xml",
+        "views/wms_service_views.xml",
+        "views/contract_contract_views.xml",
+        "views/res_partner_views.xml",
+        "views/account_move_views.xml",
+        "views/wms_pallet_valuation_views.xml",
+        "views/menu.xml",
+    ],
+    "installable": True,
+    "application": False,
+    "auto_install": False,
+}

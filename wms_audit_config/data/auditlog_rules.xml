@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Journal d'audit, second volet : « Toutes les opérations critiques doivent conserver
+    date + heure + utilisateur + opération + valeur avant + valeur après. »
+    (INV-136, FLOW-095)
+
+    log_type="full" est la seule valeur qui satisfasse l'exigence : "fast"
+    n'enregistre que les valeurs écrites, sans la valeur d'avant. state
+    "confirmed" est ce qui abonne réellement la règle — une règle laissée en
+    "draft" donne l'apparence d'une couverture sans rien journaliser, et c'est
+    précisément l'écart que cette tâche corrige.
+
+    noupdate="0" : cette configuration appartient à wms_audit_config, qui doit
+    la réappliquer à chaque mise à jour.
+
+    Ce fichier ne porte que les trois familles dont le modèle n'a encore
+    aucune règle. Les trois autres (wms.pallet, stock.picking,
+    wms.zone.derogation) ont déjà une règle appartenant à un autre module, et
+    auditlog.rule impose unique(model_id) : elles sont reconfigurées par
+    post_init_hook, pas redéclarées ici. Voir __manifest__.py.
+-->
+<odoo noupdate="0">
+
+    <!-- « Autorisation restreinte + historique » : modification d'un tarif. -->
+    <record id="auditlog_rule_wms_tariff_config" model="auditlog.rule">
+        <field name="name">Audit tarif</field>
+        <field name="model_id" ref="wms_3pl_billing.model_wms_tariff_config"/>
+        <field name="log_read" eval="False"/>
+        <field name="log_create" eval="True"/>
+        <field name="log_write" eval="True"/>
+        <field name="log_unlink" eval="True"/>
+        <field name="log_type">full</field>
+        <field name="state">confirmed</field>
+    </record>
+
+    <!-- « Validation finale des factures sous contrôle DG ». -->
+    <record id="auditlog_rule_account_move" model="auditlog.rule">
+        <field name="name">Audit validation de facture</field>
+        <field name="model_id" ref="account.model_account_move"/>
+        <field name="log_read" eval="False"/>
+        <field name="log_create" eval="True"/>
+        <field name="log_write" eval="True"/>
+        <field name="log_unlink" eval="True"/>
+        <field name="log_type">full</field>
+        <field name="state">confirmed</field>
+    </record>
+
+    <!-- « Mémoriser l'occupation historique ». -->
+    <record id="auditlog_rule_wms_occupancy_record" model="auditlog.rule">
+        <field name="name">Audit occupation</field>
+        <field name="model_id" ref="wms_forfait_overrun.model_wms_occupancy_record"/>
+        <field name="log_read" eval="False"/>
+        <field name="log_create" eval="True"/>
+        <field name="log_write" eval="True"/>
+        <field name="log_unlink" eval="True"/>
+        <field name="log_type">full</field>
+        <field name="state">confirmed</field>
+    </record>
+
+</odoo>

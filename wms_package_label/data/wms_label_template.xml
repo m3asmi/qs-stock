@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+Copyright (C) 2026 Qamar Soft
+License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+-->
+<odoo noupdate="1">
+    <!--
+    TASK-079 (INV-121): the protected default label template. It
+    carries no selection criterion, so it always matches, and it can
+    neither be archived nor deleted (see write()/unlink() on
+    wms.label.template): a pallet whose client, ONSSA category or flow
+    isn't otherwise configured must still print with the full
+    institutional identity of the company, never bare. It carries no
+    signature text: the label signs with the company's name (see
+    package_label_report.xml).
+    -->
+    <record id="wms_label_template_default" model="wms.label.template">
+        <field name="name">Modèle par défaut</field>
+        <field name="sequence">100</field>
+        <field name="is_default" eval="True"/>
+        <field name="show_logo" eval="True"/>
+        <field name="show_signature" eval="True"/>
+        <field name="show_address" eval="True"/>
+        <field name="show_contact" eval="True"/>
+        <field name="show_qr" eval="True"/>
+    </record>
+</odoo>

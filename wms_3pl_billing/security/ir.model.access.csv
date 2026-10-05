@@ -1,0 +1,13 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_wms_tariff_config_read,wms.tariff.config read,model_wms_tariff_config,wms_security.group_tariff_read,1,0,0,0
+access_wms_tariff_config_propose,wms.tariff.config propose,model_wms_tariff_config,wms_security.group_tariff_propose,1,1,1,0
+access_wms_tariff_config_validate,wms.tariff.config validate,model_wms_tariff_config,wms_security.group_tariff_validate,1,1,1,1
+access_wms_service_catalog_read,wms.service.catalog read,model_wms_service_catalog,wms_security.group_tariff_read,1,0,0,0
+access_wms_service_catalog_manage,wms.service.catalog manage,model_wms_service_catalog,wms_security.group_tariff_validate,1,1,1,1
+access_wms_service_event_read,wms.service.event read,model_wms_service_event,wms_security.group_tariff_read,1,0,0,0
+access_wms_service_event_propose,wms.service.event propose,model_wms_service_event,wms_security.group_tariff_propose,1,1,1,0
+access_wms_service_event_manage,wms.service.event manage,model_wms_service_event,wms_security.group_tariff_validate,1,1,1,1
+access_wms_billing_stock_basis_read,wms.billing.stock.basis read,model_wms_billing_stock_basis,wms_security.group_tariff_read,1,0,0,0
+access_wms_billing_stock_basis_billing,wms.billing.stock.basis billing,model_wms_billing_stock_basis,wms_3pl_billing.group_resp_admin,1,0,0,0
+access_wms_billing_stock_basis_stock,wms.billing.stock.basis stock,model_wms_billing_stock_basis,stock.group_stock_manager,1,0,0,0
+access_wms_stock_snapshot_billing,wms.stock.snapshot billing read,wms_stock_snapshot.model_wms_stock_snapshot,wms_3pl_billing.group_resp_admin,1,0,0,0

@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Les cinq types d'agrément ONSSA nationaux. Les numéros d'agrément
+         qu'un entrepôt détient sont ses données, livrées par son module. -->
+    <record id="cat_paoa_pos_neg" model="wms.zone.category">
+        <field name="name">Produits animaux et d'origine animale</field>
+        <field name="code">PAOA_POS_NEG</field>
+        <field name="onssa_master" eval="True"/>
+        <field name="temperature_regime">both</field>
+    </record>
+    <record id="cat_pec_congeles" model="wms.zone.category">
+        <field name="name">Produits de la pêche congelés</field>
+        <field name="code">PEC_CONGELES</field>
+        <field name="onssa_master" eval="True"/>
+        <field name="temperature_regime">negative</field>
+    </record>
+    <record id="cat_vegetaux_frais" model="wms.zone.category">
+        <field name="name">Produits végétaux frais</field>
+        <field name="code">VEGETAUX_FRAIS</field>
+        <field name="onssa_master" eval="True"/>
+        <field name="temperature_regime">positive</field>
+    </record>
+    <record id="cat_vegetaux_surgeles" model="wms.zone.category">
+        <field name="name">Végétaux et d'origine végétale congelés/surgelés</field>
+        <field name="code">VEGETAUX_SURGELES</field>
+        <field name="onssa_master" eval="True"/>
+        <field name="temperature_regime">negative</field>
+    </record>
+    <record id="cat_alimentaire_ambiant" model="wms.zone.category">
+        <field name="name">Produits alimentaires à température ambiante</field>
+        <field name="code">ALIMENTAIRE_AMBIANT</field>
+        <field name="onssa_master" eval="True"/>
+        <field name="temperature_regime">ambient</field>
+    </record>
+
+    <!-- Nomenclature fonctionnelle, 26 sous-catégories. -->
+    <record id="cat_paoa_01" model="wms.zone.category">
+        <field name="name">Viandes</field>
+        <field name="code">PAOA-01</field>
+        <field name="parent_id" ref="cat_paoa_pos_neg"/>
+        <field name="temperature_regime">both</field>
+    </record>
+    <record id="cat_paoa_02" model="wms.zone.category">
+        <field name="name">Volailles</field>
+        <field name="code">PAOA-02</field>
+        <field name="parent_id" ref="cat_paoa_pos_neg"/>
+        <field name="temperature_regime">both</field>
+    </record>
+    <record id="cat_paoa_03" model="wms.zone.category">
+        <field name="name">Produits carnés</field>
+        <field name="code">PAOA-03</field>
+        <field name="parent_id" ref="cat_paoa_pos_neg"/>
+        <field name="temperature_regime">both</field>
+    </record>
+    <record id="cat_paoa_04" model="wms.zone.category">
+        <field name="name">Produits laitiers</field>
+        <field name="code">PAOA-04</field>
+        <field name="parent_id" ref="cat_paoa_pos_neg"/>
+        <field name="temperature_regime">positive</field>
+    </record>
+    <record id="cat_paoa_05" model="wms.zone.category">
+        <field name="name">Fromages</field>
+        <field name="code">PAOA-05</field>
+        <field name="parent_id" ref="cat_paoa_pos_neg"/>
+        <field name="temperature_regime">positive</field>
+    </record>
+    <record id="cat_paoa_06" model="wms.zone.category">
+        <field name="name">Œufs / ovoproduits</field>
+        <field name="code">PAOA-06</field>
+        <field name="parent_id" ref="cat_paoa_pos_neg"/>
+        <field name="temperature_regime">both</field>
+    </record>
+    <record id="cat_paoa_07" model="wms.zone.category">
+        <field name="name">Autres produits d'origine animale</field>
+        <field name="code">PAOA-07</field>
+        <field name="parent_id" ref="cat_paoa_pos_neg"/>
+        <field name="temperature_regime">both</field>
+    </record>
+    <record id="cat_pec_01" model="wms.zone.category">
+        <field name="name">Poissons congelés</field>
+        <field name="code">PEC-01</field>
+        <field name="parent_id" ref="cat_pec_congeles"/>
+        <field name="temperature_regime">negative</field>
+    </record>
+    <record id="cat_pec_02" model="wms.zone.category">
+        <field name="name">Filets / portions</field>
+        <field name="code">PEC-02</field>
+        <field name="parent_id" ref="cat_pec_congeles"/>
+        <field name="temperature_regime">negative</field>
+    </record>
+    <record id="cat_pec_03" model="wms.zone.category">
+        <field name="name">Crustacés</field>
+        <field name="code">PEC-03</field>
+        <field name="parent_id" ref="cat_pec_congeles"/>
+        <field name="temperature_regime">negative</field>
+    </record>
+    <record id="cat_pec_04" model="wms.zone.category">
+        <field name="name">Mollusques</field>
+        <field name="code">PEC-04</field>
+        <field name="parent_id" ref="cat_pec_congeles"/>
+        <field name="temperature_regime">negative</field>
+    </record>
+    <record id="cat_pec_05" model="wms.zone.category">
+        <field name="name">Produits transformés de la pêche</field>
+        <field name="code">PEC-05</field>
+        <field name="parent_id" ref="cat_pec_congeles"/>
+        <field name="temperature_regime">negative</field>
+    </record>
+    <record id="cat_vf_01" model="wms.zone.category">
+        <field name="name">Fruits frais</field>
+        <field name="code">VF-01</field>
+        <field name="parent_id" ref="cat_vegetaux_frais"/>
+        <field name="temperature_regime">positive</field>
+    </record>
+    <record id="cat_vf_02" model="wms.zone.category">
+        <field name="name">Légumes frais</field>
+        <field name="code">VF-02</field>
+        <field name="parent_id" ref="cat_vegetaux_frais"/>
+        <field name="temperature_regime">positive</field>
+    </record>
+    <record id="cat_vf_03" model="wms.zone.category">
+        <field name="name">Herbes / végétaux frais</field>
+        <field name="code">VF-03</field>
+        <field name="parent_id" ref="cat_vegetaux_frais"/>
+        <field name="temperature_regime">positive</field>
+    </record>
+    <record id="cat_vf_04" model="wms.zone.category">
+        <field name="name">Autres végétaux frais</field>
+        <field name="code">VF-04</field>
+        <field name="parent_id" ref="cat_vegetaux_frais"/>
+        <field name="temperature_regime">positive</field>
+    </record>
+    <record id="cat_vs_01" model="wms.zone.category">
+        <field name="name">Légumes surgelés</field>
+        <field name="code">VS-01</field>
+        <field name="parent_id" ref="cat_vegetaux_surgeles"/>
+        <field name="temperature_regime">negative</field>
+    </record>
+    <record id="cat_vs_02" model="wms.zone.category">
+        <field name="name">Fruits surgelés</field>
+        <field name="code">VS-02</field>
+        <field name="parent_id" ref="cat_vegetaux_surgeles"/>
+        <field name="temperature_regime">negative</field>
+    </record>
+    <record id="cat_vs_03" model="wms.zone.category">
+        <field name="name">Produits à base de pomme de terre</field>
+        <field name="code">VS-03</field>
+        <field name="parent_id" ref="cat_vegetaux_surgeles"/>
+        <field name="temperature_regime">negative</field>
+    </record>
+    <record id="cat_vs_04" model="wms.zone.category">
+        <field name="name">Préparations végétales</field>
+        <field name="code">VS-04</field>
+        <field name="parent_id" ref="cat_vegetaux_surgeles"/>
+        <field name="temperature_regime">negative</field>
+    </record>
+    <record id="cat_vs_05" model="wms.zone.category">
+        <field name="name">Autres végétaux congelés</field>
+        <field name="code">VS-05</field>
+        <field name="parent_id" ref="cat_vegetaux_surgeles"/>
+        <field name="temperature_regime">negative</field>
+    </record>
+    <record id="cat_amb_01" model="wms.zone.category">
+        <field name="name">Épicerie sèche</field>
+        <field name="code">AMB-01</field>
+        <field name="parent_id" ref="cat_alimentaire_ambiant"/>
+        <field name="temperature_regime">ambient</field>
+    </record>
+    <record id="cat_amb_02" model="wms.zone.category">
+        <field name="name">Conserves</field>
+        <field name="code">AMB-02</field>
+        <field name="parent_id" ref="cat_alimentaire_ambiant"/>
+        <field name="temperature_regime">ambient</field>
+    </record>
+    <record id="cat_amb_03" model="wms.zone.category">
+        <field name="name">Boissons</field>
+        <field name="code">AMB-03</field>
+        <field name="parent_id" ref="cat_alimentaire_ambiant"/>
+        <field name="temperature_regime">ambient</field>
+    </record>
+    <record id="cat_amb_04" model="wms.zone.category">
+        <field name="name">Produits conditionnés</field>
+        <field name="code">AMB-04</field>
+        <field name="parent_id" ref="cat_alimentaire_ambiant"/>
+        <field name="temperature_regime">ambient</field>
+    </record>
+    <record id="cat_amb_05" model="wms.zone.category">
+        <field name="name">Autres produits alimentaires stables</field>
+        <field name="code">AMB-05</field>
+        <field name="parent_id" ref="cat_alimentaire_ambiant"/>
+        <field name="temperature_regime">ambient</field>
+    </record>
+
+    <!-- Matrice de compatibilité : chaque famille n'a qu'un seul OUI.
+         Volontairement conservatrice — la compatibilité de température
+         n'autorise jamais le mélange de familles. -->
+    <record id="cat_paoa_pos_neg" model="wms.zone.category">
+        <field name="incompatible_category_ids" eval="[(6, 0, [ref('cat_pec_congeles'), ref('cat_vegetaux_frais'), ref('cat_vegetaux_surgeles'), ref('cat_alimentaire_ambiant')])]"/>
+    </record>
+    <record id="cat_pec_congeles" model="wms.zone.category">
+        <field name="incompatible_category_ids" eval="[(6, 0, [ref('cat_vegetaux_frais'), ref('cat_vegetaux_surgeles'), ref('cat_alimentaire_ambiant')])]"/>
+    </record>
+    <record id="cat_vegetaux_frais" model="wms.zone.category">
+        <field name="incompatible_category_ids" eval="[(6, 0, [ref('cat_vegetaux_surgeles'), ref('cat_alimentaire_ambiant')])]"/>
+    </record>
+    <record id="cat_vegetaux_surgeles" model="wms.zone.category">
+        <field name="incompatible_category_ids" eval="[(6, 0, [ref('cat_alimentaire_ambiant')])]"/>
+    </record>
+</odoo>

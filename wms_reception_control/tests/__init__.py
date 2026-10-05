@@ -1,0 +1,10 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+from . import test_reception_control  # noqa: F401
+from . import test_suggestion_reachable  # noqa: F401
+from . import test_derived_values  # noqa: F401
+from . import test_no_suggestion_at_import  # noqa: F401
+from . import test_mobile_ergonomics  # noqa: F401
+from . import test_lot_quick_create  # noqa: F401
+from . import test_expected_reception
+from . import test_reception_stage  # noqa: F401

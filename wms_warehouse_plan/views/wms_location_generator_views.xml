@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="wms_location_generator_view_form" model="ir.ui.view">
+        <field name="name">wms.location.generator.form</field>
+        <field name="model">wms.location.generator</field>
+        <field name="arch" type="xml">
+            <form string="Générer les emplacements">
+                <div class="alert alert-info" role="status">
+                    Les emplacements déjà présents sont conservés tels quels :
+                    relancer l'assistant ne crée que ce qui manque, et ne touche
+                    jamais une position qui porte du stock.
+                </div>
+                <group>
+                    <!-- Les libellés sont portés par la vue : ce module écrit ses
+                         vues en français, et le guide cite ce que l'opérateur lit. -->
+                    <group string="Chambre">
+                        <field name="chamber_id" string="Chambre"/>
+                        <field name="chamber_type" invisible="1"/>
+                        <field name="wall_position" string="Position au mur"/>
+                    </group>
+                    <group string="Arborescence à générer">
+                        <field name="rack_start" string="Premier rayonnage"/>
+                        <field name="rack_count" string="Nombre de rayonnages"/>
+                        <field name="level_count" string="Étages par rayonnage"/>
+                        <field name="depth_to" string="Dernière profondeur"/>
+                        <field
+                            name="storage_category_id"
+                            string="Catégorie de stockage"
+                        />
+                        <field name="position_count" string="Emplacements à créer"/>
+                    </group>
+                </group>
+                <footer>
+                    <button
+                        name="action_generate"
+                        type="object"
+                        string="Générer"
+                        class="btn-primary"
+                    />
+                    <button special="cancel" string="Annuler" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- Aucun `binding_model_id` : la chambre étant un `stock.location`, un
+         rattachement au modèle ferait apparaître cet assistant dans le menu
+         « Actions » de tout écran d'emplacements, y compris là où aucune
+         chambre n'est sélectionnée. Le besoin qui l'avait justifié (tâche 002)
+         a disparu avec la liste éditable en ligne : la fiche chambre est
+         désormais atteignable, et sa liste porte le bouton par ligne. -->
+    <record id="wms_location_generator_action" model="ir.actions.act_window">
+        <field name="name">Générer les emplacements</field>
+        <field name="res_model">wms.location.generator</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

@@ -1,0 +1,115 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+"""TASK-086 — FLOW-096 : cloisonnement par propriétaire tient sur les
+nouvelles vues, testé en tant qu'utilisateur portail (UAT-22, INV-137).
+
+Ownership on wms.pallet is the correct field (owner_id) — not
+stock.quant.owner_id / stock.move.line.owner_id, which this repo never
+populates. The record rule under test (rule_wms_pallet_portal_owner) is
+new to wms_dashboard; wms_portal's own rule (on stock.quant) is untouched
+(Regression 1) and not exercised here.
+
+Per Resolved Decisions: "Le cloisonnement est testé en tant qu'utilisateur
+portail" — every assertion below runs `.with_user(portal_user)`, never as
+the test's default admin environment.
+"""
+from odoo.exceptions import AccessError
+from odoo.tests.common import TransactionCase
+
+from .common import wms_category_vals, wms_product_category_vals
+
+
+class TestDashboardPortalIsolation(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        env = cls.env
+
+        cls.owner_alpha = env["res.partner"].create({"name": "Portal Alpha DB"})
+        cls.owner_gamma = env["res.partner"].create({"name": "Portal Gamma DB"})
+
+        portal_group = env.ref("wms_security.group_client_portail")
+        cls.user_alpha = env["res.users"].create(
+            {
+                "name": "Portal User Alpha DB",
+                "login": "portal_alpha_dashboard",
+                "email": "portal_alpha_dashboard@example.com",
+                "partner_id": cls.owner_alpha.id,
+                "group_ids": [(6, 0, [portal_group.id])],
+            }
+        )
+
+        category = env["wms.zone.category"].create(
+            wms_category_vals(env, "Chambre Portal DB", "TEST_DB_PORTAL")
+        )
+        cls.product = env["product.product"].create(
+            {
+                "name": "Article Portal DB",
+                "is_storable": True,
+                **wms_product_category_vals(env, category),
+            }
+        )
+        cls.dimension = env.ref("wms_pallet.pallet_dimension_euro")
+
+        # Same article for both owners — the leak scenario the task names
+        # explicitly: identical goods, different owner, must not blend.
+        cls.pallet_alpha = env["wms.pallet"].create(
+            {
+                "owner_id": cls.owner_alpha.id,
+                "product_id": cls.product.id,
+                "carton_qty": 40,
+                "dimension_id": cls.dimension.id,
+            }
+        )
+        cls.pallet_gamma = env["wms.pallet"].create(
+            {
+                "owner_id": cls.owner_gamma.id,
+                "product_id": cls.product.id,
+                "carton_qty": 999,
+                "dimension_id": cls.dimension.id,
+            }
+        )
+
+    def test_portal_alpha_search_excludes_gamma_lines(self):
+        found = self.env["wms.pallet"].with_user(self.user_alpha).search([])
+        self.assertIn(self.pallet_alpha.id, found.ids)
+        self.assertNotIn(
+            self.pallet_gamma.id, found.ids,
+            "Portal Alpha must not see owner Gamma's pallet",
+        )
+
+    def test_portal_alpha_cannot_browse_gamma_pallet_by_id(self):
+        with self.assertRaises(AccessError):
+            self.env["wms.pallet"].with_user(self.user_alpha).browse(
+                self.pallet_gamma.id
+            ).read(["carton_qty"])
+
+    def test_portal_alpha_aggregate_excludes_gamma_even_without_a_visible_line(self):
+        """The subtlest leak (Test Requirements, Cas limites) : a total that
+        blends Gamma's quantity into Alpha's aggregate without ever showing
+        a Gamma line."""
+        groups = (
+            self.env["wms.pallet"]
+            .with_user(self.user_alpha)
+            ._read_group([], ["owner_id"], ["carton_qty:sum"])
+        )
+        total = sum(carton_sum for _owner, carton_sum in groups)
+        self.assertEqual(
+            total, 40,
+            "Portal Alpha's aggregate must equal only her own carton_qty (40), "
+            "never Alpha (40) + Gamma (999)",
+        )
+        owner_ids_in_groups = {owner.id for owner, _sum in groups if owner}
+        self.assertNotIn(self.owner_gamma.id, owner_ids_in_groups)
+
+    def test_internal_user_is_not_restricted_by_the_portal_rule(self):
+        found = self.env["wms.pallet"].search([])
+        ids = found.ids
+        self.assertIn(self.pallet_alpha.id, ids)
+        self.assertIn(self.pallet_gamma.id, ids)
+
+    def test_portal_user_has_no_write_access(self):
+        with self.assertRaises(AccessError):
+            self.env["wms.pallet"].with_user(self.user_alpha).browse(
+                self.pallet_alpha.id
+            ).write({"carton_qty": 1})

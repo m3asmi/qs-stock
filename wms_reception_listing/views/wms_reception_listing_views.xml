@@ -1,0 +1,263 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Liste des listings -->
+    <record id="wms_reception_listing_view_list" model="ir.ui.view">
+        <field name="name">wms.reception.listing.list</field>
+        <field name="model">wms.reception.listing</field>
+        <field name="arch" type="xml">
+            <list string="Reception Listings">
+                <field name="name"/>
+                <field name="owner_id"/>
+                <field name="filename"/>
+                <field name="import_datetime"/>
+                <field name="user_id"/>
+                <field name="state" widget="badge"
+                       decoration-info="state == 'analyzed'"
+                       decoration-success="state == 'confirmed'"/>
+                <field name="imported_count" string="Importées"/>
+                <field name="rejected_count" string="Rejetées"/>
+                <field name="missing_data_count" string="Données manquantes" optional="show"/>
+                <field name="duplicate_count" string="Doublons" optional="show"/>
+                <field name="missing_dlc_count" string="Sans DLC" optional="show"/>
+                <field name="missing_lot_count" string="Sans lot" optional="show"/>
+                <field name="picking_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Formulaire d'un listing -->
+    <record id="wms_reception_listing_view_form" model="ir.ui.view">
+        <field name="name">wms.reception.listing.form</field>
+        <field name="model">wms.reception.listing</field>
+        <field name="arch" type="xml">
+            <form string="Reception Listing">
+                <header>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="draft,analyzed,confirmed"/>
+                    <!-- Un seul bouton principal par état. -->
+                    <button name="action_open_import_wizard" type="object"
+                            string="Import the File"
+                            class="btn-primary"
+                            invisible="state != 'draft'"/>
+                    <button name="action_requalify_rejected_lines" type="object"
+                            string="Requalify corrected lines"
+                            class="btn-primary"
+                            invisible="state != 'analyzed' or not rejected_count"/>
+                    <button name="action_confirm" type="object"
+                            string="Confirm"
+                            class="btn-primary"
+                            invisible="state != 'analyzed' or rejected_count"/>
+                    <button name="action_confirm" type="object"
+                            string="Confirm"
+                            invisible="state != 'analyzed' or not rejected_count"
+                            confirm="Des lignes rejetées ne seront pas importées. Confirmer quand même ?"/>
+                    <button name="action_open_reception" type="object"
+                            string="Open the Reception"
+                            class="btn-primary"
+                            invisible="state != 'confirmed' or not picking_id"/>
+                    <button name="action_open_import_report" type="object"
+                            string="Exportable import report"
+                            invisible="state == 'draft'"/>
+                </header>
+                <div class="alert alert-info mb-0 wms_listing_next_step" role="status"
+                     invisible="state != 'draft'">
+                    <strong>Étape suivante :</strong> cliquez sur « Importer le fichier » et
+                    chargez le fichier Excel ou CSV envoyé par le client.
+                </div>
+                <div class="alert alert-warning mb-0 wms_listing_next_step" role="status"
+                     invisible="state != 'analyzed' or not rejected_count">
+                    <strong>Étape suivante :</strong> corrigez les lignes de l'onglet
+                    « Lignes à corriger » (le motif est indiqué sur chacune), cliquez sur
+                    « Requalifier les lignes corrigées », puis sur « Confirmer ».
+                </div>
+                <div class="alert alert-info mb-0 wms_listing_next_step" role="status"
+                     invisible="state != 'analyzed' or rejected_count">
+                    <strong>Étape suivante :</strong> vérifiez le rapport, puis cliquez sur
+                    « Confirmer » : les palettes et la réception sont créées.
+                </div>
+                <div class="alert alert-success mb-0 wms_listing_next_step" role="status"
+                     invisible="state != 'confirmed'">
+                    <strong>Étape suivante :</strong> à l'arrivée du camion, ouvrez la
+                    réception et cliquez sur « Enregistrer l'arrivée ».
+                </div>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_rejected_lines" type="object"
+                                class="oe_stat_button" icon="fa-exclamation-triangle"
+                                invisible="not rejected_count">
+                            <field name="rejected_count" widget="statinfo" string="To Correct"/>
+                        </button>
+                        <button name="action_open_pallets" type="object"
+                                class="oe_stat_button" icon="fa-cubes"
+                                invisible="not pallet_count">
+                            <field name="pallet_count" widget="statinfo" string="Pallets"/>
+                        </button>
+                        <button name="action_open_reception" type="object"
+                                class="oe_stat_button" icon="fa-truck"
+                                invisible="not picking_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Reception</span>
+                            </div>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Identification">
+                            <field name="owner_id" readonly="state != 'draft'"/>
+                            <field name="filename" invisible="1"/>
+                            <field name="raw_file" filename="filename" readonly="1"/>
+                            <field name="import_datetime" readonly="1"/>
+                            <field name="user_id" readonly="1"/>
+                            <field name="picking_id" readonly="1"/>
+                            <field name="wms_split_delivery"/>
+                        </group>
+                        <group string="Rapport d'import">
+                            <field name="imported_count" string="Importées"/>
+                            <field name="valid_count" string="Valides (en attente de confirmation)"/>
+                            <field name="rejected_count" string="Rejetées"/>
+                            <field name="missing_data_count" string="Données manquantes"/>
+                            <field name="duplicate_count" string="Doublons"/>
+                            <field name="unknown_product_count" string="Articles inconnus"/>
+                            <field name="inconsistent_count" string="Incohérences"/>
+                            <field name="missing_dlc_count" string="DLC manquantes"/>
+                            <field name="missing_lot_count" string="Lots manquants"/>
+                            <field name="pallet_count" string="Palettes créées"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Lines to Correct" name="rejected_lines"
+                              invisible="not rejected_count">
+                            <field name="rejected_line_ids">
+                                <list create="0" delete="0" decoration-danger="1">
+                                    <field name="sequence" string="#"/>
+                                    <field name="rejection_reason"/>
+                                    <field name="client_ref"/>
+                                    <field name="product_ref"/>
+                                    <field name="quantity" sum="Quantité totale"/>
+                                    <field name="pallet_ref"/>
+                                    <field name="lot_name"/>
+                                    <field name="expiry_date"/>
+                                    <field name="state" column_invisible="1"/>
+                                </list>
+                                <form string="Reception Listing Line">
+                                    <group>
+                                        <field name="state" readonly="1"/>
+                                        <field name="rejection_reason" readonly="1"/>
+                                        <field name="client_ref" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="product_ref" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="quantity" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="pallet_ref" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="cartons_per_pallet" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="lot_name" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="expiry_date" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                    </group>
+                                </form>
+                            </field>
+                        </page>
+                        <page string="Lines" name="lines">
+                            <field name="line_ids">
+                                <list create="0" delete="0" decoration-danger="state == 'rejected'"
+                                      decoration-success="state == 'imported'"
+                                      decoration-warning="missing_dlc or missing_lot">
+                                    <field name="sequence" string="#"/>
+                                    <field name="state" widget="badge"/>
+                                    <field name="client_ref"/>
+                                    <field name="product_ref" optional="hide"/>
+                                    <field name="product_id"/>
+                                    <field name="product_name" optional="hide"/>
+                                    <field name="quantity" sum="Quantité totale"/>
+                                    <field name="pallet_ref"/>
+                                    <field name="lot_name"/>
+                                    <field name="expiry_date"/>
+                                    <field name="missing_dlc" string="DLC ?" optional="hide"/>
+                                    <field name="missing_lot" string="Lot ?" optional="hide"/>
+                                    <field name="pallet_id" optional="hide"/>
+                                    <field name="rejection_reason" optional="show"/>
+                                </list>
+                                <form string="Reception Listing Line">
+                                    <group>
+                                        <field name="state" readonly="1"/>
+                                        <field name="rejection_reason" readonly="1"/>
+                                        <field name="client_ref" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="product_ref" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="quantity" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="pallet_ref" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="cartons_per_pallet" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="lot_name" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="expiry_date" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                    </group>
+                                </form>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <!-- Recherche -->
+    <record id="wms_reception_listing_view_search" model="ir.ui.view">
+        <field name="name">wms.reception.listing.search</field>
+        <field name="model">wms.reception.listing</field>
+        <field name="arch" type="xml">
+            <search string="Reception Listings">
+                <field name="name"/>
+                <field name="owner_id"/>
+                <field name="filename"/>
+                <field name="state"/>
+                <filter string="Brouillon" name="draft"
+                        domain="[('state', '=', 'draft')]"/>
+                <filter string="Analyzed" name="analyzed"
+                        domain="[('state', '=', 'analyzed')]"/>
+                <filter string="Confirmed" name="confirmed"
+                        domain="[('state', '=', 'confirmed')]"/>
+                <separator/>
+                <filter string="Avec rejets" name="with_rejections"
+                        domain="[('rejected_count', '&gt;', 0)]"/>
+                <separator/>
+                <filter name="filter_import_datetime" string="Date d'import" date="import_datetime"/>
+                <group>
+                    <filter string="Client" name="group_owner" domain="[]"
+                            context="{'group_by': 'owner_id'}"/>
+                    <filter string="Statut" name="group_state" domain="[]"
+                            context="{'group_by': 'state'}"/>
+                    <filter string="Jour d'import" name="group_day" domain="[]"
+                            context="{'group_by': 'import_datetime:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- Action : menu principal -->
+    <record id="wms_reception_listing_action" model="ir.actions.act_window">
+        <field name="name">Reception Listings</field>
+        <field name="res_model">wms.reception.listing</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="wms_reception_listing_view_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucun listing de réception.
+            </p>
+            <p>
+                Le listing est le fichier envoyé par le client avant son camion. Importez-le pour préparer le contrôle.
+            </p>
+        </field>
+    </record>
+
+    <menuitem id="wms_reception_listing_menu"
+              name="Listings de réception"
+              parent="wms_security.menu_wms_ops_reception"
+              action="wms_reception_listing_action"
+              sequence="10"/>
+
+
+    <menuitem id="menu_wms_finance_reception_listing"
+              name="Listings de réception"
+              parent="wms_security.menu_wms_finance_logistics"
+              action="wms_reception_listing_action"
+              sequence="20"/>
+</odoo>

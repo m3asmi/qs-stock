@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="wms_reception_listing_company_rule" model="ir.rule">
+        <field name="name">Reception listing multi-company isolation</field>
+        <field name="model_id" ref="model_wms_reception_listing"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="wms_reception_listing_line_company_rule" model="ir.rule">
+        <field name="name">Reception listing line multi-company isolation</field>
+        <field name="model_id" ref="model_wms_reception_listing_line"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="wms_reception_listing_import_company_rule" model="ir.rule">
+        <field name="name">Reception listing import multi-company isolation</field>
+        <field name="model_id" ref="model_wms_reception_listing_import"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>

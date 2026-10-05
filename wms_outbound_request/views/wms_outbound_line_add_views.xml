@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="wms_outbound_line_add_view_form" model="ir.ui.view">
+        <field name="name">wms.outbound.line.add.form</field>
+        <field name="model">wms.outbound.line.add</field>
+        <field name="arch" type="xml">
+            <form string="Add a Line">
+                <p class="text-muted">
+                    La ligne est qualifiée comme une ligne importée : article connu,
+                    lot du client, stock disponible chez ce client. Elle est acceptée
+                    ou rejetée avec son motif.
+                </p>
+                <group>
+                    <field name="request_id"/>
+                    <field name="product_id"/>
+                    <field name="lot_id" context="{'default_product_id': product_id}"
+                           options="{'no_create': True}"/>
+                    <field name="quantity"/>
+                    <field name="client_ref"/>
+                </group>
+                <footer>
+                    <button name="action_add" type="object" string="Add"
+                            class="btn-primary"/>
+                    <button special="cancel" string="Cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="wms_outbound_line_add_action" model="ir.actions.act_window">
+        <field name="name">Add a Line</field>
+        <field name="res_model">wms.outbound.line.add</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+</odoo>

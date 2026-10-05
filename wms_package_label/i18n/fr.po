@@ -1,0 +1,360 @@
+# French translation for wms_package_label
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# Passe de traduction intégrale de la suite : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_package_label 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+
+#. module: wms_package_label
+#: model_terms:ir.ui.view,arch_db:wms_package_label.report_package_pallet_label
+msgid "(package barcode)"
+msgstr "(code-barres du colis)"
+
+#. module: wms_package_label
+#: model_terms:ir.ui.view,arch_db:wms_package_label.report_package_pallet_label
+msgid "<em>No owner assigned</em>"
+msgstr "<em>Aucun propriétaire renseigné</em>"
+
+#. module: wms_package_label
+#: model_terms:ir.ui.view,arch_db:wms_package_label.report_package_pallet_label
+msgid "<strong>Owner: </strong>"
+msgstr "<strong>Propriétaire : </strong>"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_label_template__active
+msgid "Active"
+msgstr "Actif"
+
+#. module: wms_package_label
+#: model:ir.model.fields,help:wms_package_label.field_stock_package__generate_type
+msgid "Allow to generate barcode, including a number  (a base) in the final barcode.\n\n - 'Base Set Manually' : User should set manually the value of the barcode base\n - 'Base managed by Sequence': System will generate the base via a sequence"
+msgstr "Permet de générer un code-barres incluant un numéro (une base) dans le code-barres final.\n\n - « Base indiquée manuellement » : l'utilisateur doit indiquer lui-même la valeur de la base du code-barres\n - « Base gérée par séquence » : le système génère la base via une séquence"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_stock_package__barcode_base
+msgid "Barcode Base"
+msgstr "Base du code-barres"
+
+#. module: wms_package_label
+#: model_terms:ir.ui.view,arch_db:wms_package_label.view_stock_package_form_wms_barcode
+msgid "Barcode Generation"
+msgstr "Génération du code-barres"
+
+#. module: wms_package_label
+#: model:ir.model,name:wms_package_label.model_barcode_rule
+#: model:ir.model.fields,field_description:wms_package_label.field_stock_package__barcode_rule_id
+msgid "Barcode Rule"
+msgstr "Règle de code-barres"
+
+#. module: wms_package_label
+#: model:ir.model,name:wms_package_label.model_wms_package_label_print_wizard
+msgid "Batch pallet label print, ordered by racking depth"
+msgstr "Impression en lot des étiquettes palette, triée par profondeur de rangement"
+
+#. module: wms_package_label
+#: model_terms:ir.ui.view,arch_db:wms_package_label.view_wms_package_label_print_wizard_form
+msgid "Cancel"
+msgstr "Annuler"
+
+#. module: wms_package_label
+#: model:ir.model.fields,help:wms_package_label.field_wms_label_template__onssa_category_code
+msgid "Code of the wms.zone.category (wms_onssa_ma) the pallet's article must belong to. Leave empty to apply regardless of category. Free-text on purpose: wms_onssa_ma is not a manifest dependency of this module."
+msgstr "Code de la wms.zone.category (wms_onssa_ma) à laquelle doit appartenir l'article de la palette. Laissez vide pour appliquer indépendamment de la catégorie. Volontairement en texte libre : wms_onssa_ma n'est pas une dépendance déclarée de ce module."
+
+#. module: wms_package_label
+#: model:ir.model,name:wms_package_label.model_res_company
+msgid "Companies"
+msgstr "Sociétés"
+
+#. module: wms_package_label
+#: model:ir.model.fields.selection,name:wms_package_label.selection__stock_location__wms_print_direction__couloir_vers_mur
+msgid "Corridor to wall (ascending depth)"
+msgstr "Couloir vers mur (profondeur croissante)"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_label_template__create_uid
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_package_label_print_wizard__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_label_template__create_date
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_package_label_print_wizard__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_package_label
+#: model:ir.model.fields,help:wms_package_label.field_stock_location__wms_print_direction
+msgid "Declared on an ancestor or a location assigned to the chamber. The batch pallet label print wizard resolves the chamber setting first, then walks the package location's ancestors, and defaults to 'Wall to corridor' when neither path declares one."
+msgstr "Déclaré sur un ancêtre ou sur un emplacement affecté à la chambre. L'assistant d'impression groupée des étiquettes palette résout d'abord le réglage de la chambre, puis parcourt les ancêtres de l'emplacement du colis, et retient « Mur vers couloir » par défaut si aucun des deux chemins n'en déclare un."
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_barcode_rule__display_name
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_label_template__display_name
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_package_label_print_wizard__display_name
+#: model:ir.model.fields,field_description:wms_package_label.field_res_company__display_name
+#: model:ir.model.fields,field_description:wms_package_label.field_stock_location__display_name
+#: model:ir.model.fields,field_description:wms_package_label.field_stock_package__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_barcode_rule__encoding
+msgid "Encoding"
+msgstr "Encodage"
+
+#. module: wms_package_label
+#: model:ir.model.fields,help:wms_package_label.field_wms_label_template__sequence
+msgid "Explicit tie-break when two templates are equally specific for the same context. Lower resolves first. Never the record id or the order records were created in."
+msgstr "Départage explicite lorsque deux modèles sont aussi spécifiques l'un que l'autre pour le même contexte. La valeur la plus basse est résolue en premier. Jamais l'identifiant de l'enregistrement ni son ordre de création."
+
+#. module: wms_package_label
+#: model_terms:ir.ui.view,arch_db:wms_package_label.view_stock_package_form_wms_barcode
+msgid "Generate Barcode"
+msgstr "Générer le code-barres"
+
+#. module: wms_package_label
+#: model_terms:ir.ui.view,arch_db:wms_package_label.view_stock_package_form_wms_barcode
+msgid "Generate Base"
+msgstr "Générer la base"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_stock_package__generate_type
+msgid "Generate Type"
+msgstr "Type de génération"
+
+#. module: wms_package_label
+#: model_terms:ir.ui.view,arch_db:wms_package_label.wms_label_template_view_form
+msgid "Institutional zone"
+msgstr "Zone institutionnelle"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_label_template__is_default
+msgid "Is Default"
+msgstr "Par défaut"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_label_template__write_uid
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_package_label_print_wizard__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_label_template__write_date
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_package_label_print_wizard__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_package_label
+#: model:ir.model.fields,help:wms_package_label.field_wms_label_template__flow_type
+msgid "Leave empty to apply regardless of the flow that brought the pallet to its current location."
+msgstr "Laissez vide pour appliquer quel que soit le flux ayant amené la palette à son emplacement actuel."
+
+#. module: wms_package_label
+#: model:ir.model.fields,help:wms_package_label.field_wms_label_template__partner_id
+msgid "Leave empty to apply regardless of the pallet's owner."
+msgstr "Laissez vide pour appliquer quel que soit le client propriétaire de la palette."
+
+#. module: wms_package_label
+#. odoo-python
+#: code:addons/wms_package_label/models/stock_location.py:0
+msgid "Locations in the same chamber must use one pallet label print direction."
+msgstr "Les emplacements d'une même chambre doivent partager un même sens d'impression des étiquettes palette."
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_res_company__wms_label_qr_url
+msgid "Label QR Code URL"
+msgstr "URL du QR code de l'étiquette"
+
+#. module: wms_package_label
+#: model_terms:ir.ui.view,arch_db:wms_package_label.wms_label_template_view_form
+msgid "Label Template"
+msgstr "Modèle d'étiquette palette"
+
+#. module: wms_package_label
+#: model:ir.actions.act_window,name:wms_package_label.wms_label_template_action
+#: model_terms:ir.ui.view,arch_db:wms_package_label.wms_label_template_view_list
+msgid "Label Templates"
+msgstr "Modèles d'étiquette palette"
+
+#. module: wms_package_label
+#: model:ir.model,name:wms_package_label.model_wms_label_template
+msgid "Pallet Label Template"
+msgstr "Modèle d'étiquette palette"
+
+#. module: wms_package_label
+#: model:ir.model.fields,help:wms_package_label.field_wms_label_template__is_default
+msgid "Marks the protected default template shipped as data. It carries no selection criterion and always matches; it can neither be archived nor deleted."
+msgstr "Signale le modèle par défaut protégé, livré en tant que donnée. Il ne porte aucun critère de sélection et correspond toujours ; il ne peut être ni archivé ni supprimé."
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_label_template__name
+msgid "Name"
+msgstr "Nom"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_label_template__onssa_category_code
+msgid "ONSSA Category Code"
+msgstr "Code de catégorie ONSSA"
+
+#. module: wms_package_label
+#: model_terms:ir.ui.view,arch_db:wms_package_label.report_package_pallet_label
+msgid "Owner Name"
+msgstr "Nom du propriétaire"
+
+#. module: wms_package_label
+#: model:ir.model,name:wms_package_label.model_stock_package
+msgid "Package"
+msgstr "Colis"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_package_label_print_wizard__package_ids
+msgid "Packages"
+msgstr "Colis"
+
+#. module: wms_package_label
+#: model:ir.model.fields,help:wms_package_label.field_wms_package_label_print_wizard__package_ids
+msgid "Packages to print as one ordered batch. Printing a single package still uses the plain 'Pallet Label' report action directly -- this wizard is only invoked for batch prints."
+msgstr "Colis à imprimer en un seul lot ordonné. L'impression d'un colis unique utilise toujours directement l'action de rapport « Étiquette palette » classique — cet assistant n'est invoqué que pour les impressions groupées."
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_package_label_print_wizard__unknown_depth_count
+msgid "Packages with unknown depth"
+msgstr "Colis à profondeur inconnue"
+
+#. module: wms_package_label
+#: model:ir.actions.report,name:wms_package_label.action_report_package_pallet_label
+msgid "Pallet Label"
+msgstr "Étiquette palette"
+
+#. module: wms_package_label
+#: model:ir.ui.menu,name:wms_package_label.menu_wms_label_template
+msgid "Pallet Label Templates"
+msgstr "Modèles d'étiquette palette"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_stock_location__wms_print_direction
+msgid "Pallet label print direction"
+msgstr "Sens d'impression des étiquettes palette"
+
+#. module: wms_package_label
+#: model_terms:ir.ui.view,arch_db:wms_package_label.view_wms_package_label_print_wizard_form
+msgid "Print labels"
+msgstr "Imprimer les étiquettes"
+
+#. module: wms_package_label
+#: model:ir.actions.act_window,name:wms_package_label.action_wms_package_label_print_wizard
+msgid "Print pallet labels (batch, ordered by depth)"
+msgstr "Imprimer les étiquettes palette (en lot, par profondeur)"
+
+#. module: wms_package_label
+#: model_terms:ir.ui.view,arch_db:wms_package_label.view_wms_package_label_print_wizard_form
+msgid "Print pallet labels (ordered by depth)"
+msgstr "Imprimer les étiquettes palette (par profondeur)"
+
+#. module: wms_package_label
+#: model_terms:ir.ui.view,arch_db:wms_package_label.wms_label_template_view_form
+msgid "Protected default template: it cannot be archived or\n                        deleted."
+msgstr "Modèle par défaut protégé : il ne peut être ni archivé ni supprimé."
+
+#. module: wms_package_label
+#: model:ir.model.fields,help:wms_package_label.field_stock_package__barcode_rule_id
+msgid "Select a rule to generate a barcode"
+msgstr "Sélectionnez une règle pour générer un code-barres."
+
+#. module: wms_package_label
+#. odoo-python
+#: code:addons/wms_package_label/wizard/wms_package_label_print_wizard.py:0
+msgid "Select at least one package to print."
+msgstr "Veuillez sélectionner au moins un colis à imprimer."
+
+#. module: wms_package_label
+#: model_terms:ir.ui.view,arch_db:wms_package_label.wms_label_template_view_form
+msgid "Selection criteria (empty = any)"
+msgstr "Critères de sélection (vide = tous)"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_label_template__sequence
+msgid "Sequence"
+msgstr "Séquence"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_label_template__show_qr
+msgid "Show QR code"
+msgstr "Afficher le QR code"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_label_template__show_address
+msgid "Show address"
+msgstr "Afficher l'adresse"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_label_template__show_contact
+msgid "Show contact"
+msgstr "Afficher le contact"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_label_template__show_logo
+msgid "Show logo"
+msgstr "Afficher le logo"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_label_template__show_signature
+msgid "Show signature"
+msgstr "Afficher la signature"
+
+#. module: wms_package_label
+#: model:ir.model.fields,field_description:wms_package_label.field_wms_package_label_print_wizard__has_unknown_depth
+msgid "Some packages have no known depth"
+msgstr "Certains colis n'ont pas de profondeur connue"
+
+#. module: wms_package_label
+#. odoo-python
+#: code:addons/wms_package_label/models/wms_label_template.py:0
+msgid "The default label template cannot be archived: a pallet label must always resolve a template (INV-121)."
+msgstr "Le modèle d'étiquette par défaut ne peut pas être archivé : une étiquette palette doit toujours pouvoir résoudre un modèle."
+
+#. module: wms_package_label
+#. odoo-python
+#: code:addons/wms_package_label/models/wms_label_template.py:0
+msgid "The default label template cannot be deleted: a pallet label must always resolve a template (INV-121)."
+msgstr "Le modèle d'étiquette par défaut ne peut pas être supprimé : une étiquette palette doit toujours pouvoir résoudre un modèle."
+
+#. module: wms_package_label
+#: model:ir.model.fields,help:wms_package_label.field_barcode_rule__encoding
+msgid "This rule will apply only if the barcode is encoded with the specified encoding"
+msgstr "Cette règle s'appliquera uniquement si le code-barres est encodé avec l'encodage spécifié"
+
+#. module: wms_package_label
+#: model:ir.model.fields,help:wms_package_label.field_stock_package__barcode_base
+msgid "This value is used to generate barcode according to the setting of the barcode rule."
+msgstr "Cette valeur est utilisée pour générer le code-barres selon le paramétrage de la règle de code-barres."
+
+#. module: wms_package_label
+#: model:ir.model.fields,help:wms_package_label.field_res_company__wms_label_qr_url
+msgid "URL encoded by the QR Code printed on the institutional zone of the pallet label. Points to a URL only -- never a structured payload, and never builds a portal page. Left empty, no QR is printed rather than one pointing at a blank page."
+msgstr "URL encodée par le QR code imprimé dans la zone institutionnelle de l'étiquette palette. Pointe uniquement vers une URL — jamais une charge structurée, et ne construit jamais de page portail. Laissé vide, aucun QR n'est imprimé plutôt que d'en imprimer un pointant vers une page blanche."
+
+#. module: wms_package_label
+#: model:ir.model.fields.selection,name:wms_package_label.selection__stock_location__wms_print_direction__mur_vers_couloir
+msgid "Wall to corridor (descending depth)"
+msgstr "Mur vers couloir (profondeur décroissante)"
+
+#. module: wms_package_label
+#: model_terms:ir.ui.view,arch_db:wms_package_label.view_wms_package_label_print_wizard_form
+msgid "package(s) have no known target depth and will print\n                    last, in their natural order."
+msgstr "colis n'ont pas de profondeur cible connue et s'imprimeront en dernier, dans leur ordre naturel."

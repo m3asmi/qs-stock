@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Rapport client : Situation stock / Palettes-cartons / Stock par lot -->
+    <record id="view_wms_dashboard_pallet_report_wizard_form" model="ir.ui.view">
+        <field name="name">wms.dashboard.pallet.report.wizard.form</field>
+        <field name="model">wms.dashboard.pallet.report.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Situation Palettes / Lots">
+                <group>
+                    <field name="owner_id"/>
+                    <field name="only_in_stock"/>
+                </group>
+                <footer>
+                    <button string="PDF" name="action_print_pdf" type="object" class="btn-primary"/>
+                    <button string="XLSX" name="action_print_xlsx" type="object" class="btn-secondary"/>
+                    <button string="Annuler" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_wms_dashboard_pallet_report_wizard" model="ir.actions.act_window">
+        <field name="name">Situation Palettes / Lots</field>
+        <field name="res_model">wms.dashboard.pallet.report.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- Rapport client : Entrées du mois / Sorties du mois / Mouvements -->
+    <record id="view_wms_dashboard_movement_wizard_form" model="ir.ui.view">
+        <field name="name">wms.dashboard.movement.wizard.form</field>
+        <field name="model">wms.dashboard.movement.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Mouvements">
+                <group>
+                    <field name="owner_id"/>
+                    <field name="direction"/>
+                    <field name="date_from"/>
+                    <field name="date_to"/>
+                </group>
+                <footer>
+                    <button string="PDF" name="action_print_pdf" type="object" class="btn-primary"/>
+                    <button string="XLSX" name="action_print_xlsx" type="object" class="btn-secondary"/>
+                    <button string="Annuler" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_wms_dashboard_movement_wizard" model="ir.actions.act_window">
+        <field name="name">Mouvements (Entrées / Sorties)</field>
+        <field name="res_model">wms.dashboard.movement.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem
+        id="menu_wms_dashboard_pallet_report_wizard"
+        name="Situation Palettes / Lots"
+        parent="wms_reports.menu_wms_report_prints"
+        action="action_wms_dashboard_pallet_report_wizard"
+        sequence="30"
+    />
+    <menuitem
+        id="menu_wms_dashboard_movement_wizard"
+        name="Mouvements (rapport)"
+        parent="wms_reports.menu_wms_report_prints"
+        action="action_wms_dashboard_movement_wizard"
+        sequence="40"
+    />
+
+    <!-- Rapport client : Inventaire fin de mois -->
+    <record id="view_wms_dashboard_month_end_wizard_form" model="ir.ui.view">
+        <field name="name">wms.dashboard.month.end.wizard.form</field>
+        <field name="model">wms.dashboard.month.end.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Inventaire fin de mois">
+                <group>
+                    <field name="owner_id"/>
+                    <field name="only_in_stock"/>
+                </group>
+                <footer>
+                    <button string="PDF" name="action_print_pdf" type="object" class="btn-primary"/>
+                    <button string="XLSX" name="action_print_xlsx" type="object" class="btn-secondary"/>
+                    <button string="Annuler" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_wms_dashboard_month_end_wizard" model="ir.actions.act_window">
+        <field name="name">Inventaire fin de mois</field>
+        <field name="res_model">wms.dashboard.month.end.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem
+        id="menu_wms_dashboard_month_end_wizard"
+        name="Inventaire fin de mois"
+        parent="wms_reports.menu_wms_report_prints"
+        action="action_wms_dashboard_month_end_wizard"
+        sequence="50"
+    />
+
+    <!-- Rapport client : Situation DLC -->
+    <record id="view_wms_dashboard_dlc_wizard_form" model="ir.ui.view">
+        <field name="name">wms.dashboard.dlc.wizard.form</field>
+        <field name="model">wms.dashboard.dlc.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Situation DLC">
+                <group>
+                    <field name="owner_id"/>
+                    <field name="only_in_stock"/>
+                </group>
+                <footer>
+                    <button string="PDF" name="action_print_pdf" type="object" class="btn-primary"/>
+                    <button string="XLSX" name="action_print_xlsx" type="object" class="btn-secondary"/>
+                    <button string="Annuler" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_wms_dashboard_dlc_wizard" model="ir.actions.act_window">
+        <field name="name">Situation DLC</field>
+        <field name="res_model">wms.dashboard.dlc.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem
+        id="menu_wms_dashboard_dlc_wizard"
+        name="Situation DLC"
+        parent="wms_reports.menu_wms_report_prints"
+        action="action_wms_dashboard_dlc_wizard"
+        sequence="60"
+    />
+
+    <!-- Rapport client : Produits proches péremption / produits périmés -->
+    <record id="view_wms_dashboard_expiry_alert_wizard_form" model="ir.ui.view">
+        <field name="name">wms.dashboard.expiry.alert.wizard.form</field>
+        <field name="model">wms.dashboard.expiry.alert.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Alerte péremption">
+                <group>
+                    <field name="owner_id"/>
+                </group>
+                <footer>
+                    <button string="PDF" name="action_print_pdf" type="object" class="btn-primary"/>
+                    <button string="XLSX" name="action_print_xlsx" type="object" class="btn-secondary"/>
+                    <button string="Annuler" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_wms_dashboard_expiry_alert_wizard" model="ir.actions.act_window">
+        <field name="name">Alerte péremption</field>
+        <field name="res_model">wms.dashboard.expiry.alert.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem
+        id="menu_wms_dashboard_expiry_alert_wizard"
+        name="Alerte péremption"
+        parent="wms_reports.menu_wms_report_prints"
+        action="action_wms_dashboard_expiry_alert_wizard"
+        sequence="70"
+    />
+</odoo>

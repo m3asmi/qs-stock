@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Record rule: restrict stock.quant reads for portal group to the
+        user's own commercial partner scope (child_of commercial_partner_id).
+        This is the ORM-layer enforcement — the controller applies an explicit
+        domain too (defence in depth).
+
+        perm_read=1 only: portal is strictly read-only.
+        The rule is global=False (not a global rule) so it applies ONLY to
+        base.group_portal members and does not affect internal users.
+    -->
+    <record id="rule_stock_quant_portal_owner" model="ir.rule">
+        <field name="name">Stock Quant: portal user sees only own owner scope</field>
+        <field name="model_id" ref="stock.model_stock_quant"/>
+        <field name="domain_force">
+            [('owner_id', 'child_of', user.partner_id.commercial_partner_id.id)]
+        </field>
+        <field name="groups" eval="[(4, ref('base.group_portal'))]"/>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+</odoo>

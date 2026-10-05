@@ -1,0 +1,759 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
+
+"""Pallet reference data used by Lot to complete and Expiry date to complete."""
+
+from collections import defaultdict
+from datetime import date
+
+from odoo import _, api, fields, models
+from odoo.exceptions import ValidationError
+
+# Clé d'agrégation du contrôle de somme différé (M-5). Nommée d'après le module
+# et la fonctionnalité, comme le recommande `odoo.tools.misc.Callbacks`.
+_LOT_SUM_CHECK_KEY = "wms_pallet.lot_residual_sum"
+
+
+def _wms_reusable_package_message(env, pallet=None):
+    """Message unique des trois gardes de type de colis (wms.pallet,
+    stock.package, stock.package.type)."""
+    return env._(
+        "Le colis %(package)s porte un type « réutilisable » : Odoo détache la "
+        "marchandise d'un tel colis dès qu'il est déplacé en bloc, ce qui "
+        "viderait la palette %(pallet)s de ses cartons sans aucun signal. Une "
+        "palette de stockage doit reposer sur un type de colis jetable.",
+        package=pallet.package_id.display_name if pallet else "",
+        pallet=pallet.name if pallet else "",
+    )
+
+
+class WmsPallet(models.Model):
+    """The pallet as a first-class logistics entity.
+
+    Deliberately not a ``stock.quant`` extension: a quant splits and merges as
+    moves happen, which the "unique reference of each pallet" rule forbids.
+    Nor a ``stock.package`` extension: native packaging carries neither an
+    exclusive owner, nor a declared value, nor an open state. The pallet is
+    *attached* to a package (1-1) and derives its location from it.
+    """
+
+    _name = "wms.pallet"
+    _description = "Pallet"
+    _inherit = [
+        "barcode.generate.mixin",
+        "mail.thread",
+        "mail.activity.mixin",
+    ]
+    _order = "name desc"
+    _rec_name = "name"
+
+    name = fields.Char(
+        string="Pallet Reference",
+        required=True,
+        readonly=True,
+        copy=False,
+        index=True,
+        default=lambda self: _("New"),
+    )
+    barcode = fields.Char(copy=False, index=True)
+    owner_id = fields.Many2one(
+        comodel_name="res.partner",
+        string="Owner (Client)",
+        required=True,
+        index=True,
+        help="Client owning the goods. One pallet belongs to exactly one "
+        "client — several clients on a pallet is forbidden.",
+    )
+    client_ref = fields.Char(string="Client Reference")
+    product_id = fields.Many2one(
+        comodel_name="product.product",
+        string="Article",
+        required=True,
+        index=True,
+    )
+    product_name = fields.Char(
+        related="product_id.name", string="Designation", store=True
+    )
+    sanitary_category_id = fields.Many2one(
+        comodel_name="wms.zone.category",
+        string="Sanitary Category",
+        index=True,
+        help="ONSSA category driving chamber compatibility. Not required at "
+        "ORM level until the ONSSA reference data is loaded.",
+    )
+    carton_qty = fields.Integer(string="Cartons", required=True, default=1)
+    lot_line_ids = fields.One2many(
+        comodel_name="wms.pallet.lot",
+        inverse_name="pallet_id",
+        string="Lots",
+    )
+    # Porte la condition du bandeau « palette multi-lot » de la fiche :
+    # l'évaluateur d'expressions du client web ne connaît pas len().
+    is_multi_lot = fields.Boolean(
+        string="Multi-lot",
+        compute="_compute_is_multi_lot",
+    )
+    lot_id = fields.Many2one(
+        comodel_name="stock.lot",
+        string="Call Lot",
+        compute="_compute_lot_and_expiry",
+        store=True,
+        index=True,
+        help="Lot bearing the nearest expiry date — the FEFO call lot. "
+        "Computed from the lot lines, never entered directly.",
+    )
+    expiry_date = fields.Date(
+        string="Nearest Expiry (DLC)",
+        compute="_compute_lot_and_expiry",
+        store=True,
+        index=True,
+    )
+    reception_datetime = fields.Datetime(
+        string="Reception Date/Time",
+        required=True,
+        default=fields.Datetime.now,
+    )
+    declared_value = fields.Monetary(
+        string="Declared Value",
+        currency_field="currency_id",
+        help="Valeur de la marchandise déclarée par le client. Sert uniquement "
+        "de base au calcul de la couverture du risque, jamais de coût de "
+        "revient.",
+    )
+    currency_id = fields.Many2one(
+        comodel_name="res.currency",
+        default=lambda self: self.env.company.currency_id,
+        required=True,
+    )
+    package_id = fields.Many2one(
+        comodel_name="stock.package",
+        string="Package",
+        ondelete="restrict",
+        index=True,
+        copy=False,
+    )
+    location_id = fields.Many2one(
+        related="package_id.location_id",
+        string="Location",
+        store=True,
+        index=True,
+    )
+    state = fields.Selection(
+        selection=[
+            ("draft", "Draft"),
+            ("stored", "Stored"),
+            ("shipped", "Shipped"),
+            ("depleted", "Depleted"),
+        ],
+        default="draft",
+        required=True,
+        index=True,
+    )
+    # ── Palette entamée ──────────────────────────────────
+    residual_carton_qty = fields.Integer(
+        string="Cartons restants",
+        default=0,
+        copy=False,
+        help="Quantité de cartons encore présents sur la palette.",
+    )
+    is_open = fields.Boolean(
+        string="Palette entamée",
+        index=True,
+        copy=False,
+        help="Vrai lorsqu'une sortie partielle a entamé la palette sans la vider.",
+    )
+    open_since = fields.Datetime(
+        string="Entamée le",
+        copy=False,
+        readonly=True,
+        help="Horodatage de la première entame. Jamais réécrit.",
+    )
+    opened_by_id = fields.Many2one(
+        comodel_name="res.users",
+        string="Entamée par",
+        copy=False,
+        readonly=True,
+        help="Auteur de la première entame. Jamais réécrit.",
+    )
+    # Lecture double palette/carton : « 9 palettes pleines + 1 entamée
+    # de 52 cartons ». Non stockés — ils dérivent de residual_carton_qty, et
+    # les stocker créerait une seconde vérité à maintenir.
+    full_pallet_equivalent = fields.Integer(
+        string="Palettes pleines",
+        compute="_compute_dual_reading",
+        help="1 lorsque la palette est pleine, 0 dès qu'elle est entamée ou vidée.",
+    )
+    total_carton_qty = fields.Integer(
+        string="Cartons présents",
+        compute="_compute_dual_reading",
+        help="Cartons réellement présents, pour l'agrégat « N palettes = M cartons ».",
+    )
+    dimension_id = fields.Many2one(
+        comodel_name="wms.pallet.dimension",
+        string="Dimensions",
+        required=True,
+    )
+    weight = fields.Float(string="Weight (kg)", digits="Stock Weight")
+    production_date = fields.Date()
+    client_product_code = fields.Char(string="Client Article Code")
+    company_id = fields.Many2one(
+        comodel_name="res.company",
+        default=lambda self: self.env.company,
+        required=True,
+        index=True,
+    )
+
+    # Odoo 19 replaced the _sql_constraints list with models.Constraint
+    # attributes; the list form is silently ignored, which would leave the
+    # uniqueness of a pallet reference unenforced at database level.
+    _name_uniq = models.Constraint(
+        "unique(name)",
+        "A pallet reference must be unique across the whole database.",
+    )
+    _barcode_uniq = models.Constraint(
+        "unique(barcode)",
+        "A pallet barcode must be unique — it is the field scanning relies on.",
+    )
+    _package_uniq = models.Constraint(
+        "unique(package_id)",
+        "A package can carry only one pallet.",
+    )
+    # Le plancher est en base : une quantité résiduelle négative n'est pas une
+    # erreur de saisie mais une corruption d'inventaire, et rien ne doit pouvoir
+    # l'écrire — pas même une écriture SQL directe (INV-006).
+    _residual_carton_qty_non_negative = models.Constraint(
+        "CHECK(residual_carton_qty >= 0)",
+        "Le nombre de cartons restants ne peut pas être négatif.",
+    )
+    _carton_qty_positive = models.Constraint(
+        "CHECK(carton_qty > 0)",
+        "A pallet must hold at least one carton.",
+    )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if not vals.get("name") or vals["name"] == _("New"):
+                vals["name"] = self.env["ir.sequence"].next_by_code("wms.pallet") or _(
+                    "New"
+                )
+            # Une palette naît pleine : la quantité résiduelle par défaut est
+            # sa capacité, sans quoi toute palette neuve serait comptée comme
+            # vidée et disparaîtrait de la lecture double.
+            if not vals.get("residual_carton_qty"):
+                vals["residual_carton_qty"] = vals.get("carton_qty", 1)
+        pallets = super().create(vals_list)
+        pallets.filtered(lambda p: not p.barcode)._generate_pallet_barcode()
+        return pallets
+
+    def _generate_pallet_barcode(self):
+        """Derive the barcode from the reference.
+
+        The reference is already unique and sequential, so reusing it keeps the
+        barcode stable for the lifetime of the pallet — a scan made at reception
+        must still resolve at shipping.
+        """
+        for pallet in self:
+            pallet.barcode = pallet.name
+
+    @api.depends("residual_carton_qty", "carton_qty")
+    def _compute_dual_reading(self):
+        """Lecture double : lire le même stock en palettes et en cartons.
+
+        Une palette entamée ne compte pour aucune palette pleine — c'est tout
+        l'objet de l'exemple (« 9 palettes pleines + 1 entamée de 52 »).
+        """
+        for pallet in self:
+            pallet.total_carton_qty = pallet.residual_carton_qty
+            pallet.full_pallet_equivalent = (
+                1
+                if pallet.carton_qty
+                and pallet.residual_carton_qty == pallet.carton_qty
+                else 0
+            )
+
+    @api.constrains("residual_carton_qty", "carton_qty")
+    def _check_residual_carton_qty(self):
+        """INV-006 : 0 <= residual <= carton_qty.
+
+        Le plancher est doublé par un CHECK en base ; ce contrôle-ci porte le
+        plafond, qui dépend d'un autre champ et ne peut donc pas être exprimé
+        par une contrainte de colonne.
+        """
+        for pallet in self:
+            if pallet.residual_carton_qty > pallet.carton_qty:
+                raise ValidationError(
+                    _(
+                        "La palette %(name)s ne peut pas contenir %(residual)s cartons "
+                        "restants pour une capacité de %(total)s.",
+                        name=pallet.name,
+                        residual=pallet.residual_carton_qty,
+                        total=pallet.carton_qty,
+                    )
+                )
+
+    # Pas de chemin pointé ici : Odoo 19 rejette `lot_line_ids.residual_carton_qty`
+    # dans @api.constrains (odoo/orm/models.py) et le journalise en WARNING à
+    # chaque chargement. La couverture des écritures **enfant** (create / write /
+    # unlink sur wms.pallet.lot) passe par la vérification différée enregistrée
+    # dans `cr.precommit` par `wms.pallet.lot`, jamais par ce décorateur.
+    @api.constrains("residual_carton_qty")
+    def _check_lot_line_residual_sum(self):
+        """Prolonge INV-064 : la somme des restes de lot égale celui de la palette.
+
+        Le contrôle vit sur la palette et non sur la ligne : une imputation FEFO
+        écrit plusieurs lignes en une fois, et une contrainte portée par la ligne
+        se déclencherait après chacune, sur un état encore incomplet.
+
+        Sans ce contrôle, l'imputation pourrait diverger du total de la palette
+        sans aucun signal — or c'est ce total qui pilote la lecture double
+        et, en aval, la facturation.
+        """
+        for pallet in self:
+            if not pallet.lot_line_ids:
+                continue
+            total = sum(pallet.lot_line_ids.mapped("residual_carton_qty"))
+            if total != pallet.residual_carton_qty:
+                raise ValidationError(
+                    _(
+                        "Les lignes de lot de la palette %(name)s totalisent "
+                        "%(lines)s cartons restants, contre %(pallet)s sur la "
+                        "palette.",
+                        name=pallet.name,
+                        lines=total,
+                        pallet=pallet.residual_carton_qty,
+                    )
+                )
+
+    def _wms_schedule_lot_sum_check(self):
+        """Différer le contrôle de somme à la fin de la transaction (M-5).
+
+        Une imputation FEFO écrit plusieurs lignes de lot et le total de la
+        palette dans la même opération ; contrôler après chaque ligne
+        refuserait un état intermédiaire pourtant transitoire. La réponse
+        d'origine — une clé de contexte `wms_imputation` inhibant le contrôle —
+        était un contournement public : n'importe quel appelant pouvait la
+        poser et laisser les lignes diverger du total. Ici la vérification
+        n'est jamais inhibée, seulement repoussée au `flush`, ce qui rend
+        INV-067 vrai à chaque point d'observation de la base sans qu'aucun
+        mot-clé ne puisse le rouvrir.
+        """
+        pallets = self.exists()
+        if not pallets:
+            return
+        data = self.env.cr.precommit.data
+        if _LOT_SUM_CHECK_KEY not in data:
+            data[_LOT_SUM_CHECK_KEY] = set()
+            self.env.cr.precommit.add(pallets._wms_run_lot_sum_check)
+        data[_LOT_SUM_CHECK_KEY].update(pallets.ids)
+
+    def _wms_run_lot_sum_check(self):
+        """Rappel `precommit` : vérifier les palettes touchées, une seule fois."""
+        # Retirer la clé **avant** de vérifier : une levée ne doit pas laisser
+        # la charge en attente, sinon le prochain flush relèverait la même
+        # erreur sur une transaction déjà annulée.
+        pallet_ids = self.env.cr.precommit.data.pop(_LOT_SUM_CHECK_KEY, ())
+        pallets = self.env["wms.pallet"].browse(sorted(pallet_ids)).exists()
+        pallets._check_lot_line_residual_sum()
+
+    def _apply_open_state(self, residual, lot_commands=None, strict=True):
+        """Poser l'état d'entame à partir d'une quantité résiduelle.
+
+        Point unique par lequel passent le hook de mouvement et le recalcul
+        manuel : deux chemins qui écriraient l'état séparément finiraient par
+        diverger.
+
+        Deux régimes, et il faut les distinguer (INV-006) :
+
+        * `strict=True` — la quantité vient d'un mouvement. Un résiduel négatif
+          signifie que le mouvement prétend prélever plus de cartons que la
+          palette n'en porte : c'est le chemin d'erreur de FLOW-004, et il se
+          refuse. Écrêter à zéro comme le faisait la version précédente avalait
+          l'anomalie avant que le CHECK en base puisse la voir.
+        * `strict=False` — la quantité vient du stock physique (action de
+          recalcul). Le monde réel prime : on borne, on ne lève pas, sans quoi
+          le filet de sécurité deviendrait lui-même un blocage.
+
+        `open_since` et `opened_by_id` ne sont écrits qu'à la première entame
+        (INV-008) : ce sont des traces d'audit, et les réécrire à chaque
+        sortie effacerait le moment où la palette a réellement été ouverte.
+        """
+        self.ensure_one()
+        if residual < 0:
+            if strict:
+                raise ValidationError(
+                    _(
+                        "La palette %(name)s ne porte plus que "
+                        "%(available)s cartons : en sortir %(requested)s "
+                        "est refusé.",
+                        name=self.name,
+                        available=max(0, self.residual_carton_qty),
+                        requested=self.residual_carton_qty - residual,
+                    )
+                )
+            residual = 0
+        vals = {"residual_carton_qty": residual}
+        # Les lignes de lot voyagent dans la **même** écriture que le total de
+        # la palette. Écrites séparément, le contrôle de somme différé verrait
+        # un état intermédiaire — lignes déjà décrémentées, total pas encore.
+        if lot_commands:
+            vals["lot_line_ids"] = lot_commands
+        if residual == 0:
+            vals.update({"is_open": False, "state": "depleted"})
+        else:
+            entamee = residual < self.carton_qty
+            vals["is_open"] = entamee
+            if self.state == "depleted":
+                vals["state"] = "stored"
+            if entamee and not self.open_since:
+                vals["open_since"] = fields.Datetime.now()
+                vals["opened_by_id"] = self.env.user.id
+        self.write(vals)
+
+    def _wms_physical_residual(self):
+        """Cartons réellement présents dans le colis de la palette.
+
+        Source unique de vérité de l'imputation depuis le cycle correctif 1 :
+        le hook de mouvement et le recalcul manuel lisent tous deux ce chiffre,
+        au lieu de décrémenter chacun de son côté. Deux conséquences
+        structurelles : le rejeu d'un mouvement ne peut plus décompter deux
+        fois (on repose une valeur absolue, on ne soustrait pas), et le
+        lire-modifier-écrire non verrouillé de l'ancien hook disparaît.
+
+        Le plafond `carton_qty` est posé ici parce qu'un quant supérieur à la
+        capacité déclarée est une erreur de déclaration, pas une palette qui
+        déborde. Le plancher n'est **pas** posé ici : un total négatif est le
+        signal d'une sortie excédentaire, et `_apply_open_state` doit pouvoir
+        le voir pour la refuser (INV-006).
+        """
+        self.ensure_one()
+        quants = self.env["stock.quant"].search(
+            [
+                ("package_id", "=", self.package_id.id),
+                ("location_id.usage", "=", "internal"),
+            ]
+        )
+        return min(int(sum(quants.mapped("quantity"))), self.carton_qty)
+
+    def _wms_sync_from_quants(self, lot_hints=None, strict=True):
+        """Réaligner la palette sur ses quants, dans les deux sens.
+
+        `lot_hints` — `{lot_id: cartons}` — ne sert qu'à *orienter* l'imputation
+        sur les lignes de lot lorsque le magasinier a désigné un lot à la
+        sortie. Le total, lui, ne vient jamais des lignes de mouvement : il
+        vient des quants.
+        """
+        self.ensure_one()
+        if not self.package_id:
+            return
+        residual = self._wms_physical_residual()
+        commands = self._wms_lot_line_commands(
+            self.residual_carton_qty - residual, lot_hints=lot_hints
+        )
+        self._apply_open_state(residual, lot_commands=commands, strict=strict)
+
+    def _recompute_open_state(self):
+        """Filet de sécurité : réaligner l'entame sur le stock réel.
+
+        Les ajustements d'inventaire et les retours hors mouvement ne passent
+        par aucun hook ; sans ce recalcul, la palette resterait indéfiniment sur
+        une quantité résiduelle périmée. C'est aussi le chemin de remédiation
+        d'une palette dont l'état aurait déjà été corrompu en base : il doit
+        donc converger sans jamais lever, d'où `strict=False`.
+        """
+        for pallet in self:
+            if not pallet.package_id:
+                continue
+            pallet._wms_sync_from_quants(strict=False)
+
+    def _wms_lot_line_commands(self, delta, lot_hints=None):
+        """Répartir un écart de résiduel sur les lignes de lot.
+
+        `delta > 0` : des cartons sont partis, on impute en FEFO.
+        `delta < 0` : des cartons sont revenus (retour, correction d'inventaire
+        à la hausse, réparation d'une palette faussement vidée), on repose.
+        Sans ce second sens, le recalcul écrivait le nouveau total de la palette
+        sans toucher aux lignes et violait sa propre contrainte de somme.
+        """
+        self.ensure_one()
+        if delta > 0:
+            return self._impute_lot_lines(delta, lot_hints=lot_hints)
+        if delta < 0:
+            return self._restore_lot_lines(-delta)
+        return []
+
+    def _restore_lot_lines(self, cartons_in):
+        """Reposer des cartons sur les lignes de lot — symétrique du FEFO.
+
+        Ordre de remplissage : l'inverse **exact** de l'ordre de sortie, donc
+        les lignes sans DLC d'abord puis les DLC décroissantes. C'est une
+        décision métier, pas un détail d'implémentation : une sortie vide la
+        DLC la plus proche en premier et déborde sur les suivantes, donc les
+        dernières lignes entamées sont celles à DLC lointaine, et ce sont
+        elles que le retour reconstitue en premier. Le résultat : un
+        aller-retour sans mouvement intermédiaire restitue exactement l'état
+        de départ.
+
+        Une ligne ne dépasse jamais son `carton_qty` d'origine
+        (`wms.pallet.lot._check_residual_within_carton_qty`), et une remontée
+        supérieure à la capacité totale des lignes est bornée sans lever : le
+        filet de sécurité ne doit jamais bloquer.
+        """
+        self.ensure_one()
+        if cartons_in <= 0:
+            return []
+        lines = self.lot_line_ids.filtered(
+            lambda line: line.residual_carton_qty < line.carton_qty
+        )
+        if not lines:
+            return []
+        ordered = lines.sorted(
+            key=lambda line: (line.expiry_date is False, line.expiry_date or date.max),
+            reverse=True,
+        )
+        remaining = cartons_in
+        commands = []
+        for line in ordered:
+            if remaining <= 0:
+                break
+            given = min(line.carton_qty - line.residual_carton_qty, remaining)
+            commands.append(
+                (1, line.id, {"residual_carton_qty": line.residual_carton_qty + given})
+            )
+            remaining -= given
+        return commands
+
+    def _impute_lot_lines(self, cartons_out, lot_hints=None):
+        """Imputer une sortie sur les lignes de lot, DLC la plus proche d'abord.
+
+        La règle désigne « la DLC la plus proche » comme base des appels : une
+        entame doit donc consommer le lot qui périme le plus tôt, et déborder
+        sur le suivant si celui-ci ne suffit pas. Une ligne n'est jamais rendue
+        négative — le débordement est explicite plutôt que subi.
+
+        Sans ligne de lot (DLC inconnue à la réception), il n'y a rien à
+        imputer et la palette suit le même chemin sans cas particulier.
+        """
+        self.ensure_one()
+        if cartons_out <= 0:
+            return []
+        lines = self.lot_line_ids.filtered(lambda line: line.residual_carton_qty > 0)
+        if not lines:
+            return []
+        remaining = cartons_out
+        taken = defaultdict(int)
+        # 1. Lots explicitement désignés à la sortie : le magasinier a tranché,
+        #    le FEFO n'a pas à contredire une décision explicite.
+        for lot_id, hinted in (lot_hints or {}).items():
+            if remaining <= 0:
+                break
+            line = lines.filtered(lambda candidate, lot=lot_id: candidate.lot_id.id == lot)[:1]
+            if not line:
+                continue
+            served = min(line.residual_carton_qty, hinted, remaining)
+            if served <= 0:
+                continue
+            taken[line.id] += served
+            remaining -= served
+        # 2. Solde imputé en FEFO. Les lignes sans DLC passent en dernier : la
+        #    règle en fait un état légitime, pas une date nulle qu'on pourrait
+        #    trier comme la plus proche. Une ligne déjà servie à l'étape 1 peut
+        #    encore absorber le débordement, mais jamais au-delà de son reste —
+        #    d'où la comptabilité par ligne plutôt qu'une exclusion.
+        ordered = lines.sorted(
+            key=lambda line: (line.expiry_date is False, line.expiry_date or date.max)
+        )
+        for line in ordered:
+            if remaining <= 0:
+                break
+            served = min(line.residual_carton_qty - taken[line.id], remaining)
+            if served <= 0:
+                continue
+            taken[line.id] += served
+            remaining -= served
+        return [
+            (
+                1,
+                line.id,
+                {"residual_carton_qty": line.residual_carton_qty - taken[line.id]},
+            )
+            for line in lines
+            if taken[line.id]
+        ]
+
+    @api.depends("lot_line_ids")
+    def _compute_is_multi_lot(self):
+        for pallet in self:
+            pallet.is_multi_lot = len(pallet.lot_line_ids) > 1
+
+    @api.depends(
+        "lot_line_ids.expiry_date",
+        "lot_line_ids.lot_id",
+        "lot_line_ids.residual_carton_qty",
+    )
+    def _compute_lot_and_expiry(self):
+        """Nearest expiry drives both fields — never a tie-break.
+
+        Lines without an expiry are ignored for the date rather than treated as
+        zero or as infinity: the rules make a missing DLC a legitimate, flagged state,
+        not a sortable value. With no dated line and more than one lot, the call
+        lot stays empty rather than picking one arbitrarily.
+        """
+        for pallet in self:
+            # Une ligne épuisée ne pilote plus la DLC affichée : les cartons
+            # qu'elle représentait ont quitté la palette, et continuer à
+            # annoncer leur date ferait rappeler une marchandise absente.
+            live = pallet.lot_line_ids.filtered(
+                lambda line: line.residual_carton_qty > 0
+            ) or pallet.lot_line_ids
+            dated = live.filtered("expiry_date")
+            if dated:
+                nearest = min(dated, key=lambda line: line.expiry_date)
+                pallet.expiry_date = nearest.expiry_date
+                pallet.lot_id = nearest.lot_id
+            else:
+                pallet.expiry_date = False
+                pallet.lot_id = live.lot_id if len(live) == 1 else False
+
+    def write(self, vals):
+        """Trois valeurs se figent après création : le code-barres et, dès le
+        rangement, le propriétaire et l'article.
+
+        Le code-barres est figé dès qu'il existe (INV-003).
+
+        Toute la conception de `_generate_pallet_barcode` repose sur sa
+        stabilité : un scan fait en réception doit encore résoudre à
+        l'expédition. Un code-barres réécrit après impression de l'étiquette
+        rend la palette introuvable au quai, sans aucun signal avant ce
+        moment-là.
+        """
+        if "carton_qty" in vals and "residual_carton_qty" not in vals:
+            # Une palette jamais entamée reste pleine : sa quantité résiduelle
+            # suit sa capacité. Sans cette reprise, corriger la capacité d'une
+            # palette intacte la ferait apparaître entamée, et la somme de ses
+            # lignes de lot ne correspondrait plus à son total.
+            intact = self.filtered(
+                lambda p: not p.is_open
+                and p.state != "depleted"
+                and p.residual_carton_qty == p.carton_qty
+            )
+            if intact and len(intact) == len(self):
+                vals = dict(vals, residual_carton_qty=vals["carton_qty"])
+        if "owner_id" in vals:
+            # Le propriétaire est figé dès que la palette est rangée.
+            # La ségrégation par client est le premier pilier du WMS : un
+            # changement en stock ferait basculer la marchandise d'un client
+            # dans le compte d'un autre, avec effet sur la facturation par
+            # propriétaire et sur la couverture du risque. Le contrôle vit ici
+            # et non dans un `constrains` parce qu'il porte sur la valeur
+            # **précédente**, qu'une contrainte ne voit plus une fois écrite.
+            moved = self.filtered(
+                lambda p: p.state != "draft" and p.owner_id.id != vals["owner_id"]
+            )
+            if moved:
+                raise ValidationError(
+                    _(
+                        "Pallet %(pallet)s is not in draft: its owner cannot "
+                        "change. A pallet belongs to exactly one client. "
+                        "Move it back to draft to correct a data-entry error.",
+                        pallet=", ".join(moved.mapped("name")),
+                    )
+                )
+        if "product_id" in vals:
+            # L'article se fige au même moment et pour la même raison que le
+            # propriétaire (règle « 1 palette = 1 client + 1 article » pour
+            # tout son cycle de vie, pas seulement à la création). Sans ce
+            # garde-fou, l'article d'une palette rangée pouvait être réécrit
+            # silencieusement : la marchandise en stock se retrouverait
+            # étiquetée sous un autre article sans qu'aucun mouvement ne
+            # l'ait justifié, faussant INV-002, la facturation par article
+            # et la couverture du risque déclarée sur l'article d'origine.
+            relabelled = self.filtered(
+                lambda p: p.state != "draft" and p.product_id.id != vals["product_id"]
+            )
+            if relabelled:
+                raise ValidationError(
+                    _(
+                        "Pallet %(pallet)s is not in draft: its article cannot "
+                        "change. A pallet belongs to exactly one article. "
+                        "Move it back to draft to correct a data-entry error.",
+                        pallet=", ".join(relabelled.mapped("name")),
+                    )
+                )
+        if "barcode" in vals:
+            frozen = self.filtered(lambda p: p.barcode and p.barcode != vals["barcode"])
+            if frozen:
+                raise ValidationError(
+                    _(
+                        "The barcode of pallet %s cannot be changed: "
+                        "labels are already printed and scanning relies "
+                        "on it.",
+                        ", ".join(frozen.mapped("name")),
+                    )
+                )
+        return super().write(vals)
+
+    @api.constrains("package_id")
+    def _check_package_is_not_reusable(self):
+        """Une palette ne peut pas reposer sur un colis « réutilisable ».
+
+        `stock.picking._check_entire_pack` ne repackage pas un colis dont le
+        type porte `package_use = 'reusable'` : lorsqu'un tel colis est déplacé
+        en bloc, Odoo synchronise les quants **sans colis** et la marchandise
+        arrive à destination détachée. Les quants de la palette tombent alors
+        réellement à zéro — aucune lecture, si fidèle soit-elle, ne peut
+        reconstituer un lien que le modèle de données vient d'effacer. La seule
+        correction possible est donc de refuser la configuration, au lieu de
+        laisser un rangement ordinaire vider une palette sans le moindre
+        signal.
+        """
+        for pallet in self:
+            if pallet.package_id.package_type_id.package_use == "reusable":
+                raise ValidationError(_wms_reusable_package_message(self.env, pallet))
+
+    @api.constrains("state", "location_id")
+    def _check_stored_has_location(self):
+        for pallet in self:
+            if pallet.state == "stored" and not pallet.location_id:
+                raise ValidationError(
+                    _(
+                        "Pallet %s cannot be stored without a location. Attach it "
+                        "to a package first.",
+                        pallet.name,
+                    )
+                )
+
+    @api.constrains("carton_qty", "lot_line_ids")
+    def _check_lot_carton_total(self):
+        """Line cartons must total the pallet cartons.
+
+        A divergence would silently corrupt the open-pallet count of TASK-052
+        and the billable stock, with no visible symptom.
+        """
+        for pallet in self:
+            if not pallet.lot_line_ids:
+                continue
+            total = sum(pallet.lot_line_ids.mapped("carton_qty"))
+            if total != pallet.carton_qty:
+                raise ValidationError(
+                    _(
+                        "Pallet %(pallet)s declares %(pallet_qty)s cartons but its "
+                        "lot lines total %(line_qty)s.",
+                        pallet=pallet.name,
+                        pallet_qty=pallet.carton_qty,
+                        line_qty=total,
+                    )
+                )
+
+    @api.constrains("lot_line_ids")
+    def _check_unique_lot_per_pallet(self):
+        for pallet in self:
+            lots = pallet.lot_line_ids.filtered("lot_id").mapped("lot_id")
+            if len(lots) != len(pallet.lot_line_ids.filtered("lot_id")):
+                raise ValidationError(
+                    _(
+                        "Pallet %s declares the same lot twice. Merge the lines "
+                        "instead.",
+                        pallet.name,
+                    )
+                )

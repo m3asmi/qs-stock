@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!--
+      Filet de sécurité. Les ajustements d'inventaire et les retours
+      physiques ne passent par aucun mouvement de stock : sans action manuelle,
+      la quantité résiduelle resterait figée sur la dernière sortie connue.
+    -->
+    <record id="action_recompute_open_pallets" model="ir.actions.server">
+        <field name="name">Recalculer les palettes entamées</field>
+        <field name="model_id" ref="wms_pallet.model_wms_pallet"/>
+        <field name="binding_model_id" ref="wms_pallet.model_wms_pallet"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">records._recompute_open_state()</field>
+    </record>
+
+</odoo>

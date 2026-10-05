@@ -1,0 +1,738 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+"""Le contrôle au chargement et les deux points de scan.
+
+Ce module garantissait le scan ; il ne comparait rien. Un `LOT-001` pouvait
+partir à la place du `LOT-002` demandé, dûment scanné, et l'écart ne se
+découvrait que chez le client. TASK-083 ajoute la comparaison des six
+dimensions entre la demande de sortie (TASK-082) et le chargement.
+
+────────────────────────────────────────────────────────────────────────
+La référence, et le périmètre de la comparaison
+────────────────────────────────────────────────────────────────────────
+La référence est la ``wms.outbound.request``, jamais le picking : le picking
+*est* la préparation, se comparer à soi-même ne détecte rien. Ses lignes
+sont serveur-managées (TASK-082) précisément pour rester opposables.
+
+La comparaison ne porte que sur le picking que la demande a engendré
+(``request.picking_id``). Un reliquat porte le même lien — c'est voulu,
+INV-129 — mais ne contient qu'une partie des lignes : le comparer à la
+demande entière signalerait comme manquant tout ce que le premier
+chargement a déjà emporté, et immobiliserait un camion pour une préparation
+conforme. Un picking sans demande garde exactement son comportement d'avant
+(scan obligatoire, aucune comparaison) : il n'y a rien à quoi se comparer.
+
+────────────────────────────────────────────────────────────────────────
+Les six dimensions et leurs sources
+────────────────────────────────────────────────────────────────────────
+Le contrôle aligne « Article / Quantité / Lot / DLC / Cartons /
+Palettes ». Dans ce dépôt la quantité demandée *est* un nombre de cartons,
+si bien que « Quantité » et « Cartons » ne peuvent pas être deux fois
+la même soustraction. Les deux lectures retenues sont donc :
+
+* ``quantity`` — demandé contre chargé : ``line.quantity`` contre la
+  quantité que le mouvement a réellement faite.
+* ``carton``  — chargé contre tracé : tout carton chargé doit sortir d'une
+  palette identifiée. Une sortie de 10 cartons dont aucun colis-palette
+  n'est cité est une sortie sans traçabilité, invisible à la lecture
+  « quantité », et c'est le défaut que la traçabilité palette interdit.
+
+* ``product`` — ``line.product_id`` contre ``move.product_id``, plus tout
+  mouvement du picking qu'aucune ligne de la demande ne réclame.
+* ``lot``     — ``line.lot_id`` (le lot nommé par le client) contre les lots
+  des lignes de mouvement.
+* ``expiry``  — ``line.expiry_date`` contre la DLC lue sur ``wms.pallet.lot``
+  via ``wms_reports._wms_lot_expiry`` — jamais
+  ``stock.lot.expiration_date``, qui peut être vide ou divergent de la
+  palette réellement stockée.
+* ``pallet``  — la palette nommée par le client (``line.pallet_ref``)
+  lorsqu'il en nomme une, sinon le *nombre* de palettes proposées contre le
+  nombre de palettes chargées. Le nombre et non l'identité : la réservation
+  orientée par TASK-081 rechoisit légitimement une autre palette du même
+  client, et bloquer là-dessus serait le blocage mal calibré que le
+  planner_rationale redoute.
+
+La propriété se lit sur ``wms.pallet.owner_id`` et jamais sur la
+consignation native ``stock.quant.owner_id``, que ce dépôt ne renseigne pas.
+"""
+
+import logging
+
+from markupsafe import Markup
+
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
+from odoo.tools import float_compare, float_is_zero
+
+from .wms_loading_discrepancy import DIMENSIONS, _INTERNAL_WRITE_KEY
+
+_logger = logging.getLogger(__name__)
+
+_DIMENSION_LABELS = dict(DIMENSIONS)
+
+
+class StockPicking(models.Model):
+    _inherit = "stock.picking"
+
+    wms_loading_discrepancy_ids = fields.One2many(
+        comodel_name="wms.loading.discrepancy",
+        inverse_name="picking_id",
+        string="Écarts de chargement",
+        readonly=True,
+    )
+    wms_open_discrepancy_count = fields.Integer(
+        string="Écarts à traiter",
+        compute="_compute_wms_discrepancy_counts",
+    )
+    wms_accepted_discrepancy_count = fields.Integer(
+        string="Écarts acceptés",
+        compute="_compute_wms_discrepancy_counts",
+    )
+    # Les deux stratégies de contrôle, horodatées et nominatives.
+    wms_scan_handler_user_id = fields.Many2one(
+        comodel_name="res.users",
+        string="Scan manutentionnaire",
+        readonly=True,
+        copy=False,
+    )
+    wms_scan_handler_datetime = fields.Datetime(readonly=True, copy=False)
+    wms_scan_receptionist_user_id = fields.Many2one(
+        comodel_name="res.users",
+        string="Scan réceptionniste",
+        readonly=True,
+        copy=False,
+    )
+    wms_scan_receptionist_datetime = fields.Datetime(readonly=True, copy=False)
+
+    def _compute_wms_discrepancy_counts(self):
+        for picking in self:
+            gaps = picking.wms_loading_discrepancy_ids
+            picking.wms_open_discrepancy_count = len(
+                gaps.filtered(lambda gap: gap.state == "open")
+            )
+            picking.wms_accepted_discrepancy_count = len(
+                gaps.filtered(lambda gap: gap.state == "accepted")
+            )
+
+    # ------------------------------------------------------------------
+    # Garde de validation
+    # ------------------------------------------------------------------
+    def button_validate(self):
+        for picking in self:
+            picking._wms_check_scan_points()
+            picking._wms_check_loading_discrepancies()
+        return super().button_validate()
+
+    def _wms_check_scan_points(self):
+        """Le scan bloquant, et les deux points de contrôle.
+
+        Inchangé par défaut : le point « manutentionnaire » est celui que ce
+        module appliquait déjà — les lignes doivent être scan-confirmées, sans
+        confirmation supplémentaire. C'est ce qui garantit qu'aucun module
+        frère ne voit son picking de test bloqué par cette tâche (précédent
+        TASK-068).
+        """
+        self.ensure_one()
+        if self.picking_type_code != "outgoing":
+            return
+        picking_type = self.picking_type_id
+        if not picking_type.wms_scan_required:
+            return
+        unscanned = self.move_line_ids.filtered(
+            lambda line: line.quantity_product_uom > 0
+            and line.barcode_scan_state == "pending"
+        )
+        if unscanned:
+            raise UserError(
+                _(
+                    "Impossible de valider le bon de sortie '%(picking)s' : "
+                    "les lignes suivantes n'ont pas été scannées : %(products)s. "
+                    "Veuillez scanner tous les articles avant de valider la sortie."
+                )
+                % {
+                    "picking": self.name,
+                    "products": ", ".join(
+                        unscanned.mapped("product_id.display_name")
+                    ),
+                }
+            )
+        scan_point = picking_type.wms_scan_point
+        if scan_point == "both" and not self.wms_scan_handler_datetime:
+            raise UserError(
+                _(
+                    "Le type d'opération exige les deux points de "
+                    "contrôle : le scan du manutentionnaire, une fois la "
+                    "palette identifiée, n'a pas été confirmé sur %s.")
+                % self.name
+            )
+        if scan_point in ("receptionist", "both") and not (
+            self.wms_scan_receptionist_datetime
+        ):
+            raise UserError(
+                _(
+                    "Le type d'opération exige le scan du réceptionniste à la "
+                    "sortie, avant chargement : il n'a pas été confirmé "
+                    "sur %s."
+                )
+                % self.name
+            )
+
+    def _wms_check_loading_discrepancies(self):
+        """INV-130 : zéro écart non traité, sinon pas de BL définitif.
+
+        La garde ne fait que *lire*, et c'est délibéré. Une validation qui
+        lève annule tout ce qu'elle a écrit : la transaction est défaite,
+        donc des écarts créés dans cette branche n'existeraient nulle part
+        après le refus, et le coordinateur ne trouverait rien à traiter. La
+        comparaison est donc recalculée en mémoire à chaque tentative et
+        confrontée aux seules acceptations déjà enregistrées ; la
+        matérialisation des écarts appartient à
+        ``action_wms_loading_control`` — l'écran de contrôle — et à la
+        validation qui aboutit.
+        """
+        self.ensure_one()
+        if not self._wms_loading_reference():
+            return
+        expected = self._wms_compare_loading()
+        accepted_keys = {
+            gap._wms_match_key()
+            for gap in self.wms_loading_discrepancy_ids.filtered(
+                lambda gap: gap.state == "accepted"
+            )
+        }
+        blocking = [
+            vals
+            for vals in expected
+            if self._wms_expected_key(vals) not in accepted_keys
+        ]
+        if not blocking:
+            # Plus rien ne bloque : on peut écrire sans perdre la trace —
+            # les acceptations restent, les écarts corrigés sont clos.
+            self._wms_refresh_loading_discrepancies()
+            return
+        line = " • %(dimension)s — demandé : %(requested)s / chargé : %(loaded)s"
+        detail = "\n".join(
+            line
+            % {
+                "dimension": _DIMENSION_LABELS.get(
+                    vals["dimension"], vals["dimension"]
+                ),
+                "requested": vals.get("requested_value") or "—",
+                "loaded": vals.get("loaded_value") or "—",
+            }
+            for vals in blocking
+        )
+        raise UserError(
+            _(
+                "Contrôle au chargement du bon de sortie '%(picking)s' : "
+                "%(count)s écart(s) entre la demande %(request)s et le "
+                "chargement.\n\n%(detail)s\n\n"
+                "Un bon de livraison définitif ne peut pas être validé sans "
+                "traitement de l'anomalie : corrigez le chargement, ou ouvrez "
+                "« Contrôle au chargement » pour faire accepter chaque écart, "
+                "avec un motif, "
+                "par le coordinateur logistique.",
+                picking=self.name,
+                count=len(blocking),
+                request=self.wms_outbound_request_id.name or "—",
+                detail=detail,
+            )
+        )
+
+    # ------------------------------------------------------------------
+    # Le moteur de comparaison
+    # ------------------------------------------------------------------
+    def _wms_loading_reference(self):
+        """La demande contre laquelle ce chargement se compare, ou rien."""
+        self.ensure_one()
+        request = self.wms_outbound_request_id
+        if not request or request.state == "cancel":
+            return self.env["wms.outbound.request"]
+        if request.picking_id != self:
+            # Reliquat, duplicata : voir la docstring du module.
+            return self.env["wms.outbound.request"]
+        return request
+
+    def _wms_refresh_loading_discrepancies(self):
+        """Recalculer les écarts et renvoyer ceux qui restent à traiter.
+
+        Réconciliation plutôt que remise à zéro : un écart déjà accepté doit
+        garder son motif et son auteur, et un écart qui a disparu doit rester
+        visible comme corrigé. C'est ici que « traité » prend ses deux sens —
+        accepté, ou corrigé.
+        """
+        open_gaps = self.env["wms.loading.discrepancy"]
+        for picking in self:
+            open_gaps |= picking._wms_refresh_one()
+        return open_gaps
+
+    def _wms_refresh_one(self):
+        self.ensure_one()
+        model = self.env["wms.loading.discrepancy"]
+        live = self.wms_loading_discrepancy_ids.filtered(
+            lambda gap: gap.state in ("open", "accepted")
+        )
+        expected = self._wms_compare_loading()
+        expected_by_key = {
+            self._wms_expected_key(vals): vals for vals in expected
+        }
+        stale = live.filtered(
+            lambda gap: gap._wms_match_key() not in expected_by_key
+        )
+        if stale:
+            # `sudo` : constater un écart est un acte du système, pas de
+            # l'utilisateur — le cariste qui valide n'a pas, et ne doit pas
+            # avoir, le droit de créer ou de clore un écart à la main
+            # (ir.model.access.csv : create=0 pour tout le monde).
+            stale.sudo()._wms_mark_resolved()
+        known = {gap._wms_match_key() for gap in (live - stale)}
+        new_vals = [
+            vals for key, vals in expected_by_key.items() if key not in known
+        ]
+        if new_vals:
+            created = model.sudo().with_context(**{_INTERNAL_WRITE_KEY: True}).create(
+                new_vals
+            )
+            for gap in created:
+                _logger.info(
+                    "loading discrepancy detected on %s: %s | requested=%s "
+                    "loaded=%s",
+                    self.name,
+                    gap.dimension,
+                    gap.requested_value,
+                    gap.loaded_value,
+                )
+        return self.wms_loading_discrepancy_ids.filtered(
+            lambda gap: gap.state == "open"
+        )
+
+    def _wms_expected_key(self, vals):
+        return (
+            vals["dimension"],
+            vals.get("request_line_id") or False,
+            vals.get("move_id") or False,
+            vals.get("requested_value") or "",
+            vals.get("loaded_value") or "",
+        )
+
+    def _wms_compare_loading(self):
+        """Les écarts que ce chargement présente, sous forme de vals."""
+        self.ensure_one()
+        request = self._wms_loading_reference()
+        if not request:
+            return []
+        found = []
+        matched = self.env["stock.move"]
+        for line in request.line_ids.filtered(
+            lambda line: line.state == "accepted" and line.quantity > 0
+        ):
+            move = line.move_id if line.move_id in self.move_ids else False
+            if move:
+                matched |= move
+            found.extend(self._wms_compare_line(line, move))
+        # Un mouvement qu'aucune ligne de la demande ne réclame : de la
+        # marchandise que le client n'a pas demandée s'apprête à sortir.
+        for move in self.move_ids - matched:
+            if move.state == "cancel" or float_is_zero(
+                move.product_uom_qty,
+                precision_rounding=move.product_id.uom_id.rounding,
+            ):
+                continue
+            found.append(
+                self._wms_gap_vals(
+                    "product",
+                    requested=_("aucune ligne de la demande"),
+                    loaded=move.product_id.display_name,
+                    move=move,
+                    product=move.product_id,
+                )
+            )
+        return found
+
+    def _wms_compare_line(self, line, move):
+        """Les six dimensions du contrôle, pour une ligne de la demande."""
+        self.ensure_one()
+        if not move or move.state == "cancel":
+            # La ligne demandée n'est pas chargée du tout.
+            return [
+                self._wms_gap_vals(
+                    "quantity",
+                    requested=self._wms_fmt_qty(line.quantity),
+                    loaded="0",
+                    line=line,
+                    product=line.product_id,
+                )
+            ]
+        found = []
+        move_lines = move.move_line_ids
+        rounding = move.product_id.uom_id.rounding or 0.01
+        loaded_qty = sum(move_lines.mapped("quantity"))
+        pallet_by_package = self._wms_pallet_by_package(move_lines)
+
+        # 1. Article.
+        if move.product_id != line.product_id:
+            found.append(
+                self._wms_gap_vals(
+                    "product",
+                    requested=line.product_id.display_name,
+                    loaded=move.product_id.display_name,
+                    line=line,
+                    move=move,
+                    product=line.product_id,
+                )
+            )
+
+        # 2. Quantité — demandé contre chargé.
+        if float_compare(loaded_qty, line.quantity, precision_rounding=rounding):
+            found.append(
+                self._wms_gap_vals(
+                    "quantity",
+                    requested=self._wms_fmt_qty(line.quantity),
+                    loaded=self._wms_fmt_qty(loaded_qty),
+                    line=line,
+                    move=move,
+                    product=line.product_id,
+                )
+            )
+
+        # 3. Lot — la dimension que le scan seul laissait passer (FLOW-091).
+        requested_lot = line.lot_id.name or line.lot_name
+        if requested_lot:
+            loaded_lots = sorted(
+                {name for name in move_lines.mapped("lot_id.name") if name}
+            )
+            if loaded_lots != [requested_lot]:
+                found.append(
+                    self._wms_gap_vals(
+                        "lot",
+                        requested=requested_lot,
+                        loaded=", ".join(loaded_lots) or _("aucun lot"),
+                        line=line,
+                        move=move,
+                        product=line.product_id,
+                    )
+                )
+
+        # 4. DLC — absente des deux côtés, ce n'est pas un écart.
+        if line.expiry_date:
+            loaded_dates = sorted(
+                {
+                    fields.Date.to_string(value)
+                    for value in (
+                        self._wms_move_line_expiry(move_line, pallet_by_package)
+                        for move_line in move_lines
+                    )
+                    if value
+                }
+            )
+            requested_date = fields.Date.to_string(line.expiry_date)
+            if loaded_dates != [requested_date]:
+                found.append(
+                    self._wms_gap_vals(
+                        "expiry",
+                        requested=requested_date,
+                        loaded=", ".join(loaded_dates) or _("aucune DLC"),
+                        line=line,
+                        move=move,
+                        product=line.product_id,
+                    )
+                )
+
+        # 5. Cartons — chargé contre tracé sur palette.
+        traced_qty = sum(
+            move_line.quantity
+            for move_line in move_lines
+            if pallet_by_package.get(move_line.package_id.id)
+        )
+        if float_compare(traced_qty, loaded_qty, precision_rounding=rounding):
+            found.append(
+                self._wms_gap_vals(
+                    "carton",
+                    requested=self._wms_fmt_qty(loaded_qty),
+                    loaded=self._wms_fmt_qty(traced_qty),
+                    line=line,
+                    move=move,
+                    product=line.product_id,
+                )
+            )
+
+        # 6. Palettes.
+        found.extend(
+            self._wms_compare_pallets(line, move, move_lines, pallet_by_package)
+        )
+        return found
+
+    def _wms_compare_pallets(self, line, move, move_lines, pallet_by_package):
+        """La palette nommée par le client, sinon le compte de palettes."""
+        self.ensure_one()
+        # Dédoublonné : deux lignes de mouvement peuvent sortir du même colis
+        # (deux lots d'une même palette). Les compter deux fois ferait
+        # apparaître un écart de palettes là où il n'y en a pas.
+        loaded_pallets = self.env["wms.pallet"].browse(
+            sorted(
+                {
+                    pallet.id
+                    for pallet in (
+                        pallet_by_package.get(move_line.package_id.id)
+                        for move_line in move_lines
+                    )
+                    if pallet
+                }
+            )
+        )
+        named = (line.pallet_ref or "").strip()
+        if named:
+            references = set(loaded_pallets.mapped("name")) | set(
+                reference
+                for reference in loaded_pallets.mapped("barcode")
+                if reference
+            )
+            if named not in references:
+                return [
+                    self._wms_gap_vals(
+                        "pallet",
+                        requested=named,
+                        loaded=", ".join(sorted(loaded_pallets.mapped("name")))
+                        or _("aucune palette"),
+                        line=line,
+                        move=move,
+                        product=line.product_id,
+                    )
+                ]
+            return []
+        requested_count = len(line.proposed_pallet_ids)
+        loaded_count = len(loaded_pallets)
+        if requested_count and requested_count != loaded_count:
+            return [
+                self._wms_gap_vals(
+                    "pallet",
+                    requested=str(requested_count),
+                    loaded=str(loaded_count),
+                    line=line,
+                    move=move,
+                    product=line.product_id,
+                )
+            ]
+        return []
+
+    # ------------------------------------------------------------------
+    # Lectures élémentaires
+    # ------------------------------------------------------------------
+    def _wms_pallet_by_package(self, move_lines):
+        """Colis source → palette. Le colis source est la palette d'origine.
+
+        Une palette tient exactement un colis (INV-002) : ``package_id``
+        isole donc déjà ses quants, et il n'y a pas d'ambiguïté à remonter du
+        colis vers la palette.
+        """
+        self.ensure_one()
+        packages = move_lines.mapped("package_id")
+        if not packages:
+            return {}
+        pallets = self.env["wms.pallet"].search(
+            [("package_id", "in", packages.ids)]
+        )
+        return {pallet.package_id.id: pallet for pallet in pallets}
+
+    def _wms_move_line_expiry(self, move_line, pallet_by_package):
+        """La DLC d'une ligne chargée — depuis la palette, jamais le lot Odoo.
+
+        ``_wms_lot_expiry`` (wms_reports, bon de livraison) est la lecture déjà
+        opposable, bornée à la palette d'où sortent les cartons. On la
+        réutilise plutôt que d'en écrire une seconde : deux lectures de la
+        même DLC finiraient par imprimer une date et bloquer sur une autre.
+        """
+        self.ensure_one()
+        if move_line.lot_id:
+            expiry = self._wms_lot_expiry(move_line.lot_id, move_line.package_id)
+            if expiry:
+                return expiry
+        pallet = pallet_by_package.get(move_line.package_id.id)
+        return pallet.expiry_date if pallet else False
+
+    def _wms_gap_vals(
+        self, dimension, requested, loaded, line=None, move=None, product=None
+    ):
+        self.ensure_one()
+        return {
+            "picking_id": self.id,
+            "request_id": self.wms_outbound_request_id.id,
+            "request_line_id": line.id if line else False,
+            "move_id": move.id if move else False,
+            "product_id": product.id if product else False,
+            "dimension": dimension,
+            "requested_value": requested,
+            "loaded_value": loaded,
+        }
+
+    def _wms_fmt_qty(self, quantity):
+        """Un nombre de cartons se lit en entier quand il en est un."""
+        value = float(quantity or 0.0)
+        if value.is_integer():
+            return str(int(value))
+        return ("%.2f" % value).rstrip("0").rstrip(".")
+
+    # ------------------------------------------------------------------
+    # Confirmation des deux points de contrôle
+    # ------------------------------------------------------------------
+    def action_wms_confirm_scan_handler(self):
+        return self._wms_confirm_scan_point("handler")
+
+    def action_wms_confirm_scan_receptionist(self):
+        return self._wms_confirm_scan_point("receptionist")
+
+    def _wms_confirm_scan_point(self, point):
+        """Horodater un point de contrôle, une fois le scan réellement fait.
+
+        Confirmer un point sans avoir scanné en ferait une case à cocher :
+        la règle décrit deux scans, pas deux signatures.
+        """
+        labels = {
+            "handler": _("du manutentionnaire, une fois la palette identifiée"),
+            "receptionist": _("du réceptionniste, à la sortie avant chargement"),
+        }
+        for picking in self:
+            pending = picking.move_line_ids.filtered(
+                lambda line: line.quantity_product_uom > 0
+                and line.barcode_scan_state == "pending"
+            )
+            if pending or not picking.move_line_ids:
+                raise UserError(
+                    _(
+                        "Le scan %(point)s ne peut pas être confirmé sur "
+                        "%(picking)s : toutes les lignes ne sont pas scannées.",
+                        point=labels[point],
+                        picking=picking.name,
+                    )
+                )
+            now = fields.Datetime.now()
+            if point == "handler":
+                vals = {
+                    "wms_scan_handler_user_id": self.env.uid,
+                    "wms_scan_handler_datetime": now,
+                }
+            else:
+                vals = {
+                    "wms_scan_receptionist_user_id": self.env.uid,
+                    "wms_scan_receptionist_datetime": now,
+                }
+            picking.write(vals)
+            _logger.info(
+                "scan point %s confirmed on %s by %s",
+                point,
+                picking.name,
+                self.env.user.login,
+            )
+        return True
+
+    # ------------------------------------------------------------------
+    # Écran de contrôle et répercussion sur le BL
+    # ------------------------------------------------------------------
+    def action_wms_loading_control(self):
+        """Lancer la comparaison et ouvrir la liste des écarts."""
+        self.ensure_one()
+        if not self._wms_loading_reference():
+            raise UserError(
+                _(
+                    "Le bon de sortie %s n'est rattaché à aucune demande de "
+                    "sortie client : il n'y a rien à quoi comparer le "
+                    "chargement."
+                )
+                % self.name
+            )
+        self._wms_refresh_loading_discrepancies()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Contrôle au chargement"),
+            "res_model": "wms.loading.discrepancy",
+            "view_mode": "list,form",
+            "domain": [("picking_id", "=", self.id)],
+            "context": {"default_picking_id": self.id},
+        }
+
+    def _wms_accepted_loading_discrepancies(self):
+        """Les écarts acceptés, pour le BL (INV-131).
+
+        Le document porte le chargé — c'est déjà le cas, la colonne « Qté
+        faite » du bon de livraison étant la quantité réellement sortie. Ce qu'il lui
+        manquait, c'est de dire *qu'un écart a été accepté* : masquer la
+        décision rendrait le document exact et pourtant trompeur.
+        """
+        self.ensure_one()
+        return self.wms_loading_discrepancy_ids.filtered(
+            lambda gap: gap.state == "accepted"
+        )
+
+    def _wms_discrepancy_dimension_label(self, dimension):
+        return _DIMENSION_LABELS.get(dimension, dimension)
+
+    # ── Relevé quotidien des sorties bloquées faute de scan ──────
+    # Le scan bloquant n'informe que l'opérateur qui tente de valider : le
+    # relevé informe le coordinateur logistique, seul habilité à accepter un
+    # écart. Il porte sur l'état des sorties, pas sur les tentatives, qu'aucune
+    # trace ne survit à leur annulation.
+    _WMS_UNSCANNED_DIGEST_GROUP = "wms_security.group_coordinateur_logistique"
+
+    @api.model
+    def _wms_unscanned_pickings(self):
+        """Sorties prêtes, attendues avant ce jour, dont des lignes restent à scanner."""
+        pickings = self.search(
+            [
+                ("picking_type_code", "=", "outgoing"),
+                ("picking_type_id.wms_scan_required", "=", True),
+                ("state", "=", "assigned"),
+                ("scheduled_date", "<", fields.Datetime.now()),
+                ("move_line_ids.barcode_scan_state", "=", "pending"),
+            ],
+            order="scheduled_date, id",
+        )
+        # Même critère que la garde de validation (_wms_check_scan_points).
+        return pickings.filtered(
+            lambda picking: picking.move_line_ids.filtered(
+                lambda line: line.quantity_product_uom > 0
+                and line.barcode_scan_state == "pending"
+            )
+        )
+
+    @api.model
+    def _wms_unscanned_recipients(self):
+        """Membres du groupe dotés d'une adresse ; à défaut, la société."""
+        group = self.env.ref(
+            self._WMS_UNSCANNED_DIGEST_GROUP, raise_if_not_found=False
+        )
+        partners = self.env["res.partner"]
+        if group:
+            partners = group.sudo().user_ids.filtered("active").partner_id.filtered(
+                "email"
+            )
+        return partners or self.env.company.partner_id
+
+    @api.model
+    def _cron_wms_unscanned_digest(self):
+        pickings = self._wms_unscanned_pickings()
+        if not pickings:
+            return self.env["mail.mail"]
+        rows = Markup("").join(
+            Markup("<li>%s — %s — %s</li>")
+            % (
+                picking.name,
+                picking.partner_id.display_name or "",
+                fields.Datetime.to_string(picking.scheduled_date),
+            )
+            for picking in pickings
+        )
+        return self.env["mail.mail"].sudo().create(
+            {
+                "subject": _("Sorties bloquées faute de scan : %s", len(pickings)),
+                "body_html": Markup("<p>%s</p><ul>%s</ul>")
+                % (
+                    _(
+                        "Ces sorties prêtes et attendues ne peuvent pas être "
+                        "validées : des lignes n'ont pas été scannées."
+                    ),
+                    rows,
+                ),
+                "recipient_ids": [(6, 0, self._wms_unscanned_recipients().ids)],
+                "auto_delete": False,
+            }
+        )

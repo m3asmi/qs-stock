@@ -1,0 +1,142 @@
+# French translation for wms_onssa_ma
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# Traduction de la phase 9 : libellés, écrans et messages. Les textes d'aide
+# (help=) restent à traduire, ils ne bloquent pas l'usage.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_onssa_ma 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-10 00:00+0000\n"
+"PO-Revision-Date: 2026-09-10 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#. module: wms_onssa_ma
+#: model:ir.model.fields.selection,name:wms_onssa_ma.selection__wms_zone_category__temperature_regime__ambient
+msgid "Ambient"
+msgstr "Ambiant"
+
+#. module: wms_onssa_ma
+#. odoo-python
+#: code:addons/wms_onssa_ma/models/wms_zone_category.py:0
+msgid "An ONSSA category cannot be its own ancestor."
+msgstr "Une catégorie ONSSA ne peut pas être son propre ancêtre."
+
+#. module: wms_onssa_ma
+#: model:ir.model.constraint,message:wms_onssa_ma.constraint_wms_zone_category_code_uniq
+msgid "An ONSSA category code must be unique."
+msgstr "Le code d'une catégorie ONSSA doit être unique."
+
+#. module: wms_onssa_ma
+#: model:ir.model.fields,help:wms_onssa_ma.field_wms_zone_category__onssa_approval_ref
+msgid ""
+"Approval number the warehouse holds for this category. Opposable to an "
+"inspector, so it is data and not a label."
+msgstr ""
+"Numéro d'agrément détenu par l'entrepôt pour cette catégorie. Opposable à "
+"un inspecteur, il s'agit donc d'une donnée et non d'un simple libellé."
+
+#. module: wms_onssa_ma
+#: model:ir.model.fields,field_description:wms_onssa_ma.field_wms_zone_category__display_name
+#: model:ir.model.fields,field_description:wms_onssa_ma.field_product_template__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_onssa_ma
+#: model:ir.model.fields,help:wms_onssa_ma.field_wms_zone_category__parent_id
+msgid ""
+"Empty for the five master authorisations; set for the 26 functional "
+"subcategories."
+msgstr ""
+"Vide pour les cinq autorisations mères ; renseigné pour les 26 sous-"
+"catégories fonctionnelles."
+
+#. module: wms_onssa_ma
+#: model:ir.model,name:wms_onssa_ma.model_wms_zone_category
+msgid "Zone Storage Category"
+msgstr "Catégorie sanitaire ONSSA"
+
+#. module: wms_onssa_ma
+#: model:ir.model.fields,field_description:wms_onssa_ma.field_wms_zone_category__parent_id
+msgid "Master Category"
+msgstr "Catégorie mère"
+
+#. module: wms_onssa_ma
+#: model:ir.model.fields.selection,name:wms_onssa_ma.selection__wms_zone_category__temperature_regime__negative
+msgid "Negative"
+msgstr "Négatif"
+
+#. module: wms_onssa_ma
+#: model:ir.model.fields,field_description:wms_onssa_ma.field_wms_zone_category__onssa_approval_ref
+msgid "ONSSA Approval"
+msgstr "Agrément ONSSA"
+
+#. module: wms_onssa_ma
+#: model:ir.model.fields,field_description:wms_onssa_ma.field_wms_zone_category__parent_path
+msgid "Parent Path"
+msgstr "Chemin parent"
+
+#. module: wms_onssa_ma
+#: model:ir.model.fields.selection,name:wms_onssa_ma.selection__wms_zone_category__temperature_regime__positive
+msgid "Positive"
+msgstr "Positif"
+
+#. module: wms_onssa_ma
+#: model:ir.model.fields.selection,name:wms_onssa_ma.selection__wms_zone_category__temperature_regime__both
+msgid "Positive and/or negative"
+msgstr "Positif et/ou négatif"
+
+#. module: wms_onssa_ma
+#: model:ir.model,name:wms_onssa_ma.model_product_template
+msgid "Product"
+msgstr "Produit"
+
+#. module: wms_onssa_ma
+#: model:ir.model.fields,help:wms_onssa_ma.field_wms_zone_category__code
+msgid ""
+"Stable technical code (PAOA_POS_NEG, PEC-01…). Referenced by imports and by "
+"the location proposal engine; never translated."
+msgstr ""
+"Code technique stable (PAOA_POS_NEG, PEC-01…). Référencé par les imports et "
+"par le moteur de proposition d'emplacement ; jamais traduit."
+
+#. module: wms_onssa_ma
+#: model:ir.model.fields,help:wms_onssa_ma.field_wms_zone_category__temperature_regime
+msgid ""
+"Second criterion of the location proposal engine, right after the ONSSA "
+"category itself."
+msgstr ""
+"Deuxième critère du moteur de proposition d'emplacement, juste après la "
+"catégorie ONSSA elle-même."
+
+#. module: wms_onssa_ma
+#: model:ir.model.fields,field_description:wms_onssa_ma.field_wms_zone_category__child_ids
+msgid "Subcategories"
+msgstr "Sous-catégories"
+
+#. module: wms_onssa_ma
+#: model:ir.model.fields,field_description:wms_onssa_ma.field_wms_zone_category__temperature_regime
+msgid "Temperature Regime"
+msgstr "Régime de température"
+
+#. module: wms_onssa_ma
+#: model:ir.model.fields,field_description:wms_onssa_ma.field_wms_zone_category__onssa_master
+msgid "Master Authorisation"
+msgstr "Agrément principal"
+
+#. module: wms_onssa_ma
+#: model:ir.model.fields,help:wms_onssa_ma.field_wms_zone_category__onssa_master
+msgid ""
+"One of the national ONSSA authorisation types. A category with no parent and"
+" not marked as a master authorisation is unclassified: it refuses every "
+"other category until it is classified."
+msgstr ""
+"Un des types d'agrément ONSSA nationaux. Une catégorie sans parent qui "
+"n'est pas marquée comme agrément principal est non classée : elle refuse "
+"toute autre catégorie tant qu'elle n'est pas classée."

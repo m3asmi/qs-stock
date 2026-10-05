@@ -1,0 +1,4 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_wms_package_label_print_wizard_user,wms.package.label.print.wizard user,model_wms_package_label_print_wizard,stock.group_stock_user,1,1,1,1
+access_wms_label_template_user,wms.label.template user,model_wms_label_template,stock.group_stock_user,1,0,0,0
+access_wms_label_template_manager,wms.label.template manager,model_wms_label_template,stock.group_stock_manager,1,1,1,1

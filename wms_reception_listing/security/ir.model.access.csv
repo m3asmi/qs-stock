@@ -1,0 +1,8 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_wms_reception_listing_user,wms.reception.listing user,model_wms_reception_listing,stock.group_stock_user,1,1,1,0
+access_wms_reception_listing_manager,wms.reception.listing manager,model_wms_reception_listing,stock.group_stock_manager,1,1,1,1
+access_wms_reception_listing_line_user,wms.reception.listing.line user,model_wms_reception_listing_line,stock.group_stock_user,1,1,1,0
+access_wms_reception_listing_line_manager,wms.reception.listing.line manager,model_wms_reception_listing_line,stock.group_stock_manager,1,1,1,1
+access_wms_reception_listing_import_user,wms.reception.listing.import user,model_wms_reception_listing_import,stock.group_stock_user,1,1,1,0
+access_wms_reception_listing_finance,wms.reception.listing finance read,model_wms_reception_listing,wms_security.group_finance,1,0,0,0
+access_wms_reception_listing_line_finance,wms.reception.listing.line finance read,model_wms_reception_listing_line,wms_security.group_finance,1,0,0,0

@@ -1,0 +1,47 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+{
+    "name": "Scan Enforce",
+    "summary": "Scan bloquant à la sortie et contrôle au chargement : match "
+    "sur six dimensions, BL non validable sur écart non traité",
+    "version": "19.0.2.0.0",
+    "category": "Warehouse Management",
+    "author": "Qamar Soft",
+    "license": "AGPL-3",
+    "website": "",
+    "depends": [
+        "stock",
+        "stock_barcodes",
+        "stock_picking_tier_validation",
+        # TASK-083 : la demande de sortie est la *référence* de la
+        # comparaison — se comparer au picking, qui est la préparation,
+        # ne détecterait rien. Lue, jamais modifiée (TASK-082).
+        "wms_outbound_request",
+        # Le bon de livraison (TASK-084) : la mention des écarts
+        # acceptés s'y greffe, et `_wms_lot_expiry` y est la lecture déjà
+        # opposable de la DLC — une seconde lecture divergerait.
+        "wms_reports",
+        # Les profils de sécurité : le droit d'accepter un écart est conféré au
+        # coordinateur logistique et au-dessus.
+        "wms_security",
+    ],
+    "data": [
+        "security/wms_scan_enforce_groups.xml",
+        "security/ir.model.access.csv",
+        "security/wms_loading_discrepancy_security.xml",
+        "data/wms_unscanned_cron.xml",
+        "views/stock_barcodes_read_views.xml",
+        "views/stock_picking_type_views.xml",
+        "views/wms_loading_discrepancy_views.xml",
+        "views/stock_picking_views.xml",
+        "report/wms_delivery_note_discrepancy.xml",
+    ],
+    # Le bouton caméra n'est pas un widget de champ : il est monté par programme
+    # dans stock_barcodes/static/src/views/form/form_controller.esm.js, ancré sur
+    # l'icône .barcode-info .fa-barcode de la vue de base. L'approche par widget de
+    # champ a été abandonnée (crash OWL 2 sur t-component dynamique) — voir TASK-047.
+    "post_init_hook": "post_init_hook",
+    "installable": True,
+    "application": False,
+    "auto_install": False,
+}

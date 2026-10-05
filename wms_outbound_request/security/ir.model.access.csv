@@ -1,0 +1,10 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_wms_outbound_request_user,wms.outbound.request user,model_wms_outbound_request,stock.group_stock_user,1,1,1,0
+access_wms_outbound_request_manager,wms.outbound.request manager,model_wms_outbound_request,stock.group_stock_manager,1,1,1,1
+access_wms_outbound_request_line_user,wms.outbound.request.line user,model_wms_outbound_request_line,stock.group_stock_user,1,1,1,0
+access_wms_outbound_request_line_manager,wms.outbound.request.line manager,model_wms_outbound_request_line,stock.group_stock_manager,1,1,1,1
+access_wms_outbound_request_import_user,wms.outbound.request.import user,model_wms_outbound_request_import,stock.group_stock_user,1,1,1,0
+access_wms_outbound_line_add_coordinator,wms.outbound.line.add coordinator,model_wms_outbound_line_add,wms_security.group_coordinateur_logistique,1,1,1,0
+access_wms_outbound_line_add_manager,wms.outbound.line.add manager,model_wms_outbound_line_add,stock.group_stock_manager,1,1,1,0
+access_wms_outbound_request_finance,wms.outbound.request finance read,model_wms_outbound_request,wms_security.group_finance,1,0,0,0
+access_wms_outbound_request_line_finance,wms.outbound.request.line finance read,model_wms_outbound_request_line,wms_security.group_finance,1,0,0,0

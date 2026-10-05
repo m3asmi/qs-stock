@@ -1,0 +1,1087 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+"""TASK-055 — Mode de valorisation Poids/Valeur déclarée et couverture du
+risque unique, facturée une seule fois.
+
+Ordre délibéré : le test d'étanchéité comptable (INV-032, FLOW-022) est le
+premier de ce fichier, conformément au ``test_strategy`` de la tâche
+(« Test d'étanchéité comptable écrit en premier »). Tout le reste suit les
+Verifiable Flow Goals et le Domain / State Invariants de TASK-055.
+"""
+import datetime
+from unittest.mock import patch
+
+from odoo.exceptions import UserError, ValidationError
+from odoo.tests import tagged
+from odoo.tests.common import new_test_user
+
+from odoo.addons.account.tests.common import AccountTestInvoicingCommon
+from odoo.addons.product.models.product_template import ProductTemplate
+
+
+def _wms_category_vals(env):
+    """Catégorie ONSSA, uniquement là où le champ existe (voir les autres
+    suites du module pour la même garde)."""
+    if "wms_zone_category_id" not in env["product.template"]._fields:
+        return {}
+    category = env.ref(
+        "wms_onssa_ma.cat_alimentaire_ambiant", raise_if_not_found=False
+    )
+    return {"wms_zone_category_id": category.id} if category else {}
+
+
+def _backfill_category_on_create(original_create):
+    """Voir test_invoice_generation.py — même garde pour les produits que
+    ``AccountTestInvoicingCommon.setUpClass()`` crée avant que ce fichier
+    n'ait la main."""
+
+    def _create(self, vals_list):
+        if "wms_zone_category_id" in self._fields:
+            category = self.env.ref(
+                "wms_onssa_ma.cat_alimentaire_ambiant", raise_if_not_found=False
+            )
+            if category:
+                items = [vals_list] if isinstance(vals_list, dict) else vals_list
+                for vals in items:
+                    vals.setdefault("wms_zone_category_id", category.id)
+        return original_create(self, vals_list)
+
+    return _create
+
+
+@tagged("post_install", "-at_install")
+class TestWmsPalletValuationBase(AccountTestInvoicingCommon):
+    """Fixtures communes : owner, produit, dimension, contrat validé.
+
+    Hérite de ``AccountTestInvoicingCommon`` (comme test_invoice_generation.py)
+    plutôt que ``TransactionCase`` : plusieurs tests de ce fichier déclenchent
+    la création réelle d'une facture (``_generate_invoice_draft``), qui exige
+    un plan comptable et des comptes de revenu déjà en place.
+    """
+
+    @classmethod
+    def _wms_disable_tier_validation(cls):
+        if "tier.definition" not in cls.env:
+            return
+        cls.env["tier.definition"].search(
+            [("model_id.model", "=", "stock.picking")]
+        ).unlink()
+
+    @classmethod
+    def setUpClass(cls):
+        with patch.object(
+            ProductTemplate,
+            "create",
+            _backfill_category_on_create(ProductTemplate.create),
+        ):
+            super().setUpClass()
+        cls._wms_disable_tier_validation()
+        # Le taux société des calculs de ce fichier, posé ici : le module n'en
+        # livre aucun par défaut. Les tests qui le changent le remettent à
+        # cette valeur.
+        cls.env.company.wms_taux_assurance = 0.17
+        cls.owner = cls.env["res.partner"].create(
+            {"name": "Client Valorisation", "company_type": "company"}
+        )
+        category_vals = {"name": "PEC valorisation"}
+        if "code" in cls.env["wms.zone.category"]._fields:
+            category_vals["code"] = "TEST_VAL"
+        cls.category = cls.env["wms.zone.category"].create(category_vals)
+        cls.product = cls.env["product.product"].create(
+            {
+                "name": "Viande valorisée",
+                "type": "consu",
+                "is_storable": True,
+                "wms_zone_category_id": cls.category.id,
+            }
+        )
+        # product_a (AccountTestInvoicingCommon) porte déjà un compte de
+        # revenu et des taxes de vente — exactement ce dont
+        # _generate_invoice_draft a besoin pour créer une facture réelle.
+        cls.billing_product = cls.product_a
+
+        cls.dimension = cls.env.ref("wms_pallet.pallet_dimension_euro")
+        cls.contract = cls.env["contract.contract"].create(
+            {
+                "name": "Contrat valorisation",
+                "partner_id": cls.owner.id,
+                "company_id": cls.env.company.id,
+            }
+        )
+        cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_resp_admin")
+        cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_dg")
+        cls.contract.action_wms_validate()
+        cls.contract.action_wms_confirm_invoicing()
+
+    def _tariff(self, model="insurance", **kwargs):
+        vals = {"contract_id": self.contract.id, "tariff_model": model}
+        vals.update(kwargs)
+        tariff = self.env["wms.tariff.config"].create(vals)
+        tariff.action_validate()
+        return tariff
+
+    def _insurance_line(self, contract=None, date_start=None):
+        return self.env["contract.line"].create(
+            {
+                "contract_id": (contract or self.contract).id,
+                "product_id": self.billing_product.id,
+                "name": "Couverture du risque",
+                "qty_type": "wms_insurance",
+                "quantity": 1.0,
+                "price_unit": 1.0,
+                "recurring_rule_type": "monthly",
+                "recurring_interval": 1,
+                "date_start": date_start or datetime.date(2026, 1, 1),
+            }
+        )
+
+    def _pallet_vals(self, owner=None, reception_datetime=None, **overrides):
+        vals = {
+            "owner_id": (owner or self.owner).id,
+            "product_id": self.product.id,
+            "sanitary_category_id": self.category.id,
+            "carton_qty": 1,
+            "dimension_id": self.dimension.id,
+            "reception_datetime": reception_datetime
+            or datetime.datetime(2026, 1, 10, 8, 0, 0),
+        }
+        vals.update(overrides)
+        return vals
+
+    def _pallet(self, owner=None, reception_datetime=None, **overrides):
+        return self.env["wms.pallet"].create(
+            self._pallet_vals(owner, reception_datetime, **overrides)
+        )
+
+    def _pallet_as(self, user, **overrides):
+        """La même palette, créée sous l'identité d'un utilisateur donné."""
+        return (
+            self.env["wms.pallet"]
+            .with_user(user)
+            .create(self._pallet_vals(**overrides))
+        )
+
+    def _invoice_risk_pallet(self, pallet=None):
+        self._tariff("insurance", rate_insurance=0.17)
+        contract_line = self._insurance_line(
+            date_start=datetime.date(2026, 1, 1)
+        )
+        pallet = pallet or self._pallet(
+            valuation_mode="weight",
+            weight=800.0,
+            unit_price_kg=70.0,
+            reception_datetime=datetime.datetime(2026, 1, 10, 8, 0, 0),
+        )
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31)
+        )
+        linked_line = move.invoice_line_ids.filtered(
+            lambda line: line.contract_line_id == contract_line
+        )
+        pallet.invalidate_recordset()
+        self.assertTrue(pallet.risk_coverage_invoiced)
+        self.assertEqual(pallet.risk_coverage_invoice_line_id, linked_line)
+        return pallet, move, linked_line
+
+
+class TestWmsPalletAccountingIsolation(TestWmsPalletValuationBase):
+    """INV-032 / FLOW-022 — la valeur déclarée n'entre JAMAIS en comptabilité.
+
+    Écrit en premier (rouge), avant toute implémentation, conformément au
+    test_strategy explicite de TASK-055 : c'est le point le plus critique de
+    la recette comptable.
+    """
+
+    def test_pallet_valuation_never_touches_stock_accounting(self):
+        standard_price_before = self.product.standard_price
+        move_count_before = self.env["stock.move"].search_count(
+            [("product_id", "=", self.product.id)]
+        )
+        aml_count_before = self.env["account.move.line"].search_count(
+            [("product_id", "=", self.product.id)]
+        )
+
+        pallet = self._pallet(
+            valuation_mode="weight",
+            weight=800.0,
+            unit_price_kg=70.0,
+        )
+        # Touch every valuation field, including a mode switch, exactly the
+        # sequence a receptionist would perform.
+        pallet.valuation_mode = "declared_value"
+        pallet.declared_value = 12345.0
+        pallet.valuation_mode = "weight"
+        pallet.unit_price_kg = 71.0
+
+        self.product.invalidate_recordset()
+        self.assertEqual(
+            self.product.standard_price,
+            standard_price_before,
+            "La valeur déclarée d'une palette ne doit jamais modifier le "
+            "standard_price du produit (INV-032, INV-075).",
+        )
+        self.assertEqual(
+            self.env["stock.move"].search_count(
+                [("product_id", "=", self.product.id)]
+            ),
+            move_count_before,
+            "Aucun stock.move ne doit naître d'une écriture de valorisation "
+            "de palette : ce n'est pas un mouvement de stock.",
+        )
+        self.assertEqual(
+            self.env["account.move.line"].search_count(
+                [("product_id", "=", self.product.id)]
+            ),
+            aml_count_before,
+            "Aucune écriture comptable ne doit naître d'une écriture de "
+            "valorisation de palette hors de la ligne de facture explicite "
+            "de couverture du risque (INV-032).",
+        )
+
+    def test_risk_coverage_invoice_line_is_the_only_accounting_trace(self):
+        """Après facturation de la couverture, la seule trace comptable est
+        la ligne de facture explicite — jamais une écriture de stock."""
+        self._tariff("insurance", rate_insurance=0.17)
+        self._insurance_line(date_start=datetime.date(2026, 1, 1))
+        self._pallet(
+            valuation_mode="weight",
+            weight=800.0,
+            unit_price_kg=70.0,
+            reception_datetime=datetime.datetime(2026, 1, 10, 8, 0, 0),
+        )
+
+        move_count_before = self.env["stock.move"].search_count(
+            [("product_id", "=", self.product.id)]
+        )
+
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract,
+            datetime.date(2026, 1, 1),
+            datetime.date(2026, 1, 31),
+        )
+
+        self.assertTrue(move, "La facture de couverture doit être créée")
+        self.assertEqual(
+            self.env["stock.move"].search_count(
+                [("product_id", "=", self.product.id)]
+            ),
+            move_count_before,
+            "Facturer la couverture du risque ne doit créer aucun "
+            "stock.move.",
+        )
+
+
+@tagged("post_install", "-at_install")
+class TestWmsPalletValuationCalc(TestWmsPalletValuationBase):
+    """FLOW-019, FLOW-021, INV-030, INV-031 — calcul de valorisation."""
+
+    def test_weight_mode_worked_example_800kg_70dh(self):
+        """Exemple : 800 kg × 70 DH/kg = 56 000 DH, couverture 0,17 % = 95,20 DH."""
+        self._tariff("insurance", rate_insurance=0.17)
+        pallet = self._pallet(
+            valuation_mode="weight", weight=800.0, unit_price_kg=70.0
+        )
+        self.assertAlmostEqual(pallet.declared_value, 56000.0, places=2)
+        self.assertAlmostEqual(pallet.risk_coverage_amount, 95.20, places=2)
+
+    def test_weight_mode_missing_weight_raises_explicit_error(self):
+        """Poids manquant en mode weight → erreur explicite à la facturation,
+        jamais une valorisation à zéro silencieuse (FLOW-019, edge case)."""
+        self._tariff("insurance", rate_insurance=0.17)
+        self._insurance_line(date_start=datetime.date(2026, 1, 1))
+        self._pallet(
+            valuation_mode="weight",
+            weight=0.0,
+            unit_price_kg=70.0,
+            reception_datetime=datetime.datetime(2026, 1, 10, 8, 0, 0),
+        )
+        with self.assertRaises(UserError):
+            self.env["contract.contract"]._generate_invoice_draft(
+                self.contract,
+                datetime.date(2026, 1, 1),
+                datetime.date(2026, 1, 31),
+            )
+
+    def test_weight_mode_missing_unit_price_raises_explicit_error(self):
+        self._tariff("insurance", rate_insurance=0.17)
+        self._insurance_line(date_start=datetime.date(2026, 1, 1))
+        self._pallet(
+            valuation_mode="weight",
+            weight=800.0,
+            unit_price_kg=0.0,
+            reception_datetime=datetime.datetime(2026, 1, 10, 8, 0, 0),
+        )
+        with self.assertRaises(UserError):
+            self.env["contract.contract"]._generate_invoice_draft(
+                self.contract,
+                datetime.date(2026, 1, 1),
+                datetime.date(2026, 1, 31),
+            )
+
+    def test_declared_value_mode_uses_entered_value_as_is(self):
+        """INV-030 : en mode declared_value, la valeur saisie est utilisée
+        telle quelle — aucun calcul par poids."""
+        self._tariff("insurance", rate_insurance=0.17)
+        pallet = self._pallet(
+            valuation_mode="declared_value",
+            weight=999.0,  # doit être ignoré dans ce mode
+            unit_price_kg=999.0,
+            declared_value=8000.0,
+        )
+        self.assertAlmostEqual(pallet.declared_value, 8000.0, places=2)
+        self.assertAlmostEqual(pallet.risk_coverage_amount, 13.60, places=2)
+
+    def test_pallet_born_with_a_declared_value_is_valued_by_it(self):
+        """Une palette de listing arrive avec sa valeur déclarée, sans P.U./kg :
+        elle naît en mode « Valeur déclarée » et sa couverture se facture."""
+        self._tariff("insurance", rate_insurance=0.17)
+        self._insurance_line(date_start=datetime.date(2026, 1, 1))
+        pallet = self._pallet(weight=420.0, declared_value=8000.0)
+        self.assertEqual(pallet.valuation_mode, "declared_value")
+        self.assertAlmostEqual(pallet.risk_coverage_amount, 13.60, places=2)
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract,
+            datetime.date(2026, 1, 1),
+            datetime.date(2026, 1, 31),
+        )
+        self.assertTrue(move, "la facture du contrat n'est plus refusée")
+
+    def test_pallet_without_declared_value_keeps_weight_default(self):
+        """Le mode « Poids » reste le mode par défaut."""
+        self.assertEqual(self._pallet(weight=420.0).valuation_mode, "weight")
+        pallet = self._pallet(
+            weight=800.0, unit_price_kg=70.0, declared_value=1.0
+        )
+        self.assertEqual(pallet.valuation_mode, "weight")
+
+    def test_switch_mode_before_invoicing_recomputes(self):
+        """FLOW-021 : bascule de mode avant facturation, toujours possible."""
+        self._tariff("insurance", rate_insurance=0.17)
+        pallet = self._pallet(
+            valuation_mode="weight", weight=800.0, unit_price_kg=70.0
+        )
+        self.assertAlmostEqual(pallet.declared_value, 56000.0, places=2)
+
+        pallet.write({"valuation_mode": "declared_value", "declared_value": 8000.0})
+        self.assertEqual(pallet.valuation_mode, "declared_value")
+        self.assertAlmostEqual(pallet.declared_value, 8000.0, places=2)
+        self.assertAlmostEqual(pallet.risk_coverage_amount, 13.60, places=2)
+
+    def test_switch_mode_after_invoicing_is_refused(self):
+        """FLOW-021 : bascule refusée une fois risk_coverage_invoiced=True."""
+        pallet = self._pallet(
+            valuation_mode="weight", weight=800.0, unit_price_kg=70.0
+        )
+        pallet, _move, _linked_line = self._invoice_risk_pallet(pallet)
+        with self.assertRaises(UserError):
+            pallet.write({"valuation_mode": "declared_value"})
+
+    # Le taux de repli 0,17 % est la donnée du déploiement :
+    # test_rate_resolution_default_017_percent est dans la recette du déploiement.
+
+    def test_rate_resolution_company_fallback(self):
+        """INV-031 : pas de tarif contrat → repli société (wms_taux_assurance)."""
+        self.env.company.wms_taux_assurance = 1.0
+        pallet = self._pallet(
+            valuation_mode="declared_value", declared_value=10000.0
+        )
+        self.assertAlmostEqual(pallet.risk_coverage_amount, 100.0, places=2)
+        self.env.company.wms_taux_assurance = 0.17
+
+    def test_rate_resolution_contract_priority_over_company(self):
+        """INV-031 : le taux du contrat du client prime sur la société."""
+        self.env.company.wms_taux_assurance = 1.0
+        self._tariff("insurance", rate_insurance=0.5)
+        pallet = self._pallet(
+            valuation_mode="declared_value", declared_value=10000.0
+        )
+        self.assertAlmostEqual(pallet.risk_coverage_amount, 50.0, places=2)
+        self.env.company.wms_taux_assurance = 0.17
+
+    def test_draft_insurance_tariff_is_ignored_until_validated(self):
+        self.env.company.wms_taux_assurance = 1.0
+        tariff = self.env["wms.tariff.config"].create(
+            {
+                "contract_id": self.contract.id,
+                "tariff_model": "insurance",
+                "rate_insurance": 0.5,
+            }
+        )
+        pallet = self._pallet(
+            valuation_mode="declared_value", declared_value=10000.0
+        )
+        self.assertEqual(tariff.validation_state, "draft")
+        self.assertAlmostEqual(pallet._wms_resolve_risk_coverage_rate(), 1.0)
+        tariff.action_validate()
+        self.assertAlmostEqual(pallet._wms_resolve_risk_coverage_rate(), 0.5)
+        self.env.company.wms_taux_assurance = 0.17
+
+    def test_second_worked_example_100_pallets_8000dh(self):
+        """Exemple : 100 palettes × 8 000 DH déclarés → 800 000 DH → 1 360 DH."""
+        self._tariff("insurance", rate_insurance=0.17)
+        pallets = self.env["wms.pallet"]
+        for _i in range(100):
+            pallets |= self._pallet(
+                valuation_mode="declared_value", declared_value=8000.0
+            )
+        self.assertAlmostEqual(sum(pallets.mapped("declared_value")), 800000.0, places=2)
+        self.assertAlmostEqual(
+            sum(pallets.mapped("risk_coverage_amount")), 1360.0, places=2
+        )
+
+
+@tagged("post_install", "-at_install")
+class TestWmsRiskCoverageBilling(TestWmsPalletValuationBase):
+    """FLOW-020 (UAT-04), INV-029 — facturée une seule fois, à la première
+    entrée, jamais recalculée aux périodes suivantes."""
+
+    def test_coverage_billed_once_across_three_months(self):
+        self._tariff("insurance", rate_insurance=0.17)
+        self._insurance_line(date_start=datetime.date(2026, 1, 1))
+        pallet = self._pallet(
+            valuation_mode="weight",
+            weight=800.0,
+            unit_price_kg=70.0,
+            reception_datetime=datetime.datetime(2026, 1, 10, 8, 0, 0),
+        )
+
+        jan = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31)
+        )
+        feb = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, datetime.date(2026, 2, 1), datetime.date(2026, 2, 28)
+        )
+        mar = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, datetime.date(2026, 3, 1), datetime.date(2026, 3, 31)
+        )
+
+        self.assertTrue(jan, "La facture de janvier doit porter la couverture")
+        jan_insurance_lines = jan.invoice_line_ids.filtered(
+            lambda line: line.contract_line_id.qty_type == "wms_insurance"
+        )
+        self.assertEqual(len(jan_insurance_lines), 1)
+        self.assertAlmostEqual(jan_insurance_lines.quantity, 95.20, places=2)
+
+        self.assertIsNone(
+            feb, "Février ne doit porter aucune ligne de couverture (UAT-04)"
+        )
+        self.assertIsNone(
+            mar, "Mars ne doit porter aucune ligne de couverture (UAT-04)"
+        )
+
+        pallet.invalidate_recordset()
+        self.assertTrue(pallet.risk_coverage_invoiced)
+        self.assertEqual(
+            pallet.risk_coverage_invoice_line_id, jan_insurance_lines
+        )
+
+    def test_risk_coverage_invoiced_is_one_way(self):
+        """INV-029 : le drapeau ne revient jamais à False depuis l'ORM métier."""
+        pallet, move, linked_line = self._invoice_risk_pallet()
+        replacement_line = (move.line_ids - linked_line)[:1]
+        self.assertTrue(replacement_line)
+
+        with self.assertRaises(UserError):
+            pallet.write({"risk_coverage_invoiced": False})
+        with self.assertRaises(UserError):
+            pallet.write({"risk_coverage_invoice_line_id": False})
+        with self.assertRaises(UserError):
+            pallet.write(
+                {"risk_coverage_invoice_line_id": replacement_line.id}
+            )
+        with self.assertRaises(UserError):
+            pallet.with_context(_wms_risk_link_capability=True).write(
+                {"risk_coverage_invoiced": False}
+            )
+
+        pallet.invalidate_recordset()
+        self.assertTrue(pallet.risk_coverage_invoiced)
+        self.assertEqual(pallet.risk_coverage_invoice_line_id, linked_line)
+
+    def test_risk_coverage_link_fields_reject_all_caller_create_values(self):
+        caller_values = [
+            ("risk_coverage_invoiced", False),
+            ("risk_coverage_invoiced", True),
+            ("risk_coverage_invoice_line_id", False),
+        ]
+        for field_name, value in caller_values:
+            with self.subTest(field=field_name, value=value), self.assertRaises(
+                UserError
+            ):
+                self._pallet(**{field_name: value})
+
+    def _assert_risk_pallet_deletion_is_blocked(self, pallet, move, actor):
+        linked_line = pallet.risk_coverage_invoice_line_id
+        with self.assertRaisesRegex(UserError, "immutable financial evidence"):
+            actor.unlink()
+
+        pallet.invalidate_recordset()
+        self.assertTrue(pallet.exists())
+        self.assertTrue(move.exists())
+        self.assertTrue(linked_line.exists())
+        self.assertTrue(pallet.risk_coverage_invoiced)
+        self.assertEqual(pallet.risk_coverage_invoice_line_id, linked_line)
+        with self.assertRaisesRegex(UserError, "immutable financial evidence"):
+            move.unlink()
+
+    def test_stock_manager_cannot_delete_risk_invoiced_pallet(self):
+        pallet, move, _linked_line = self._invoice_risk_pallet()
+        stock_manager = new_test_user(
+            self.env,
+            login="task055_stock_manager_unlink",
+            groups="stock.group_stock_manager",
+        )
+
+        self._assert_risk_pallet_deletion_is_blocked(
+            pallet, move, pallet.with_user(stock_manager)
+        )
+
+    def test_sudo_cannot_delete_risk_invoiced_pallet(self):
+        pallet, move, _linked_line = self._invoice_risk_pallet()
+
+        self._assert_risk_pallet_deletion_is_blocked(pallet, move, pallet.sudo())
+
+    def test_risk_linked_invoice_lifecycle_and_financial_writes_are_blocked(self):
+        self._tariff("insurance", rate_insurance=0.17)
+        contract_line = self._insurance_line(date_start=datetime.date(2026, 1, 1))
+        pallet = self._pallet(
+            valuation_mode="weight",
+            weight=800.0,
+            unit_price_kg=70.0,
+            reception_datetime=datetime.datetime(2026, 1, 10, 8, 0, 0),
+        )
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31)
+        )
+        linked_line = move.invoice_line_ids.filtered(
+            lambda line: line.contract_line_id == contract_line
+        )
+        pallet.invalidate_recordset()
+        self.assertTrue(pallet.risk_coverage_invoiced)
+        self.assertEqual(pallet.risk_coverage_invoice_line_id, linked_line)
+
+        with self.assertRaises(UserError):
+            move.write({"x_wms_period_end": datetime.date(2026, 2, 1)})
+        with self.assertRaises(UserError):
+            linked_line.write({"quantity": linked_line.quantity + 1})
+        with self.assertRaises(UserError):
+            move.button_cancel()
+        with self.assertRaises(UserError):
+            linked_line.unlink()
+        with self.assertRaises(UserError):
+            move.unlink()
+
+        pallet.invalidate_recordset()
+        self.assertTrue(pallet.risk_coverage_invoiced)
+        self.assertEqual(pallet.risk_coverage_invoice_line_id, linked_line)
+        self.assertTrue(move.exists())
+
+    def test_risk_linked_invoice_allows_non_financial_chatter(self):
+        self._tariff("insurance", rate_insurance=0.17)
+        self._insurance_line(date_start=datetime.date(2026, 1, 1))
+        self._pallet(
+            valuation_mode="weight",
+            weight=800.0,
+            unit_price_kg=70.0,
+            reception_datetime=datetime.datetime(2026, 1, 10, 8, 0, 0),
+        )
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31)
+        )
+        move.message_post(body="TASK-055 chatter remains allowed")
+        self.assertEqual(move.state, "draft")
+
+    def test_move_create_failure_after_insurance_leaves_flag_untouched(self):
+        """F-1 (INV-029, fix cycle 1) : un échec de ``account.move.create()``
+        survenant après que ``_qty_insurance`` a déjà tourné pour ce contrat
+        ne doit JAMAIS laisser une palette marquée ``risk_coverage_invoiced
+        =True`` sans qu'aucune facture n'existe réellement.
+
+        Emprunte volontairement le chemin réel du cron
+        (``action_wms_billing_month_end``, qui attrape ``Exception`` par
+        contrat sans ``self.env.cr.savepoint()``) plutôt que l'appel direct
+        à ``_generate_invoice_draft`` utilisé par les autres tests de ce
+        fichier : c'est précisément ce chemin par-contrat que le correctif
+        F-1 met en cause. Avant le correctif, ``_qty_insurance`` posait
+        ``risk_coverage_invoiced=True`` avant même l'appel à
+        ``account.move.create()`` — ce test aurait donc échoué (rouge) sur
+        le code d'avant correctif, où la palette restait marquée facturée
+        malgré l'absence de toute facture.
+        """
+        self._tariff("insurance", rate_insurance=0.17)
+        self._insurance_line(date_start=datetime.date(2026, 1, 1))
+        today = datetime.date.today()
+        pallet = self._pallet(
+            valuation_mode="weight",
+            weight=800.0,
+            unit_price_kg=70.0,
+            reception_datetime=datetime.datetime.combine(
+                today, datetime.time(8, 0, 0)
+            ),
+        )
+
+        move_count_before = self.env["account.move"].search_count(
+            [("x_wms_contract_id", "=", self.contract.id)]
+        )
+
+        with patch.object(
+            type(self.env["account.move"]),
+            "create",
+            side_effect=RuntimeError("TASK-055 F-1: simulated create() failure"),
+        ):
+            # Le vrai point d'entrée du cron mensuel : par-contrat
+            # try/except sans savepoint (contract_contract.py,
+            # action_wms_billing_month_end).
+            self.env["contract.contract"].action_wms_billing_month_end()
+
+        pallet.invalidate_recordset()
+        self.assertFalse(
+            pallet.risk_coverage_invoiced,
+            "Un échec de account.move.create() survenant après le calcul "
+            "de _qty_insurance ne doit jamais laisser la palette marquée "
+            "facturée sans facture réelle (INV-029) : le drapeau à sens "
+            "unique ne doit être posé qu'après le succès réel de la "
+            "création de la facture.",
+        )
+        self.assertFalse(
+            pallet.risk_coverage_invoice_line_id,
+            "Aucune ligne de facture ne doit être rattachée : aucune "
+            "facture n'a été créée pour ce contrat/cette période.",
+        )
+        self.assertEqual(
+            self.env["account.move"].search_count(
+                [("x_wms_contract_id", "=", self.contract.id)]
+            ),
+            move_count_before,
+            "Aucune facture ne doit avoir été créée pour ce contrat/cette "
+            "période après l'échec de account.move.create().",
+        )
+
+
+@tagged("post_install", "-at_install")
+class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
+    """INV-033 — après facturation, declared_value/unit_price_kg ne sont
+    modifiables que par un profil habilité, et la modification est tracée
+    (auditlog)."""
+
+    def _invoiced_pallet(self):
+        pallet = self._pallet(
+            valuation_mode="weight", weight=800.0, unit_price_kg=70.0
+        )
+        pallet, _move, _linked_line = self._invoice_risk_pallet(pallet)
+        return pallet
+
+    def test_unauthorized_user_cannot_edit_after_invoicing(self):
+        pallet = self._invoiced_pallet()
+        stranger = self.env["res.users"].create(
+            {
+                "name": "Magasinier",
+                "login": "wms_stranger_task055@example.com",
+                "group_ids": [(6, 0, [self.env.ref("stock.group_stock_user").id])],
+            }
+        )
+        with self.assertRaises(UserError):
+            pallet.with_user(stranger).write({"declared_value": 1.0})
+        with self.assertRaises(UserError):
+            pallet.with_user(stranger).write({"unit_price_kg": 1.0})
+
+    def test_authorized_group_can_edit_after_invoicing(self):
+        pallet = self._invoiced_pallet()
+        authorized = self.env["res.users"].create(
+            {
+                "name": "Responsable Tarifs",
+                "login": "wms_authorized_task055@example.com",
+                "group_ids": [
+                    (
+                        6,
+                        0,
+                        [
+                            self.env.ref("stock.group_stock_user").id,
+                            self.env.ref(
+                                "wms_security.group_tariff_validate"
+                            ).id,
+                        ],
+                    )
+                ],
+            }
+        )
+        pallet.with_user(authorized).write({"unit_price_kg": 71.0})
+        self.assertAlmostEqual(pallet.unit_price_kg, 71.0, places=2)
+
+    def test_edit_before_invoicing_is_never_restricted(self):
+        pallet = self._pallet(
+            valuation_mode="weight", weight=800.0, unit_price_kg=70.0
+        )
+        pallet.write({"unit_price_kg": 72.0})
+        self.assertAlmostEqual(pallet.unit_price_kg, 72.0, places=2)
+
+    def test_auditlog_rule_targets_wms_pallet(self):
+        """Même patron que wms_zone_constraint : une règle auditlog déclarée
+        en donnée, sur wms.pallet, pour tracer les écritures."""
+        rule = self.env.ref(
+            "wms_3pl_billing.auditlog_rule_wms_pallet_valuation",
+            raise_if_not_found=False,
+        )
+        self.assertTrue(rule, "La règle d'audit doit être déclarée")
+        self.assertEqual(rule.model_id.model, "wms.pallet")
+        self.assertTrue(rule.log_write)
+
+    # ── Écart 13 : le verrou mord aussi à la validation de la réception ──
+
+    def _incoming_picking(self):
+        """Réception incoming confirmée et réservée, pas encore validée."""
+        warehouse = self.env["stock.warehouse"].search(
+            [("company_id", "=", self.env.company.id)], limit=1
+        )
+        picking_type = self.env["stock.picking.type"].search(
+            [("warehouse_id", "=", warehouse.id), ("code", "=", "incoming")],
+            limit=1,
+        )
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": picking_type.id,
+                "location_id": self.env.ref(
+                    "stock.stock_location_suppliers"
+                ).id,
+                "location_dest_id": warehouse.lot_stock_id.id,
+                "wms_valeur_declaree": 1000.0,
+            }
+        )
+        move = self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": self.product.id,
+                "product_uom": self.product.uom_id.id,
+                "product_uom_qty": 1.0,
+                "location_id": picking.location_id.id,
+                "location_dest_id": picking.location_dest_id.id,
+            }
+        )
+        picking.action_confirm()
+        picking.action_assign()
+        if move.move_line_ids:
+            move.move_line_ids.write({"quantity": 1.0})
+        else:
+            self.env["stock.move.line"].create(
+                {
+                    "move_id": move.id,
+                    "picking_id": picking.id,
+                    "product_id": self.product.id,
+                    "product_uom_id": self.product.uom_id.id,
+                    "quantity": 1.0,
+                    "location_id": picking.location_id.id,
+                    "location_dest_id": picking.location_dest_id.id,
+                }
+            )
+        return picking
+
+    def _validated_picking(self):
+        """Réception incoming validée (state == 'done'), non facturée.
+
+        Contourne la garde « fiche de contrôle obligatoire » de
+        ``wms_reception_control`` : cette classe est ``post_install``
+        (héritée de ``TestWmsPalletValuationBase``) et ``button_validate()``
+        y rencontrerait sinon une garde que ses voisins non tagués ne voient
+        jamais.
+
+        Le contournement remplace la méthode de cette seule classe par un
+        appel à sa propre suite, au lieu d'entrer dans la chaîne par
+        ``super(control_class, picking)`` : cette forme-là reprend la
+        résolution APRÈS la classe, donc elle enjambait aussi toutes les
+        surcharges des modules chargés après ``wms_reception_control`` — un
+        ensemble qui suit l'ordre de chargement et qu'un test ne maîtrise
+        pas, alors qu'il contient précisément la garde de
+        ``wms_reception_valuation`` que ce fixture doit traverser.
+
+        Le jumeau de ``common_invoice_generation._validate_fixture_picking``
+        porte encore l'ancienne forme ; il est hors du périmètre de cette
+        tâche.
+        """
+        picking = self._incoming_picking()
+        self._validate_picking(picking)
+        return picking
+
+    def _validate_picking(self, picking):
+        protected = picking.with_context(skip_backorder=True)
+        control_class = next(
+            (
+                model_class
+                for model_class in type(protected).__mro__
+                if model_class.__module__.startswith(
+                    "odoo.addons.wms_reception_control."
+                )
+            ),
+            None,
+        )
+        if control_class:
+            with patch.object(
+                control_class,
+                "button_validate",
+                lambda pickings: super(control_class, pickings).button_validate(),
+            ):
+                protected.button_validate()
+        else:
+            protected.button_validate()
+        self.assertEqual(picking.state, "done")
+        return picking
+
+    def _validated_pallet(self):
+        """La palette est liée AVANT la validation, comme au quai : c'est la
+        réception qui se ferme sur elle, et non la palette qui rejoint une
+        réception close — chemin que la porte de création refuse désormais."""
+        picking = self._incoming_picking()
+        pallet = self._pallet(
+            valuation_mode="weight",
+            weight=800.0,
+            unit_price_kg=70.0,
+            picking_id=picking.id,
+        )
+        self._validate_picking(picking)
+        return pallet
+
+    def _stock_user(self, login, authorized=False, manager=False):
+        """Un magasinier, un responsable stock, ou l'un des deux habilité aux
+        tarifs. Le responsable stock est celui que l'ACL laisse supprimer une
+        palette (``wms_pallet/security/ir.model.access.csv``)."""
+        groups = [
+            self.env.ref(
+                "stock.group_stock_manager"
+                if manager
+                else "stock.group_stock_user"
+            ).id
+        ]
+        if authorized:
+            groups.append(
+                self.env.ref("wms_security.group_tariff_validate").id
+            )
+        return self.env["res.users"].create(
+            {
+                "name": "Responsable Tarifs" if authorized else "Magasinier",
+                "login": login,
+                "group_ids": [(6, 0, groups)],
+            }
+        )
+
+    def test_unauthorized_user_cannot_edit_after_reception_validated(self):
+        """La réception d'origine est validée mais pas encore facturée :
+        le verrou doit mordre quand même (écart 13)."""
+        pallet = self._validated_pallet()
+        self.assertFalse(pallet.risk_coverage_invoiced)
+        stranger = self.env["res.users"].create(
+            {
+                "name": "Magasinier",
+                "login": "wms_stranger_reception_gate@example.com",
+                "group_ids": [(6, 0, [self.env.ref("stock.group_stock_user").id])],
+            }
+        )
+        with self.assertRaises(UserError) as caught:
+            pallet.with_user(stranger).write({"declared_value": 1.0})
+        self.assertIn("validée", str(caught.exception))
+        self.assertNotIn("facturée", str(caught.exception))
+
+    def test_authorized_group_can_edit_after_reception_validated(self):
+        pallet = self._validated_pallet()
+        authorized = self.env["res.users"].create(
+            {
+                "name": "Responsable Tarifs (réception)",
+                "login": "wms_authorized_reception_gate@example.com",
+                "group_ids": [
+                    (
+                        6,
+                        0,
+                        [
+                            self.env.ref("stock.group_stock_user").id,
+                            self.env.ref(
+                                "wms_security.group_tariff_validate"
+                            ).id,
+                        ],
+                    )
+                ],
+            }
+        )
+        pallet.with_user(authorized).write({"unit_price_kg": 71.0})
+        self.assertAlmostEqual(pallet.unit_price_kg, 71.0, places=2)
+
+    def test_edit_before_reception_validation_is_never_restricted(self):
+        """La fenêtre avant validation reste libre — ne casse pas la saisie
+        normale à l'arrivée du camion.
+
+        La palette est liée à une réception encore NON validée : c'est le
+        prédicat lui-même qui est exercé. Une palette sans réception du tout
+        passerait aussi bien sous une garde écrite par erreur sur la seule
+        présence du lien, et ne prouverait donc rien.
+        """
+        picking = self._incoming_picking()
+        pallet = self._pallet(
+            valuation_mode="weight",
+            weight=800.0,
+            unit_price_kg=70.0,
+            picking_id=picking.id,
+        )
+        self.assertTrue(pallet.picking_id)
+        self.assertNotEqual(pallet.picking_id.state, "done")
+        pallet.write({"unit_price_kg": 72.0})
+        self.assertAlmostEqual(pallet.unit_price_kg, 72.0, places=2)
+
+    def test_valuation_mode_switch_after_validation_is_restricted(self):
+        """``declared_value`` est calculé depuis ``valuation_mode`` : geler la
+        valeur sans geler le mode ne gèle rien — le magasinier bascule le mode
+        et la valeur suit."""
+        pallet = self._validated_pallet()
+        self.assertFalse(pallet.risk_coverage_invoiced)
+        before = pallet.declared_value
+        stranger = self._stock_user("wms_stranger_mode_gate@example.com")
+        with self.assertRaises(UserError) as caught:
+            pallet.with_user(stranger).write(
+                {"valuation_mode": "declared_value"}
+            )
+        self.assertIn("validée", str(caught.exception))
+        self.assertNotIn("facturée", str(caught.exception))
+        pallet.invalidate_recordset()
+        self.assertAlmostEqual(pallet.declared_value, before, places=2)
+
+    def test_weight_change_after_validation_is_restricted(self):
+        """``weight`` est l'autre terme du calcul, et le plus facile à
+        réécrire : 800 kg deviennent 900 et la valeur déclarée avec."""
+        pallet = self._validated_pallet()
+        before = pallet.declared_value
+        stranger = self._stock_user("wms_stranger_weight_gate@example.com")
+        with self.assertRaises(UserError) as caught:
+            pallet.with_user(stranger).write({"weight": 900.0})
+        self.assertIn("validée", str(caught.exception))
+        pallet.invalidate_recordset()
+        self.assertAlmostEqual(pallet.declared_value, before, places=2)
+
+    def test_unlinking_the_validated_reception_is_restricted(self):
+        """La borne ne doit pas être détachable : sans cette garde, délier la
+        palette lève le gel, on modifie, puis on relie."""
+        pallet = self._validated_pallet()
+        stranger = self._stock_user("wms_stranger_unlink_gate@example.com")
+        with self.assertRaises(UserError) as caught:
+            pallet.with_user(stranger).write({"picking_id": False})
+        self.assertIn("validée", str(caught.exception))
+        pallet.invalidate_recordset()
+        self.assertTrue(pallet.picking_id)
+
+    def test_attaching_a_pallet_to_a_validated_reception_is_restricted(self):
+        """L'autre sens du même contournement : plutôt que de modifier une
+        palette liée, on en fabrique une à la valeur voulue puis on la
+        rattache — l'agrégat de la réception validée bouge tout autant."""
+        validated = self._validated_picking()
+        free = self._pallet(
+            valuation_mode="declared_value", declared_value=99000.0
+        )
+        stranger = self._stock_user("wms_stranger_attach_gate@example.com")
+        with self.assertRaises(UserError) as caught:
+            free.with_user(stranger).write({"picking_id": validated.id})
+        self.assertIn("validée", str(caught.exception))
+        free.invalidate_recordset()
+        self.assertFalse(free.picking_id)
+
+    def test_creating_a_pallet_on_a_validated_reception_is_restricted(self):
+        """Et sans passer par une écriture : la création directe sur la
+        réception close ferait la même chose."""
+        validated = self._validated_picking()
+        stranger = self._stock_user("wms_stranger_create_gate@example.com")
+        with self.assertRaises(UserError) as caught:
+            self._pallet_as(
+                stranger,
+                valuation_mode="declared_value",
+                declared_value=99000.0,
+                picking_id=validated.id,
+            )
+        self.assertIn("validée", str(caught.exception))
+
+    def test_deleting_a_pallet_of_a_validated_reception_is_restricted(self):
+        """Le gel se contournerait par la corbeille : stock.group_stock_manager
+        porte le droit de suppression sur wms.pallet sans être habilité aux
+        tarifs."""
+        pallet = self._validated_pallet()
+        self.assertFalse(pallet.risk_coverage_invoiced)
+        manager = self._stock_user(
+            "wms_manager_unlink_gate@example.com", manager=True
+        )
+        with self.assertRaises(UserError) as caught:
+            pallet.with_user(manager).unlink()
+        self.assertIn("validée", str(caught.exception))
+        self.assertTrue(pallet.exists())
+
+    def test_authorized_group_can_delete_after_validation(self):
+        """L'exception existe : la règle demande une autorisation restreinte,
+        pas une immuabilité."""
+        pallet = self._validated_pallet()
+        authorized = self._stock_user(
+            "wms_authorized_unlink_gate@example.com",
+            authorized=True,
+            manager=True,
+        )
+        pallet.with_user(authorized).unlink()
+        self.assertFalse(pallet.exists())
+
+    def test_reception_with_pallets_still_refuses_manual_value(self):
+        """Corollaire réception : avec des palettes liées,
+        ``wms_valeur_declaree`` n'est pas pour autant en lecture seule — il
+        est stocké et son inverse ne recopie rien, donc une écriture directe
+        est persistée jusqu'à un recalcul qu'aucune palette inchangée ne
+        déclenche."""
+        pallet = self._validated_pallet()
+        picking = pallet.picking_id
+        self.assertTrue(picking.wms_pallet_ids)
+        stranger = self._stock_user("wms_stranger_picking_gate@example.com")
+        with self.assertRaises(UserError) as caught:
+            picking.with_user(stranger).write({"wms_valeur_declaree": 1.0})
+        self.assertIn("validée", str(caught.exception))
+
+    def test_authorized_write_after_validation_leaves_chatter_trace(self):
+        """« + historique ». Prouvé, pas supposé — compte les messages
+        avant/après et vérifie que le champ modifié y figure."""
+        pallet = self._validated_pallet()
+        authorized = self.env["res.users"].create(
+            {
+                "name": "Responsable Tarifs (trace)",
+                "login": "wms_authorized_reception_trace@example.com",
+                "group_ids": [
+                    (
+                        6,
+                        0,
+                        [
+                            self.env.ref("stock.group_stock_user").id,
+                            self.env.ref(
+                                "wms_security.group_tariff_validate"
+                            ).id,
+                        ],
+                    )
+                ],
+            }
+        )
+        # `mail.thread.create()` appelle inconditionnellement `_track_discard()`
+        # en fin de création, ce qui gèle (« None ») le suivi de cette palette
+        # jusqu'au prochain flush du curseur — sans quoi l'écriture qu'on veut
+        # prouver ne serait jamais captée. `cr.flush()` (et non `env.flush_all()`,
+        # qui ne vide pas la file `precommit`) purge cet état avant l'écriture
+        # qu'on observe.
+        self.env.cr.flush()
+        # `AccountTestInvoicingCommon.setUpClass()` fige `tracking_disable` /
+        # `mail_notrack` sur `self.env` (fixtures comptables volumineuses) :
+        # sans ce contre-contexte, AUCUNE écriture de ce test de classe ne
+        # serait jamais tracée, prouvé ou pas. On le lève explicitement pour
+        # l'écriture qu'on observe.
+        untracked_env = {"tracking_disable": False, "mail_notrack": False}
+        message_count_before = len(pallet.message_ids)
+        pallet.with_user(authorized).with_context(**untracked_env).write(
+            {"unit_price_kg": 73.0}
+        )
+        self.env.cr.flush()
+        pallet.invalidate_recordset()
+        messages_after = pallet.message_ids
+        self.assertGreater(
+            len(messages_after),
+            message_count_before,
+            "Une modification autorisée doit laisser une trace dans le fil "
+            "(Autorisation restreinte + historique).",
+        )
+        self.assertIn(
+            "unit_price_kg",
+            messages_after.mapped("tracking_value_ids.field_id.name"),
+            "Le champ modifié doit apparaître dans les valeurs suivies.",
+        )

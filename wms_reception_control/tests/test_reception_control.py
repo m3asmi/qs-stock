@@ -1,0 +1,1222 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+# pylint: disable=too-many-lines
+
+"""Verify Lot to complete / Expiry date to complete on Pallet reference data."""
+
+from datetime import date
+
+from lxml import etree
+from psycopg2 import IntegrityError
+
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tests.common import TransactionCase, tagged
+from odoo.tools.safe_eval import safe_eval
+
+from odoo.addons.wms_reception_listing.models.security import (
+    SERVER_GUARD as LISTING_SERVER_GUARD,
+    SERVER_GUARD_CONTEXT_KEY as LISTING_SERVER_GUARD_CONTEXT_KEY,
+)
+
+
+@tagged("post_install", "-at_install")
+class TestReceptionControl(TransactionCase):
+    """FLOW-038..042 and INV-057..062 for the physical control sheet."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.warehouse = cls.env.ref("stock.warehouse0")
+        cls.in_type = cls.warehouse.in_type_id
+        cls.supplier = cls.env.ref("stock.stock_location_suppliers")
+        cls.stock_location = cls.env.ref("stock.stock_location_stock")
+        cls.owner = cls.env["res.partner"].create({"name": "Control Client"})
+        cls.category = cls.env["wms.zone.category"].create(
+            {"name": "Control Category", "code": "CONTROL_CAT"}
+        )
+        cls.product = cls.env["product.product"].create(
+            {
+                "name": "Control Product",
+                "default_code": "CONTROL-001",
+                "is_storable": True,
+                "wms_zone_category_id": cls.category.id,
+            }
+        )
+        cls.dimension = cls.env.ref(
+            "wms_pallet.pallet_dimension_euro", raise_if_not_found=False
+        ) or cls.env["wms.pallet.dimension"].search([], limit=1)
+
+    def _make_picking(self, demand=10.0, declared_value=500.0):
+        vals = {
+            "picking_type_id": self.in_type.id,
+            "location_id": self.supplier.id,
+            "location_dest_id": self.stock_location.id,
+            "move_ids": [
+                (
+                    0,
+                    0,
+                    {
+                        "product_id": self.product.id,
+                        "product_uom_qty": demand,
+                        "product_uom": self.product.uom_id.id,
+                        "location_id": self.supplier.id,
+                        "location_dest_id": self.stock_location.id,
+                    },
+                )
+            ],
+        }
+        if "wms_valeur_declaree" in self.env["stock.picking"]._fields:
+            vals["wms_valeur_declaree"] = declared_value
+        if "owner_id" in self.env["stock.picking"]._fields:
+            vals["owner_id"] = self.owner.id
+        return self.env["stock.picking"].create(vals)
+
+    def _make_pallet(self, declared_value=500.0):
+        return self.env["wms.pallet"].create(
+            {
+                "owner_id": self.owner.id,
+                "product_id": self.product.id,
+                "sanitary_category_id": self.category.id,
+                "dimension_id": self.dimension.id,
+                "carton_qty": 10,
+                "declared_value": declared_value,
+                "company_id": self.env.company.id,
+            }
+        )
+
+    def _make_lot(self):
+        return self.env["stock.lot"].create(
+            {
+                "name": self.env["ir.sequence"].next_by_code(
+                    "stock.lot.serial"
+                )
+                or "CONTROL-LOT",
+                "product_id": self.product.id,
+                "company_id": self.env.company.id,
+            }
+        )
+
+    def _make_control(self, picking=None, listing=None):
+        return self.env["wms.reception.control"].create(
+            {
+                "picking_id": (picking or self._make_picking()).id,
+                "owner_id": self.owner.id,
+                "listing_id": listing.id if listing else False,
+                "company_id": self.env.company.id,
+            }
+        )
+
+    def _add_line(
+        self,
+        control,
+        *,
+        pallet=None,
+        quantity=10.0,
+        cartons=10,
+        lot=None,
+        expiry=None,
+        status="conform",
+        observation=False,
+        location=False,
+    ):
+        lot = self._make_lot() if lot is None else lot
+        expiry = date(2027, 12, 31) if expiry is None else expiry
+        return self.env["wms.reception.control.line"].create(
+            {
+                "control_id": control.id,
+                "pallet_id": (pallet or self._make_pallet()).id,
+                "product_id": self.product.id,
+                "quantity": quantity,
+                "uom_id": self.product.uom_id.id,
+                "carton_qty": cartons,
+                "lot_id": lot.id if lot else False,
+                "expiry_date": expiry,
+                "line_status": status,
+                "observation": observation,
+                "validated_location_id": location.id if location else False,
+            }
+        )
+
+    def _set_done_quantity(self, picking, quantity):
+        picking.action_confirm()
+        picking.move_ids._set_quantity_done(quantity)
+        picking.move_ids.invalidate_recordset(["move_line_ids"])
+        move_lines = picking.move_ids.move_line_ids
+        control = picking.wms_reception_control_ids[:1]
+        values = {}
+        if "owner_id" in move_lines._fields:
+            values["owner_id"] = (control.owner_id or self.owner).id
+        line = control.line_ids[:1]
+        if line and len(control.line_ids) == 1:
+            values["location_dest_id"] = (
+                line.validated_location_id or picking.location_dest_id
+            ).id
+            if line.product_id.tracking != "none":
+                lot = line.lot_id or picking._get_pending_control_lot(line)
+                values["lot_id"] = lot.id
+        if values:
+            move_lines.write(values)
+
+    def _make_listing(self, pallets, quantity=10):
+        listing = self.env["wms.reception.listing"].create(
+            {"owner_id": self.owner.id, "company_id": self.env.company.id}
+        )
+        vals_list = []
+        for index, pallet in enumerate(pallets, start=1):
+            vals_list.append(
+                {
+                    "listing_id": listing.id,
+                    "client_ref": "CONTROL-%s" % index,
+                    "product_id": self.product.id,
+                    "quantity": quantity,
+                    "cartons_per_pallet": quantity,
+                    "pallet_ref": pallet.name,
+                    "pallet_id": pallet.id,
+                    "state": "imported",
+                }
+            )
+        return (
+            self.env["wms.reception.listing.line"]
+            .with_context(
+                **{LISTING_SERVER_GUARD_CONTEXT_KEY: LISTING_SERVER_GUARD}
+            )
+            .create(vals_list)
+            .listing_id
+        )
+
+    def _approve_tiers(self, picking):
+        operator = self._make_tier_user(
+            "Operator", "group_n1_magasinier", "task062_tier_operator"
+        )
+        supervisor = self._make_tier_user(
+            "Supervisor", "group_n2_chef_entrepot", "task062_tier_supervisor"
+        )
+        manager = self._make_tier_user(
+            "Manager", "group_n3_resp_logistique", "task062_tier_manager", True
+        )
+        if not picking.review_ids:
+            picking.with_user(operator).request_validation()
+        for reviewer in (operator, supervisor, manager):
+            picking.with_user(reviewer).validate_tier()
+        self.assertEqual(picking.validation_status, "validated")
+        picking.invalidate_recordset(
+            ["need_validation", "validation_status", "validated"]
+        )
+
+    def _make_tier_user(self, name, group_name, login, manager=False):
+        existing = self.env["res.users"].search([("login", "=", login)], limit=1)
+        if existing:
+            return existing
+        stock_group = self.env.ref(
+            "stock.group_stock_manager"
+            if manager
+            else "stock.group_stock_user"
+        )
+        tier_group = self.env.ref("wms_picking_workflow.%s" % group_name)
+        return self.env["res.users"].create(
+            {
+                "name": "Tier Reception %s" % name,
+                "login": login,
+                "group_ids": [(6, 0, (stock_group | tier_group).ids)],
+            }
+        )
+
+    def _assert_tier_reset(self, picking):
+        picking.invalidate_recordset(
+            ["review_ids", "validation_status", "validated"]
+        )
+        self.assertFalse(picking.review_ids)
+        self.assertNotEqual(picking.validation_status, "validated")
+        self.assertFalse(picking.validated)
+
+    def _populate_bulk_control(self, picking, announced, received):
+        pallet_vals = {
+            "owner_id": self.owner.id,
+            "product_id": self.product.id,
+            "sanitary_category_id": self.category.id,
+            "dimension_id": self.dimension.id,
+            "carton_qty": 1,
+            "company_id": self.env.company.id,
+        }
+        if "declared_value" in self.env["wms.pallet"]._fields:
+            pallet_vals["declared_value"] = 1.0
+        pallets = self.env["wms.pallet"].create(
+            [dict(pallet_vals) for _index in range(announced)]
+        )
+        listing = self._make_listing(pallets, quantity=1)
+        listing.with_context(
+            **{LISTING_SERVER_GUARD_CONTEXT_KEY: LISTING_SERVER_GUARD}
+        ).write({"state": "confirmed", "picking_id": picking.id})
+        control = self._make_control(picking=picking, listing=listing)
+        self.env["wms.reception.control.line"].create(
+            [
+                {
+                    "control_id": control.id,
+                    "pallet_id": pallet.id,
+                    "product_id": self.product.id,
+                    "quantity": 1.0,
+                    "uom_id": self.product.uom_id.id,
+                    "carton_qty": 1,
+                    "expiry_date": date(2027, 12, 31),
+                }
+                for pallet in pallets[:received]
+            ]
+        )
+        return control
+
+    def test_flow038_missing_dlc_tags_pallet_without_blocking_control(self):
+        picking = self._make_picking()
+        control = self._make_control(picking=picking)
+        line = self._add_line(control, expiry=False)
+        self.assertFalse(line.missing_lot)
+        self.assertTrue(line.missing_dlc)
+        self.assertEqual(
+            line.line_status, "to_complete", "Expiry date to complete must stay open"
+        )
+        self.assertTrue(line.pallet_id.wms_missing_dlc)
+        self.assertIn(
+            line.pallet_id,
+            self.env["wms.pallet"].search([("wms_missing_dlc", "=", True)]),
+        )
+        self._set_done_quantity(picking, 10.0)
+        if not picking._has_reception_tier_process():
+            with self.assertRaises(UserError) as caught:
+                picking.button_validate()
+            self.assertIn("workflow hiérarchique", str(caught.exception))
+
+    def test_flow039_missing_lot_tags_pallet_and_is_filterable(self):
+        control = self._make_control()
+        line = self._add_line(control, lot=False)
+        self.assertTrue(line.missing_lot)
+        self.assertFalse(line.missing_dlc)
+        self.assertEqual(
+            line.line_status, "to_complete", "Lot to complete must stay open"
+        )
+        self.assertTrue(line.pallet_id.wms_missing_lot)
+        self.assertIn(
+            line.pallet_id,
+            self.env["wms.pallet"].search([("wms_missing_lot", "=", True)]),
+        )
+
+    def test_missing_lot_and_dlc_create_both_tags(self):
+        line = self._add_line(self._make_control(), lot=False, expiry=False)
+        self.assertTrue(line.missing_lot)
+        self.assertTrue(line.missing_dlc)
+        self.assertEqual(
+            line.line_status,
+            "to_complete",
+            "Lot to complete and Expiry date to complete must stay open",
+        )
+
+    def test_flow040_gap_observation_is_automatic_and_idempotent(self):
+        pallets = (
+            self._make_pallet() | self._make_pallet() | self._make_pallet()
+        )
+        listing = self._make_listing(pallets)
+        control = self._make_control(listing=listing)
+        self._add_line(control, pallet=pallets[0])
+        self.assertEqual(control.announced_pallet_qty, 3)
+        self.assertEqual(control.received_pallet_qty, 1)
+        self.assertEqual(control.gap_pallet_qty, 2)
+        first_message = control.gap_observation
+        self.assertIn("3 palettes", first_message)
+        self._add_line(control, pallet=pallets[1])
+        self.assertTrue(control.gap_observation)
+        self.assertNotEqual(control.gap_observation, first_message)
+        self._add_line(control, pallet=pallets[2])
+        self.assertFalse(control.gap_observation)
+        self.assertEqual(control.received_pallet_qty, 3)
+
+    def test_flow041_tier_validation_remains_in_chain_when_installed(self):
+        picking = self._make_picking()
+        if not picking._has_reception_tier_process():
+            self.skipTest(
+                "wms_picking_workflow is optional in reduced configuration"
+            )
+        control = self._make_control(picking=picking)
+        self._add_line(control)
+        self._set_done_quantity(picking, 10.0)
+        with self.assertRaises(ValidationError) as caught:
+            picking.button_validate()
+        self.assertIn("validation", str(caught.exception).lower())
+        self.assertNotEqual(control.state, "validated")
+
+    def test_flow041_approved_tiers_finalize_control(self):
+        picking = self._make_picking()
+        if not picking._has_reception_tier_process():
+            self.skipTest(
+                "wms_picking_workflow is optional in reduced configuration"
+            )
+        control = self._make_control(picking=picking)
+        self._add_line(control)
+        self._set_done_quantity(picking, 10.0)
+        self._approve_tiers(picking)
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(control.state, "validated")
+
+    def test_direct_orm_evidence_changes_reset_tier_approval(self):
+        picking = self._make_picking()
+        if not picking._has_reception_tier_process():
+            self.skipTest("Tier workflow is optional in reduced configuration")
+        control = self._make_control(picking=picking)
+        line = self._add_line(control)
+        self._approve_tiers(picking)
+        control.write({"truck_plate": "12345-A-6"})
+        self._assert_tier_reset(picking)
+
+        self._approve_tiers(picking)
+        line.write({"carton_qty": 9})
+        self._assert_tier_reset(picking)
+
+        self._approve_tiers(picking)
+        self._add_line(control, quantity=1.0, cartons=1)
+        self._assert_tier_reset(picking)
+
+        self._approve_tiers(picking)
+        line.unlink()
+        self._assert_tier_reset(picking)
+
+        self._approve_tiers(picking)
+        control.unlink()
+        self._assert_tier_reset(picking)
+
+    def test_attachment_rpc_commands_enforce_ownership_and_reset_tiers(self):
+        picking = self._make_picking()
+        control = self._make_control(picking=picking)
+        self._add_line(control)
+        loose_attachment = self.env["ir.attachment"].create(
+            {"name": "untrusted.pdf", "raw": b"untrusted"}
+        )
+        with self.assertRaises(AccessError):
+            control.write({"bl_attachment_ids": [(4, loose_attachment.id)]})
+
+        other_control = self._make_control()
+        owned_attachment = self.env["ir.attachment"].create(
+            {
+                "name": "other-control.pdf",
+                "raw": b"other",
+                "res_model": other_control._name,
+                "res_id": other_control.id,
+                "company_id": other_control.company_id.id,
+            }
+        )
+        with self.assertRaises(AccessError):
+            control.write({"bl_attachment_ids": [(4, owned_attachment.id)]})
+        with self.assertRaises(ValidationError):
+            self.env["ir.attachment"].create(
+                {
+                    "name": "wrong-company.pdf",
+                    "raw": b"wrong-company",
+                    "res_model": control._name,
+                    "res_id": control.id,
+                    "company_id": self.env["res.company"].create(
+                        {"name": "Other Attachment Company"}
+                    ).id,
+                }
+            )
+
+        control.write(
+            {"bl_attachment_ids": [(0, 0, {"name": "bl.pdf", "raw": b"bl"})]}
+        )
+        attachment = control.bl_attachment_ids
+        self.assertEqual(attachment.res_model, control._name)
+        self.assertEqual(attachment.res_id, control.id)
+        self.assertEqual(attachment.company_id, control.company_id)
+
+        if not picking._has_reception_tier_process():
+            return
+        self._approve_tiers(picking)
+        attachment.write({"raw": b"amended-bl"})
+        self._assert_tier_reset(picking)
+
+    def test_flow042_non_conform_line_blocks_validation(self):
+        picking = self._make_picking()
+        control = self._make_control(picking=picking)
+        self._add_line(
+            control,
+            status="non_conform",
+            observation="Damaged packaging",
+        )
+        self._set_done_quantity(picking, 10.0)
+        with self.assertRaises(UserError) as caught:
+            picking.button_validate()
+        self.assertIn("non conformes", str(caught.exception).lower())
+        self.assertEqual(control.state, "with_reserves")
+
+    def test_inv060_controlled_quantity_must_match_stock_quantity(self):
+        picking = self._make_picking()
+        control = self._make_control(picking=picking)
+        self._add_line(control, quantity=7.0, cartons=7)
+        self._set_done_quantity(picking, 6.0)
+        with self.assertRaises(UserError) as caught:
+            picking._check_reception_control_quantities()
+        self.assertIn("quantité contrôlée", str(caught.exception).lower())
+        self._set_done_quantity(picking, 7.0)
+        picking._check_reception_control_quantities()
+
+    def test_incoming_picking_without_control_cannot_validate(self):
+        picking = self._make_picking()
+        picking.action_confirm()
+        picking.move_ids._set_quantity_done(10.0)
+        with self.assertRaises(UserError) as caught:
+            picking.button_validate()
+        self.assertIn("fiche de contrôle", str(caught.exception).lower())
+
+    def test_wrong_stock_owner_is_rejected(self):
+        picking = self._make_picking()
+        control = self._make_control(picking=picking)
+        self._add_line(control)
+        self._set_done_quantity(picking, 10.0)
+        picking.move_line_ids.owner_id = False
+        with self.assertRaises(UserError) as caught:
+            picking._check_reception_control_quantities()
+        self.assertIn("propriétaire", str(caught.exception).lower())
+
+    def test_pallet_cannot_appear_on_two_controls(self):
+        pallet = self._make_pallet()
+        first = self._make_control()
+        second = self._make_control()
+        self._add_line(first, pallet=pallet)
+        with self.assertRaises(IntegrityError):
+            self._add_line(second, pallet=pallet)
+
+    def test_swapped_pallet_cartons_generate_gap_observation(self):
+        pallets = self.env["wms.pallet"].create(
+            [
+                {
+                    "owner_id": self.owner.id,
+                    "product_id": self.product.id,
+                    "sanitary_category_id": self.category.id,
+                    "dimension_id": self.dimension.id,
+                    "carton_qty": quantity,
+                    "company_id": self.env.company.id,
+                }
+                for quantity in (8, 12)
+            ]
+        )
+        listing = self._make_listing(pallets, quantity=10)
+        control = self._make_control(listing=listing)
+        self._add_line(control, pallet=pallets[0], cartons=12)
+        self._add_line(control, pallet=pallets[1], cartons=8)
+        self.assertTrue(control.gap_observation)
+
+    def test_physical_cartons_atomically_update_canonical_pallet_lot(self):
+        pallet = self._make_pallet()
+        lot = self._make_lot()
+        lot_line = self.env["wms.pallet.lot"].create(
+            {
+                "pallet_id": pallet.id,
+                "lot_id": lot.id,
+                "expiry_date": date(2027, 12, 31),
+                "carton_qty": 10,
+            }
+        )
+        picking = self._make_picking(demand=8.0)
+        control = self._make_control(picking=picking)
+        self._add_line(
+            control,
+            pallet=pallet,
+            quantity=8.0,
+            cartons=8,
+            lot=lot,
+        )
+        picking._sync_reception_pallet_tracking()
+        self.assertEqual(pallet.carton_qty, 8)
+        self.assertEqual(lot_line.carton_qty, 8)
+        self.assertEqual(lot_line.residual_carton_qty, 8)
+
+    def test_multi_lot_pallet_requires_controlled_exception(self):
+        pallet = self._make_pallet()
+        self.env["wms.pallet.lot"].create(
+            [
+                {
+                    "pallet_id": pallet.id,
+                    "lot_id": self._make_lot().id,
+                    "carton_qty": 5,
+                }
+                for _index in range(2)
+            ]
+        )
+        with self.assertRaises(ValidationError) as caught:
+            self._add_line(self._make_control(), pallet=pallet)
+        self.assertIn("multi-lot", str(caught.exception))
+
+    def test_multi_lot_added_after_control_line_blocks_validation(self):
+        pallet = self._make_pallet()
+        picking = self._make_picking()
+        control = self._make_control(picking=picking)
+        self._add_line(control, pallet=pallet)
+        pallet.lot_line_ids.write(
+            {"carton_qty": 5, "residual_carton_qty": 5}
+        )
+        self.env["wms.pallet.lot"].create(
+            {
+                "pallet_id": pallet.id,
+                "lot_id": self._make_lot().id,
+                "carton_qty": 5,
+            }
+        )
+        with self.assertRaises(UserError) as caught:
+            picking.button_validate()
+        self.assertIn("multi-lots", str(caught.exception))
+
+    def test_pallet_identity_is_rechecked_before_validation(self):
+        pallet = self._make_pallet()
+        picking = self._make_picking()
+        control = self._make_control(picking=picking)
+        self._add_line(control, pallet=pallet)
+        pallet.owner_id = self.env["res.partner"].create(
+            {"name": "Wrong Control Owner"}
+        )
+        with self.assertRaises(ValidationError) as caught:
+            picking.button_validate()
+        self.assertIn("owner", str(caught.exception))
+
+    def test_reduced_stack_fails_closed_before_stock_finalization(
+        self,
+    ):
+        picking = self._make_picking()
+        if picking._has_reception_tier_process():
+            self.skipTest(
+                "Successful tier approval is covered by workflow module tests"
+            )
+        control = self._make_control(picking=picking)
+        self._add_line(control)
+        quantity_before = self.env["stock.quant"]._get_available_quantity(
+            self.product, self.stock_location
+        )
+        self._set_done_quantity(picking, 10.0)
+        with self.assertRaises(UserError) as caught:
+            picking.button_validate()
+        quantity_after = self.env["stock.quant"]._get_available_quantity(
+            self.product, self.stock_location
+        )
+        self.assertIn("workflow hiérarchique", str(caught.exception))
+        self.assertNotEqual(picking.state, "done")
+        self.assertNotEqual(control.state, "validated")
+        self.assertEqual(quantity_after, quantity_before)
+
+    def test_direct_validated_state_write_is_refused(self):
+        control = self._make_control()
+        with self.assertRaises(AccessError):
+            control.write({"state": "validated"})
+
+    def test_direct_validated_state_create_is_refused(self):
+        with self.assertRaises(AccessError):
+            self.env["wms.reception.control"].create(
+                {
+                    "picking_id": self._make_picking().id,
+                    "owner_id": self.owner.id,
+                    "company_id": self.env.company.id,
+                    "state": "validated",
+                }
+            )
+
+    def test_reference_is_always_generated_and_immutable(self):
+        control = self.env["wms.reception.control"].create(
+            {
+                "name": "FORGED-REFERENCE",
+                "picking_id": self._make_picking().id,
+                "owner_id": self.owner.id,
+                "company_id": self.env.company.id,
+            }
+        )
+        self.assertNotEqual(control.name, "FORGED-REFERENCE")
+        with self.assertRaises(AccessError):
+            control.name = "REWRITTEN-REFERENCE"
+
+    def test_control_identity_is_immutable(self):
+        control = self._make_control()
+        with self.assertRaises(AccessError):
+            control.picking_id = self._make_picking()
+        with self.assertRaises(AccessError):
+            control.listing_id = self.env["wms.reception.listing"].create(
+                {"owner_id": self.owner.id}
+            )
+
+    def test_picking_identity_is_immutable_after_control(self):
+        control = self._make_control()
+        with self.assertRaises(AccessError):
+            control.picking_id.owner_id = self.env["res.partner"].create(
+                {"name": "Wrong Picking Owner"}
+            )
+
+    def test_validated_control_lines_are_immutable(self):
+        control = self._make_control()
+        line = self._add_line(control)
+        control._mark_validated()
+        with self.assertRaises(AccessError):
+            line.write({"quantity": 9.0})
+        with self.assertRaises(AccessError):
+            self._add_line(control)
+        with self.assertRaises(AccessError):
+            control.write({"gap_observation": "Late mutation"})
+
+    def test_reduced_stack_rejects_inventory_manager_without_tier_workflow(self):
+        picking = self._make_picking()
+        if picking._has_reception_tier_process():
+            self.skipTest(
+                "The installed tier workflow provides the authority gate"
+            )
+        control = self._make_control(picking=picking)
+        self._add_line(control)
+        self._set_done_quantity(picking, 10.0)
+        stock_manager = self.env["res.users"].create(
+            {
+                "name": "Reception Manager",
+                "login": "task062_reception_manager",
+                "group_ids": [
+                    (6, 0, self.env.ref("stock.group_stock_manager").ids)
+                ],
+            }
+        )
+        with self.assertRaises(UserError) as caught:
+            picking.with_user(stock_manager).button_validate()
+        self.assertIn("workflow hiérarchique", str(caught.exception))
+        self.assertNotEqual(control.state, "validated")
+
+    def test_empty_control_sheet_blocks_validation_before_authorization_gate(self):
+        picking = self._make_picking()
+        self._make_control(picking=picking)
+        self._set_done_quantity(picking, 10.0)
+        with self.assertRaises(UserError) as caught:
+            picking.button_validate()
+        self.assertIn("au moins une ligne", str(caught.exception))
+        self.assertNotEqual(picking.state, "done")
+
+    def test_listing_picking_without_moves_uses_physical_control(self):
+        pallet = self._make_pallet()
+        listing = self._make_listing(pallet)
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.in_type.id,
+                "location_id": self.supplier.id,
+                "location_dest_id": self.stock_location.id,
+            }
+        )
+        if picking._has_reception_tier_process():
+            self.skipTest("Tier workflow finalization is tested separately")
+        listing.with_context(
+            **{LISTING_SERVER_GUARD_CONTEXT_KEY: LISTING_SERVER_GUARD}
+        ).write({"state": "confirmed", "picking_id": picking.id})
+        control = self._make_control(picking=picking, listing=listing)
+        self._add_line(control, pallet=pallet)
+        self.assertFalse(picking.move_ids)
+        with self.assertRaises(UserError) as caught:
+            picking.button_validate()
+        self.assertIn("workflow hiérarchique", str(caught.exception))
+        self.assertFalse(picking.move_ids)
+        self.assertNotEqual(control.state, "validated")
+
+    def test_unauthorized_tiers_cannot_materialize_reception_stock(self):
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.in_type.id,
+                "location_id": self.supplier.id,
+                "location_dest_id": self.stock_location.id,
+            }
+        )
+        control = self._make_control(picking=picking)
+        pallet = self._make_pallet()
+        self._add_line(control, pallet=pallet)
+        self.assertFalse(picking.move_ids)
+        if "picking_id" in pallet._fields:
+            self.assertFalse(pallet.picking_id)
+
+        expected_exception = (
+            ValidationError if picking._has_reception_tier_process() else UserError
+        )
+        with self.assertRaises(expected_exception) as caught:
+            picking.button_validate()
+
+        self.assertIn("workflow", str(caught.exception).lower())
+        self.assertFalse(picking.move_ids)
+        self.assertFalse(picking.move_line_ids)
+        if "picking_id" in pallet._fields:
+            self.assertFalse(pallet.picking_id)
+
+    def test_tracked_product_without_lot_uses_one_pending_lot_everywhere(self):
+        self.product.tracking = "lot"
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.in_type.id,
+                "location_id": self.supplier.id,
+                "location_dest_id": self.stock_location.id,
+            }
+        )
+        control = self._make_control(picking=picking)
+        line = self._add_line(control, lot=False)
+        self.assertTrue(line.missing_lot)
+        self.assertEqual(
+            line.line_status, "to_complete", "Lot to complete must stay open"
+        )
+        self.assertTrue(line.pending_lot_id)
+        self.assertEqual(line.pallet_id.lot_line_ids.lot_id, line.pending_lot_id)
+        picking._materialize_reception_control_moves()
+        self.assertEqual(picking.move_line_ids.lot_id, line.pending_lot_id)
+
+    def _task073_pending_fixture(self):
+        self.product.tracking = "lot"
+        package = self.env["stock.package"].create({"name": "TASK073-PENDING"})
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": self.stock_location.id,
+                "quantity": 10,
+                "package_id": package.id,
+            }
+        )
+        pallet = self._make_pallet()
+        line = self._add_line(
+            self._make_control(), pallet=pallet, lot=False, expiry=False
+        )
+        pallet.write({"package_id": package.id})
+        return pallet, line
+
+    def _task073_filter_nodes(self):
+        arch = self.env.ref(
+            "wms_pallet.wms_pallet_view_search"
+        ).get_combined_arch()
+        return {
+            node.get("name"): node
+            for node in etree.fromstring(arch).xpath("//filter")
+        }
+
+    def _assert_task073_semantic_filters(self, pallet):
+        nodes = self._task073_filter_nodes()
+        for name in (
+            "filter_no_lot",
+            "filter_no_expiry",
+            "filter_incomplete_traceability",
+            "filter_client_follow_up",
+        ):
+            domain_text = nodes[name].get("domain")
+            self.assertIn("wms_missing_", domain_text)
+            self.assertIn(
+                pallet,
+                self.env["wms.pallet"].search(safe_eval(domain_text)),
+                "%s must include the real PENDING-* lot case" % name,
+            )
+
+    def _task073_activity(self, pallet):
+        alert_types = (
+            self.env.ref("wms_pallet.activity_type_traceability_follow_up")
+            | self.env.ref("wms_pallet.activity_type_traceability_critical")
+        )
+        activities = self.env["mail.activity"].search(
+            [
+                ("activity_type_id", "in", alert_types.ids),
+                ("res_model", "=", "wms.pallet"),
+                ("automated", "=", True),
+            ]
+        )
+        return activities.filtered(lambda candidate: candidate.res_id == pallet.id)
+
+    def test_task073_all_filters_use_semantic_pending_traceability(self):
+        pallet, line = self._task073_pending_fixture()
+        self.assertTrue(line.pending_lot_id.name.startswith("PENDING-"))
+        self.assertEqual(pallet.lot_id, line.pending_lot_id)
+        self.assertTrue(pallet.wms_missing_lot)
+        self.assertTrue(pallet.wms_missing_dlc)
+        self._assert_task073_semantic_filters(pallet)
+        self.env["wms.pallet"]._cron_missing_traceability_alert()
+        activity = self._task073_activity(pallet)
+        self.assertTrue(
+            activity, "The semantic PENDING-* tag must drive the cron"
+        )
+        action = activity.action_open_document()
+        self.assertIn(
+            pallet, self.env["wms.pallet"].search(action["domain"])
+        )
+        actual_lot = self._make_lot()
+        line.write(
+            {"lot_id": actual_lot.id, "expiry_date": date(2027, 12, 31)}
+        )
+        self.assertFalse(pallet.wms_missing_lot)
+        self.assertFalse(pallet.wms_missing_dlc)
+        self.env["wms.pallet"]._cron_missing_traceability_alert()
+        self.assertFalse(activity.exists())
+
+    def _assert_pending_lot_trace(self, line, pending_lot, actual_lot):
+        trace = line.pallet_id.message_ids.filtered(
+            lambda message: message.subtype_id
+            == self.env.ref("wms_pallet.mt_pallet_traceability_audit")
+            and pending_lot.name in (message.body or "")
+            and actual_lot.name in (message.body or "")
+        )[:1]
+        self.assertTrue(trace)
+        self.assertEqual(trace.author_id, self.env.user.partner_id)
+        self.assertTrue(trace.date)
+
+    def _assert_reconciled_lot_stock(self, line, pending_lot, actual_lot):
+        available = self.env["stock.quant"]._get_available_quantity
+        self.assertEqual(
+            available(self.product, self.stock_location, lot_id=actual_lot),
+            line.quantity,
+        )
+        self.assertEqual(
+            available(self.product, self.stock_location, lot_id=pending_lot),
+            0.0,
+        )
+
+    def test_serial_product_requires_one_unit_per_control_line(self):
+        self.product.tracking = "serial"
+        control = self._make_control()
+        with self.assertRaises(ValidationError):
+            self._add_line(control, quantity=2.0)
+
+    def test_serial_product_without_lot_uses_matching_pending_serial(self):
+        self.product.tracking = "serial"
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.in_type.id,
+                "location_id": self.supplier.id,
+                "location_dest_id": self.stock_location.id,
+            }
+        )
+        control = self._make_control(picking=picking)
+        line = self._add_line(control, quantity=1.0, cartons=1, lot=False)
+        self.assertTrue(line.missing_lot)
+        self.assertEqual(line.pending_lot_id, line.pallet_id.lot_line_ids.lot_id)
+        picking._materialize_reception_control_moves()
+        self.assertEqual(
+            picking.move_line_ids.lot_id.name,
+            "PENDING-%s" % line.pallet_id.name,
+        )
+
+    def test_pending_lot_reconciles_before_authorized_validation(self):
+        self.product.tracking = "lot"
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.in_type.id,
+                "location_id": self.supplier.id,
+                "location_dest_id": self.stock_location.id,
+            }
+        )
+        control = self._make_control(picking=picking)
+        line = self._add_line(control, lot=False)
+        pending_lot = line.pending_lot_id
+        picking._materialize_reception_control_moves()
+        self.assertEqual(picking.move_line_ids.lot_id, pending_lot)
+
+        actual_lot = self._make_lot()
+        line.write({"lot_id": actual_lot.id})
+        self.assertFalse(line.pending_lot_id)
+        self.assertEqual(line.pallet_id.lot_line_ids.lot_id, actual_lot)
+        self.assertEqual(picking.move_line_ids.lot_id, actual_lot)
+        self._assert_pending_lot_trace(line, pending_lot, actual_lot)
+
+        if not picking._has_reception_tier_process():
+            with self.assertRaises(UserError):
+                picking.button_validate()
+            return
+
+        self._approve_tiers(picking)
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(control.state, "validated")
+        self._assert_reconciled_lot_stock(line, pending_lot, actual_lot)
+
+    def test_flow040_100_announced_97_received_puts_97_in_stock(self):
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.in_type.id,
+                "location_id": self.supplier.id,
+                "location_dest_id": self.stock_location.id,
+            }
+        )
+        if "wms_valeur_declaree" in picking._fields:
+            picking.wms_valeur_declaree = 500.0
+        if not picking._has_reception_tier_process():
+            self.skipTest("Stock finalization requires the tier workflow")
+        control = self._populate_bulk_control(picking, 100, 97)
+        quantity_before = self.env["stock.quant"]._get_available_quantity(
+            self.product, self.stock_location
+        )
+        self._approve_tiers(picking)
+        picking.button_validate()
+        quantity_after = self.env["stock.quant"]._get_available_quantity(
+            self.product, self.stock_location
+        )
+        self.assertEqual(control.announced_pallet_qty, 100)
+        self.assertEqual(control.received_pallet_qty, 97)
+        self.assertEqual(control.gap_pallet_qty, 3)
+        self.assertEqual(quantity_after - quantity_before, 97.0)
+        self.assertIn("100", control.gap_observation)
+        self.assertIn("97", control.gap_observation)
+
+    def test_full_stack_listing_links_value_before_tier_validation(self):
+        if "wms_valeur_declaree" not in self.env["stock.picking"]._fields:
+            self.skipTest("Reception valuation is optional")
+        pallet = self._make_pallet()
+        if "declared_value" not in pallet._fields:
+            self.skipTest("Pallet valuation is optional")
+        pallet.declared_value = 500.0
+        listing = self._make_listing(pallet)
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.in_type.id,
+                "location_id": self.supplier.id,
+                "location_dest_id": self.stock_location.id,
+            }
+        )
+        if not picking._has_reception_tier_process():
+            self.skipTest("Tier workflow is optional")
+        listing.with_context(
+            **{LISTING_SERVER_GUARD_CONTEXT_KEY: LISTING_SERVER_GUARD}
+        ).write({"state": "confirmed", "picking_id": picking.id})
+        control = self._make_control(picking=picking, listing=listing)
+        self._add_line(control, pallet=pallet)
+        picking._materialize_reception_control_moves()
+        self.assertEqual(pallet.picking_id, picking)
+        self.assertEqual(picking.wms_valeur_declaree, 500.0)
+        self._approve_tiers(picking)
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(control.state, "validated")
+
+    def test_done_picking_rejects_control_identity(self):
+        picking = self._make_picking()
+        control = self._make_control(picking=picking)
+        self._add_line(control)
+        self._set_done_quantity(picking, 10.0)
+        if not picking._has_reception_tier_process():
+            self.skipTest("Stock finalization requires the tier workflow")
+        self._approve_tiers(picking)
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        with self.assertRaises(ValidationError):
+            control._check_reception_identity()
+
+    def test_gap_observation_cannot_be_manually_changed(self):
+        control = self._make_control()
+        with self.assertRaises(AccessError):
+            control.write({"gap_observation": "Forged discrepancy"})
+
+    def test_inv062_declared_value_gate_remains_in_chain_when_installed(self):
+        picking = self._make_picking(declared_value=0.0)
+        if "wms_valeur_declaree" not in picking._fields:
+            self.skipTest(
+                "wms_reception_valuation is optional in reduced configuration"
+            )
+        control = self._make_control(picking=picking)
+        self._add_line(control, pallet=self._make_pallet(declared_value=0.0))
+        picking.move_ids._set_quantity_done(10.0)
+        picking.move_ids.move_line_ids.owner_id = self.owner
+        if not picking._has_reception_tier_process():
+            with self.assertRaises(UserError) as caught:
+                picking.button_validate()
+            self.assertIn("workflow hiérarchique", str(caught.exception))
+            return
+        self._approve_tiers(picking)
+        with self.assertRaises(UserError) as caught:
+            picking.button_validate()
+        self.assertIn("valeur déclarée", str(caught.exception).lower())
+        self.assertNotEqual(control.state, "validated")
+
+    def test_incompatible_location_is_rejected(self):
+        incompatible = self.env["wms.zone.category"].create(
+            {
+                "name": "Incompatible Control Category",
+                "code": "CONTROL_INCOMPATIBLE",
+                "incompatible_category_ids": [(6, 0, self.category.ids)],
+            }
+        )
+        location = self.env["stock.location"].create(
+            {
+                "name": "Incompatible Control Location",
+                "location_id": self.stock_location.id,
+                "usage": "internal",
+                "wms_zone_category_id": incompatible.id,
+                "company_id": self.env.company.id,
+            }
+        )
+        with self.assertRaises(ValidationError):
+            self._add_line(self._make_control(), location=location)
+
+    # ------------------------------------------------------------------
+    # Trois propositions d'emplacement, avec leur capacite
+    # ------------------------------------------------------------------
+
+    def _make_compatible_location(self, name):
+        return self.env["stock.location"].create(
+            {
+                "name": name,
+                "location_id": self.stock_location.id,
+                "usage": "internal",
+                "wms_zone_category_id": self.category.id,
+                "company_id": self.env.company.id,
+            }
+        )
+
+    class _StubEngine:
+        """Moteur de proposition simule : seule son indication nous interesse."""
+
+        @staticmethod
+        def wms_capacity_hint(pallet, location):
+            return "capacite de %s" % location.name
+
+    def test_three_suggestion_ranks_are_stored_with_their_capacity(self):
+        """Le métier veut trois propositions affichees, chacune avec sa capacite.
+
+        L'ecran n'en montrait qu'une : le moteur etait appele avec une limite
+        de 1. Les rangs 2 et 3 doivent desormais etre portes par la ligne,
+        chacun accompagne de son indication de capacite.
+        """
+        line = self._add_line(self._make_control())
+        candidates = [
+            self._make_compatible_location("Proposition A"),
+            self._make_compatible_location("Proposition B"),
+            self._make_compatible_location("Proposition C"),
+        ]
+        line.write(
+            line._wms_suggestion_values(
+                self._StubEngine, line.pallet_id, candidates
+            )
+        )
+        self.assertEqual(line.suggested_location_id, candidates[0])
+        self.assertEqual(line.suggested_location_2_id, candidates[1])
+        self.assertEqual(line.suggested_location_3_id, candidates[2])
+        self.assertEqual(line.suggested_capacity, "capacite de Proposition A")
+        self.assertEqual(line.suggested_capacity_2, "capacite de Proposition B")
+        self.assertEqual(line.suggested_capacity_3, "capacite de Proposition C")
+
+    def test_unfilled_ranks_are_cleared_not_left_stale(self):
+        """Une proposition perimee affichee a cote d'une fraiche egare l'operateur."""
+        line = self._add_line(self._make_control())
+        first_run = [
+            self._make_compatible_location("Ancienne 1"),
+            self._make_compatible_location("Ancienne 2"),
+            self._make_compatible_location("Ancienne 3"),
+        ]
+        line.write(
+            line._wms_suggestion_values(self._StubEngine, line.pallet_id, first_run)
+        )
+        second_run = [self._make_compatible_location("Nouvelle 1")]
+        line.write(
+            line._wms_suggestion_values(self._StubEngine, line.pallet_id, second_run)
+        )
+        self.assertEqual(line.suggested_location_id, second_run[0])
+        self.assertFalse(
+            line.suggested_location_2_id,
+            "Le rang 2 de la proposition precedente doit disparaitre",
+        )
+        self.assertFalse(line.suggested_location_3_id)
+        self.assertFalse(line.suggested_capacity_2)
+        self.assertFalse(line.suggested_capacity_3)
+
+    def test_operator_chooses_among_the_three_suggestions(self):
+        """« L'operateur confirme ou choisit parmi les suggestions »."""
+        line = self._add_line(self._make_control())
+        candidates = [
+            self._make_compatible_location("Choix 1"),
+            self._make_compatible_location("Choix 2"),
+            self._make_compatible_location("Choix 3"),
+        ]
+        line.write(
+            line._wms_suggestion_values(self._StubEngine, line.pallet_id, candidates)
+        )
+        line.action_choose_suggestion_2()
+        self.assertEqual(
+            line.validated_location_id,
+            candidates[1],
+            "Le deuxieme choix doit etre retenu tel quel",
+        )
+        line.action_choose_suggestion_3()
+        self.assertEqual(line.validated_location_id, candidates[2])
+
+    def test_choosing_an_empty_rank_does_nothing(self):
+        """Un bouton de rang vide reste inoffensif : il ne vide pas la validation."""
+        line = self._add_line(self._make_control())
+        candidates = [self._make_compatible_location("Seule proposition")]
+        line.write(
+            line._wms_suggestion_values(self._StubEngine, line.pallet_id, candidates)
+        )
+        line.action_choose_suggestion_1()
+        line.action_choose_suggestion_3()
+        self.assertEqual(
+            line.validated_location_id,
+            candidates[0],
+            "Choisir un rang vide ne doit pas effacer l'emplacement deja retenu",
+        )
+
+    def test_suggestion_asks_the_engine_for_three_candidates(self):
+        """Le moteur doit etre interroge pour trois propositions, pas une.
+
+        Test d'integration : il ne s'execute que lorsque le moteur optionnel
+        est installe, le module de controle restant utilisable sans lui.
+        """
+        if "wms.location.engine" not in self.env:
+            self.skipTest("wms_location_engine absent de cette installation")
+        captured = {}
+        engine = self.env["wms.location.engine"]
+        original = type(engine).suggest_locations
+
+        def spy(self_engine, pallet, limit=5):
+            captured["limit"] = limit
+            return original(self_engine, pallet, limit=limit)
+
+        self.patch(type(engine), "suggest_locations", spy)
+        self._add_line(self._make_control())._suggest_location()
+        self.assertEqual(
+            captured.get("limit"),
+            3,
+            "Le métier exige les trois meilleurs emplacements, pas le premier",
+        )
+
+    # ------------------------------------------------------------------
+    # Le fil d'ariane doit nommer la ligne, pas le modèle
+    # ------------------------------------------------------------------
+
+    def test_une_ligne_se_nomme_par_ce_qu_elle_controle(self):
+        """Odoo affichait « wms.reception.control.line,2 » dans le fil d'ariane.
+
+        Relevé en parcourant l'écran : la ligne s'ouvre en pleine page depuis
+        la fiche, et son fil d'ariane donnait le nom technique du modèle suivi
+        de l'identifiant. Le test vérifie les deux choses qui comptent — que
+        le nom du modèle a disparu, et que ce qui le remplace désigne
+        réellement la ligne — plutôt qu'une chaîne exacte, qui figerait une
+        mise en forme sans rien prouver.
+        """
+        control = self._make_control()
+        line = self._add_line(control)
+        libelle = line.display_name
+        self.assertNotIn("wms.reception.control.line", libelle)
+        self.assertIn(control.name, libelle)
+        self.assertIn(line.pallet_id.name, libelle)
+
+    # ------------------------------------------------------------------
+    # Réception guidée (2026-09-23) : la fiche dit l'étape suivante.
+    # ------------------------------------------------------------------
+    def test_the_reception_says_what_comes_next(self):
+        picking = self._make_picking()
+        self.assertEqual(picking.wms_reception_next_step, "control")
+        self.assertEqual(picking.wms_reception_control_count, 0)
+        control = self._make_control(picking)
+        picking.invalidate_recordset(
+            ["wms_reception_next_step", "wms_reception_control_count"]
+        )
+        self.assertEqual(picking.wms_reception_next_step, "finish_control")
+        self.assertEqual(picking.wms_reception_control_count, 1)
+        self.assertEqual(
+            picking.action_wms_control_reception()["res_id"], control.id
+        )
+
+    def test_the_reception_form_guides_and_hides_dead_ends(self):
+        arch = etree.fromstring(
+            self.env["stock.picking"].get_view(view_type="form")["arch"]
+        )
+        self.assertTrue(
+            arch.xpath("//header/button[@name='action_wms_control_reception']")
+        )
+        box = "//div[@name='button_box']/button[@name='%s']"
+        self.assertTrue(arch.xpath(box % "action_wms_open_reception_controls"))
+        self.assertTrue(arch.xpath(box % "action_wms_open_reception_listing"))
+        self.assertTrue(
+            arch.xpath("//div[@role='status'][contains(@invisible, 'wms_reception_next_step')]")
+        )
+        for button in arch.xpath("//header/button[@name='button_validate']"):
+            self.assertIn("wms_reception_control_count", button.get("invisible"))
+        confirm = arch.xpath("//header/button[@name='action_confirm']")[0]
+        self.assertIn("move_ids", confirm.get("invisible"))

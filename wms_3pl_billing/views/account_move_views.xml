@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Extend account.move (invoice) form with 3PL validation state -->
+    <record id="view_account_move_wms_billing_form" model="ir.ui.view">
+        <field name="name">account.move.wms_billing.form</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <field name="x_wms_validation_state" widget="statusbar"
+                       statusbar_visible="draft,validated,invoiced"
+                       invisible="not x_wms_contract_id"/>
+                <button name="action_wms_invoice_validate" type="object"
+                        string="Validate Invoice (Resp. Admin)"
+                        invisible="not x_wms_contract_id or x_wms_validation_state != 'draft'"
+                        groups="wms_3pl_billing.group_resp_admin"
+                        class="oe_highlight"/>
+                <button name="action_wms_invoice_confirm" type="object"
+                        string="Confirm Invoice (DG)"
+                        confirm="Confirm this invoice? It can then be posted."
+                        invisible="not x_wms_contract_id or x_wms_validation_state != 'validated'"
+                        groups="wms_3pl_billing.group_dg"
+                        class="oe_highlight"/>
+            </xpath>
+            <!-- Native "Confirm" is refused by action_post until DG confirmation:
+                 hide it until then, so each 3PL state shows one primary button. -->
+            <xpath expr="//header/button[@name='action_post'][contains(@invisible, &quot;move_type == 'entry' or&quot;)]" position="attributes">
+                <attribute name="invisible" add="(x_wms_contract_id and x_wms_validation_state != 'invoiced') or x_wms_validation_state == 'validated'" separator=" or "/>
+            </xpath>
+
+            <!-- 3PL billing info before invoice lines -->
+            <xpath expr="//field[@name='invoice_line_ids']" position="before">
+                <group invisible="not x_wms_contract_id">
+                    <group string="3PL Billing">
+                        <field name="x_wms_contract_id" readonly="1"/>
+                        <field name="x_wms_period_start" readonly="1"/>
+                        <field name="x_wms_period_end" readonly="1"/>
+                    </group>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <!--
+        TASK-075 — « Le regroupement de la facture par rubrique, avec
+        sous-totaux. » account.move.line ne se prête pas à un regroupement
+        dans la liste éditable imbriquée du formulaire (Odoo) ; cette vue
+        dédiée, groupable et exportable, porte l'exigence à la place — sans
+        toucher au formulaire de facture natif.
+    -->
+    <record id="view_account_move_line_wms_billing_list" model="ir.ui.view">
+        <field name="name">account.move.line.wms_billing.list</field>
+        <field name="model">account.move.line</field>
+        <field name="arch" type="xml">
+            <list string="Lignes de facturation 3PL" create="0" edit="0" delete="0">
+                <field name="move_id"/>
+                <field name="wms_contract_origin_id"/>
+                <field name="wms_period_start" optional="hide"/>
+                <field name="wms_period_end" optional="hide"/>
+                <field name="wms_billing_code"/>
+                <field name="wms_invoice_rubric"/>
+                <field name="quantity"/>
+                <field name="product_uom_id" optional="hide"/>
+                <field name="price_unit" optional="hide"/>
+                <field name="price_subtotal" sum="Total HT"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_account_move_line_wms_billing_search" model="ir.ui.view">
+        <field name="name">account.move.line.wms_billing.search</field>
+        <field name="model">account.move.line</field>
+        <field name="arch" type="xml">
+            <search string="Lignes de facturation 3PL">
+                <field name="wms_contract_origin_id"/>
+                <field name="wms_billing_code"/>
+                <field name="wms_invoice_rubric"/>
+                <filter name="filter_rubric_a" string="Rubrique A"
+                        domain="[('wms_invoice_rubric', '=', 'A')]"/>
+                <filter name="filter_rubric_b" string="Rubrique B"
+                        domain="[('wms_invoice_rubric', '=', 'B')]"/>
+                <group>
+                    <filter name="group_by_rubric" string="Rubrique"
+                            context="{'group_by': 'wms_invoice_rubric'}"
+                            domain="[]"/>
+                    <filter name="group_by_contract" string="Contrat"
+                            context="{'group_by': 'wms_contract_origin_id'}"
+                            domain="[]"/>
+                    <filter name="group_by_code" string="Code"
+                            context="{'group_by': 'wms_billing_code'}"
+                            domain="[]"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_wms_billing_invoice_lines" model="ir.actions.act_window">
+        <field name="name">Lignes de facturation 3PL (A/B)</field>
+        <field name="res_model">account.move.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="view_account_move_line_wms_billing_list"/>
+        <field name="search_view_id" ref="view_account_move_line_wms_billing_search"/>
+        <field name="domain">[('wms_contract_origin_id', '!=', False)]</field>
+        <field name="context">{'search_default_group_by_rubric': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucune ligne de facturation pour l'instant.
+            </p>
+            <p>
+                Les lignes apparaissent lorsqu'une facture 3PL est générée : rubrique A pour ce que couvre le forfait, rubrique B pour le reste.
+            </p>
+        </field>
+    </record>
+
+    <!--
+        TASK-077 — saisie de la valeur réelle du surplus et action de
+        régularisation. Vue dédiée plutôt qu'une colonne de plus sur la liste
+        A/B ci-dessus : la valeur déclarée d'un client est une donnée
+        restreinte, et la mêler aux lignes de facturation ordinaires
+        l'exposerait à tout lecteur du regroupement par rubrique.
+    -->
+    <record id="view_wms_overrun_insurance_list" model="ir.ui.view">
+        <field name="name">account.move.line.wms_overrun_insurance.list</field>
+        <field name="model">account.move.line</field>
+        <field name="arch" type="xml">
+            <list string="Couverture du risque sur dépassement"
+                  create="0" delete="0" editable="bottom">
+                <field name="move_id" readonly="1"/>
+                <field name="wms_contract_origin_id" readonly="1" optional="show"/>
+                <field name="wms_period_start" readonly="1"/>
+                <field name="wms_period_end" readonly="1" optional="show"/>
+                <field name="wms_surplus_overrun_pallets" readonly="1"/>
+                <field name="wms_surplus_basis" readonly="1" optional="show"/>
+                <field name="wms_surplus_value" readonly="1"/>
+                <field name="wms_surplus_rate" readonly="1"/>
+                <field name="price_subtotal" readonly="1" string="Facturé"/>
+                <field name="wms_surplus_real_value"/>
+                <field name="wms_surplus_total_billed" readonly="1"/>
+                <field name="currency_id" column_invisible="1"/>
+                <button name="action_wms_regularise_overrun_insurance"
+                        type="object" icon="fa-balance-scale"
+                        string="Régulariser"
+                        confirm="Cette régularisation émet une pièce comptable au nom du client. Confirmer ?"
+                        groups="wms_3pl_billing.group_resp_admin"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_wms_overrun_insurance_lines" model="ir.actions.act_window">
+        <field name="name">Couverture du risque sur dépassement</field>
+        <field name="res_model">account.move.line</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_wms_overrun_insurance_list"/>
+        <field name="search_view_id" ref="view_account_move_line_wms_billing_search"/>
+        <field name="domain">[('wms_billing_code', '=', 'RISK-OVR'), ('wms_regularisation_origin_id', '=', False)]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucune ligne de couverture pour l'instant.
+            </p>
+            <p>
+                Une ligne est créée quand un client dépasse son seuil forfaitaire et que le surplus est couvert.
+            </p>
+        </field>
+    </record>
+</odoo>

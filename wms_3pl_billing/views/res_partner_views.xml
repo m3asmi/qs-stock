@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Identification et profil commercial du client 3PL. -->
+    <record id="view_partner_form_wms_3pl" model="ir.ui.view">
+        <field name="name">res.partner.form.wms.3pl</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <notebook position="inside">
+                <page string="3PL" name="wms_3pl">
+                    <group>
+                        <group string="Identification">
+                            <field name="wms_client_code"/>
+                        </group>
+                        <group string="Commercial">
+                            <field name="wms_client_category"/>
+                            <field name="wms_client_level"/>
+                        </group>
+                    </group>
+                </page>
+            </notebook>
+        </field>
+    </record>
+
+    <record id="view_partner_tree_wms_3pl" model="ir.ui.view">
+        <field name="name">res.partner.list.wms.3pl</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_tree"/>
+        <field name="arch" type="xml">
+            <field name="complete_name" position="after">
+                <field name="wms_client_code" optional="show"/>
+            </field>
+        </field>
+    </record>
+</odoo>

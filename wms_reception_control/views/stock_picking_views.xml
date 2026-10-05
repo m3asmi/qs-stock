@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Réception guidée : la fiche dit ce qu'elle attend. Une réception entrante
+    ne se valide qu'après une fiche de contrôle physique ; sans ce guidage,
+    « Valider » était refusé et « Marquer comme à faire » ne menait à rien sur
+    une réception encore vide (ses mouvements naissent du contrôle).
+-->
+<odoo>
+    <record id="view_picking_form_wms_reception_guidance" model="ir.ui.view">
+        <field name="name">stock.picking.form.wms.reception.guidance</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_wms_register_arrival"
+                        type="object"
+                        string="Enregistrer l'arrivée"
+                        class="btn-primary"
+                        invisible="wms_reception_next_step != 'control'"/>
+                <button name="action_wms_control_reception"
+                        type="object"
+                        string="Ouvrir la fiche de contrôle"
+                        class="btn-primary"
+                        invisible="wms_reception_next_step != 'finish_control'"/>
+            </xpath>
+            <!-- Étape métier : une réception entrante se lit Annoncée → À quai
+                 → À approuver → Reçue, pas Brouillon / Prêt / Fait. -->
+            <xpath expr="//header/field[@name='state'][1]" position="attributes">
+                <attribute name="invisible">True</attribute>
+            </xpath>
+            <xpath expr="//header/field[@name='state'][1]" position="after">
+                <field name="wms_reception_stage" widget="statusbar"
+                       invisible="picking_type_code != 'incoming' or wms_reception_stage == 'cancelled'"
+                       statusbar_visible="announced,at_dock,to_approve,received"/>
+                <field name="wms_reception_stage" widget="statusbar"
+                       invisible="picking_type_code != 'incoming' or wms_reception_stage != 'cancelled'"
+                       statusbar_visible="cancelled"/>
+            </xpath>
+            <!-- Refusé sans fiche de contrôle : on ne le propose pas. -->
+            <xpath expr="(//header/button[@name='button_validate'])[1]" position="attributes">
+                <attribute name="invisible" add="picking_type_code == 'incoming' and not wms_reception_control_count" separator=" or "/>
+            </xpath>
+            <xpath expr="(//header/button[@name='button_validate'])[2]" position="attributes">
+                <attribute name="invisible" add="picking_type_code == 'incoming' and not wms_reception_control_count" separator=" or "/>
+            </xpath>
+            <!-- Les mouvements d'une réception naissent du contrôle : sans
+                 mouvement, il n'y a rien à marquer comme à faire. -->
+            <xpath expr="//header/button[@name='action_confirm']" position="attributes">
+                <attribute name="invisible" add="picking_type_code == 'incoming' and not move_ids" separator=" or "/>
+            </xpath>
+            <div name="button_box" position="inside">
+                <button name="action_wms_open_reception_listing"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="fa-file-text-o"
+                        string="Listing client"
+                        invisible="not wms_reception_listing_id"/>
+                <button name="action_wms_open_reception_controls"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="fa-check-square-o"
+                        invisible="picking_type_code != 'incoming'">
+                    <field name="wms_reception_control_count" widget="statinfo" string="Fiches de contrôle"/>
+                </button>
+            </div>
+            <xpath expr="//sheet" position="before">
+                <field name="wms_reception_next_step" invisible="1"/>
+                <field name="wms_reception_listing_id" invisible="1"/>
+                <div class="alert alert-info mb-0" role="status"
+                     invisible="wms_reception_next_step != 'control'">
+                    <strong>Étape suivante :</strong> à l'arrivée du camion,
+                    cliquez sur « Enregistrer l'arrivée » et saisissez
+                    l'immatriculation. La fiche de contrôle s'ouvre déjà remplie
+                    des palettes annoncées par le listing : corrigez seulement
+                    ce qui diffère.
+                </div>
+                <div class="alert alert-info mb-0" role="status"
+                     invisible="wms_reception_next_step != 'finish_control'">
+                    <strong>Étape suivante :</strong> terminez la fiche de
+                    contrôle, demandez la validation, puis validez la
+                    réception. Les lignes d'opérations naissent du contrôle à
+                    la validation.
+                </div>
+            </xpath>
+        </field>
+    </record>
+</odoo>

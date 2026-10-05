@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- « Export PDF de la fiche de localisation ». Le rapport est
+         attaché à l'emplacement, donc accessible depuis le plan comme depuis
+         la fiche emplacement, sans assistant intermédiaire. -->
+    <record id="action_report_wms_location_sheet" model="ir.actions.report">
+        <field name="name">Location Sheet</field>
+        <field name="model">stock.location</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">wms_warehouse_2d.report_wms_location_sheet</field>
+        <field name="report_file">wms_warehouse_2d.report_wms_location_sheet</field>
+        <field name="binding_model_id" ref="stock.model_stock_location"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_wms_location_sheet">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Fiche de localisation</h2>
+                        <div class="row mt-3 mb-3">
+                            <div class="col-6">
+                                <strong>Emplacement :</strong>
+                                <span t-field="doc.display_name"/>
+                            </div>
+                            <div class="col-6">
+                                <strong>Éditée le :</strong>
+                                <span t-esc="context_timestamp(datetime.datetime.now()).strftime('%d/%m/%Y %H:%M')"/>
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-6">
+                                <strong>Position :</strong>
+                                <span>Couloir <t t-esc="doc.corridor or '—'"/></span>
+                                <span> · Rayonnage <t t-esc="doc.rack or '—'"/></span>
+                                <span> · Rangée <t t-esc="doc.row or '—'"/></span>
+                                <span> · Niveau <t t-esc="doc.level or '—'"/></span>
+                            </div>
+                            <div class="col-6">
+                                <t t-if="'wms_chamber_id' in doc._fields and doc.wms_chamber_id">
+                                    <strong>Chambre :</strong>
+                                    <span t-field="doc.wms_chamber_id.display_name"/>
+                                </t>
+                            </div>
+                        </div>
+
+                        <t t-set="lines" t-value="lines_by_location.get(doc.id) or []"/>
+                        <table class="table table-sm o_main_table" t-if="lines">
+                            <thead>
+                                <tr>
+                                    <th>Article</th>
+                                    <th>Lot</th>
+                                    <th>DLC</th>
+                                    <th>Client propriétaire</th>
+                                    <th>Colis</th>
+                                    <th class="text-end">Quantité</th>
+                                    <th>Date d'entrée</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="lines" t-as="line">
+                                    <td><span t-esc="line['product']"/></td>
+                                    <td><span t-esc="line['lot'] or '—'"/></td>
+                                    <td><span t-esc="line['expiry'] or '—'"/></td>
+                                    <td><span t-esc="line['owner'] or '—'"/></td>
+                                    <td><span t-esc="line['package'] or '—'"/></td>
+                                    <td class="text-end">
+                                        <span t-esc="line['quantity']" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/>
+                                        <span t-esc="line['uom']"/>
+                                    </td>
+                                    <td><span t-esc="line['in_date'] or '—'"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <p t-if="not lines">
+                            Aucun stock dans cet emplacement à la date d'édition.
+                        </p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+</odoo>

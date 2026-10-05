@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data>
+        <!-- Resp. Admin: can validate billing data and invoice drafts.
+             Act group, no privilege of its own: conferred by Finance. -->
+        <record id="group_resp_admin" model="res.groups">
+            <field name="name">Billing Admin (Resp. Admin)</field>
+            <field name="implied_ids" eval="[(4, ref('wms_security.group_tariff_validate'))]"/>
+            <field name="comment">
+                Can validate contracts and invoice drafts before DG confirmation.
+            </field>
+        </record>
+
+        <!-- Direction: last level of the Facturation privilege. It
+             implies Finance, so it can do everything Finance does, and keeps
+             the final confirmation of contracts and invoices. -->
+        <record id="group_dg" model="res.groups">
+            <field name="name">Direction</field>
+            <field name="privilege_id" ref="wms_security.privilege_facturation"/>
+            <field name="sequence">40</field>
+            <field name="implied_ids" eval="[
+                Command.link(ref('group_resp_admin')),
+                Command.link(ref('wms_security.group_finance')),
+            ]"/>
+            <field name="comment">
+                Final authority for contract and invoice confirmation.
+                Inherits every Finance permission.
+            </field>
+        </record>
+
+        <!-- Finance consumes the existing invoice workflow group. -->
+        <record id="wms_security.group_finance" model="res.groups">
+            <field name="implied_ids" eval="[(4, ref('group_resp_admin'))]"/>
+        </record>
+    </data>
+</odoo>

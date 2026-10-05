@@ -1,0 +1,955 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+import logging
+from datetime import timedelta
+
+from dateutil.relativedelta import relativedelta
+
+from odoo import _, api, fields, models
+from odoo.exceptions import AccessError, UserError, ValidationError
+
+from ._evidence_capability import (
+    has_evidence_write_capability,
+    with_evidence_write_capability,
+    with_risk_link_capability,
+)
+
+_logger = logging.getLogger(__name__)
+
+
+class ContractContract(models.Model):
+    """Extend contract.contract with 3PL DG validation state and month-end cron."""
+
+    _inherit = "contract.contract"
+
+    _WMS_BILLING_LOCK_NAMESPACE = 57057
+
+    # Destinataires de la notification de fin de mois,
+    # réglés en ids ``res.partner`` séparés par des virgules. Vide : le groupe
+    # « Responsable logistique », puis le contact de la société.
+    MONTH_END_RECIPIENTS_PARAM = "wms_3pl_billing.month_end_recipient_ids"
+
+    # ── Validation state ───────────────────────────────────────────────────
+    x_wms_validation_state = fields.Selection(
+        selection=[
+            ("draft", "Draft"),
+            ("validated", "Validated (resp. admin)"),
+            ("invoiced", "Invoiced"),
+        ],
+        string="3PL Billing State",
+        default="draft",
+        copy=False,
+        tracking=True,
+        help=(
+            "Resp. Admin marks 'validated' after reviewing the billing data. "
+            "DG must confirm before invoicing can proceed."
+        ),
+    )
+
+    wms_tariff_config_ids = fields.One2many(
+        "wms.tariff.config",
+        "contract_id",
+        string="Tariff Configurations",
+    )
+
+    # ── Référentiel contractuel (TASK-074) ─────────────────────────
+    # Cette couche pose des champs et n'en consomme aucun : le calcul de
+    # facturation reste la propriété de contract_line.py et wms_tariff_config.py.
+
+    wms_contract_type = fields.Selection(
+        selection=[
+            ("non_forfaitaire", "Non forfaitaire"),
+            ("forfaitaire", "Forfaitaire"),
+        ],
+        string="Billing Regime",
+        help="Type de contrat. Le régime Forfaitaire impose un montant mensuel "
+        "et un tarif de dépassement.",
+    )
+    wms_date_start = fields.Date(string="Contract Start")
+    wms_date_end = fields.Date(string="Contract End")
+    wms_initial_date_start = fields.Date(
+        string="Initial Contract Start",
+        readonly=True,
+        copy=False,
+        help="Début de la période initiale, figé à la première reconduction. "
+        "Le terme reconduit se calcule entre les deux bornes figées : le "
+        "dériver du début courant laisserait une modification ultérieure de "
+        "la date de début produire un terme négatif, donc une reconduction "
+        "qui recule la date de fin.",
+    )
+    wms_initial_date_end = fields.Date(
+        string="Initial Contract End",
+        readonly=True,
+        copy=False,
+        help="Fin de la période initiale, figée à la première reconduction. "
+        "Elle sert de base au terme reconduit : sans elle, chaque cycle "
+        "recalculerait la période depuis une fin déjà prolongée et la "
+        "durée doublerait à chaque reconduction.",
+    )
+    wms_tacit_renewal = fields.Boolean(
+        string="Tacit Renewal",
+        help="Case de reconduction. Cochée, la reconduction prolonge la date "
+        "de fin d'une période identique à la période initiale — elle ne "
+        "l'annule jamais, sans quoi la « période donnée » deviendrait "
+        "incalculable.",
+    )
+    wms_general_conditions = fields.Text(string="General Conditions")
+    wms_particular_conditions = fields.Text(string="Particular Conditions")
+
+    wms_allowed_category_ids = fields.Many2many(
+        comodel_name="wms.zone.category",
+        relation="wms_contract_allowed_category_rel",
+        column1="contract_id",
+        column2="category_id",
+        string="Allowed Product Categories",
+        help="Engagement par catégorie et par client, plusieurs choix "
+        "possibles. C'est l'engagement contractuel qui dit quelles "
+        "catégories ce client a le droit de stocker, donc quelles "
+        "chambres lui sont ouvertes. Porté par le contrat et non par le "
+        "partenaire, pour qu'un périmètre renégocié reste daté et "
+        "historisable.",
+    )
+    wms_pallet_dimension_ids = fields.Many2many(
+        comodel_name="wms.pallet.dimension",
+        relation="wms_contract_pallet_dimension_rel",
+        column1="contract_id",
+        column2="dimension_id",
+        string="Contractual Pallet Dimensions",
+        help="Dimensions contractuelles, choisies dans le référentiel Euro / "
+        "US et jamais saisies en texte libre : le moteur d'emplacement "
+        "(critère 7) compare des dimensions à des positions, où du texte "
+        "libre serait inexploitable.",
+    )
+
+    wms_handling_tariff = fields.Monetary(
+        string="Handling Tariff",
+        currency_field="currency_id",
+    )
+    wms_storage_tariff = fields.Monetary(
+        string="Storage Tariff",
+        currency_field="currency_id",
+    )
+    wms_risk_coverage_rate = fields.Float(
+        string="Risk Coverage Rate (%)",
+        digits=(10, 4),
+        compute="_compute_wms_risk_coverage_rate",
+        store=True,
+        readonly=False,
+        help="Taux de couverture du risque. Il est hérité, par défaut, du taux "
+        "de la société, et reste négociable par contrat. La valeur "
+        "société n'est pas supprimée : le contrat la surcharge, il ne la "
+        "remplace pas.",
+    )
+    wms_forfait_monthly_amount = fields.Monetary(
+        string="Forfait Monthly Amount",
+        currency_field="currency_id",
+        help="Montant mensuel forfaitaire — requis sur un contrat Forfaitaire.",
+    )
+    wms_forfait_overrun_tariff = fields.Monetary(
+        string="Forfait Overrun Tariff",
+        currency_field="currency_id",
+        help="Tarif de dépassement — requis sur un contrat Forfaitaire.",
+    )
+
+    @api.depends("company_id")
+    def _compute_wms_risk_coverage_rate(self):
+        """Le défaut descend de la société du contrat (INV-107).
+
+        Le taux est celui de ``company_id``, et non de la société active de
+        l'utilisateur : un contrat créé pour la société B pendant que
+        l'utilisateur travaille sur la société A hériterait sinon
+        silencieusement du taux de A. ``readonly=False`` avec ``store=True``
+        est la forme Odoo d'un défaut négociable : la valeur est proposée par
+        la société, puis surchargeable par contrat. La surcharge survit à
+        tout enregistrement ordinaire, mais **pas** à un changement de
+        ``company_id`` : déplacer un contrat vers une autre société
+        réapplique le taux de la nouvelle société et écrase un taux négocié.
+        C'est le comportement voulu — un contrat qui change de société change
+        de référentiel tarifaire — et il est couvert par un test.
+        """
+        for contract in self:
+            company = contract.company_id or self.env.company
+            contract.wms_risk_coverage_rate = company.wms_insurance_rate
+
+    @api.constrains(
+        "wms_contract_type",
+        "wms_forfait_monthly_amount",
+        "wms_forfait_overrun_tariff",
+    )
+    def _check_wms_forfait_completeness(self):
+        """INV-106 — un Forfait porte ses deux champs, sinon rien.
+
+        La règle est évaluée à l'état courant du contrat, ce qui la rend
+        opposable à la bascule non forfaitaire → forfaitaire sans invalider
+        un contrat déjà en base : tant que le type reste vide ou non
+        forfaitaire, aucun des deux champs n'est exigé.
+        """
+        for contract in self:
+            if contract.wms_contract_type != "forfaitaire":
+                continue
+            missing = []
+            if not contract.wms_forfait_monthly_amount:
+                missing.append(_("monthly amount"))
+            if not contract.wms_forfait_overrun_tariff:
+                missing.append(_("overrun tariff"))
+            if missing:
+                raise ValidationError(
+                    _(
+                        "Contract '%(contract)s' is Forfaitaire, so it "
+                        "must carry its %(missing)s.",
+                        contract=contract.name or "",
+                        missing=", ".join(missing),
+                    )
+                )
+
+    @api.constrains("wms_risk_coverage_rate")
+    def _check_wms_risk_coverage_rate(self):
+        """Un taux de couverture négatif n'a pas de sens métier."""
+        for contract in self:
+            if contract.wms_risk_coverage_rate < 0.0:
+                raise ValidationError(
+                    _("The risk coverage rate cannot be negative.")
+                )
+
+    @api.constrains("wms_date_start", "wms_date_end")
+    def _check_wms_contract_period(self):
+        """Une période inversée rendrait le dépassement forfaitaire incalculable."""
+        for contract in self:
+            start, end = contract.wms_date_start, contract.wms_date_end
+            if start and end and end < start:
+                raise ValidationError(
+                    _(
+                        "Contract '%(contract)s' ends before it starts.",
+                        contract=contract.name or "",
+                    )
+                )
+
+    def _wms_assert_renewable(self):
+        """Refuser toute reconduction que le contrat n'autorise pas."""
+        self.ensure_one()
+        if not self.wms_tacit_renewal:
+            raise ValidationError(
+                _(
+                    "Contract '%(contract)s' is not marked for tacit "
+                    "renewal; no silent extension is possible.",
+                    contract=self.name or "",
+                )
+            )
+        if not self.wms_date_start or not self.wms_date_end:
+            raise ValidationError(
+                _(
+                    "Contract '%(contract)s' needs both a start and an end "
+                    "date before it can be renewed.",
+                    contract=self.name or "",
+                )
+            )
+
+    def action_wms_apply_tacit_renewal(self):
+        """Prolonger le contrat d'une période identique à la période initiale.
+
+        Le référentiel contractuel ne tranche pas entre prolonger la date de fin et l'annuler ;
+        la prolongation est retenue parce qu'une date nulle rendrait la
+        « période donnée » du dépassement forfaitaire incalculable, et parce qu'elle garde une
+        date de fin opposable au client.
+        """
+        for contract in self:
+            contract._wms_assert_renewable()
+            # Le terme reconduit est celui de la période *initiale*, dont les
+            # DEUX bornes sont figées à la première reconduction. Le dériver
+            # d'une fin déjà prolongée doublerait la durée à chaque cycle ;
+            # le dériver du début *courant* laisserait une modification
+            # ultérieure de la date de début produire un terme négatif, donc
+            # une reconduction qui recule la date de fin opposable.
+            if not contract.wms_initial_date_end:
+                contract.wms_initial_date_start = contract.wms_date_start
+                contract.wms_initial_date_end = contract.wms_date_end
+            # La période contractuelle est inclusive de ses deux bornes, donc
+            # 2026-01-01 → 2026-12-31 est un an et non 364 jours, et le terme
+            # se mesure entre les bornes ouvrantes de deux périodes
+            # consécutives. On reconduit donc en repartant du lendemain de la
+            # fin courante — le début de la période suivante — puis on
+            # redescend d'un jour sur sa borne fermante. Ajouter le terme
+            # directement à la fin courante ne coïncide que sur les termes
+            # annuels : un contrat mensuel y perdrait trois jours dès le
+            # deuxième cycle.
+            term = relativedelta(
+                contract.wms_initial_date_end + timedelta(days=1),
+                contract.wms_initial_date_start,
+            )
+            next_period_start = contract.wms_date_end + timedelta(days=1)
+            next_period_end = next_period_start + term - timedelta(days=1)
+            if next_period_end <= contract.wms_date_end:
+                raise ValidationError(
+                    _(
+                        "Contract '%(contract)s' has a non-positive renewal "
+                        "term; a tacit renewal can only move the end date "
+                        "forward.",
+                        contract=contract.name or "",
+                    )
+                )
+            contract.wms_date_end = next_period_end
+        return True
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if any(
+            vals.get("x_wms_validation_state", "draft") != "draft" for vals in vals_list
+        ) and not has_evidence_write_capability(self):
+            raise UserError(_("3PL contract billing state cannot be forged directly."))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if "x_wms_validation_state" in vals and not has_evidence_write_capability(self):
+            raise UserError(_("3PL contract billing state cannot be changed directly."))
+        return super().write(vals)
+
+    # ── Validation actions ─────────────────────────────────────────────────
+
+    def action_wms_validate(self):
+        """Resp. Admin validates the contract billing data."""
+        self.ensure_one()
+        if not self.env.user.has_group("wms_3pl_billing.group_resp_admin"):
+            raise UserError(
+                _("Only users in the Billing Admin group can validate contracts.")
+            )
+        if self.x_wms_validation_state != "draft":
+            raise UserError(
+                _("Contract is already in state '%s'.") % self.x_wms_validation_state
+            )
+        with_evidence_write_capability(self).write(
+            {"x_wms_validation_state": "validated"}
+        )
+
+    def action_wms_confirm_invoicing(self):
+        """DG confirms — allows invoice posting."""
+        self.ensure_one()
+        if not self.env.user.has_group("wms_3pl_billing.group_dg"):
+            raise UserError(_("Only users in the Billing DG group can confirm invoicing."))
+        if self.x_wms_validation_state != "validated":
+            raise UserError(
+                _(
+                    "Contract must be validated by Resp. Admin before DG can confirm. "
+                    "Current state: %s"
+                )
+                % self.x_wms_validation_state
+            )
+        with_evidence_write_capability(self).write(
+            {"x_wms_validation_state": "invoiced"}
+        )
+
+    def action_wms_reset_draft(self):
+        """Reset validation state to draft (e.g. after corrections)."""
+        self.ensure_one()
+        if not self.env.user.has_group("wms_3pl_billing.group_dg"):
+            raise UserError(_("Only DG users can reset contract validation state."))
+        with_evidence_write_capability(self).write({"x_wms_validation_state": "draft"})
+
+    # ── Month-end cron ─────────────────────────────────────────────────────
+
+    @api.model
+    def _wms_billing_period(self, today=None):
+        """Premier et dernier jour du mois **révolu**.
+
+        La facturation de fin de mois couvrait le mois **courant** : lancée
+        le 9 octobre, elle facturait « 1 → 31 octobre » alors que vingt-deux
+        jours n'avaient pas eu lieu. Les six lignes de contrat déclarent
+        pourtant ``recurring_invoicing_type = post-paid``, c'est-à-dire la
+        période qui vient de se clore : le code contredisait la donnée qu'il
+        sert.
+
+        Le préjudice n'était pas seulement une assiette tronquée. Les
+        prestations, la manutention et l'assurance du reste du mois ne
+        tombaient dans **aucune** période — ni celle-ci, ni la suivante qui
+        borne sur le mois d'après — et étaient donc perdues définitivement.
+        """
+        today = today or fields.Date.today()
+        period_end = today.replace(day=1) - timedelta(days=1)
+        return period_end.replace(day=1), period_end
+
+    @api.model
+    def action_wms_billing_month_end(self):
+        """Month-end billing cron entry point.
+
+        Facture le mois **révolu**, conformément au `post-paid` que déclarent
+        les lignes de contrat : lancée en octobre, elle couvre septembre. Elle
+        bornait auparavant sur le mois courant, ce qui facturait des jours
+        non advenus et perdait définitivement les prestations, la manutention
+        et l'assurance du reste du mois.
+
+        For each active contract that has 3PL tariff configurations:
+        1. Trigger wms.stock.snapshot for the last day of the elapsed month.
+        2. Iterate all active contract lines with wms_* qty_type.
+        3. Compute quantities and generate a draft account.move per contract.
+
+        Errors for individual contracts are caught and logged so one bad contract
+        does not block the rest.
+        """
+        if not self.env.su and not self.env.user.has_group("wms_3pl_billing.group_dg"):
+            raise AccessError(
+                _(
+                    "Only Billing DG or the configured system service may "
+                    "run month-end billing."
+                )
+            )
+
+        today = fields.Date.today()
+        period_start, period_end = self._wms_billing_period(today)
+
+        _logger.info(
+            "wms_billing_month_end: running for period %s → %s",
+            period_start,
+            period_end,
+        )
+
+        contracts = self.search(
+            [
+                ("active", "=", True),
+                ("wms_tariff_config_ids", "!=", False),
+            ]
+        )
+
+        created_count = 0
+        error_count = 0
+        created_moves = self.env["account.move"]
+
+        for contract in contracts:
+            try:
+                # The invoice and every one-way financial link form one
+                # contract-level atomic unit. The catch stays outside the
+                # savepoint so a post-create linking failure rolls all of it back.
+                with self.env.cr.savepoint():
+                    self._wms_lock_billing_contract(contract)
+                    existing = self.env["account.move"].search(
+                        [
+                            ("move_type", "=", "out_invoice"),
+                            ("x_wms_contract_id", "=", contract.id),
+                            ("x_wms_period_start", "=", period_start),
+                            ("x_wms_period_end", "=", period_end),
+                            ("state", "!=", "cancel"),
+                        ],
+                        limit=1,
+                    )
+                    if existing:
+                        self._wms_validate_existing_billing_move(
+                            existing, contract, period_start, period_end
+                        )
+                        continue
+                    self._wms_generate_and_validate_company_snapshot(
+                        contract.company_id, period_end
+                    )
+                    move = self._generate_invoice_draft(
+                        contract, period_start, period_end
+                    )
+                if move:
+                    created_count += 1
+                    created_moves |= move
+            except Exception as e:
+                error_count += 1
+                _logger.error(
+                    "wms_billing_month_end: failed for contract %s (%s): %s",
+                    contract.name,
+                    contract.id,
+                    e,
+                )
+
+        # La notification ne peut pas coûter la facturation. Elle arrive après
+        # la boucle, dans la même transaction : une exception qui s'en échappe
+        # ferait annuler par le planificateur tout ce qui vient d'être écrit —
+        # factures brouillon et relevés compris. Un point de reprise ne
+        # suffirait pas, il faut que l'exception ne sorte pas.
+        try:
+            notified = self._wms_notify_month_end(
+                created_moves, period_start, period_end, error_count=error_count
+            )
+        except Exception:  # noqa: BLE001 — prévenir ne doit jamais défaire
+            notified = 0
+            _logger.exception(
+                "wms_billing_month_end : %d facture(s) brouillon écrite(s), "
+                "mais la notification a échoué.",
+                created_count,
+            )
+
+        _logger.info(
+            "wms_billing_month_end: done — invoices_created=%d errors=%d notified=%d",
+            created_count,
+            error_count,
+            notified,
+        )
+        return {
+            "created_count": created_count,
+            "error_count": error_count,
+            "notified": notified,
+        }
+
+    # ── Fin de mois : notification du responsable logistique ─────────────
+
+    @api.model
+    def _wms_month_end_recipients(self):
+        """Destinataires de la notification de fin de mois.
+
+        La notification vise un rôle — le responsable logistique — et
+        non des personnes. La résolution suit donc trois rangs : les
+        destinataires explicitement réglés, sinon les membres du groupe
+        « Responsable logistique », sinon le contact de la société. Ce dernier
+        rang existe pour que l'étape 7 ne disparaisse jamais en silence :
+        une facture brouillon que personne ne vérifie est une facture qui
+        part fausse.
+        """
+        raw = (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param(self.MONTH_END_RECIPIENTS_PARAM, "")
+            or ""
+        )
+        ids = [
+            int(token)
+            for token in raw.replace(";", ",").split(",")
+            if token.strip().isdigit()
+        ]
+        partners = self.env["res.partner"].browse(ids).exists()
+        # Le récapitulatif nomme tous les clients facturés et leurs montants :
+        # il ne part pas à un contact externe.
+        internal = partners.filtered(
+            lambda partner: not any(user.share for user in partner.user_ids)
+        )
+        rejected = partners - internal
+        if rejected:
+            _logger.warning(
+                "wms_billing_month_end : notification refusée à %s — un "
+                "contact externe ne lit pas les factures de tous les clients.",
+                ", ".join(rejected.mapped("display_name")),
+            )
+        if internal:
+            return internal
+        group = self.env.ref(
+            "wms_security.group_responsable_logistique", raise_if_not_found=False
+        )
+        if group:
+            users = self.env["res.users"].search(
+                [
+                    ("active", "=", True),
+                    ("share", "=", False),
+                    ("all_group_ids", "in", group.id),
+                ]
+            )
+            if users.partner_id:
+                return users.partner_id
+        return self.env.company.partner_id
+
+    @api.model
+    def _wms_notify_month_end(
+        self, moves, period_start, period_end, error_count=0
+    ):
+        """Prévenir le responsable logistique de l'issue du mois.
+
+        Une seule notification par exécution, récapitulative : quinze clients
+        font quinze factures, pas quinze courriels.
+
+        Le courriel part aussi — et surtout — quand des contrats ont échoué.
+        Un traitement de fin de mois qui ne produit rien est le cas où
+        prévenir compte le plus : sans cela, un mois entier peut passer sans
+        facture, et la seule trace serait une ligne de journal serveur que
+        personne ne lit. Ne se taire que lorsqu'il n'y a réellement rien à
+        dire : aucun brouillon, et aucun échec.
+
+        :return: nombre de courriels mis en file (0 ou 1)
+        """
+        if not moves and not error_count:
+            return 0
+        template = self.env.ref(
+            "wms_3pl_billing.mail_template_month_end_review",
+            raise_if_not_found=False,
+        )
+        if not template:
+            # Le modèle de courriel est une donnée : supprimé, il ne doit pas
+            # faire échouer une facturation déjà écrite en base.
+            _logger.warning(
+                "wms_billing_month_end : modèle de notification introuvable, "
+                "%d brouillon(s) non notifié(s).",
+                len(moves),
+            )
+            return 0
+        rows = [
+            {
+                "invoice": move.name or _("Brouillon"),
+                "client": move.partner_id.display_name,
+                "amount": move.amount_total,
+                "currency": move.currency_id.name,
+            }
+            for move in moves
+        ]
+        recipients = self._wms_month_end_recipients()
+        template.with_context(
+            wms_period_start=period_start,
+            wms_period_end=period_end,
+            wms_invoice_rows=rows,
+            wms_invoice_count=len(moves),
+            wms_error_count=error_count,
+        ).send_mail(
+            self.env.company.id,
+            email_values={
+                "recipient_ids": [(4, partner.id) for partner in recipients]
+            },
+        )
+        return 1
+
+    @api.model
+    def _wms_lock_billing_contract(self, contract):
+        """Serialize one contract's billing until the transaction ends."""
+        contract.ensure_one()
+        self.env.cr.execute(
+            "SELECT pg_advisory_xact_lock(%s, %s)",
+            (self._WMS_BILLING_LOCK_NAMESPACE, contract.id),
+        )
+
+    @api.model
+    def _wms_generate_and_validate_company_snapshot(self, company, snapshot_date):
+        """Create and verify one company snapshot inside the caller savepoint."""
+        Snapshot = self.env["wms.stock.snapshot"].with_company(company)
+        Snapshot._create_snapshot(snapshot_date, snapshot_type="monthly")
+        expected = {
+            key: quantity
+            for key, quantity in Snapshot._compute_qty_at_date(snapshot_date).items()
+            if key[0]
+        }
+        actual_records = Snapshot.search(
+            [
+                ("date", "=", snapshot_date),
+                ("snapshot_type", "=", "monthly"),
+                ("company_id", "=", company.id),
+            ]
+        )
+        actual = {
+            (
+                snapshot.owner_id.id,
+                snapshot.location_id.id,
+                snapshot.product_id.id,
+                snapshot.lot_id.id or False,
+            ): snapshot.qty
+            for snapshot in actual_records
+        }
+        if actual != expected:
+            raise UserError(
+                _(
+                    "The month-end stock snapshot for company '%(company)s' "
+                    "is stale or incomplete. Billing was rolled back; regenerate "
+                    "the snapshot after correcting its source evidence.",
+                    company=company.display_name,
+                )
+            )
+        return actual_records
+
+    @api.model
+    def _wms_validate_existing_billing_move(
+        self, move, contract, period_start, period_end
+    ):
+        """Reject poisoned exact-identity invoices instead of suppressing billing."""
+        return move._wms_validate_canonical_billing_move(
+            contract.with_company(contract.company_id), period_start, period_end
+        )
+
+    def _generate_invoice_draft(self, contract, period_start, period_end):
+        """Generate and link one invoice atomically for every caller."""
+        with self.env.cr.savepoint():
+            return self._generate_invoice_draft_atomic(
+                contract, period_start, period_end
+            )
+
+    @api.model
+    def _wms_billable_contract_lines(self, contract):
+        return contract.contract_line_ids.with_company(contract.company_id).filtered(
+            lambda line: (
+                line.qty_type
+                in (
+                    "wms_storage",
+                    "wms_handling",
+                    "wms_insurance",
+                    "wms_forfait",
+                    # Code SERV — la quantité vient des prestations
+                    # confirmées de la période (TASK-076), pas d'un
+                    # wms.tariff.config.
+                    "wms_service",
+                    # Code RISK-OVR — couverture du risque portant sur le
+                    # surplus d'un dépassement forfaitaire (TASK-077).
+                    "wms_overrun_insurance",
+                )
+                and not line.is_canceled
+            )
+        )
+
+    @api.model
+    def _wms_invoice_values(self, contract, company, period_start, period_end):
+        values = {
+            "move_type": "out_invoice",
+            "partner_id": contract.partner_id.id,
+            "company_id": company.id,
+            "currency_id": contract.currency_id.id,
+            "invoice_payment_term_id": contract.payment_term_id.id or False,
+            "invoice_date": period_end,
+            "x_wms_validation_state": "draft",
+            "x_wms_contract_id": contract.id,
+            "x_wms_period_start": period_start,
+            "x_wms_period_end": period_end,
+            "invoice_line_ids": [],
+        }
+        if contract.journal_id:
+            values["journal_id"] = contract.journal_id.id
+        return values
+
+    @api.model
+    def _wms_invoice_line_command(
+        self, line, contract, company, quantity, forfait_portion=False, extra_vals=None
+    ):
+        company_line = line.with_company(company)
+        taxes = company_line.product_id.taxes_id.filtered(
+            lambda tax: not tax.company_id or tax.company_id == contract.company_id
+        )
+        name = line.name or line.product_id.name or ""
+        if forfait_portion == "overrun":
+            # La ligne doit énoncer sa propre nature : le CGI marocain
+            # (art. 145-III-5°) exige « les prix, quantité et nature » des
+            # services rendus, et un dépassement n'est pas le forfait.
+            name = _("%(name)s — dépassement", name=name)
+        line_vals = {
+            "product_id": line.product_id.id,
+            "name": name,
+            "quantity": quantity,
+            "price_unit": line.price_unit,
+            "account_id": self.with_company(company)._get_invoice_account(
+                company_line
+            ),
+            "tax_ids": [(6, 0, taxes.ids)],
+            "contract_line_id": line.id,
+            "wms_forfait_portion": forfait_portion,
+        }
+        if not line_vals["account_id"]:
+            # Ni l'article ni sa catégorie n'ont de compte de produits :
+            # écrire un compte vide serait refusé par la base. Sans la clé,
+            # Odoo applique son repli standard, le compte par défaut du
+            # journal de la facture elle-même.
+            del line_vals["account_id"]
+        if extra_vals:
+            # TASK-077 : la base retenue par _qty_overrun_insurance —
+            # réelle ou estimée, volume, valeur du surplus, taux — voyage
+            # jusqu'ici pour être FIGÉE sur la ligne. C'est elle, et jamais
+            # un recalcul, que la régularisation comparera à la valeur réelle
+            # (INV-115).
+            line_vals.update(extra_vals)
+        return (0, 0, line_vals)
+
+    @api.model
+    def _wms_finalize_generated_invoice(self, billing_model, values, contract):
+        move = billing_model._wms_create_billing_move(values)
+        billing_model._wms_link_risk_coverage_invoice_lines(move)
+        billing_model._wms_link_overrun_episode_invoice_lines(move)
+        billing_model._wms_link_storage_basis_invoice_lines(move)
+        _logger.info(
+            "wms_billing_month_end: created draft invoice %s for contract %s",
+            move.name,
+            contract.name,
+        )
+        return move
+
+    def _generate_invoice_draft_atomic(self, contract, period_start, period_end):
+        """Generate a draft account.move for the given contract and period.
+
+        Returns the created account.move or None if no billable lines.
+        """
+        contract.ensure_one()
+        contract = contract.with_company(contract.company_id)
+        wms_lines = self._wms_billable_contract_lines(contract)
+        if not wms_lines:
+            return None
+        company = contract.company_id or self.env.company
+        billing_model = self.with_company(company)
+        invoice_vals = self._wms_invoice_values(
+            contract, company, period_start, period_end
+        )
+        for line in wms_lines:
+            qty = line._get_quantity_to_invoice(period_start, period_end, period_end)
+            if line.qty_type == "wms_forfait":
+                # INV-110 : le forfait et son dépassement sont deux
+                # prestations de nature différente, donc deux lignes. Fusionnées,
+                # la rubrique A affichait zéro les mois de dépassement alors même
+                # que le forfait avait été consommé — et une ligne unique ne peut
+                # énoncer ni le prix ni la quantité de chacune des deux.
+                forfait_amount, overrun_amount = line._wms_pop_forfait_split(qty)
+                for portion, amount in (
+                    ("forfait", forfait_amount),
+                    ("overrun", overrun_amount),
+                ):
+                    if amount != 0.0:
+                        invoice_vals["invoice_line_ids"].append(
+                            self._wms_invoice_line_command(
+                                line, contract, company, amount, forfait_portion=portion
+                            )
+                        )
+                continue
+            if line.qty_type == "wms_service":
+                # INV-111 : la seule exception à la garde « qty != 0 ».
+                # Une prestation accessoire rendue reste visible sur la facture
+                # même tarifée à zéro — c'est la preuve qu'elle a eu lieu, et
+                # sa gratuité est un geste commercial que le client doit voir.
+                # La supprimer « parce qu'elle est nulle » viole la règle d'affichage
+                # des services accessoires.
+                #
+                # L'exception est délibérément étroite : pour STO, STO-LW, HAND
+                # et RISK, zéro veut dire « rien à facturer ce mois-ci », et
+                # relâcher la garde pour tous produirait des lignes vides sur
+                # chaque facture. La décision d'émettre se prend donc sur
+                # l'existence d'une prestation confirmée (INV-112), jamais sur
+                # un montant — même principe qu'INV-110 : la classification
+                # appartient à la ligne, pas à sa valeur.
+                if line._wms_service_line_is_billable(period_start, period_end):
+                    invoice_vals["invoice_line_ids"].append(
+                        self._wms_invoice_line_command(line, contract, company, qty)
+                    )
+                continue
+            # TASK-077 : la base retenue est dépilée quoi qu'il arrive,
+            # pour ne rien laisser traîner dans cr.precommit.data quand la
+            # ligne n'est finalement pas émise. La garde « qty != 0 »
+            # ci-dessous n'est DÉLIBÉRÉMENT pas relâchée pour ce poste : à la
+            # différence des services accessoires, un montant nul y signifie « pas de surplus à
+            # couvrir », donc pas de fait générateur, donc pas de ligne.
+            overrun_insurance_vals = (
+                line._wms_pop_overrun_insurance_basis()
+                if line.qty_type == "wms_overrun_insurance"
+                else None
+            )
+            if qty != 0.0:
+                invoice_vals["invoice_line_ids"].append(
+                    self._wms_invoice_line_command(
+                        line,
+                        contract,
+                        company,
+                        qty,
+                        extra_vals=overrun_insurance_vals,
+                    )
+                )
+        if not invoice_vals["invoice_line_ids"]:
+            return None
+        return self._wms_finalize_generated_invoice(
+            billing_model, invoice_vals, contract
+        )
+
+    @api.model
+    def _wms_create_billing_move(self, invoice_vals):
+        """Create one internally-authenticated 3PL billing move."""
+        Move = self.env["account.move"]
+        Move._wms_validate_billing_identity_values(invoice_vals)
+        contract = self.env["contract.contract"].browse(
+            invoice_vals["x_wms_contract_id"]
+        )
+        move = with_evidence_write_capability(Move).create(invoice_vals)
+        move.with_env(self.env)._wms_validate_canonical_billing_move(
+            contract,
+            invoice_vals["x_wms_period_start"],
+            invoice_vals["x_wms_period_end"],
+        )
+        # Never leak the non-serializable capability on the returned recordset.
+        return move.with_env(self.env)
+
+    def _wms_link_risk_coverage_invoice_lines(self, move):
+        """Relier la ligne de facture de couverture aux palettes réglées.
+
+        ``account.move.line`` n'existe pas encore quand
+        ``contract.line._qty_insurance`` calcule le montant à facturer ; le
+        rapprochement se fait donc ici, juste après la création réelle de la
+        facture, dans la même transaction (TASK-055, INV-029).
+
+        TASK-055 fix cycle 1 (F-1) : c'est aussi ICI, et seulement ici, que
+        ``risk_coverage_invoiced`` passe à ``True`` — jamais dans
+        ``_qty_insurance``. Cette méthode ne s'exécute qu'après le succès
+        réel de ``self.env["account.move"].create(...)`` dans
+        ``_generate_invoice_draft`` ; si une exception survient n'importe où
+        avant cet appel (calcul d'une autre ligne du même contrat,
+        ``account.move.create()`` lui-même), ``_qty_insurance`` n'a laissé
+        aucune écriture sur les palettes à annuler — il n'y a donc rien à
+        rembobiner : le drapeau à sens unique ne peut plus être posé sans
+        facture réelle.
+        """
+        for inv_line in move.invoice_line_ids:
+            contract_line = inv_line.contract_line_id
+            if not contract_line or contract_line.qty_type != "wms_insurance":
+                continue
+            pallets = contract_line._wms_pop_pending_risk_coverage_pallets()
+            if pallets:
+                with_risk_link_capability(pallets).write(
+                    {
+                        "risk_coverage_invoiced": True,
+                        "risk_coverage_invoice_line_id": inv_line.id,
+                    }
+                )
+
+    def _wms_link_storage_basis_invoice_lines(self, move):
+        """Geler l'assiette facturable sur la ligne d'entreposage qu'elle a produite.
+
+        Même patron transactionnel que
+        :meth:`_wms_link_risk_coverage_invoice_lines` : les lignes
+        ``wms.billing.stock.basis`` sont mesurées et persistées par
+        ``contract.line._qty_storage``, mais elles ne sont RATTACHÉES à leur
+        ligne de facture qu'ici, strictement après le succès réel de
+        ``account.move.create()``. Ce rattachement est ce qui les gèle : à
+        partir de cet instant, ``_wms_measure_period`` les rend telles
+        quelles au lieu de remesurer — une facture émise ne se réécrit pas, et
+        l'assiette est la pièce que le client peut contester six mois plus
+        tard.
+
+        Si une exception survient n'importe où avant cet appel, aucune ligne
+        n'a été gelée : la mesure reste un brouillon que la prochaine
+        génération remplacera, il n'y a rien à rembobiner.
+        """
+        Basis = self.env["wms.billing.stock.basis"]
+        for inv_line in move.invoice_line_ids:
+            contract_line = inv_line.contract_line_id
+            if not contract_line or contract_line.qty_type != "wms_storage":
+                continue
+            rows = contract_line._wms_pop_pending_storage_basis()
+            Basis._wms_freeze_to_invoice_line(rows, inv_line)
+
+    def _wms_link_overrun_episode_invoice_lines(self, move):
+        """Geler les épisodes de dépassement facturés (TASK-057, INV-040).
+
+        Même patron transactionnel que
+        :meth:`_wms_link_risk_coverage_invoice_lines` ci-dessus, appliqué à
+        ``wms.overrun.episode.billed`` : ce drapeau à sens unique ne passe
+        à ``True`` (et ``invoice_line_id`` n'est posé) qu'ICI, strictement
+        après le succès réel de ``self.env["account.move"].create(...)``
+        dans ``_generate_invoice_draft`` — jamais dans
+        ``contract.line._wms_forfait_overflow_episodes``, qui ne fait que
+        mémoriser les épisodes candidats. Si une exception survient
+        n'importe où avant cet appel, aucun épisode n'a été muté : il n'y a
+        rien à rembobiner.
+
+        No-op si ``wms_forfait_overrun`` n'est pas installé (le modèle
+        n'existe alors pas dans le registre) — ``wms_3pl_billing`` reste
+        utilisable seul.
+        """
+        if "wms.overrun.episode" not in self.env:
+            return
+        for inv_line in move.invoice_line_ids:
+            contract_line = inv_line.contract_line_id
+            if not contract_line or contract_line.qty_type != "wms_forfait":
+                continue
+            # Depuis INV-110, une ligne de forfait produit DEUX lignes de
+            # facture. L'épisode est la preuve financière du dépassement : il
+            # doit pointer la ligne qui le facture (rubrique B), jamais celle
+            # du forfait, qui ne le porte pas.
+            if inv_line.wms_forfait_portion != "overrun":
+                continue
+            episodes = contract_line._wms_pop_pending_overrun_episodes()
+            if episodes:
+                episodes._wms_mark_billed(inv_line)
+
+    def _get_invoice_account(self, contract_line):
+        """Return the income account for a contract line.
+
+        Falls back to the product's default income account.
+        """
+        product = contract_line.product_id
+        if not product:
+            return False
+        account = product.property_account_income_id
+        if not account:
+            account = product.categ_id.property_account_income_categ_id
+        return account.id if account else False

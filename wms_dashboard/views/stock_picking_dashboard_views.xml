@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Dashboard search view on stock.picking : Bon d'entrée, Bon de
+        sortie, BL, Entrées, Sorties, Matriculation véhicule entrée/sortie.
+
+        Every field below already exists: `name`/`picking_type_code` are
+        native; `wms_outbound_request_id` comes from wms_outbound_request
+        (TASK-082); `wms_vehicle_plate`/`wms_driver_name` come from
+        wms_reports (TASK-084). No new field.
+
+        Backend-only: this view is not portal-exposed (no ir.model.access.csv
+        grant for wms_security.group_client_portail on stock.picking), so
+        INV-137 does not apply here — a portal user has zero ORM access to
+        stock.picking regardless of this view (untouched from wms_portal's
+        own, narrower grant).
+    -->
+    <record id="view_stock_picking_dashboard_search" model="ir.ui.view">
+        <field name="name">stock.picking.dashboard.search</field>
+        <field name="model">stock.picking</field>
+        <field name="arch" type="xml">
+            <search string="Tableau de bord Mouvements / BL">
+                <field name="name" string="Référence"/>
+                <!-- Bon d'entrée : the picking's own reference, incoming -->
+                <field name="name" string="Bon d'entrée"
+                       filter_domain="[('name', 'ilike', self), ('picking_type_code', '=', 'incoming')]"/>
+                <!-- BL : the picking's own reference, outgoing (TASK-084) -->
+                <field name="name" string="BL"
+                       filter_domain="[('name', 'ilike', self), ('picking_type_code', '=', 'outgoing')]"/>
+                <!-- Bon de sortie : the client's outbound request (TASK-082) -->
+                <field name="wms_outbound_request_id" string="Bon de sortie"/>
+                <field name="scheduled_date" string="Date"/>
+                <!-- Matriculation véhicule entrée -->
+                <field name="wms_vehicle_plate" string="Matriculation véhicule entrée"
+                       filter_domain="[('wms_vehicle_plate', 'ilike', self), ('picking_type_code', '=', 'incoming')]"/>
+                <!-- Matriculation véhicule sortie -->
+                <field name="wms_vehicle_plate" string="Matriculation véhicule sortie"
+                       filter_domain="[('wms_vehicle_plate', 'ilike', self), ('picking_type_code', '=', 'outgoing')]"/>
+                <separator/>
+                <filter name="entrees" string="Entrées"
+                        domain="[('picking_type_code', '=', 'incoming')]"/>
+                <filter name="sorties" string="Sorties"
+                        domain="[('picking_type_code', '=', 'outgoing')]"/>
+                <separator/>
+                <filter name="done" string="Réalisées" domain="[('state', '=', 'done')]"/>
+                <group>
+                    <filter name="group_direction" string="Entrées / Sorties" domain="[]"
+                            context="{'group_by': 'picking_type_code'}"/>
+                    <filter name="group_date" string="Date" domain="[]"
+                            context="{'group_by': 'scheduled_date:day'}"/>
+                    <filter name="group_outbound_request" string="Bon de sortie" domain="[]"
+                            context="{'group_by': 'wms_outbound_request_id'}"/>
+                    <filter name="group_state" string="Statut" domain="[]"
+                            context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- Mêmes remarques : l'action ouvrait un tableau croisé et un graphique
+         que personne n'avait définis pour `stock.picking`. Priorité 32 pour
+         rester en retrait d'une vue que le cœur ou un module OCA viendrait à
+         déclarer. -->
+    <record id="view_stock_picking_dashboard_pivot" model="ir.ui.view">
+        <field name="name">stock.picking.dashboard.pivot</field>
+        <field name="model">stock.picking</field>
+        <field name="mode">primary</field>
+        <field name="priority">32</field>
+        <field name="arch" type="xml">
+            <pivot string="Mouvements / BL">
+                <field name="scheduled_date" interval="month" type="row"/>
+                <field name="picking_type_code" type="col"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_stock_picking_dashboard_graph" model="ir.ui.view">
+        <field name="name">stock.picking.dashboard.graph</field>
+        <field name="model">stock.picking</field>
+        <field name="mode">primary</field>
+        <field name="priority">32</field>
+        <field name="arch" type="xml">
+            <graph string="Mouvements / BL" type="bar" stacked="1">
+                <field name="scheduled_date" interval="month" type="row"/>
+                <field name="picking_type_code" type="col"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="action_wms_picking_dashboard" model="ir.actions.act_window">
+        <field name="name">Mouvements / BL</field>
+        <field name="res_model">stock.picking</field>
+        <field name="view_mode">list,pivot,graph,form</field>
+        <!-- Les vues pivot et graphique sont désignées nommément : sans cela,
+             étant les seules de ce type pour `stock.picking`, elles
+             s'imposeraient à toute autre action du modèle. -->
+        <field name="view_ids" eval="[
+            (5, 0, 0),
+            (0, 0, {'sequence': 1, 'view_mode': 'list'}),
+            (0, 0, {'sequence': 2, 'view_mode': 'pivot', 'view_id': ref('view_stock_picking_dashboard_pivot')}),
+            (0, 0, {'sequence': 3, 'view_mode': 'graph', 'view_id': ref('view_stock_picking_dashboard_graph')}),
+            (0, 0, {'sequence': 4, 'view_mode': 'form'}),
+        ]"/>
+        <field name="search_view_id" ref="view_stock_picking_dashboard_search"/>
+        <field name="context">{'search_default_group_direction': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucun mouvement sur la période.
+            </p>
+            <p>
+                Cet écran réunit les entrées et les sorties. Élargissez la période ou retirez le filtre de direction.
+            </p>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Read-only snapshot list for billing verification -->
+    <record id="view_wms_billing_snapshot_tree" model="ir.ui.view">
+        <field name="name">wms.stock.snapshot.billing.tree</field>
+        <field name="model">wms.stock.snapshot</field>
+        <field name="arch" type="xml">
+            <list string="Billing Snapshots" create="false" edit="false" delete="false">
+                <field name="date"/>
+                <field name="owner_id"/>
+                <field name="location_id"/>
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <field name="qty" sum="Total Qty"/>
+                <field name="snapshot_type" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_wms_billing_snapshot" model="ir.actions.act_window">
+        <field name="name">Stock Snapshots (Billing)</field>
+        <field name="res_model">wms.stock.snapshot</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_wms_billing_snapshot_tree"/>
+        <field name="search_view_id" ref="wms_stock_snapshot.view_wms_stock_snapshot_search"/>
+        <field name="domain">[('snapshot_type', '=', 'monthly')]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucun relevé de stock pour la facturation.
+            </p>
+            <p>
+                Les relevés servent de justificatif au client. Ils sont produits chaque mois par une tâche planifiée.
+            </p>
+        </field>
+    </record>
+
+    <!-- La reprise d'un relevé mensuel est ouverte à la facturation : son
+         action serveur doit donc lui être proposée sur la liste. -->
+    <record id="wms_stock_snapshot.action_wms_snapshot_regenerate_server" model="ir.actions.server">
+        <field name="group_ids" eval="[(4, ref('group_resp_admin'))]"/>
+    </record>
+</odoo>

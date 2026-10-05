@@ -1,0 +1,705 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+"""
+Tests for wms.warehouse.map.get_map_data().
+
+These are Python-only unit tests; JS/OWL behaviour is validated manually
+in Chromium per the task spec (no headless JS test harness available).
+"""
+from odoo.tests.common import TransactionCase
+
+
+def _wms_category_vals(env):
+    """Catégorie ONSSA, uniquement là où le champ existe.
+
+    Le champ vient de wms_zone_constraint et devient obligatoire avec wms_onssa_ma ;
+    aucun des deux n'est une dépendance de ce module, d'où la double garde.
+    """
+    if "wms_zone_category_id" not in env["product.template"]._fields:
+        return {}
+    category = env.ref("wms_onssa_ma.cat_alimentaire_ambiant", raise_if_not_found=False)
+    return {"wms_zone_category_id": category.id} if category else {}
+
+
+class TestWmsWarehouseMap(TransactionCase):
+    """Test the wms.warehouse.map service model."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.MapService = cls.env["wms.warehouse.map"]
+
+        # Create a minimal warehouse / location tree
+        cls.warehouse = cls.env.ref("stock.warehouse0")
+
+        # Parent internal location
+        cls.parent_loc = cls.env["stock.location"].create(
+            {
+                "name": "TEST ZONE",
+                "usage": "internal",
+                "location_id": cls.warehouse.lot_stock_id.location_id.id,
+            }
+        )
+
+        # Location A: corridor=A, rack=01
+        cls.loc_a = cls.env["stock.location"].create(
+            {
+                "name": "A-01",
+                "usage": "internal",
+                "location_id": cls.parent_loc.id,
+                "corridor": "A",
+                "rack": "01",
+            }
+        )
+
+        # Location B: corridor=A, rack=02
+        cls.loc_b = cls.env["stock.location"].create(
+            {
+                "name": "A-02",
+                "usage": "internal",
+                "location_id": cls.parent_loc.id,
+                "corridor": "A",
+                "rack": "02",
+            }
+        )
+
+        # Location C: no position — should be excluded
+        cls.loc_no_pos = cls.env["stock.location"].create(
+            {
+                "name": "NO-POS",
+                "usage": "internal",
+                "location_id": cls.parent_loc.id,
+            }
+        )
+
+        # In Odoo 19, storable products = type='consu' + is_storable=True
+        cls.product = cls.env["product.product"].create(
+            {
+                "name": "Test Pallet",
+                "type": "consu",
+                "is_storable": True,
+                **_wms_category_vals(cls.env),
+            }
+        )
+        cls.owner = cls.env["res.partner"].create({"name": "Client TEST"})
+
+    def test_get_map_data_returns_structure(self):
+        """get_map_data() returns dict with locations list and meta dict."""
+        result = self.MapService.get_map_data()
+        self.assertIn("locations", result)
+        self.assertIn("meta", result)
+        self.assertIsInstance(result["locations"], list)
+        meta = result["meta"]
+        self.assertIn("corridors", meta)
+        self.assertIn("racks", meta)
+        self.assertIn("total", meta)
+
+    def test_locations_with_position_included(self):
+        """Locations with corridor or rack appear in the result."""
+        result = self.MapService.get_map_data()
+        ids_returned = {loc["id"] for loc in result["locations"]}
+        self.assertIn(self.loc_a.id, ids_returned)
+        self.assertIn(self.loc_b.id, ids_returned)
+
+    def test_location_without_position_excluded(self):
+        """Locations with no corridor and no rack are excluded from the map."""
+        result = self.MapService.get_map_data()
+        ids_returned = {loc["id"] for loc in result["locations"]}
+        self.assertNotIn(self.loc_no_pos.id, ids_returned)
+
+    def test_location_dict_keys(self):
+        """Each location dict has the required keys."""
+        result = self.MapService.get_map_data()
+        required_keys = {
+            "id",
+            "name",
+            "display_name",
+            "corridor",
+            "row",
+            "rack",
+            "level",
+            "fill_state",
+            "fill_state_label",
+            "fill_percent",
+            "top_products",
+            "owner_breakdown",
+            "quant_count",
+        }
+        for loc in result["locations"]:
+            missing = required_keys - set(loc.keys())
+            self.assertFalse(
+                missing,
+                msg=f"Location dict missing keys: {missing}",
+            )
+
+    def test_fill_state_normalized_values(self):
+        """fill_state values are one of the four normalised variants."""
+        valid_states = {"empty", "partial", "full", "unknown"}
+        result = self.MapService.get_map_data()
+        for loc in result["locations"]:
+            self.assertIn(
+                loc["fill_state"],
+                valid_states,
+                msg=f"Unexpected fill_state '{loc['fill_state']}' for {loc['name']}",
+            )
+
+    def test_meta_corridors_and_racks_sorted(self):
+        """Meta lists corridors and racks in sorted order."""
+        result = self.MapService.get_map_data()
+        corridors = result["meta"]["corridors"]
+        racks = result["meta"]["racks"]
+        self.assertEqual(corridors, sorted(corridors))
+        self.assertEqual(racks, sorted(racks))
+
+    def test_owner_filter_scopes_quants(self):
+        """Passing owner_id filters stock.quant domain to that owner."""
+        # Create a quant owned by our test owner in loc_a
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": self.loc_a.id,
+                "quantity": 10.0,
+                "owner_id": self.owner.id,
+            }
+        )
+        # With owner filter: loc_a should have quant_count >= 1
+        result = self.MapService.get_map_data(owner_id=self.owner.id)
+        loc_a_data = next(
+            (l for l in result["locations"] if l["id"] == self.loc_a.id), None
+        )
+        self.assertIsNotNone(loc_a_data, "loc_a missing in filtered result")
+        self.assertGreaterEqual(loc_a_data["quant_count"], 1)
+
+    def test_fill_state_label_present(self):
+        """fill_state_label is a non-empty string."""
+        result = self.MapService.get_map_data()
+        for loc in result["locations"]:
+            self.assertTrue(
+                loc["fill_state_label"],
+                msg=f"Empty fill_state_label for {loc['name']}",
+            )
+
+    def test_fill_percent_range(self):
+        """fill_percent is between 0 and 100 inclusive."""
+        result = self.MapService.get_map_data()
+        for loc in result["locations"]:
+            self.assertGreaterEqual(loc["fill_percent"], 0)
+            self.assertLessEqual(loc["fill_percent"], 100)
+
+    def test_top_products_list(self):
+        """top_products is a list; each item has id, name, qty keys."""
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": self.loc_b.id,
+                "quantity": 5.0,
+            }
+        )
+        result = self.MapService.get_map_data()
+        loc_b_data = next(
+            (l for l in result["locations"] if l["id"] == self.loc_b.id), None
+        )
+        self.assertIsNotNone(loc_b_data)
+        self.assertIsInstance(loc_b_data["top_products"], list)
+        for p in loc_b_data["top_products"]:
+            self.assertIn("id", p)
+            self.assertIn("name", p)
+            self.assertIn("qty", p)
+
+    # ─── Tests for get_stock_owners ─────────────────────────────────────
+
+    def test_get_stock_owners_empty_when_no_owned_stock(self):
+        """Returns [] when no quants have an owner set."""
+        # Ensure no owned quants exist for our test locations
+        self.env["stock.quant"].search(
+            [
+                ("location_id", "in", [self.loc_a.id, self.loc_b.id]),
+                ("owner_id", "!=", False),
+            ]
+        ).unlink()
+        result = self.MapService.get_stock_owners()
+        self.assertIsInstance(result, list)
+        self.assertEqual(result, [])
+
+    def test_get_stock_owners_returns_owners_with_stock(self):
+        """Returns owners that hold stock; excludes company partners with no stock."""
+        # Clean slate
+        self.env["stock.quant"].search(
+            [("location_id", "in", [self.loc_a.id, self.loc_b.id])]
+        ).unlink()
+
+        owner_a = self.env["res.partner"].create({"name": "Zebra Client"})
+        owner_b = self.env["res.partner"].create({"name": "Alpha Client"})
+        # company_no_stock: is_company=True but holds NO stock — must NOT appear
+        self.env["res.partner"].create(
+            {"name": "Silent Company", "is_company": True}
+        )
+
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": self.loc_a.id,
+                "quantity": 10.0,
+                "owner_id": owner_a.id,
+            }
+        )
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": self.loc_b.id,
+                "quantity": 5.0,
+                "owner_id": owner_b.id,
+            }
+        )
+
+        result = self.MapService.get_stock_owners()
+        returned_ids = [r["id"] for r in result]
+
+        self.assertIn(owner_a.id, returned_ids, "Zebra Client must appear")
+        self.assertIn(owner_b.id, returned_ids, "Alpha Client must appear")
+        # Silent Company created above is never referenced by any quant.owner_id
+        # — verify no purely-is_company partner without stock sneaks in
+        stock_owner_ids = set(
+            self.env["stock.quant"]
+            .search([("owner_id", "!=", False), ("quantity", ">", 0)])
+            .mapped("owner_id.id")
+        )
+        for rid in returned_ids:
+            self.assertIn(
+                rid,
+                stock_owner_ids,
+                f"Partner {rid} returned but holds no stock",
+            )
+
+    def test_get_stock_owners_sorted_by_display_name(self):
+        """Result is sorted ascending by display_name."""
+        self.env["stock.quant"].search(
+            [("location_id", "in", [self.loc_a.id, self.loc_b.id])]
+        ).unlink()
+
+        owner_z = self.env["res.partner"].create({"name": "Zebra"})
+        owner_a = self.env["res.partner"].create({"name": "Aardvark"})
+
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": self.loc_a.id,
+                "quantity": 3.0,
+                "owner_id": owner_z.id,
+            }
+        )
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": self.loc_b.id,
+                "quantity": 3.0,
+                "owner_id": owner_a.id,
+            }
+        )
+
+        result = self.MapService.get_stock_owners()
+        names = [r["display_name"] for r in result]
+        self.assertEqual(names, sorted(names), "Result must be sorted by display_name")
+
+    def test_get_stock_owners_distinct(self):
+        """Each owner appears only once even if they hold stock in multiple locations."""
+        self.env["stock.quant"].search(
+            [("location_id", "in", [self.loc_a.id, self.loc_b.id])]
+        ).unlink()
+
+        owner_dup = self.env["res.partner"].create({"name": "MultiLoc Client"})
+
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": self.loc_a.id,
+                "quantity": 2.0,
+                "owner_id": owner_dup.id,
+            }
+        )
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": self.loc_b.id,
+                "quantity": 4.0,
+                "owner_id": owner_dup.id,
+            }
+        )
+
+        result = self.MapService.get_stock_owners()
+        returned_ids = [r["id"] for r in result]
+        self.assertEqual(
+            len([i for i in returned_ids if i == owner_dup.id]),
+            1,
+            "Duplicate owner must appear only once",
+        )
+
+    def test_get_stock_owners_non_company_with_stock_is_returned(self):
+        """An individual partner (is_company=False) holding stock IS returned."""
+        self.env["stock.quant"].search(
+            [("location_id", "in", [self.loc_a.id])]
+        ).unlink()
+
+        individual = self.env["res.partner"].create(
+            {"name": "Individual Owner", "is_company": False}
+        )
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": self.loc_a.id,
+                "quantity": 1.0,
+                "owner_id": individual.id,
+            }
+        )
+
+        result = self.MapService.get_stock_owners()
+        returned_ids = [r["id"] for r in result]
+        self.assertIn(
+            individual.id,
+            returned_ids,
+            "Individual (non-company) owner with stock must appear",
+        )
+
+    def test_get_stock_owners_result_shape(self):
+        """Each item in result has 'id' (int) and 'display_name' (str) keys."""
+        self.env["stock.quant"].search(
+            [("location_id", "in", [self.loc_a.id])]
+        ).unlink()
+
+        owner = self.env["res.partner"].create({"name": "Shape Test Client"})
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": self.loc_a.id,
+                "quantity": 1.0,
+                "owner_id": owner.id,
+            }
+        )
+
+        result = self.MapService.get_stock_owners()
+        self.assertTrue(len(result) >= 1)
+        for item in result:
+            self.assertIn("id", item)
+            self.assertIn("display_name", item)
+            self.assertIsInstance(item["id"], int)
+            self.assertIsInstance(item["display_name"], str)
+
+    # ------------------------------------------------------------------
+    # Seuil d'occupation, blocage, filtres, fiche
+    # ------------------------------------------------------------------
+
+    def _capped_location(self, name, slots, packages_inside=0):
+        """Emplacement dont la categorie de stockage plafonne les places."""
+        package_type = self.env["stock.package.type"].create(
+            {"name": "Type %s" % name, "package_use": "disposable"}
+        )
+        category = self.env["stock.storage.category"].create(
+            {"name": "Categorie %s" % name, "allow_new_product": "mixed"}
+        )
+        self.env["stock.storage.category.capacity"].create(
+            {
+                "storage_category_id": category.id,
+                "package_type_id": package_type.id,
+                "quantity": slots,
+            }
+        )
+        location = self.env["stock.location"].create(
+            {
+                "name": name,
+                "usage": "internal",
+                "location_id": self.parent_loc.id,
+                "corridor": "Z",
+                "rack": name,
+                "storage_category_id": category.id,
+            }
+        )
+        for index in range(packages_inside):
+            package = self.env["stock.package"].create(
+                {"name": "PACK-%s-%s" % (name, index)}
+            )
+            self.env["stock.quant"].create(
+                {
+                    "product_id": self.product.id,
+                    "location_id": location.id,
+                    "package_id": package.id,
+                    "quantity": 1.0,
+                    "owner_id": self.owner.id,
+                }
+            )
+        return location
+
+    def _map_entry(self, location, **kwargs):
+        result = self.MapService.get_map_data(**kwargs)
+        for entry in result["locations"]:
+            if entry["id"] == location.id:
+                return entry
+        return None
+
+    def test_fill_percent_measures_real_occupancy(self):
+        """Le taux vient des places reellement occupees, pas d'un etat discret."""
+        location = self._capped_location("OCC", slots=4, packages_inside=1)
+        entry = self._map_entry(location)
+        self.assertEqual(entry["fill_percent"], 25)
+
+    def test_partial_below_the_eighty_percent_threshold(self):
+        """Sous 80 %, l'emplacement est orange -- « partiellement occupe »."""
+        location = self._capped_location("PART", slots=4, packages_inside=3)
+        entry = self._map_entry(location)
+        self.assertEqual(entry["fill_percent"], 75)
+        self.assertEqual(entry["fill_state"], "partial")
+
+    def test_full_at_or_above_the_eighty_percent_threshold(self):
+        """A 80 % et au-dela, l'emplacement est rouge : il n'accueillera plus rien."""
+        location = self._capped_location("FULL", slots=5, packages_inside=4)
+        entry = self._map_entry(location)
+        self.assertEqual(entry["fill_percent"], 80)
+        self.assertEqual(
+            entry["fill_state"],
+            "full",
+            "Un emplacement rempli a 80 % annonce « partiel » enverrait le "
+            "cariste deposer une palette qui ne rentre pas",
+        )
+
+    def test_blocked_location_is_grey_even_when_empty(self):
+        """Gris = bloque ou en quarantaine, et le gris l'emporte sur le vert."""
+        if "wms_inactive_reason" not in self.env["stock.location"]._fields:
+            self.skipTest("wms_warehouse_plan absent de cette installation")
+        location = self._capped_location("BLOQ", slots=4, packages_inside=0)
+        location.wms_inactive_reason = "maintenance"
+        entry = self._map_entry(location)
+        self.assertEqual(entry["fill_state"], "blocked")
+        self.assertTrue(entry["blocked"])
+        self.assertTrue(
+            entry["blocked_reason"],
+            "Un gris muet n'apprend rien : le motif doit accompagner la couleur",
+        )
+
+    def test_chamber_filter_narrows_the_grid(self):
+        """Filtre de structure : la chambre retire les cellules des autres chambres."""
+        if "wms_chamber_id" not in self.env["stock.location"]._fields:
+            self.skipTest("wms_warehouse_plan absent de cette installation")
+        chamber = self.env["stock.location"].create(
+            {
+                "name": "Chambre filtre",
+                "usage": "internal",
+                "location_id": self.env.ref("stock.stock_location_stock").id,
+                "is_zone": True,
+                "wms_is_chamber": True,
+                "wms_chamber_code": "CH-FILTRE",
+                "wms_chamber_type": "storage",
+                # Une chambre de stockage declare la position du mur : le
+                # rangement en profondeur va de P01 au mur (INV-098).
+                "wms_wall_position": 3,
+                # La chambre porte obligatoirement sa categorie ONSSA : c'est
+                # elle que le moteur de proposition interroge.
+                "wms_zone_category_id": self.env.ref(
+                    "wms_onssa_ma.cat_alimentaire_ambiant"
+                ).id,
+            }
+        )
+        inside = self._capped_location("CHIN", slots=2)
+        # Rattacher un emplacement a une chambre impose sa position en
+        # profondeur : elle part de P01, cote couloir (INV-098).
+        # Appartenir à une chambre, c'est être dessous : on déplace, on
+        # n'écrit plus un champ (tâche 004).
+        inside.write({"location_id": chamber.id, "wms_depth_position": 1})
+        self.assertIsNotNone(self._map_entry(inside, chamber_id=chamber.id))
+        self.assertIsNone(
+            self._map_entry(self.loc_a, chamber_id=chamber.id),
+            "Un emplacement d'une autre chambre ne doit plus figurer au plan",
+        )
+
+    def test_zone_filter_narrows_the_grid(self):
+        """Filtre de structure : la zone retire les cellules des autres zones."""
+        if "zone_location_id" not in self.env["stock.location"]._fields:
+            self.skipTest("stock_location_zone absent de cette installation")
+        self.parent_loc.is_zone = True
+        inside = self._capped_location("ZONEIN", slots=2)
+        self.assertIsNotNone(
+            self._map_entry(inside, zone_id=self.parent_loc.id),
+            "L'emplacement de la zone demandee doit rester au plan",
+        )
+
+    def test_product_category_filter_marks_matching_cells(self):
+        """Filtre de contenu : la categorie signale les cellules, sans vider le plan."""
+        location = self._capped_location("CATEG", slots=2, packages_inside=1)
+        other_category = self.env["product.category"].create(
+            {"name": "Categorie absente du stock"}
+        )
+        entry = self._map_entry(
+            location, product_category_id=self.product.categ_id.id
+        )
+        self.assertTrue(entry["has_category_stock"])
+        entry_other = self._map_entry(
+            location, product_category_id=other_category.id
+        )
+        self.assertIsNotNone(
+            entry_other,
+            "Un filtre de contenu ne doit jamais faire disparaitre la cellule",
+        )
+        self.assertFalse(entry_other["has_category_stock"])
+
+    def test_pallet_reference_travels_to_the_map(self):
+        """La recherche accepte « reference produit ou ID palette »."""
+        location = self._capped_location("PALREF", slots=2, packages_inside=1)
+        entry = self._map_entry(location)
+        self.assertTrue(
+            entry["pallet_refs"],
+            "Sans identifiant de palette cote serveur, la recherche par "
+            "etiquette ne peut rien surligner",
+        )
+        self.assertIn("PACK-PALREF-0", entry["pallet_refs"])
+
+    def test_product_row_carries_entry_date(self):
+        """La fiche detaillee porte la date d'entree."""
+        location = self._capped_location("DATES", slots=2, packages_inside=1)
+        entry = self._map_entry(location)
+        self.assertTrue(entry["top_products"])
+        self.assertTrue(
+            entry["top_products"][0]["in_date"],
+            "La date d'entree est exigee sur la fiche detaillee",
+        )
+        self.assertIn("expiry", entry["top_products"][0])
+
+    def test_location_sheet_lists_the_stock_in_place(self):
+        """La fiche imprimee doit dire ce que l'emplacement contient."""
+        location = self._capped_location("FICHE", slots=2, packages_inside=1)
+        lines = self.MapService.get_location_sheet_data(location.id)
+        self.assertEqual(len(lines), 1)
+        line = lines[0]
+        self.assertEqual(line["owner"], self.owner.display_name)
+        self.assertEqual(line["package"], "PACK-FICHE-0")
+        self.assertTrue(line["in_date"])
+
+    def test_location_sheet_renders_as_a_document(self):
+        """« Export PDF de la fiche de localisation »."""
+        location = self._capped_location("PDF", slots=2, packages_inside=1)
+        action = self.MapService.action_print_location_sheet(location.id)
+        self.assertEqual(action["type"], "ir.actions.report")
+        html = self.env["ir.actions.report"]._render_qweb_html(
+            "wms_warehouse_2d.report_wms_location_sheet", [location.id]
+        )[0]
+        self.assertIn(b"Fiche de localisation", html)
+        self.assertIn(b"PACK-PDF-0", html)
+
+    def test_stock_outside_packages_never_shows_as_empty(self):
+        """Un emplacement plafonne mais rempli hors colis ne doit pas verdir.
+
+        Le decompte en places ne compte que des colis : du stock en vrac
+        donnerait zero place occupee, donc une cellule verte annoncant une
+        place libre sur un emplacement qui porte de la marchandise.
+        """
+        location = self._capped_location("VRAC", slots=4, packages_inside=0)
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": location.id,
+                "quantity": 12.0,
+                "owner_id": self.owner.id,
+            }
+        )
+        entry = self._map_entry(location)
+        self.assertNotEqual(
+            entry["fill_state"],
+            "empty",
+            "Un emplacement qui porte du stock ne doit jamais s'afficher vide",
+        )
+
+    def test_location_without_known_capacity_stays_unknown(self):
+        """Sans plafond ni etat de remplissage, la cellule reste grise clair.
+
+        L'afficher verte reviendrait a annoncer une place libre que personne
+        n'a verifiee.
+        """
+        bucket = self.MapService._wms_fill_bucket(
+            0, False, False, capacity_known=False
+        )
+        self.assertEqual(bucket, "unknown")
+
+    # ------------------------------------------------------------------
+    # TASK-032 -- distinguer grille vide "rien de configure" de
+    # grille vide "rien ne correspond au filtre"
+    # ------------------------------------------------------------------
+
+    def test_empty_grid_flags_not_configured_when_nothing_positioned_anywhere(self):
+        """Aucun emplacement positionne, ou que ce soit : "not_configured"."""
+        # loc_a/loc_b (et tout autre emplacement positionne) doivent
+        # disparaitre du domaine pour simuler un entrepot vierge.
+        self.env["stock.location"].search(
+            self.MapService._wms_location_domain()
+        ).write({"corridor": False, "rack": False})
+        result = self.MapService.get_map_data()
+        self.assertEqual(result["meta"]["total"], 0)
+        self.assertEqual(result["meta"].get("empty_reason"), "not_configured")
+
+    def test_empty_grid_flags_no_match_when_the_filter_excludes_everything(self):
+        """Des cellules existent ailleurs : le filtre en cours n'en garde aucune."""
+        if "wms_chamber_id" not in self.env["stock.location"]._fields:
+            self.skipTest("wms_warehouse_plan absent de cette installation")
+        empty_chamber = self.env["stock.location"].create(
+            {
+                "name": "Chambre vide TASK-032",
+                "usage": "internal",
+                "location_id": self.env.ref("stock.stock_location_stock").id,
+                "is_zone": True,
+                "wms_is_chamber": True,
+                "wms_chamber_code": "CH-TASK032",
+                "wms_chamber_type": "storage",
+                "wms_wall_position": 3,
+                "wms_zone_category_id": self.env.ref(
+                    "wms_onssa_ma.cat_alimentaire_ambiant"
+                ).id,
+            }
+        )
+        # loc_a/loc_b restent positionnes ailleurs dans l'entrepot : la
+        # grille non filtree n'est pas vide.
+        result = self.MapService.get_map_data(chamber_id=empty_chamber.id)
+        self.assertEqual(result["meta"]["total"], 0)
+        self.assertEqual(result["meta"].get("empty_reason"), "no_match")
+
+    def test_non_empty_grid_carries_no_empty_reason(self):
+        """La cle n'existe pas quand la grille porte des cellules."""
+        result = self.MapService.get_map_data()
+        self.assertNotIn("empty_reason", result["meta"])
+
+    def test_not_configured_is_scoped_to_the_requested_warehouse(self):
+        """Un entrepot B vierge ne doit pas heriter du statut d'un A configure.
+
+        loc_a/loc_b restent positionnes dans l'entrepot par defaut (A) :
+        le systeme dans son ensemble n'est pas vide, seul B doit l'etre.
+        Sans le filtrage par warehouse_id dans
+        _wms_has_any_configured_location, B recevait a tort "no_match" au
+        seul motif qu'A, ailleurs, est configure.
+        """
+        warehouse_b = self.env["stock.warehouse"].create(
+            {"name": "Entrepot B TASK-032", "code": "WHB032"}
+        )
+        result_b = self.MapService.get_map_data(warehouse_id=warehouse_b.id)
+        self.assertEqual(result_b["meta"]["total"], 0)
+        self.assertEqual(result_b["meta"].get("empty_reason"), "not_configured")
+
+        # Un filtre de structure trop etroit dans l'entrepot configure (A)
+        # reste "no_match" : passer warehouse_id ne doit pas le faire
+        # basculer a tort en "not_configured".
+        if "wms_chamber_id" not in self.env["stock.location"]._fields:
+            self.skipTest("wms_warehouse_plan absent de cette installation")
+        empty_chamber = self.env["stock.location"].create(
+            {
+                "name": "Chambre vide TASK-032-A",
+                "usage": "internal",
+                "location_id": self.env.ref("stock.stock_location_stock").id,
+                "is_zone": True,
+                "wms_is_chamber": True,
+                "wms_chamber_code": "CH-TASK032A",
+                "wms_chamber_type": "storage",
+                "wms_wall_position": 3,
+                "wms_zone_category_id": self.env.ref(
+                    "wms_onssa_ma.cat_alimentaire_ambiant"
+                ).id,
+            }
+        )
+        result_a = self.MapService.get_map_data(
+            warehouse_id=self.warehouse.id, chamber_id=empty_chamber.id
+        )
+        self.assertEqual(result_a["meta"]["total"], 0)
+        self.assertEqual(result_a["meta"].get("empty_reason"), "no_match")

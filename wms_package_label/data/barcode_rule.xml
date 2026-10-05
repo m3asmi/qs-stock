@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+Copyright (C) 2026 Qamar Soft
+License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
+-->
+<odoo noupdate="1">
+    <!--
+    SSCC / Pallet barcode rule for stock.package.
+    Encoding: Code 128 — plain sequential barcode (not GS1-compliant SSCC with
+    company prefix / check digit; upgrade to GS1-128 SSCC if client requires
+    full SSCC certification).
+    Pattern: 00.......... (10 dots = 10-digit sequence, prefix "00" for SSCC-style)
+    generate_type: sequence — base is auto-assigned from ir.sequence on Generate Base.
+    generate_automate: False — barcode is generated on explicit button press.
+    The ir.sequence is auto-created by barcodes_generator_abstract on record create.
+    -->
+    <record id="barcode_rule_sscc_pallet" model="barcode.rule">
+        <field name="name">Étiquette palette SSCC (Code 128)</field>
+        <field name="type">product</field>
+        <field name="sequence">1000</field>
+        <field name="encoding">code128</field>
+        <field name="pattern">00..........</field>
+        <field name="generate_type">sequence</field>
+        <field name="generate_automate" eval="False"/>
+    </record>
+</odoo>

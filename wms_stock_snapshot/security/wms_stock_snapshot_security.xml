@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Le relevé de stock détient les preuves de facturation 3PL et était le
+         seul modèle wms_* de son espèce à n'être filtré par aucune règle
+         d'enregistrement (D-103-5). Règle globale, comme les huit autres
+         modules de la même famille : elle porte sur les sociétés autorisées de
+         l'utilisateur, pas sur sa seule société courante.
+
+         `company_id` est obligatoire sur ce modèle : la variante
+         `company_ids + [False]` employée ailleurs pour admettre les
+         enregistrements partagés n'a pas lieu d'être ici.
+
+         Cette règle décide qui *voit*. Elle ne décide pas qui *fabrique* : les
+         tâches planifiées tournent en base.user_root et lui sont transparentes.
+         C'est la capacité de création, côté Python, qui garde la fabrication. -->
+    <record id="wms_stock_snapshot_company_rule" model="ir.rule">
+        <field name="name">Stock snapshot: multi-company isolation</field>
+        <field name="model_id" ref="model_wms_stock_snapshot"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>

@@ -1,0 +1,273 @@
+# Copyright 2026 Qamar Soft
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
+
+from markupsafe import Markup
+
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError, ValidationError
+
+
+class StockPicking(models.Model):
+    _inherit = "stock.picking"
+
+    wms_pallet_ids = fields.One2many(
+        comodel_name="wms.pallet",
+        inverse_name="picking_id",
+        string="Palettes",
+        help="Palettes entrées par cette réception.",
+    )
+    wms_pallet_count = fields.Integer(
+        string="Pallet Count",
+        compute="_compute_wms_pallet_count",
+    )
+
+    # TASK-055 : `wms_valeur_declaree` devient un agrégat calculé des
+    # palettes de la réception (une réception mélange des palettes à
+    # des valeurs différentes, une saisie globale ne peut pas être juste).
+    # L'inverse ne fait rien de plus que lever le readonly implicite d'un
+    # champ calculé : la valeur assignée est déjà persistée par l'écriture
+    # standard d'un champ stocké. Elle reste ainsi modifiable à la main tant
+    # qu'aucune palette n'est liée — c'est exactement le cas des réceptions
+    # historiques migrées (aucune perte de donnée ; la migration, retirée au
+    # renommage des modules, est consultable dans l'historique).
+    wms_valeur_declaree = fields.Float(
+        string="Valeur déclarée",
+        digits=(16, 2),
+        compute="_compute_wms_valeur_declaree",
+        inverse="_inverse_wms_valeur_declaree",
+        store=True,
+        tracking=True,
+        help="Somme des valeurs déclarées des palettes de la réception. Sans "
+        "palette liée, conserve la valeur historique saisie (reprise de "
+        "l'historique).",
+    )
+    # Devise d'affichage des deux montants ci-dessus : celle de la société.
+    # Non stocké, les montants restent des Float ; seul l'affichage change.
+    wms_currency_id = fields.Many2one(
+        related="company_id.currency_id",
+        string="Devise de l'entrepôt",
+    )
+    wms_montant_assurance = fields.Float(
+        string="Assurance estimée",
+        digits=(16, 2),
+        compute="_compute_wms_montant_assurance",
+        store=True,
+        help="Somme des couvertures du risque des palettes de la réception "
+        "quand wms_3pl_billing est installé; à défaut, valeur déclarée × "
+        "taux société, comme auparavant.",
+    )
+
+    @staticmethod
+    def _wms_valeur_declaree_error(picking):
+        return _(
+            "La valeur déclarée doit être positive pour la réception '%s'. "
+            "Vous devez saisir une valeur déclarée supérieure à zéro."
+        ) % picking.name
+
+    # `state` a été retiré des déclencheurs : la règle porte sur la *sortie* du
+    # brouillon, pas sur chaque recalcul d'état ultérieur. Le surveiller
+    # rejouait la règle sur les réceptions déjà confirmées, si bien qu'une
+    # réception héritée sans valeur déclarée (colonne restée NULL : le champ
+    # est devenu calculé en 19.0.2.0.0 sans backfill des lignes existantes)
+    # redevenait une erreur à chaque recalcul d'état. Comme le planificateur de
+    # stock recalcule l'état de tous les mouvements dans une seule transaction
+    # (`_action_assign` → `_recompute_state`), une seule de ces lignes
+    # interrompait le planificateur pour la base entière. Le passage
+    # brouillon → confirmé est donc gardé explicitement dans `action_confirm()`.
+    @api.constrains("wms_valeur_declaree", "picking_type_id")
+    def _check_wms_valeur_declaree(self):
+        for picking in self:
+            if (
+                picking.picking_type_id.code == "incoming"
+                and picking.state not in ("draft", "cancel")
+                and picking.wms_valeur_declaree <= 0
+            ):
+                raise ValidationError(self._wms_valeur_declaree_error(picking))
+
+    def action_confirm(self):
+        # Garde-fou de la valeur déclarée au passage brouillon → confirmé (voir la note sur
+        # `_check_wms_valeur_declaree`). Restreint aux réceptions encore en
+        # brouillon : reconfirmer une réception héritée déjà sortie du
+        # brouillon ne doit pas rouvrir une erreur que l'écran ne peut plus
+        # corriger sans saisir la valeur.
+        for picking in self:
+            if (
+                picking.picking_type_id.code == "incoming"
+                and picking.state == "draft"
+                and picking.wms_valeur_declaree <= 0
+            ):
+                raise ValidationError(self._wms_valeur_declaree_error(picking))
+        return super().action_confirm()
+
+    @api.depends("wms_pallet_ids")
+    def _compute_wms_pallet_count(self):
+        for picking in self:
+            picking.wms_pallet_count = len(picking.wms_pallet_ids)
+
+    def action_view_wms_pallets(self):
+        """Bouton intelligent « Palettes » : les palettes de cette réception."""
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Pallets"),
+            "res_model": "wms.pallet",
+            "view_mode": "list,form",
+            "domain": [("picking_id", "=", self.id)],
+            "context": {"default_picking_id": self.id},
+        }
+
+    @api.depends("wms_pallet_ids.declared_value")
+    def _compute_wms_valeur_declaree(self):
+        for picking in self:
+            pallets = picking.wms_pallet_ids
+            if pallets:
+                picking.wms_valeur_declaree = sum(pallets.mapped("declared_value"))
+            else:
+                # Aucune palette liée : préserver la valeur actuelle plutôt
+                # que de la remettre à zéro — réceptions historiques
+                # (migration, TASK-055) et flux non palettisés.
+                picking.wms_valeur_declaree = picking.wms_valeur_declaree
+
+    def _inverse_wms_valeur_declaree(self):
+        """Autorise la saisie manuelle tant qu'aucune palette n'est liée.
+
+        Voir la note sur ``declared_value`` de ``wms.pallet`` : cet inverse
+        n'a rien à recopier, il n'existe que pour rendre le champ
+        directement écrivable (compatibilité ascendante, TASK-055)."""
+        return
+
+    @api.depends(
+        "wms_valeur_declaree",
+        "wms_pallet_ids.declared_value",
+        "company_id.wms_taux_assurance",
+    )
+    def _compute_wms_montant_assurance(self):
+        for picking in self:
+            pallets = picking.wms_pallet_ids
+            if pallets and "risk_coverage_amount" in pallets._fields:
+                # wms_3pl_billing installé : agrégat exact des couvertures
+                # par palette (taux résolu contrat → société → 0,17 %).
+                picking.wms_montant_assurance = sum(
+                    pallets.mapped("risk_coverage_amount")
+                )
+            else:
+                # Sans le calcul par palette (wms_3pl_billing absent, ou
+                # réception sans palette) : même formule qu'avant TASK-055,
+                # appliquée à l'agrégat.
+                picking.wms_montant_assurance = (
+                    picking.wms_valeur_declaree
+                    * picking.company_id.wms_taux_assurance
+                    / 100.0
+                )
+
+    def button_validate(self):
+        for picking in self:
+            if (
+                picking.picking_type_code == "incoming"
+                and picking.wms_valeur_declaree <= 0
+            ):
+                raise UserError(
+                    _(
+                        "Vous devez saisir la valeur déclarée avant de valider "
+                        "la réception '%s'."
+                    )
+                    % picking.name
+                )
+        return super().button_validate()
+
+    def _wms_check_valeur_declaree_write_allowed(self, vals):
+        """Écart 13, corollaire réception : même porte que sur la palette.
+
+        La porte vaut pour **toute** réception validée, avec ou sans palette
+        liée. Avec des palettes, le champ n'est pas pour autant un simple
+        agrégat de lecture : il est stocké et son inverse ne recopie rien
+        (voir ``_inverse_wms_valeur_declaree``), si bien qu'une écriture
+        directe — RPC, import — est persistée telle quelle et n'est reprise
+        qu'au prochain recalcul, qu'aucune palette inchangée ne déclenche.
+        Jusque-là la réception affiche, et la couverture du risque facture,
+        une valeur qui ne vient d'aucune palette.
+        """
+        if "wms_valeur_declaree" not in vals:
+            return
+        if self.env.su or self.env.user.has_group(
+            "wms_security.group_tariff_validate"
+        ):
+            return
+        locked = self.filtered(lambda picking: picking.state == "done")
+        if locked:
+            raise UserError(
+                _(
+                    "La réception %(picking)s est déjà validée : la valeur "
+                    "déclarée ne peut plus être modifiée que par un profil "
+                    "habilité (Tarifs : validation).",
+                    picking=", ".join(locked.mapped("name")),
+                )
+            )
+
+    def write(self, vals):
+        self._wms_check_valeur_declaree_write_allowed(vals)
+        return super().write(vals)
+
+    # ── Relevé quotidien des réceptions bloquées ────────────────────────
+    # Le blocage à la confirmation n'informe que l'opérateur qui le heurte :
+    # le relevé informe le responsable. Il porte sur l'état des pièces, pas
+    # sur les tentatives, qu'aucune trace ne survit à leur annulation.
+    _WMS_MISSING_VALUE_DIGEST_GROUP = "wms_security.group_responsable_logistique"
+
+    @api.model
+    def _wms_missing_value_pickings(self):
+        """Réceptions en brouillon, sans valeur déclarée, attendues avant ce jour."""
+        return self.search(
+            [
+                ("picking_type_code", "=", "incoming"),
+                ("state", "=", "draft"),
+                ("wms_valeur_declaree", "<=", 0),
+                ("scheduled_date", "<", fields.Datetime.now()),
+            ],
+            order="scheduled_date, id",
+        )
+
+    @api.model
+    def _wms_missing_value_recipients(self):
+        """Membres du groupe dotés d'une adresse ; à défaut, la société."""
+        group = self.env.ref(
+            self._WMS_MISSING_VALUE_DIGEST_GROUP, raise_if_not_found=False
+        )
+        partners = self.env["res.partner"]
+        if group:
+            partners = group.sudo().user_ids.filtered("active").partner_id.filtered(
+                "email"
+            )
+        return partners or self.env.company.partner_id
+
+    @api.model
+    def _cron_wms_missing_value_digest(self):
+        pickings = self._wms_missing_value_pickings()
+        if not pickings:
+            return self.env["mail.mail"]
+        rows = Markup("").join(
+            Markup("<li>%s — %s — %s</li>")
+            % (
+                picking.name,
+                picking.partner_id.display_name or "",
+                fields.Datetime.to_string(picking.scheduled_date),
+            )
+            for picking in pickings
+        )
+        return self.env["mail.mail"].sudo().create(
+            {
+                "subject": _(
+                    "Réceptions bloquées sans valeur déclarée : %s", len(pickings)
+                ),
+                "body_html": Markup("<p>%s</p><ul>%s</ul>")
+                % (
+                    _(
+                        "Ces réceptions attendues ne peuvent pas être confirmées "
+                        "tant que leur valeur déclarée n'est pas saisie :"
+                    ),
+                    rows,
+                ),
+                "recipient_ids": [(6, 0, self._wms_missing_value_recipients().ids)],
+                "auto_delete": False,
+            }
+        )

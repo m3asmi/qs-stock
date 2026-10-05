@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- List view -->
+    <record id="view_wms_occupancy_record_list" model="ir.ui.view">
+        <field name="name">wms.occupancy.record.list</field>
+        <field name="model">wms.occupancy.record</field>
+        <field name="arch" type="xml">
+            <list string="Relevés d'occupation" default_order="record_datetime desc"
+                  decoration-danger="is_over_threshold">
+                <field name="record_datetime"/>
+                <field name="owner_id"/>
+                <field name="contract_id" optional="hide"/>
+                <field name="pallet_count" sum="Total occupation"/>
+                <field name="threshold"/>
+                <field name="overrun_count" sum="Total dépassement"/>
+                <field name="is_over_threshold"/>
+                <field name="surplus_declared_value" sum="Total valeur déclarée surplus"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Form view
+
+         Le relevé portait les palettes en dépassement et la valeur déclarée
+         du surplus sans qu'aucun écran ne les montre : la liste ne peut pas
+         afficher un many2many, et l'action n'ouvrait pas de fiche. Fiche en
+         lecture seule — un relevé est produit par le cron, jamais saisi. -->
+    <record id="view_wms_occupancy_record_form" model="ir.ui.view">
+        <field name="name">wms.occupancy.record.form</field>
+        <field name="model">wms.occupancy.record</field>
+        <field name="arch" type="xml">
+            <form string="Relevé d'occupation" create="0" edit="0">
+                <sheet>
+                    <widget name="web_ribbon" title="En dépassement"
+                            bg_color="text-bg-danger" invisible="not is_over_threshold"/>
+                    <div class="oe_title">
+                        <h1><field name="owner_id" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Relevé">
+                            <field name="record_datetime" readonly="1"/>
+                            <field name="contract_id" readonly="1"/>
+                            <field name="company_id" readonly="1"
+                                   groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Occupation">
+                            <field name="pallet_count" readonly="1"/>
+                            <field name="threshold" readonly="1"/>
+                            <field name="overrun_count" readonly="1"/>
+                            <field name="is_over_threshold" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Surplus" invisible="not is_over_threshold">
+                        <field name="currency_id" invisible="1"/>
+                        <field name="surplus_declared_value" readonly="1"/>
+                        <field name="overrun_pallet_ids" readonly="1"
+                               widget="many2many_tags"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- Graph view -->
+    <record id="view_wms_occupancy_record_graph" model="ir.ui.view">
+        <field name="name">wms.occupancy.record.graph</field>
+        <field name="model">wms.occupancy.record</field>
+        <field name="arch" type="xml">
+            <graph string="Occupation dans le temps" type="line">
+                <field name="record_datetime" type="row" interval="day"/>
+                <field name="pallet_count" type="measure"/>
+                <field name="threshold" type="measure"/>
+                <field name="overrun_count" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <!-- Search view -->
+    <record id="view_wms_occupancy_record_search" model="ir.ui.view">
+        <field name="name">wms.occupancy.record.search</field>
+        <field name="model">wms.occupancy.record</field>
+        <field name="arch" type="xml">
+            <search string="Relevés d'occupation">
+                <field name="owner_id"/>
+                <field name="contract_id"/>
+                <field name="record_datetime"/>
+                <filter name="over_threshold" string="En dépassement"
+                        domain="[('is_over_threshold', '=', True)]"/>
+                <separator/>
+                <filter name="this_month" string="Ce mois-ci"
+                        domain="[('record_datetime', '&gt;=', context_today().strftime('%Y-%m-01'))]"/>
+                <separator/>
+                <filter name="filter_record_datetime" string="Date du relevé" date="record_datetime"/>
+                <group>
+                    <filter name="group_owner" string="Client" domain="[]"
+                            context="{'group_by': 'owner_id'}"/>
+                    <filter name="group_day" string="Jour" domain="[]"
+                            context="{'group_by': 'record_datetime:day'}"/>
+                    <filter name="group_over_threshold" string="En dépassement" domain="[]"
+                            context="{'group_by': 'is_over_threshold'}"/>
+                </group>
+                <searchpanel>
+                    <field name="owner_id" icon="fa-user" enable_counters="1"/>
+                </searchpanel>
+            </search>
+        </field>
+    </record>
+
+    <!-- Action -->
+    <record id="action_wms_occupancy_record" model="ir.actions.act_window">
+        <field name="name">Occupation forfaitaire</field>
+        <field name="res_model">wms.occupancy.record</field>
+        <field name="view_mode">list,graph,form</field>
+        <field name="search_view_id" ref="view_wms_occupancy_record_search"/>
+        <field name="context">{'search_default_group_owner': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucun relevé d'occupation pour l'instant.
+            </p>
+            <p>
+                Les relevés sont produits automatiquement chaque heure pour
+                tout client au forfait. Si une tâche planifiée a été
+                interrompue, un rattrapage permet de combler la période
+                manquante.
+            </p>
+        </field>
+    </record>
+
+    <menuitem
+        id="menu_wms_occupancy_record"
+        name="Occupation forfaitaire"
+        parent="wms_3pl_billing.menu_wms_billing_activity"
+        action="action_wms_occupancy_record"
+        sequence="20"/>
+
+</odoo>

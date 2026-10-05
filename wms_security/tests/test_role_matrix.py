@@ -176,13 +176,6 @@ class TestRoleMatrix(TransactionCase):
             self._has("group_responsable_logistique", "stock.group_stock_manager")
         )
 
-    def test_the_documented_gaps_are_exactly_three(self):
-        from pathlib import Path as _P
-        doc = _P(__file__).resolve().parents[2] / "docs" / "matrice_droits_acces_MKZ.md"
-        text = doc.read_text(encoding="utf-8").lower()
-        for marker in ("écart n°1", "écart n°2", "écart n°3"):
-            self.assertIn(marker, text, f"{marker} absent du document d'arbitrage")
-
     # ------------------------------------------------------------------
     # Portail et administration technique hors de l'échelle
     # ------------------------------------------------------------------

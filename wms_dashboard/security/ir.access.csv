@@ -1,0 +1,9 @@
+id,name,model_id,group_id/id,operation,domain
+access_wms_dashboard_movement_wizard_user,wms.dashboard.movement.wizard user,wms.dashboard.movement.wizard,stock.group_stock_user,crud,
+access_wms_dashboard_pallet_report_wizard_user,wms.dashboard.pallet.report.wizard user,wms.dashboard.pallet.report.wizard,stock.group_stock_user,crud,
+access_wms_dashboard_month_end_wizard_user,wms.dashboard.month.end.wizard user,wms.dashboard.month.end.wizard,stock.group_stock_user,crud,
+access_wms_dashboard_dlc_wizard_user,wms.dashboard.dlc.wizard user,wms.dashboard.dlc.wizard,stock.group_stock_user,crud,
+access_wms_dashboard_expiry_alert_wizard_user,wms.dashboard.expiry.alert.wizard user,wms.dashboard.expiry.alert.wizard,stock.group_stock_user,crud,
+rule_wms_pallet_portal_owner,Pallet: portal user sees only own owner scope,wms.pallet,wms_security.group_client_portail,r,"
+            [('owner_id', 'child_of', user.partner_id.commercial_partner_id.id)]
+        "

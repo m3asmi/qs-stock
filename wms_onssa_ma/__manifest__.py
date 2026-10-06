@@ -1,7 +1,7 @@
 {
     "name": "ONSSA",
     "summary": "Référentiel ONSSA : 5 agréments, 26 sous-catégories, matrice de compatibilité",
-    "version": "19.0.2.0.0",
+    "version": "20.0.2.0.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "LGPL-3",

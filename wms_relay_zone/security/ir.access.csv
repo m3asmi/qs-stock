@@ -1,0 +1,5 @@
+id,name,model_id,group_id/id,operation,domain
+access_wms_relay_review_user,wms.relay.review user,wms.relay.review,stock.group_stock_user,r,
+access_wms_relay_review_manager,wms.relay.review manager,wms.relay.review,stock.group_stock_manager,crud,
+access_wms_relay_review_line_user,wms.relay.review.line user,wms.relay.review.line,stock.group_stock_user,r,
+access_wms_relay_review_line_manager,wms.relay.review.line manager,wms.relay.review.line,stock.group_stock_manager,crud,

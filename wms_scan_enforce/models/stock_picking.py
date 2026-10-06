@@ -283,7 +283,7 @@ class StockPicking(models.Model):
             # `sudo` : constater un écart est un acte du système, pas de
             # l'utilisateur — le cariste qui valide n'a pas, et ne doit pas
             # avoir, le droit de créer ou de clore un écart à la main
-            # (ir.model.access.csv : create=0 pour tout le monde).
+            # (ir.access.csv : aucune permission de création, pour personne).
             stale.sudo()._wms_mark_resolved()
         known = {gap._wms_match_key() for gap in (live - stale)}
         new_vals = [

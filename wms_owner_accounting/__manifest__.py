@@ -4,7 +4,7 @@
     "name": "Owner Accounting",
     "summary": "Garantie comptable : la marchandise des clients n'entre "
     "jamais au bilan de l'entrepôt",
-    "version": "19.0.2.0.0",
+    "version": "20.0.2.0.0",
     "category": "Inventory/Warehouse",
     "author": "Qamar Soft",
     "license": "LGPL-3",

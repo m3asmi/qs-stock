@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 {
     "name": "Warehouse 2D Map",
-    "version": "19.0.2.0.0",
+    "version": "20.0.2.0.0",
     "author": "Qamar Soft",
     "summary": "OWL interactive 2D warehouse floor plan with fill-state and owner filtering.",
     "category": "Inventory",
@@ -20,10 +20,10 @@
         "web",
     ],
     "data": [
-        "security/ir.model.access.csv",
         "report/wms_location_sheet.xml",
         "views/wms_warehouse_map_action.xml",
         "views/wms_warehouse_map_menu.xml",
+        'security/ir.access.csv',
     ],
     "assets": {
         "web.assets_backend": [

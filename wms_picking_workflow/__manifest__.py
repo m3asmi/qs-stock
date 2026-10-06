@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 {
     "name": "Picking Workflow — N1/N2/N3 Tier Validation",
-    "version": "19.0.2.0.0",
+    "version": "20.0.2.0.0",
     "author": "Qamar Soft",
     "category": "Inventory/Warehouse",
     "license": "LGPL-3",

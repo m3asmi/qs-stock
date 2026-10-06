@@ -3,13 +3,12 @@
 {
     "name": "3PL Billing Engine",
     "summary": "Four-tariff 3PL billing: storage (rule-of-23), handling, insurance, forfait",
-    "version": "19.0.3.0.0",
+    "version": "20.0.3.0.0",
     "author": "Qamar Soft",
     "license": "LGPL-3",
     "category": "Warehouse",
     "depends": [
         "contract_variable_quantity",
-        "stock_quantity_history_location",
         # La notification de fin de mois déclare un mail.template.
         "mail",
         "wms_reception_valuation",
@@ -22,7 +21,6 @@
     ],
     "data": [
         "security/wms_billing_groups.xml",
-        "security/ir.model.access.csv",
         "data/wms_billing_cron.xml",
         "data/wms_disarm_oca_invoice_cron.xml",
         "data/mail_templates.xml",
@@ -38,6 +36,7 @@
         "views/account_move_views.xml",
         "views/wms_pallet_valuation_views.xml",
         "views/menu.xml",
+        'security/ir.access.csv',
     ],
     "installable": True,
     "application": False,

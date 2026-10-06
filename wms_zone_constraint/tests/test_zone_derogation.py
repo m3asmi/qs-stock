@@ -732,11 +732,12 @@ class TestZoneDerogationWizard(TestZoneDerogationBase):
             "le bouton de l'assistant est visible par tous alors que son ACL refuse",
         )
         acl_groups = (
-            self.env["ir.model.access"]
+            self.env["ir.access"]
             .search(
                 [
                     ("model_id.model", "=", "wms.zone.derogation.wizard"),
-                    ("perm_read", "=", True),
+                    ("for_read", "=", True),
+                    ("kind", "=", "permission"),
                 ]
             )
             .group_id

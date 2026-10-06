@@ -3,7 +3,7 @@
 {
     "name": "Package Label",
     "summary": "SSCC / pallet barcode generation and label report for stock.package",
-    "version": "19.0.2.0.0",
+    "version": "20.0.2.0.0",
     "author": "Qamar Soft",
     "license": "LGPL-3",
     "category": "Warehouse",
@@ -12,7 +12,6 @@
         "stock",
     ],
     "data": [
-        "security/ir.model.access.csv",
         "data/barcode_rule.xml",
         "data/wms_label_template.xml",
         "report/package_label_report.xml",
@@ -20,6 +19,7 @@
         "views/stock_package_views.xml",
         "views/stock_location_views.xml",
         "wizard/wms_package_label_print_wizard_views.xml",
+        'security/ir.access.csv',
     ],
     "installable": True,
     "application": False,

@@ -1,7 +1,7 @@
 {
     "name": "3PL Security",
     "summary": "Niveaux Exploitation et Facturation (logique Odoo) et groupes d'acte",
-    "version": "19.0.3.0.0",
+    "version": "20.0.3.0.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "LGPL-3",
@@ -9,8 +9,8 @@
     "data": [
         "security/wms_action_groups.xml",
         "security/wms_profile_groups.xml",
-        "security/ir.model.access.csv",
         "views/wms_menus.xml",
+        'security/ir.access.csv',
     ],
     "installable": True,
 }

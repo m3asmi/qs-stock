@@ -3,7 +3,7 @@
 {
     "name": "Forfait Overrun Observation",
     "summary": "Historique d'Occupation horodaté par client, seuil forfaitaire figé au relevé",
-    "version": "19.0.3.0.0",
+    "version": "20.0.3.0.0",
     "author": "Qamar Soft",
     "license": "LGPL-3",
     "category": "Warehouse",
@@ -12,12 +12,11 @@
         "wms_3pl_billing",
     ],
     "data": [
-        "security/ir.model.access.csv",
-        "security/wms_overrun_episode_security.xml",
         "data/wms_occupancy_cron.xml",
         "views/wms_occupancy_views.xml",
         "views/wms_overrun_episode_views.xml",
         "views/account_move_views.xml",
+        'security/ir.access.csv',
     ],
     "installable": True,
     "application": False,

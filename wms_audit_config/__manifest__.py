@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 {
     "name": "Audit Config",
-    "version": "19.0.2.0.0",
+    "version": "20.0.2.0.0",
     "author": "Qamar Soft",
     "summary": "Business-day boundary (00:00) and before/after audit trail on critical operations.",
     "category": "Warehouse",
@@ -43,11 +43,10 @@
         "wms_zone_constraint",
     ],
     "data": [
-        "security/ir.model.access.csv",
-        "security/wms_audit_rules.xml",
         "data/auditlog_rules.xml",
         "views/wms_audit_log_views.xml",
         "views/res_company_views.xml",
+        'security/ir.access.csv',
     ],
     "post_init_hook": "post_init_hook",
     "uninstall_hook": "uninstall_hook",

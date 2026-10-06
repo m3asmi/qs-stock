@@ -1,0 +1,2 @@
+id,name,model_id,group_id/id,operation,domain
+access_stock_package_history_finance,stock.package.history finance read,stock.package.history,wms_security.group_finance,r,

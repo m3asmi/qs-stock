@@ -1,0 +1,12 @@
+id,name,model_id,group_id/id,operation,domain
+access_wms_zone_category_user,wms.zone.category user,wms.zone.category,stock.group_stock_user,r,
+access_wms_zone_category_manager,wms.zone.category manager,wms.zone.category,stock.group_stock_manager,crud,
+access_wms_zone_category_finance,wms.zone.category finance read,wms.zone.category,wms_security.group_finance,r,
+access_wms_zone_derogation_stock_user,wms.zone.derogation stock user,wms.zone.derogation,stock.group_stock_user,r,
+access_wms_zone_derogation_request,wms.zone.derogation request,wms.zone.derogation,wms_security.group_derogation_request,cru,
+access_wms_zone_derogation_authorize,wms.zone.derogation authorize,wms.zone.derogation,wms_security.group_derogation_authorize,cru,
+access_wms_zone_derogation_manager,wms.zone.derogation manager,wms.zone.derogation,stock.group_stock_manager,cru,
+access_wms_zone_derogation_finance_read,wms.zone.derogation finance read,wms.zone.derogation,wms_security.group_finance,r,
+wms_zone_derogation_company_rule,Zone Derogation: multi-company,wms.zone.derogation,,crud,"[('company_id', 'in', company_ids + [False])]"
+access_wms_zone_derogation_wizard_request,wms.zone.derogation.wizard request,wms.zone.derogation.wizard,wms_security.group_derogation_request,crud,
+access_wms_zone_derogation_wizard_authorize,wms.zone.derogation.wizard authorize,wms.zone.derogation.wizard,wms_security.group_derogation_authorize,crud,

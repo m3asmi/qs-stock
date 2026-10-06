@@ -1,2 +1,0 @@
-id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
-access_wms_location_generator_stock_manager,wms.location.generator stock manager,model_wms_location_generator,stock.group_stock_manager,1,1,1,1

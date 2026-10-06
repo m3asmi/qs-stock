@@ -842,7 +842,7 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
     def _stock_user(self, login, authorized=False, manager=False):
         """Un magasinier, un responsable stock, ou l'un des deux habilité aux
         tarifs. Le responsable stock est celui que l'ACL laisse supprimer une
-        palette (``wms_pallet/security/ir.model.access.csv``)."""
+        palette (``wms_pallet/security/ir.access.csv``)."""
         groups = [
             self.env.ref(
                 "stock.group_stock_manager"

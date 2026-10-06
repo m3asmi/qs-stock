@@ -4,7 +4,7 @@
     "name": "WMS Optimizer",
     "summary": "Compactage et réorganisation d'entrepôt : propositions "
     "quotidiennes/hebdomadaires de transfert",
-    "version": "19.0.2.0.0",
+    "version": "20.0.2.0.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "LGPL-3",
@@ -15,10 +15,10 @@
         "wms_warehouse_plan",
     ],
     "data": [
-        "security/ir.model.access.csv",
         "data/ir_cron.xml",
         "views/wms_reorg_plan_views.xml",
         "views/wms_reorg_release_room_wizard_views.xml",
+        'security/ir.access.csv',
     ],
     "installable": True,
 }

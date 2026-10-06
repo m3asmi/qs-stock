@@ -1,0 +1,7 @@
+id,name,model_id,group_id/id,operation,domain
+access_wms_occupancy_record_user,wms.occupancy.record user,wms.occupancy.record,stock.group_stock_user,r,
+access_wms_occupancy_record_billing,wms.occupancy.record billing,wms.occupancy.record,wms_3pl_billing.group_resp_admin,r,
+wms_occupancy_record_company_rule,Occupancy records: allowed companies,wms.occupancy.record,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_overrun_episode_user,wms.overrun.episode user,wms.overrun.episode,stock.group_stock_user,r,
+access_wms_overrun_episode_billing,wms.overrun.episode billing,wms.overrun.episode,wms_3pl_billing.group_resp_admin,r,
+wms_overrun_episode_company_rule,Overrun episodes: allowed companies,wms.overrun.episode,,crud,"[('company_id', 'in', company_ids)]"

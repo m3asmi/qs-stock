@@ -1,4 +1,0 @@
-id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
-access_wms_loading_discrepancy_user,wms.loading.discrepancy stock user,model_wms_loading_discrepancy,stock.group_stock_user,1,1,0,0
-access_wms_loading_discrepancy_manager,wms.loading.discrepancy stock manager,model_wms_loading_discrepancy,stock.group_stock_manager,1,1,0,1
-access_wms_loading_discrepancy_finance,wms.loading.discrepancy finance read,model_wms_loading_discrepancy,wms_security.group_finance,1,0,0,0

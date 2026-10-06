@@ -498,7 +498,7 @@ class ContractContract(models.Model):
         raw = (
             self.env["ir.config_parameter"]
             .sudo()
-            .get_param(self.MONTH_END_RECIPIENTS_PARAM, "")
+            .get_str(self.MONTH_END_RECIPIENTS_PARAM, "")
             or ""
         )
         ids = [

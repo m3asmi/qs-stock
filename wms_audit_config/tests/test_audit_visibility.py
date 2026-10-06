@@ -506,7 +506,7 @@ class TestAuditVisibility(TransactionCase):
 
     def _domain_models(self, xml_id, field_path):
         """Les modèles listés par le `in` du domaine, sans passer par l'ORM."""
-        domain = ast.literal_eval(self.env.ref(xml_id).domain_force)
+        domain = ast.literal_eval(self.env.ref(xml_id).domain)
         leaves = [leaf for leaf in domain if leaf[0] == field_path]
         self.assertEqual(len(leaves), 1, "un seul terme borne le domaine")
         self.assertEqual(leaves[0][1], "in")

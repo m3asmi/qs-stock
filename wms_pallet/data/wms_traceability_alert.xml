@@ -13,7 +13,7 @@
         <record id="activity_type_traceability_follow_up" model="mail.activity.type">
             <field name="name">Client traceability follow-up</field>
             <field name="summary">Client traceability information to follow up</field>
-            <field name="icon">fa-list-check</field>
+            <field name="icon">checklist</field>
             <field name="decoration_type">warning</field>
             <field name="res_model">wms.pallet</field>
             <field name="delay_count">0</field>
@@ -23,7 +23,7 @@
         <record id="activity_type_traceability_critical" model="mail.activity.type">
             <field name="name">Critical client traceability</field>
             <field name="summary">Critical traceability: lot and expiry date missing</field>
-            <field name="icon">fa-triangle-exclamation</field>
+            <field name="icon">warning</field>
             <field name="decoration_type">danger</field>
             <field name="res_model">wms.pallet</field>
             <field name="delay_count">0</field>

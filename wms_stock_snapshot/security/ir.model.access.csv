@@ -1,5 +1,0 @@
-id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
-access_wms_stock_snapshot_user,wms.stock.snapshot user,model_wms_stock_snapshot,stock.group_stock_user,1,0,0,0
-access_wms_stock_snapshot_manager,wms.stock.snapshot manager,model_wms_stock_snapshot,stock.group_stock_manager,1,1,1,1
-access_wms_snapshot_wizard_user,wms.snapshot.wizard user,model_wms_snapshot_wizard,stock.group_stock_user,1,0,0,0
-access_wms_snapshot_wizard_manager,wms.snapshot.wizard manager,model_wms_snapshot_wizard,stock.group_stock_manager,1,1,1,1

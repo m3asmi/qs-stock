@@ -5,7 +5,6 @@
         <field name="model">wms.dashboard.movement.wizard</field>
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">wms_dashboard.report_wms_dashboard_movement</field>
-        <field name="report_file">wms_dashboard.report_wms_dashboard_movement</field>
     </record>
 
     <record id="action_report_wms_dashboard_movement_xlsx" model="ir.actions.report">
@@ -13,7 +12,6 @@
         <field name="model">wms.dashboard.movement.wizard</field>
         <field name="report_type">xlsx</field>
         <field name="report_name">wms_dashboard.report_wms_dashboard_movement</field>
-        <field name="report_file">wms_dashboard_movement</field>
     </record>
 
     <template id="report_wms_dashboard_movement">
@@ -21,8 +19,8 @@
             <t t-call="web.external_layout">
                 <div class="page">
                     <h2>Mouvements</h2>
-                    <p><strong>Client :</strong> <span t-esc="owner_name"/></p>
-                    <p><strong>Période :</strong> <span t-esc="date_from"/> — <span t-esc="date_to"/></p>
+                    <p><strong>Client :</strong> <span t-out="owner_name"/></p>
+                    <p><strong>Période :</strong> <span t-out="date_from"/> — <span t-out="date_to"/></p>
                     <table class="table table-sm table-bordered mt-4">
                         <thead>
                             <tr>
@@ -38,15 +36,15 @@
                             <t t-if="docs">
                                 <t t-foreach="docs" t-as="line">
                                     <tr>
-                                        <td><span t-esc="line.date"/></td>
+                                        <td><span t-out="line.date"/></td>
                                         <td>
-                                            <span t-esc="'Entrée' if line.picking_id.picking_type_code == 'incoming'
+                                            <span t-out="'Entrée' if line.picking_id.picking_type_code == 'incoming'
                                                          else ('Sortie' if line.picking_id.picking_type_code == 'outgoing' else '')"/>
                                         </td>
-                                        <td><span t-esc="line.picking_id.name or ''"/></td>
-                                        <td><span t-esc="line.product_id.display_name"/></td>
-                                        <td class="text-end"><span t-esc="line.quantity" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
-                                        <td><span t-esc="line.location_dest_id.complete_name or ''"/></td>
+                                        <td><span t-out="line.picking_id.name or ''"/></td>
+                                        <td><span t-out="line.product_id.display_name"/></td>
+                                        <td class="text-end"><span t-out="line.quantity" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
+                                        <td><span t-out="line.location_dest_id.complete_name or ''"/></td>
                                     </tr>
                                 </t>
                             </t>

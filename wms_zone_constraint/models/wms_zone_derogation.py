@@ -415,7 +415,7 @@ class WmsZoneDerogation(models.Model):
             # verified in TASK-051) — passing it raises ValueError.
             "product_id": product.id,
             "product_uom_qty": self._wms_couple_qty(),
-            "product_uom": product.uom_id.id,
+            "uom_id": product.uom_id.id,
             "location_id": source.id,
             "location_dest_id": dest.id,
             "company_id": self.company_id.id,

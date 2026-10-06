@@ -3,7 +3,7 @@
 {
     "name": "Reception Valuation",
     "summary": "Declared value and insurance estimation on incoming pickings",
-    "version": "19.0.3.0.0",
+    "version": "20.0.3.0.0",
     "category": "Inventory/Warehouse",
     "author": "Qamar Soft",
     "license": "LGPL-3",

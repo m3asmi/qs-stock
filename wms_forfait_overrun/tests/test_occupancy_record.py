@@ -989,7 +989,7 @@ class TestOccupancyPurge(TestWmsOccupancyRecordBase):
         self.assertEqual(self.Occupancy._get_retention_months(), 24)
 
     def test_retention_is_configurable(self):
-        self.env["ir.config_parameter"].sudo().set_param(
+        self.env["ir.config_parameter"].sudo().set_str(
             "wms_forfait_overrun.retention_months", "6"
         )
         self.assertEqual(self.Occupancy._get_retention_months(), 6)
@@ -998,7 +998,7 @@ class TestOccupancyPurge(TestWmsOccupancyRecordBase):
         """D-5 : une valeur de paramètre rejetée ne doit pas l'être en silence."""
         logger = "odoo.addons.wms_forfait_overrun.models.wms_occupancy_record"
         for raw in ("abc", "0", "-1"):
-            self.env["ir.config_parameter"].sudo().set_param(
+            self.env["ir.config_parameter"].sudo().set_str(
                 "wms_forfait_overrun.retention_months", raw
             )
             with self.assertLogs(logger, level="WARNING") as captured:

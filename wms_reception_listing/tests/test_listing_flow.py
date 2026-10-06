@@ -41,7 +41,7 @@ class TestListingFlow(ReceptionListingCase):
     def _import_as_operator(self, rows=None, listing=None):
         if rows is None:
             with file_open(SAMPLE, "rb") as sample:
-                content = base64.b64encode(sample.read())
+                content = base64.b64encode(sample.read()).decode()
             filename = "exemple_listing_reception.xlsx"
         else:
             content, filename = make_xlsx(rows), "listing.xlsx"

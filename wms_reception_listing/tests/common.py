@@ -11,23 +11,26 @@ from odoo.tests.common import TransactionCase
 
 
 def make_xlsx(rows):
-    """Build an in-memory XLSX workbook without formulas."""
+    """Build an in-memory XLSX workbook without formulas, base64 as a str.
+
+    Odoo 20 binary fields refuse bytes: a base64 str is what RPC sends.
+    """
     workbook = Workbook()
     worksheet = workbook.active
     for row in rows:
         worksheet.append(row)
     buffer = io.BytesIO()
     workbook.save(buffer)
-    return base64.b64encode(buffer.getvalue())
+    return base64.b64encode(buffer.getvalue()).decode()
 
 
 def make_csv(rows):
-    """Build an in-memory UTF-8 CSV file."""
+    """Build an in-memory UTF-8 CSV file, base64 as a str (see make_xlsx)."""
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     for row in rows:
         writer.writerow(row)
-    return base64.b64encode(buffer.getvalue().encode("utf-8"))
+    return base64.b64encode(buffer.getvalue().encode("utf-8")).decode()
 
 
 def make_flow_034_rows():
@@ -90,18 +93,21 @@ class ReceptionListingCase(TransactionCase):
     def tearDown(self):
         for key, value in self._config_params.items():
             # Configuration parameters require administrative access in tests.
-            self.env["ir.config_parameter"].sudo().set_param(key, value)
+            self.env["ir.config_parameter"].sudo().set_str(key, value)
         super().tearDown()
 
     def _set_param(self, key, value):
         # Configuration parameters require administrative access in tests.
-        current = self.env["ir.config_parameter"].sudo().get_param(key)
+        current = self.env["ir.config_parameter"].sudo().get_str(key)
         if current is not None and key not in self._config_params:
             self._config_params[key] = current
         # Configuration parameters require administrative access in tests.
-        self.env["ir.config_parameter"].sudo().set_param(key, str(value))
+        self.env["ir.config_parameter"].sudo().set_str(key, str(value))
 
     def _import(self, file_b64, filename, owner=None, company=None):
+        if isinstance(file_b64, bytes):
+            # Odoo 20 binary fields refuse bytes: send base64 as a str, like RPC.
+            file_b64 = file_b64.decode()
         company = company or self.env.company
         wizard = self.env["wms.reception.listing.import"].with_company(company).create({
             "owner_id": (owner or self.owner).id,

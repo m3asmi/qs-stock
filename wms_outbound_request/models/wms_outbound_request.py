@@ -622,8 +622,9 @@ class WmsOutboundRequest(models.Model):
 
     def _wms_move_vals(self, line, picking, picking_type):
         self.ensure_one()
-        # Odoo 19 : ``stock.move.name`` n'existe plus, et ``product_uom`` est
-        # calculé depuis l'article — ne rien passer ici évite les deux pièges.
+        # ``stock.move.name`` n'existe plus depuis Odoo 19, et l'unité
+        # (``uom_id``, ``product_uom`` en 19.0) est calculée depuis l'article —
+        # ne rien passer ici évite les deux pièges.
         vals = {
             "picking_id": picking.id,
             "picking_type_id": picking_type.id,

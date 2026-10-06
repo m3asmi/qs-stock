@@ -17,7 +17,7 @@ PIXEL_PNG = base64.b64encode(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
         "YPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
     )
-)
+).decode()
 
 
 class TestScanProductPhoto(TransactionCase):

@@ -1,7 +1,0 @@
-id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
-access_wms_occupancy_record_user,wms.occupancy.record user,model_wms_occupancy_record,stock.group_stock_user,1,0,0,0
-access_wms_occupancy_record_manager,wms.occupancy.record manager,model_wms_occupancy_record,stock.group_stock_manager,1,0,0,0
-access_wms_occupancy_record_billing,wms.occupancy.record billing,model_wms_occupancy_record,wms_3pl_billing.group_resp_admin,1,0,0,0
-access_wms_overrun_episode_user,wms.overrun.episode user,model_wms_overrun_episode,stock.group_stock_user,1,0,0,0
-access_wms_overrun_episode_manager,wms.overrun.episode manager,model_wms_overrun_episode,stock.group_stock_manager,1,0,0,0
-access_wms_overrun_episode_billing,wms.overrun.episode billing,model_wms_overrun_episode,wms_3pl_billing.group_resp_admin,1,0,0,0

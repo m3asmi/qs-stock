@@ -1,7 +1,0 @@
-id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
-access_wms_dashboard_movement_wizard_user,wms.dashboard.movement.wizard user,model_wms_dashboard_movement_wizard,stock.group_stock_user,1,1,1,1
-access_wms_dashboard_pallet_report_wizard_user,wms.dashboard.pallet.report.wizard user,model_wms_dashboard_pallet_report_wizard,stock.group_stock_user,1,1,1,1
-access_wms_dashboard_month_end_wizard_user,wms.dashboard.month.end.wizard user,model_wms_dashboard_month_end_wizard,stock.group_stock_user,1,1,1,1
-access_wms_dashboard_dlc_wizard_user,wms.dashboard.dlc.wizard user,model_wms_dashboard_dlc_wizard,stock.group_stock_user,1,1,1,1
-access_wms_dashboard_expiry_alert_wizard_user,wms.dashboard.expiry.alert.wizard user,model_wms_dashboard_expiry_alert_wizard,stock.group_stock_user,1,1,1,1
-access_wms_pallet_portal,wms.pallet portal read (owner-scoped - INV-137),wms_pallet.model_wms_pallet,wms_security.group_client_portail,1,0,0,0

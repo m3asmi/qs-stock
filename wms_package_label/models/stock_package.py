@@ -50,7 +50,7 @@ class StockPackage(models.Model):
 
     # -- TASK-079: logistics-block label content (INV-120) -----------------
     # These read only core `stock` fields (quant_ids/contained_quant_ids,
-    # product_id, lot_id, product_uom_id) -- never wms.pallet, which this
+    # product_id, lot_id, uom_id) -- never wms.pallet, which this
     # module carries no manifest dependency on. The label's logistics block
     # must stay complete and scannable with wms_pallet absent, exactly as
     # the isolated wms_package_label-only install runs it.
@@ -99,7 +99,7 @@ class StockPackage(models.Model):
             lines.append(
                 {
                     "product": quant.product_id.display_name,
-                    "uom": quant.product_uom_id.name,
+                    "uom": quant.uom_id.name,
                     "quantity": quant.quantity,
                     "lot": quant.lot_id.name if quant.lot_id else "",
                     "expiry": expiry,

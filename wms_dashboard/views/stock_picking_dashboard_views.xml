@@ -9,7 +9,7 @@
         (TASK-082); `wms_vehicle_plate`/`wms_driver_name` come from
         wms_reports (TASK-084). No new field.
 
-        Backend-only: this view is not portal-exposed (no ir.model.access.csv
+        Backend-only: this view is not portal-exposed (no ir.access.csv
         grant for wms_security.group_client_portail on stock.picking), so
         INV-137 does not apply here — a portal user has zero ORM access to
         stock.picking regardless of this view (untouched from wms_portal's

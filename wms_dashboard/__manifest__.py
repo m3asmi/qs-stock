@@ -6,7 +6,7 @@
         "24 filtering dimensions as reusable search filters/groupings, "
         "and the client reports — pure view assembly, no new business field"
     ),
-    "version": "19.0.2.0.0",
+    "version": "20.0.2.0.0",
     "author": "Qamar Soft",
     "category": "Warehouse Management",
     "license": "LGPL-3",
@@ -38,8 +38,6 @@
         "wms_security",
     ],
     "data": [
-        "security/ir.model.access.csv",
-        "security/wms_dashboard_security.xml",
         "views/wms_pallet_dashboard_views.xml",
         "views/stock_picking_dashboard_views.xml",
         "views/wms_occupancy_dashboard_views.xml",
@@ -51,6 +49,7 @@
         "report/wms_dashboard_month_end_report.xml",
         "report/wms_dashboard_dlc_report.xml",
         "report/wms_dashboard_expiry_alert_report.xml",
+        'security/ir.access.csv',
     ],
     "installable": True,
     "application": False,

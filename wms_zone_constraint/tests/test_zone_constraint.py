@@ -1,9 +1,12 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 from odoo.exceptions import ValidationError
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, tagged
 
 
+# Odoo 20 place une classe sans étiquette en post_install, où les gardes des modules
+# installés après celui-ci s'appliquent ; at_install garde la position de 19.0.
+@tagged("at_install", "-post_install")
 class TestZoneConstraint(TransactionCase):
     """Unit tests for wms_zone_constraint.
 
@@ -84,7 +87,7 @@ class TestZoneConstraint(TransactionCase):
             {
                 "product_id": product.id,
                 "product_uom_qty": 1.0,
-                "product_uom": product.uom_id.id,
+                "uom_id": product.uom_id.id,
                 "location_id": self.loc_root.id,
                 "location_dest_id": dest.id,
             }
@@ -206,7 +209,7 @@ class TestZoneConstraint(TransactionCase):
             {
                 "product_id": product_produce.id,
                 "product_uom_qty": 1.0,
-                "product_uom": product_produce.uom_id.id,
+                "uom_id": product_produce.uom_id.id,
                 "location_id": self.loc_root.id,
                 "location_dest_id": loc_parent.id,
             }
@@ -220,7 +223,7 @@ class TestZoneConstraint(TransactionCase):
                 {
                     "move_id": move.id,
                     "product_id": product_produce.id,
-                    "product_uom_id": product_produce.uom_id.id,
+                    "uom_id": product_produce.uom_id.id,
                     "quantity": 1.0,
                     "location_id": self.loc_root.id,
                     "location_dest_id": loc_child_fish.id,  # putaway-resolved dest
@@ -259,7 +262,7 @@ class TestZoneConstraint(TransactionCase):
             {
                 "product_id": product_produce.id,
                 "product_uom_qty": 1.0,
-                "product_uom": product_produce.uom_id.id,
+                "uom_id": product_produce.uom_id.id,
                 "location_id": self.loc_root.id,
                 "location_dest_id": loc_child_produce.id,
             }
@@ -270,7 +273,7 @@ class TestZoneConstraint(TransactionCase):
             {
                 "move_id": move.id,
                 "product_id": product_produce.id,
-                "product_uom_id": product_produce.uom_id.id,
+                "uom_id": product_produce.uom_id.id,
                 "quantity": 1.0,
                 "location_id": self.loc_root.id,
                 "location_dest_id": loc_child_produce.id,

@@ -8,11 +8,14 @@ from lxml import etree
 
 from odoo.exceptions import ValidationError
 from odoo.tests import Form
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, tagged
 from odoo.tools import mute_logger
 from odoo.tools.safe_eval import safe_eval
 
 
+# Odoo 20 place une classe sans étiquette en post_install, où les gardes des modules
+# installés après celui-ci s'appliquent ; at_install garde la position de 19.0.
+@tagged("at_install", "-post_install")
 class TestPalletOpen(TransactionCase):
     @classmethod
     def _wms_disable_tier_validation(cls):
@@ -54,7 +57,7 @@ class TestPalletOpen(TransactionCase):
         )
         cls.internal_picking_type = cls.env.ref("stock.picking_type_internal")
 
-    def _product(self, name, tracking="none"):
+    def _product(self, name, tracking=False):
         vals = {"name": name, "is_storable": True, "tracking": tracking}
         if "wms_zone_category_id" in self.env["product.product"]._fields:
             vals["wms_zone_category_id"] = self.category.id

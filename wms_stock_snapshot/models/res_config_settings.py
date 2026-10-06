@@ -32,7 +32,7 @@ class ResConfigSettings(models.TransientModel):
         raw = (
             self.env["ir.config_parameter"]
             .sudo()
-            .get_param(self._wms_alert_param(), "")
+            .get_str(self._wms_alert_param(), "")
             or ""
         )
         # Même lecture tolérante que le modèle : séparateur virgule ou
@@ -44,7 +44,7 @@ class ResConfigSettings(models.TransientModel):
 
     def set_values(self):
         super().set_values()
-        self.env["ir.config_parameter"].sudo().set_param(
+        self.env["ir.config_parameter"].sudo().set_str(
             self._wms_alert_param(),
             ",".join(str(partner_id) for partner_id in self.wms_alert_recipient_ids.ids),
         )

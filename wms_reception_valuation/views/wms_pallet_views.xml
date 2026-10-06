@@ -12,7 +12,7 @@
                     <button name="action_view_reception"
                             type="object"
                             class="oe_stat_button"
-                            icon="fa-truck"
+                            icon="local_shipping"
                             invisible="not picking_id">
                         <div class="o_stat_info">
                             <span class="o_stat_text">Reception</span>

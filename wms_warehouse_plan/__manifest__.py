@@ -3,7 +3,7 @@
 {
     "name": "Warehouse Plan",
     "summary": "Physical chambers, depth bounds, and inactive cold-system positions",
-    "version": "19.0.2.0.0",
+    "version": "20.0.2.0.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "LGPL-3",
@@ -18,11 +18,11 @@
         "stock_location_position",
     ],
     "data": [
-        "security/ir.model.access.csv",
         # L'action de l'assistant précède la fiche chambre, qui la référence.
         "views/wms_location_generator_views.xml",
         "views/wms_chamber_views.xml",
         "views/stock_location_views.xml",
+        'security/ir.access.csv',
     ],
     "installable": True,
 }

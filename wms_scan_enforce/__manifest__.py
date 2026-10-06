@@ -4,7 +4,7 @@
     "name": "Scan Enforce",
     "summary": "Scan bloquant à la sortie et contrôle au chargement : match "
     "sur six dimensions, BL non validable sur écart non traité",
-    "version": "19.0.2.0.0",
+    "version": "20.0.2.0.0",
     "category": "Warehouse Management",
     "author": "Qamar Soft",
     "license": "LGPL-3",
@@ -27,18 +27,17 @@
     ],
     "data": [
         "security/wms_scan_enforce_groups.xml",
-        "security/ir.model.access.csv",
-        "security/wms_loading_discrepancy_security.xml",
         "data/wms_unscanned_cron.xml",
         "views/stock_barcodes_read_views.xml",
         "views/stock_picking_type_views.xml",
         "views/wms_loading_discrepancy_views.xml",
         "views/stock_picking_views.xml",
         "report/wms_delivery_note_discrepancy.xml",
+        'security/ir.access.csv',
     ],
     # Le bouton caméra n'est pas un widget de champ : il est monté par programme
     # dans stock_barcodes/static/src/views/form/form_controller.esm.js, ancré sur
-    # l'icône .barcode-info .fa-barcode de la vue de base. L'approche par widget de
+    # l'icône .barcode-info [data-icon='barcode'] de la vue de base. L'approche par widget de
     # champ a été abandonnée (crash OWL 2 sur t-component dynamique) — voir TASK-047.
     "post_init_hook": "post_init_hook",
     "installable": True,

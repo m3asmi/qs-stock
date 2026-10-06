@@ -1,3 +1,0 @@
-id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
-access_wms_report_stock_wizard_user,wms.report.stock.wizard user,model_wms_report_stock_wizard,stock.group_stock_user,1,1,1,1
-access_wms_report_expedition_wizard_user,wms.report.expedition.wizard user,model_wms_report_expedition_wizard,stock.group_stock_user,1,1,1,1

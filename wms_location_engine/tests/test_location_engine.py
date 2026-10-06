@@ -623,7 +623,7 @@ class TestLocationEngine(TransactionCase):
             {
                 "product_id": self.product.id,
                 "product_uom_qty": 5.0,
-                "product_uom": self.product.uom_id.id,
+                "uom_id": self.product.uom_id.id,
                 "location_id": self.stock_loc.id,
                 "location_dest_id": alternative.id,
                 "picking_id": picking.id,

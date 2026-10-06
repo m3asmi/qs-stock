@@ -565,7 +565,7 @@ class WmsReorgPlan(models.Model):
                 {
                     "picking_id": picking.id,
                     "product_id": pallet.product_id.id,
-                    "product_uom": pallet.product_id.uom_id.id,
+                    "uom_id": pallet.product_id.uom_id.id,
                     "product_uom_qty": qty,
                     "location_id": line.source_location_id.id,
                     "location_dest_id": line.dest_location_id.id,

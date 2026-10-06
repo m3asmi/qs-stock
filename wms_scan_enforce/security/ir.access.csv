@@ -1,0 +1,5 @@
+id,name,model_id,group_id/id,operation,domain
+access_wms_loading_discrepancy_user,wms.loading.discrepancy stock user,wms.loading.discrepancy,stock.group_stock_user,ru,
+access_wms_loading_discrepancy_manager,wms.loading.discrepancy stock manager,wms.loading.discrepancy,stock.group_stock_manager,rud,
+access_wms_loading_discrepancy_finance,wms.loading.discrepancy finance read,wms.loading.discrepancy,wms_security.group_finance,r,
+wms_loading_discrepancy_company_rule,Loading discrepancy: multi-company,wms.loading.discrepancy,,crud,"[('company_id', 'in', company_ids + [False])]"

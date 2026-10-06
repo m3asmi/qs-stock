@@ -46,19 +46,25 @@ class WmsPortalStock(CustomerPortal):
     #  Portal home counter                                                 #
     # ------------------------------------------------------------------ #
 
-    def _prepare_home_portal_values(self, counters):
-        values = super()._prepare_home_portal_values(counters)
-        if "stock_count" in counters:
+    def _prepare_portal_counter_values(self, counter):
+        """Odoo 20 : le compteur de la carte portal.entry « My Stock ».
+
+        Le comptage se fait sous les droits du client (``read``), comme la
+        page /my/stock : la règle du portail borne les quants à ses
+        propriétaires.
+        """
+        if counter == "stock_count":
             owner_partners = self._wms_portal_owner_partners()
-            stock_count = request.env["stock.quant"].search_count(
+            return (
+                "stock.quant",
                 [
                     ("owner_id", "in", owner_partners.ids),
                     ("location_id.usage", "=", "internal"),
                     ("quantity", ">", 0),
-                ]
+                ],
+                "read",
             )
-            values["stock_count"] = stock_count
-        return values
+        return super()._prepare_portal_counter_values(counter)
 
     # ------------------------------------------------------------------ #
     #  /my/stock — live stock list                                         #

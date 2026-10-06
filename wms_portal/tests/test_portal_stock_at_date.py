@@ -47,7 +47,7 @@ class TestPortalStockAtDate(TransactionCase):
             {
                 "product_id": self.product.id,
                 "product_uom_qty": qty,
-                "product_uom": self.product.uom_id.id,
+                "uom_id": self.product.uom_id.id,
                 "location_id": self.location_supplier.id,
                 "location_dest_id": self.location_stock.id,
             }
@@ -179,7 +179,7 @@ class TestPortalStockAtDate(TransactionCase):
     def test_un_export_forge_ne_rend_pas_le_stock_d_un_autre_client(self):
         """Le périmètre écrit dans l'export n'est pas une autorisation.
 
-        `ir.model.access.csv` donne la création de ce modèle transitoire au
+        `ir.access.csv` donne la création de ce modèle transitoire au
         groupe portail, et aucune règle d'enregistrement ne le couvre : un
         client peut donc créer un export portant le périmètre d'un autre, puis
         en demander le rendu — l'enregistrement est le sien. La résolution

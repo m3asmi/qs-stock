@@ -151,7 +151,7 @@ class TestWmsQwebReports(TransactionCase):
                 "picking_id": picking.id,
                 "product_id": self.product_no_img.id,
                 "product_uom_qty": 5.0,
-                "product_uom": self.product_no_img.uom_id.id,
+                "uom_id": self.product_no_img.uom_id.id,
                 "location_id": self.location_stock.id,
                 "location_dest_id": self.location_output.id,
             }
@@ -162,7 +162,7 @@ class TestWmsQwebReports(TransactionCase):
                 "picking_id": picking.id,
                 "move_id": move.id,
                 "product_id": self.product_no_img.id,
-                "product_uom_id": self.product_no_img.uom_id.id,
+                "uom_id": self.product_no_img.uom_id.id,
                 "location_id": self.location_stock.id,
                 "location_dest_id": self.location_output.id,
                 "quantity": 3.0,  # O19: qty_done renamed to quantity
@@ -272,7 +272,7 @@ class TestWmsQwebReports(TransactionCase):
                 "picking_id": picking.id,
                 "product_id": product.id,
                 "product_uom_qty": quantity,
-                "product_uom": product.uom_id.id,
+                "uom_id": product.uom_id.id,
                 "location_id": self.location_stock.id,
                 "location_dest_id": self.location_output.id,
                 "state": "assigned",
@@ -283,7 +283,7 @@ class TestWmsQwebReports(TransactionCase):
                 "picking_id": picking.id,
                 "move_id": move.id,
                 "product_id": product.id,
-                "product_uom_id": product.uom_id.id,
+                "uom_id": product.uom_id.id,
                 "location_id": self.location_stock.id,
                 "location_dest_id": self.location_output.id,
                 "quantity": quantity,  # O19: qty_done renamed to quantity

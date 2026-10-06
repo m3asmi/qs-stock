@@ -1,0 +1,17 @@
+id,name,model_id,group_id/id,operation,domain
+rule_auditlog_log_wms_billing_scope,Auditlog: billing profiles see only the six audited models,auditlog.log,wms_3pl_billing.group_resp_admin,r,"[('model_id.model', 'in', [
+            'wms.tariff.config',
+            'account.move',
+            'wms.occupancy.record',
+            'wms.pallet',
+            'stock.picking',
+            'wms.zone.derogation',
+        ])]"
+rule_auditlog_log_line_wms_billing_scope,Auditlog: billing profiles see only lines of the six audited models,auditlog.log.line,wms_3pl_billing.group_resp_admin,r,"[('log_id.model_id.model', 'in', [
+            'wms.tariff.config',
+            'account.move',
+            'wms.occupancy.record',
+            'wms.pallet',
+            'stock.picking',
+            'wms.zone.derogation',
+        ])]"

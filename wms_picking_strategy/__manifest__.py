@@ -4,7 +4,7 @@
 {
     "name": "Picking Strategy",
     "summary": "Sélecteur « Stratégie de préparation » sur le bon de sortie",
-    "version": "19.0.2.0.0",
+    "version": "20.0.2.0.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "LGPL-3",

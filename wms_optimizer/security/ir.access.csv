@@ -1,0 +1,6 @@
+id,name,model_id,group_id/id,operation,domain
+access_wms_reorg_plan_user,wms.reorg.plan user,wms.reorg.plan,stock.group_stock_user,cr,
+access_wms_reorg_plan_manager,wms.reorg.plan manager,wms.reorg.plan,stock.group_stock_manager,crud,
+access_wms_reorg_plan_line_user,wms.reorg.plan.line user,wms.reorg.plan.line,stock.group_stock_user,cr,
+access_wms_reorg_plan_line_manager,wms.reorg.plan.line manager,wms.reorg.plan.line,stock.group_stock_manager,crud,
+access_wms_reorg_release_room_wizard_user,wms.reorg.release.room.wizard user,wms.reorg.release.room.wizard,stock.group_stock_user,crud,

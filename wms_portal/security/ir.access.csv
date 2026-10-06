@@ -1,0 +1,15 @@
+id,name,model_id,group_id/id,operation,domain
+access_wms_portal_stock_history_portal,wms.portal.stock.history portal read,wms.portal.stock.history,base.group_portal,cr,
+access_wms_portal_stock_history_user,wms.portal.stock.history stock user,wms.portal.stock.history,stock.group_stock_user,crud,
+access_wms_portal_stock_history_finance,wms.portal.stock.history finance,wms.portal.stock.history,wms_security.group_finance,crud,
+rule_stock_quant_portal_owner,Stock Quant: portal user sees only own owner scope,stock.quant,base.group_portal,r,"
+            [('owner_id', 'child_of', user.partner_id.commercial_partner_id.id)]
+        "
+access_product_product_portal,product.product portal read,product.product,base.group_portal,r,
+access_product_template_portal,product.template portal read,product.template,base.group_portal,r,
+rule_stock_location_portal_reservation,Un client du portail ne voit pas les zones réservées à un autre,stock.location,base.group_portal,r,"
+            ['|',
+             ('wms_reserved_owner_id', '=', False),
+             ('wms_reserved_owner_id', 'child_of', user.partner_id.commercial_partner_id.id)]
+        "
+access_stock_lot_portal,stock.lot portal read,stock.lot,base.group_portal,r,

@@ -81,7 +81,7 @@ class TestWmsPalletValuationBase(AccountTestInvoicingCommon):
         # cette valeur.
         cls.env.company.wms_taux_assurance = 0.17
         cls.owner = cls.env["res.partner"].create(
-            {"name": "Client Valorisation", "company_type": "company"}
+            {"name": "Client Valorisation"}
         )
         category_vals = {"name": "PEC valorisation"}
         if "code" in cls.env["wms.zone.category"]._fields:
@@ -751,7 +751,7 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
             {
                 "picking_id": picking.id,
                 "product_id": self.product.id,
-                "product_uom": self.product.uom_id.id,
+                "uom_id": self.product.uom_id.id,
                 "product_uom_qty": 1.0,
                 "location_id": picking.location_id.id,
                 "location_dest_id": picking.location_dest_id.id,
@@ -767,7 +767,7 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
                     "move_id": move.id,
                     "picking_id": picking.id,
                     "product_id": self.product.id,
-                    "product_uom_id": self.product.uom_id.id,
+                    "uom_id": self.product.uom_id.id,
                     "quantity": 1.0,
                     "location_id": picking.location_id.id,
                     "location_dest_id": picking.location_dest_id.id,
@@ -842,7 +842,7 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
     def _stock_user(self, login, authorized=False, manager=False):
         """Un magasinier, un responsable stock, ou l'un des deux habilité aux
         tarifs. Le responsable stock est celui que l'ACL laisse supprimer une
-        palette (``wms_pallet/security/ir.model.access.csv``)."""
+        palette (``wms_pallet/security/ir.access.csv``)."""
         groups = [
             self.env.ref(
                 "stock.group_stock_manager"
@@ -1080,8 +1080,16 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
             "Une modification autorisée doit laisser une trace dans le fil "
             "(Autorisation restreinte + historique).",
         )
+        # Odoo 20 écrit le suivi dans le corps du message (« ancien → nouveau
+        # (Libellé) ») ; les enregistrements de valeurs suivies n'existent
+        # qu'avec le module optionnel mail_tracking.
+        label = (
+            self.env["ir.model.fields"]
+            ._get("wms.pallet", "unit_price_kg")
+            .field_description
+        )
         self.assertIn(
-            "unit_price_kg",
-            messages_after.mapped("tracking_value_ids.field_id.name"),
+            f"<i>({label})</i>",
+            "".join(str(body) for body in messages_after.mapped("body")),
             "Le champ modifié doit apparaître dans les valeurs suivies.",
         )

@@ -6,7 +6,6 @@
         <field name="model">wms.report.stock.wizard</field>
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">wms_reports.report_wms_stock_by_client</field>
-        <field name="report_file">wms_reports.report_wms_stock_by_client</field>
     </record>
 
     <!-- Report action: Stock by Client (XLSX) -->
@@ -15,7 +14,6 @@
         <field name="model">wms.report.stock.wizard</field>
         <field name="report_type">xlsx</field>
         <field name="report_name">wms_reports.report_wms_stock_by_client</field>
-        <field name="report_file">wms_stock_by_client</field>
     </record>
 
     <!-- QWeb template: Per-client stock quantities -->
@@ -38,11 +36,11 @@
                     <h2>Stock par client</h2>
                     <p>
                         <strong>Client :</strong>
-                        <span t-esc="owner_name" />
+                        <span t-out="owner_name" />
                     </p>
                     <p>
                         <strong>Date :</strong>
-                        <span t-esc="date" />
+                        <span t-out="date" />
                     </p>
 
                     <table class="table table-sm table-bordered mt-4">
@@ -60,19 +58,19 @@
                                 <t t-foreach="docs" t-as="quant">
                                     <tr>
                                         <td>
-                                            <span t-esc="quant.product_id.name" />
+                                            <span t-out="quant.product_id.name" />
                                         </td>
                                         <td>
-                                            <span t-esc="quant.product_id.default_code or ''" />
+                                            <span t-out="quant.product_id.default_code or ''" />
                                         </td>
                                         <td>
-                                            <span t-esc="quant.location_id.complete_name" />
+                                            <span t-out="quant.location_id.complete_name" />
                                         </td>
                                         <td class="text-end">
-                                            <span t-esc="quant.quantity" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}" />
+                                            <span t-out="quant.quantity" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}" />
                                         </td>
                                         <td>
-                                            <span t-esc="quant.product_uom_id.name" />
+                                            <span t-out="quant.uom_id.name" />
                                         </td>
                                     </tr>
                                 </t>

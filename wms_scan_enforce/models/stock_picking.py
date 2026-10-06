@@ -62,7 +62,6 @@ from markupsafe import Markup
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
-from odoo.tools import float_compare, float_is_zero
 
 from .wms_loading_discrepancy import DIMENSIONS, _INTERNAL_WRITE_KEY
 
@@ -283,7 +282,7 @@ class StockPicking(models.Model):
             # `sudo` : constater un écart est un acte du système, pas de
             # l'utilisateur — le cariste qui valide n'a pas, et ne doit pas
             # avoir, le droit de créer ou de clore un écart à la main
-            # (ir.model.access.csv : create=0 pour tout le monde).
+            # (ir.access.csv : aucune permission de création, pour personne).
             stale.sudo()._wms_mark_resolved()
         known = {gap._wms_match_key() for gap in (live - stale)}
         new_vals = [
@@ -333,9 +332,8 @@ class StockPicking(models.Model):
         # Un mouvement qu'aucune ligne de la demande ne réclame : de la
         # marchandise que le client n'a pas demandée s'apprête à sortir.
         for move in self.move_ids - matched:
-            if move.state == "cancel" or float_is_zero(
-                move.product_uom_qty,
-                precision_rounding=move.product_id.uom_id.rounding,
+            if move.state == "cancel" or move.product_id.uom_id.is_zero(
+                move.product_uom_qty
             ):
                 continue
             found.append(
@@ -365,7 +363,7 @@ class StockPicking(models.Model):
             ]
         found = []
         move_lines = move.move_line_ids
-        rounding = move.product_id.uom_id.rounding or 0.01
+        uom = move.product_id.uom_id
         loaded_qty = sum(move_lines.mapped("quantity"))
         pallet_by_package = self._wms_pallet_by_package(move_lines)
 
@@ -383,7 +381,7 @@ class StockPicking(models.Model):
             )
 
         # 2. Quantité — demandé contre chargé.
-        if float_compare(loaded_qty, line.quantity, precision_rounding=rounding):
+        if uom.compare(loaded_qty, line.quantity):
             found.append(
                 self._wms_gap_vals(
                     "quantity",
@@ -444,7 +442,7 @@ class StockPicking(models.Model):
             for move_line in move_lines
             if pallet_by_package.get(move_line.package_id.id)
         )
-        if float_compare(traced_qty, loaded_qty, precision_rounding=rounding):
+        if uom.compare(traced_qty, loaded_qty):
             found.append(
                 self._wms_gap_vals(
                     "carton",

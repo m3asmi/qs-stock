@@ -4,7 +4,7 @@
     "name": "Reception Control",
     "summary": "Fiche digitale de contrôle de réception avec statuts par "
     "palette",
-    "version": "19.0.2.0.0",
+    "version": "20.0.2.0.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "LGPL-3",
@@ -18,8 +18,6 @@
         "wms_reception_listing",
     ],
     "data": [
-        "security/ir.model.access.csv",
-        "security/wms_reception_control_security.xml",
         "data/wms_reception_control_sequence.xml",
         "views/wms_pallet_views.xml",
         "views/wms_reception_control_views.xml",
@@ -28,6 +26,7 @@
         "views/res_partner_views.xml",
         "views/wms_reception_listing_views.xml",
         "wizards/wms_reception_arrival_views.xml",
+        'security/ir.access.csv',
     ],
     "installable": True,
 }

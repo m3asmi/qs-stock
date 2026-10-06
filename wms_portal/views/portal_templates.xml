@@ -1,24 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Add Stock counter card to /my home portal -->
-    <template id="portal_my_home_stock" name="Portal My Home: Stock Entry"
-              inherit_id="portal.portal_my_home">
-        <xpath expr="//div[hasclass('o_portal_docs')]" position="inside">
-            <t t-call="portal.portal_docs_entry">
-                <t t-set="title">My Stock</t>
-                <t t-set="url">/my/stock</t>
-                <t t-set="placeholder_count">stock_count</t>
-            </t>
-        </xpath>
-    </template>
+    <!-- La carte « My Stock » de l'accueil /my est un portal.entry
+         (data/portal_entry_data.xml).
+         Odoo 20 : un t-set placé dans le corps d'un t-call n'atteint plus le
+         gabarit appelé ; les variables passent en attributs du t-call. -->
 
     <!-- /my/stock — Live stock list -->
     <template id="portal_my_stock" name="My Stock">
-        <t t-call="portal.portal_layout">
-            <t t-set="breadcrumbs_searchbar" t-value="True"/>
-            <t t-call="portal.portal_searchbar">
-                <t t-set="title">My Stock</t>
-            </t>
+        <t t-call="portal.portal_layout" breadcrumbs_searchbar="True">
+            <t t-call="portal.portal_searchbar" breadcrumbs_searchbar="True" title.translate="My Stock"/>
             <t t-if="not quants">
                 <div class="alert alert-info" role="status">
                     No stock on hand for your account.
@@ -44,11 +34,11 @@
                             <tbody>
                                 <t t-foreach="quants" t-as="quant">
                                     <tr>
-                                        <td><t t-esc="quant.product_id.display_name"/></td>
-                                        <td><t t-esc="quant.location_id.wms_chamber_id.name or ''"/></td>
-                                        <td><t t-esc="quant.lot_id.name or ''"/></td>
-                                        <td class="text-end"><t t-esc="quant.quantity"/></td>
-                                        <td t-if="show_owner_column"><t t-esc="quant.owner_id.display_name"/></td>
+                                        <td><t t-out="quant.product_id.display_name"/></td>
+                                        <td><t t-out="quant.location_id.wms_chamber_id.name or ''"/></td>
+                                        <td><t t-out="quant.lot_id.name or ''"/></td>
+                                        <td class="text-end"><t t-out="quant.quantity"/></td>
+                                        <td t-if="show_owner_column"><t t-out="quant.owner_id.display_name"/></td>
                                     </tr>
                                 </t>
                             </tbody>
@@ -67,11 +57,8 @@
 
     <!-- /my/stock/history — Date picker + result -->
     <template id="portal_stock_history" name="Stock History">
-        <t t-call="portal.portal_layout">
-            <t t-set="breadcrumbs_searchbar" t-value="True"/>
-            <t t-call="portal.portal_searchbar">
-                <t t-set="title">Stock History</t>
-            </t>
+        <t t-call="portal.portal_layout" breadcrumbs_searchbar="True">
+            <t t-call="portal.portal_searchbar" breadcrumbs_searchbar="True" title.translate="Stock History"/>
             <div class="card mb-3">
                 <div class="card-header"><h5 class="mb-0">Stock as of date</h5></div>
                 <div class="card-body">
@@ -90,7 +77,7 @@
                         </div>
                     </form>
                     <t t-if="error">
-                        <div class="alert alert-danger mt-2" role="alert"><t t-esc="error"/></div>
+                        <div class="alert alert-danger mt-2" role="alert"><t t-out="error"/></div>
                     </t>
                 </div>
             </div>
@@ -103,7 +90,7 @@
                     <div class="card mb-3">
                         <div class="card-header">
                             <h5 class="mb-0">
-                                Stock as of <t t-esc="history_date"/>
+                                Stock as of <t t-out="history_date"/>
                             </h5>
                         </div>
                         <div class="card-body p-0">
@@ -121,11 +108,11 @@
                                 <tbody>
                                     <t t-foreach="history_lines" t-as="line">
                                         <tr>
-                                            <td><t t-esc="line.product_id.display_name"/></td>
-                                            <td><t t-esc="line.location_id.wms_chamber_id.name or ''"/></td>
-                                            <td><t t-esc="line.lot_id.name or ''"/></td>
-                                            <td class="text-end"><t t-esc="line.quantity"/></td>
-                                            <td t-if="show_owner_column"><t t-esc="line.owner_id.display_name"/></td>
+                                            <td><t t-out="line.product_id.display_name"/></td>
+                                            <td><t t-out="line.location_id.wms_chamber_id.name or ''"/></td>
+                                            <td><t t-out="line.lot_id.name or ''"/></td>
+                                            <td class="text-end"><t t-out="line.quantity"/></td>
+                                            <td t-if="show_owner_column"><t t-out="line.owner_id.display_name"/></td>
                                         </tr>
                                     </t>
                                 </tbody>

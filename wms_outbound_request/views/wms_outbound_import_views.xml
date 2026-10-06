@@ -17,7 +17,7 @@
                        download="exemple_demande_sortie.xlsx"
                        class="btn btn-link p-0 fw-bold"
                        title="Télécharger un fichier exemple">
-                        <i class="fa fa-download me-1" aria-hidden="true"/>Télécharger un fichier exemple
+                        <i class="oi me-1" data-icon="download" aria-hidden="true"/>Télécharger un fichier exemple
                     </a>
                 </div>
                 <group>

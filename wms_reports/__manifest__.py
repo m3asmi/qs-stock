@@ -6,7 +6,7 @@
         "Delivery note with product photo and owner filter, carrier note, "
         "per-client stock and expedition XLSX reports"
     ),
-    "version": "19.0.2.0.0",
+    "version": "20.0.2.0.0",
     "author": "Qamar Soft",
     "category": "Warehouse Management",
     "license": "LGPL-3",
@@ -28,7 +28,6 @@
         "wms_stock_snapshot",
     ],
     "data": [
-        "security/ir.model.access.csv",
         "data/mail_templates.xml",
         "data/ir_cron.xml",
         "wizard/wms_report_stock_wizard_views.xml",
@@ -39,6 +38,7 @@
         "report/wms_report_expedition_by_client.xml",
         "views/stock_picking_views.xml",
         "views/ir_actions_report_menus.xml",
+        'security/ir.access.csv',
     ],
     "installable": True,
 }

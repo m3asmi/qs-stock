@@ -116,7 +116,7 @@ class TestWmsCarrierNote(TransactionCase):
                 "picking_id": picking.id,
                 "product_id": self.product.id,
                 "product_uom_qty": qty_each * len(pallets),
-                "product_uom": self.product.uom_id.id,
+                "uom_id": self.product.uom_id.id,
                 "location_id": self.location_stock.id,
                 "location_dest_id": self.location_output.id,
                 "state": "assigned",
@@ -128,7 +128,7 @@ class TestWmsCarrierNote(TransactionCase):
                     "picking_id": picking.id,
                     "move_id": move.id,
                     "product_id": self.product.id,
-                    "product_uom_id": self.product.uom_id.id,
+                    "uom_id": self.product.uom_id.id,
                     "location_id": self.location_stock.id,
                     "location_dest_id": self.location_output.id,
                     "package_id": pallet.package_id.id,
@@ -276,7 +276,7 @@ class TestWmsCarrierNote(TransactionCase):
                 "picking_id": picking.id,
                 "product_id": self.product.id,
                 "product_uom_qty": 3,
-                "product_uom": self.product.uom_id.id,
+                "uom_id": self.product.uom_id.id,
                 "location_id": self.location_stock.id,
                 "location_dest_id": self.location_output.id,
             }
@@ -315,7 +315,7 @@ class TestWmsCarrierNote(TransactionCase):
                 "picking_id": picking.id,
                 "product_id": self.product.id,
                 "product_uom_qty": 5,
-                "product_uom": self.product.uom_id.id,
+                "uom_id": self.product.uom_id.id,
                 "location_id": self.location_stock.id,
                 "location_dest_id": self.location_output.id,
             }
@@ -465,7 +465,7 @@ class TestWmsClientReportMailer(TransactionCase):
         watcher = self.env["res.partner"].create(
             {"name": "Exploitation", "email": "exploit@example.com"}
         )
-        self.Params.set_param(
+        self.Params.set_str(
             self.Mailer.COPY_RECIPIENTS_PARAM, str(watcher.id)
         )
 
@@ -505,7 +505,7 @@ class TestWmsClientReportMailer(TransactionCase):
                 "group_ids": [(6, 0, [self.env.ref("base.group_portal").id])],
             }
         )
-        self.Params.set_param(
+        self.Params.set_str(
             self.Mailer.COPY_RECIPIENTS_PARAM, str(portal_partner.id)
         )
 

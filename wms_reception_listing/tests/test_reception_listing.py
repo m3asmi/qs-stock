@@ -1,6 +1,5 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
-import base64
 import math
 from datetime import date
 
@@ -562,7 +561,7 @@ class TestReceptionListing(ReceptionListingCase):
         note = self.env["ir.attachment"].create(
             {
                 "name": "unrelated.txt",
-                "datas": base64.b64encode(b"unrelated"),
+                "raw": b"unrelated",
                 "res_model": "wms.reception.listing",
                 "res_id": listing.id,
                 "mimetype": "text/plain",

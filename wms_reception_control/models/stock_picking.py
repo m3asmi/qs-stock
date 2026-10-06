@@ -3,7 +3,6 @@
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.tools.float_utils import float_compare
 
 
 class StockPicking(models.Model):
@@ -416,7 +415,7 @@ class StockPicking(models.Model):
                         "picking_id": picking.id,
                         "product_id": line.product_id.id,
                         "product_uom_qty": line.quantity,
-                        "product_uom": line.uom_id.id,
+                        "uom_id": line.uom_id.id,
                         "location_id": picking.location_id.id,
                         "location_dest_id": (
                             line.validated_location_id
@@ -527,7 +526,7 @@ class StockPicking(models.Model):
             (target[1:]).unlink()
             target = target[:1] or self._wms_new_control_move_line(line)
             lot = self.env["stock.lot"]
-            if product.tracking != "none":
+            if product.tracking:
                 lot = line.lot_id or line._get_pending_lot()
             values = {
                 "quantity": line.uom_id._compute_quantity(
@@ -559,7 +558,7 @@ class StockPicking(models.Model):
         def serves_the_lot(move):
             # Un mouvement par (article, lot) : la demande du lot annoncé, ou
             # celle déjà née ici pour ce même lot non annoncé.
-            if product.tracking == "none":
+            if not product.tracking:
                 return True
             if "wms_announced_lot_id" in move._fields and move.wms_announced_lot_id:
                 return move.wms_announced_lot_id == lot
@@ -572,7 +571,7 @@ class StockPicking(models.Model):
                     "picking_id": self.id,
                     "product_id": product.id,
                     "product_uom_qty": line.quantity,
-                    "product_uom": line.uom_id.id,
+                    "uom_id": line.uom_id.id,
                     "location_id": self.location_id.id,
                     "location_dest_id": self.location_dest_id.id,
                 }
@@ -584,7 +583,7 @@ class StockPicking(models.Model):
                 "move_id": move.id,
                 "picking_id": self.id,
                 "product_id": product.id,
-                "product_uom_id": product.uom_id.id,
+                "uom_id": product.uom_id.id,
                 "quantity": 0.0,
                 "location_id": self.location_id.id,
                 "location_dest_id": self.location_dest_id.id,
@@ -605,7 +604,7 @@ class StockPicking(models.Model):
             move._set_quantity_done(line.quantity)
             if "owner_id" in move.move_line_ids._fields:
                 move.move_line_ids.owner_id = line.control_id.owner_id
-            if line.product_id.tracking != "none":
+            if line.product_id.tracking:
                 lot = line.lot_id or line._get_pending_lot()
                 move.move_line_ids.lot_id = lot
 
@@ -637,7 +636,7 @@ class StockPicking(models.Model):
             product = line.product_id
             destination = line.validated_location_id or self.location_dest_id
             lot = self.env["stock.lot"]
-            if product.tracking != "none":
+            if product.tracking:
                 lot = line.lot_id or line._get_pending_lot()
             quantity = line.uom_id._compute_quantity(
                 line.quantity, product.uom_id, round=False
@@ -653,7 +652,7 @@ class StockPicking(models.Model):
             lambda move_line: move_line.move_id.state != "cancel"
         )
         for move_line in move_lines.filtered(
-            lambda item: item.product_id.tracking != "none" and not item.lot_id
+            lambda item: item.product_id.tracking and not item.lot_id
         ):
             candidates = [
                 key
@@ -675,12 +674,12 @@ class StockPicking(models.Model):
                     )
                 )
             product = move_line.product_id
-            quantity = move_line.product_uom_id._compute_quantity(
+            quantity = move_line.uom_id._compute_quantity(
                 move_line.quantity, product.uom_id, round=False
             )
             lot = (
                 move_line.lot_id
-                if product.tracking != "none"
+                if product.tracking
                 else self.env["stock.lot"]
             )
             key = (product, move_line.location_dest_id, lot)
@@ -690,10 +689,9 @@ class StockPicking(models.Model):
     def _compare_reception_quantities(self, controlled, physical):
         for key in set(controlled) | set(physical):
             product, destination, lot = key
-            if float_compare(
+            if product.uom_id.compare(
                 controlled.get(key, 0.0),
                 physical.get(key, 0.0),
-                precision_rounding=product.uom_id.rounding,
             ):
                 raise UserError(
                     _(

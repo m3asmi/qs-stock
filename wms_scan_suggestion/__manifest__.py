@@ -4,7 +4,7 @@
     "name": "Scan Suggestion",
     "summary": "Proposition d'emplacement et son motif dans l'écran de scan "
     "de réception",
-    "version": "19.0.2.0.0",
+    "version": "20.0.2.0.0",
     "category": "Warehouse Management",
     "author": "Qamar Soft",
     "license": "LGPL-3",

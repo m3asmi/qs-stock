@@ -1,0 +1,13 @@
+id,name,model_id,group_id/id,operation,domain
+access_wms_outbound_request_user,wms.outbound.request user,wms.outbound.request,stock.group_stock_user,cru,
+access_wms_outbound_request_manager,wms.outbound.request manager,wms.outbound.request,stock.group_stock_manager,crud,
+access_wms_outbound_request_finance,wms.outbound.request finance read,wms.outbound.request,wms_security.group_finance,r,
+wms_outbound_request_company_rule,Outbound request multi-company isolation,wms.outbound.request,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_outbound_request_line_user,wms.outbound.request.line user,wms.outbound.request.line,stock.group_stock_user,cru,
+access_wms_outbound_request_line_manager,wms.outbound.request.line manager,wms.outbound.request.line,stock.group_stock_manager,crud,
+access_wms_outbound_request_line_finance,wms.outbound.request.line finance read,wms.outbound.request.line,wms_security.group_finance,r,
+wms_outbound_request_line_company_rule,Outbound request line multi-company isolation,wms.outbound.request.line,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_outbound_request_import_user,wms.outbound.request.import user,wms.outbound.request.import,stock.group_stock_user,cru,
+wms_outbound_request_import_company_rule,Outbound request import multi-company isolation,wms.outbound.request.import,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_outbound_line_add_coordinator,wms.outbound.line.add coordinator,wms.outbound.line.add,wms_security.group_coordinateur_logistique,cru,
+access_wms_outbound_line_add_manager,wms.outbound.line.add manager,wms.outbound.line.add,stock.group_stock_manager,cru,

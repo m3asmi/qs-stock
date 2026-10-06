@@ -4,7 +4,7 @@
     "name": "Location Proposal Engine",
     "summary": "Socle du moteur de proposition d'emplacement et ses cinq "
     "critères durs",
-    "version": "19.0.2.0.0",
+    "version": "20.0.2.0.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "LGPL-3",
@@ -17,7 +17,6 @@
         "wms_putaway_abc",
     ],
     "data": [
-        "security/wms_location_reservation_security.xml",
         "views/wms_location_engine_views.xml",
     ],
     "installable": True,

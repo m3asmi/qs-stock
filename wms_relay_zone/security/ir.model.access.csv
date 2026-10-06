@@ -1,5 +1,0 @@
-id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
-access_wms_relay_review_user,wms.relay.review user,model_wms_relay_review,stock.group_stock_user,1,0,0,0
-access_wms_relay_review_manager,wms.relay.review manager,model_wms_relay_review,stock.group_stock_manager,1,1,1,1
-access_wms_relay_review_line_user,wms.relay.review.line user,model_wms_relay_review_line,stock.group_stock_user,1,0,0,0
-access_wms_relay_review_line_manager,wms.relay.review.line manager,model_wms_relay_review_line,stock.group_stock_manager,1,1,1,1

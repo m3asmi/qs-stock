@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 
 from odoo.exceptions import UserError, ValidationError
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, tagged
 
 
 def _wms_category_vals(env):
@@ -19,6 +19,9 @@ def _wms_category_vals(env):
     return {"wms_zone_category_id": category.id} if category else {}
 
 
+# Odoo 20 place une classe sans étiquette en post_install, où les gardes des modules
+# installés après celui-ci s'appliquent ; at_install garde la position de 19.0.
+@tagged("at_install", "-post_install")
 class TestWmsReceptionValuation(TransactionCase):
     @classmethod
     def setUpClass(cls):
@@ -71,7 +74,7 @@ class TestWmsReceptionValuation(TransactionCase):
                         {
                             "product_id": self.product.id,
                             "product_uom_qty": 1.0,
-                            "product_uom": self.product.uom_id.id,
+                            "uom_id": self.product.uom_id.id,
                             "location_id": self.supplier_location.id,
                             "location_dest_id": self.stock_location.id,
                         },
@@ -94,7 +97,7 @@ class TestWmsReceptionValuation(TransactionCase):
                         {
                             "product_id": self.product.id,
                             "product_uom_qty": 1.0,
-                            "product_uom": self.product.uom_id.id,
+                            "uom_id": self.product.uom_id.id,
                             "location_id": self.stock_location.id,
                             "location_dest_id": self.customer_location.id,
                         },
@@ -170,7 +173,7 @@ class TestWmsReceptionValuation(TransactionCase):
                         {
                             "product_id": self.product.id,
                             "product_uom_qty": 1.0,
-                            "product_uom": self.product.uom_id.id,
+                            "uom_id": self.product.uom_id.id,
                             "location_id": self.supplier_location.id,
                             "location_dest_id": self.stock_location.id,
                         },
@@ -358,8 +361,16 @@ class TestWmsReceptionValuation(TransactionCase):
             message_count_before,
             "Une modification autorisée doit laisser une trace dans le fil.",
         )
+        # Odoo 20 écrit le suivi dans le corps du message (« ancien → nouveau
+        # (Libellé) ») ; les enregistrements de valeurs suivies n'existent
+        # qu'avec le module optionnel mail_tracking.
+        label = (
+            self.env["ir.model.fields"]
+            ._get("stock.picking", "wms_valeur_declaree")
+            .field_description
+        )
         self.assertIn(
-            "wms_valeur_declaree",
-            messages_after.mapped("tracking_value_ids.field_id.name"),
+            f"<i>({label})</i>",
+            "".join(str(body) for body in messages_after.mapped("body")),
             "Le champ modifié doit apparaître dans les valeurs suivies.",
         )

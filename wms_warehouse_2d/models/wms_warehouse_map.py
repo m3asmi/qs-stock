@@ -559,7 +559,7 @@ class WmsWarehouseMap(models.AbstractModel):
                     "owner": quant.owner_id.display_name or "",
                     "package": quant.package_id.name or "",
                     "quantity": quant.quantity,
-                    "uom": quant.product_uom_id.display_name or "",
+                    "uom": quant.uom_id.display_name or "",
                     "in_date": self._wms_entry_date(quant),
                 }
             )

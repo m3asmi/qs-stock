@@ -21,12 +21,12 @@
                 <field name="accepted_by_id" readonly="1" optional="show"/>
                 <field name="accepted_datetime" readonly="1" optional="hide"/>
                 <field name="state" widget="badge" readonly="1"/>
-                <button name="action_accept" type="object" icon="fa-check"
+                <button name="action_accept" type="object" icon="check"
                         string="Accepter l'écart"
                         groups="wms_scan_enforce.group_loading_discrepancy_accept"
                         invisible="state != 'open'"/>
                 <button name="action_revoke_acceptance" type="object"
-                        icon="fa-undo" string="Annuler l'acceptation"
+                        icon="undo" string="Annuler l'acceptation"
                         groups="wms_scan_enforce.group_loading_discrepancy_accept"
                         invisible="state != 'accepted'"/>
             </list>

@@ -633,7 +633,7 @@ class WmsOccupancyRecord(models.Model):
         """
         default_months = 24
         icp = self.env["ir.config_parameter"].sudo()
-        raw = icp.get_param(
+        raw = icp.get_str(
             "wms_forfait_overrun.retention_months", default=str(default_months)
         )
         try:

@@ -78,7 +78,7 @@ class WmsClientReportMailer(models.AbstractModel):
         raw = (
             self.env["ir.config_parameter"]
             .sudo()
-            .get_param(self.COPY_RECIPIENTS_PARAM, "")
+            .get_str(self.COPY_RECIPIENTS_PARAM, "")
             or ""
         )
         ids = [

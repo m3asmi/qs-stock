@@ -1,8 +1,0 @@
-id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
-access_wms_reception_control_user,wms.reception.control.user,model_wms_reception_control,stock.group_stock_user,1,1,1,0
-access_wms_reception_control_line_user,wms.reception.control.line.user,model_wms_reception_control_line,stock.group_stock_user,1,1,1,0
-access_wms_reception_control_manager,wms.reception.control.manager,model_wms_reception_control,stock.group_stock_manager,1,1,1,1
-access_wms_reception_control_line_manager,wms.reception.control.line.manager,model_wms_reception_control_line,stock.group_stock_manager,1,1,1,1
-access_wms_reception_arrival_user,wms.reception.arrival.user,model_wms_reception_arrival,stock.group_stock_user,1,1,1,1
-access_wms_reception_control_finance,wms.reception.control.finance,model_wms_reception_control,wms_security.group_finance,1,0,0,0
-access_wms_reception_control_line_finance,wms.reception.control.line.finance,model_wms_reception_control_line,wms_security.group_finance,1,0,0,0

@@ -9,10 +9,14 @@ from lxml import etree
 
 from odoo import SUPERUSER_ID
 from odoo.exceptions import AccessError
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, tagged
 from odoo.tools.safe_eval import safe_eval
 
 
+# Odoo 20 place une classe sans étiquette en post_install, où wms_reception_control
+# a ajouté wms_missing_lot / wms_missing_dlc et changé le domaine d'alerte ; at_install
+# garde la position de 19.0 : la règle de ce module seul.
+@tagged("at_install", "-post_install")
 class TestTraceabilityAlert(TransactionCase):
     """Verify FLOW-069 and INV-103/104 traceability behavior."""
 

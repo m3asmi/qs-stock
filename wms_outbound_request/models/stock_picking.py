@@ -182,3 +182,16 @@ class StockPicking(models.Model):
                 {"wms_outbound_request_id": self.wms_outbound_request_id.id}
             )
         return backorder
+
+    def _create_return(self):
+        """Le retour natif pose ``return_id`` sous le jeton serveur du module.
+
+        ``return_id`` est l'une des origines qui ouvrent la règle « une sortie
+        naît d'une demande ». Posé à la main, il vaudrait dérogation sans motif
+        ni trace : seul le retour d'Odoo, qui le pose à partir du transfert
+        réellement retourné, en a le droit. L'échange passe aussi par ici : il
+        retourne le retour (``action_exchange``). Le transfert créé revient
+        sans le jeton, pour que la suite de l'appelant ne le porte pas.
+        """
+        return_picking = super(StockPicking, with_server_guard(self))._create_return()
+        return return_picking.with_env(self.env)

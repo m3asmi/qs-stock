@@ -55,7 +55,7 @@
                     <filter name="group_location" string="Group by Location" context="{'group_by': 'location_id'}"/>
                 </group>
                 <searchpanel>
-                    <field name="owner_id" icon="fa-user" enable_counters="1"/>
+                    <field name="owner_id" icon="person" enable_counters="1"/>
                 </searchpanel>
             </search>
         </field>

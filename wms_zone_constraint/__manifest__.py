@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 {
     "name": "Zone Constraint",
-    "version": "19.0.2.0.0",
+    "version": "20.0.2.0.0",
     "author": "Qamar Soft",
     "summary": "Block stock moves into zones incompatible with the product storage category.",
     "category": "Warehouse",
@@ -21,14 +21,13 @@
     # Requirement n°7 de TASK-054 : rester installable sans wms_pallet).
     "depends": ["stock", "stock_location_zone", "wms_security", "auditlog"],
     "data": [
-        "security/ir.model.access.csv",
-        "security/wms_zone_security.xml",
         "views/wms_zone_category.xml",
         "views/stock_location.xml",
         "views/product_template.xml",
         "views/wms_zone_derogation_views.xml",
         "data/wms_zone_derogation_cron.xml",
         "data/auditlog_data.xml",
+        'security/ir.access.csv',
     ],
     "installable": True,
     "license": "LGPL-3",

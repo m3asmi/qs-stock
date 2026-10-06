@@ -12,7 +12,7 @@
 # or ranking that engine.
 
 from odoo.exceptions import UserError, ValidationError
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, tagged
 from odoo.tools.safe_eval import safe_eval
 
 
@@ -135,6 +135,9 @@ class TestWmsPackageLabel(TransactionCase):
         self.assertTrue(report.binding_model_id)
 
 
+# Odoo 20 place une classe sans étiquette en post_install, où les gardes des modules
+# installés après celui-ci s'appliquent ; at_install garde la position de 19.0.
+@tagged("at_install", "-post_install")
 class TestWmsPackageLabelPrintOrder(TransactionCase):
     """FLOW-067 (INV-101, UAT-25) -- the batch pallet label print order
     follows the declared racking direction, defaulting to wall-to-corridor
@@ -645,6 +648,7 @@ class TestWmsPackageLabelPrintOrder(TransactionCase):
         self.assertTrue(wizard.exists())
 
 
+@tagged("at_install", "-post_install")
 class TestWmsPackageLabelNoLocation(TransactionCase):
     """FLOW-068 (INV-102, UAT-24) -- the rendered pallet label never carries
     a location (TASK-072, G-16).
@@ -698,6 +702,7 @@ class TestWmsPackageLabelNoLocation(TransactionCase):
         self.assertIn("PACK-LABEL-072", rendered)
 
 
+@tagged("at_install", "-post_install")
 class TestWmsLabelTemplateResolution(TransactionCase):
     """TASK-079 -- INV-121, FLOW-083, Decisions 28-30: the applicable
     wms.label.template always resolves, following flux > client > catégorie
@@ -800,7 +805,7 @@ class TestWmsLabelTemplateResolution(TransactionCase):
             {
                 "product_id": self.product.id,
                 "product_uom_qty": 1.0,
-                "product_uom": self.product.uom_id.id,
+                "uom_id": self.product.uom_id.id,
                 "location_id": supplier_loc.id,
                 "location_dest_id": self.stock_loc.id,
                 "picking_id": picking.id,
@@ -812,7 +817,7 @@ class TestWmsLabelTemplateResolution(TransactionCase):
                 "move_id": move.id,
                 "picking_id": picking.id,
                 "product_id": self.product.id,
-                "product_uom_id": self.product.uom_id.id,
+                "uom_id": self.product.uom_id.id,
                 "quantity": 1.0,
                 "location_id": supplier_loc.id,
                 "location_dest_id": self.stock_loc.id,
@@ -850,6 +855,7 @@ class TestWmsLabelTemplateResolution(TransactionCase):
         self.assertEqual(pkg._wms_get_label_template(), client_template)
 
 
+@tagged("at_install", "-post_install")
 class TestWmsPackageLabelInstitutionalBlock(TransactionCase):
     """TASK-079 -- FLOW-082 (INV-120): the logistics block stays complete
     and scannable no matter the institutional zone's content, and the

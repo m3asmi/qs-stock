@@ -3,7 +3,6 @@
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
-from odoo.tools.float_utils import float_compare
 
 
 class WmsReceptionControlLine(models.Model):
@@ -228,11 +227,7 @@ class WmsReceptionControlLine(models.Model):
             quantity = line.uom_id._compute_quantity(
                 line.quantity, line.product_id.uom_id, round=False
             )
-            if float_compare(
-                quantity,
-                1.0,
-                precision_rounding=line.product_id.uom_id.rounding,
-            ):
+            if line.product_id.uom_id.compare(quantity, 1.0):
                 raise ValidationError(
                     _(
                         "A serial-tracked reception control line must contain "
@@ -499,7 +494,7 @@ class WmsReceptionControlLine(models.Model):
         """
         pending_lines = self.filtered(
             lambda line: (
-                line.product_id.tracking != "none"
+                line.product_id.tracking
                 and not line.lot_id
                 and (
                     not line.pending_lot_id

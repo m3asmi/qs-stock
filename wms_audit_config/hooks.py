@@ -43,7 +43,7 @@ MANAGED_VALUES = {
 def post_init_hook(env):
     """Passer les règles adoptées en valeur avant/après, une fois abonnées."""
     params = env["ir.config_parameter"].sudo()
-    backup = json.loads(params.get_param(BACKUP_PARAM) or "{}")
+    backup = json.loads(params.get_str(BACKUP_PARAM) or "{}")
     for xml_id in ADOPTED_RULES:
         rule = env.ref(xml_id, raise_if_not_found=False)
         if not rule:
@@ -58,7 +58,7 @@ def post_init_hook(env):
         if xml_id not in backup:
             backup[xml_id] = {name: rule[name] for name in MANAGED_VALUES}
         rule.write(dict(MANAGED_VALUES))
-    params.set_param(BACKUP_PARAM, json.dumps(backup))
+    params.set_str(BACKUP_PARAM, json.dumps(backup))
 
 
 def uninstall_hook(env):
@@ -69,7 +69,7 @@ def uninstall_hook(env):
     qu'écrasée par une valeur devenue obsolète.
     """
     params = env["ir.config_parameter"].sudo()
-    backup = json.loads(params.get_param(BACKUP_PARAM) or "{}")
+    backup = json.loads(params.get_str(BACKUP_PARAM) or "{}")
     for xml_id, original in backup.items():
         rule = env.ref(xml_id, raise_if_not_found=False)
         if not rule:
@@ -82,4 +82,4 @@ def uninstall_hook(env):
             )
             continue
         rule.write(original)
-    params.set_param(BACKUP_PARAM, False)
+    params.set_str(BACKUP_PARAM, False)

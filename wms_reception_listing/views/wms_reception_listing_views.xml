@@ -84,17 +84,17 @@
                 <sheet>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_open_rejected_lines" type="object"
-                                class="oe_stat_button" icon="fa-exclamation-triangle"
+                                class="oe_stat_button" icon="warning"
                                 invisible="not rejected_count">
                             <field name="rejected_count" widget="statinfo" string="To Correct"/>
                         </button>
                         <button name="action_open_pallets" type="object"
-                                class="oe_stat_button" icon="fa-cubes"
+                                class="oe_stat_button" icon="inventory_2"
                                 invisible="not pallet_count">
                             <field name="pallet_count" widget="statinfo" string="Pallets"/>
                         </button>
                         <button name="action_open_reception" type="object"
-                                class="oe_stat_button" icon="fa-truck"
+                                class="oe_stat_button" icon="local_shipping"
                                 invisible="not picking_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Reception</span>

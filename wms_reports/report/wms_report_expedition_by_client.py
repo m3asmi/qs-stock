@@ -137,6 +137,6 @@ class WmsReportExpeditionByClient(models.AbstractModel):
             sheet.write(row, 1, line.picking_id.name or "")
             sheet.write(row, 2, line.product_id.display_name)
             sheet.write(row, 3, line.quantity, number_fmt)  # O19: qty_done renamed to quantity
-            sheet.write(row, 4, line.product_uom_id.name)
+            sheet.write(row, 4, line.uom_id.name)
             sheet.write(row, 5, line.location_dest_id.complete_name)
             row += 1

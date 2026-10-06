@@ -70,7 +70,7 @@ class TestWmsStorageBillableStock(common.TransactionCase):
         cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_resp_admin")
         cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_dg")
         cls.partner = cls.env["res.partner"].create(
-            {"name": "Owner Client SF", "company_type": "company"}
+            {"name": "Owner Client SF"}
         )
         cls.product = cls.env["product.product"].create(
             {
@@ -671,7 +671,7 @@ class TestWmsStorageBillableStock(common.TransactionCase):
         propriétaire d'un quant ou d'une ligne de mouvement.
         """
         other = self.env["res.partner"].create(
-            {"name": "Autre client SF", "company_type": "company"}
+            {"name": "Autre client SF"}
         )
         self._pallets(3, received_on=self.before_period)
         self.env["wms.pallet"].create(

@@ -35,11 +35,11 @@
                         <tbody>
                             <t t-foreach="wms_accepted_gaps" t-as="wms_gap">
                                 <tr>
-                                    <td t-esc="o._wms_discrepancy_dimension_label(wms_gap.dimension)"/>
-                                    <td t-esc="wms_gap.requested_value"/>
-                                    <td t-esc="wms_gap.loaded_value"/>
-                                    <td t-esc="wms_gap.accepted_by_id.display_name"/>
-                                    <td t-esc="wms_gap.acceptance_reason"/>
+                                    <td t-out="o._wms_discrepancy_dimension_label(wms_gap.dimension)"/>
+                                    <td t-out="wms_gap.requested_value"/>
+                                    <td t-out="wms_gap.loaded_value"/>
+                                    <td t-out="wms_gap.accepted_by_id.display_name"/>
+                                    <td t-out="wms_gap.acceptance_reason"/>
                                 </tr>
                             </t>
                         </tbody>

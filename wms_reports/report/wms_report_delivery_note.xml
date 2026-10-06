@@ -6,7 +6,6 @@
         <field name="model">stock.picking</field>
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">wms_reports.report_wms_delivery_note</field>
-        <field name="report_file">wms_reports.report_wms_delivery_note</field>
         <field name="binding_model_id" ref="stock.model_stock_picking" />
         <field name="binding_type">report</field>
     </record>
@@ -81,7 +80,7 @@
                                         <br />
                                         <span class="text-danger">
                                             Attention : ce transfert porte la marchandise de
-                                            <span t-esc="len(wms_owners)" /> propriétaires.
+                                            <span t-out="len(wms_owners)" /> propriétaires.
                                         </span>
                                     </t>
                                 </p>
@@ -130,13 +129,13 @@
                             <div class="col-6">
                                 <p t-if="o.wms_temperature">
                                     <strong>Température relevée :</strong>
-                                    <span t-esc="o.wms_temperature" /> °C
+                                    <span t-out="o.wms_temperature" /> °C
                                 </p>
                                 <p>
                                     <strong>Référence demande client :</strong>
                                     <!-- Facultative (TASK-082) : champ vide tant que la
                                          demande de sortie n'existe pas encore. -->
-                                    <span t-esc="o._wms_client_request_reference() or ''" />
+                                    <span t-out="o._wms_client_request_reference() or ''" />
                                 </p>
                             </div>
                         </div>
@@ -211,13 +210,13 @@
                                                 <span t-field="ml.quantity" />
                                             </td>
                                             <td>
-                                                <span t-field="ml.product_uom_id.name" />
+                                                <span t-field="ml.uom_id.name" />
                                             </td>
                                             <td>
                                                 <span t-if="ml.lot_id" t-field="ml.lot_id.name" />
                                             </td>
                                             <td>
-                                                <span t-if="wms_dlc" t-esc="wms_dlc" />
+                                                <span t-if="wms_dlc" t-out="wms_dlc" />
                                             </td>
                                         </tr>
                                     </t>
@@ -253,8 +252,8 @@
                                 <tbody>
                                     <t t-foreach="wms_pallet_lines" t-as="pline">
                                         <tr>
-                                            <td t-esc="pline['pallet'].display_name" />
-                                            <td class="text-end" t-esc="pline['carton_qty']" t-options="{'widget': 'integer'}" />
+                                            <td t-out="pline['pallet'].display_name" />
+                                            <td class="text-end" t-out="pline['carton_qty']" t-options="{'widget': 'integer'}" />
                                             <td>
                                                 <span t-if="pline['is_open']" class="badge text-bg-warning">Palette entamée</span>
                                                 <span t-else="" class="badge text-bg-secondary">Palette pleine</span>
@@ -266,8 +265,8 @@
                                     <tr>
                                         <th colspan="3">
                                             Total :
-                                            <span t-esc="wms_pallet_totals[0]" t-options="{'widget': 'integer'}" /> palette(s) —
-                                            <span t-esc="wms_pallet_totals[1]" t-options="{'widget': 'integer'}" /> carton(s)
+                                            <span t-out="wms_pallet_totals[0]" t-options="{'widget': 'integer'}" /> palette(s) —
+                                            <span t-out="wms_pallet_totals[1]" t-options="{'widget': 'integer'}" /> carton(s)
                                         </th>
                                     </tr>
                                 </tfoot>

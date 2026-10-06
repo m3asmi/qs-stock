@@ -13,7 +13,7 @@ Direction de la facturation) sont vérifiés dans ces modules.
 """
 
 from odoo.exceptions import AccessError
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, tagged
 
 from odoo.addons.wms_security.profile_migration import reassign_removed_profiles
 
@@ -36,6 +36,10 @@ ACTS = (
 )
 
 
+# Odoo 20 place une classe sans étiquette en post_install, où les modules installés
+# après celui-ci (wms_portal ouvre les emplacements non réservés au portail) ont déjà
+# étendu les droits ; at_install garde la position de 19.0 : la matrice de ce module seul.
+@tagged("at_install", "-post_install")
 class TestRoleMatrix(TransactionCase):
     @classmethod
     def setUpClass(cls):

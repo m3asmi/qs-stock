@@ -26,7 +26,7 @@ from datetime import date
 from freezegun import freeze_time
 
 from odoo import fields
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, tagged
 
 from .test_wms_stock_snapshot import SnapshotFixtureMixin
 
@@ -36,6 +36,9 @@ from .test_wms_stock_snapshot import SnapshotFixtureMixin
 # En `post_install`, `wms_reception_control` est là et refuse de valider une
 # réception sans fiche de contrôle — une garde que les classes voisines ne
 # rencontrent jamais, et qui n'a rien à voir avec ce qu'on mesure ici.
+# Odoo 20 place une classe sans étiquette en post_install, où les gardes des modules
+# installés après celui-ci s'appliquent ; at_install garde la position de 19.0.
+@tagged("at_install", "-post_install")
 class TestPeriodeRevolue(SnapshotFixtureMixin, TransactionCase):
     """Écart 9 — le relevé de fin de mois porte le mois écoulé."""
 

@@ -47,7 +47,7 @@ class TestPortalStockAtDate(TransactionCase):
             {
                 "product_id": self.product.id,
                 "product_uom_qty": qty,
-                "product_uom": self.product.uom_id.id,
+                "uom_id": self.product.uom_id.id,
                 "location_id": self.location_supplier.id,
                 "location_dest_id": self.location_stock.id,
             }

@@ -81,7 +81,7 @@ class TestWmsOverrunBillingBase(AccountTestInvoicingCommon):
         cls.Episode = cls.env["wms.overrun.episode"]
 
         cls.owner = cls.env["res.partner"].create(
-            {"name": "Client Dépassement TASK-057", "company_type": "company"}
+            {"name": "Client Dépassement TASK-057"}
         )
         cls.billing_product = cls.product_a
         cls.contract = cls.env["contract.contract"].create(

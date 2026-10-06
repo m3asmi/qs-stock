@@ -138,7 +138,7 @@
                 <field name="wms_surplus_total_billed" readonly="1"/>
                 <field name="currency_id" column_invisible="1"/>
                 <button name="action_wms_regularise_overrun_insurance"
-                        type="object" icon="fa-balance-scale"
+                        type="object" icon="balance"
                         string="Régulariser"
                         confirm="Cette régularisation émet une pièce comptable au nom du client. Confirmer ?"
                         groups="wms_3pl_billing.group_resp_admin"/>

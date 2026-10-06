@@ -18,7 +18,7 @@
                        download="exemple_listing_reception.xlsx"
                        class="btn btn-link p-0 fw-bold"
                        title="Télécharger un fichier exemple">
-                        <i class="fa fa-download me-1" aria-hidden="true"/>Télécharger un fichier exemple
+                        <i class="oi me-1" data-icon="download" aria-hidden="true"/>Télécharger un fichier exemple
                     </a>
                 </div>
                 <group>
@@ -75,7 +75,7 @@
                     <button name="action_download_import_sample"
                             type="object"
                             string="Sample File"
-                            icon="fa-download"
+                            icon="download"
                             display="always"/>
                 </header>
             </xpath>

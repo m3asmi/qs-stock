@@ -623,7 +623,7 @@ class TestWmsMonthEndNotification(TestWmsInvoiceGenerationBase):
         responsable = self.env["res.partner"].create(
             {"name": "Responsable logistique", "email": "resp@example.com"}
         )
-        self.Params.set_param(
+        self.Params.set_str(
             self.Contract.MONTH_END_RECIPIENTS_PARAM, str(responsable.id)
         )
         before = len(self._month_end_mails())
@@ -693,14 +693,14 @@ class TestWmsMonthEndNotification(TestWmsInvoiceGenerationBase):
 
     def test_recipients_read_from_parameter_first(self):
         chosen = self.env["res.partner"].create({"name": "Destinataire réglé"})
-        self.Params.set_param(
+        self.Params.set_str(
             self.Contract.MONTH_END_RECIPIENTS_PARAM, str(chosen.id)
         )
         self.assertEqual(self.Contract._wms_month_end_recipients(), chosen)
 
     def test_recipients_fall_back_to_the_logistics_manager_group(self):
         """La notification vise un rôle, pas une personne."""
-        self.Params.set_param(self.Contract.MONTH_END_RECIPIENTS_PARAM, "")
+        self.Params.set_str(self.Contract.MONTH_END_RECIPIENTS_PARAM, "")
         group = self.env.ref("wms_security.group_responsable_logistique")
         member = self.env["res.users"].create(
             {
@@ -717,7 +717,7 @@ class TestWmsMonthEndNotification(TestWmsInvoiceGenerationBase):
 
     def test_recipients_never_resolve_to_nobody(self):
         """Une facture brouillon que personne ne vérifie part fausse."""
-        self.Params.set_param(self.Contract.MONTH_END_RECIPIENTS_PARAM, "")
+        self.Params.set_str(self.Contract.MONTH_END_RECIPIENTS_PARAM, "")
         group = self.env.ref("wms_security.group_responsable_logistique")
         self.env["res.users"].search(
             [("all_group_ids", "in", group.id)]

@@ -155,7 +155,7 @@ class WmsReceptionListingImport(models.TransientModel):
 
     def _get_max_lines(self):
         # System-wide import limits must be readable by stock users.
-        param = self.env["ir.config_parameter"].sudo().get_param(
+        param = self.env["ir.config_parameter"].sudo().get_str(
             "wms_reception_listing.max_lines"
         )
         try:
@@ -169,7 +169,7 @@ class WmsReceptionListingImport(models.TransientModel):
 
     def _get_positive_param(self, key, default):
         # System-wide import limits must be readable by stock users.
-        value = self.env["ir.config_parameter"].sudo().get_param(key)
+        value = self.env["ir.config_parameter"].sudo().get_str(key)
         try:
             return int(value) if value and int(value) > 0 else default
         except (TypeError, ValueError):

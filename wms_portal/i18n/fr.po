@@ -90,7 +90,7 @@ msgid "Portal — Stock-at-a-date Export Payload"
 msgstr "Portail — Données d'export du stock à une date"
 
 #. module: wms_portal
-#: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_home_stock
+#: model:portal.entry,name:wms_portal.portal_entry_my_stock
 #: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_stock
 msgid "My Stock"
 msgstr "Mon stock"

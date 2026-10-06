@@ -10,9 +10,12 @@ installable without wms_pallet; the pallet-specific tests below skip
 cleanly, they never error, when it isn't installed).
 """
 from odoo.exceptions import AccessError, ValidationError
-from odoo.tests.common import TransactionCase, new_test_user
+from odoo.tests.common import TransactionCase, new_test_user, tagged
 
 
+# Odoo 20 place une classe sans étiquette en post_install, où les gardes des modules
+# installés après celui-ci s'appliquent ; at_install garde la position de 19.0.
+@tagged("at_install", "-post_install")
 class TestZoneDerogationBase(TransactionCase):
     @classmethod
     def setUpClass(cls):
@@ -94,7 +97,7 @@ class TestZoneDerogationBase(TransactionCase):
             {
                 "product_id": product.id,
                 "product_uom_qty": 1.0,
-                "product_uom": product.uom_id.id,
+                "uom_id": product.uom_id.id,
                 "location_id": self.loc_root.id,
                 "location_dest_id": dest.id,
             }

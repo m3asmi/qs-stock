@@ -14,6 +14,7 @@ import base64
 
 from odoo import _
 from odoo.exceptions import UserError
+from odoo.tools import BinaryValue
 
 # Plafonds durs, non configurables. Les paramètres système peuvent resserrer
 # ces bornes, jamais les relâcher : la borne codée (base64) puis décodée est
@@ -36,7 +37,7 @@ def get_max_bytes(env):
     depuis un transitoire sans dépendre du compteur d'instances.
     """
     # System-wide import limits must be readable by stock users.
-    param = env["ir.config_parameter"].sudo().get_param(
+    param = env["ir.config_parameter"].sudo().get_str(
         "wms_reception_listing.max_bytes"
     )
     try:
@@ -59,8 +60,18 @@ def check_file_size(env, encoded):
     C'est la garde appelée par ``wms.reception.listing.create``/``write``
     sur ``raw_file`` — le chemin direct ORM/RPC — et par l'assistant avant
     de persister le fichier.
+
+    Odoo 20 : un champ binaire lu sur un enregistrement vaut un
+    ``BinaryValue`` (contenu brut), une valeur reçue par RPC reste une chaîne
+    base64, et un dict ``{filename, content}`` porte l'une ou l'autre.
     """
     max_bytes = get_max_bytes(env)
+    if isinstance(encoded, dict):
+        encoded = encoded.get("content")
+    if isinstance(encoded, BinaryValue):
+        if encoded.size > max_bytes:
+            raise UserError(_("The uploaded file exceeds the configured size limit."))
+        return encoded.content
     encoded = encoded or b""
     if len(encoded) > _B64_OF(max_bytes):
         raise UserError(_("The uploaded file exceeds the configured size limit."))

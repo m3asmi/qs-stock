@@ -128,7 +128,7 @@ class TestOverrunBillingTransactionSafety(TestWmsOverrunBillingBase):
             {
                 "picking_id": picking.id,
                 "product_id": product.id,
-                "product_uom": product.uom_id.id,
+                "uom_id": product.uom_id.id,
                 "product_uom_qty": 2.0,
                 "location_id": warehouse.lot_stock_id.id,
                 "location_dest_id": customer.id,
@@ -140,7 +140,7 @@ class TestOverrunBillingTransactionSafety(TestWmsOverrunBillingBase):
                 "move_id": move.id,
                 "picking_id": picking.id,
                 "product_id": product.id,
-                "product_uom_id": product.uom_id.id,
+                "uom_id": product.uom_id.id,
                 "quantity": 2.0,
                 "owner_id": line_owner.id if line_owner else False,
                 "location_id": warehouse.lot_stock_id.id,

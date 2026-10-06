@@ -187,7 +187,7 @@ class TestWmsInvoiceGenerationBase(AccountTestInvoicingCommon):
         cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_resp_admin")
         cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_dg")
         cls.owner = cls.env["res.partner"].create(
-            {"name": "QA 3PL Owner", "company_type": "company"}
+            {"name": "QA 3PL Owner"}
         )
         cls.product = cls.product_a
         cls.period_start = datetime.date(2026, 5, 1)
@@ -230,7 +230,7 @@ class TestWmsInvoiceGenerationBase(AccountTestInvoicingCommon):
                 "move_id": move.id,
                 "picking_id": picking.id,
                 "product_id": product.id,
-                "product_uom_id": product.uom_id.id,
+                "uom_id": product.uom_id.id,
                 "location_id": picking.location_id.id,
                 "location_dest_id": picking.location_dest_id.id,
                 **values,
@@ -291,7 +291,7 @@ class TestWmsInvoiceGenerationBase(AccountTestInvoicingCommon):
                 {
                     "picking_id": picking.id,
                     "product_id": product.id,
-                    "product_uom": product.uom_id.id,
+                    "uom_id": product.uom_id.id,
                     "product_uom_qty": quantity,
                     "location_id": source_location.id,
                     "location_dest_id": destination_location.id,

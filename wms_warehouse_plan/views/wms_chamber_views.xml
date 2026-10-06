@@ -45,7 +45,7 @@
                     name="%(wms_location_generator_action)d"
                     type="action"
                     string="Générer les emplacements"
-                    icon="fa-th"
+                    icon="grid_view"
                     invisible="wms_chamber_type != 'storage'"
                 />
             </list>
@@ -77,7 +77,7 @@
                             name="%(wms_chamber_bin_action)d"
                             type="action"
                             class="oe_stat_button"
-                            icon="fa-cubes"
+                            icon="inventory_2"
                         >
                             <field
                                 name="wms_chamber_position_count"

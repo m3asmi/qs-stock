@@ -58,7 +58,7 @@ class TestReceptionControl(TransactionCase):
                     {
                         "product_id": self.product.id,
                         "product_uom_qty": demand,
-                        "product_uom": self.product.uom_id.id,
+                        "uom_id": self.product.uom_id.id,
                         "location_id": self.supplier.id,
                         "location_dest_id": self.stock_location.id,
                     },
@@ -151,7 +151,7 @@ class TestReceptionControl(TransactionCase):
             values["location_dest_id"] = (
                 line.validated_location_id or picking.location_dest_id
             ).id
-            if line.product_id.tracking != "none":
+            if line.product_id.tracking:
                 lot = line.lot_id or picking._get_pending_control_lot(line)
                 values["lot_id"] = lot.id
         if values:

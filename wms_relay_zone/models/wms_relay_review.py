@@ -93,7 +93,7 @@ class WmsRelayReview(models.Model):
         raw = (
             self.env["ir.config_parameter"]
             .sudo()
-            .get_param(self.STAGNATION_DAYS_PARAM, "")
+            .get_str(self.STAGNATION_DAYS_PARAM, "")
         )
         try:
             days = int(str(raw).strip())
@@ -112,7 +112,7 @@ class WmsRelayReview(models.Model):
         raw = (
             self.env["ir.config_parameter"]
             .sudo()
-            .get_param(self.STAGNATION_RECIPIENTS_PARAM, "")
+            .get_str(self.STAGNATION_RECIPIENTS_PARAM, "")
             or ""
         )
         ids = [

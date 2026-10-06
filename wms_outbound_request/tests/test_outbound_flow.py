@@ -16,6 +16,9 @@ from odoo.tests.common import tagged
 from .common import HEADER, OutboundRequestCase
 
 
+# Odoo 20 place une classe sans étiquette en post_install, où les gardes des modules
+# installés après celui-ci s'appliquent ; at_install garde la position de 19.0.
+@tagged("at_install", "-post_install")
 class TestOutboundFlow(OutboundRequestCase):
     def setUp(self):
         super().setUp()

@@ -9,9 +9,13 @@ mais il n'apparaissait que dans un onglet de la réception, masqué tant qu'il
 """
 from lxml import etree
 
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, tagged
 
 
+# Odoo 20 place une classe sans étiquette en post_install, où la vue de recherche
+# principale de wms_dashboard (nom avant celui de wms_pallet) devient la vue par
+# défaut des palettes ; at_install garde la position de 19.0 : la vue de ce module.
+@tagged("at_install", "-post_install")
 class TestReceptionPalletLink(TransactionCase):
     @classmethod
     def setUpClass(cls):

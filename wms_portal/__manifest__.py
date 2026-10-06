@@ -19,6 +19,7 @@
         "wms_warehouse_plan",
     ],
     "data": [
+        "data/portal_entry_data.xml",
         "report/report_stock_history.xml",
         "views/portal_templates.xml",
         'security/ir.access.csv',

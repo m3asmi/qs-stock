@@ -52,13 +52,13 @@
                 <button name="action_wms_open_reception_listing"
                         type="object"
                         class="oe_stat_button"
-                        icon="fa-file-text-o"
+                        icon="description"
                         string="Listing client"
                         invisible="not wms_reception_listing_id"/>
                 <button name="action_wms_open_reception_controls"
                         type="object"
                         class="oe_stat_button"
-                        icon="fa-check-square-o"
+                        icon="check_box"
                         invisible="picking_type_code != 'incoming'">
                     <field name="wms_reception_control_count" widget="statinfo" string="Fiches de contrôle"/>
                 </button>

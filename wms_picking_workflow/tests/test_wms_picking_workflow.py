@@ -86,7 +86,7 @@ class TestWmsPickingWorkflow(TransactionCase):
                 "picking_id": picking.id,
                 "product_id": self.product.id,
                 "product_uom_qty": 1.0,
-                "product_uom": self.product.uom_id.id,
+                "uom_id": self.product.uom_id.id,
                 "location_id": self.location_src.id,
                 "location_dest_id": self.location_dest.id,
             }
@@ -110,7 +110,7 @@ class TestWmsPickingWorkflow(TransactionCase):
                 "picking_id": picking.id,
                 "product_id": self.product.id,
                 "product_uom_qty": 1.0,
-                "product_uom": self.product.uom_id.id,
+                "uom_id": self.product.uom_id.id,
                 "location_id": self.location_dest.id,
                 "location_dest_id": self.env.ref(
                     "stock.stock_location_customers"

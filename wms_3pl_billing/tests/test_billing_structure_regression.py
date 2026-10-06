@@ -100,7 +100,7 @@ class TestWmsBillingAmountsUnchanged(TestWmsInvoiceGenerationBase):
         # jamais par contrat — un owner partagé avec self.contract
         # additionnerait les deux instantanés (21 + 950), faussant le test.
         overrun_owner = self.env["res.partner"].create(
-            {"name": "QA Regression Forfait Owner", "company_type": "company"}
+            {"name": "QA Regression Forfait Owner"}
         )
         contract = self.env["contract.contract"].create(
             {

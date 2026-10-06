@@ -56,7 +56,7 @@ class ServiceAccessoireMixin(TestWmsInvoiceGenerationBase):
         assertion sur le nombre de lignes de facture.
         """
         return self.env["res.partner"].create(
-            {"name": name, "company_type": "company"}
+            {"name": name}
         )
 
     def _service_contract(self, name, owner, contract_type=None):

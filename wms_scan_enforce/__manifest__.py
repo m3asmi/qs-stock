@@ -37,7 +37,7 @@
     ],
     # Le bouton caméra n'est pas un widget de champ : il est monté par programme
     # dans stock_barcodes/static/src/views/form/form_controller.esm.js, ancré sur
-    # l'icône .barcode-info .fa-barcode de la vue de base. L'approche par widget de
+    # l'icône .barcode-info [data-icon='barcode'] de la vue de base. L'approche par widget de
     # champ a été abandonnée (crash OWL 2 sur t-component dynamique) — voir TASK-047.
     "post_init_hook": "post_init_hook",
     "installable": True,

@@ -174,7 +174,7 @@ class TestWmsTariffConfig(common.TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.partner = cls.env["res.partner"].create(
-            {"name": "Test Client 3PL", "company_type": "company"}
+            {"name": "Test Client 3PL"}
         )
         # Minimal product for contract
         cls.product = cls.env["product.product"].create(
@@ -234,7 +234,7 @@ class TestWmsBillingQuantity(common.TransactionCase):
         cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_resp_admin")
         cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_dg")
         cls.partner = cls.env["res.partner"].create(
-            {"name": "Owner Client", "company_type": "company"}
+            {"name": "Owner Client"}
         )
         cls.product = cls.env["product.product"].create(
             {
@@ -583,7 +583,7 @@ class TestWmsBillingQuantity(common.TransactionCase):
             {
                 "picking_id": picking.id,
                 "product_id": storable_product.id,
-                "product_uom": storable_product.uom_id.id,
+                "uom_id": storable_product.uom_id.id,
                 "product_uom_qty": qty,
                 "location_id": location_id.id,
                 "location_dest_id": location_dest_id.id,
@@ -833,7 +833,7 @@ class TestWmsBillingLateEntryReceptionAnchor(common.TransactionCase):
         # multi-emplacement (même garde que test_pallet_open.py).
         cls.env.user.group_ids |= cls.env.ref("stock.group_stock_multi_locations")
         cls.owner = cls.env["res.partner"].create(
-            {"name": "Owner Reslotting", "company_type": "company"}
+            {"name": "Owner Reslotting"}
         )
         cls.billing_product = cls.env["product.product"].create(
             {
@@ -985,7 +985,7 @@ class TestWmsBillingLateEntryReceptionAnchor(common.TransactionCase):
             {
                 "picking_id": picking.id,
                 "product_id": product.id,
-                "product_uom": product.uom_id.id,
+                "uom_id": product.uom_id.id,
                 "product_uom_qty": quantity,
                 "location_id": supplier_loc.id,
                 "location_dest_id": dest_loc.id,
@@ -1157,7 +1157,7 @@ class TestWmsInvoiceDGGate(common.TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.partner = cls.env["res.partner"].create(
-            {"name": "Invoice Owner", "company_type": "company"}
+            {"name": "Invoice Owner"}
         )
         cls.contract = cls.env["contract.contract"].create(
             {
@@ -1240,7 +1240,7 @@ class TestWmsInvoiceActionPost(common.TransactionCase):
         cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_resp_admin")
         cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_dg")
         cls.partner = cls.env["res.partner"].create(
-            {"name": "DG Gate Test Partner", "company_type": "company"}
+            {"name": "DG Gate Test Partner"}
         )
         cls.contract = cls.env["contract.contract"].create(
             {

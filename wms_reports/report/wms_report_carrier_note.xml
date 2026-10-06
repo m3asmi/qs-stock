@@ -6,7 +6,6 @@
         <field name="model">stock.picking</field>
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">wms_reports.report_wms_carrier_note</field>
-        <field name="report_file">wms_reports.report_wms_carrier_note</field>
         <field name="binding_model_id" ref="stock.model_stock_picking" />
         <field name="binding_type">report</field>
     </record>

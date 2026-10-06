@@ -9,7 +9,7 @@
         <field name="arch" type="xml">
             <xpath expr="//div[hasclass('oe_button_box')]" position="inside">
                 <button name="action_wms_view_overrun_episodes" type="object"
-                        class="oe_stat_button" icon="fa-line-chart"
+                        class="oe_stat_button" icon="show_chart"
                         invisible="wms_overrun_episode_count == 0">
                     <field name="wms_overrun_episode_count" widget="statinfo"
                            string="Dépassement"/>

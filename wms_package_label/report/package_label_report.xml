@@ -10,7 +10,6 @@ License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
         <field name="model">stock.package</field>
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">wms_package_label.report_package_pallet_label</field>
-        <field name="report_file">wms_package_label.report_package_pallet_label</field>
         <field name="binding_model_id" ref="stock.model_stock_package"/>
         <field name="binding_type">report</field>
         <field name="paperformat_id" ref="base.paperformat_euro"/>
@@ -43,8 +42,10 @@ License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
     <template id="report_package_pallet_label">
         <t t-call="web.html_container">
             <t t-foreach="docs" t-as="package">
+                <!-- Avant le t-call : Odoo 20 ne transmet plus à web.basic_layout
+                     un t-set posé dans le corps, et la mise en page lit `o`. -->
+                <t t-set="o" t-value="package"/>
                 <t t-call="web.basic_layout">
-                    <t t-set="o" t-value="package"/>
                     <div class="page">
                         <!-- ══ Logistics block (INV-120): autonomous, never conditional. ══ -->
                         <div class="row mb-4">
@@ -91,13 +92,13 @@ License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
                                     </thead>
                                     <tbody>
                                         <tr t-foreach="o._wms_label_lines()" t-as="wms_line">
-                                            <td t-esc="wms_line['product']"/>
-                                            <td t-esc="wms_line['lot']"/>
-                                            <td t-esc="wms_line['expiry']"/>
+                                            <td t-out="wms_line['product']"/>
+                                            <td t-out="wms_line['lot']"/>
+                                            <td t-out="wms_line['expiry']"/>
                                             <td>
-                                                <span t-esc="wms_line['quantity']" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/>
+                                                <span t-out="wms_line['quantity']" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/>
                                                 <span> </span>
-                                                <span t-esc="wms_line['uom']"/>
+                                                <span t-out="wms_line['uom']"/>
                                             </td>
                                         </tr>
                                     </tbody>
@@ -116,18 +117,18 @@ License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
                             </div>
                             <div class="col-12 text-center mb-2"
                                  t-if="wms_label_tpl.show_signature">
-                                <em t-if="wms_label_tpl.signature_text" t-esc="wms_label_tpl.signature_text"/>
-                                <em t-else="">Stocké et géré par <t t-esc="wms_label_company.name"/></em>
+                                <em t-if="wms_label_tpl.signature_text" t-out="wms_label_tpl.signature_text"/>
+                                <em t-else="">Stocké et géré par <t t-out="wms_label_company.name"/></em>
                             </div>
                             <div class="col-12 text-center mb-2"
                                  t-if="wms_label_tpl.show_address and wms_label_company.partner_id.contact_address">
-                                <span t-esc="wms_label_company.partner_id.contact_address"/>
+                                <span t-out="wms_label_company.partner_id.contact_address"/>
                             </div>
                             <div class="col-12 text-center mb-2"
                                  t-if="wms_label_tpl.show_contact and (wms_label_company.phone or wms_label_company.email or wms_label_company.website)">
-                                <span t-if="wms_label_company.phone" t-esc="wms_label_company.phone"/>
-                                <span t-if="wms_label_company.email"> - <t t-esc="wms_label_company.email"/></span>
-                                <span t-if="wms_label_company.website"> - <t t-esc="wms_label_company.website"/></span>
+                                <span t-if="wms_label_company.phone" t-out="wms_label_company.phone"/>
+                                <span t-if="wms_label_company.email"> - <t t-out="wms_label_company.email"/></span>
+                                <span t-if="wms_label_company.website"> - <t t-out="wms_label_company.website"/></span>
                             </div>
                             <div class="col-12 text-center"
                                  t-if="wms_label_tpl.show_qr and o._wms_label_qr_src()">

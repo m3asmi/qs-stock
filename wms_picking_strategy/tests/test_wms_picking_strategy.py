@@ -10,9 +10,12 @@ palette pleine), plus les cas limites et régressions des Test Requirements de l
 from datetime import date
 
 from odoo.exceptions import UserError, ValidationError
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, tagged
 
 
+# Odoo 20 place une classe sans étiquette en post_install, où les gardes des modules
+# installés après celui-ci s'appliquent ; at_install garde la position de 19.0.
+@tagged("at_install", "-post_install")
 class TestWmsPickingStrategy(TransactionCase):
     @classmethod
     def _wms_disable_tier_validation(cls):
@@ -58,7 +61,7 @@ class TestWmsPickingStrategy(TransactionCase):
     # ------------------------------------------------------------------
     # Fixtures partagées
     # ------------------------------------------------------------------
-    def _product(self, name, tracking="none"):
+    def _product(self, name, tracking=False):
         vals = {"name": name, "is_storable": True, "tracking": tracking}
         if "wms_zone_category_id" in self.env["product.product"]._fields:
             vals["wms_zone_category_id"] = self.category.id
@@ -119,7 +122,7 @@ class TestWmsPickingStrategy(TransactionCase):
             {
                 "picking_id": picking.id,
                 "product_id": product.id,
-                "product_uom": product.uom_id.id,
+                "uom_id": product.uom_id.id,
                 "product_uom_qty": quantity_out,
                 "location_id": self.stock.id,
                 "location_dest_id": self.other_internal_loc.id,
@@ -157,7 +160,7 @@ class TestWmsPickingStrategy(TransactionCase):
         move_vals = {
             "picking_id": picking.id,
             "product_id": product.id,
-            "product_uom": product.uom_id.id,
+            "uom_id": product.uom_id.id,
             "product_uom_qty": quantity,
             "location_id": self.stock.id,
             "location_dest_id": self.customer_loc.id,
@@ -381,7 +384,7 @@ class TestWmsPickingStrategy(TransactionCase):
             {
                 "picking_id": picking.id,
                 "product_id": product.id,
-                "product_uom": product.uom_id.id,
+                "uom_id": product.uom_id.id,
                 "product_uom_qty": 10,
                 "location_id": self.supplier_loc.id,
                 "location_dest_id": self.stock.id,

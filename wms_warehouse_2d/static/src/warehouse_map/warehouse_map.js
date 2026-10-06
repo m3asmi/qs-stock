@@ -4,10 +4,12 @@
 
 import {
     Component,
-    useState,
     onMounted,
     onWillUnmount,
-    useRef,
+    proxy,
+    signal,
+    t,
+    useProps,
 } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
@@ -30,16 +32,16 @@ const DEFAULT_REFRESH_INTERVAL = 300; // seconds
  */
 class LocationPopover extends Component {
     static template = "wms_warehouse_2d.LocationPopover";
-    static props = {
-        location: { type: Object },
-        anchor: { type: Object },
-        onClose: { type: Function },
-        onPrint: { type: Function },
-    };
+    props = useProps({
+        location: t.object(),
+        anchor: t.object(),
+        onClose: t.function(),
+        onPrint: t.function(),
+    });
+    rootRef = signal.ref();
 
     setup() {
-        this.rootRef = useRef("popoverRoot");
-        this.state = useState({ style: this._provisionalStyle() });
+        this.state = proxy({ style: this._provisionalStyle() });
         onMounted(() => this._clampToViewport());
     }
 
@@ -58,7 +60,7 @@ class LocationPopover extends Component {
     }
 
     _clampToViewport() {
-        const el = this.rootRef.el;
+        const el = this.rootRef();
         if (!el) {
             return;
         }
@@ -97,12 +99,13 @@ class LocationPopover extends Component {
 class WarehouseMap extends Component {
     static template = "wms_warehouse_2d.WarehouseMap";
     static components = { LocationPopover };
+    mapGridRef = signal.ref();
 
     setup() {
         this.orm = useService("orm");
         this.action = useService("action");
 
-        this.state = useState({
+        this.state = proxy({
             locations: [],
             corridors: [],
             racks: [],
@@ -131,7 +134,6 @@ class WarehouseMap extends Component {
 
         this._refreshTimer = null;
         this._cellRefs = {};
-        this.mapGridRef = useRef("mapGrid");
 
         // owl does not await onMounted. If the user leaves while the two initial
         // RPCs are in flight, onWillUnmount runs first (clearing a timer that does

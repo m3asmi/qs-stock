@@ -578,7 +578,7 @@ class WmsReceptionListing(models.Model):
             if not pallet.package_id:
                 pallet.package_id = package_model.create({"name": pallet.name})
             for allocation in pallet.lot_line_ids:
-                lot = allocation.lot_id if pallet.product_id.tracking != "none" else False
+                lot = allocation.lot_id if pallet.product_id.tracking else False
                 key = (pallet.product_id, lot)
                 demand[key] = demand.get(key, 0) + allocation.carton_qty
         move_model = self.env["stock.move"].with_company(self.company_id)
@@ -589,7 +589,7 @@ class WmsReceptionListing(models.Model):
                     "product_id": product.id,
                     "wms_announced_lot_id": lot.id if lot else False,
                     "product_uom_qty": quantity,
-                    "product_uom": product.uom_id.id,
+                    "uom_id": product.uom_id.id,
                     "location_id": picking.location_id.id,
                     "location_dest_id": picking.location_dest_id.id,
                 }

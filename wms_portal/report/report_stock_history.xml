@@ -6,7 +6,6 @@
         <field name="model">wms.portal.stock.history</field>
         <field name="report_type">xlsx</field>
         <field name="report_name">wms_portal.stock_history_xlsx</field>
-        <field name="report_file">wms_portal.stock_history_xlsx</field>
         <field name="binding_model_id" ref="model_wms_portal_stock_history"/>
         <field name="binding_type">report</field>
     </record>
@@ -17,7 +16,6 @@
         <field name="model">wms.portal.stock.history</field>
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">wms_portal.report_stock_history_pdf</field>
-        <field name="report_file">wms_portal.report_stock_history_pdf</field>
         <field name="binding_model_id" ref="model_wms_portal_stock_history"/>
         <field name="binding_type">report</field>
     </record>
@@ -28,8 +26,8 @@
             <t t-foreach="docs" t-as="doc">
                 <t t-call="web.external_layout">
                     <div class="page">
-                        <h2>Stock History — <t t-esc="doc.history_date"/></h2>
-                        <p>Owners: <t t-esc="', '.join(doc.owner_partner_ids.mapped('display_name'))"/></p>
+                        <h2>Stock History — <t t-out="doc.history_date"/></h2>
+                        <p>Owners: <t t-out="', '.join(doc.owner_partner_ids.mapped('display_name'))"/></p>
                         <t t-set="doc_lines" t-value="doc._wms_lines()"/>
                         <!-- La colonne Propriétaire ne s'affiche que si les lignes
                              rendues couvrent plusieurs propriétaires. -->
@@ -50,11 +48,11 @@
                                     <!-- Defence-in-depth: only emit if owner in allowed set -->
                                     <t t-if="line.owner_id in doc.owner_partner_ids">
                                         <tr>
-                                            <td><t t-esc="line.product_id.display_name"/></td>
-                                            <td><t t-esc="line.location_id.wms_chamber_id.name or ''"/></td>
-                                            <td><t t-esc="line.lot_id.name or ''"/></td>
-                                            <td t-if="show_owner_column"><t t-esc="line.owner_id.display_name"/></td>
-                                            <td><t t-esc="line.quantity" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
+                                            <td><t t-out="line.product_id.display_name"/></td>
+                                            <td><t t-out="line.location_id.wms_chamber_id.name or ''"/></td>
+                                            <td><t t-out="line.lot_id.name or ''"/></td>
+                                            <td t-if="show_owner_column"><t t-out="line.owner_id.display_name"/></td>
+                                            <td><t t-out="line.quantity" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
                                         </tr>
                                     </t>
                                 </t>

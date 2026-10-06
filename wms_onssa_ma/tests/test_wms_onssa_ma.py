@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 
 from odoo.exceptions import ValidationError
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, tagged
 
 #: Les cinq types d'agrément ONSSA nationaux. Les numéros d'agrément sont les
 #: données d'un entrepôt : ceux de l'exploitant sont vérifiés par la recette du déploiement.
@@ -15,6 +15,9 @@ MASTERS = (
 )
 
 
+# Odoo 20 place une classe sans étiquette en post_install, où les gardes des modules
+# installés après celui-ci s'appliquent ; at_install garde la position de 19.0.
+@tagged("at_install", "-post_install")
 class TestWmsOnssa(TransactionCase):
     """Référentiel ONSSA — matrice de compatibilité et nomenclature."""
 

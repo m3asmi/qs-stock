@@ -77,7 +77,7 @@ class TestReceptionListingImportSecurity(ReceptionListingCase):
     def test_malformed_csv_returns_user_error_without_creating_listing(self):
         wizard = self.env["wms.reception.listing.import"].create({
             "owner_id": self.owner.id,
-            "file": base64.b64encode(b'client_ref,product_ref,quantity\n"unterminated'),
+            "file": base64.b64encode(b'client_ref,product_ref,quantity\n"unterminated').decode(),
             "filename": "malformed.csv",
         })
 
@@ -159,7 +159,7 @@ class TestReceptionListingImportSecurity(ReceptionListingCase):
                 self.env["wms.reception.listing"].create({
                     "owner_id": self.owner.id,
                     "filename": "bypass.xlsx",
-                    "raw_file": base64.b64encode(payload),
+                    "raw_file": base64.b64encode(payload).decode(),
                 })
 
     def test_direct_write_of_oversized_raw_file_is_rejected(self):
@@ -167,13 +167,13 @@ class TestReceptionListingImportSecurity(ReceptionListingCase):
         listing = self.env["wms.reception.listing"].create({"owner_id": self.owner.id})
 
         with self.assertRaises(UserError):
-            listing.write({"raw_file": base64.b64encode(b"A" * 1024)})
+            listing.write({"raw_file": base64.b64encode(b"A" * 1024).decode()})
 
     def test_direct_create_within_limit_is_accepted(self):
         listing = self.env["wms.reception.listing"].create({
             "owner_id": self.owner.id,
             "filename": "small.xlsx",
-            "raw_file": base64.b64encode(b"tiny"),
+            "raw_file": base64.b64encode(b"tiny").decode(),
         })
 
         self.assertEqual(listing.filename, "small.xlsx")

@@ -31,7 +31,6 @@ from datetime import date
 
 from odoo import _, models
 from odoo.exceptions import UserError
-from odoo.tools.float_utils import float_compare, float_is_zero
 
 _logger = logging.getLogger(__name__)
 
@@ -108,7 +107,7 @@ class StockMove(models.Model):
         FEFO ») exige ce contrôle en plus, pas à la place.
         """
         self.ensure_one()
-        rounding = self.product_id.uom_id.rounding
+        uom = self.product_id.uom_id
         if not self.restrict_lot_id:
             raise UserError(
                 _(
@@ -120,12 +119,12 @@ class StockMove(models.Model):
                 )
             )
         need = self.product_uom_qty - self.quantity
-        if float_is_zero(need, precision_rounding=rounding):
+        if uom.is_zero(need):
             return
         available = self._get_available_quantity(
             self.location_id, lot_id=self.restrict_lot_id, strict=False
         )
-        if float_compare(available, need, precision_rounding=rounding) < 0:
+        if uom.compare(available, need) < 0:
             raise UserError(
                 _(
                     "Le lot %(lot)s demandé pour %(picking)s ne dispose que de "
@@ -235,17 +234,17 @@ class StockMove(models.Model):
         self.ensure_one()
         if not pallets:
             return
-        rounding = self.product_id.uom_id.rounding
+        uom = self.product_id.uom_id
         for pallet in pallets:
             need = self.product_uom_qty - self.quantity
-            if float_compare(need, 0, precision_rounding=rounding) <= 0:
+            if uom.compare(need, 0) <= 0:
                 break
             available = self._get_available_quantity(
                 self.location_id,
                 package_id=pallet.package_id,
                 strict=False,
             )
-            if float_compare(available, 0, precision_rounding=rounding) <= 0:
+            if uom.compare(available, 0) <= 0:
                 continue
             taken = self._update_reserved_quantity(
                 min(need, available),

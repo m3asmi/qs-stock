@@ -287,13 +287,13 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
         self.assertEqual(self.Review._wms_stagnation_days(), 2)
 
     def test_threshold_read_from_parameter(self):
-        self.Params.set_param(self.Review.STAGNATION_DAYS_PARAM, "5")
+        self.Params.set_str(self.Review.STAGNATION_DAYS_PARAM, "5")
         self.assertEqual(self.Review._wms_stagnation_days(), 5)
 
     def test_unusable_threshold_falls_back_to_default(self):
         """Un zéro rendrait stagnante toute palette dès son entrée."""
         for unusable in ("0", "-3", "", "deux"):
-            self.Params.set_param(self.Review.STAGNATION_DAYS_PARAM, unusable)
+            self.Params.set_str(self.Review.STAGNATION_DAYS_PARAM, unusable)
             self.assertEqual(
                 self.Review._wms_stagnation_days(),
                 2,
@@ -302,11 +302,11 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
 
     def test_review_freezes_the_threshold_in_force(self):
         """Un seuil déplacé plus tard ne réécrit pas ce qu'on a signalé hier."""
-        self.Params.set_param(self.Review.STAGNATION_DAYS_PARAM, "3")
+        self.Params.set_str(self.Review.STAGNATION_DAYS_PARAM, "3")
         review = self.Review.action_run_daily_review()
         self.assertEqual(review.stagnation_threshold_days, 3)
 
-        self.Params.set_param(self.Review.STAGNATION_DAYS_PARAM, "9")
+        self.Params.set_str(self.Review.STAGNATION_DAYS_PARAM, "9")
         self.assertEqual(
             review.stagnation_threshold_days,
             3,
@@ -317,7 +317,7 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
 
     def test_recipients_default_to_company_partner(self):
         """Sans destinataire réglé, l'alerte ne tombe pas dans le vide."""
-        self.Params.set_param(self.Review.STAGNATION_RECIPIENTS_PARAM, "")
+        self.Params.set_str(self.Review.STAGNATION_RECIPIENTS_PARAM, "")
         self.assertEqual(
             self.Review._wms_stagnation_recipients(), self.env.company.partner_id
         )
@@ -325,7 +325,7 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
     def test_recipients_read_from_parameter(self):
         chef = self.env["res.partner"].create({"name": "Chef d'entrepôt"})
         adjoint = self.env["res.partner"].create({"name": "Adjoint"})
-        self.Params.set_param(
+        self.Params.set_str(
             self.Review.STAGNATION_RECIPIENTS_PARAM, f"{chef.id}, {adjoint.id}"
         )
         self.assertEqual(
@@ -338,7 +338,7 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
         chef = self.env["res.partner"].create(
             {"name": "Chef d'entrepôt", "email": "chef@example.com"}
         )
-        self.Params.set_param(self.Review.STAGNATION_RECIPIENTS_PARAM, str(chef.id))
+        self.Params.set_str(self.Review.STAGNATION_RECIPIENTS_PARAM, str(chef.id))
         self._stagnating_pallet(days=4)
 
         review = self.Review.action_run_daily_review()
@@ -360,14 +360,14 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
     def test_threshold_governs_the_alert(self):
         self._stagnating_pallet(days=4)
 
-        self.Params.set_param(self.Review.STAGNATION_DAYS_PARAM, "5")
+        self.Params.set_str(self.Review.STAGNATION_DAYS_PARAM, "5")
         under = self.Review.action_run_daily_review()
         self.assertFalse(
             self._mails_for(under), "4 jours sous un seuil de 5 : rien à signaler"
         )
         self.assertFalse(under.wms_stagnating_lines())
 
-        self.Params.set_param(self.Review.STAGNATION_DAYS_PARAM, "3")
+        self.Params.set_str(self.Review.STAGNATION_DAYS_PARAM, "3")
         over = self.Review.action_run_daily_review()
         self.assertTrue(
             self._mails_for(over), "4 jours au-delà d'un seuil de 3 : alerte attendue"

@@ -56,7 +56,7 @@ class ResConfigSettings(models.TransientModel):
         Review = self.env["wms.relay.review"]
         params = self.env["ir.config_parameter"].sudo()
         res["wms_relay_stagnation_days"] = Review._wms_stagnation_days()
-        raw = params.get_param(self._wms_relay_recipients_param(), "") or ""
+        raw = params.get_str(self._wms_relay_recipients_param(), "") or ""
         ids = [
             int(tok)
             for tok in raw.replace(";", ",").split(",")
@@ -69,10 +69,10 @@ class ResConfigSettings(models.TransientModel):
     def set_values(self):
         super().set_values()
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param(
+        params.set_str(
             self._wms_relay_days_param(), str(self.wms_relay_stagnation_days)
         )
-        params.set_param(
+        params.set_str(
             self._wms_relay_recipients_param(),
             ",".join(str(pid) for pid in self.wms_relay_stagnation_recipient_ids.ids),
         )

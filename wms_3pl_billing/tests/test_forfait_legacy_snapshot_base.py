@@ -49,7 +49,7 @@ class _ForfaitLegacyCase(common.TransactionCase):
         cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_resp_admin")
         cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_dg")
         cls.owner = cls.env["res.partner"].create(
-            {"name": "Client Forfait Legacy", "company_type": "company"}
+            {"name": "Client Forfait Legacy"}
         )
         cls.product = cls.env["product.product"].create(
             {

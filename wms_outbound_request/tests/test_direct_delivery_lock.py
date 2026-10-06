@@ -134,7 +134,7 @@ class TestDirectDeliveryLock(OutboundRequestCase):
             {
                 "picking_id": receipt.id,
                 "product_id": self.product_a.id,
-                "product_uom": self.product_a.uom_id.id,
+                "uom_id": self.product_a.uom_id.id,
                 "product_uom_qty": 2.0,
                 "location_id": receipt.location_id.id,
                 "location_dest_id": receipt.location_dest_id.id,
@@ -157,14 +157,9 @@ class TestDirectDeliveryLock(OutboundRequestCase):
         backorder.with_user(self.operator)._create_backorder_picking()
 
         receipt = self._validated_receipt()
-        wizard = (
-            self.env["stock.return.picking"]
-            .with_user(self.operator)
-            .with_context(active_id=receipt.id, active_model="stock.picking")
-            .create({"picking_id": receipt.id})
-        )
-        wizard.product_return_moves.quantity = 2.0
-        action = wizard.action_create_returns()
+        # Odoo 20 retire l'assistant de retour : le bouton « Retour » du
+        # transfert crée directement le retour.
+        action = receipt.with_user(self.operator).action_return()
         returned = self.env["stock.picking"].browse(action["res_id"])
         self.assertEqual(returned.return_id, receipt)
 

@@ -13,7 +13,7 @@ _logger = logging.getLogger(__name__)
 # par le template QWeb et par generate_xlsx_report ci-dessous), pour une date
 # passée où aucun quant réel ne peut représenter l'état historique.
 _StockLine = collections.namedtuple(
-    "_StockLine", ["product_id", "location_id", "quantity", "product_uom_id"]
+    "_StockLine", ["product_id", "location_id", "quantity", "uom_id"]
 )
 
 
@@ -147,5 +147,5 @@ class WmsReportStockByClient(models.AbstractModel):
             sheet.write(row, 0, quant.product_id.display_name)
             sheet.write(row, 1, quant.location_id.complete_name)
             sheet.write(row, 2, quant.quantity, number_fmt)
-            sheet.write(row, 3, quant.product_uom_id.name)
+            sheet.write(row, 3, quant.uom_id.name)
             row += 1

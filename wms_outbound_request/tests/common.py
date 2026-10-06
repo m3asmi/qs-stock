@@ -31,14 +31,17 @@ HEADER = [
 
 
 def make_xlsx(rows):
-    """Build an in-memory XLSX workbook without formulas."""
+    """Build an in-memory XLSX workbook without formulas, base64 as a str.
+
+    Odoo 20 binary fields refuse bytes: a base64 str is what RPC sends.
+    """
     workbook = Workbook()
     worksheet = workbook.active
     for row in rows:
         worksheet.append(row)
     buffer = io.BytesIO()
     workbook.save(buffer)
-    return base64.b64encode(buffer.getvalue())
+    return base64.b64encode(buffer.getvalue()).decode()
 
 
 class OutboundRequestCase(TransactionCase):
@@ -159,6 +162,9 @@ class OutboundRequestCase(TransactionCase):
         return self.env["wms.outbound.request"].create(vals)
 
     def _import(self, request, rows, filename="listing_sortie.xlsx", raw=None):
+        if isinstance(raw, bytes):
+            # Odoo 20 binary fields refuse bytes: send base64 as a str, like RPC.
+            raw = raw.decode()
         wizard = self.env["wms.outbound.request.import"].create(
             {
                 "request_id": request.id,

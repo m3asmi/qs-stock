@@ -61,7 +61,7 @@ class TestN3Conditionnel(TransactionCase):
                         {
                             "product_id": self.product.id,
                             "product_uom_qty": 10.0,
-                            "product_uom": self.product.uom_id.id,
+                            "uom_id": self.product.uom_id.id,
                             "location_id": self.supplier.id,
                             "location_dest_id": self.stock.id,
                         },
@@ -525,7 +525,9 @@ class TestN3Conditionnel(TransactionCase):
         )
         self.assertIsNone(brouillon._wms_n3_control_sheet())
         enregistree = self._make_reception(declared_value=100.0)
-        self.assertIsNone(enregistree._wms_n3_control_sheet())
+        # Enregistrée sans fiche : la recherche ne rend rien (un jeu vide, pas
+        # None : seul le garde des enregistrements non sauvés rend None).
+        self.assertFalse(enregistree._wms_n3_control_sheet())
 
     def test_the_lock_cannot_be_written_back_to_false(self):
         """« Il ne retombe jamais » doit être appliqué, pas seulement écrit (H-2).

@@ -6,7 +6,7 @@ TASK-047 a posé le bouton caméra sur l'écran de scan de stock_barcodes. Ce
 n'est pas un widget de champ Odoo : c'est un montage OWL programmatique, posé
 dans le fichier PARTAGÉ (avec les autres clients QS)
 oca-qs/stock_barcodes/static/src/views/form/form_controller.esm.js, ancré sur
-l'icône `.barcode-info .fa-barcode` de la vue de base
+l'icône `.barcode-info [data-icon='barcode']` de la vue de base
 `stock_barcodes.view_stock_barcodes_read_form`. Si cette ancre disparaît, le
 montage est ignoré EN SILENCE — pas d'erreur, pas de log, juste un
 `if (faBarcode) { ... }` qui ne s'exécute jamais.
@@ -18,10 +18,10 @@ clients QS, sans que rien ne le signale aujourd'hui — sauf ce test.
 
 Ce test verrouille les deux moitiés du contrat :
   (A) le fichier JS partagé importe toujours BarcodeScanner et interroge
-      toujours le sélecteur `.barcode-info .fa-barcode` ;
+      toujours le sélecteur `.barcode-info [data-icon='barcode']` ;
   (B) l'arch de la vue de base contient toujours un conteneur `barcode-info`
-      avec un élément `fa-barcode` en DESCENDANT — pas seulement présent
-      quelque part dans le document, car c'est cette imbrication précise que
+      avec un élément `data-icon="barcode"` en DESCENDANT — pas seulement
+      présent quelque part dans le document, car c'est cette imbrication précise que
       le sélecteur CSS du contrôleur exploite.
 """
 import os
@@ -37,7 +37,7 @@ class TestCameraMountGuard(TransactionCase):
 
     def test_form_controller_still_imports_and_queries_the_anchor(self):
         """Le contrôleur JS partagé doit toujours importer BarcodeScanner et
-        interroger `.barcode-info .fa-barcode` : sinon le montage est ignoré
+        interroger `.barcode-info [data-icon='barcode']` : sinon le montage est ignoré
         sans erreur et la caméra disparaît en silence à la prochaine synchro
         OCA de stock_barcodes.
         """
@@ -74,18 +74,18 @@ class TestCameraMountGuard(TransactionCase):
             "erreur ne le signale.",
         )
         self.assertIn(
-            ".barcode-info .fa-barcode",
+            ".barcode-info [data-icon='barcode']",
             content,
             "Le contrôleur ne cherche plus l'ancre `.barcode-info "
-            ".fa-barcode` : le `if (faBarcode)` du montage programmatique "
+            "[data-icon='barcode']` : le `if (faBarcode)` du montage programmatique "
             "échouera silencieusement (aucune erreur, aucun log) et la "
             "caméra disparaîtra de l'écran de scan chez tous les clients "
             "QS.",
         )
 
-    def test_base_scan_view_still_nests_fa_barcode_inside_barcode_info(self):
-        """L'ancre DOM doit garder son imbrication : fa-barcode doit être un
-        DESCENDANT de barcode-info, pas seulement présent ailleurs dans la
+    def test_base_scan_view_still_nests_barcode_icon_inside_barcode_info(self):
+        """L'ancre DOM doit garder son imbrication : l'icône `barcode` doit
+        être un DESCENDANT de barcode-info, pas seulement présente ailleurs dans la
         vue — c'est cette relation que le sélecteur CSS du contrôleur
         exploite pour retrouver l'icône et y accrocher la caméra.
         """
@@ -110,16 +110,13 @@ class TestCameraMountGuard(TransactionCase):
         descendants = [
             icon
             for container in containers
-            for icon in container.xpath(
-                './/*[contains(concat(" ", normalize-space(@class), " "), '
-                '" fa-barcode ")]'
-            )
+            for icon in container.xpath('.//*[@data-icon="barcode"]')
         ]
         self.assertTrue(
             descendants,
-            "`fa-barcode` n'est plus un DESCENDANT de `barcode-info` dans "
-            "la vue de base : le sélecteur CSS `.barcode-info .fa-barcode` "
-            "du contrôleur ne matchera plus rien, et le montage de la "
+            "L'icône `barcode` n'est plus un DESCENDANT de `barcode-info` "
+            "dans la vue de base : le sélecteur CSS `.barcode-info "
+            "[data-icon='barcode']` du contrôleur ne matchera plus rien, et le montage de la "
             "caméra sera ignoré en silence — elle disparaît de l'écran de "
             "scan sans qu'aucune erreur ne le signale.",
         )

@@ -751,7 +751,7 @@ class WmsStockSnapshot(models.Model):
         raw = (
             self.env["ir.config_parameter"]
             .sudo()
-            .get_param(self.ALERT_RECIPIENTS_PARAM, "")
+            .get_str(self.ALERT_RECIPIENTS_PARAM, "")
             or ""
         )
         ids = [int(tok) for tok in raw.replace(";", ",").split(",") if tok.strip().isdigit()]
@@ -845,7 +845,7 @@ class WmsStockSnapshot(models.Model):
         today = fields.Date.to_string(fields.Date.today())
         params = self.env["ir.config_parameter"].sudo()
         try:
-            log = json.loads(params.get_param(self.THRESHOLD_ALERT_LOG_PARAM, "{}") or "{}")
+            log = json.loads(params.get_str(self.THRESHOLD_ALERT_LOG_PARAM, "{}") or "{}")
         except ValueError:
             log = {}
         log = {owner_id: day for owner_id, day in log.items() if day == today}
@@ -863,6 +863,6 @@ class WmsStockSnapshot(models.Model):
             log[str(owner.id)] = today
             sent += 1
 
-        params.set_param(self.THRESHOLD_ALERT_LOG_PARAM, json.dumps(log))
+        params.set_str(self.THRESHOLD_ALERT_LOG_PARAM, json.dumps(log))
         _logger.info("wms_stock_snapshot: threshold alert sent=%d", sent)
         return sent

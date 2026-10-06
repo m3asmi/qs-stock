@@ -66,7 +66,7 @@ class TestN3InPlace(TransactionCase):
                         {
                             "product_id": self.product.id,
                             "product_uom_qty": 1.0,
-                            "product_uom": self.product.uom_id.id,
+                            "uom_id": self.product.uom_id.id,
                             "location_id": source.id,
                             "location_dest_id": destination.id,
                         },

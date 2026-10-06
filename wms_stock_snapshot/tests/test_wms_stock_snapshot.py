@@ -17,7 +17,7 @@ from freezegun import freeze_time
 
 from odoo import fields
 from odoo.exceptions import AccessError, UserError
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, tagged
 from odoo.tools import mute_logger
 
 from odoo.addons.wms_stock_snapshot.models.wms_stock_snapshot import (
@@ -114,7 +114,7 @@ class SnapshotFixtureMixin:
         self.env["stock.move"].create(
             {
                 "product_id": self.product.id,
-                "product_uom": self.product.uom_id.id,
+                "uom_id": self.product.uom_id.id,
                 "product_uom_qty": qty,
                 "picking_id": picking.id,
                 "location_id": loc_src.id,
@@ -130,6 +130,9 @@ class SnapshotFixtureMixin:
         return picking
 
 
+# Odoo 20 place une classe sans étiquette en post_install, où les gardes des modules
+# installés après celui-ci s'appliquent ; at_install garde la position de 19.0.
+@tagged("at_install", "-post_install")
 class TestWmsStockSnapshot(SnapshotFixtureMixin, TransactionCase):
     """Unit tests for wms_stock_snapshot."""
 
@@ -432,6 +435,7 @@ class TestWmsStockSnapshotUniqueness(TransactionCase):
         self.assertNotEqual(first.id, second.id)
 
 
+@tagged("at_install", "-post_install")
 class TestWmsStockSnapshotTask019(SnapshotFixtureMixin, TransactionCase):
     """TASK-019 : snapshot quotidien + rétention, e-mail DLC réel, alerte de seuil."""
 
@@ -618,13 +622,13 @@ class TestWmsStockSnapshotTask019(SnapshotFixtureMixin, TransactionCase):
     # (d) alerte de dépassement de seuil
     # ------------------------------------------------------------------
     def test_alert_recipients_default_to_company_partner(self):
-        self.Params.set_param(self.Snapshot.ALERT_RECIPIENTS_PARAM, "")
+        self.Params.set_str(self.Snapshot.ALERT_RECIPIENTS_PARAM, "")
         self.assertEqual(self.Snapshot._alert_recipients(), self.env.company.partner_id)
 
     def test_alert_recipients_read_from_parameter(self):
         direction = self.env["res.partner"].create({"name": "Direction Test"})
         commercial = self.env["res.partner"].create({"name": "Commercial Test"})
-        self.Params.set_param(
+        self.Params.set_str(
             self.Snapshot.ALERT_RECIPIENTS_PARAM, f"{direction.id}, {commercial.id}"
         )
         self.assertEqual(
@@ -639,8 +643,8 @@ class TestWmsStockSnapshotTask019(SnapshotFixtureMixin, TransactionCase):
         direction = self.env["res.partner"].create(
             {"name": "Direction Test", "email": "direction@example.com"}
         )
-        self.Params.set_param(self.Snapshot.ALERT_RECIPIENTS_PARAM, str(direction.id))
-        self.Params.set_param(self.Snapshot.THRESHOLD_ALERT_LOG_PARAM, "{}")
+        self.Params.set_str(self.Snapshot.ALERT_RECIPIENTS_PARAM, str(direction.id))
+        self.Params.set_str(self.Snapshot.THRESHOLD_ALERT_LOG_PARAM, "{}")
         before = len(self._mails_for("res.partner", owner.id))
 
         sent = self.Snapshot.action_run_threshold_alert()
@@ -661,7 +665,7 @@ class TestWmsStockSnapshotTask019(SnapshotFixtureMixin, TransactionCase):
             self.skipTest("wms_3pl_billing absent : alerte de seuil non installée")
         owner = self._owner_with_forfait("Client Sous Seuil", 5.0)
         self._store_pallets(owner, 3)
-        self.Params.set_param(self.Snapshot.THRESHOLD_ALERT_LOG_PARAM, "{}")
+        self.Params.set_str(self.Snapshot.THRESHOLD_ALERT_LOG_PARAM, "{}")
         before = len(self._mails_for("res.partner", owner.id))
 
         self.Snapshot.action_run_threshold_alert()
@@ -697,14 +701,14 @@ class TestWmsSnapshotAlertRecipientsSetting(TransactionCase):
         settings = self.Settings.create({"wms_alert_recipient_ids": [(6, 0, self.partners.ids)]})
         settings.execute()
 
-        stored = self.Params.get_param(self.param, "")
+        stored = self.Params.get_str(self.param, "")
         self.assertEqual(
             sorted(int(tok) for tok in stored.split(",")),
             sorted(self.partners.ids),
         )
 
     def test_parameter_shows_up_in_the_setting(self):
-        self.Params.set_param(self.param, ",".join(str(i) for i in self.partners.ids))
+        self.Params.set_str(self.param, ",".join(str(i) for i in self.partners.ids))
 
         settings = self.Settings.create({})
 
@@ -712,7 +716,7 @@ class TestWmsSnapshotAlertRecipientsSetting(TransactionCase):
 
     def test_deleted_contact_is_dropped_not_crashing(self):
         gone = self.env["res.partner"].create({"name": "Contact supprimé"})
-        self.Params.set_param(self.param, f"{self.partners[0].id};{gone.id}")
+        self.Params.set_str(self.param, f"{self.partners[0].id};{gone.id}")
         gone.unlink()
 
         settings = self.Settings.create({})
@@ -720,13 +724,13 @@ class TestWmsSnapshotAlertRecipientsSetting(TransactionCase):
         self.assertEqual(settings.wms_alert_recipient_ids, self.partners[0])
 
     def test_empty_selection_clears_the_parameter(self):
-        self.Params.set_param(self.param, str(self.partners[0].id))
+        self.Params.set_str(self.param, str(self.partners[0].id))
         settings = self.Settings.create({"wms_alert_recipient_ids": [(5, 0, 0)]})
         settings.execute()
 
-        # set_param("") retire le paramètre : absent ou vide, le lecteur du
+        # set_str("") vide le paramètre (vide vaut non défini) : absent ou vide, le lecteur du
         # cron retombe dans les deux cas sur une liste de destinataires vide.
-        self.assertFalse(self.Params.get_param(self.param, ""))
+        self.assertFalse(self.Params.get_str(self.param, ""))
         # Liste vide : le modèle retombe sur le contact de la société.
         self.assertEqual(
             self.env["wms.stock.snapshot"]._alert_recipients(),
@@ -734,6 +738,7 @@ class TestWmsSnapshotAlertRecipientsSetting(TransactionCase):
         )
 
 
+@tagged("at_install", "-post_install")
 class TestWmsMonthlySnapshotImmutability(SnapshotFixtureMixin, TransactionCase):
     """Le relevé mensuel est figé (« données immuables »).
 
@@ -908,6 +913,7 @@ class TestWmsMonthlySnapshotImmutability(SnapshotFixtureMixin, TransactionCase):
         self.assertTrue(row.exists())
 
 
+@tagged("at_install", "-post_install")
 class TestWmsSnapshotTypeIsPartOfIdentity(SnapshotFixtureMixin, TransactionCase):
     """Un relevé n'est identifié qu'avec son type (TASK-096).
 
@@ -1144,6 +1150,7 @@ class TestWmsSnapshotTypeIsPartOfIdentity(SnapshotFixtureMixin, TransactionCase)
             self.assertIn('name="%s"' % key[len("search_default_"):], search.arch)
 
 
+@tagged("at_install", "-post_install")
 class TestWmsSnapshotCreationIsGuarded(SnapshotFixtureMixin, TransactionCase):
     """La troisième direction du verrou : on ne fabrique pas une preuve à la main.
 
@@ -1294,6 +1301,7 @@ class TestWmsSnapshotCreationIsGuarded(SnapshotFixtureMixin, TransactionCase):
         )
 
 
+@tagged("at_install", "-post_install")
 class TestWmsSnapshotRegenerationNeverLosesEvidence(
     SnapshotFixtureMixin, TransactionCase
 ):
@@ -1549,10 +1557,15 @@ class TestWmsSnapshotCompanyIsolation(TransactionCase):
         self.assertIn(self.row_b, visible)
 
     def test_narrowing_the_enabled_companies_narrows_what_is_read(self):
-        """Le corollaire, et il est voulu : le sélecteur de société filtre aussi."""
+        """Le corollaire, et il est voulu : le sélecteur de société filtre aussi.
+
+        Le sélecteur pose ``allowed_company_ids``. Odoo 20 ``with_company``
+        ne fait que placer la société en tête des sociétés activées, sans
+        retirer les autres : il ne restreint plus rien.
+        """
         visible = (
             self.Snapshot.with_user(self.user_ab)
-            .with_company(self.company_a)
+            .with_context(allowed_company_ids=[self.company_a.id])
             .search([])
         )
         self.assertIn(self.row_a, visible)

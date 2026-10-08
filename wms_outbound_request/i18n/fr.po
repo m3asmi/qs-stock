@@ -965,3 +965,9 @@ msgid ""
 msgstr ""
 "la demande a déjà une ligne acceptée pour cet article et ce lot : modifiez "
 "plutôt la quantité de cette ligne."
+
+#. module: wms_outbound_request
+#: model:res.groups,name:wms_outbound_request.group_outbound_line_entry
+#: model:res.groups.privilege,name:wms_outbound_request.privilege_outbound_line_entry
+msgid "Outbound request: add a line"
+msgstr "Demande de sortie : ajout d'une ligne"

@@ -42,7 +42,7 @@
                          qualifiée par la règle de l'import. -->
                     <button name="%(wms_outbound_line_add_action)d" type="action"
                             string="Add a Line" icon="add"
-                            groups="wms_security.group_coordinateur_logistique,stock.group_stock_manager"
+                            groups="wms_outbound_request.group_outbound_line_entry"
                             context="{'default_request_id': id}"
                             invisible="state != 'draft'"/>
                     <button name="action_propose_pallets" type="object"

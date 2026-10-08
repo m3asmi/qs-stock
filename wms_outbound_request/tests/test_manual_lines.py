@@ -23,8 +23,12 @@ class TestManualLines(OutboundRequestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        groups = cls.env.ref("stock.group_stock_user") | cls.env.ref(
-            "wms_security.group_coordinateur_logistique"
+        # Depuis le 2026-10-08, le niveau ne suffit plus : l'assistant s'ouvre
+        # par le groupe de saisie (test_line_entry_group.py).
+        groups = (
+            cls.env.ref("stock.group_stock_user")
+            | cls.env.ref("wms_security.group_coordinateur_logistique")
+            | cls.env.ref("wms_outbound_request.group_outbound_line_entry")
         )
         cls.coordinator = cls.env["res.users"].create(
             {
@@ -55,7 +59,9 @@ class TestManualLines(OutboundRequestCase):
 
     def test_button_is_on_the_draft_request(self):
         arch = etree.fromstring(
-            self.env["wms.outbound.request"].get_view(view_type="form")["arch"]
+            self.env["wms.outbound.request"]
+            .with_user(self.coordinator)
+            .get_view(view_type="form")["arch"]
         )
         action = self.env.ref("wms_outbound_request.wms_outbound_line_add_action")
         buttons = arch.xpath("//header/button[@name='%d']" % action.id)
@@ -121,7 +127,7 @@ class TestManualLines(OutboundRequestCase):
         self.assertEqual(line.state, "rejected")
 
     def test_storekeeper_cannot_add_lines(self):
-        """La saisie d'une commande est l'affaire du coordinateur (fiche C.1)."""
+        """Sans le groupe de saisie, un magasinier n'ajoute pas de ligne."""
         storekeeper = self.env["res.users"].create(
             {
                 "name": "Magasinier lignes manuelles",

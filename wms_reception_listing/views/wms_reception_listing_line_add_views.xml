@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Une ligne saisie à la main, qualifiée comme une ligne du fichier. -->
+    <record id="wms_reception_listing_line_add_view_form" model="ir.ui.view">
+        <field name="name">wms.reception.listing.line.add.form</field>
+        <field name="model">wms.reception.listing.line.add</field>
+        <field name="arch" type="xml">
+            <form string="Add a Line">
+                <div class="alert alert-info" role="status">
+                    La ligne est qualifiée comme une ligne du fichier : référence client,
+                    référence article et quantité obligatoires, article cherché au
+                    catalogue, doublons refusés. Elle est valide ou rejetée avec son motif ;
+                    une ligne rejetée se corrige une fois la saisie terminée.
+                </div>
+                <group>
+                    <group>
+                        <field name="listing_id"/>
+                        <field name="client_ref"/>
+                        <field name="product_ref"/>
+                        <field name="product_name"/>
+                        <field name="quantity"/>
+                    </group>
+                    <group>
+                        <field name="pallet_ref"/>
+                        <field name="cartons_per_pallet"/>
+                        <field name="lot_name"/>
+                        <field name="expiry_date"/>
+                        <field name="declared_value"/>
+                        <field name="dimension_name"/>
+                        <field name="weight"/>
+                        <field name="production_date"/>
+                    </group>
+                </group>
+                <footer>
+                    <button name="action_add" type="object" string="Add"
+                            class="btn-primary"/>
+                    <button special="cancel" string="Cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+</odoo>

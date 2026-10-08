@@ -61,6 +61,19 @@ msgid "Activity Type Icon"
 msgstr "Icône de type d'activité"
 
 #. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_line_add_view_form
+msgid "Add"
+msgstr "Ajouter"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_line_add_view_form
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Add a Line"
+msgstr "Ajouter une ligne"
+
+#. module: wms_reception_listing
 #. odoo-python
 #: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
 msgid "An analyzed reception listing cannot be altered."
@@ -91,11 +104,13 @@ msgstr "Nombre de pièces jointes"
 
 #. module: wms_reception_listing
 #: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_import_view_form
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_line_add_view_form
 msgid "Cancel"
 msgstr "Annuler"
 
 #. module: wms_reception_listing
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__cartons_per_pallet
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__cartons_per_pallet
 msgid "Cartons per Pallet"
 msgstr "Cartons par palette"
 
@@ -108,6 +123,7 @@ msgstr "Client (propriétaire)"
 
 #. module: wms_reception_listing
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__client_ref
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__client_ref
 msgid "Client Reference"
 msgstr "Référence client"
 
@@ -138,6 +154,7 @@ msgstr "Listing créé"
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__create_uid
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__create_uid
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__create_uid
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__create_uid
 msgid "Created by"
 msgstr "Créé par"
 
@@ -145,16 +162,19 @@ msgstr "Créé par"
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__create_date
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__create_date
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__create_date
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__create_date
 msgid "Created on"
 msgstr "Créé le"
 
 #. module: wms_reception_listing
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__declared_value
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__declared_value
 msgid "Declared Value"
 msgstr "Valeur déclarée"
 
 #. module: wms_reception_listing
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__product_name
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__product_name
 msgid "Designation"
 msgstr "Désignation"
 
@@ -162,6 +182,7 @@ msgstr "Désignation"
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__display_name
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__display_name
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__display_name
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__display_name
 msgid "Display Name"
 msgstr "Nom d'affichage"
 
@@ -219,6 +240,11 @@ msgstr "Fichier"
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__filename
 msgid "Filename"
 msgstr "Nom de fichier"
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Finish Entry"
+msgstr "Terminer la saisie"
 
 #. module: wms_reception_listing
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__message_follower_ids
@@ -304,6 +330,7 @@ msgstr "Est un abonné"
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__write_uid
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__write_uid
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__write_uid
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__write_uid
 msgid "Last Updated by"
 msgstr "Mis à jour par"
 
@@ -311,6 +338,7 @@ msgstr "Mis à jour par"
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__write_date
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__write_date
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__write_date
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__write_date
 msgid "Last Updated on"
 msgstr "Mis à jour le"
 
@@ -319,6 +347,12 @@ msgstr "Mis à jour le"
 #: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
 msgid "Lines"
 msgstr "Lignes"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_line_add.py:0
+msgid "Listing %(listing)s already has the maximum number of lines (%(max)s)."
+msgstr "Le listing %(listing)s a déjà le nombre maximal de lignes (%(max)s)."
 
 #. module: wms_reception_listing
 #. odoo-python
@@ -335,6 +369,12 @@ msgstr "Le listing %s ne peut pas être confirmé : état actuel %s, état atten
 #. module: wms_reception_listing
 #. odoo-python
 #: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Listing %s has no line: add a line before finishing the entry."
+msgstr "Le listing %s n'a aucune ligne : ajoutez une ligne avant de terminer la saisie."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
 msgid "Listing %s has no rejected line to requalify."
 msgstr "Le listing %s ne contient aucune ligne rejetée à requalifier."
 
@@ -343,6 +383,18 @@ msgstr "Le listing %s ne contient aucune ligne rejetée à requalifier."
 #: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
 msgid "Listing %s has no valid line to import."
 msgstr "Le listing %s ne contient aucune ligne valide à importer."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_line_add.py:0
+msgid "Listing %s is no longer a draft: lines can no longer be entered by hand."
+msgstr "Le listing %s n'est plus un brouillon : on ne peut plus y saisir de ligne à la main."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Listing %s is not a draft: its entry is already finished."
+msgstr "Le listing %s n'est pas un brouillon : sa saisie est déjà terminée."
 
 #. module: wms_reception_listing
 #. odoo-python
@@ -495,6 +547,7 @@ msgstr "Palette"
 
 #. module: wms_reception_listing
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__pallet_ref
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__pallet_ref
 msgid "Pallet Reference"
 msgstr "Référence palette"
 
@@ -506,16 +559,19 @@ msgstr "Palettes créées"
 
 #. module: wms_reception_listing
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__product_ref
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__product_ref
 msgid "Product Reference"
 msgstr "Référence article"
 
 #. module: wms_reception_listing
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__production_date
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__production_date
 msgid "Production Date"
 msgstr "Date de production"
 
 #. module: wms_reception_listing
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__quantity
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__quantity
 msgid "Quantity (cartons)"
 msgstr "Quantité (cartons)"
 
@@ -532,6 +588,11 @@ msgid "Reception Listing Line"
 msgstr "Ligne de listing de réception"
 
 #. module: wms_reception_listing
+#: model:ir.model,name:wms_reception_listing.model_wms_reception_listing_line_add
+msgid "Reception Listing — Add a Line"
+msgstr "Listing de réception — Ajouter une ligne"
+
+#. module: wms_reception_listing
 #: model:ir.actions.act_window,name:wms_reception_listing.wms_reception_listing_action
 #: model:ir.ui.menu,name:wms_reception_listing.wms_reception_listing_menu
 #: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_list
@@ -543,6 +604,12 @@ msgstr "Listings de réception"
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__picking_id
 msgid "Reception Picking"
 msgstr "Réception"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Reception listing %s already has lines: its client, company and file can no longer be changed."
+msgstr "Le listing de réception %s a déjà des lignes : son client, sa société et son fichier ne peuvent plus être changés."
 
 #. module: wms_reception_listing
 #: model:ir.model.fields,field_description:wms_reception_listing.field_stock_move__wms_announced_lot_id
@@ -676,6 +743,12 @@ msgstr "Le fichier contient trop de colonnes."
 
 #. module: wms_reception_listing
 #. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_line_add.py:0
+msgid "The line is empty: enter its client reference, product reference and quantity."
+msgstr "La ligne est vide : saisissez sa référence client, sa référence article et sa quantité."
+
+#. module: wms_reception_listing
+#. odoo-python
 #: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
 msgid "The uploaded file could not be parsed."
 msgstr "Le fichier importé n'a pas pu être analysé."
@@ -732,6 +805,7 @@ msgstr "Historique de communication du site web"
 
 #. module: wms_reception_listing
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__weight
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__weight
 msgid "Weight (kg)"
 msgstr "Poids (kg)"
 

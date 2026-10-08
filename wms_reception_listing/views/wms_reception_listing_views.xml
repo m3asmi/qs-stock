@@ -35,11 +35,24 @@
                 <header>
                     <field name="state" widget="statusbar"
                            statusbar_visible="draft,analyzed,confirmed"/>
-                    <!-- Un seul bouton principal par état. -->
+                    <!-- Un seul bouton principal par état : en brouillon,
+                         l'import tant qu'aucune ligne n'est saisie, puis la
+                         fin de la saisie. -->
                     <button name="action_open_import_wizard" type="object"
                             string="Import the File"
                             class="btn-primary"
+                            invisible="state != 'draft' or line_ids"/>
+                    <!-- Sans fichier, le listing se remplit à la main, ligne à
+                         ligne, qualifiée par la règle de l'import. -->
+                    <button name="action_open_line_add_wizard" type="object"
+                            string="Add a Line" icon="add"
+                            groups="stock.group_stock_user"
                             invisible="state != 'draft'"/>
+                    <button name="action_finish_manual_entry" type="object"
+                            string="Finish Entry"
+                            class="btn-primary"
+                            groups="stock.group_stock_user"
+                            invisible="state != 'draft' or not line_ids"/>
                     <button name="action_requalify_rejected_lines" type="object"
                             string="Requalify corrected lines"
                             class="btn-primary"
@@ -61,9 +74,16 @@
                             invisible="state == 'draft'"/>
                 </header>
                 <div class="alert alert-info mb-0 wms_listing_next_step" role="status"
-                     invisible="state != 'draft'">
+                     invisible="state != 'draft' or line_ids">
                     <strong>Étape suivante :</strong> cliquez sur « Importer le fichier » et
-                    chargez le fichier Excel ou CSV envoyé par le client.
+                    chargez le fichier Excel ou CSV envoyé par le client. Sans fichier,
+                    cliquez sur « Ajouter une ligne » pour saisir les lignes à la main.
+                </div>
+                <div class="alert alert-info mb-0 wms_listing_next_step" role="status"
+                     invisible="state != 'draft' or not line_ids">
+                    <strong>Étape suivante :</strong> ajoutez les autres lignes, puis cliquez
+                    sur « Terminer la saisie » : les palettes sont contrôlées comme à la fin
+                    d'un fichier et le listing passe en analysé.
                 </div>
                 <div class="alert alert-warning mb-0 wms_listing_next_step" role="status"
                      invisible="state != 'analyzed' or not rejected_count">
@@ -106,9 +126,12 @@
                     </div>
                     <group>
                         <group string="Identification">
-                            <field name="owner_id" readonly="state != 'draft'"/>
+                            <!-- Les lignes saisies sont qualifiées pour ce client. -->
+                            <field name="owner_id" readonly="state != 'draft' or line_ids"/>
                             <field name="filename" invisible="1"/>
-                            <field name="raw_file" filename="filename" readonly="1"/>
+                            <!-- Un listing saisi à la main n'a pas de fichier d'origine. -->
+                            <field name="raw_file" filename="filename" readonly="1"
+                                   invisible="not raw_file"/>
                             <field name="import_datetime" readonly="1"/>
                             <field name="user_id" readonly="1"/>
                             <field name="picking_id" readonly="1"/>
@@ -244,6 +267,7 @@
             </p>
             <p>
                 Le listing est le fichier envoyé par le client avant son camion. Importez-le pour préparer le contrôle.
+                Sans fichier, créez un listing et saisissez ses lignes à la main.
             </p>
         </field>
     </record>

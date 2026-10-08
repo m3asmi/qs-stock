@@ -28,11 +28,13 @@ class TestTierOrder(TransactionCase):
                 **_wms_category_vals(cls.env),
             }
         )
+        # Un valideur par étape, dans le groupe de son opération : depuis le
+        # 2026-10-08, les expéditions ont leurs propres groupes de validation.
         cls.users = {
-            level: cls.env["res.users"].create(
+            (prefix, level): cls.env["res.users"].create(
                 {
-                    "name": "Ordre %s" % level,
-                    "login": "ordre_circuit_%s" % level,
+                    "name": "Ordre %s %s" % (prefix, level),
+                    "login": "ordre_circuit_%s_%s" % (prefix, level),
                     "group_ids": [
                         (
                             6,
@@ -45,10 +47,12 @@ class TestTierOrder(TransactionCase):
                     ],
                 }
             )
-            for level, group in (
-                ("n1", "group_n1_magasinier"),
-                ("n2", "group_n2_chef_entrepot"),
-                ("n3", "group_n3_resp_logistique"),
+            for prefix, level, group in (
+                ("incoming", "n1", "group_n1_magasinier"),
+                ("incoming", "n2", "group_n2_chef_entrepot"),
+                ("incoming", "n3", "group_n3_resp_logistique"),
+                ("outgoing", "n1", "group_shipping_first_check"),
+                ("outgoing", "n2", "group_shipping_second_check"),
             )
         }
 
@@ -84,15 +88,18 @@ class TestTierOrder(TransactionCase):
         self.assertEqual(
             list(picking.review_ids.sorted("sequence").definition_id), expected
         )
-        # Un palier supérieur peut approuver à la place des paliers qu'il
-        # implique (N3 depuis le 2026-09-23, tout palier supérieur depuis le
-        # 2026-10-03, test_n3_in_place) : seul le N1, que rien ne précède,
-        # garde un ordre strict, éprouvé par test_n1_still_cannot_skip_ahead.
+        # Un palier supérieur peut approuver à la place des paliers inférieurs
+        # de la même opération (N3 depuis le 2026-09-23, tout palier supérieur
+        # depuis le 2026-10-03, test_n3_in_place) : seul le premier contrôle,
+        # que rien ne précède, garde un ordre strict, éprouvé par
+        # test_n1_still_cannot_skip_ahead et
+        # test_shipping_first_check_cannot_skip_ahead.
         # Ici, chaque palier approuve le sien, dans l'ordre du circuit.
         for level in levels:
+            user = self.users[prefix, level]
             picking.invalidate_recordset(["can_review"])
-            self.assertTrue(picking.with_user(self.users[level]).can_review)
-            picking.with_user(self.users[level]).validate_tier()
+            self.assertTrue(picking.with_user(user).can_review)
+            picking.with_user(user).validate_tier()
         picking.invalidate_recordset(["validation_status"])
         self.assertEqual(picking.validation_status, "validated")
 

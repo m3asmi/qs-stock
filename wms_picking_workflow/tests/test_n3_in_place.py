@@ -2,10 +2,12 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Le N3 approuve à la place de N1 et N2 (décision de l'exploitant, 2026-09-23).
 
-Écart assumé à la règle N3 : le responsable logistique peut valider seul un
-transfert, réception ou expédition. Chaque palier qu'il remplace le dit.
-Depuis le 2026-10-03 (logique Odoo), le N2 approuve aussi à la place du N1 ; le
-N1 garde l'ordre strict, et personne ne remplace le N3.
+Écart assumé à la règle N3 : le titulaire de la validation finale peut valider
+seul une réception. Chaque palier qu'il remplace le dit. Depuis le 2026-10-03,
+le deuxième contrôle approuve aussi à la place du premier ; le premier garde
+l'ordre strict, et personne ne remplace la validation finale. Depuis le
+2026-10-08, les expéditions ont leurs propres groupes : leur deuxième contrôle
+approuve à la place du premier, et aucun groupe de réception n'y agit.
 """
 
 from lxml import etree
@@ -15,7 +17,9 @@ from odoo.tests.common import TransactionCase
 from .test_wms_picking_workflow import _wms_category_vals
 
 
-class TestN3InPlace(TransactionCase):
+class PickingCase(TransactionCase):
+    """Une réception à trois étapes et une expédition à deux."""
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -28,29 +32,6 @@ class TestN3InPlace(TransactionCase):
                 **_wms_category_vals(cls.env),
             }
         )
-        cls.users = {
-            level: cls.env["res.users"].create(
-                {
-                    "name": "Place %s" % level,
-                    "login": "n3_place_%s" % level,
-                    "group_ids": [
-                        (
-                            6,
-                            0,
-                            [
-                                cls.env.ref("stock.group_stock_user").id,
-                                cls.env.ref("wms_picking_workflow.%s" % group).id,
-                            ],
-                        )
-                    ],
-                }
-            )
-            for level, group in (
-                ("n1", "group_n1_magasinier"),
-                ("n2", "group_n2_chef_entrepot"),
-                ("n3", "group_n3_resp_logistique"),
-            )
-        }
 
     def _picking(self, picking_type, source, destination):
         picking = self.env["stock.picking"].create(
@@ -91,10 +72,53 @@ class TestN3InPlace(TransactionCase):
             self.env.ref("stock.stock_location_customers"),
         )
 
+    def _review(self, picking, definition):
+        """La revue du palier ``definition`` (identifiant XML sans module)."""
+        return picking.review_ids.filtered(
+            lambda review: review.definition_id
+            == self.env.ref("wms_picking_workflow.%s" % definition)
+        )
+
+
+class ValidationCase(PickingCase):
+    """Un titulaire par groupe de validation : ``n1``…``n3`` en réception,
+    ``out_n1`` et ``out_n2`` en sortie."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.users = {
+            level: cls.env["res.users"].create(
+                {
+                    "name": "Place %s" % level,
+                    "login": "n3_place_%s" % level,
+                    "group_ids": [
+                        (
+                            6,
+                            0,
+                            [
+                                cls.env.ref("stock.group_stock_user").id,
+                                cls.env.ref("wms_picking_workflow.%s" % group).id,
+                            ],
+                        )
+                    ],
+                }
+            )
+            for level, group in (
+                ("n1", "group_n1_magasinier"),
+                ("n2", "group_n2_chef_entrepot"),
+                ("n3", "group_n3_resp_logistique"),
+                ("out_n1", "group_shipping_first_check"),
+                ("out_n2", "group_shipping_second_check"),
+            )
+        }
+
     def _can(self, picking, level):
         picking.invalidate_recordset(["can_review"])
         return picking.with_user(self.users[level]).can_review
 
+
+class TestN3InPlace(ValidationCase):
     def test_n3_alone_approves_a_three_level_reception(self):
         picking = self._reception()
         self.assertEqual(len(picking.review_ids), 3)
@@ -105,12 +129,27 @@ class TestN3InPlace(TransactionCase):
         self.assertEqual(set(picking.review_ids.mapped("status")), {"approved"})
         self.assertEqual(picking.review_ids.done_by, self.users["n3"])
 
-    def test_n3_alone_approves_an_expedition(self):
+    def test_shipping_second_check_alone_approves_an_expedition(self):
+        """Le deuxième contrôle de sortie approuve à la place du premier, tracé."""
         picking = self._expedition()
         self.assertEqual(len(picking.review_ids), 2)
-        picking.with_user(self.users["n3"]).validate_tier()
+        self.assertTrue(
+            self._can(picking, "out_n2"), "le deuxième n'attend pas le premier"
+        )
+        picking.with_user(self.users["out_n2"]).validate_tier()
         picking.invalidate_recordset(["validation_status"])
         self.assertEqual(picking.validation_status, "validated")
+        first = self._review(picking, "tier_def_outgoing_n1")
+        self.assertEqual(first.done_by, self.users["out_n2"])
+        self.assertIn("à la place de", first.comment)
+        self.assertFalse(self._review(picking, "tier_def_outgoing_n2").comment)
+
+    def test_shipping_first_check_cannot_skip_ahead(self):
+        picking = self._expedition()
+        picking.with_user(self.users["out_n1"]).validate_tier()
+        self.assertFalse(self._can(picking, "out_n1"), "le premier contrôle a fini")
+        second = self._review(picking, "tier_def_outgoing_n2")
+        self.assertNotEqual(second.status, "approved")
 
     def test_in_place_approvals_are_traced(self):
         picking = self._reception()

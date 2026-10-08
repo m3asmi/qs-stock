@@ -11,6 +11,12 @@
         implicitly satisfied on all valid incoming pickings.
       - approve_sequence = True enforces N1-before-N2-before-N3 order.
 
+    Since 2026-10-08, each operation has its own validation groups: the
+    reception tiers keep the N1/N2/N3 groups (renamed first check, second
+    check, final validation), the shipping tiers use the shipping first and
+    second check groups. This file is noupdate: an installed database gets the
+    shipping groups from the 20.0.2.1.0 migration.
+
     Each set of 3 (or 2) tier.definition records shares approve_sequence=True.
     base_tier_validation composes the reviews by DESCENDING definition
     sequence (request_validation searches order="sequence desc"): the highest
@@ -63,7 +69,7 @@
         <field name="name">Expédition N1 Magasinier</field>
         <field name="model_id" ref="stock.model_stock_picking"/>
         <field name="review_type">group</field>
-        <field name="reviewer_group_id" ref="wms_picking_workflow.group_n1_magasinier"/>
+        <field name="reviewer_group_id" ref="wms_picking_workflow.group_shipping_first_check"/>
         <field name="sequence">20</field>
         <field name="approve_sequence" eval="True"/>
         <field name="definition_domain">[('picking_type_code', '=', 'outgoing')]</field>
@@ -73,7 +79,7 @@
         <field name="name">Expédition N2 Chef d'entrepôt</field>
         <field name="model_id" ref="stock.model_stock_picking"/>
         <field name="review_type">group</field>
-        <field name="reviewer_group_id" ref="wms_picking_workflow.group_n2_chef_entrepot"/>
+        <field name="reviewer_group_id" ref="wms_picking_workflow.group_shipping_second_check"/>
         <field name="sequence">10</field>
         <field name="approve_sequence" eval="True"/>
         <field name="definition_domain">[('picking_type_code', '=', 'outgoing')]</field>

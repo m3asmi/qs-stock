@@ -12,11 +12,13 @@
          domaine : la Direction générale est Responsable logistique en
          Exploitation, Direction en Facturation, Administrateur en
          Comptabilité. Les implications s'ajoutent par Command.link : d'autres
-         modules en posent sur ces mêmes groupes (palier N, écart de
-         chargement, group_resp_admin). Seule celle que la révision retire
+         modules en posent sur ces mêmes groupes (écart de chargement,
+         group_resp_admin). Seule celle que la révision retire
          est défaite, par Command.unlink. Un niveau n'accorde rien par lui-même : il implique des
          groupes d'acte, ce qui permet de réviser la matrice sans toucher un
-         module métier. -->
+         module métier. Les validations des réceptions et des expéditions ne
+         viennent d'aucun niveau : ce sont des groupes de wms_picking_workflow,
+         attribués à part (décision du 2026-10-08). -->
     <record id="privilege_exploitation" model="res.groups.privilege">
         <field name="name">Exploitation</field>
         <field name="category_id" ref="base.module_category_supply_chain"/>
@@ -46,8 +48,9 @@
         ]"/>
     </record>
 
-    <!-- Chef d'équipe — Opérateur + palier N1 (ajouté par
-         wms_picking_workflow). -->
+    <!-- Chef d'équipe — Opérateur. Le palier N1 qu'il conférait est devenu
+         un groupe de validation attribué à part (wms_picking_workflow,
+         2026-10-08). -->
     <record id="group_chef_equipe" model="res.groups">
         <field name="name">Chef d'équipe</field>
         <field name="privilege_id" ref="privilege_exploitation"/>
@@ -56,8 +59,7 @@
     </record>
 
     <!-- Coordinateur logistique — Chef d'équipe + autorisation de dérogation
-         (+ acceptation d'écart par wms_scan_enforce, palier N2 par
-         wms_picking_workflow). -->
+         (+ acceptation d'écart par wms_scan_enforce). -->
     <record id="group_coordinateur_logistique" model="res.groups">
         <field name="name">Coordinateur logistique</field>
         <field name="privilege_id" ref="privilege_exploitation"/>
@@ -69,7 +71,7 @@
     </record>
 
     <!-- Responsable logistique — Coordinateur + administration du stock +
-         lecture des tarifs (+ palier N3 par wms_picking_workflow). -->
+         lecture des tarifs. -->
     <record id="group_responsable_logistique" model="res.groups">
         <field name="name">Responsable logistique</field>
         <field name="privilege_id" ref="privilege_exploitation"/>

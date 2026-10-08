@@ -8,8 +8,9 @@ précédent. Un `implied_ids` se lit mal : un niveau peut acquérir un droit par
 un intermédiaire sans le déclarer. Les tests portent donc sur la clôture
 transitive des groupes de l'utilisateur, jamais sur la déclaration.
 
-Les niveaux posés par d'autres modules (palier N, écart de chargement,
-Direction de la facturation) sont vérifiés dans ces modules.
+Les niveaux posés par d'autres modules (écart de chargement, Direction de la
+facturation) sont vérifiés dans ces modules ; les groupes de validation, qui ne
+viennent d'aucun niveau, dans wms_picking_workflow.
 """
 
 from odoo.exceptions import AccessError

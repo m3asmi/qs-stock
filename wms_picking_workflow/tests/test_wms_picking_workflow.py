@@ -43,6 +43,13 @@ class TestWmsPickingWorkflow(TransactionCase):
         cls.group_n3 = cls.env.ref(
             "wms_picking_workflow.group_n3_resp_logistique"
         )
+        # Shipping validation groups (2026-10-08)
+        cls.group_out_n1 = cls.env.ref(
+            "wms_picking_workflow.group_shipping_first_check"
+        )
+        cls.group_out_n2 = cls.env.ref(
+            "wms_picking_workflow.group_shipping_second_check"
+        )
 
         # Get picking types
         cls.in_type = cls.warehouse.in_type_id
@@ -123,15 +130,25 @@ class TestWmsPickingWorkflow(TransactionCase):
     # ── N1/N2/N3 groups existence ────────────────────────────────────────────
 
     def test_groups_exist(self):
-        """The three N1/N2/N3 groups must be present."""
+        """The three reception and two shipping groups must be present."""
         self.assertTrue(self.group_n1)
         self.assertTrue(self.group_n2)
         self.assertTrue(self.group_n3)
+        self.assertTrue(self.group_out_n1)
+        self.assertTrue(self.group_out_n2)
 
-    def test_group_hierarchy_cumulative(self):
-        """N3 implies N2 implies N1 via implied_ids."""
-        self.assertIn(self.group_n2, self.group_n3.implied_ids)
-        self.assertIn(self.group_n1, self.group_n2.implied_ids)
+    def test_groups_do_not_imply_each_other(self):
+        """Each validation group is assigned on its own (2026-10-08): none
+        implies another, so holding one never brings the others."""
+        validation = (
+            self.group_n1
+            | self.group_n2
+            | self.group_n3
+            | self.group_out_n1
+            | self.group_out_n2
+        )
+        for group in validation:
+            self.assertEqual(group.all_implied_ids & validation, group, group.name)
 
     # ── tier.definition seed records ─────────────────────────────────────────
 

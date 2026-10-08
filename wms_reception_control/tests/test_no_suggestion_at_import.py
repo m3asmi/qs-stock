@@ -9,8 +9,9 @@ l'arrivée du camion ; et le seul champ où l'écrire,
 palette et son résultat était jeté. Le bouton « Suggérer » de la ligne de
 contrôle reste le seul déclencheur.
 
-Le test vit ici et non dans `wms_reception_listing` : ce module ne dépend
-pas de `wms_location_engine`, `wms_reception_control` dépend des deux.
+Le test vit ici et non dans `wms_reception_listing` : c'est
+`wms_reception_control` qui appelle le moteur, quand `wms_location_engine` est
+installé ; sans lui, le test est sauté.
 """
 
 from datetime import date
@@ -27,6 +28,8 @@ from odoo.addons.wms_reception_listing.tests.common import (
 @tagged("post_install", "-at_install")
 class TestNoSuggestionAtImport(ReceptionListingCase):
     def test_confirmation_does_not_query_the_location_engine(self):
+        if "wms.location.engine" not in self.env:
+            self.skipTest("wms_location_engine absent de cette installation")
         rows = [
             ["client_ref", "product_ref", "designation", "quantity",
              "pallet_ref", "cartons/palette", "lot", "dlc"],

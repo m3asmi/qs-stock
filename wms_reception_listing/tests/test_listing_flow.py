@@ -161,14 +161,18 @@ class TestListingFlow(ReceptionListingCase):
             names,
             {
                 "action_open_import_wizard",
+                "action_finish_manual_entry",
                 "action_requalify_rejected_lines",
                 "action_confirm",
                 "action_open_reception",
             },
         )
         # Aucune paire de boutons principaux n'est visible ensemble : chaque
-        # condition exclut les autres (état, ou lignes rejetées ou non).
+        # condition exclut les autres (état, lignes saisies ou non, lignes
+        # rejetées ou non). test_manual_entry les évalue situation par situation.
         conditions = {b.get("name"): b.get("invisible") for b in primaries}
+        self.assertIn("line_ids", conditions["action_open_import_wizard"])
+        self.assertIn("line_ids", conditions["action_finish_manual_entry"])
         self.assertIn("rejected_count", conditions["action_requalify_rejected_lines"])
         self.assertIn("rejected_count", conditions["action_confirm"])
 

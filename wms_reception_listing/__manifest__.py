@@ -14,6 +14,7 @@
         "data/wms_reception_listing_sequence.xml",
         "views/wms_reception_listing_views.xml",
         "views/wms_reception_listing_wizard_views.xml",
+        "views/wms_reception_listing_line_add_views.xml",
         'security/ir.access.csv',
     ],
     "installable": True,

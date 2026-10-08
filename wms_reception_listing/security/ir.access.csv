@@ -9,3 +9,4 @@ access_wms_reception_listing_line_finance,wms.reception.listing.line finance rea
 wms_reception_listing_line_company_rule,Reception listing line multi-company isolation,wms.reception.listing.line,,crud,"[('company_id', 'in', company_ids)]"
 access_wms_reception_listing_import_user,wms.reception.listing.import user,wms.reception.listing.import,stock.group_stock_user,cru,
 wms_reception_listing_import_company_rule,Reception listing import multi-company isolation,wms.reception.listing.import,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_reception_listing_line_add_user,wms.reception.listing.line.add user,wms.reception.listing.line.add,stock.group_stock_user,cru,

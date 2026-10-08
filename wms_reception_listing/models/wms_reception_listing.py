@@ -186,10 +186,22 @@ class WmsReceptionListing(models.Model):
     def write(self, vals):
         if {"state", "picking_id"}.intersection(vals) and not has_server_guard(self):
             raise AccessError(_("Listing transitions are server-managed."))
-        if self.filtered(lambda listing: listing.state != "draft") and {
-            "owner_id", "company_id", "raw_file", "filename"
-        }.intersection(vals):
+        locked_fields = {"owner_id", "company_id", "raw_file", "filename"}.intersection(vals)
+        if locked_fields and self.filtered(lambda listing: listing.state != "draft"):
             raise AccessError(_("An analyzed reception listing cannot be altered."))
+        # Un brouillon saisi à la main porte des lignes déjà qualifiées pour
+        # ce client et cette société (clé de doublon, doublons déjà importés
+        # chez ce client) : les changer laisserait des verdicts calculés pour
+        # d'autres. Et un listing saisi ne reçoit pas de fichier après coup.
+        filled = self.filtered("line_ids") if locked_fields else self.browse()
+        if filled:
+            raise AccessError(
+                _(
+                    "Reception listing %s already has lines: its client, company "
+                    "and file can no longer be changed."
+                )
+                % ", ".join(filled.mapped("name"))
+            )
         # INV-055 : même borne que l'assistant, côté serveur, pour tout
         # write direct ORM/RPC d'un ``raw_file`` arbitraire. Une pièce jointe
         # hors plafond est refusée avant persistance, en état draft comme
@@ -334,6 +346,43 @@ class WmsReceptionListing(models.Model):
                 "default_target_listing_id": self.id,
             },
         }
+
+    def action_open_line_add_wizard(self):
+        """Sans fichier, saisir une ligne à la main, qualifiée comme à l'import."""
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Add a Line"),
+            "res_model": "wms.reception.listing.line.add",
+            "view_mode": "form",
+            "target": "new",
+            "context": {"default_listing_id": self.id},
+        }
+
+    def action_finish_manual_entry(self):
+        """Terminer la saisie à la main, comme se termine la lecture d'un fichier.
+
+        Les palettes partagées sont contrôlées sur l'ensemble des lignes
+        (INV-064), puis le listing passe en analysé : les lignes rejetées
+        suivent le chemin de correction et de requalification de l'import.
+        """
+        self.ensure_one()
+        # Bouton public, donc appelable en RPC : seul qui peut modifier le
+        # listing termine sa saisie, pas la finance qui le lit.
+        self.check_access("write")
+        self._wms_lock_for_edit()
+        if self.state != "draft":
+            raise UserError(
+                _("Listing %s is not a draft: its entry is already finished.") % self.name
+            )
+        if not self.line_ids:
+            raise UserError(
+                _("Listing %s has no line: add a line before finishing the entry.") % self.name
+            )
+        guarded = self.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD})
+        guarded._check_valid_pallet_groups()
+        guarded._mark_analyzed()
+        return True
 
     def action_open_reception(self):
         self.ensure_one()

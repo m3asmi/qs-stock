@@ -8,3 +8,4 @@ from . import test_mobile_ergonomics  # noqa: F401
 from . import test_lot_quick_create  # noqa: F401
 from . import test_expected_reception
 from . import test_reception_stage  # noqa: F401
+from . import test_unannounced_reception  # noqa: F401

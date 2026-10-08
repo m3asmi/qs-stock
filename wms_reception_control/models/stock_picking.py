@@ -237,7 +237,8 @@ class StockPicking(models.Model):
 
         Son emplacement suit celui de son colis ; son état passe de
         « brouillon » (annoncée) à « rangée » dès que le colis porte du stock.
-        Une palette contrôlée sans colis (arrivage non annoncé) reste en l'état.
+        Une palette contrôlée dont le colis ne porte rien (comptée à zéro)
+        reste en l'état.
         """
         pallets = self.wms_reception_control_ids.line_ids.pallet_id.filtered(
             lambda pallet: pallet.state == "draft" and pallet.package_id.quant_ids
@@ -394,7 +395,13 @@ class StockPicking(models.Model):
             )
 
     def _materialize_reception_control_moves(self):
-        """Create stock moves from physical lines when the listing has none."""
+        """Aligner la réception sur sa fiche de contrôle avant validation.
+
+        Une réception qui a des mouvements, annoncés par un listing ou tapés à
+        la main, est alignée sur la fiche palette par palette ; une réception
+        vide reçoit les siens de la fiche. Dans les deux cas, chaque palette
+        entre en stock dans son colis.
+        """
         move_model = self.env["stock.move"]
         for picking in self:
             pallets = picking.wms_reception_control_ids.line_ids.pallet_id
@@ -403,10 +410,10 @@ class StockPicking(models.Model):
             active_moves = picking.move_ids.filtered(
                 lambda move: move.state != "cancel"
             )
-            if active_moves and picking.wms_reception_listing_id:
-                picking._wms_align_expected_moves_on_control()
+            if not picking.wms_reception_control_ids.line_ids:
                 continue
-            if active_moves or not picking.wms_reception_control_ids.line_ids:
+            if active_moves:
+                picking._wms_align_expected_moves_on_control()
                 continue
             moves_and_lines = []
             for line in picking.wms_reception_control_ids.line_ids:
@@ -424,6 +431,7 @@ class StockPicking(models.Model):
                     }
                 )
                 moves_and_lines.append((move, line))
+            picking._wms_pack_pallets(pallets)
             picking._finalize_materialized_moves(moves_and_lines)
 
     def _wms_backorder_context(self):
@@ -492,13 +500,15 @@ class StockPicking(models.Model):
         return backorder
 
     def _wms_align_expected_moves_on_control(self):
-        """Aligner la réception annoncée sur ce que la fiche a constaté.
+        """Aligner la réception sur ce que la fiche a constaté.
 
-        La confirmation du listing a posé la demande par (article, lot) et le
-        colis de chaque palette. Le contrôle fait foi : chaque palette de la
-        fiche reçoit sa quantité, son lot et son emplacement constatés ; une
-        palette annoncée absente de la fiche n'est pas reçue ; une palette
-        contrôlée non annoncée est ajoutée. Le contrôle INV-060 qui suit
+        La demande vient du listing, dont la confirmation a posé un mouvement
+        par (article, lot) et le colis de chaque palette, ou des lignes tapées
+        à la main sur une réception sans listing. Le contrôle fait foi : chaque
+        palette de la fiche reçoit sa quantité, son lot et son emplacement
+        constatés, dans son colis ; une ligne que la fiche ne confirme pas
+        (palette annoncée absente, ligne tapée) n'est pas reçue ; une palette
+        contrôlée non attendue est ajoutée. Le contrôle INV-060 qui suit
         vérifie ensuite l'égalité, comme pour toute réception.
         """
         self.ensure_one()
@@ -511,13 +521,11 @@ class StockPicking(models.Model):
             lambda move_line: move_line.move_id.state not in ("cancel", "done")
         )
         kept = move_line_model
-        for line in self.wms_reception_control_ids.line_ids:
+        lines = self.wms_reception_control_ids.line_ids
+        self._wms_pack_pallets(lines.pallet_id)
+        for line in lines:
             pallet = line.pallet_id
             product = line.product_id
-            if not pallet.package_id:
-                pallet.package_id = self.env["stock.package"].create(
-                    {"name": pallet.name}
-                )
             target = announced.filtered(
                 lambda move_line, package=pallet.package_id: (
                     move_line.result_package_id == package
@@ -546,7 +554,7 @@ class StockPicking(models.Model):
         (announced - kept).unlink()
 
     def _wms_new_control_move_line(self, line):
-        """Ligne de réception d'une palette contrôlée que le listing n'annonçait pas."""
+        """Ligne de réception d'une palette contrôlée qu'aucune ligne n'attendait."""
         self.ensure_one()
         product = line.product_id
         moves = self.move_ids.filtered(
@@ -557,8 +565,10 @@ class StockPicking(models.Model):
 
         def serves_the_lot(move):
             # Un mouvement par (article, lot) : la demande du lot annoncé, ou
-            # celle déjà née ici pour ce même lot non annoncé.
-            if not product.tracking:
+            # celle déjà née ici pour ce même lot non annoncé. Sans listing,
+            # rien n'est annoncé par lot : la demande tapée reçoit tous les
+            # lots de son article, sans reliquat fantôme d'un lot à l'autre.
+            if not product.tracking or not self.wms_reception_listing_id:
                 return True
             if "wms_announced_lot_id" in move._fields and move.wms_announced_lot_id:
                 return move.wms_announced_lot_id == lot
@@ -590,6 +600,22 @@ class StockPicking(models.Model):
             }
         )
 
+    def _wms_pack_pallets(self, pallets):
+        """Chaque palette reçue entre en stock dans son propre colis.
+
+        Le colis, nommé d'après la palette, lui donne son emplacement
+        (``wms.pallet.location_id`` suit celui du colis) et porte son
+        étiquette. Une palette qui a déjà le sien, posé à la confirmation du
+        listing, le garde ; les autres — palette non annoncée, réception sans
+        listing — en reçoivent un ici.
+        """
+        unpacked = pallets.filtered(lambda pallet: not pallet.package_id)
+        packages = self.env["stock.package"].create(
+            [{"name": pallet.name} for pallet in unpacked]
+        )
+        for pallet, package in zip(unpacked, packages):
+            pallet.package_id = package
+
     def _finalize_materialized_moves(self, moves_and_lines):
         self.ensure_one()
         moves = self.env["stock.move"].union(
@@ -602,6 +628,7 @@ class StockPicking(models.Model):
         )._trigger_scheduler()
         for move, line in moves_and_lines:
             move._set_quantity_done(line.quantity)
+            move.move_line_ids.result_package_id = line.pallet_id.package_id
             if "owner_id" in move.move_line_ids._fields:
                 move.move_line_ids.owner_id = line.control_id.owner_id
             if line.product_id.tracking:

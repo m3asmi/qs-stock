@@ -7,7 +7,8 @@
 # "tier.validation"]. That mixin inheritance is already provided by the
 # stock_picking_tier_validation consumer module (TASK-020). This module
 # depends on that consumer and only contributes:
-#   - N1/N2/N3 res.groups (security/wms_picking_workflow_groups.xml)
+#   - the reception and shipping validation res.groups
+#     (security/wms_picking_workflow_groups.xml) and their in-place rule below
 #   - tier.definition seed records (data/tier_definition_data.xml)
 #   - auditlog.rule seed record (data/auditlog_rule_data.xml)
 #   - picking form view extension (views/stock_picking_views.xml)
@@ -213,45 +214,49 @@ class StockPicking(models.Model):
         return super().request_validation()
 
     # ------------------------------------------------------------------
-    # N3 à la place de N1 et N2 — décision de l'exploitant du 2026-09-23
+    # À la place — décisions de l'exploitant du 2026-09-23 et du 2026-10-08
     # ------------------------------------------------------------------
-    # Écart assumé à la règle N3 : le responsable logistique peut approuver
-    # seul. Ses approbations « à la place » restent visibles : chaque palier
-    # inférieur porte le N3 en done_by et un commentaire qui le dit.
-    # ``base_tier_validation`` lit les approbateurs d'un palier dans les
-    # membres **directs** du groupe (``user_ids``) : l'implication
-    # N3 → N2 → N1 n'y suffit pas, d'où ce chemin explicite.
-    _WMS_LOWER_LEVEL_GROUPS = (
-        "wms_picking_workflow.group_n1_magasinier",
-        "wms_picking_workflow.group_n2_chef_entrepot",
+    # Écart assumé à la règle N3 : le titulaire de la validation finale peut
+    # approuver seul une réception. Depuis le 2026-10-03, tout palier supérieur
+    # approuve à la place des paliers du dessous ; depuis le 2026-10-08, dans
+    # sa seule opération : un groupe de réception n'agit jamais sur un palier
+    # de sortie, ni l'inverse, et rien n'est au-dessus de la validation finale.
+    # Ces approbations restent visibles : chaque palier remplacé porte le
+    # titulaire en done_by et un commentaire qui le dit.
+    # « Porter » un palier s'entend comme ``base_tier_validation`` lit les
+    # approbateurs : membre **direct** du groupe (``user_ids``).
+    # Les groupes de chaque opération, du premier palier au dernier.
+    _WMS_STEP_GROUPS = (
+        (
+            "wms_picking_workflow.group_n1_magasinier",
+            "wms_picking_workflow.group_n2_chef_entrepot",
+            "wms_picking_workflow.group_n3_resp_logistique",
+        ),
+        (
+            "wms_picking_workflow.group_shipping_first_check",
+            "wms_picking_workflow.group_shipping_second_check",
+        ),
     )
 
-    # Depuis le 2026-10-03 (logique Odoo, décision de l'exploitant), ce n'est
-    # plus le seul N3 : tout palier supérieur approuve à la place des paliers
-    # qu'il implique — le N2 à la place du N1, le N3 à la place des deux —
-    # avec la même trace.
-    def _wms_user_replaces_lower_tiers(self, user):
-        """Vrai si ``user`` porte un palier supérieur au N1 (N2 ou N3)."""
-        return user.has_group("wms_picking_workflow.group_n2_chef_entrepot")
-
     def _wms_lower_level_reviews(self, reviews, user):
-        """Paliers inférieurs ouverts que ``user`` tient par implication sans
-        en être approbateur en son nom."""
-        groups = self.env["res.groups"]
-        for xmlid in self._WMS_LOWER_LEVEL_GROUPS:
-            group = self.env.ref(xmlid, raise_if_not_found=False)
-            if group and group in user.all_group_ids:
-                groups |= group
+        """Paliers ouverts que ``user`` approuve à la place de leur titulaire :
+        ceux d'un groupe placé plus bas, dans la même opération, qu'un groupe
+        dont il est membre, et dont il n'est pas lui-même approbateur."""
+        lower = []
+        for xmlids in self._WMS_STEP_GROUPS:
+            steps = [self.env.ref(xmlid) for xmlid in xmlids]
+            held = [rank for rank, step in enumerate(steps) if step in user.group_ids]
+            if held:
+                lower += steps[: max(held)]
+        replaced = self.env["res.groups"].union(lower)
         return reviews.filtered(
             lambda review: review.status in ("waiting", "pending")
-            and review.definition_id.reviewer_group_id in groups
+            and review.definition_id.reviewer_group_id in replaced
             and user not in review.reviewer_ids
         )
 
     def _get_sequences_to_approve(self, user):
         sequences = super()._get_sequences_to_approve(user)
-        if not self._wms_user_replaces_lower_tiers(user):
-            return sequences
         open_reviews = self.review_ids.filtered(
             lambda review: review.status in ("waiting", "pending")
         )
@@ -266,25 +271,24 @@ class StockPicking(models.Model):
     def _validate_tier(self, tiers=False):
         self.ensure_one()
         user = self.env.user
-        if self._wms_user_replaces_lower_tiers(user):
-            in_place = self._wms_lower_level_reviews(tiers or self.review_ids, user)
-            if in_place:
-                levels = ", ".join(in_place.definition_id.reviewer_group_id.mapped("name"))
-                note = _("Approuvé par %(user)s à la place de %(levels)s.") % {
-                    "user": user.name,
-                    "levels": levels,
+        in_place = self._wms_lower_level_reviews(tiers or self.review_ids, user)
+        if in_place:
+            levels = ", ".join(in_place.definition_id.reviewer_group_id.mapped("name"))
+            note = _("Approuvé par %(user)s à la place de %(levels)s.") % {
+                "user": user.name,
+                "levels": levels,
+            }
+            # sudo : le palier supérieur n'a pas l'écriture sur un palier dont il n'est
+            # pas approbateur ; la décision est tracée ci-dessous.
+            in_place.sudo().write(
+                {
+                    "status": "approved",
+                    "done_by": user.id,
+                    "reviewed_date": fields.Datetime.now(),
+                    "comment": note,
                 }
-                # sudo : le palier supérieur n'a pas l'écriture sur un palier dont il n'est
-                # pas approbateur ; la décision est tracée ci-dessous.
-                in_place.sudo().write(
-                    {
-                        "status": "approved",
-                        "done_by": user.id,
-                        "reviewed_date": fields.Datetime.now(),
-                        "comment": note,
-                    }
-                )
-                self.sudo().message_post(body=note)
+            )
+            self.sudo().message_post(body=note)
         return super()._validate_tier(tiers)
 
     def button_validate(self):

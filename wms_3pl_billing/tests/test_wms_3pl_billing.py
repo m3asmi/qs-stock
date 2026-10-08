@@ -82,10 +82,13 @@ def _approve_picking_tiers(picking):
     if "tier.definition" not in env or "need_validation" not in picking._fields:
         return
     reviewers = env["res.users"].browse()
+    # Les livraisons ont leurs propres groupes de validation (2026-10-08).
     for login, group_name, manager in (
         ("wms_billing_tier_n1", "group_n1_magasinier", False),
         ("wms_billing_tier_n2", "group_n2_chef_entrepot", False),
         ("wms_billing_tier_n3", "group_n3_resp_logistique", True),
+        ("wms_billing_tier_out_n1", "group_shipping_first_check", False),
+        ("wms_billing_tier_out_n2", "group_shipping_second_check", False),
     ):
         reviewers |= _tier_reviewer(env, login, group_name, manager)
     if not reviewers:

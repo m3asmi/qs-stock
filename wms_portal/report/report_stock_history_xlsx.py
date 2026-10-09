@@ -3,6 +3,7 @@
 import logging
 
 from odoo import models
+from odoo.tools import get_lang
 
 _logger = logging.getLogger(__name__)
 
@@ -15,10 +16,15 @@ class ReportWmsPortalStockHistoryXlsx(models.AbstractModel):
     def generate_xlsx_report(self, workbook, data, objs):
         """Write one sheet per export record (one per HTTP request).
 
-        Columns: Product | Location | Lot/Serial | [Owner] | Qty | As-of Date
+        Columns: Product | Location | Lot / Serial | [Owner] | Qty |
+        Stock at Date
         Les lignes sont résolues par l'export depuis son périmètre et sa date —
         à une date passée, aucun quant ne représente l'état d'alors.
         Re-filters on owner before writing rows as defence-in-depth.
+
+        Les libellés suivent la langue du contexte, celle du client que le
+        contrôleur y pose ; une langue qui s'écrit de droite à gauche, l'arabe,
+        retourne la feuille.
 
         La colonne Propriétaire n'a d'intérêt que si les lignes retenues
         couvrent plusieurs propriétaires (sociétés filles) : le cas usuel
@@ -27,10 +33,13 @@ class ReportWmsPortalStockHistoryXlsx(models.AbstractModel):
         """
         bold = workbook.add_format({"bold": True})
         date_fmt = workbook.add_format({"num_format": "yyyy-mm-dd"})
+        right_to_left = get_lang(self.env).direction == "rtl"
 
         for export_rec in objs:
             allowed_owner_ids = export_rec.owner_partner_ids.ids
-            sheet = workbook.add_worksheet("Historique du stock")
+            sheet = workbook.add_worksheet(self.env._("Stock History"))
+            if right_to_left:
+                sheet.right_to_left()
 
             # Defence-in-depth: re-filter before writing, and only then
             # decide whether the Owner column has anything to say.
@@ -45,10 +54,14 @@ class ReportWmsPortalStockHistoryXlsx(models.AbstractModel):
                 rows.append(line)
             show_owner_column = len({line.owner_id.id for line in rows}) > 1
 
-            headers = ["Produit", "Emplacement", "Lot / série"]
+            headers = [
+                self.env._("Product"),
+                self.env._("Location"),
+                self.env._("Lot / Serial"),
+            ]
             if show_owner_column:
-                headers.append("Propriétaire")
-            headers += ["Qté", "Stock à la date du"]
+                headers.append(self.env._("Owner"))
+            headers += [self.env._("Qty"), self.env._("Stock at Date")]
             for col, header in enumerate(headers):
                 sheet.write(0, col, header, bold)
 

@@ -5,3 +5,4 @@ from . import test_portal_http
 from . import test_portal_stock_at_date
 from . import test_portal_location_display
 from . import test_portal_internal_access
+from . import test_portal_history_lang

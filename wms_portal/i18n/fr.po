@@ -66,11 +66,19 @@ msgid "Last Updated on"
 msgstr "Mis à jour le"
 
 #. module: wms_portal
+#. odoo-python
+#: code:addons/wms_portal/report/report_stock_history_xlsx.py:0
 #: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_stock
 #: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
 #: model_terms:ir.ui.view,arch_db:wms_portal.report_stock_history_pdf
 msgid "Location"
 msgstr "Emplacement"
+
+#. module: wms_portal
+#. odoo-python
+#: code:addons/wms_portal/report/report_stock_history_xlsx.py:0
+msgid "Lot / Serial"
+msgstr "Lot / série"
 
 #. module: wms_portal
 #: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_stock
@@ -106,6 +114,8 @@ msgid "No stock on hand for your account."
 msgstr "Aucun stock disponible pour votre compte."
 
 #. module: wms_portal
+#. odoo-python
+#: code:addons/wms_portal/report/report_stock_history_xlsx.py:0
 #: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_stock
 #: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
 #: model_terms:ir.ui.view,arch_db:wms_portal.report_stock_history_pdf
@@ -128,6 +138,8 @@ msgid "Partners whose stock is included in this export."
 msgstr "Partenaires dont le stock est inclus dans cet export."
 
 #. module: wms_portal
+#. odoo-python
+#: code:addons/wms_portal/report/report_stock_history_xlsx.py:0
 #: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_stock
 #: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
 #: model_terms:ir.ui.view,arch_db:wms_portal.report_stock_history_pdf
@@ -135,6 +147,8 @@ msgid "Product"
 msgstr "Produit"
 
 #. module: wms_portal
+#. odoo-python
+#: code:addons/wms_portal/report/report_stock_history_xlsx.py:0
 #: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_stock
 #: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
 #: model_terms:ir.ui.view,arch_db:wms_portal.report_stock_history_pdf
@@ -152,6 +166,8 @@ msgid "Show"
 msgstr "Afficher"
 
 #. module: wms_portal
+#. odoo-python
+#: code:addons/wms_portal/report/report_stock_history_xlsx.py:0
 #: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
 msgid "Stock History"
 msgstr "Historique du stock"
@@ -180,6 +196,12 @@ msgstr "Stock au"
 #: model_terms:ir.ui.view,arch_db:wms_portal.portal_stock_history
 msgid "Stock as of date"
 msgstr "Stock à une date donnée"
+
+#. module: wms_portal
+#. odoo-python
+#: code:addons/wms_portal/report/report_stock_history_xlsx.py:0
+msgid "Stock at Date"
+msgstr "Stock à la date du"
 
 #. module: wms_portal
 #: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_stock

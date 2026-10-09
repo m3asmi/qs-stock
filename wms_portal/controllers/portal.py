@@ -8,6 +8,7 @@ import werkzeug.exceptions
 from odoo import http
 from odoo.addons.portal.controllers.portal import CustomerPortal
 from odoo.http import request
+from odoo.tools import get_lang
 
 _logger = logging.getLogger(__name__)
 
@@ -41,6 +42,17 @@ class WmsPortalStock(CustomerPortal):
         allowed = self._wms_portal_owner_partners()
         if owner_id not in allowed.ids:
             raise werkzeug.exceptions.Forbidden()
+
+    def _wms_document_lang(self):
+        """La langue des documents téléchargés : celle du contact du client.
+
+        Comme les documents de livraison suivent la langue de leur
+        destinataire, le PDF et le XLSX suivent celle du contact, pas celle de
+        la session, figée à la connexion. Une langue inactive retombe sur celle
+        de la session (`get_lang`). En arabe, la mise en page du rapport et la
+        feuille se lisent alors de droite à gauche.
+        """
+        return get_lang(request.env, request.env.user.lang).code
 
     # ------------------------------------------------------------------ #
     #  Portal home counter                                                 #
@@ -187,7 +199,10 @@ class WmsPortalStock(CustomerPortal):
         )
         xlsx_bytes, _fmt = (
             request.env["report.wms_portal.stock_history_xlsx"]
-            .with_context(active_model="wms.portal.stock.history")
+            .with_context(
+                active_model="wms.portal.stock.history",
+                lang=self._wms_document_lang(),
+            )
             .create_xlsx_report([export_rec.id], {})
         )
         filename = f"stock_history_{history_date_str}.xlsx"
@@ -232,6 +247,7 @@ class WmsPortalStock(CustomerPortal):
         )
         pdf_bytes, _fmt = (
             request.env["ir.actions.report"]
+            .with_context(lang=self._wms_document_lang())
             ._render_qweb_pdf(
                 "wms_portal.action_report_stock_history_pdf",
                 [export_rec.id],

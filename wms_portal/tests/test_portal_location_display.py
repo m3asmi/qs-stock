@@ -35,6 +35,9 @@ class TestPortalLocationDisplay(HttpCase):
     def setUp(self):
         super().setUp()
         env = self.env
+        # Les clients lisent le français : le XLSX suit la langue du client,
+        # et les en-têtes vérifiés plus bas sont ceux du français.
+        env["res.lang"]._activate_lang("fr_FR")
 
         self.owner = env["res.partner"].create({"name": "ClientChambre033"})
         self.autre_owner = env["res.partner"].create({"name": "VoisinChambre033"})
@@ -47,6 +50,7 @@ class TestPortalLocationDisplay(HttpCase):
                 "partner_id": self.owner.id,
                 "group_ids": [(6, 0, [env.ref("base.group_portal").id])],
                 "password": "portal_chambre_033_pw",
+                "lang": "fr_FR",
             }
         )
 
@@ -276,6 +280,7 @@ class TestPortalLocationDisplay(HttpCase):
                 "partner_id": groupe.id,
                 "group_ids": [(6, 0, [env.ref("base.group_portal").id])],
                 "password": "portal_groupe_033_pw",
+                "lang": "fr_FR",
             }
         )
         produit_a = _wms_produit_stockable(env, "ProduitSite033A")

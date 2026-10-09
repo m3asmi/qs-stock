@@ -5,6 +5,7 @@ from markupsafe import Markup
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
+from odoo.tools import float_round
 
 
 class StockPicking(models.Model):
@@ -40,6 +41,18 @@ class StockPicking(models.Model):
         help="Somme des valeurs déclarées des palettes de la réception. Sans "
         "palette liée, conserve la valeur historique saisie (reprise de "
         "l'historique).",
+    )
+    # Décision du 8 octobre 2026 (« Le reste exact ») : la valeur écrite pour
+    # le camion, à la main, par import ou RPC, est gardée à part de la somme
+    # des palettes, qui ne la remplace jamais. Le reliquat d'une réception
+    # comptée court en part (``_wms_backorder_value``).
+    wms_valeur_saisie = fields.Float(
+        string="Typed Value",
+        digits=(16, 2),
+        copy=False,
+        help="Declared value written for the truck, by hand, import or RPC, "
+        "kept apart from the pallet total. The backorder of a reception "
+        "counted short starts from it.",
     )
     # Devise d'affichage des deux montants ci-dessus : celle de la société.
     # Non stocké, les montants restent des Float ; seul l'affichage change.
@@ -129,12 +142,15 @@ class StockPicking(models.Model):
                 picking.wms_valeur_declaree = picking.wms_valeur_declaree
 
     def _inverse_wms_valeur_declaree(self):
-        """Autorise la saisie manuelle tant qu'aucune palette n'est liée.
+        """Autorise la saisie manuelle et garde la valeur écrite à part.
 
-        Voir la note sur ``declared_value`` de ``wms.pallet`` : cet inverse
-        n'a rien à recopier, il n'existe que pour rendre le champ
-        directement écrivable (compatibilité ascendante, TASK-055)."""
-        return
+        La valeur assignée est persistée par l'écriture standard du champ
+        stocké (compatibilité ascendante, TASK-055). Elle devient aussi la
+        valeur saisie : la somme des palettes, calculée et jamais écrite, ne
+        passe pas par ici et ne la remplace donc jamais.
+        """
+        for value, pickings in self.grouped("wms_valeur_declaree").items():
+            pickings.wms_valeur_saisie = value
 
     @api.depends(
         "wms_valeur_declaree",
@@ -207,6 +223,73 @@ class StockPicking(models.Model):
     def write(self, vals):
         self._wms_check_valeur_declaree_write_allowed(vals)
         return super().write(vals)
+
+    # ── Reliquat d'une réception comptée court (8 octobre 2026) ──────────
+    def _create_backorder_picking(self):
+        """Un reliquat sans palette part du reste de la valeur du camion.
+
+        La valeur est posée tant que le reliquat est un brouillon : Odoo y
+        range ensuite les mouvements restants, et la valeur positive est
+        exigée dès qu'il en sort. Un reliquat qui porte des palettes vaut leur
+        somme : l'estimation ne s'écrit pas s'il en porte déjà, et celles que
+        ``wms_reception_control`` y range après coup la remplacent par le
+        calcul (les deux modules ne dépendent pas l'un de l'autre).
+
+        Seul le reliquat d'une réception validée court en part : Odoo y a déjà
+        passé les mouvements reçus à « fait ». Une scission manuelle avant
+        validation (« Séparer »), où rien n'est encore reçu, garde le
+        comportement d'Odoo : la valeur de la partie détachée se saisit à la
+        main, sans quoi les deux parties compteraient toute la valeur.
+        """
+        backorder = super()._create_backorder_picking()
+        if (
+            self.picking_type_code == "incoming"
+            and self.move_ids.filtered(lambda move: move.state == "done")
+            and not backorder.wms_pallet_ids
+        ):
+            backorder.wms_valeur_declaree = self._wms_backorder_value()
+        return backorder
+
+    def _create_backorder(self, backorder_moves=None, from_manual_backorder=False):
+        """Le reliquat créé repart de sa propre valeur pour un second comptage."""
+        backorders = super()._create_backorder(
+            backorder_moves=backorder_moves,
+            from_manual_backorder=from_manual_backorder,
+        )
+        for backorder in backorders.filtered(
+            lambda picking: picking.picking_type_code == "incoming"
+        ):
+            backorder.wms_valeur_saisie = backorder.wms_valeur_declaree
+        return backorders
+
+    def _wms_backorder_value(self):
+        """Le reste exact de la valeur du camion, pour son reliquat.
+
+        Valeur saisie moins valeur reçue (la somme des palettes reçues) : la
+        réception et son reliquat totalisent la valeur saisie au centime, ni
+        comptée deux fois ni perdue. Si les palettes reçues l'atteignent déjà,
+        le prorata des quantités manquantes, comptées dans les unités de la
+        réception (celles de ses mouvements, des cartons chez MKZ), jamais
+        moins d'un centime : la valeur d'une réception confirmée doit être
+        positive. Le reliquat se corrige à la main avant sa validation.
+        """
+        self.ensure_one()
+        typed = self.wms_valeur_saisie or self.wms_valeur_declaree
+        rest = float_round(typed - self.wms_valeur_declaree, precision_digits=2)
+        if rest > 0:
+            return rest
+        missing = sum(self._get_moves_to_backorder().mapped("product_uom_qty"))
+        received = sum(
+            self.move_ids.filtered(lambda move: move.state == "done").mapped(
+                "product_uom_qty"
+            )
+        )
+        if not missing + received:
+            return 0.0
+        share = float_round(
+            typed * missing / (missing + received), precision_digits=2
+        )
+        return max(share, 0.01)
 
     # ── Relevé quotidien des réceptions bloquées ────────────────────────
     # Le blocage à la confirmation n'informe que l'opérateur qui le heurte :

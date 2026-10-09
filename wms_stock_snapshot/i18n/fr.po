@@ -92,6 +92,12 @@ msgid "Display Name"
 msgstr "Nom d'affichage"
 
 #. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_res_config_settings__wms_dlc_recipient_ids
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.res_config_settings_view_form_wms_snapshot
+msgid "Expiry Alert Recipients"
+msgstr "Destinataires de l'alerte DLC"
+
+#. module: wms_stock_snapshot
 #: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_stock_snapshot_search
 msgid "Group by Date"
 msgstr "Regrouper par date"
@@ -105,6 +111,12 @@ msgstr "Regrouper par emplacement"
 #: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_stock_snapshot_search
 msgid "Group by Owner"
 msgstr "Regrouper par client propriétaire"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,help:wms_stock_snapshot.field_res_config_settings__wms_dlc_recipient_ids
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.res_config_settings_view_form_wms_snapshot
+msgid "Internal users emailed about each lot that expires within seven days. Empty list: the alert goes to the warehouse contact, else to the company contact."
+msgstr "Utilisateurs internes prévenus par courriel de chaque lot qui expire dans les sept jours. Liste vide : l'alerte part au contact de l'entrepôt, à défaut à celui de la société."
 
 #. module: wms_stock_snapshot
 #: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_snapshot_wizard__write_uid
@@ -180,6 +192,12 @@ msgstr "Aucune nouvelle ligne de relevé n'a été créée pour %(date)s. Soit a
 #: model_terms:ir.actions.act_window,help:wms_stock_snapshot.action_wms_stock_snapshot
 msgid "No stock snapshots yet."
 msgstr "Aucun relevé de stock pour l'instant."
+
+#. module: wms_stock_snapshot
+#. odoo-python
+#: code:addons/wms_stock_snapshot/models/res_config_settings.py:0
+msgid "Only contacts of internal users, with no portal user, can receive the expiry alert, which reports the lots of every client: %s"
+msgstr "Seuls les contacts d'utilisateurs internes, sans utilisateur du portail, peuvent recevoir l'alerte DLC, qui signale les lots de tous les clients : %s"
 
 #. module: wms_stock_snapshot
 #: model:ir.model.fields,help:wms_stock_snapshot.field_wms_stock_snapshot__lot_id

@@ -25,6 +25,11 @@ msgid "Company"
 msgstr "Société"
 
 #. module: wms_scan_enforce
+#: model:ir.model,name:wms_scan_enforce.model_res_config_settings
+msgid "Config Settings"
+msgstr "Paramètres de configuration"
+
+#. module: wms_scan_enforce
 #: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_loading_discrepancy__create_uid
 msgid "Created by"
 msgstr "Créé par"
@@ -38,8 +43,15 @@ msgstr "Créé le"
 #: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_loading_discrepancy__display_name
 #: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__display_name
 #: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking_type__display_name
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_res_config_settings__display_name
 msgid "Display Name"
 msgstr "Nom d'affichage"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,help:wms_scan_enforce.field_res_config_settings__wms_unscanned_recipient_ids
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.res_config_settings_view_form_wms_scan_enforce
+msgid "Internal users emailed each day with the overdue outbound transfers that still have unscanned lines. Empty list: the digest goes to the logistics coordinators with an email, else to the company contact."
+msgstr "Utilisateurs internes qui reçoivent chaque jour la liste des sorties en retard dont des lignes restent à scanner. Liste vide : le relevé part aux coordinateurs logistiques dotés d'une adresse, à défaut au contact de la société."
 
 #. module: wms_scan_enforce
 #: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_loading_discrepancy__write_uid
@@ -55,6 +67,12 @@ msgstr "Mis à jour le"
 #: model:ir.model,name:wms_scan_enforce.model_wms_loading_discrepancy
 msgid "Loading Discrepancy"
 msgstr "Écart de chargement"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/res_config_settings.py:0
+msgid "Only contacts of internal users, with no portal user, can receive the digest of unscanned outbound transfers, which lists the transfers of every client: %s"
+msgstr "Seuls les contacts d'utilisateurs internes, sans utilisateur du portail, peuvent recevoir le relevé des sorties bloquées faute de scan, qui liste les sorties de tous les clients : %s"
 
 #. module: wms_scan_enforce
 #: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_scan_handler_datetime
@@ -87,3 +105,9 @@ msgstr "Statut"
 #: model:ir.model,name:wms_scan_enforce.model_stock_picking
 msgid "Transfer"
 msgstr "Transfert"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_res_config_settings__wms_unscanned_recipient_ids
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.res_config_settings_view_form_wms_scan_enforce
+msgid "Unscanned Outbound Digest Recipients"
+msgstr "Destinataires du relevé des sorties bloquées faute de scan"

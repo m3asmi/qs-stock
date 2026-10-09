@@ -4,7 +4,7 @@
     "name": "Scan Enforce",
     "summary": "Scan bloquant à la sortie et contrôle au chargement : match "
     "sur six dimensions, BL non validable sur écart non traité",
-    "version": "20.0.2.0.0",
+    "version": "20.0.2.1.0",
     "category": "Warehouse Management",
     "author": "Qamar Soft",
     "license": "LGPL-3",
@@ -35,6 +35,7 @@
         "views/stock_picking_type_views.xml",
         "views/wms_loading_discrepancy_views.xml",
         "views/stock_picking_views.xml",
+        "views/res_config_settings_views.xml",
         "report/wms_delivery_note_discrepancy.xml",
         'security/ir.access.csv',
     ],

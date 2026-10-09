@@ -57,6 +57,8 @@ class WmsStockSnapshot(models.Model):
     # Paramètres système de l'alerte de dépassement de seuil.
     ALERT_RECIPIENTS_PARAM = "wms_stock_snapshot.alert_recipient_ids"
     THRESHOLD_ALERT_LOG_PARAM = "wms_stock_snapshot.threshold_alert_log"
+    # Destinataires de l'alerte DLC, réglés dans les paramètres d'Inventaire.
+    DLC_RECIPIENTS_PARAM = "wms_stock_snapshot.dlc_recipient_ids"
     # Types de relevé figés (« rapport figé […] données
     # immuables »). Les lignes `manual` restent modifiables : ce sont des
     # éditions à la demande, pas le relevé de fin de mois que la recette
@@ -674,14 +676,65 @@ class WmsStockSnapshot(models.Model):
         return self.env.company.partner_id
 
     @api.model
+    def _wms_internal_partners(self, partners):
+        """Les contacts d'utilisateurs internes actifs, et d'eux seuls.
+
+        L'alerte DLC signale les lots de tous les clients : elle ne part ni à
+        un contact sans utilisateur, ni à un contact du portail, ni à un
+        contact qu'un utilisateur du portail partage avec un utilisateur
+        interne.
+        """
+        # Lus en superutilisateur, et sur les seuls utilisateurs actifs quel que
+        # soit le contexte : un utilisateur du portail que l'appelant ne peut
+        # pas lire ne doit pas faire passer son contact pour interne.
+        internal = partners.sudo().with_context(active_test=True).filtered(
+            lambda partner: partner.user_ids
+            and not any(user.share for user in partner.user_ids)
+        )
+        return partners.browse(internal.ids)
+
+    @api.model
+    def _dlc_configured_recipients(self):
+        """Les destinataires réglés de l'alerte DLC, réduits aux contacts internes.
+
+        Un contact externe trouvé dans la valeur enregistrée (posée à la main,
+        ou dont l'utilisateur a changé depuis) est écarté et journalisé.
+        """
+        raw = (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_str(self.DLC_RECIPIENTS_PARAM, "")
+            or ""
+        )
+        ids = [
+            int(tok)
+            for tok in raw.replace(";", ",").split(",")
+            if tok.strip().isdigit()
+        ]
+        partners = self.env["res.partner"].browse(ids).exists()
+        internal = self._wms_internal_partners(partners)
+        skipped = partners - internal
+        if skipped:
+            # En superutilisateur : le nom d'un contact d'une autre société
+            # reste lisible au journal.
+            _logger.warning(
+                "wms_stock_snapshot: expiry alert not sent to %s, who are not "
+                "contacts of internal users only",
+                ", ".join(skipped.sudo().mapped("display_name")),
+            )
+        return internal
+
+    @api.model
     def action_run_dlc_alert(self):
         """Entry point for the daily DLC cron.
 
         Scans stock.lot where expiration_date <= today + 7 days and no existing
         DLC Alert activity. For each qualifying lot, schedules a mail.activity
-        for the warehouse responsible AND emails them through the
-        ``mail_template_dlc_alert`` template (TASK-019). Lots already carrying
-        the activity are skipped, so the email is sent once per lot.
+        for the warehouse responsible AND emails the recipients set in the
+        Inventory settings — the warehouse responsible when none is set —
+        through the ``mail_template_dlc_alert`` template (TASK-019). Lots
+        already carrying the activity are skipped, so the email is sent once
+        per lot.
         """
         self._wms_check_snapshot_manager(
             _(
@@ -699,6 +752,9 @@ class WmsStockSnapshot(models.Model):
         alert_type = self._dlc_alert_type()
         responsible_partner = self._dlc_responsible_partner()
         responsible_user = responsible_partner.user_ids[:1]
+        # Le courriel part aux destinataires réglés ; sans réglage valable, au
+        # responsable d'entrepôt comme avant. L'activité garde ce responsable.
+        recipients = self._dlc_configured_recipients() or responsible_partner
         template = self.env.ref("wms_stock_snapshot.mail_template_dlc_alert")
 
         created = 0
@@ -728,7 +784,9 @@ class WmsStockSnapshot(models.Model):
             )
             template.send_mail(
                 lot.id,
-                email_values={"recipient_ids": [(4, responsible_partner.id)]},
+                email_values={
+                    "recipient_ids": [(4, partner.id) for partner in recipients]
+                },
             )
             created += 1
 

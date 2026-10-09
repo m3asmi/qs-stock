@@ -1,0 +1,96 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+from odoo import _, api, models
+from odoo.exceptions import UserError
+
+from .stock_lot import INVENTORY_KEY, OPERATION_KEY
+
+# Fields that put a held lot on a line, or move or validate it.
+_GUARDED_FIELDS = {"lot_id", "location_id", "move_id", "quantity", "picked"}
+# Fields whose change on a done line updates the quants (stock.move.line.write).
+_DONE_QUANT_FIELDS = {
+    "quantity",
+    "lot_id",
+    "location_id",
+    "location_dest_id",
+    "package_id",
+    "result_package_id",
+    "owner_id",
+    "uom_id",
+    "quant_id",
+}
+
+
+class StockMoveLine(models.Model):
+    _inherit = "stock.move.line"
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        lines = super().create(vals_list)
+        # A line created done updates the quants at once.
+        lines._qs_check_lot_hold()
+        lines._qs_check_lot_hold(done=True)
+        return lines
+
+    def write(self, vals):
+        done_change = _DONE_QUANT_FIELDS.intersection(vals)
+        if done_change:
+            # A done line that took a held lot out: its quants stay as they are.
+            self._qs_check_lot_hold(done=True)
+        res = super().write(vals)
+        if _GUARDED_FIELDS.intersection(vals):
+            self._qs_check_lot_hold()
+        if done_change:
+            self._qs_check_lot_hold(done=True)
+        return res
+
+    def _action_done(self):
+        self._qs_check_lot_hold()
+        res = super()._action_done()
+        # The move is marked done after its lines: state is not checked here.
+        returns = self.exists().filtered(
+            lambda line: line.lot_id
+            and line.location_id.usage == "customer"
+            and line.location_dest_id.usage == "internal"
+        )
+        returns.lot_id._qs_apply_decision("block", _("Customer return."))
+        return res
+
+    def _qs_hold_guarded(self, done=False):
+        """Lines a pending or blocked lot may not be on: not done (or done, with
+        `done`), leaving a location that does not bypass the reservation.
+
+        Exempt, through markers on the cursor (never the context nor a field a
+        caller could set): the moves of the dedicated operation, and the
+        inventory moves of an inventory count Odoo is applying, toward an
+        inventory location."""
+        cache = self.env.cr.cache
+        operation_move_ids = cache.get(OPERATION_KEY) or frozenset()
+        applying_inventory = cache.get(INVENTORY_KEY)
+        return self.filtered(
+            lambda line: (
+                line.state == "done" if done else line.state not in ("done", "cancel")
+            )
+            and line.lot_id
+            and line.lot_id.qs_hold_state != "available"
+            and not line.location_id.should_bypass_reservation()
+            and line.move_id.id not in operation_move_ids
+            and not (
+                applying_inventory
+                and line.is_inventory
+                and line.location_dest_id.usage == "inventory"
+            )
+        )
+
+    def _qs_check_lot_hold(self, done=False):
+        guarded = self._qs_hold_guarded(done=done)
+        if guarded:
+            line = guarded[0]
+            raise UserError(
+                _(
+                    "Lot %(lot)s is pending or blocked: it cannot be reserved nor "
+                    "moved from %(location)s. Use the dedicated operation of the lot.",
+                    lot=line.lot_id.display_name,
+                    location=line.location_id.display_name,
+                )
+            )

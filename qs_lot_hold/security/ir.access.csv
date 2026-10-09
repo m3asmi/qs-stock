@@ -1,0 +1,5 @@
+id,name,model_id,group_id/id,operation,domain
+access_lot_hold_decision_stock_user,lot.hold.decision.stock.user,qs.stock.lot.hold.decision,stock.group_stock_user,r,
+rule_lot_hold_decision_company,lot hold decision multi-company,qs.stock.lot.hold.decision,,crud,"[('company_id', 'in', company_ids)]"
+access_lot_hold_decide_lot_hold,lot.hold.decide.lot.hold,qs.stock.lot.hold.decide,qs_lot_hold.group_lot_hold,crud,
+access_lot_hold_operation_lot_hold,lot.hold.operation.lot.hold,qs.stock.lot.hold.operation,qs_lot_hold.group_lot_hold,crud,

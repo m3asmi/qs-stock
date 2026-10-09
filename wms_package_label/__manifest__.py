@@ -3,7 +3,7 @@
 {
     "name": "Package Label",
     "summary": "SSCC / pallet barcode generation and label report for stock.package",
-    "version": "20.0.2.0.0",
+    "version": "20.0.2.1.0",
     "author": "Qamar Soft",
     "license": "LGPL-3",
     "category": "Warehouse",

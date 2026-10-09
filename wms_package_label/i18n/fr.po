@@ -176,11 +176,6 @@ msgid "Locations in the same chamber must use one pallet label print direction."
 msgstr "Les emplacements d'une même chambre doivent partager un même sens d'impression des étiquettes palette."
 
 #. module: wms_package_label
-#: model:ir.model.fields,field_description:wms_package_label.field_res_company__wms_label_qr_url
-msgid "Label QR Code URL"
-msgstr "URL du QR code de l'étiquette"
-
-#. module: wms_package_label
 #: model_terms:ir.ui.view,arch_db:wms_package_label.wms_label_template_view_form
 msgid "Label Template"
 msgstr "Modèle d'étiquette palette"
@@ -343,11 +338,6 @@ msgstr "Cette règle s'appliquera uniquement si le code-barres est encodé avec 
 #: model:ir.model.fields,help:wms_package_label.field_stock_package__barcode_base
 msgid "This value is used to generate barcode according to the setting of the barcode rule."
 msgstr "Cette valeur est utilisée pour générer le code-barres selon le paramétrage de la règle de code-barres."
-
-#. module: wms_package_label
-#: model:ir.model.fields,help:wms_package_label.field_res_company__wms_label_qr_url
-msgid "URL encoded by the QR Code printed on the institutional zone of the pallet label. Points to a URL only -- never a structured payload, and never builds a portal page. Left empty, no QR is printed rather than one pointing at a blank page."
-msgstr "URL encodée par le QR code imprimé dans la zone institutionnelle de l'étiquette palette. Pointe uniquement vers une URL — jamais une charge structurée, et ne construit jamais de page portail. Laissé vide, aucun QR n'est imprimé plutôt que d'en imprimer un pointant vers une page blanche."
 
 #. module: wms_package_label
 #: model:ir.model.fields.selection,name:wms_package_label.selection__stock_location__wms_print_direction__mur_vers_couloir

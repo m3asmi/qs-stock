@@ -1,0 +1,490 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* qs_lot_hold
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0\n"
+"Report-Msgid-Bugs-To: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/wizard/qs_stock_lot_hold_operation.py:0
+msgid "%(destination)s is not a valid destination for this operation."
+msgstr ""
+"%(destination)s n'est pas une destination valable pour cette opération."
+
+#. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/wizard/qs_stock_lot_hold_operation.py:0
+msgid "%(purpose)s: %(quantity)s %(uom)s from %(source)s to %(destination)s."
+msgstr ""
+"%(purpose)s : %(quantity)s %(uom)s de %(source)s vers %(destination)s."
+
+#. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/models/stock_lot.py:0
+msgid "A decision on a lot needs a reason."
+msgstr "Une décision sur un lot exige un motif."
+
+#. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/models/qs_stock_lot_hold_decision.py:0
+msgid "A lot hold decision is neither created, modified nor deleted by hand."
+msgstr ""
+"Une décision sur l'état d'un lot n'est ni créée, ni modifiée, ni supprimée à"
+" la main."
+
+#. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/wizard/qs_stock_lot_hold_operation.py:0
+msgid "A lot hold operation starts from an internal location."
+msgstr "Une opération sur un lot tenu part d'un emplacement interne."
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,help:qs_lot_hold.field_stock_lot__qs_hold_state
+msgid ""
+"A pending or blocked lot is neither reserved nor moved, except by the "
+"dedicated operation and inventory adjustments."
+msgstr ""
+"Un lot en attente ou bloqué n'est ni réservé ni déplacé, sauf par "
+"l'opération dédiée et les corrections d'inventaire."
+
+#. module: qs_lot_hold
+#: model:res.groups,comment:qs_lot_hold.group_lot_release
+msgid ""
+"Also releases a lot or grants a derogation, and returns a held lot to its "
+"supplier or destroys it."
+msgstr ""
+"Libère aussi un lot ou accorde une dérogation, et retourne un lot tenu à son"
+" fournisseur ou le détruit."
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decision__user_id
+msgid "Author"
+msgstr "Auteur"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decision__state_from__available
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decision__state_to__available
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__stock_lot__qs_hold_state__available
+msgid "Available"
+msgstr "Disponible"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decide__decision_type__block
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decision__decision_type__block
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold
+msgid "Block"
+msgstr "Bloquer"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decision__state_from__blocked
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decision__state_to__blocked
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__stock_lot__qs_hold_state__blocked
+msgid "Blocked"
+msgstr "Bloqué"
+
+#. module: qs_lot_hold
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.qs_stock_lot_hold_decide_view_form
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.qs_stock_lot_hold_operation_view_form
+msgid "Cancel"
+msgstr "Annuler"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decision__company_id
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_operation__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: qs_lot_hold
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.qs_stock_lot_hold_decide_view_form
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.qs_stock_lot_hold_operation_view_form
+msgid "Confirm"
+msgstr "Confirmer"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decide__create_uid
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decision__create_uid
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_operation__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decide__create_date
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decision__create_date
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_operation__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/models/stock_move_line.py:0
+msgid "Customer return."
+msgstr "Retour client."
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decision__date
+msgid "Date"
+msgstr "Date"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decide__decision_type
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decision__decision_type
+msgid "Decision"
+msgstr "Décision"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,help:qs_lot_hold.field_qs_stock_lot_hold_operation__uom_id
+msgid "Default unit of measure used for all stock operations."
+msgstr ""
+"Unité de mesure par défaut utilisée pour toutes les opérations de stock."
+
+#. module: qs_lot_hold
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decide__decision_type__derogation
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decision__decision_type__derogation
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold
+msgid "Derogation"
+msgstr "Dérogation"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_operation__location_dest_id
+msgid "Destination Location"
+msgstr "Emplacement de destination"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_operation__purpose__destruction
+msgid "Destruction"
+msgstr "Destruction"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_operation__purpose__destructive_analysis
+msgid "Destructive Analysis"
+msgstr "Analyse destructive"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_product_template__display_name
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decide__display_name
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decision__display_name
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_operation__display_name
+#: model:ir.model.fields,field_description:qs_lot_hold.field_stock_lot__display_name
+#: model:ir.model.fields,field_description:qs_lot_hold.field_stock_move__display_name
+#: model:ir.model.fields,field_description:qs_lot_hold.field_stock_move_line__display_name
+#: model:ir.model.fields,field_description:qs_lot_hold.field_stock_quant__display_name
+msgid "Display Name"
+msgstr "Nom affiché"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,help:qs_lot_hold.field_product_product__qs_lot_release_required
+#: model:ir.model.fields,help:qs_lot_hold.field_product_template__qs_lot_release_required
+msgid ""
+"Each new lot of this product is created pending, by any route (receipt, "
+"production, import, manual entry), until a release decision."
+msgstr ""
+"Chaque nouveau lot de cet article naît en attente, quelle que soit la voie "
+"(réception, production, import, saisie), jusqu'à une décision de libération."
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decision__state_from
+msgid "From"
+msgstr "De"
+
+#. module: qs_lot_hold
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_search_hold
+msgid "Held"
+msgstr "Tenus"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decide__decision_type__hold
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decision__decision_type__hold
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold
+msgid "Hold"
+msgstr "Mettre en attente"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_stock_lot__qs_hold_decision_ids
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold
+msgid "Hold Decisions"
+msgstr "Décisions sur l'état"
+
+#. module: qs_lot_hold
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold
+msgid "Hold Operation"
+msgstr "Opération dédiée"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_stock_lot__qs_hold_state
+msgid "Hold State"
+msgstr "État du lot"
+
+#. module: qs_lot_hold
+#: model:ir.module.module,summary:base.module_qs_lot_hold
+msgid ""
+"Hold state of a lot (available, pending, blocked), traced decisions, no "
+"reservation nor ordinary move of a held lot, dedicated operation."
+msgstr ""
+"État du lot (disponible, en attente, bloqué), décisions tracées, ni "
+"réservation ni mouvement ordinaire d'un lot tenu, opération dédiée."
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_product_template__id
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decide__id
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decision__id
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_operation__id
+#: model:ir.model.fields,field_description:qs_lot_hold.field_stock_lot__id
+#: model:ir.model.fields,field_description:qs_lot_hold.field_stock_move__id
+#: model:ir.model.fields,field_description:qs_lot_hold.field_stock_move_line__id
+#: model:ir.model.fields,field_description:qs_lot_hold.field_stock_quant__id
+msgid "ID"
+msgstr "ID"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decide__write_uid
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decision__write_uid
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_operation__write_uid
+msgid "Last Updated by"
+msgstr "Dernière mise à jour par"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decide__write_date
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decision__write_date
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_operation__write_date
+msgid "Last Updated on"
+msgstr "Dernière mise à jour le"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decide__lot_id
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decision__lot_id
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_operation__lot_id
+msgid "Lot"
+msgstr "Lot"
+
+#. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/models/stock_move_line.py:0
+msgid ""
+"Lot %(lot)s is pending or blocked: it cannot be reserved nor moved from "
+"%(location)s. Use the dedicated operation of the lot."
+msgstr ""
+"Le lot %(lot)s est en attente ou bloqué : il ne peut être ni réservé ni "
+"déplacé depuis %(location)s. Utilisez l'opération dédiée du lot."
+
+#. module: qs_lot_hold
+#: model:ir.actions.act_window,name:qs_lot_hold.qs_stock_lot_hold_decide_action
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.qs_stock_lot_hold_decide_view_form
+msgid "Lot Decision"
+msgstr "Décision sur le lot"
+
+#. module: qs_lot_hold
+#: model:ir.model,name:qs_lot_hold.model_qs_stock_lot_hold_decision
+msgid "Lot Hold Decision"
+msgstr "Décision sur l'état d'un lot"
+
+#. module: qs_lot_hold
+#: model:ir.model,name:qs_lot_hold.model_qs_stock_lot_hold_decide
+msgid "Lot Hold Decision Wizard"
+msgstr "Assistant de décision sur l'état d'un lot"
+
+#. module: qs_lot_hold
+#: model:ir.actions.act_window,name:qs_lot_hold.qs_stock_lot_hold_operation_action
+#: model:ir.model,name:qs_lot_hold.model_qs_stock_lot_hold_operation
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.qs_stock_lot_hold_operation_view_form
+msgid "Lot Hold Operation"
+msgstr "Opération dédiée sur un lot"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_product_product__qs_lot_release_required
+#: model:ir.model.fields,field_description:qs_lot_hold.field_product_template__qs_lot_release_required
+msgid "Lot Release Required"
+msgstr "Libération du lot requise"
+
+#. module: qs_lot_hold
+#: model:res.groups.privilege,name:qs_lot_hold.res_groups_privilege_lot_hold
+msgid "Lot hold"
+msgstr "État des lots"
+
+#. module: qs_lot_hold
+#: model:ir.model,name:qs_lot_hold.model_stock_lot
+msgid "Lot/Serial"
+msgstr "Lot/numéro de série"
+
+#. module: qs_lot_hold
+#: model:res.groups,name:qs_lot_hold.group_lot_hold
+msgid "Lots: Hold"
+msgstr "Lots : mise en attente"
+
+#. module: qs_lot_hold
+#: model:res.groups,name:qs_lot_hold.group_lot_release
+msgid "Lots: Release"
+msgstr "Lots : libération"
+
+#. module: qs_lot_hold
+#: model:ir.actions.server,name:qs_lot_hold.ir_cron_lot_block_expired_ir_actions_server
+msgid "Lots: block those past their removal date"
+msgstr "Lots : bloquer ceux dont la date de retrait est passée"
+
+#. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/models/stock_lot.py:0
+msgid "New lot of a product that requires a release."
+msgstr "Nouveau lot d'un article soumis à libération."
+
+#. module: qs_lot_hold
+#: model:res.groups.privilege,placeholder:qs_lot_hold.res_groups_privilege_lot_hold
+msgid "No"
+msgstr "Non"
+
+#. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/wizard/qs_stock_lot_hold_operation.py:0
+msgid ""
+"Only %(available)s %(uom)s of lot %(lot)s are available in %(location)s."
+msgstr ""
+"Seulement %(available)s %(uom)s du lot %(lot)s sont disponibles dans "
+"%(location)s."
+
+#. module: qs_lot_hold
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decision__state_from__pending
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decision__state_to__pending
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__stock_lot__qs_hold_state__pending
+msgid "Pending"
+msgstr "En attente"
+
+#. module: qs_lot_hold
+#: model:ir.model,name:qs_lot_hold.model_product_template
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decision__product_id
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_operation__product_id
+msgid "Product"
+msgstr "Article"
+
+#. module: qs_lot_hold
+#: model:ir.model,name:qs_lot_hold.model_stock_move_line
+msgid "Product Moves (Stock Move Line)"
+msgstr "Mouvements d'article (ligne de mouvement de stock)"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_operation__purpose
+msgid "Purpose"
+msgstr "But"
+
+#. module: qs_lot_hold
+#: model:res.groups,comment:qs_lot_hold.group_lot_hold
+msgid ""
+"Puts a lot on hold or blocks it, and moves a held lot to quarantine, a "
+"sample or a destructive analysis."
+msgstr ""
+"Met un lot en attente ou le bloque, et déplace un lot tenu en quarantaine, "
+"en échantillon ou en analyse destructive."
+
+#. module: qs_lot_hold
+#: model:ir.module.module,shortdesc:base.module_qs_lot_hold
+msgid "QS Lot Hold"
+msgstr "QS État des lots"
+
+#. module: qs_lot_hold
+#: model:ir.model,name:qs_lot_hold.model_stock_quant
+msgid "Quant"
+msgstr "Quant"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_operation__quantity
+msgid "Quantity"
+msgstr "Quantité"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_operation__purpose__quarantine
+msgid "Quarantine"
+msgstr "Quarantaine"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decide__reason
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decision__reason
+msgid "Reason"
+msgstr "Motif"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decide__decision_type__release
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decision__decision_type__release
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold
+msgid "Release"
+msgstr "Libérer"
+
+#. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/models/stock_lot.py:0
+msgid "Removal date passed."
+msgstr "Date de retrait passée."
+
+#. module: qs_lot_hold
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_operation__purpose__supplier_return
+msgid "Return to Supplier"
+msgstr "Retour au fournisseur"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_operation__purpose__sample
+msgid "Sample"
+msgstr "Échantillon"
+
+#. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/wizard/qs_stock_lot_hold_operation.py:0
+msgid "Sending a held lot out of internal stock needs the lot release right."
+msgstr ""
+"Sortir un lot tenu du stock interne exige le droit de libération des lots."
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_operation__location_id
+msgid "Source Location"
+msgstr "Emplacement d'origine"
+
+#. module: qs_lot_hold
+#: model:ir.model,name:qs_lot_hold.model_stock_move
+msgid "Stock Move"
+msgstr "Mouvement de stock"
+
+#. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/models/stock_lot.py:0
+msgid "The hold state of a lot is set by its decisions only."
+msgstr "L'état d'un lot n'est fixé que par ses décisions."
+
+#. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/wizard/qs_stock_lot_hold_operation.py:0
+msgid "The quantity of a lot hold operation must be positive."
+msgstr "La quantité d'une opération sur un lot tenu doit être positive."
+
+#. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/models/stock_lot.py:0
+msgid "This decision does not apply to the current hold state of lot %(lot)s."
+msgstr "Cette décision ne s'applique pas à l'état actuel du lot %(lot)s."
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_decision__state_to
+msgid "To"
+msgstr "Vers"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_qs_stock_lot_hold_operation__uom_id
+msgid "Unit"
+msgstr "Unité"
+
+#. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/wizard/qs_stock_lot_hold_operation.py:0
+msgid "You are not allowed to run a lot hold operation."
+msgstr "Vous n'êtes pas autorisé à faire une opération sur un lot tenu."
+
+#. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/models/stock_lot.py:0
+msgid "You are not allowed to take this decision on a lot."
+msgstr "Vous n'êtes pas autorisé à prendre cette décision sur un lot."

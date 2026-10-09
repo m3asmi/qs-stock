@@ -1,0 +1,75 @@
+# QS Lot Hold
+
+Hold state of a lot: available, pending or blocked. A pending or blocked lot is neither reserved
+nor moved by the ordinary flows, wherever it is; only a dedicated operation and inventory
+adjustments move it. Every change of state is a decision, kept with its reason, author and date.
+
+Out of this version: release evidence (quality control), the history report, write-downs, the
+link with stock commitments (`qs_stock_reservation`), recalls.
+
+## States and decisions
+
+- `stock.lot.qs_hold_state`: Available, Pending, Blocked; tracked in the chatter. Written only
+  by the module's own methods: refused in `create` and `write`, a `default_qs_hold_state` in the
+  context included, for everyone but the superuser.
+- `qs.stock.lot.hold.decision`: lot, state before and after, type (hold, block, release,
+  derogation), reason (required), author, date, company (the lot's at the decision, or the
+  deciding company for a lot shared by all companies; it does not follow a later change of the
+  lot). Neither modified nor deleted,
+  nor created by hand, except by the superuser. A lot with decisions cannot be deleted.
+- Decisions, from the lot form (reason asked by a wizard):
+  - Hold: available to pending; Block: available or pending to blocked;
+  - Release or Derogation: pending or blocked to available.
+
+## Rights
+
+- Lots: Hold (privilege "Lot hold", supply chain category; implies Inventory User): holds and
+  blocks a lot; moves a held lot to quarantine, a sample or a destructive analysis, within
+  internal stock.
+- Lots: Release (implies Lots: Hold): also releases, grants a derogation, and sends a held lot
+  out of internal stock (return to the supplier, destruction, any other non-internal
+  destination).
+- The inventory administrator gets neither: a storekeeper does not release a lot.
+- Inventory users read the decisions; a company rule limits them to the user's companies.
+
+## Automatic decisions (reason written by the module)
+
+- A lot created for a product with *Lot Release Required* (`qs_lot_release_required`, product
+  form, Inventory tab) is born pending, by any route: receipt, production, import, entry.
+- A line done from a customer location to an internal location blocks its lot (the whole lot).
+- A daily cron blocks a lot in stock whose removal date (`product_expiry`) has passed, once: a
+  lot blocked after its removal date and released since is not blocked again.
+
+## Guard on a pending or blocked lot
+
+- Left out of every move's reservation (`stock.quant._get_gather_domain` and `_gather`, while a
+  move reserves through `_update_reserved_quantity_vals` or `_get_available_quantity`, chained
+  moves included), wherever the lot is; its quants show an available quantity of zero.
+- Refused on the server, at create, write and validation (`_action_done`): any line not done
+  that carries such a lot and leaves a location that does not bypass the reservation (internal,
+  transit), whatever the context. Lines leaving a vendor, customer, production or inventory
+  location are allowed (receipts, returns, production output), and so is an inventory count
+  applied by Odoo (`stock.quant._apply_inventory`, recognised by a marker on the database
+  cursor, its `is_inventory` moves toward an inventory location). A move merely flagged
+  `is_inventory` by hand is refused.
+- Done lines update the quants at once, so the same refusal applies to a line created done and
+  to a change of quantity, lot, locations, packages, owner or unit on a done line, before and
+  after the change.
+- Holding or blocking a lot deletes those lines, picked ones included, without reserving again,
+  with the user's rights: if another module refuses a deletion, the whole decision fails (a lot
+  held by a stock commitment is blocked after the commitment is released).
+
+## Dedicated operation
+
+From the lot form (*Hold Operation*): quantity, internal source location, purpose and
+destination; it creates and validates the move without reservation. Purposes: quarantine (to an
+internal location), sample and destructive analysis (any location but a view), return to the
+supplier (a vendor location) and destruction (an inventory location, a scrap move). Any
+destination that is not internal needs Lots: Release, whatever the purpose. The move is
+recognised by its id in a marker on the database cursor, never by a context key nor a writable
+field: only its own lines are exempt, and a move chained to it by a push rule neither reserves
+nor takes the held lot. The lot keeps its state; the operation is posted in its chatter.
+
+## License
+
+LGPL-3.

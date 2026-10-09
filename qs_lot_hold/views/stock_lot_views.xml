@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="stock_lot_view_form_hold" model="ir.ui.view">
+        <field name="name">stock.lot.form.qs.lot.hold</field>
+        <field name="model">stock.lot</field>
+        <field name="inherit_id" ref="stock.view_production_lot_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="before">
+                <header>
+                    <button
+                        name="%(qs_stock_lot_hold_decide_action)d"
+                        type="action"
+                        string="Hold"
+                        groups="qs_lot_hold.group_lot_hold"
+                        invisible="not id or qs_hold_state != 'available'"
+                        context="{'default_lot_id': id, 'default_decision_type': 'hold'}"
+                    />
+                    <button
+                        name="%(qs_stock_lot_hold_decide_action)d"
+                        type="action"
+                        string="Block"
+                        groups="qs_lot_hold.group_lot_hold"
+                        invisible="not id or qs_hold_state == 'blocked'"
+                        context="{'default_lot_id': id, 'default_decision_type': 'block'}"
+                    />
+                    <button
+                        name="%(qs_stock_lot_hold_decide_action)d"
+                        type="action"
+                        string="Release"
+                        groups="qs_lot_hold.group_lot_release"
+                        invisible="qs_hold_state == 'available'"
+                        context="{'default_lot_id': id, 'default_decision_type': 'release'}"
+                    />
+                    <button
+                        name="%(qs_stock_lot_hold_decide_action)d"
+                        type="action"
+                        string="Derogation"
+                        groups="qs_lot_hold.group_lot_release"
+                        invisible="qs_hold_state == 'available'"
+                        context="{'default_lot_id': id, 'default_decision_type': 'derogation'}"
+                    />
+                    <button
+                        name="%(qs_stock_lot_hold_operation_action)d"
+                        type="action"
+                        string="Hold Operation"
+                        groups="qs_lot_hold.group_lot_hold"
+                        invisible="not id or qs_hold_state == 'available'"
+                        context="{'default_lot_id': id}"
+                    />
+                    <field name="qs_hold_state" widget="statusbar" />
+                </header>
+            </xpath>
+            <group name="description" position="after">
+                <group
+                    name="qs_hold_decisions"
+                    string="Hold Decisions"
+                    invisible="not qs_hold_decision_ids"
+                >
+                    <field name="qs_hold_decision_ids" colspan="2" nolabel="1">
+                        <list>
+                            <field name="date" />
+                            <field name="decision_type" />
+                            <field name="state_from" />
+                            <field name="state_to" />
+                            <field name="reason" />
+                            <field name="user_id" />
+                        </list>
+                    </field>
+                </group>
+            </group>
+        </field>
+    </record>
+
+    <record id="stock_lot_view_list_hold" model="ir.ui.view">
+        <field name="name">stock.lot.list.qs.lot.hold</field>
+        <field name="model">stock.lot</field>
+        <field name="inherit_id" ref="stock.view_production_lot_tree" />
+        <field name="arch" type="xml">
+            <field name="product_id" position="after">
+                <field
+                    name="qs_hold_state"
+                    widget="badge"
+                    decoration-warning="qs_hold_state == 'pending'"
+                    decoration-danger="qs_hold_state == 'blocked'"
+                    optional="show"
+                />
+            </field>
+        </field>
+    </record>
+
+    <record id="stock_lot_view_search_hold" model="ir.ui.view">
+        <field name="name">stock.lot.search.qs.lot.hold</field>
+        <field name="model">stock.lot</field>
+        <field name="inherit_id" ref="stock.search_product_lot_filter" />
+        <field name="arch" type="xml">
+            <filter name="on_hand" position="after">
+                <filter
+                    string="Held"
+                    name="qs_held"
+                    domain="[('qs_hold_state', '!=', 'available')]"
+                />
+            </filter>
+        </field>
+    </record>
+</odoo>

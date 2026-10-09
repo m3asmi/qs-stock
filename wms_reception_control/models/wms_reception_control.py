@@ -525,6 +525,13 @@ class WmsReceptionControl(models.Model):
                     **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
                 ).write({"state": "checking"})
 
+    def action_print_pallet_labels(self):
+        """Imprimer les étiquettes des palettes de la fiche, la plus profonde
+        d'abord (décision du 8 octobre 2026). Bouton public : il ne demande que
+        de lire la fiche."""
+        self.check_access("read")
+        return self.line_ids.pallet_id._wms_action_print_labels()
+
     def _sync_gap_observation(self):
         """Upsert the single announced/physical discrepancy observation."""
         for control in self:

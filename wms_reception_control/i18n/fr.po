@@ -809,3 +809,9 @@ msgstr "Enregistrer l'arrivée"
 #: code:addons/wms_reception_control/wizards/wms_reception_arrival.py:0
 msgid "Only an incoming reception has an arrival."
 msgstr "Seule une réception entrante a une arrivée."
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.view_picking_form_wms_reception_guidance
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_form
+msgid "Print Pallet Labels"
+msgstr "Imprimer les étiquettes palette"

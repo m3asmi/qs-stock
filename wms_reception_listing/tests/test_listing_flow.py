@@ -131,7 +131,8 @@ class TestListingFlow(ReceptionListingCase):
                 line.product_ref = "PB-002"
         listing.action_requalify_rejected_lines()
         self.assertEqual(listing.rejected_count, 0)
-        pallets = listing.action_confirm()
+        listing.action_confirm()
+        pallets = listing.line_ids.pallet_id
         self.assertEqual(listing.state, "confirmed")
         self.assertEqual(len(pallets), 2)
         self.assertTrue(listing.picking_id)

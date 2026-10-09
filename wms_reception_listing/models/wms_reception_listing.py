@@ -302,15 +302,17 @@ class WmsReceptionListing(models.Model):
         * INV-054 — aucun engagement destructeur : un échec partiel laisse
           l'état du listing à ``analyzed`` pour correction.
 
-        Renvoie un recordset agrégé de palettes créées — utile aux
-        tests comme à un éventuel effet de bord XML.
+        Renvoie l'impression des étiquettes des palettes créées, la plus
+        profonde d'abord (décision du 8 octobre 2026) : elles se collent à
+        l'arrivée du camion, sans clic de plus. Sans palette créée, rien à
+        imprimer. Les palettes se lisent sur les lignes (``line_ids.pallet_id``).
         """
-        result = self.env["wms.pallet"]
+        pallets = self.env["wms.pallet"]
         self._wms_lock_for_edit()
         for listing in self:
             listing._check_can_confirm()
-            result |= listing._confirm_listing()
-        return result
+            pallets |= listing._confirm_listing()
+        return pallets._wms_action_print_labels() if pallets else False
 
     def action_requalify_rejected_lines(self):
         """Requalify corrected quarantined lines without recreating a listing."""
@@ -403,6 +405,12 @@ class WmsReceptionListing(models.Model):
             "view_mode": "list,form",
             "domain": [("id", "in", self.line_ids.pallet_id.ids)],
         }
+
+    def action_print_pallet_labels(self):
+        """Réimprimer les étiquettes des palettes du listing, comme à sa
+        confirmation. Bouton public : il ne demande que de lire le listing."""
+        self.check_access("read")
+        return self.line_ids.pallet_id._wms_action_print_labels()
 
     def action_open_rejected_lines(self):
         self.ensure_one()

@@ -22,6 +22,13 @@
                         string="Ouvrir la fiche de contrôle"
                         class="btn-primary"
                         invisible="wms_reception_next_step != 'finish_control'"/>
+                <!-- Les étiquettes des palettes annoncées ou contrôlées. -->
+                <button name="action_wms_print_pallet_labels"
+                        type="object"
+                        string="Print Pallet Labels"
+                        icon="print"
+                        groups="stock.group_stock_user"
+                        invisible="picking_type_code != 'incoming' or not (wms_reception_listing_id or wms_reception_control_count)"/>
             </xpath>
             <!-- Étape métier : une réception entrante se lit Annoncée → À quai
                  → À approuver → Reçue, pas Brouillon / Prêt / Fait. -->

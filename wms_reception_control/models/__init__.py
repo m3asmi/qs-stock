@@ -7,4 +7,8 @@ from . import wms_reception_control  # noqa: F401
 from . import wms_reception_control_line  # noqa: F401
 from . import wms_reception_listing  # noqa: F401
 from . import res_partner  # noqa: F401
+# Avant stock_picking : la dernière classe importée passe en tête du MRO de
+# stock.picking, et les tests de wms_3pl_billing y prennent la première classe
+# de ce module pour contourner son button_validate.
+from . import stock_picking_label  # noqa: F401
 from . import stock_picking  # noqa: F401

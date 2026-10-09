@@ -336,7 +336,8 @@ class TestListingManualEntry(ReceptionListingCase):
             self._enter(manual, row)
         manual.action_finish_manual_entry()
         self.assertEqual(manual.state, "analyzed")
-        pallets = manual.action_confirm()
+        manual.action_confirm()
+        pallets = manual.line_ids.pallet_id
         # Le même fichier pour un autre client : aucune ligne n'est un doublon.
         imported = self._import_rows(rows, owner=self.other_owner)
         imported.action_confirm()
@@ -363,8 +364,8 @@ class TestListingManualEntry(ReceptionListingCase):
                 line.product_ref = "PB-002"
         listing.action_requalify_rejected_lines()
         self.assertEqual(listing.rejected_count, 0)
-        pallets = listing.action_confirm()
-        self.assertEqual(len(pallets), 2)
+        listing.action_confirm()
+        self.assertEqual(len(listing.line_ids.pallet_id), 2)
         self.assertEqual(listing.imported_count, 2)
 
     # ------------------------------------------------------------------

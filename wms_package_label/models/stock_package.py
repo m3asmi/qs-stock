@@ -1,16 +1,49 @@
 # Copyright (C) 2026 Qamar Soft
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 
+import re
+
 import barcode as barcode_lib
-from werkzeug.urls import url_encode
+from reportlab.graphics.barcode import createBarcodeDrawing
+from reportlab.graphics.barcode.qrencoder import QR8bitByte, QRECI
 
 from odoo import api, fields, models
+from odoo.tools.image import image_data_uri
 
 # CE-19 note: the model was renamed from stock.quant.package to stock.package
 # in Odoo 19. The barcode/reference field on stock.package is 'name'
 # (Package Reference). There is no separate 'barcode' or 'package_barcode' field.
 # We override generate_barcode() to write the generated code into 'name' instead
 # of 'self.barcode' (which the abstract mixin targets for generic consumers).
+
+# The label QR code (decision of 8 October 2026): the package name on the first
+# line, then one "Name: value" line per detail. The names are the words of the
+# decision and are never translated: a scanner set up as a keyboard sends each
+# line of the code as a scan of its own, and the scan screen must recognise a
+# detail line whatever the language the label was printed in
+# (`_wms_label_qr_reference`).
+WMS_LABEL_QR_DETAILS = ("Client", "Article", "Lot", "DLC", "Cartons")
+_WMS_LABEL_QR_DETAIL = re.compile("(?:%s): " % "|".join(WMS_LABEL_QR_DETAILS))
+# What ends a scan in Odoo's barcode reader (line break, tab, "|" and ";",
+# barcodes/static/src/barcode_plugin.js): a detail value never carries one, so
+# each detail stays one line.
+_WMS_LABEL_QR_BREAKS = re.compile(r"[\r\n\t|;]")
+# Pixel size of the QR image; the label prints it about 30 mm wide.
+WMS_LABEL_QR_PIXELS = 300
+# ECI designator 26: the bytes that follow are UTF-8. Without it a reader may
+# take an accented detail for another character set (zbar read each "é" of
+# "Société" as a Chinese character); a plain ASCII code goes without.
+_WMS_LABEL_QR_ECI_UTF8 = 26
+
+
+def _wms_qr_value(value):
+    """A detail value on one line, without a character that ends a scan."""
+    return " ".join(_WMS_LABEL_QR_BREAKS.sub(" ", str(value)).split())
+
+
+def _wms_qr_quantity(quantity):
+    """Cartons as counted: 40, not 40.0."""
+    return str(int(quantity)) if float(quantity).is_integer() else str(quantity)
 
 
 class StockPackage(models.Model):
@@ -53,7 +86,14 @@ class StockPackage(models.Model):
     # product_id, lot_id, uom_id) -- never wms.pallet, which this
     # module carries no manifest dependency on. The label's logistics block
     # must stay complete and scannable with wms_pallet absent, exactly as
-    # the isolated wms_package_label-only install runs it.
+    # the isolated wms_package_label-only install runs it. A module that
+    # knows the pallet completes these hooks for a package that holds no
+    # stock yet (wms_reception_listing, labels printed before the truck).
+
+    def _wms_label_owner(self):
+        """The client the label names: the owner of the stock in the package."""
+        self.ensure_one()
+        return self.owner_id
 
     def _wms_label_lines(self):
         """One row per quant held in the package: article, lot, DLC and
@@ -116,17 +156,100 @@ class StockPackage(models.Model):
         self.ensure_one()
         return self.env["wms.label.template"]._wms_get_applicable_template(self)
 
-    def _wms_label_qr_src(self):
-        """Build the QR image URL from the company's QR URL (Decision 28).
-
-        Returns False when the company has none configured, so the
-        template renders no QR at all rather than one pointing at a blank
-        page (Failure Modes)."""
+    def _wms_label_template_criteria(self):
+        """What selects the label template (Decision 29): the flow of the last
+        done move into the package, the owner and the ONSSA category of the
+        stock it holds. A module that knows the pallet completes it for a
+        package that holds no stock yet, like the client and the rows."""
         self.ensure_one()
-        # The pallet's company, like the rest of the institutional block.
-        url = (self.company_id or self.env.company).wms_label_qr_url
-        if not url:
-            return False
-        return "/report/barcode/?%s" % url_encode(
-            {"barcode_type": "QR", "value": url, "width": 120, "height": 120}
+        templates = self.env["wms.label.template"]
+        return {
+            "flow_type": templates._wms_resolve_flow_type(self),
+            "partner": self.owner_id,
+            "category_code": templates._wms_resolve_onssa_category_code(self),
+        }
+
+    # -- Label QR code (decision of 8 October 2026, replaces decision 28) ---
+
+    def _wms_label_qr_payload(self):
+        """Text of the label QR code: the pallet reference, then its details.
+
+        The first line is the package name, exactly what the barcode encodes:
+        the pallet reference, since a listing names each package after its
+        pallet. Scanning either code therefore finds the same pallet. Then the
+        client and, for each row of the label, its article, lot, DLC and
+        cartons (in this warehouse one unit is one carton). No location, as on
+        the label (decision 20).
+        """
+        self.ensure_one()
+        details = []
+        owner = self._wms_label_owner()
+        if owner:
+            details.append(("Client", owner.display_name))
+        for row in self._wms_label_lines():
+            details.append(("Article", row["product"]))
+            if row["lot"]:
+                details.append(("Lot", row["lot"]))
+            if row["expiry"]:
+                details.append(("DLC", fields.Date.to_string(row["expiry"])))
+            details.append(("Cartons", _wms_qr_quantity(row["quantity"])))
+        return "\n".join(
+            [self.name]
+            + ["%s: %s" % (key, _wms_qr_value(value)) for key, value in details]
         )
+
+    def _wms_label_qr_src(self):
+        """The label QR code, as an image embedded in the report.
+
+        Drawn here rather than by the QWeb barcode widget, which in Odoo 20
+        prints a non-ASCII value as text (`ir.qweb.field.barcode`), and
+        rather than by `ir.actions.report.barcode`, which cannot announce
+        UTF-8: client and article names carry accents. Embedded, the image
+        needs no request back to the server while the PDF is built.
+        """
+        self.ensure_one()
+        payload = self._wms_label_qr_payload()
+        value = payload
+        if not payload.isascii():
+            value = [QRECI(_WMS_LABEL_QR_ECI_UTF8), QR8bitByte(payload.encode("utf-8"))]
+        drawing = createBarcodeDrawing(
+            "QR",
+            value=value,
+            format="png",
+            width=WMS_LABEL_QR_PIXELS,
+            height=WMS_LABEL_QR_PIXELS,
+            barBorder=4,
+        )
+        return image_data_uri(drawing.asString("png"))
+
+    @api.model
+    def _wms_label_qr_reference(self, scanned):
+        """What a scan reads when it may be the label QR code.
+
+        The whole code, as a camera reads it, reads as its first line: the
+        pallet reference, the barcode value. A scanner set up as a keyboard
+        turns each line break into Enter, and Odoo's barcode reader then
+        delivers each line as a scan of its own: a detail line read alone
+        reads as nothing, rather than as a code that is not found. Any other
+        scan is returned unchanged.
+        """
+        lines = scanned.splitlines()
+        if len(lines) > 1 and all(_WMS_LABEL_QR_DETAIL.match(line) for line in lines[1:]):
+            return lines[0].rstrip()
+        if len(lines) == 1 and _WMS_LABEL_QR_DETAIL.match(lines[0]):
+            return ""
+        return scanned
+
+    # -- Printing ------------------------------------------------------------
+
+    def _wms_action_print_labels(self):
+        """Print the labels of these packages as one batch, in the depth order
+        of the batch print wizard (§28): the pallet bound for the back of the
+        rack first.
+
+        No wizard is saved: printing asks for nothing but reading the packages
+        and their destinations.
+        """
+        if not self:
+            return False
+        return self.env["wms.package.label.print.wizard"]._print_action(self)

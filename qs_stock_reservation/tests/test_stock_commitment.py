@@ -40,6 +40,12 @@ class TestStockCommitment(BaseCommon):
                 {"name": "LOT-X", "product_id": cls.other_lot_product.id},
             ]
         )
+        # Committing reserves stock since 20.0.1.1.0: enough for every scenario.
+        quants = cls.env["stock.quant"]
+        quants._update_available_quantity(cls.product, cls.stock_loc, 1000)
+        quants._update_available_quantity(
+            cls.product_lot, cls.stock_loc, 1000, lot_id=cls.lot_a
+        )
         cls.committer = new_test_user(
             cls.env,
             login="qs_committer",
@@ -176,10 +182,20 @@ class TestStockCommitment(BaseCommon):
         commitment = self._commitment(env=self.env(user=self.committer))
         commitment.action_commit()
         self.assertEqual(commitment.state, "committed")
+        # Released or cancelled by its author or an inventory administrator only.
+        other_committer = new_test_user(
+            self.env,
+            login="qs_other_committer",
+            groups="qs_stock_reservation.group_stock_commitment",
+        )
+        as_other = commitment.with_user(other_committer)
         with self.assertRaises(UserError):
-            commitment.action_release()
+            as_other.action_release()
         with self.assertRaises(UserError):
-            commitment.action_cancel()
+            as_other.action_cancel()
+        self.assertEqual(commitment.state, "committed")
+        commitment.action_cancel()
+        self.assertEqual(commitment.state, "cancelled")
 
     def test_stock_user_reads_only(self):
         commitment = self._commitment()

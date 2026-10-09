@@ -197,6 +197,23 @@ class QsStockCommitmentLine(models.Model):
                 )
             )
 
+    def _prepare_reservation_vals(self):
+        self.ensure_one()
+        # No date_validity: the OCA cron would release the reservation; a
+        # commitment is released only by hand.
+        return {
+            "product_id": self.product_id.id,
+            "product_uom_qty": self.quantity,
+            "uom_id": self.uom_id.id,
+            "location_id": self.location_id.id,
+            "restrict_lot_id": self.lot_id.id,
+            "company_id": self.company_id.id,
+            # Explicit: the OCA default takes a delivery type of the
+            # current company, maybe not the line's.
+            "picking_type_id": self.location_id.warehouse_id.out_type_id.id,
+            "origin": self.commitment_id.name,
+        }
+
     def _check_follows_header(self, new_state):
         # A line follows its commitment, except the handover of one line
         # (superuser only): the commitment is handed over once all its lines are.

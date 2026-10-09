@@ -214,6 +214,53 @@ class TestWmsInvoiceGeneration(TestWmsInvoiceGenerationBase):
             21,
         )
 
+    def test_invoiced_storage_basis_keeps_a_pallet_returned_to_draft(self):
+        """Une palette repassée en brouillon n'est plus facturable (décision
+        du 9 octobre 2026), mais l'assiette d'une période facturée ne se
+        remesure pas : ses lignes restent celles de la facture émise. Une
+        assiette encore brouillon, elle, est remesurée sans cette palette.
+        """
+        self._validate_and_confirm()
+        june_start = datetime.date(2026, 6, 1)
+        june_end = datetime.date(2026, 6, 30)
+        evidence_fields = [
+            "pallet_id", "reason", "reception_datetime", "invoice_line_id"
+        ]
+        may_domain = [
+            ("contract_id", "=", self.contract.id),
+            ("period_start", "=", self.period_start),
+        ]
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, self.period_start, self.period_end
+        )
+        invoiced = self.env["wms.billing.stock.basis"].search(may_domain)
+        evidence = invoiced.read(evidence_fields)
+        self.assertAlmostEqual(
+            self.line._get_quantity_to_invoice(june_start, june_end, june_end),
+            21.0,
+            places=2,
+        )
+
+        invoiced[:1].pallet_id.state = "draft"
+
+        self.assertAlmostEqual(
+            self.line._get_quantity_to_invoice(
+                self.period_start, self.period_end, self.period_end
+            ),
+            21.0,
+            places=2,
+            msg="l'assiette facturée est rendue telle quelle",
+        )
+        frozen = self.env["wms.billing.stock.basis"].search(may_domain)
+        self.assertEqual(frozen.read(evidence_fields), evidence)
+        self.assertAlmostEqual(move.invoice_line_ids.quantity, 21.0, places=2)
+        self.assertAlmostEqual(
+            self.line._get_quantity_to_invoice(june_start, june_end, june_end),
+            20.0,
+            places=2,
+            msg="l'assiette brouillon de juin est remesurée sans la palette",
+        )
+
     def test_contract_and_unlinked_move_wms_identity_cannot_be_forged(self):
         with self.assertRaises(UserError):
             self.env["contract.contract"].sudo().create(

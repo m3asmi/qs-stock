@@ -10,7 +10,9 @@ réception annoncée, son propre colis nommé d'après elle : elle prend ainsi s
 emplacement et peut être étiquetée.
 """
 
-from datetime import date
+from datetime import date, datetime
+
+from freezegun import freeze_time
 
 from odoo import Command
 from odoo.tests import Form, TransactionCase, tagged
@@ -278,6 +280,23 @@ class TestUnannouncedReception(TransactionCase):
             picking.button_validate(), True, "tout est arrivé : aucun reliquat proposé"
         )
         self._assert_stored(picking, lines)
+
+    def test_typed_reception_dates_its_pallets_at_validation(self):
+        """Sans listing aussi, une palette se facture depuis son arrivée
+        (décision du 9 octobre 2026) : saisie le 1er, reçue le 4, elle est
+        datée de la validation de sa réception."""
+        with freeze_time("2026-09-01 10:00:00"):
+            picking, lines = self._reception(typed=16.0)
+        if not picking._has_reception_tier_process():
+            self.skipTest("Validating a reception requires the tier workflow")
+        with freeze_time("2026-09-04 16:45:00"):
+            self._approve_tiers(picking)
+            picking.button_validate()
+        self._assert_stored(picking, lines)
+        self.assertEqual(picking.date_done, datetime(2026, 9, 4, 16, 45))
+        self.assertEqual(
+            set(lines.pallet_id.mapped("reception_datetime")), {picking.date_done}
+        )
 
     def test_counted_short_with_backorder(self):
         picking, lines, missing, wizard = self._validate_counted_short()

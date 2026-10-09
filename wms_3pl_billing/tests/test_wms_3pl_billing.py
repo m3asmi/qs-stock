@@ -23,6 +23,8 @@ from odoo.addons.wms_stock_snapshot.models.wms_stock_snapshot import (
     with_snapshot_creation_capability,
 )
 
+from .common_received_pallets import create_received_pallets
+
 try:
     from odoo.addons.account.tests.common import AccountTestCommon
 except ImportError:
@@ -292,11 +294,13 @@ class TestWmsBillingQuantity(common.TransactionCase):
 
         Date de réception par défaut au 1er de la période, donc hors de la
         fenêtre de la Règle fin de mois : le tarif réduit ne s'applique pas et
-        les montants attendus restent ceux d'avant le correctif.
+        les montants attendus restent ceux d'avant le correctif. Palettes
+        reçues (rangées) : une palette en brouillon ne se facture pas.
         """
         if not count:
             return self.env["wms.pallet"]
-        return self.env["wms.pallet"].create(
+        return create_received_pallets(
+            self.env["wms.pallet"],
             [
                 {
                     "owner_id": self.partner.id,

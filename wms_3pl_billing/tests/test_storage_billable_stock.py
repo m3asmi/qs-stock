@@ -46,6 +46,8 @@ from odoo.exceptions import UserError
 from odoo.tests import common, tagged
 from odoo.tools import mute_logger
 
+from .common_received_pallets import create_received_pallets
+
 
 def _wms_category_vals(env):
     """Catégorie ONSSA, uniquement là où le champ existe.
@@ -161,20 +163,22 @@ class TestWmsStorageBillableStock(common.TransactionCase):
     def _pallet(self, received_on=None, exit_on=None, **overrides):
         """Une palette du client, avec sa date d'entrée et, le cas échéant, de sortie.
 
+        Reçue, donc rangée : une palette en brouillon ne se facture pas.
         ``wms_exit_datetime`` est posé explicitement plutôt que par la
         transition d'état : un test doit pouvoir situer une sortie en avril
         2026, ce qu'un horodatage automatique « maintenant » ne permet pas.
         Le fait que la transition d'état pose bien ce champ toute seule est
         vérifié à part (``test_exit_anchor_est_pose_par_la_transition_detat``).
         """
-        pallet = self.env["wms.pallet"].create(self._pallet_vals(received_on, **overrides))
+        pallet = self._pallets(1, received_on, **overrides)
         if exit_on:
             pallet.wms_exit_datetime = exit_on
         return pallet
 
     def _pallets(self, count, received_on=None, **overrides):
-        return self.env["wms.pallet"].create(
-            [self._pallet_vals(received_on, **overrides) for _ in range(count)]
+        return create_received_pallets(
+            self.env["wms.pallet"],
+            [self._pallet_vals(received_on, **overrides) for _ in range(count)],
         )
 
     def _qty(self):
@@ -674,12 +678,7 @@ class TestWmsStorageBillableStock(common.TransactionCase):
             {"name": "Autre client SF"}
         )
         self._pallets(3, received_on=self.before_period)
-        self.env["wms.pallet"].create(
-            [
-                self._pallet_vals(self.before_period, owner_id=other.id)
-                for _ in range(5)
-            ]
-        )
+        self._pallets(5, received_on=self.before_period, owner_id=other.id)
 
         self.assertEqual(self._qty(), 3.0)
         self.assertEqual(set(self._basis().mapped("owner_id")), {self.partner})

@@ -800,12 +800,14 @@ msgid "Reception Arrival"
 msgstr "Arrivée d'un camion"
 
 #. module: wms_reception_control
+#. odoo-python
 #: code:addons/wms_reception_control/models/stock_picking.py:0
 #: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_arrival_view_form
 msgid "Register Arrival"
 msgstr "Enregistrer l'arrivée"
 
 #. module: wms_reception_control
+#. odoo-python
 #: code:addons/wms_reception_control/wizards/wms_reception_arrival.py:0
 msgid "Only an incoming reception has an arrival."
 msgstr "Seule une réception entrante a une arrivée."

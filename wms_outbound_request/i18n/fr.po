@@ -917,17 +917,19 @@ msgstr ""
 "l'opération qui le crée, jamais à la main."
 
 #. module: wms_outbound_request
-#: model:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
 msgid "Sample File"
 msgstr "Fichier exemple"
 
 #. module: wms_outbound_request
-#: model:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
+#: model:ir.actions.act_window,name:wms_outbound_request.wms_outbound_line_add_action
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_line_add_view_form
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
 msgid "Add a Line"
 msgstr "Ajouter une ligne"
 
 #. module: wms_outbound_request
-#: model:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_line_add_view_form
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_line_add_view_form
 msgid "Add"
 msgstr "Ajouter"
 
@@ -942,6 +944,7 @@ msgid "Outbound Request — Add a Line"
 msgstr "Demande de sortie — ajout d'une ligne"
 
 #. module: wms_outbound_request
+#. odoo-python
 #: code:addons/wms_outbound_request/wizards/wms_outbound_line_add.py:0
 msgid "Request %s is no longer a draft: lines can no longer be added."
 msgstr "La demande %s n'est plus en brouillon : on ne peut plus y ajouter de ligne."

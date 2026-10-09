@@ -155,6 +155,11 @@ class TestBusinessDayWiring(TransactionCase):
         # 23:10 UTC (naïf, tel qu'Odoo le stocke) == 00:10 le 24 à Casablanca
         # (UTC+1) : jour métier 24 mai.
         reception = datetime.datetime(2026, 5, 23, 23, 10, 0)
+        # Reçue, donc rangée dans un colis posé en stock : une palette en
+        # brouillon ne se facture pas (décision du 9 octobre 2026).
+        package = self.env["stock.package"].create(
+            {"location_id": self.env.ref("stock.stock_location_stock").id}
+        )
         self.env["wms.pallet"].create(
             {
                 "owner_id": owner.id,
@@ -165,6 +170,8 @@ class TestBusinessDayWiring(TransactionCase):
                 ).id,
                 "reception_datetime": reception,
                 "company_id": self.company.id,
+                "package_id": package.id,
+                "state": "stored",
             }
         )
 

@@ -334,6 +334,12 @@ class WmsBillingStockBasis(models.Model):
 
         Le filtre porte sur ``wms.pallet.owner_id``, jamais sur
         ``stock.quant.owner_id`` ni ``stock.move.line.owner_id``.
+
+        Une palette se facture depuis son arrivée (décision du 9 octobre
+        2026) : encore en brouillon — annoncée par un listing, jamais reçue
+        ou comptée à zéro —, elle n'entre dans aucune assiette, quelle que
+        soit sa date. Reçue, elle est datée de la validation de sa réception
+        (``wms_reception_control``).
         """
         period_dt_start, period_dt_end = self._wms_period_bounds(
             period_start, period_end
@@ -346,6 +352,7 @@ class WmsBillingStockBasis(models.Model):
                 [
                     ("owner_id", "=", contract.partner_id.id),
                     ("company_id", "=", company.id),
+                    ("state", "!=", "draft"),
                     ("reception_datetime", "<=", period_dt_end),
                     "|",
                     ("wms_exit_datetime", "=", False),

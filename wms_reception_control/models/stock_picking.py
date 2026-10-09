@@ -233,17 +233,21 @@ class StockPicking(models.Model):
         return result
 
     def _wms_store_received_pallets(self):
-        """Une palette reçue dans son colis est rangée.
+        """Une palette reçue dans son colis est rangée, datée de sa réception.
 
         Son emplacement suit celui de son colis ; son état passe de
         « brouillon » (annoncée) à « rangée » dès que le colis porte du stock.
-        Une palette contrôlée dont le colis ne porte rien (comptée à zéro)
-        reste en l'état.
+        Sa date de réception devient alors l'heure de validation de sa
+        réception (``date_done``) : le listing crée ses palettes avant le
+        camion, et la facturation part de l'arrivée, pas de l'annonce. Une
+        palette contrôlée dont le colis ne porte rien (comptée à zéro) reste
+        en l'état, date comprise.
         """
-        pallets = self.wms_reception_control_ids.line_ids.pallet_id.filtered(
-            lambda pallet: pallet.state == "draft" and pallet.package_id.quant_ids
-        )
-        pallets.write({"state": "stored"})
+        for date_done, pickings in self.grouped("date_done").items():
+            pallets = pickings.wms_reception_control_ids.line_ids.pallet_id.filtered(
+                lambda pallet: pallet.state == "draft" and pallet.package_id.quant_ids
+            )
+            pallets.write({"state": "stored", "reception_datetime": date_done})
 
     def _check_reception_control_state(self, controls):
         self.ensure_one()

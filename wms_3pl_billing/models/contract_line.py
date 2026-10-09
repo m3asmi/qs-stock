@@ -600,6 +600,11 @@ class ContractLine(models.Model):
         repli — voir ``wms.pallet._wms_resolve_risk_coverage_rate``), le
         seul rôle de ``tariff`` étant de confirmer qu'un modèle
         « insurance » existe pour ce contrat (déjà vérifié par l'appelant).
+
+        La première entrée est l'arrivée (décision du 9 octobre 2026) : une
+        palette encore en brouillon — annoncée, jamais reçue — n'est pas
+        couverte, quelle que soit sa date ; reçue, elle est datée de la
+        validation de sa réception et couverte dans ce mois-là.
         """
         self.ensure_one()
         owner = self._get_owner()
@@ -617,6 +622,7 @@ class ContractLine(models.Model):
             [
                 ("owner_id", "=", owner.id),
                 ("company_id", "=", self.contract_id.company_id.id),
+                ("state", "!=", "draft"),
                 ("risk_coverage_invoiced", "=", False),
                 ("reception_datetime", ">=", period_dt_start),
                 ("reception_datetime", "<=", period_dt_end),

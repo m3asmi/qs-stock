@@ -26,6 +26,8 @@ from odoo.addons.wms_stock_snapshot.models.wms_stock_snapshot import (
     with_snapshot_creation_capability,
 )
 
+from .common_received_pallets import create_received_pallets
+
 
 def _wms_category_vals(env):
     """Catégorie ONSSA, uniquement là où le champ existe.
@@ -118,7 +120,8 @@ class TestWmsInvoiceGenerationBase(AccountTestInvoicingCommon):
 
         ``received_on`` par défaut au 1er jour de la période facturée, soit
         loin de la fenêtre de la Règle fin de mois — les montants attendus des
-        tests d'origine sont donc préservés au centime.
+        tests d'origine sont donc préservés au centime. Palettes reçues
+        (rangées) : une palette en brouillon ne se facture pas.
         """
         count = int(count)
         if not count:
@@ -128,22 +131,19 @@ class TestWmsInvoiceGenerationBase(AccountTestInvoicingCommon):
             cls.period_start, datetime.time(9)
         )
         dimension = cls.env.ref("wms_pallet.pallet_dimension_euro")
-        return (
-            cls.env["wms.pallet"]
-            .with_company(company)
-            .create(
-                [
-                    {
-                        "owner_id": (owner or cls.owner).id,
-                        "product_id": (product or cls.product).id,
-                        "carton_qty": 1,
-                        "dimension_id": dimension.id,
-                        "reception_datetime": received_on,
-                        "company_id": company.id,
-                    }
-                    for _ in range(count)
-                ]
-            )
+        return create_received_pallets(
+            cls.env["wms.pallet"].with_company(company),
+            [
+                {
+                    "owner_id": (owner or cls.owner).id,
+                    "product_id": (product or cls.product).id,
+                    "carton_qty": 1,
+                    "dimension_id": dimension.id,
+                    "reception_datetime": received_on,
+                    "company_id": company.id,
+                }
+                for _ in range(count)
+            ],
         )
 
     @classmethod

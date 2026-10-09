@@ -12,6 +12,8 @@ validation, elle est alignée sur la fiche de contrôle, palette par palette ; u
 
 from datetime import date, datetime
 
+from freezegun import freeze_time
+
 from odoo.tests import Form, tagged
 
 from odoo.addons.wms_reception_listing.tests.common import (
@@ -81,13 +83,13 @@ class TestExpectedReception(ReceptionListingCase):
     def _pallet(self, pallets, client_ref):
         return pallets.filtered(lambda pallet: pallet.client_ref == client_ref)
 
-    def _control(self, picking):
+    def _control(self, picking, arrival=datetime(2026, 9, 23, 8, 0)):
         action = picking.action_wms_control_reception()
         form = Form(
             self.env["wms.reception.control"].with_context(**action["context"])
         )
         form.truck_plate = "12345-A-6"
-        form.arrival_datetime = datetime(2026, 9, 23, 8, 0)
+        form.arrival_datetime = arrival
         return form.save()
 
     def _validate(self, picking):
@@ -312,3 +314,86 @@ class TestExpectedReception(ReceptionListingCase):
             "chaque demande restante garde son lot annoncé",
         )
         self.assertEqual(len(pallets.filtered(lambda p: p.picking_id == backorder)), 2)
+
+    # ── Une palette se facture depuis son arrivée (décision du 9 octobre 2026)
+
+    def test_pallet_is_dated_by_the_validation_of_its_reception(self):
+        """Le listing crée ses palettes à sa confirmation, avant le camion :
+        reçues, elles sont datées de la validation de leur réception, ni de
+        l'annonce ni de l'arrivée du camion."""
+        with freeze_time("2026-09-01 10:00:00"):
+            _listing, picking, pallets = self._confirmed_listing()
+        self.assertEqual(
+            set(pallets.mapped("reception_datetime")),
+            {datetime(2026, 9, 1, 10, 0)},
+            "annoncée, la palette porte l'heure de sa création",
+        )
+        with freeze_time("2026-09-06 15:30:00"):
+            self._control(picking, arrival=datetime(2026, 9, 6, 8, 0))
+            self._validate(picking)
+        self.assertEqual(picking.date_done, datetime(2026, 9, 6, 15, 30))
+        self.assertEqual(set(pallets.mapped("state")), {"stored"})
+        self.assertEqual(
+            set(pallets.mapped("reception_datetime")),
+            {picking.date_done},
+            "reçue, la palette est datée de la validation de sa réception",
+        )
+
+    def test_backorder_dates_the_pallets_it_receives(self):
+        """Livraison en plusieurs fois : chaque camion date les palettes qu'il
+        apporte ; celle qui attend le reliquat reste annoncée, à sa date."""
+        with freeze_time("2026-09-01 10:00:00"):
+            listing, picking, pallets = self._confirmed_listing()
+        listing.wms_split_delivery = True
+        absent = self._pallet(pallets, "R1-3")
+        with freeze_time("2026-09-03 11:00:00"):
+            control = self._control(picking, arrival=datetime(2026, 9, 3, 8, 0))
+            control.line_ids.filtered(
+                lambda line: line.pallet_id == absent
+            ).unlink()
+            self._validate(picking)
+        first_truck = datetime(2026, 9, 3, 11, 0)
+        self.assertEqual(
+            set((pallets - absent).mapped("reception_datetime")), {first_truck}
+        )
+        self.assertEqual(absent.state, "draft")
+        self.assertEqual(
+            absent.reception_datetime,
+            datetime(2026, 9, 1, 10, 0),
+            "la palette attendue n'est pas datée par le premier camion",
+        )
+        backorder = picking.backorder_ids
+        with freeze_time("2026-09-10 09:15:00"):
+            self._control(backorder, arrival=datetime(2026, 9, 10, 8, 0))
+            self._validate(backorder)
+        self.assertEqual(backorder.date_done, datetime(2026, 9, 10, 9, 15))
+        self.assertEqual(absent.state, "stored")
+        self.assertEqual(absent.reception_datetime, backorder.date_done)
+        self.assertEqual(
+            set((pallets - absent).mapped("reception_datetime")),
+            {first_truck},
+            "le second camion ne redate pas les palettes du premier",
+        )
+
+    def test_pallet_counted_at_zero_stays_announced(self):
+        """Une palette comptée à zéro n'entre pas en stock : elle reste
+        annoncée, à la date de son annonce, et n'est donc pas facturée."""
+        with freeze_time("2026-09-01 10:00:00"):
+            _listing, picking, pallets = self._confirmed_listing()
+        empty = self._pallet(pallets, "R1-3")
+        with freeze_time("2026-09-06 15:30:00"):
+            control = self._control(picking, arrival=datetime(2026, 9, 6, 8, 0))
+            control.line_ids.filtered(
+                lambda line: line.pallet_id == empty
+            ).write({"quantity": 0.0})
+            self._validate(picking)
+        self.assertEqual(picking.state, "done")
+        self.assertFalse(empty.package_id.quant_ids, "rien n'est entré dans son colis")
+        self.assertEqual(empty.state, "draft")
+        self.assertEqual(empty.reception_datetime, datetime(2026, 9, 1, 10, 0))
+        received = pallets - empty
+        self.assertEqual(set(received.mapped("state")), {"stored"})
+        self.assertEqual(
+            set(received.mapped("reception_datetime")),
+            {datetime(2026, 9, 6, 15, 30)},
+        )

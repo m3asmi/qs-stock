@@ -18,6 +18,8 @@ from odoo.tests.common import new_test_user
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.product.models.product_template import ProductTemplate
 
+from .common_received_pallets import create_received_pallets
+
 
 def _wms_category_vals(env):
     """Catégorie ONSSA, uniquement là où le champ existe (voir les autres
@@ -153,6 +155,14 @@ class TestWmsPalletValuationBase(AccountTestInvoicingCommon):
             self._pallet_vals(owner, reception_datetime, **overrides)
         )
 
+    def _received_pallet(self, owner=None, reception_datetime=None, **overrides):
+        """La même palette, reçue : rangée, donc couverte (une palette en
+        brouillon ne se facture pas)."""
+        return create_received_pallets(
+            self.env["wms.pallet"],
+            [self._pallet_vals(owner, reception_datetime, **overrides)],
+        )
+
     def _pallet_as(self, user, **overrides):
         """La même palette, créée sous l'identité d'un utilisateur donné."""
         return (
@@ -166,7 +176,7 @@ class TestWmsPalletValuationBase(AccountTestInvoicingCommon):
         contract_line = self._insurance_line(
             date_start=datetime.date(2026, 1, 1)
         )
-        pallet = pallet or self._pallet(
+        pallet = pallet or self._received_pallet(
             valuation_mode="weight",
             weight=800.0,
             unit_price_kg=70.0,
@@ -243,7 +253,7 @@ class TestWmsPalletAccountingIsolation(TestWmsPalletValuationBase):
         la ligne de facture explicite — jamais une écriture de stock."""
         self._tariff("insurance", rate_insurance=0.17)
         self._insurance_line(date_start=datetime.date(2026, 1, 1))
-        self._pallet(
+        self._received_pallet(
             valuation_mode="weight",
             weight=800.0,
             unit_price_kg=70.0,
@@ -289,7 +299,7 @@ class TestWmsPalletValuationCalc(TestWmsPalletValuationBase):
         jamais une valorisation à zéro silencieuse (FLOW-019, edge case)."""
         self._tariff("insurance", rate_insurance=0.17)
         self._insurance_line(date_start=datetime.date(2026, 1, 1))
-        self._pallet(
+        self._received_pallet(
             valuation_mode="weight",
             weight=0.0,
             unit_price_kg=70.0,
@@ -305,7 +315,7 @@ class TestWmsPalletValuationCalc(TestWmsPalletValuationBase):
     def test_weight_mode_missing_unit_price_raises_explicit_error(self):
         self._tariff("insurance", rate_insurance=0.17)
         self._insurance_line(date_start=datetime.date(2026, 1, 1))
-        self._pallet(
+        self._received_pallet(
             valuation_mode="weight",
             weight=800.0,
             unit_price_kg=0.0,
@@ -336,7 +346,7 @@ class TestWmsPalletValuationCalc(TestWmsPalletValuationBase):
         elle naît en mode « Valeur déclarée » et sa couverture se facture."""
         self._tariff("insurance", rate_insurance=0.17)
         self._insurance_line(date_start=datetime.date(2026, 1, 1))
-        pallet = self._pallet(weight=420.0, declared_value=8000.0)
+        pallet = self._received_pallet(weight=420.0, declared_value=8000.0)
         self.assertEqual(pallet.valuation_mode, "declared_value")
         self.assertAlmostEqual(pallet.risk_coverage_amount, 13.60, places=2)
         move = self.env["contract.contract"]._generate_invoice_draft(
@@ -369,7 +379,7 @@ class TestWmsPalletValuationCalc(TestWmsPalletValuationBase):
 
     def test_switch_mode_after_invoicing_is_refused(self):
         """FLOW-021 : bascule refusée une fois risk_coverage_invoiced=True."""
-        pallet = self._pallet(
+        pallet = self._received_pallet(
             valuation_mode="weight", weight=800.0, unit_price_kg=70.0
         )
         pallet, _move, _linked_line = self._invoice_risk_pallet(pallet)
@@ -438,7 +448,7 @@ class TestWmsRiskCoverageBilling(TestWmsPalletValuationBase):
     def test_coverage_billed_once_across_three_months(self):
         self._tariff("insurance", rate_insurance=0.17)
         self._insurance_line(date_start=datetime.date(2026, 1, 1))
-        pallet = self._pallet(
+        pallet = self._received_pallet(
             valuation_mode="weight",
             weight=800.0,
             unit_price_kg=70.0,
@@ -544,7 +554,7 @@ class TestWmsRiskCoverageBilling(TestWmsPalletValuationBase):
     def test_risk_linked_invoice_lifecycle_and_financial_writes_are_blocked(self):
         self._tariff("insurance", rate_insurance=0.17)
         contract_line = self._insurance_line(date_start=datetime.date(2026, 1, 1))
-        pallet = self._pallet(
+        pallet = self._received_pallet(
             valuation_mode="weight",
             weight=800.0,
             unit_price_kg=70.0,
@@ -579,7 +589,7 @@ class TestWmsRiskCoverageBilling(TestWmsPalletValuationBase):
     def test_risk_linked_invoice_allows_non_financial_chatter(self):
         self._tariff("insurance", rate_insurance=0.17)
         self._insurance_line(date_start=datetime.date(2026, 1, 1))
-        self._pallet(
+        self._received_pallet(
             valuation_mode="weight",
             weight=800.0,
             unit_price_kg=70.0,
@@ -611,7 +621,7 @@ class TestWmsRiskCoverageBilling(TestWmsPalletValuationBase):
         self._tariff("insurance", rate_insurance=0.17)
         self._insurance_line(date_start=datetime.date(2026, 1, 1))
         today = datetime.date.today()
-        pallet = self._pallet(
+        pallet = self._received_pallet(
             valuation_mode="weight",
             weight=800.0,
             unit_price_kg=70.0,
@@ -665,7 +675,7 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
     (auditlog)."""
 
     def _invoiced_pallet(self):
-        pallet = self._pallet(
+        pallet = self._received_pallet(
             valuation_mode="weight", weight=800.0, unit_price_kg=70.0
         )
         pallet, _move, _linked_line = self._invoice_risk_pallet(pallet)

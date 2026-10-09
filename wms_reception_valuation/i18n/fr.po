@@ -55,6 +55,24 @@ msgid "Insurance rate applied to the declared value on incoming pickings."
 msgstr "Taux de couverture du risque appliqué à la valeur déclarée sur les réceptions entrantes."
 
 #. module: wms_reception_valuation
+#: model:ir.model.fields,help:wms_reception_valuation.field_res_config_settings__wms_missing_value_recipient_ids
+#: model_terms:ir.ui.view,arch_db:wms_reception_valuation.res_config_settings_view_form_wms_valuation
+msgid "Internal users emailed each day with the overdue receptions that still have no declared value. Empty list: the digest goes to the logistics managers with an email, else to the company contact."
+msgstr "Utilisateurs internes qui reçoivent chaque jour la liste des réceptions en retard encore sans valeur déclarée. Liste vide : le relevé part aux responsables logistiques dotés d'une adresse, à défaut au contact de la société."
+
+#. module: wms_reception_valuation
+#: model:ir.model.fields,field_description:wms_reception_valuation.field_res_config_settings__wms_missing_value_recipient_ids
+#: model_terms:ir.ui.view,arch_db:wms_reception_valuation.res_config_settings_view_form_wms_valuation
+msgid "Missing Declared Value Digest Recipients"
+msgstr "Destinataires du relevé des réceptions sans valeur déclarée"
+
+#. module: wms_reception_valuation
+#. odoo-python
+#: code:addons/wms_reception_valuation/models/res_config_settings.py:0
+msgid "Only contacts of internal users, with no portal user, can receive the digest of receptions without a declared value, which lists the receptions of every client: %s"
+msgstr "Seuls les contacts d'utilisateurs internes, sans utilisateur du portail, peuvent recevoir le relevé des réceptions sans valeur déclarée, qui liste les réceptions de tous les clients : %s"
+
+#. module: wms_reception_valuation
 #: model:ir.model,name:wms_reception_valuation.model_wms_pallet
 msgid "Pallet"
 msgstr "Palette"

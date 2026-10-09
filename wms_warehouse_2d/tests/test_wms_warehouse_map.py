@@ -21,6 +21,25 @@ def _wms_category_vals(env):
     return {"wms_zone_category_id": category.id} if category else {}
 
 
+def _wms_chamber_category_vals(env):
+    """Catégorie sanitaire d'une chambre, là où le champ existe.
+
+    Celle de wms_onssa_ma quand il est installé, sinon une catégorie du
+    mécanisme générique de wms_zone_constraint : la porte de test retient ce
+    module sans wms_onssa_ma dès que wms_stock_snapshot change.
+    """
+    if "wms_zone_category_id" not in env["stock.location"]._fields:
+        return {}
+    category = env.ref("wms_onssa_ma.cat_alimentaire_ambiant", raise_if_not_found=False)
+    if not category:
+        Category = env["wms.zone.category"]
+        category = Category.search([("code", "=", "TEST_2D_AMBIANT")], limit=1)
+        category = category or Category.create(
+            {"name": "Ambiant (test plan 2D)", "code": "TEST_2D_AMBIANT"}
+        )
+    return {"wms_zone_category_id": category.id}
+
+
 class TestWmsWarehouseMap(TransactionCase):
     """Test the wms.warehouse.map service model."""
 
@@ -492,9 +511,7 @@ class TestWmsWarehouseMap(TransactionCase):
                 "wms_wall_position": 3,
                 # La chambre porte obligatoirement sa categorie ONSSA : c'est
                 # elle que le moteur de proposition interroge.
-                "wms_zone_category_id": self.env.ref(
-                    "wms_onssa_ma.cat_alimentaire_ambiant"
-                ).id,
+                **_wms_chamber_category_vals(self.env),
             }
         )
         inside = self._capped_location("CHIN", slots=2)
@@ -646,9 +663,7 @@ class TestWmsWarehouseMap(TransactionCase):
                 "wms_chamber_code": "CH-TASK032",
                 "wms_chamber_type": "storage",
                 "wms_wall_position": 3,
-                "wms_zone_category_id": self.env.ref(
-                    "wms_onssa_ma.cat_alimentaire_ambiant"
-                ).id,
+                **_wms_chamber_category_vals(self.env),
             }
         )
         # loc_a/loc_b restent positionnes ailleurs dans l'entrepot : la
@@ -693,9 +708,7 @@ class TestWmsWarehouseMap(TransactionCase):
                 "wms_chamber_code": "CH-TASK032A",
                 "wms_chamber_type": "storage",
                 "wms_wall_position": 3,
-                "wms_zone_category_id": self.env.ref(
-                    "wms_onssa_ma.cat_alimentaire_ambiant"
-                ).id,
+                **_wms_chamber_category_vals(self.env),
             }
         )
         result_a = self.MapService.get_map_data(

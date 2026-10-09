@@ -670,6 +670,9 @@ class StockPicking(models.Model):
     # écart. Il porte sur l'état des sorties, pas sur les tentatives, qu'aucune
     # trace ne survit à leur annulation.
     _WMS_UNSCANNED_DIGEST_GROUP = "wms_security.group_coordinateur_logistique"
+    # Destinataires réglés dans les paramètres d'Inventaire (ids res.partner
+    # séparés par des virgules) ; vide, le groupe ci-dessus reçoit le relevé.
+    _WMS_UNSCANNED_RECIPIENTS_PARAM = "wms_scan_enforce.unscanned_recipient_ids"
 
     @api.model
     def _wms_unscanned_pickings(self):
@@ -693,8 +696,60 @@ class StockPicking(models.Model):
         )
 
     @api.model
+    def _wms_unscanned_internal_partners(self, partners):
+        """Les contacts d'utilisateurs internes actifs, et d'eux seuls.
+
+        Le relevé nomme les sorties de tous les clients : il ne part ni à un
+        contact sans utilisateur, ni à un contact du portail, ni à un contact
+        qu'un utilisateur du portail partage avec un utilisateur interne.
+        """
+        # Lus en superutilisateur, et sur les seuls utilisateurs actifs quel que
+        # soit le contexte : un utilisateur du portail que l'appelant ne peut
+        # pas lire ne doit pas faire passer son contact pour interne.
+        internal = partners.sudo().with_context(active_test=True).filtered(
+            lambda partner: partner.user_ids
+            and not any(user.share for user in partner.user_ids)
+        )
+        return partners.browse(internal.ids)
+
+    @api.model
+    def _wms_unscanned_configured_recipients(self):
+        """Les destinataires réglés du relevé, réduits aux contacts internes.
+
+        Un contact externe trouvé dans la valeur enregistrée (posée à la main,
+        ou dont l'utilisateur a changé depuis) est écarté et journalisé.
+        """
+        raw = (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_str(self._WMS_UNSCANNED_RECIPIENTS_PARAM, "")
+            or ""
+        )
+        ids = [
+            int(tok)
+            for tok in raw.replace(";", ",").split(",")
+            if tok.strip().isdigit()
+        ]
+        partners = self.env["res.partner"].browse(ids).exists()
+        internal = self._wms_unscanned_internal_partners(partners)
+        skipped = partners - internal
+        if skipped:
+            # En superutilisateur : le nom d'un contact d'une autre société
+            # reste lisible au journal.
+            _logger.warning(
+                "wms_scan_enforce: digest of unscanned outbound transfers not "
+                "sent to %s, who are not contacts of internal users only",
+                ", ".join(skipped.sudo().mapped("display_name")),
+            )
+        return internal
+
+    @api.model
     def _wms_unscanned_recipients(self):
-        """Membres du groupe dotés d'une adresse ; à défaut, la société."""
+        """Les destinataires réglés ; sans réglage valable, les membres du
+        groupe dotés d'une adresse ; à défaut, la société."""
+        configured = self._wms_unscanned_configured_recipients()
+        if configured:
+            return configured
         group = self.env.ref(
             self._WMS_UNSCANNED_DIGEST_GROUP, raise_if_not_found=False
         )

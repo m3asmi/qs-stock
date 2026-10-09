@@ -1,7 +1,8 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 
-from odoo import api, fields, models
+from odoo import _, api, fields, models
+from odoo.exceptions import ValidationError
 
 
 class ResConfigSettings(models.TransientModel):
@@ -12,6 +13,9 @@ class ResConfigSettings(models.TransientModel):
     `wms_stock_snapshot.alert_recipient_ids` existait déjà et restait hors de
     portée de l'utilisateur ; cet écran lui rend la main sans changer le format
     stocké, ni le repli sur le partenaire de la société quand la liste est vide.
+
+    Les destinataires de l'alerte DLC (`wms_stock_snapshot.dlc_recipient_ids`)
+    se règlent de la même façon, réservés aux contacts d'utilisateurs internes.
     """
 
     _inherit = "res.config.settings"
@@ -22,9 +26,36 @@ class ResConfigSettings(models.TransientModel):
         help="Contacts prévenus par courriel quand un client dépasse son seuil "
         "forfaitaire. Liste vide : l'alerte part au contact de la société.",
     )
+    # Table nommée : le nom implicite est déjà celui du champ ci-dessus.
+    wms_dlc_recipient_ids = fields.Many2many(
+        "res.partner",
+        "wms_dlc_recipient_rel",
+        "config_id",
+        "partner_id",
+        string="Expiry Alert Recipients",
+        help="Internal users emailed about each lot that expires within seven "
+        "days. Empty list: the alert goes to the warehouse contact, else to the "
+        "company contact.",
+    )
 
     def _wms_alert_param(self):
         return self.env["wms.stock.snapshot"].ALERT_RECIPIENTS_PARAM
+
+    @api.constrains("wms_dlc_recipient_ids")
+    def _check_wms_dlc_recipient_ids(self):
+        Snapshot = self.env["wms.stock.snapshot"]
+        for settings in self:
+            partners = settings.wms_dlc_recipient_ids
+            outsiders = partners - Snapshot._wms_internal_partners(partners)
+            if outsiders:
+                raise ValidationError(
+                    _(
+                        "Only contacts of internal users, with no portal user, "
+                        "can receive the expiry alert, which reports the lots of "
+                        "every client: %s",
+                        ", ".join(outsiders.mapped("display_name")),
+                    )
+                )
 
     @api.model
     def get_values(self):
@@ -40,6 +71,8 @@ class ResConfigSettings(models.TransientModel):
         ids = [int(tok) for tok in raw.replace(";", ",").split(",") if tok.strip().isdigit()]
         partners = self.env["res.partner"].browse(ids).exists()
         res["wms_alert_recipient_ids"] = [(6, 0, partners.ids)]
+        dlc_partners = self.env["wms.stock.snapshot"]._dlc_configured_recipients()
+        res["wms_dlc_recipient_ids"] = [(6, 0, dlc_partners.ids)]
         return res
 
     def set_values(self):
@@ -47,4 +80,8 @@ class ResConfigSettings(models.TransientModel):
         self.env["ir.config_parameter"].sudo().set_str(
             self._wms_alert_param(),
             ",".join(str(partner_id) for partner_id in self.wms_alert_recipient_ids.ids),
+        )
+        self.env["ir.config_parameter"].sudo().set_str(
+            self.env["wms.stock.snapshot"].DLC_RECIPIENTS_PARAM,
+            ",".join(str(partner_id) for partner_id in self.wms_dlc_recipient_ids.ids),
         )

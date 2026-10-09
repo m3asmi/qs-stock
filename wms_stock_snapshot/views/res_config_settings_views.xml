@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Inventaire > Configuration > Paramètres : destinataires de l'alerte de dépassement. -->
+    <!-- Inventaire > Configuration > Paramètres : destinataires de l'alerte de dépassement,
+         et ceux de l'alerte DLC. Le domaine de ces derniers ne propose que des contacts
+         d'utilisateurs internes ; la contrainte du modèle refuse les autres à l'enregistrement. -->
     <record id="res_config_settings_view_form_wms_snapshot" model="ir.ui.view">
         <field name="name">res.config.settings.view.form.wms.snapshot</field>
         <field name="model">res.config.settings</field>
@@ -13,6 +15,14 @@
                     <field name="wms_alert_recipient_ids"
                            widget="many2many_tags"
                            options="{'no_create': True}"/>
+                </setting>
+                <setting id="wms_dlc_recipient_ids"
+                         string="Expiry Alert Recipients"
+                         help="Internal users emailed about each lot that expires within seven days. Empty list: the alert goes to the warehouse contact, else to the company contact.">
+                    <field name="wms_dlc_recipient_ids"
+                           widget="many2many_tags"
+                           options="{'no_create': True}"
+                           domain="[('user_ids.share', '=', False)]"/>
                 </setting>
             </xpath>
         </field>

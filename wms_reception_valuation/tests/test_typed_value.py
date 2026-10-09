@@ -7,6 +7,7 @@ reliquat sans palette d'une réception comptée court en prend le reste.
 """
 
 from odoo import Command
+from odoo.exceptions import ValidationError
 from odoo.tests import Form
 from odoo.tests.common import TransactionCase, tagged
 
@@ -17,10 +18,7 @@ from odoo.addons.wms_reception_valuation.typed_value_migration import (
 from .test_wms_reception_valuation import _wms_category_vals
 
 
-# at_install, comme les autres tests du module : une réception s'y valide sans
-# fiche de contrôle ni circuit d'approbation, qui viennent de modules chargés après.
-@tagged("at_install", "-post_install")
-class TestTypedValue(TransactionCase):
+class TypedValueCase(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -69,6 +67,25 @@ class TestTypedValue(TransactionCase):
             }
         )
 
+    def _split(self, picking, kept):
+        """« Séparer » avant validation : la réception garde ``kept`` cartons."""
+        picking.action_confirm()
+        picking.move_ids.quantity = kept
+        picking.action_split_transfer()
+        return picking.backorder_ids
+
+    def _assert_shared(self, picking, detached):
+        """22 cartons tapés pour 300, 16 gardés : 6 / 22 de la valeur partent."""
+        self.assertEqual(detached.wms_valeur_declaree, 81.82, "300 × 6 / 22")
+        self.assertEqual(picking.wms_valeur_declaree, 218.18, "300 - 81.82")
+        self.assertEqual(detached.wms_valeur_saisie, 81.82)
+        self.assertEqual(picking.wms_valeur_saisie, 218.18)
+
+
+# at_install, comme les autres tests du module : une réception s'y valide sans
+# fiche de contrôle ni circuit d'approbation, qui viennent de modules chargés après.
+@tagged("at_install", "-post_install")
+class TestTypedValue(TypedValueCase):
     def test_typed_value_is_kept_apart_from_the_pallet_total(self):
         picking = self._reception(300.0)
         self.assertEqual(picking.wms_valeur_saisie, 300.0)
@@ -152,9 +169,9 @@ class TestTypedValue(TransactionCase):
         self.assertEqual(picking.backorder_ids.wms_valeur_declaree, 0.01)
 
     def test_nothing_received_takes_no_estimate(self):
-        # Scission manuelle avant validation (« Séparer ») : rien n'est reçu, la
-        # partie détachée ne part d'aucune estimation, sans quoi les deux
-        # parties compteraient toute la valeur.
+        # Rien de reçu : l'estimation du reliquat d'une réception validée court
+        # ne s'applique pas. « Séparer » partage la valeur saisie à part
+        # (test_split_shares_the_typed_value_pro_rata).
         picking = self._reception(300.0)
         picking.action_confirm()
         detached = picking._create_backorder_picking()
@@ -181,3 +198,62 @@ class TestTypedValue(TransactionCase):
             receptions.mapped("wms_valeur_saisie"), [110.0, 120.0, 0.0, 0.0]
         )
         self.assertEqual(kept.wms_valeur_saisie, 150.0, "jamais remplacée")
+
+    def test_split_shares_the_typed_value_pro_rata(self):
+        picking = self._reception(300.0)
+        self._assert_shared(picking, self._split(picking, kept=16.0))
+
+    def test_split_part_with_pallets_is_worth_them(self):
+        picking = self._reception(300.0)
+        self._pallet(picking, 120.0)
+        detached = self._split(picking, kept=16.0)
+        self.assertEqual(picking.wms_valeur_declaree, 120.0, "ses palettes")
+        self.assertEqual(detached.wms_valeur_declaree, 81.82, "sa part, sans palette")
+
+    def test_split_ignores_cancelled_lines(self):
+        # « Séparer » emporte aussi une ligne annulée, de quantité nulle : sa
+        # demande ne compte ni dans la part détachée ni dans le total.
+        other = self.env["product.product"].create(
+            {
+                "name": "Typed Value Cancelled",
+                "is_storable": True,
+                **_wms_category_vals(self.env),
+            }
+        )
+        picking = self._reception(300.0)
+        picking.write(
+            {
+                "move_ids": [
+                    Command.create(
+                        {
+                            "product_id": other.id,
+                            "product_uom_qty": 22.0,
+                            "uom_id": other.uom_id.id,
+                            "location_id": self.supplier.id,
+                            "location_dest_id": self.stock_location.id,
+                        }
+                    )
+                ]
+            }
+        )
+        picking.action_confirm()
+        cancelled = picking.move_ids.filtered(lambda move: move.product_id == other)
+        cancelled._action_cancel()
+        (picking.move_ids - cancelled).quantity = 16.0
+        picking.action_split_transfer()
+        self._assert_shared(picking, picking.backorder_ids)
+
+    def test_split_below_two_cents_stays_refused(self):
+        picking = self._reception(0.01)
+        with self.assertRaises(ValidationError):
+            self._split(picking, kept=16.0)
+
+
+# post_install : la scission se rejoue avec tous les modules installés par la
+# porte, dont wms_audit_config, qui relit la réception détachée pendant sa
+# création, une fois sortie du brouillon.
+@tagged("post_install", "-at_install")
+class TestSplitAllModules(TypedValueCase):
+    def test_split_shares_the_typed_value_with_all_modules(self):
+        picking = self._reception(300.0)
+        self._assert_shared(picking, self._split(picking, kept=16.0))

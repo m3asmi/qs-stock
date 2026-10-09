@@ -46,7 +46,7 @@ class TestUnannouncedReception(TransactionCase):
         )
         cls.dimension = cls.env.ref("wms_pallet.pallet_dimension_euro")
 
-    def _reception(self, typed=0.0):
+    def _reception(self, typed=0.0, value=200.0, pallet_value=100.0):
         """Réception sans listing et sa fiche : deux palettes saisies à la main.
 
         Sans ``typed``, la réception naît vide. Avec, l'opérateur y a tapé sa
@@ -61,7 +61,7 @@ class TestUnannouncedReception(TransactionCase):
             "owner_id": self.owner.id,
         }
         if "wms_valeur_declaree" in self.env["stock.picking"]._fields:
-            vals["wms_valeur_declaree"] = 200.0
+            vals["wms_valeur_declaree"] = value
         if typed:
             vals["move_ids"] = [
                 Command.create(
@@ -78,13 +78,21 @@ class TestUnannouncedReception(TransactionCase):
         if typed:
             picking.action_confirm()
             picking.move_ids._set_quantity_done(typed)
+        lines = self._count(
+            picking,
+            ((10, self.chamber), (6, self.env["stock.location"])),
+            pallet_value,
+        )
+        self.assertFalse(lines.pallet_id.package_id, "palettes créées sans colis")
+        return picking, lines
+
+    def _count(self, picking, counted, pallet_value=100.0):
+        """Fiche de contrôle : une palette par (cartons, emplacement validé)."""
         control = self.env["wms.reception.control"].create(
             {"picking_id": picking.id, "owner_id": self.owner.id}
         )
         lines = self.env["wms.reception.control.line"]
-        for index, (cartons, location) in enumerate(
-            ((10, self.chamber), (6, self.env["stock.location"])), start=1
-        ):
+        for index, (cartons, location) in enumerate(counted, start=1):
             pallet = self.env["wms.pallet"].create(
                 {
                     "owner_id": self.owner.id,
@@ -92,11 +100,11 @@ class TestUnannouncedReception(TransactionCase):
                     "sanitary_category_id": self.category.id,
                     "dimension_id": self.dimension.id,
                     "carton_qty": cartons,
-                    "declared_value": 100.0,
+                    "declared_value": pallet_value,
                 }
             )
             lot = self.env["stock.lot"].create(
-                {"name": "UNANNOUNCED-%s" % index, "product_id": self.product.id}
+                {"name": "%s-%s" % (picking.name, index), "product_id": self.product.id}
             )
             lines |= lines.create(
                 {
@@ -111,8 +119,7 @@ class TestUnannouncedReception(TransactionCase):
                     "validated_location_id": location.id,
                 }
             )
-        self.assertFalse(lines.pallet_id.package_id, "palettes créées sans colis")
-        return picking, lines
+        return lines
 
     def _approve_tiers(self, picking):
         """Le circuit N1/N2/N3 est joué, pas neutralisé."""
@@ -122,18 +129,20 @@ class TestUnannouncedReception(TransactionCase):
             ("n2", "group_n2_chef_entrepot", "stock.group_stock_user"),
             ("n3", "group_n3_resp_logistique", "stock.group_stock_manager"),
         ):
-            groups = self.env.ref(stock_group) | self.env.ref(
-                "wms_picking_workflow.%s" % tier_group
-            )
-            reviewers.append(
-                self.env["res.users"].create(
+            login = "unannounced_reviewer_%s" % level
+            reviewer = self.env["res.users"].search([("login", "=", login)])
+            if not reviewer:
+                groups = self.env.ref(stock_group) | self.env.ref(
+                    "wms_picking_workflow.%s" % tier_group
+                )
+                reviewer = self.env["res.users"].create(
                     {
                         "name": "Unannounced reviewer %s" % level,
-                        "login": "unannounced_reviewer_%s" % level,
+                        "login": login,
                         "group_ids": [(6, 0, groups.ids)],
                     }
                 )
-            )
+            reviewers.append(reviewer)
         picking.with_user(reviewers[0]).request_validation()
         for reviewer in reviewers:
             picking.with_user(reviewer).validate_tier()
@@ -219,11 +228,24 @@ class TestUnannouncedReception(TransactionCase):
                 "picking_id": picking.id,
             }
         )
+        return picking, lines, missing, self._validate_short(picking)
+
+    def _validate_short(self, picking):
+        """Valider une réception comptée court : l'assistant de reliquat s'ouvre."""
         self._approve_tiers(picking)
         action = picking.button_validate()
         self.assertIsInstance(action, dict, "le manque ouvre l'assistant")
         self.assertEqual(action["res_model"], "stock.backorder.confirmation")
-        return picking, lines, missing, Form.from_action(self.env, action).save()
+        return Form.from_action(self.env, action).save()
+
+    def _short_without_pallet(self, pallet_value=100.0):
+        """Tapée pour 22 cartons et 300 ; 10 + 6 comptés ; 6 manquent, sans palette."""
+        picking, _lines = self._reception(
+            typed=22.0, value=300.0, pallet_value=pallet_value
+        )
+        if not picking._has_reception_tier_process():
+            self.skipTest("Validating a reception requires the tier workflow")
+        return picking, self._validate_short(picking)
 
     def test_each_controlled_pallet_gets_its_own_package(self):
         picking, lines = self._reception()
@@ -268,6 +290,9 @@ class TestUnannouncedReception(TransactionCase):
         )
         self.assertEqual(missing.picking_id, backorder, "la palette manquante suit")
         self.assertFalse(missing.package_id, "elle n'est pas reçue")
+        self.assertEqual(
+            backorder.wms_valeur_declaree, 100.0, "le reliquat vaut sa palette"
+        )
 
     def test_counted_short_without_backorder(self):
         picking, lines, missing, wizard = self._validate_counted_short()
@@ -276,3 +301,40 @@ class TestUnannouncedReception(TransactionCase):
         self._assert_received_once(picking, lines)
         self.assertFalse(picking.backorder_ids, "le manque n'est plus attendu")
         self.assertFalse(missing.package_id, "la palette manquante n'est pas reçue")
+
+    def test_backorder_without_pallet_is_worth_the_rest_of_the_typed_value(self):
+        picking, wizard = self._short_without_pallet()
+        wizard.process()
+        backorder = picking.backorder_ids
+        self.assertEqual(picking.wms_valeur_declaree, 200.0, "ses palettes reçues")
+        self.assertEqual(backorder.wms_valeur_declaree, 100.0, "300 tapés - 200 reçus")
+        self.assertEqual(backorder.wms_valeur_saisie, 100.0)
+
+    def test_backorder_takes_the_missing_share_once_pallets_reach_the_value(self):
+        picking, wizard = self._short_without_pallet(pallet_value=160.0)
+        wizard.process()
+        self.assertEqual(picking.wms_valeur_declaree, 320.0)
+        self.assertEqual(
+            picking.backorder_ids.wms_valeur_declaree, 81.82, "300 × 6 / 22"
+        )
+
+    def test_corrected_backorder_value_feeds_the_next_short_count(self):
+        picking, wizard = self._short_without_pallet()
+        wizard.process()
+        backorder = picking.backorder_ids
+        backorder.wms_valeur_declaree = 150.0
+        self.assertEqual(backorder.wms_valeur_saisie, 150.0, "la correction est gardée")
+        self._count(backorder, ((4, self.env["stock.location"]),))
+        self._validate_short(backorder).process()
+        self.assertEqual(backorder.wms_valeur_declaree, 100.0, "sa palette reçue")
+        self.assertEqual(
+            backorder.backorder_ids.wms_valeur_declaree,
+            50.0,
+            "le reste de la valeur corrigée",
+        )
+
+    def test_short_count_without_backorder_is_worth_its_pallets(self):
+        picking, wizard = self._short_without_pallet()
+        wizard.process_cancel_backorder()
+        self.assertFalse(picking.backorder_ids)
+        self.assertEqual(picking.wms_valeur_declaree, 200.0)

@@ -42,11 +42,17 @@ def check_commitment_state_change(records, new_state):
         return
     if new_state in ("released", "cancelled"):
         if not env.user.has_group("stock.group_stock_manager"):
-            raise UserError(
-                env._(
-                    "Only inventory administrators release or cancel a stock commitment."
-                )
+            authors = records.mapped(
+                lambda r: r.user_id if r._name == "qs.stock.commitment"
+                else r.commitment_id.user_id
             )
+            if authors != env.user:
+                raise UserError(
+                    env._(
+                        "Only its author or an inventory administrator releases or "
+                        "cancels a stock commitment."
+                    )
+                )
     elif new_state == "committed":
         if not env.user.has_group("qs_stock_reservation.group_stock_commitment"):
             raise UserError(env._("Only stock commitment users commit stock."))
@@ -57,7 +63,7 @@ def check_commitment_state_change(records, new_state):
 
 class QsStockCommitment(models.Model):
     _name = "qs.stock.commitment"
-    _inherit = ["mail.thread"]
+    _inherit = ["mail.thread", "mail.activity.mixin"]
     _description = "Stock Commitment"
     _order = "id desc"
     _check_company_auto = True
@@ -157,9 +163,16 @@ class QsStockCommitment(models.Model):
                     )
                 )
             check_commitment_state_change(lines, new_state)
+            # The stock follows the state, whatever path wrote it.
+            if new_state == "committed":
+                changing._reserve_stock()
+            elif new_state in ("released", "cancelled"):
+                changing._release_stock()
         res = super().write(vals)
         if "state" in vals:
             lines.write({"state": new_state})
+            if new_state == "committed" and "alert_date" not in vals:
+                changing._set_default_alert_date()
         if "company_id" in vals:
             # The lines' company follows the header: their lot and location
             # must still match it.
@@ -183,6 +196,40 @@ class QsStockCommitment(models.Model):
         self.write({"state": "cancelled"})
         return True
 
+    @api.model
+    def _cron_alert_review(self):
+        """Ask the author of every committed commitment past its alert date to
+        review it, once while the activity is open. Never releases anything."""
+        today = fields.Date.context_today(self)
+        commitments = self.search(
+            [("state", "=", "committed"), ("alert_date", "<=", today)]
+        )
+        if not commitments:
+            return
+        review = self.env.ref("qs_stock_reservation.mail_activity_type_commitment_review")
+        open_alerts = self.env["mail.activity"].search(
+            [
+                ("res_model", "=", self._name),
+                ("res_id", "in", commitments.ids),
+                ("activity_type_id", "=", review.id),
+            ]
+        )
+        # One open alert per commitment, whoever it was reassigned to.
+        alerted = set(open_alerts.mapped("res_id"))
+        for commitment in commitments:
+            if commitment.id in alerted:
+                continue
+            commitment.activity_schedule(
+                "qs_stock_reservation.mail_activity_type_commitment_review",
+                date_deadline=commitment.alert_date,
+                summary=_("To review"),
+                note=_(
+                    "The alert date of this stock commitment has passed: release it "
+                    "or set a later alert date."
+                ),
+                user_id=commitment.user_id.id,
+            )
+
     def _check_header_editable(self, vals):
         # Out of draft, only the state (through its transitions), the alert
         # date and the chatter change, except for the superuser.
@@ -203,6 +250,50 @@ class QsStockCommitment(models.Model):
                     name=locked[0].name,
                 )
             )
+
+    def _reserve_stock(self):
+        """Reserve every line in full, or nothing: a line short of stock
+        raises and the savepoint drops the reservations already made."""
+        lines = self.line_ids
+        # sudo: the committing user's group was checked by
+        # check_commitment_state_change(); reservations are system records.
+        reservations_env = self.env["stock.reservation"].sudo()
+        with self.env.cr.savepoint():
+            reservations = reservations_env.create(
+                [line._prepare_reservation_vals() for line in lines]
+            )
+            reservations.reserve()
+            for line, reservation in zip(lines, reservations, strict=True):
+                if reservation.state != "assigned":
+                    raise UserError(
+                        _(
+                            "%(name)s cannot be committed: %(product)s, lot %(lot)s, "
+                            "%(requested)s %(uom)s requested, %(available)s %(uom)s "
+                            "available in %(location)s.",
+                            name=line.commitment_id.name,
+                            product=line.product_id.display_name,
+                            lot=line.lot_id.name or _("any"),
+                            requested=line.quantity,
+                            available=reservation.quantity,
+                            uom=line.uom_id.name,
+                            location=line.location_id.display_name,
+                        )
+                    )
+                line.sudo().reservation_id = reservation
+
+    def _release_stock(self):
+        reservations = self.line_ids.reservation_id.filtered(
+            lambda r: r.state != "cancel"
+        )
+        # sudo: the author or administrator was checked by
+        # check_commitment_state_change().
+        reservations.sudo().release_reserve()
+
+    def _set_default_alert_date(self):
+        today = fields.Date.context_today(self)
+        for commitment in self.filtered(lambda c: not c.alert_date):
+            days = commitment.company_id.qs_commitment_alert_days
+            commitment.alert_date = fields.Date.add(today, days=days)
 
     def _check_lines_editable(self):
         for commitment in self:

@@ -43,14 +43,14 @@
                         type="object"
                         string="Release"
                         invisible="state != 'committed'"
-                        groups="stock.group_stock_manager"
+                        groups="qs_stock_reservation.group_stock_commitment,stock.group_stock_manager"
                     />
                     <button
                         name="action_cancel"
                         type="object"
                         string="Cancel"
                         invisible="state not in ('draft', 'committed')"
-                        groups="stock.group_stock_manager"
+                        groups="qs_stock_reservation.group_stock_commitment,stock.group_stock_manager"
                     />
                     <field
                         name="state"

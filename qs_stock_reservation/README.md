@@ -2,9 +2,11 @@
 
 Contract of the stock commitment: a document that commits a product and, optionally, its lots to
 an order, a file or a study, weeks before the manufacturing order (or any stock move) that takes it
-over on the same lots. This version delivers the models, states and rights; the effective
-reservation (`stock.reservation` of OCA `stock_reserve`, lot restriction of `stock_restrict_lot`),
-the handover, the alert and the availability views come with the next version.
+over on the same lots. Committing reserves the stock (`stock.reservation` of OCA `stock_reserve`,
+lot restriction of `stock_restrict_lot`), releasing and cancelling free it, the alert date asks
+for a review without releasing anything, and a view gives the physical, committed, otherwise
+reserved and available quantities. The handover to a manufacturing order comes with a separate
+module.
 
 ## Models
 
@@ -23,8 +25,28 @@ the handover, the alert and the availability views come with the next version.
 
 Draft, Committed, Handed Over, Released, Cancelled. Allowed changes: draft to committed or
 cancelled; committed to handed over, released or cancelled. Nothing goes back to draft, by button
-or by direct write. In this version, releasing and cancelling only change the state, with no
-effect on stock.
+or by direct write.
+
+## Stock
+
+- Committing, by button or by direct write, creates one `stock.reservation` per line (product,
+  quantity, unit, the line's location as source, the line's lot as `restrict_lot_id`) and reserves
+  it. Every line must be reserved in full: otherwise the commit fails with a message naming the
+  product, the lot, the requested and the available quantity, nothing is reserved and the
+  commitment stays a draft. The first committed is the first served: a later move does not get
+  the committed quantity. The reservation has no validity date, so the OCA cron never releases it.
+- Releasing or cancelling a committed commitment releases its reservations (`release_reserve()`).
+  A handed-over commitment is never released. The reservation of a commitment line, and its move,
+  change only through the commitment: releasing, reserving, deleting it or changing its quantity,
+  product, lot or locations directly is refused, except to the superuser.
+- The alert date defaults, at commit, to today plus the company's delay (Inventory settings,
+  "Stock Commitment Alert", 90 days by default). A daily cron gives the author of every committed
+  commitment past its alert date one "Commitment to review" activity (its own type, so another
+  to-do never hides it), while it stays open; it never releases anything.
+- Inventory, Products, "Committed Stock Availability" (`qs.stock.commitment.availability`, SQL
+  view): per company, product, lot and internal location, the quantity on hand (quants), the
+  quantity reserved by committed commitments, the quantity reserved otherwise and the available
+  quantity (on hand minus all reserved), in the product's unit.
 
 The lines follow their commitment: committing, releasing or cancelling it changes every line the
 same way, and is refused, with nothing written, when a line cannot make that change (a line
@@ -44,12 +66,13 @@ cancelled commitment can be deleted.
 ## Rights
 
 - Stock Commitments (privilege "Stock commitments", supply chain category; implies Inventory
-  User): creates, reads and modifies commitments, and commits them.
-- Inventory User: reads.
-- Inventory Administrator: reads, releases and cancels.
-- A company rule limits commitments and their lines to the user's companies.
+  User): creates, reads and modifies commitments, commits them, and releases or cancels those it
+  is the author of.
+- Inventory User: reads commitments and the availability view.
+- Inventory Administrator: reads, releases and cancels any commitment.
+- A company rule limits commitments, their lines and the availability view to the user's
+  companies.
 
 ## License
 
 LGPL-3 (decision of 2026-10-06: LGPL-3 everywhere; the whole runs under AGPL-3 with OCA `stock_reserve`).
-module depends on.

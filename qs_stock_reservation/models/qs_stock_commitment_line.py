@@ -1,0 +1,212 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+from odoo import _, api, fields, models
+from odoo.exceptions import AccessError, UserError, ValidationError
+
+from .qs_stock_commitment import COMMITMENT_STATES, check_commitment_state_change
+
+# What a commitment reserves: frozen once it leaves draft (to change it,
+# release the commitment and commit again).
+_LOCKED_FIELDS = {
+    "commitment_id",
+    "product_id",
+    "lot_id",
+    "location_id",
+    "quantity",
+    "uom_id",
+}
+_SYSTEM_FIELDS = {"reservation_id", "handover_move_id"}
+
+
+class QsStockCommitmentLine(models.Model):
+    _name = "qs.stock.commitment.line"
+    _description = "Stock Commitment Line"
+    _order = "commitment_id, id"
+    _rec_name = "product_id"
+    _check_company_auto = True
+
+    commitment_id = fields.Many2one(
+        "qs.stock.commitment",
+        string="Commitment",
+        required=True,
+        index=True,
+        ondelete="cascade",
+    )
+    company_id = fields.Many2one(
+        related="commitment_id.company_id", store=True, index=True, precompute=True
+    )
+    product_id = fields.Many2one(
+        "product.product",
+        string="Product",
+        required=True,
+        index=True,
+        check_company=True,
+        domain="[('is_storable', '=', True)]",
+    )
+    lot_id = fields.Many2one(
+        "stock.lot",
+        string="Lot",
+        index=True,
+        check_company=True,
+        domain="[('product_id', '=', product_id)]",
+        help="Without a lot, the line commits a quantity of the product.",
+    )
+    location_id = fields.Many2one(
+        "stock.location",
+        string="Location",
+        required=True,
+        check_company=True,
+        domain="[('usage', '=', 'internal')]",
+        help="Stock location the quantity is reserved from.",
+    )
+    quantity = fields.Float(digits="Product Unit", required=True)
+    uom_id = fields.Many2one(
+        "uom.uom",
+        string="Unit",
+        required=True,
+        compute="_compute_uom_id",
+        store=True,
+        readonly=False,
+        precompute=True,
+    )
+    reservation_id = fields.Many2one(
+        "stock.reservation",
+        string="Reservation",
+        readonly=True,
+        copy=False,
+        check_company=True,
+        index="btree_not_null",
+        ondelete="set null",
+    )
+    handover_move_id = fields.Many2one(
+        "stock.move",
+        string="Handover Move",
+        readonly=True,
+        copy=False,
+        check_company=True,
+        index="btree_not_null",
+        ondelete="set null",
+        help="Stock move that took the commitment over.",
+    )
+    state = fields.Selection(
+        COMMITMENT_STATES, required=True, readonly=True, copy=False, default="draft"
+    )
+
+    @api.depends("product_id")
+    def _compute_uom_id(self):
+        for line in self:
+            line.uom_id = line.product_id.uom_id
+
+    @api.constrains("quantity")
+    def _check_quantity(self):
+        for line in self:
+            if line.quantity <= 0:
+                raise ValidationError(
+                    _("The committed quantity of %(product)s must be positive.",
+                      product=line.product_id.display_name)
+                )
+
+    @api.constrains("lot_id", "product_id")
+    def _check_lot_product(self):
+        for line in self:
+            if line.lot_id and line.lot_id.product_id != line.product_id:
+                raise ValidationError(
+                    _(
+                        "Lot %(lot)s belongs to %(lot_product)s, not to %(product)s.",
+                        lot=line.lot_id.name,
+                        lot_product=line.lot_id.product_id.display_name,
+                        product=line.product_id.display_name,
+                    )
+                )
+
+    @api.constrains("product_id")
+    def _check_product_storable(self):
+        for line in self:
+            if not line.product_id.is_storable:
+                raise ValidationError(
+                    _(
+                        "%(product)s is not tracked in stock: it cannot be committed.",
+                        product=line.product_id.display_name,
+                    )
+                )
+
+    @api.constrains("location_id")
+    def _check_location_internal(self):
+        for line in self:
+            if line.location_id.usage != "internal":
+                raise ValidationError(
+                    _(
+                        "%(location)s is not an internal stock location: stock is "
+                        "committed from an internal location only.",
+                        location=line.location_id.display_name,
+                    )
+                )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if vals.get("state", "draft") != "draft":
+                raise UserError(_("A stock commitment line is created in draft."))
+            self._check_system_fields(vals)
+        commitments = self.env["qs.stock.commitment"].browse(
+            {vals["commitment_id"] for vals in vals_list if vals.get("commitment_id")}
+        )
+        commitments._check_lines_editable()
+        return super().create(vals_list)
+
+    def write(self, vals):
+        self._check_system_fields(vals)
+        if _LOCKED_FIELDS.intersection(vals):
+            self.commitment_id._check_lines_editable()
+            if vals.get("commitment_id"):
+                self.env["qs.stock.commitment"].browse(
+                    vals["commitment_id"]
+                )._check_lines_editable()
+        if "state" in vals:
+            changing = self.filtered(lambda line: line.state != vals["state"])
+            changing._check_follows_header(vals["state"])
+            check_commitment_state_change(changing, vals["state"])
+            if vals["state"] == "handed_over" and "handover_move_id" not in vals:
+                missing = changing.filtered(lambda line: not line.handover_move_id)
+            elif vals["state"] == "handed_over" and not vals["handover_move_id"]:
+                missing = changing
+            else:
+                missing = self.browse()
+            if missing:
+                raise UserError(
+                    _(
+                        "A line of %(name)s is handed over only with the stock move "
+                        "that took it over.",
+                        name=missing[0].commitment_id.name,
+                    )
+                )
+        return super().write(vals)
+
+    @api.ondelete(at_uninstall=False)
+    def _unlink_only_draft(self):
+        self.commitment_id._check_lines_editable()
+
+    @api.model
+    def _check_system_fields(self, vals):
+        # Filled by the reservation and the handover (next tasks), in sudo.
+        if not self.env.su and _SYSTEM_FIELDS.intersection(vals):
+            raise AccessError(
+                _(
+                    "The reservation and the handover move of a commitment line "
+                    "are set by the system only."
+                )
+            )
+
+    def _check_follows_header(self, new_state):
+        # A line follows its commitment, except the handover of one line
+        # (superuser only): the commitment is handed over once all its lines are.
+        if new_state == "handed_over" and self.env.su:
+            return
+        for line in self:
+            if new_state != line.commitment_id.state:
+                raise UserError(
+                    _(
+                        "A line of %(name)s follows the state of its commitment.",
+                        name=line.commitment_id.name,
+                    )
+                )

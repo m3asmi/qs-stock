@@ -1,0 +1,435 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+from psycopg2.errors import NotNullViolation
+
+from odoo import Command
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tests import new_test_user, tagged
+from odoo.tools import mute_logger
+
+from odoo.addons.base.tests.common import BaseCommon
+
+
+@tagged("post_install", "-at_install")
+class TestStockCommitment(BaseCommon):
+    # Odoo 20.0's BaseCommon runs each test as a user holding only
+    # base.group_user: the scenarios run as the superuser, the rights only
+    # through with_user().
+    _test_user_groups = None
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env.company
+        cls.stock_loc = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.company.id)], limit=1
+        ).lot_stock_id
+        cls.product = cls.env["product.product"].create(
+            {"name": "Plain board", "is_storable": True}
+        )
+        cls.product_lot = cls.env["product.product"].create(
+            {"name": "Lot board", "is_storable": True, "tracking": "lot"}
+        )
+        cls.other_lot_product = cls.env["product.product"].create(
+            {"name": "Other lot board", "is_storable": True, "tracking": "lot"}
+        )
+        cls.lot_a, cls.lot_b, cls.foreign_lot = cls.env["stock.lot"].create(
+            [
+                {"name": "LOT-A", "product_id": cls.product_lot.id},
+                {"name": "LOT-B", "product_id": cls.product_lot.id},
+                {"name": "LOT-X", "product_id": cls.other_lot_product.id},
+            ]
+        )
+        cls.committer = new_test_user(
+            cls.env,
+            login="qs_committer",
+            groups="qs_stock_reservation.group_stock_commitment",
+        )
+        cls.stock_user = new_test_user(
+            cls.env, login="qs_stock_user", groups="stock.group_stock_user"
+        )
+        cls.stock_manager = new_test_user(
+            cls.env, login="qs_stock_manager", groups="stock.group_stock_manager"
+        )
+
+    def _commitment(self, env=None, **vals):
+        env = env or self.env
+        return env["qs.stock.commitment"].create(
+            {
+                "origin": "SO-TEST",
+                "line_ids": [
+                    Command.create(
+                        {
+                            "product_id": self.product_lot.id,
+                            "lot_id": self.lot_a.id,
+                            "location_id": self.stock_loc.id,
+                            "quantity": 10,
+                        }
+                    ),
+                    Command.create(
+                        {
+                            "product_id": self.product.id,
+                            "location_id": self.stock_loc.id,
+                            "quantity": 5,
+                        }
+                    ),
+                ],
+                **vals,
+            }
+        )
+
+    # 1. creation
+
+    def test_create_draft_with_two_lines(self):
+        commitment = self._commitment(res_model="res.partner", res_id=1)
+        self.assertEqual(commitment.state, "draft")
+        self.assertNotEqual(commitment.name, "New")
+        self.assertTrue(commitment.name.startswith("COMMIT/"))
+        self.assertEqual(commitment.user_id, self.env.user)
+        self.assertEqual(commitment.company_id, self.company)
+        lot_line, plain_line = commitment.line_ids.sorted("id")
+        self.assertEqual(lot_line.lot_id, self.lot_a)
+        self.assertFalse(plain_line.lot_id)
+        self.assertEqual(plain_line.uom_id, self.product.uom_id)
+        self.assertEqual(set(commitment.line_ids.mapped("state")), {"draft"})
+        self.assertEqual(commitment.line_ids.company_id, self.company)
+
+    # 2. constraints
+
+    def test_refuse_zero_quantity(self):
+        with self.assertRaises(ValidationError):
+            self.env["qs.stock.commitment"].create(
+                {
+                    "line_ids": [
+                        Command.create(
+                            {
+                                "product_id": self.product.id,
+                                "location_id": self.stock_loc.id,
+                                "quantity": 0,
+                            }
+                        )
+                    ]
+                }
+            )
+
+    def test_refuse_lot_of_another_product(self):
+        commitment = self._commitment()
+        with self.assertRaises(ValidationError):
+            commitment.line_ids[0].lot_id = self.foreign_lot
+
+    # 3. lines frozen out of draft, no way back to draft
+
+    def test_committed_lines_frozen(self):
+        commitment = self._commitment()
+        commitment.action_commit()
+        self.assertEqual(commitment.state, "committed")
+        self.assertEqual(set(commitment.line_ids.mapped("state")), {"committed"})
+        line = commitment.line_ids[0]
+        for vals in (
+            {"product_id": self.product.id, "lot_id": False},
+            {"lot_id": self.lot_b.id},
+            {"quantity": 3},
+        ):
+            with self.subTest(vals=vals), self.assertRaises(UserError):
+                line.write(vals)
+        with self.assertRaises(UserError):
+            commitment.write(
+                {
+                    "line_ids": [
+                        Command.create(
+                            {
+                                "product_id": self.product.id,
+                                "location_id": self.stock_loc.id,
+                                "quantity": 1,
+                            }
+                        )
+                    ]
+                }
+            )
+        with self.assertRaises(UserError):
+            line.unlink()
+        self.assertEqual(len(commitment.line_ids), 2)
+        self.assertEqual(line.quantity, 10)
+
+    def test_no_forced_return_to_draft(self):
+        commitment = self._commitment()
+        commitment.action_commit()
+        with self.assertRaises(UserError):
+            commitment.write({"state": "draft"})
+        with self.assertRaises(UserError):
+            commitment.line_ids[0].write({"state": "draft"})
+        commitment.action_release()
+        with self.assertRaises(UserError):
+            commitment.write({"state": "draft"})
+        self.assertEqual(commitment.state, "released")
+
+    def test_draft_lines_editable(self):
+        commitment = self._commitment()
+        line = commitment.line_ids[1]
+        line.quantity = 7
+        line.unlink()
+        self.assertEqual(len(commitment.line_ids), 1)
+
+    # 4. rights and company rule
+
+    def test_commitment_group_creates_and_commits(self):
+        commitment = self._commitment(env=self.env(user=self.committer))
+        commitment.action_commit()
+        self.assertEqual(commitment.state, "committed")
+        with self.assertRaises(UserError):
+            commitment.action_release()
+        with self.assertRaises(UserError):
+            commitment.action_cancel()
+
+    def test_stock_user_reads_only(self):
+        commitment = self._commitment()
+        as_user = commitment.with_user(self.stock_user)
+        self.assertEqual(as_user.name, commitment.name)
+        self.assertEqual(len(as_user.line_ids), 2)
+        with self.assertRaises(AccessError):
+            as_user.write({"origin": "changed"})
+        with self.assertRaises(AccessError):
+            as_user.line_ids[0].write({"quantity": 2})
+        with self.assertRaises(AccessError):
+            self._commitment(env=self.env(user=self.stock_user))
+
+    def test_stock_manager_releases_and_cancels(self):
+        released = self._commitment()
+        cancelled = self._commitment()
+        released.action_commit()
+        released.with_user(self.stock_manager).action_release()
+        cancelled.with_user(self.stock_manager).action_cancel()
+        self.assertEqual(released.state, "released")
+        self.assertEqual(set(released.line_ids.mapped("state")), {"released"})
+        self.assertEqual(cancelled.state, "cancelled")
+        self.assertEqual(set(cancelled.line_ids.mapped("state")), {"cancelled"})
+
+    def test_no_handover_by_hand(self):
+        commitment = self._commitment()
+        commitment.action_commit()
+        with self.assertRaises(UserError):
+            commitment.with_user(self.committer).write({"state": "handed_over"})
+
+    def test_company_rule(self):
+        other_company = self.env["res.company"].create({"name": "Other company"})
+        other_loc = self.env["stock.warehouse"].search(
+            [("company_id", "=", other_company.id)], limit=1
+        ).lot_stock_id
+        foreign = self.env["qs.stock.commitment"].create(
+            {
+                "company_id": other_company.id,
+                "line_ids": [
+                    Command.create(
+                        {
+                            "product_id": self.product.id,
+                            "location_id": other_loc.id,
+                            "quantity": 1,
+                        }
+                    )
+                ],
+            }
+        )
+        for user in (self.committer, self.stock_manager):
+            with self.subTest(user=user.login):
+                Commitment = self.env["qs.stock.commitment"].with_user(user)
+                self.assertFalse(Commitment.search([("id", "=", foreign.id)]))
+                with self.assertRaises(AccessError):
+                    foreign.with_user(user).read(["name"])
+                with self.assertRaises(AccessError):
+                    foreign.with_user(user).write({"origin": "changed"})
+                with self.assertRaises(AccessError):
+                    foreign.line_ids.with_user(user).read(["quantity"])
+
+    # header frozen out of draft, commit without lines, company consistency
+
+    def test_direct_write_cannot_commit_empty(self):
+        empty = self.env["qs.stock.commitment"].create({"origin": "EMPTY"})
+        with self.assertRaises(UserError):
+            empty.with_user(self.committer).write({"state": "committed"})
+        with self.assertRaises(UserError):
+            empty.write({"state": "committed"})
+        self.assertEqual(empty.state, "draft")
+
+    def test_header_frozen_out_of_draft(self):
+        other_company, _loc = self._other_company_stock()
+        partner = self.env["res.partner"].create({"name": "Some partner"})
+        commitment = self._commitment(env=self.env(user=self.committer))
+        commitment.write({"origin": "SO-EDIT", "partner_id": partner.id})
+        commitment.action_commit()
+        for user in (self.committer, self.stock_manager):
+            for vals in (
+                {"company_id": other_company.id},
+                {"partner_id": False},
+                {"res_model": "res.partner"},
+                {"res_id": 7},
+                {"origin": "changed"},
+                {"user_id": user.id},
+            ):
+                with self.subTest(user=user.login, vals=vals):
+                    with self.assertRaises(UserError):
+                        commitment.with_user(user).write(vals)
+        commitment.with_user(self.committer).alert_date = "2026-12-31"
+        commitment.with_user(self.committer).message_post(body="Still needed")
+        self.assertEqual(commitment.origin, "SO-EDIT")
+        self.assertEqual(commitment.partner_id, partner)
+        self.assertEqual(commitment.company_id, self.company)
+        self.assertEqual(str(commitment.alert_date), "2026-12-31")
+
+    def test_company_change_checks_lines(self):
+        other_company, _loc = self._other_company_stock()
+        commitment = self._commitment()
+        # A user never changes the company, even of a draft.
+        with self.assertRaisesRegex(UserError, "cannot be changed"):
+            commitment.with_user(self.committer).write({"company_id": other_company.id})
+        # Server code may, and the lines' lot and location are checked against it.
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            commitment.sudo().write({"company_id": other_company.id})
+        self.assertEqual(commitment.company_id, self.company)
+
+    # system fields, header and line states, server-side domains
+
+    def _other_company_stock(self):
+        other_company = self.env["res.company"].create({"name": "Third company"})
+        return other_company, self.env["stock.warehouse"].search(
+            [("company_id", "=", other_company.id)], limit=1
+        ).lot_stock_id
+
+    def _handover_move(self):
+        return self.env["stock.move"].create(
+            {
+                "product_id": self.product.id,
+                "product_uom_qty": 1,
+                "location_id": self.stock_loc.id,
+                "location_dest_id": self.env.ref("stock.stock_location_customers").id,
+            }
+        )
+
+    def test_system_fields_set_in_sudo_only(self):
+        commitment = self._commitment(env=self.env(user=self.committer))
+        line = commitment.line_ids[1]
+        reservation = self.env["stock.reservation"].create(
+            {
+                "product_id": self.product.id,
+                "product_uom_qty": 1,
+                "location_id": self.stock_loc.id,
+            }
+        )
+        move = reservation.move_id
+        for vals in ({"reservation_id": reservation.id}, {"handover_move_id": move.id}):
+            with self.subTest(vals=vals), self.assertRaises(AccessError):
+                line.write(vals)
+        with self.assertRaises(AccessError):
+            line.create(
+                {
+                    "commitment_id": commitment.id,
+                    "product_id": self.product.id,
+                    "location_id": self.stock_loc.id,
+                    "quantity": 1,
+                    "reservation_id": reservation.id,
+                }
+            )
+        line.sudo().write(
+            {"reservation_id": reservation.id, "handover_move_id": move.id}
+        )
+        self.assertEqual(line.reservation_id, reservation)
+        self.assertEqual(line.handover_move_id, move)
+
+    def test_system_fields_company_checked(self):
+        other_company, other_loc = self._other_company_stock()
+        foreign_move = self.env["stock.move"].create(
+            {
+                "company_id": other_company.id,
+                "product_id": self.product.id,
+                "product_uom_qty": 1,
+                "location_id": other_loc.id,
+                "location_dest_id": self.env.ref("stock.stock_location_customers").id,
+            }
+        )
+        line = self._commitment().line_ids[0]
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            line.sudo().write({"handover_move_id": foreign_move.id})
+
+    def test_line_state_follows_header(self):
+        commitment = self._commitment()
+        commitment.action_commit()
+        line = commitment.line_ids[0]
+        for user, state in (
+            (self.committer, "cancelled"),
+            (self.committer, "handed_over"),
+            (self.stock_manager, "released"),
+            (self.stock_manager, "cancelled"),
+        ):
+            with self.subTest(user=user.login, state=state):
+                with self.assertRaises(UserError):
+                    line.with_user(user).write({"state": state})
+        self.assertEqual(set(commitment.line_ids.mapped("state")), {"committed"})
+
+    def test_header_change_refused_when_a_line_cannot_follow(self):
+        commitment = self._commitment()
+        commitment.action_commit()
+        handed, other = commitment.line_ids.sorted("id")
+        # superuser: one line handed over
+        handed.write(
+            {"state": "handed_over", "handover_move_id": self._handover_move().id}
+        )
+        for action in ("action_release", "action_cancel"):
+            with self.subTest(action=action), self.assertRaises(UserError):
+                getattr(commitment.with_user(self.stock_manager), action)()
+        self.assertEqual(commitment.state, "committed")
+        self.assertEqual(handed.state, "handed_over")
+        self.assertEqual(other.state, "committed")
+        # Not every line handed over: the commitment is not either.
+        with self.assertRaises(UserError):
+            commitment.write({"state": "handed_over"})
+        other.write(
+            {"state": "handed_over", "handover_move_id": self._handover_move().id}
+        )
+        commitment.write({"state": "handed_over"})
+        self.assertEqual(commitment.state, "handed_over")
+
+    def test_refuse_non_storable_product(self):
+        service = self.env["product.product"].create(
+            {"name": "Cutting service", "type": "service"}
+        )
+        consumable = self.env["product.product"].create(
+            {"name": "Glue", "type": "consu", "is_storable": False}
+        )
+        commitment = self._commitment()
+        for product in (service, consumable):
+            with self.subTest(product=product.name):
+                with self.assertRaises(ValidationError):
+                    commitment.line_ids[1].product_id = product
+
+    def test_refuse_non_internal_location(self):
+        commitment = self._commitment()
+        for xmlid in (
+            "stock.stock_location_customers",
+            "stock.stock_location_suppliers",
+        ):
+            with self.subTest(location=xmlid), self.assertRaises(ValidationError):
+                commitment.line_ids[1].location_id = self.env.ref(xmlid)
+
+    def test_location_required_never_filled(self):
+        commitment = self._commitment()
+        with mute_logger("odoo.sql_db"), self.assertRaises(NotNullViolation):
+            commitment.write(
+                {
+                    "line_ids": [
+                        Command.create({"product_id": self.product.id, "quantity": 1})
+                    ]
+                }
+            )
+
+    def test_handover_needs_move(self):
+        commitment = self._commitment()
+        commitment.action_commit()
+        line = commitment.line_ids[0]
+        with self.assertRaises(UserError):
+            line.write({"state": "handed_over"})
+        with self.assertRaises(UserError):
+            line.write({"state": "handed_over", "handover_move_id": False})
+        self.assertEqual(line.state, "committed")
+        move = self._handover_move()
+        line.write({"state": "handed_over", "handover_move_id": move.id})
+        self.assertEqual(line.state, "handed_over")
+        self.assertEqual(line.handover_move_id, move)

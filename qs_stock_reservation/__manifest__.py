@@ -1,0 +1,21 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+{
+    "name": "QS Stock Commitments",
+    "summary": "Commitment of a product and its lots to an order, a file or a study, "
+    "weeks before the manufacturing order that takes it over.",
+    "version": "20.0.1.0.0",
+    "category": "Inventory",
+    "author": "Qamar Soft",
+    "website": "https://github.com/m3asmi/qs-socle",
+    "license": "LGPL-3",
+    "application": False,
+    "installable": True,
+    "depends": ["stock", "stock_reserve", "stock_restrict_lot"],
+    "data": [
+        "security/qs_stock_reservation_groups.xml",
+        "security/ir.access.csv",
+        "data/ir_sequence.xml",
+        "views/qs_stock_commitment_views.xml",
+    ],
+}

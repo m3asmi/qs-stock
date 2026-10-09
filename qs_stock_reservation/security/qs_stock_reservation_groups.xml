@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+
+     Own privilege, not stock.res_groups_privilege_inventory: the inventory
+     groups are exclusive levels, and committing stock is not one of them. -->
+<odoo>
+    <record id="res_groups_privilege_stock_commitment" model="res.groups.privilege">
+        <field name="name">Stock commitments</field>
+        <field name="category_id" ref="base.module_category_supply_chain" />
+    </record>
+
+    <record id="group_stock_commitment" model="res.groups">
+        <field name="name">Stock Commitments</field>
+        <field name="sequence">10</field>
+        <field name="privilege_id" ref="res_groups_privilege_stock_commitment" />
+        <field name="implied_ids" eval="[(4, ref('stock.group_stock_user'))]" />
+        <field
+            name="comment"
+        >Creates, reads and modifies stock commitments, and commits them. Releasing and cancelling stay with the inventory administrators.</field>
+    </record>
+</odoo>

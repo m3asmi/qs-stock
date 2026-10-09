@@ -902,47 +902,65 @@ msgid "quantity must be positive."
 msgstr "la quantité doit être positive."
 
 #. module: wms_reception_listing
-#: model:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_list_import_button
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_list_import_button
 msgid "Sample File"
 msgstr "Fichier exemple"
 
 #. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
 msgid "Import the File"
 msgstr "Importer le fichier"
 
 #. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
 msgid "Open the Reception"
 msgstr "Ouvrir la réception"
 
 #. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__rejected_line_ids
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
 msgid "Lines to Correct"
 msgstr "Lignes à corriger"
 
 #. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
 msgid "To Correct"
 msgstr "À corriger"
 
 #. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
 msgid "Pallets"
 msgstr "Palettes"
 
 #. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
 msgid "Reception"
 msgstr "Réception"
 
 #. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__target_listing_id
 msgid "Listing to Fill"
 msgstr "Listing à remplir"
 
 #. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
 msgid "Reception listing %s is being modified by another user. Please try again in a moment."
 msgstr "Le listing de réception %s est en cours de modification par un autre utilisateur. Réessayez dans un instant."
 
 #. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
 msgid "Listing %s has already been imported: import the file into a new listing."
 msgstr "Le listing %s a déjà été importé : importez le fichier dans un nouveau listing."
 
 #. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
 msgid "The file must be imported for the client and company of listing %s."
 msgstr "Le fichier doit être importé pour le client et la société du listing %s."
 

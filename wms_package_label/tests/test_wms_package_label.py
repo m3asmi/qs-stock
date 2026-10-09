@@ -1072,9 +1072,10 @@ class TestWmsPackageLabelInstitutionalBlock(TransactionCase):
         self.assertIn("PACK-NO-LOGO", rendered)
 
     def test_qr_code_prints_without_any_company_url(self):
-        """Decision of 8 October 2026 (replaces decision 28): the QR code
-        carries the pallet, not a company URL, so it needs none."""
-        self.env.company.wms_label_qr_url = False
+        """Decision of 9 October 2026: the company setting that gave the old
+        QR code its web address (decision 28) is gone. The QR code carries
+        the pallet (decision of 8 October 2026) and prints without it."""
+        self.assertNotIn("wms_label_qr_url", self.env["res.company"]._fields)
         pkg = self.Package.create({"name": "PACK-NO-QR"})
         self.Quant.create(
             {
@@ -1105,8 +1106,17 @@ class TestWmsPackageLabelInstitutionalBlock(TransactionCase):
         self.assertIn(untracked_product.name, rendered)
 
     def test_company_url_no_longer_reaches_the_qr_code(self):
-        """Decision of 8 October 2026 (replaces decision 28)."""
-        self.env.company.wms_label_qr_url = "https://wms-logistic.example/pallet"
+        """The QR code never carries a web address, not even the company's
+        own website: only the contact line shows it, when the template asks
+        for it. Without that line, the label carries none at all."""
+        self.env.company.website = "https://wms-logistic.example/pallet"
+        template = self.Template.create(
+            {
+                "name": "No contact line",
+                "partner_id": self.partner.id,
+                "show_contact": False,
+            }
+        )
         pkg = self.Package.create({"name": "PACK-WITH-QR"})
         self.Quant.create(
             {
@@ -1114,8 +1124,10 @@ class TestWmsPackageLabelInstitutionalBlock(TransactionCase):
                 "location_id": self.stock_loc.id,
                 "quantity": 1.0,
                 "package_id": pkg.id,
+                "owner_id": self.partner.id,
             }
         )
+        self.assertEqual(pkg._wms_get_label_template(), template)
         rendered = self._render(pkg)
         self.assertIn(pkg._wms_label_qr_src(), rendered)
         self.assertNotIn("wms-logistic.example", rendered)

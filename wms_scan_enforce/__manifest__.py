@@ -24,6 +24,9 @@
         # Les profils de sécurité : le droit d'accepter un écart est conféré au
         # coordinateur logistique et au-dessus.
         "wms_security",
+        # Le code QR de l'étiquette palette se lit au scan comme son code-barres
+        # (décision du 8 octobre 2026) ; son format est défini par l'étiquette.
+        "wms_package_label",
     ],
     "data": [
         "security/wms_scan_enforce_groups.xml",

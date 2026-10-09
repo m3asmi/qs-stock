@@ -250,8 +250,9 @@ class TestReceptionListing(ReceptionListingCase):
         # competing one models the race that the confirmation recheck covers.
         competing = self._import(_make_xlsx(rows), "competing.xlsx")
         competing.action_confirm()
-        pallets = listing.action_confirm()
-        self.assertFalse(pallets)
+        # Aucune palette créée : rien à imprimer non plus.
+        self.assertFalse(listing.action_confirm())
+        self.assertFalse(listing.line_ids.pallet_id)
         self.assertEqual(listing.state, "analyzed")
         self.assertEqual(listing.rejected_count, 1)
         self.assertTrue(listing.line_ids.rejection_reason.startswith("duplicate:"))
@@ -280,7 +281,8 @@ class TestReceptionListing(ReceptionListingCase):
              date(2027, 2, 1)],
         ]
         listing = self._import(_make_xlsx(rows), "listing.xlsx")
-        pallets = listing.action_confirm()
+        listing.action_confirm()
+        pallets = listing.line_ids.pallet_id
         self.assertEqual(len(pallets), 2)
         self.assertEqual(listing.state, "confirmed")
         self.assertTrue(listing.picking_id)
@@ -313,7 +315,8 @@ class TestReceptionListing(ReceptionListingCase):
              date(2027, 2, 1)],
         ]
         listing = self._import(_make_xlsx(rows), "listing.xlsx")
-        pallets = listing.action_confirm()
+        listing.action_confirm()
+        pallets = listing.line_ids.pallet_id
         self.assertEqual(len(pallets), 2)
         self.assertEqual(pallets.mapped("picking_id"), listing.picking_id)
 
@@ -401,7 +404,8 @@ class TestReceptionListing(ReceptionListingCase):
              date(2027, 2, 1)],
         ]
         listing = self._import(_make_xlsx(rows), "multi_lot.xlsx")
-        pallets = listing.action_confirm()
+        listing.action_confirm()
+        pallets = listing.line_ids.pallet_id
         self.assertEqual(len(pallets), 1)
         self.assertEqual(pallets.carton_qty, 10)
         self.assertEqual(len(pallets.lot_line_ids), 2)
@@ -418,7 +422,8 @@ class TestReceptionListing(ReceptionListingCase):
         ]
 
         listing = self._import(_make_csv(rows), "same_lot.csv")
-        pallets = listing.action_confirm()
+        listing.action_confirm()
+        pallets = listing.line_ids.pallet_id
 
         self.assertEqual(len(pallets), 1)
         self.assertEqual(listing.imported_count, 2)
@@ -463,7 +468,8 @@ class TestReceptionListing(ReceptionListingCase):
         ]
         listing = self._import(_make_xlsx(rows), "known_and_unknown_lot.xlsx")
 
-        pallets = listing.action_confirm()
+        listing.action_confirm()
+        pallets = listing.line_ids.pallet_id
 
         self.assertEqual(listing.state, "confirmed")
         self.assertEqual(len(pallets), 1)
@@ -495,7 +501,8 @@ class TestReceptionListing(ReceptionListingCase):
             _make_csv(rows), "other_company.csv", company=other_company
         )
         self.assertNotEqual(self.env.company, other_company)
-        pallets = listing.action_confirm()
+        listing.action_confirm()
+        pallets = listing.line_ids.pallet_id
 
         self.assertEqual(listing.picking_id.company_id, other_company)
         self.assertEqual(listing.picking_id.picking_type_id.company_id, other_company)

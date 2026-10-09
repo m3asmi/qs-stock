@@ -9,6 +9,10 @@
         "stock",
         "wms_pallet",
         "report_xlsx",
+        # Les étiquettes des palettes s'impriment à la confirmation du listing
+        # (décision du 8 octobre 2026) : la réception dépend de l'étiquette,
+        # jamais l'inverse.
+        "wms_package_label",
     ],
     "data": [
         "data/wms_reception_listing_sequence.xml",

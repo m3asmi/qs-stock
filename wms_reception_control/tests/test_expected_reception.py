@@ -73,7 +73,8 @@ class TestExpectedReception(ReceptionListingCase):
             ["R1-3", "PB-002", "Produit B", 48, "PAL-R1-3", 48, "L-B1", date(2027, 2, 28), 800],
         ]
         listing = self._import(make_xlsx(rows), "r1.xlsx")
-        pallets = listing.action_confirm()
+        listing.action_confirm()
+        pallets = listing.line_ids.pallet_id
         self.assertEqual(len(pallets), 3)
         return listing, listing.picking_id, pallets
 
@@ -180,7 +181,8 @@ class TestExpectedReception(ReceptionListingCase):
             ["R1-L2", "PA-001", "Produit A", 60, "PAL-R1-L2", 60, "L-A2", date(2027, 4, 30), 1000],
         ]
         listing = self._import(make_xlsx(rows), "r1-lots.xlsx")
-        pallets = listing.action_confirm()
+        listing.action_confirm()
+        pallets = listing.line_ids.pallet_id
         picking = listing.picking_id
         control = self._control(picking)
         # Le lot annoncé est repris sur la fiche : rien à ressaisir.
@@ -294,7 +296,8 @@ class TestExpectedReception(ReceptionListingCase):
             ["R1-S3", "PA-001", "Produit A", 60, "PAL-R1-S3", 60, "L-A1", date(2027, 3, 31), 1000],
         ]
         listing = self._import(make_xlsx(rows), "r1-split-lots.xlsx")
-        pallets = listing.action_confirm()
+        listing.action_confirm()
+        pallets = listing.line_ids.pallet_id
         listing.wms_split_delivery = True
         picking = listing.picking_id
         control = self._control(picking)

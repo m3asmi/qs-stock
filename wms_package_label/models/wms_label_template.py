@@ -120,17 +120,22 @@ class WmsLabelTemplate(models.Model):
 
     @api.model
     def _wms_resolve_onssa_category_code(self, package):
-        """ONSSA category code, by optional-field guard (Decision 30):
-        never a manifest dependency on wms_onssa_ma. Degrades to "unset"
-        whenever the field is absent, the package holds no product, or its
-        products disagree on category -- it never raises."""
+        """ONSSA category code of the products the package holds."""
         if not package:
             return False
-        product_template = self.env["product.template"]
-        if "wms_zone_category_id" not in product_template._fields:
+        return self._wms_onssa_category_code_of(
+            package.contained_quant_ids.product_id.product_tmpl_id
+        )
+
+    @api.model
+    def _wms_onssa_category_code_of(self, product_templates):
+        """ONSSA category code, by optional-field guard (Decision 30):
+        never a manifest dependency on wms_onssa_ma. Degrades to "unset"
+        whenever the field is absent, there is no product, or the products
+        disagree on category -- it never raises."""
+        if "wms_zone_category_id" not in product_templates._fields:
             return False
-        products = package.contained_quant_ids.product_id.product_tmpl_id
-        categories = products.mapped("wms_zone_category_id")
+        categories = product_templates.mapped("wms_zone_category_id")
         if len(categories) != 1:
             return False
         return categories.code or False
@@ -139,10 +144,15 @@ class WmsLabelTemplate(models.Model):
     def _wms_get_applicable_template(self, package):
         """INV-121: a template always resolves. Decision 29's priority is
         flux > client > catégorie > défaut, ties broken by `sequence`,
-        never by id or search/insertion order."""
-        flow_type = self._wms_resolve_flow_type(package)
-        partner = package.owner_id if package else self.env["res.partner"]
-        category_code = self._wms_resolve_onssa_category_code(package)
+        never by id or search/insertion order. The package says what the
+        criteria are worth (`stock.package._wms_label_template_criteria`)."""
+        if package:
+            criteria = package._wms_label_template_criteria()
+            flow_type = criteria["flow_type"]
+            partner = criteria["partner"]
+            category_code = criteria["category_code"]
+        else:
+            flow_type, partner, category_code = False, self.env["res.partner"], False
 
         templates = self.search([])
         candidates = templates.filtered(

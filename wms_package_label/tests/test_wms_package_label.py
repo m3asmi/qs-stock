@@ -1071,7 +1071,9 @@ class TestWmsPackageLabelInstitutionalBlock(TransactionCase):
         rendered = self._render(pkg)
         self.assertIn("PACK-NO-LOGO", rendered)
 
-    def test_edge_case_no_qr_url_configured_renders_no_qr(self):
+    def test_qr_code_prints_without_any_company_url(self):
+        """Decision of 8 October 2026 (replaces decision 28): the QR code
+        carries the pallet, not a company URL, so it needs none."""
         self.env.company.wms_label_qr_url = False
         pkg = self.Package.create({"name": "PACK-NO-QR"})
         self.Quant.create(
@@ -1083,7 +1085,7 @@ class TestWmsPackageLabelInstitutionalBlock(TransactionCase):
             }
         )
         rendered = self._render(pkg)
-        self.assertNotIn("barcode_type=QR", rendered)
+        self.assertIn(pkg._wms_label_qr_src(), rendered)
 
     def test_edge_case_no_lot_no_dlc_renders_without_breaking_layout(self):
         pkg = self.Package.create({"name": "PACK-NO-LOT"})
@@ -1102,7 +1104,8 @@ class TestWmsPackageLabelInstitutionalBlock(TransactionCase):
         self.assertIn("PACK-NO-LOT", rendered)
         self.assertIn(untracked_product.name, rendered)
 
-    def test_edge_case_qr_url_configured_renders_qr(self):
+    def test_company_url_no_longer_reaches_the_qr_code(self):
+        """Decision of 8 October 2026 (replaces decision 28)."""
         self.env.company.wms_label_qr_url = "https://wms-logistic.example/pallet"
         pkg = self.Package.create({"name": "PACK-WITH-QR"})
         self.Quant.create(
@@ -1114,4 +1117,6 @@ class TestWmsPackageLabelInstitutionalBlock(TransactionCase):
             }
         )
         rendered = self._render(pkg)
-        self.assertIn("barcode_type=QR", rendered)
+        self.assertIn(pkg._wms_label_qr_src(), rendered)
+        self.assertNotIn("wms-logistic.example", rendered)
+        self.assertNotIn("wms-logistic.example", pkg._wms_label_qr_payload())

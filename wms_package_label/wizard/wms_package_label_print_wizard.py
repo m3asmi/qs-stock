@@ -154,25 +154,36 @@ class WmsPackageLabelPrintWizard(models.TransientModel):
         return (chamber.id if chamber else 0, parent.id if parent else 0)
 
     # -- batch ordering -----------------------------------------------------
+    # The order is a function of the packages alone, computed on the model:
+    # the reception prints (listing, reception, control sheet) reuse it
+    # without saving a wizard (stock.package._wms_action_print_labels).
     def _packages_with_unknown_depth(self):
-        return self.package_ids.filtered(
+        return self._unknown_depth_packages(self.package_ids)
+
+    @api.model
+    def _unknown_depth_packages(self, packages):
+        return packages.filtered(
             lambda pkg: self._resolve_target_depth(self._destination_location(pkg))
             is None
         )
 
     def _sorted_package_ids(self):
+        self.ensure_one()
+        return self._depth_ordered_ids(self.package_ids)
+
+    @api.model
+    def _depth_ordered_ids(self, packages):
         """INV-101: the print order of a batch is deterministic and derives
         only from target depth and the chamber's declared direction; two
         computations of the same batch return the same sequence.
 
         Packages whose depth cannot be resolved are never interleaved into
         the sorted run -- they are appended last, in the natural order of
-        `package_ids`, per the task's own resolved decision on partially
+        the packages, per the task's own resolved decision on partially
         informed batches. A batch spanning several racks is sorted rack by
         rack, each rack independently, never mixed with another."""
-        self.ensure_one()
-        unresolved = self._packages_with_unknown_depth()
-        resolved = self.package_ids - unresolved
+        unresolved = self._unknown_depth_packages(packages)
+        resolved = packages - unresolved
 
         racks_in_order = []
         packages_by_rack = {}
@@ -215,6 +226,10 @@ class WmsPackageLabelPrintWizard(models.TransientModel):
         self.ensure_one()
         if not self.package_ids:
             raise UserError(self.env._("Select at least one package to print."))
-        ordered_ids = self._sorted_package_ids()
+        return self._print_action(self.package_ids)
+
+    @api.model
+    def _print_action(self, packages):
+        """The 'Pallet Label' report action for `packages`, in depth order."""
         report = self.env.ref("wms_package_label.action_report_package_pallet_label")
-        return report.report_action(ordered_ids)
+        return report.report_action(self._depth_ordered_ids(packages))

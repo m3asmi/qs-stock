@@ -31,3 +31,25 @@ class WizStockBarcodesRead(models.AbstractModel):
         help="Photo de l'article scanné, affichée pour lever toute confusion "
         "entre deux références au même emballage.",
     )
+
+    def _clean_barcode_scanned(self, barcode):
+        """Le code QR de l'étiquette palette se lit comme son code-barres.
+
+        Sa première ligne est la référence de la palette, ce que porte le
+        code-barres ; les suivantes, ses détails (décision du 8 octobre 2026).
+        Lu d'un bloc, par la caméra, le code QR donne sa première ligne. Un
+        lecteur réglé en clavier envoie chaque saut de ligne comme une
+        validation : chaque ligne arrive seule, et une ligne de détail ne donne
+        rien. Le format est celui de ``wms_package_label``.
+        """
+        return self.env["stock.package"]._wms_label_qr_reference(
+            super()._clean_barcode_scanned(barcode)
+        )
+
+    def dummy_on_barcode_scanned(self):
+        # Une ligne de détail lue seule ne laisse rien à lire : la traiter
+        # chercherait chaque option sur une valeur vide, et signalerait un code
+        # introuvable juste après la palette que la première ligne a trouvée.
+        if not self.barcode:
+            return False
+        return super().dummy_on_barcode_scanned()

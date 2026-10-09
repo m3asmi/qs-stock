@@ -69,6 +69,11 @@
                             string="Open the Reception"
                             class="btn-primary"
                             invisible="state != 'confirmed' or not picking_id"/>
+                    <!-- Imprimées à la confirmation ; réimprimées ici. -->
+                    <button name="action_print_pallet_labels" type="object"
+                            string="Print Pallet Labels" icon="print"
+                            groups="stock.group_stock_user"
+                            invisible="state != 'confirmed'"/>
                     <button name="action_open_import_report" type="object"
                             string="Exportable import report"
                             invisible="state == 'draft'"/>

@@ -32,6 +32,10 @@
                     <button name="action_start_checking" string="Passer en contrôle"
                             type="object" class="btn-primary"
                             invisible="state in ['checking', 'with_reserves', 'validated']"/>
+                    <button name="action_print_pallet_labels" string="Print Pallet Labels"
+                            type="object" icon="print"
+                            groups="stock.group_stock_user"
+                            invisible="not line_ids"/>
                     <field name="state" widget="statusbar" statusbar_visible="to_check,checking,with_reserves,validated"/>
                 </header>
                 <sheet>

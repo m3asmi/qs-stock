@@ -37,6 +37,13 @@ License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
     (flux then client then catégorie then défaut, see
     wms_label_template.py) and never touches a field the logistics block
     already renders.
+
+    Decision of 8 October 2026 (replaces decision 28): the QR code no longer
+    carries the company URL but the pallet reference on its first line, then
+    the pallet's details (stock_package.py, _wms_label_qr_payload); scanning
+    it finds the same pallet as the barcode. The client and the rows come
+    from hooks, so that a package printed before its goods are received (at
+    the confirmation of a listing) shows what its pallet announces.
     -->
     <!-- QWeb template -->
     <template id="report_package_pallet_label">
@@ -67,11 +74,12 @@ License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
                             </div>
                         </div>
                         <!-- Owner -->
+                        <t t-set="wms_label_owner" t-value="o._wms_label_owner()"/>
                         <div class="row mb-2">
                             <div class="col-12 text-center">
-                                <t t-if="o.owner_id">
+                                <t t-if="wms_label_owner">
                                     <strong>Propriétaire : </strong>
-                                    <span t-field="o.owner_id">Nom du propriétaire</span>
+                                    <span t-out="wms_label_owner.display_name">Nom du propriétaire</span>
                                 </t>
                                 <t t-else="">
                                     <em>Aucun propriétaire renseigné</em>
@@ -130,10 +138,11 @@ License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
                                 <span t-if="wms_label_company.email"> - <t t-out="wms_label_company.email"/></span>
                                 <span t-if="wms_label_company.website"> - <t t-out="wms_label_company.website"/></span>
                             </div>
-                            <div class="col-12 text-center"
-                                 t-if="wms_label_tpl.show_qr and o._wms_label_qr_src()">
-                                <img t-att-src="o._wms_label_qr_src()"
-                                     style="width:80px;height:80px;"/>
+                            <!-- The pallet reference, then its details: larger
+                                 than the former URL code, so printed larger. -->
+                            <div class="col-12 text-center" t-if="wms_label_tpl.show_qr">
+                                <img t-att-src="o._wms_label_qr_src()" alt="QR"
+                                     style="width:110px;height:110px;"/>
                             </div>
                         </div>
                     </div>

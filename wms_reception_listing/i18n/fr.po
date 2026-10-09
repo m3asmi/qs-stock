@@ -945,3 +945,20 @@ msgstr "Le listing %s a déjà été importé : importez le fichier dans un nouv
 #. module: wms_reception_listing
 msgid "The file must be imported for the client and company of listing %s."
 msgstr "Le fichier doit être importé pour le client et la société du listing %s."
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Print Pallet Labels"
+msgstr "Imprimer les étiquettes palette"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_pallet.py:0
+msgid "There is no pallet to label."
+msgstr "Aucune palette à étiqueter."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_pallet.py:0
+msgid "These pallets have no package yet and cannot be labelled: %s"
+msgstr "Ces palettes n'ont pas encore de colis et ne peuvent pas être étiquetées : %s"

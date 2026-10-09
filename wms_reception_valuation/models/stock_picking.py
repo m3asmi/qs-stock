@@ -225,34 +225,55 @@ class StockPicking(models.Model):
         return super().write(vals)
 
     # ── Reliquat d'une réception comptée court (8 octobre 2026) ──────────
+    # ── et scission avant validation, « Séparer » (9 octobre 2026) ───────
     def _create_backorder_picking(self):
-        """Un reliquat sans palette part du reste de la valeur du camion.
+        """La nouvelle réception part de sa part de la valeur du camion.
 
-        La valeur est posée tant que le reliquat est un brouillon : Odoo y
-        range ensuite les mouvements restants, et la valeur positive est
-        exigée dès qu'il en sort. Un reliquat qui porte des palettes vaut leur
-        somme : l'estimation ne s'écrit pas s'il en porte déjà, et celles que
-        ``wms_reception_control`` y range après coup la remplacent par le
-        calcul (les deux modules ne dépendent pas l'un de l'autre).
+        La valeur est posée tant qu'elle est un brouillon : Odoo y range ensuite
+        les mouvements qui la suivent, et la valeur positive est exigée dès
+        qu'elle en sort. Une partie qui porte des palettes vaut leur somme :
+        rien ne s'écrit sur celle qui en porte déjà, et celles que
+        ``wms_reception_control`` y range après coup remplacent la valeur posée
+        par le calcul (les deux modules ne dépendent pas l'un de l'autre).
 
-        Seul le reliquat d'une réception validée court en part : Odoo y a déjà
-        passé les mouvements reçus à « fait ». Une scission manuelle avant
-        validation (« Séparer »), où rien n'est encore reçu, garde le
-        comportement d'Odoo : la valeur de la partie détachée se saisit à la
-        main, sans quoi les deux parties compteraient toute la valeur.
+        Le reliquat d'une réception validée court, dont Odoo a déjà passé les
+        mouvements reçus à « fait », prend le reste de la valeur
+        (``_wms_backorder_value``). Une scission avant validation, dont les
+        mouvements détachés arrivent par le contexte (``_create_backorder``),
+        partage la valeur (``_wms_share_split_value``).
         """
         backorder = super()._create_backorder_picking()
-        if (
-            self.picking_type_code == "incoming"
-            and self.move_ids.filtered(lambda move: move.state == "done")
+        if self.picking_type_code != "incoming":
+            return backorder
+        # « Séparer » emporte aussi les lignes annulées, de quantité nulle :
+        # elles ne comptent pas plus dans la part détachée que dans le total.
+        detached = (
+            self.env["stock.move"]
+            .browse(self.env.context.get("wms_detached_move_ids", []))
+            .filtered(
+                lambda move: move.picking_id == self and move.state != "cancel"
+            )
+        )
+        if detached:
+            self._wms_share_split_value(backorder, detached)
+        elif (
+            self.move_ids.filtered(lambda move: move.state == "done")
             and not backorder.wms_pallet_ids
         ):
             backorder.wms_valeur_declaree = self._wms_backorder_value()
         return backorder
 
     def _create_backorder(self, backorder_moves=None, from_manual_backorder=False):
-        """Le reliquat créé repart de sa propre valeur pour un second comptage."""
-        backorders = super()._create_backorder(
+        """Le reliquat créé repart de sa propre valeur pour un second comptage.
+
+        « Séparer » désigne les mouvements détachés, qui ne sont pas encore
+        dans la nouvelle réception quand elle est créée : ils lui parviennent
+        par le contexte.
+        """
+        pickings = self
+        if from_manual_backorder and backorder_moves:
+            pickings = self.with_context(wms_detached_move_ids=backorder_moves.ids)
+        backorders = super(StockPicking, pickings)._create_backorder(
             backorder_moves=backorder_moves,
             from_manual_backorder=from_manual_backorder,
         )
@@ -290,6 +311,36 @@ class StockPicking(models.Model):
             typed * missing / (missing + received), precision_digits=2
         )
         return max(share, 0.01)
+
+    def _wms_share_split_value(self, detached_part, detached_moves):
+        """« Séparer » avant validation : chaque partie prend sa part (9 octobre 2026).
+
+        La partie détachée vaut la valeur saisie au prorata des quantités
+        détachées, comptées dans les unités de la réception, au centime et
+        jamais sous un centime ; la réception garde le reste. Les deux
+        totalisent la valeur saisie, et chacune devient la valeur saisie de sa
+        partie. La réception ne se réécrit que si aucune des deux parties ne
+        porte de palette : une partie qui en porte vaut leur somme. Sous deux
+        centimes, la réception tomberait à zéro et la règle de valeur positive
+        refuse la scission, comme avant.
+        """
+        self.ensure_one()
+        total = sum(
+            self.move_ids.filtered(lambda move: move.state != "cancel").mapped(
+                "product_uom_qty"
+            )
+        )
+        if not total:
+            return
+        typed = self.wms_valeur_saisie or self.wms_valeur_declaree
+        detached = sum(detached_moves.mapped("product_uom_qty"))
+        share = max(
+            float_round(typed * detached / total, precision_digits=2), 0.01
+        )
+        if not (self.wms_pallet_ids or detached_part.wms_pallet_ids):
+            self.wms_valeur_declaree = float_round(typed - share, precision_digits=2)
+        if not detached_part.wms_pallet_ids:
+            detached_part.wms_valeur_declaree = share
 
     # ── Relevé quotidien des réceptions bloquées ────────────────────────
     # Le blocage à la confirmation n'informe que l'opérateur qui le heurte :

@@ -39,6 +39,14 @@ or by direct write.
   A handed-over commitment is never released. The reservation of a commitment line, and its move,
   change only through the commitment: releasing, reserving, deleting it or changing its quantity,
   product, lot or locations directly is refused, except to the superuser.
+- Odoo itself frees part of a commitment's reservation when another operation is validated
+  beyond the free stock (a forced quantity) or an inventory count finds less stock
+  (`stock.move.line._free_reservation`), then reserves again what it can. A commitment still
+  short of its quantity afterwards stays committed, but says so: a message in its chatter
+  listing each short line (product, lot, reserved and committed quantities), and one "Commitment
+  short of stock" activity for its author (its own type, not scheduled again while one is open).
+  The lines show the quantity their reservation holds now ("Reserved", red below the committed
+  quantity). Releasing it, or committing again, stays the author's decision.
 - The alert date defaults, at commit, to today plus the company's delay (Inventory settings,
   "Stock Commitment Alert", 90 days by default). A daily cron gives the author of every committed
   commitment past its alert date one "Commitment to review" activity (its own type, so another

@@ -88,6 +88,11 @@
                                     <field name="lot_id" />
                                     <field name="location_id" />
                                     <field name="quantity" />
+                                    <field
+                                        name="reserved_quantity"
+                                        column_invisible="parent.state != 'committed'"
+                                        decoration-danger="reserved_quantity &lt; quantity"
+                                    />
                                     <field name="uom_id" />
                                     <field name="reservation_id" optional="hide" />
                                     <field name="handover_move_id" optional="hide" />

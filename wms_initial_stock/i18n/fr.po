@@ -1,0 +1,655 @@
+# French translation for wms_initial_stock
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# Les chaînes identiques en français (Article, Cartons, Client, Lot…) n'ont pas
+# d'entrée : elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_initial_stock 20.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-10-09 00:00+0000\n"
+"PO-Revision-Date: 2026-10-09 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#. module: wms_initial_stock
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+msgid "<strong>Next step:</strong> check the lines, then click \"Confirm\": each pallet is created stored at its location, with its stock and its entry date."
+msgstr "<strong>Étape suivante :</strong> vérifiez les lignes, puis cliquez sur « Confirmer » : chaque palette est créée rangée à son emplacement, avec son stock et sa date d'entrée."
+
+#. module: wms_initial_stock
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+msgid "<strong>Next step:</strong> click \"Print Pallet Labels\" and stick each label on its pallet before its first outbound."
+msgstr "<strong>Étape suivante :</strong> cliquez sur « Imprimer les étiquettes des palettes » et collez chaque étiquette sur sa palette avant sa première sortie."
+
+#. module: wms_initial_stock
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+msgid "<strong>Next step:</strong> correct the lines of the \"Lines to Correct\" tab (each one gives its reason), then click \"Requalify Corrected Lines\". Nothing is created while a line is rejected."
+msgstr "<strong>Étape suivante :</strong> corrigez les lignes de l'onglet « Lignes à corriger » (chacune donne son motif), puis cliquez sur « Requalifier les lignes corrigées ». Rien n'est créé tant qu'une ligne est rejetée."
+
+#. module: wms_initial_stock
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+msgid "<strong>Next step:</strong> load the Excel or CSV file, one line per pallet, then click \"Analyze the File\". Required columns: Client (client code or name), Article, Location, Cartons, Quantity, Entry Date. Optional: Lot, Expiry Date, Declared Value, Client Pallet Reference."
+msgstr "<strong>Étape suivante :</strong> chargez le fichier Excel ou CSV, une ligne par palette, puis cliquez sur « Analyser le fichier ». Colonnes obligatoires : Client (code client ou nom), Article, Emplacement, Cartons, Quantité, Date d'entrée. Facultatives : Lot, DLC, Valeur déclarée, Référence palette du client."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "A confirmed import is the trace of the opening stock: it cannot be deleted."
+msgstr "Un import confirmé est la trace du stock d'ouverture : il ne peut pas être supprimé."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import_line.py:0
+msgid "An imported line cannot be changed."
+msgstr "Une ligne importée ne peut plus être modifiée."
+
+#. module: wms_initial_stock
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+msgid "Analyze the File"
+msgstr "Analyser le fichier"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields.selection,name:wms_initial_stock.selection__wms_initial_stock_import__state__analyzed
+msgid "Analyzed"
+msgstr "Analysé"
+
+#. module: wms_initial_stock
+#: model_terms:ir.actions.act_window,help:wms_initial_stock.wms_initial_stock_import_action
+msgid "At go-live, load the pallets already in the warehouse from one file: each line becomes a stored pallet at its location, with its real entry date."
+msgstr "À la mise en service, chargez depuis un fichier les palettes déjà présentes dans l'entrepôt : chaque ligne devient une palette rangée à son emplacement, avec sa date d'entrée réelle."
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__client_pallet_ref
+msgid "Client Pallet Reference"
+msgstr "Référence palette du client"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__company_id
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: wms_initial_stock
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+msgid "Confirm"
+msgstr "Confirmer"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields.selection,name:wms_initial_stock.selection__wms_initial_stock_import__state__confirmed
+msgid "Confirmed"
+msgstr "Confirmé"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__confirmed_by_id
+msgid "Confirmed By"
+msgstr "Confirmé par"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__confirmed_datetime
+msgid "Confirmed On"
+msgstr "Confirmé le"
+
+#. module: wms_initial_stock
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+msgid "Create the pallets, their stock and their inventory moves? A confirmed import cannot be undone."
+msgstr "Créer les palettes, leur stock et leurs mouvements d'inventaire ? Un import confirmé ne peut pas être annulé."
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__create_uid
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__create_date
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__declared_value
+msgid "Declared Value"
+msgstr "Valeur déclarée"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__display_name
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields.selection,name:wms_initial_stock.selection__wms_initial_stock_import__state__draft
+msgid "Draft"
+msgstr "Brouillon"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__entry_date
+msgid "Entry Date"
+msgstr "Date d'entrée"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__expiry_date
+msgid "Expiry Date"
+msgstr "DLC"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__file
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+msgid "File"
+msgstr "Fichier"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__filename
+msgid "Filename"
+msgstr "Nom de fichier"
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "Import %s cannot be confirmed: it must be analyzed and not yet confirmed."
+msgstr "L'import %s ne peut pas être confirmé : il doit être analysé et pas encore confirmé."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "Import %s has already been analyzed."
+msgstr "L'import %s a déjà été analysé."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "Import %s has no line to import."
+msgstr "L'import %s n'a aucune ligne à importer."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "Import %s is being processed by another user. Try again in a moment."
+msgstr "L'import %s est en cours de traitement par un autre utilisateur. Réessayez dans un instant."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "Import %s still has rejected lines: correct them and requalify before confirming. Nothing has been created."
+msgstr "L'import %s a encore des lignes rejetées : corrigez-les et requalifiez-les avant de confirmer. Rien n'a été créé."
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__import_datetime
+msgid "Import Date"
+msgstr "Date d'import"
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import_line.py:0
+msgid "Import lines are created by the analysis of their file."
+msgstr "Les lignes d'un import sont créées par l'analyse de son fichier."
+
+#. module: wms_initial_stock
+#: model:ir.model.fields.selection,name:wms_initial_stock.selection__wms_initial_stock_import_line__state__imported
+msgid "Imported"
+msgstr "Importée"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__user_id
+msgid "Imported By"
+msgstr "Importé par"
+
+#. module: wms_initial_stock
+#: model:ir.ui.menu,name:wms_initial_stock.wms_initial_stock_import_menu
+msgid "Initial Stock"
+msgstr "Stock initial"
+
+#. module: wms_initial_stock
+#: model:ir.model,name:wms_initial_stock.model_wms_initial_stock_import
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+msgid "Initial Stock Import"
+msgstr "Reprise du stock initial"
+
+#. module: wms_initial_stock
+#: model:ir.model,name:wms_initial_stock.model_wms_initial_stock_import_line
+msgid "Initial Stock Import Line"
+msgstr "Ligne de reprise du stock initial"
+
+#. module: wms_initial_stock
+#: model:ir.actions.act_window,name:wms_initial_stock.wms_initial_stock_import_action
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_list
+msgid "Initial Stock Imports"
+msgstr "Reprises du stock initial"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__write_uid
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__write_date
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__line_count
+msgid "Line Count"
+msgstr "Nombre de lignes"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__line_ids
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_list
+msgid "Lines"
+msgstr "Lignes"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__rejected_line_ids
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+msgid "Lines to Correct"
+msgstr "Lignes à corriger"
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "Load the file to analyze."
+msgstr "Chargez le fichier à analyser."
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__location_ref
+msgid "Location"
+msgstr "Emplacement"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__name
+msgid "Name"
+msgstr "Référence"
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "New"
+msgstr "Nouveau"
+
+#. module: wms_initial_stock
+#: model_terms:ir.actions.act_window,help:wms_initial_stock.wms_initial_stock_import_action
+msgid "No initial stock import yet."
+msgstr "Aucune reprise du stock initial pour l'instant."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "No pallet dimension is configured."
+msgstr "Aucune dimension de palette n'est configurée."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "Only an analyzed import can be requalified."
+msgstr "Seul un import analysé peut être requalifié."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import_line.py:0
+msgid "Only the rejected lines of an analyzed import can be corrected."
+msgstr "Seules les lignes rejetées d'un import analysé peuvent être corrigées."
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__owner_id
+msgid "Owner"
+msgstr "Propriétaire"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__pallet_id
+msgid "Pallet"
+msgstr "Palette"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__pallet_count
+msgid "Pallet Count"
+msgstr "Nombre de palettes"
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__pallet_ids
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_list
+msgid "Pallets"
+msgstr "Palettes"
+
+#. module: wms_initial_stock
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+msgid "Print Pallet Labels"
+msgstr "Imprimer les étiquettes des palettes"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__product_id
+msgid "Product"
+msgstr "Produit"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__quantity
+msgid "Quantity"
+msgstr "Quantité"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields.selection,name:wms_initial_stock.selection__wms_initial_stock_import_line__state__rejected
+msgid "Rejected"
+msgstr "Rejetée"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__rejected_count
+msgid "Rejected Count"
+msgstr "Nombre de lignes rejetées"
+
+#. module: wms_initial_stock
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_list
+msgid "Rejected Lines"
+msgstr "Lignes rejetées"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__rejection_reason
+msgid "Rejection Reason"
+msgstr "Motif de rejet"
+
+#. module: wms_initial_stock
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+msgid "Report"
+msgstr "Rapport"
+
+#. module: wms_initial_stock
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+msgid "Requalify Corrected Lines"
+msgstr "Requalifier les lignes corrigées"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__sequence
+msgid "Row"
+msgstr "N° de ligne"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__state
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__state
+msgid "State"
+msgstr "État"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__location_id
+msgid "Storage Location"
+msgstr "Emplacement de stockage"
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "The file contains no pallet line."
+msgstr "Le fichier ne contient aucune ligne de palette."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "The file contains no row."
+msgstr "Le fichier ne contient aucune ligne."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "The file has more rows than permitted."
+msgstr "Le fichier contient plus de lignes que permis."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "The file has no column for: %s."
+msgstr "Le fichier n'a pas de colonne pour : %s."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "The file of an analyzed import cannot change: start a new import."
+msgstr "Le fichier d'un import analysé ne peut plus changer : commencez un nouvel import."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import_line.py:0
+msgid "The import, row, state, qualification and pallet of a line are set by the import's own steps."
+msgstr "L'import, le rang, l'état, la qualification et la palette d'une ligne sont posés par les étapes de l'import."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "The state and the trace of an import are set by its own steps."
+msgstr "L'état et la trace d'un import sont posés par ses propres étapes."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "The uploaded file could not be parsed."
+msgstr "Le fichier chargé n'a pas pu être lu."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "The uploaded file is empty."
+msgstr "Le fichier chargé est vide."
+
+#. module: wms_initial_stock
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+msgid "Trace"
+msgstr "Traçabilité"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__unreadable_fields
+msgid "Unreadable Columns"
+msgstr "Colonnes illisibles"
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "Unsupported file type '%s'. Expected .xlsx or .csv."
+msgstr "Type de fichier « %s » non pris en charge. Attendu : .xlsx ou .csv."
+
+#. module: wms_initial_stock
+#: model:ir.model.fields.selection,name:wms_initial_stock.selection__wms_initial_stock_import_line__state__valid
+msgid "Valid"
+msgstr "Valide"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__valid_count
+msgid "Valid Count"
+msgstr "Nombre de lignes valides"
+
+#. module: wms_initial_stock
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
+msgid "Valid Lines"
+msgstr "Lignes valides"
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "already in stock: pallet %s holds this article and lot at this location since the same entry date."
+msgstr "déjà en stock : la palette %s porte cet article et ce lot à cet emplacement depuis la même date d'entrée."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "article %s has no sanitary category: its location cannot be checked against the zone rules. Set its category first."
+msgstr "l'article %s n'a pas de catégorie sanitaire : son emplacement ne peut pas être contrôlé par les règles de zone. Renseignez d'abord sa catégorie."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "article %s is not in the catalogue."
+msgstr "l'article %s n'est pas au catalogue."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "article %s is not stored in stock."
+msgstr "l'article %s n'est pas suivi en stock."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "article %s is tracked by serial number: a line holds one unit."
+msgstr "l'article %s est suivi par numéro de série : une ligne porte une seule unité."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "article is required."
+msgstr "l'article est obligatoire."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "carton count must be a positive whole number."
+msgstr "le nombre de cartons doit être un entier positif."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "client %s is unknown."
+msgstr "le client %s est inconnu."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "client %s matches several partners: use its client code."
+msgstr "le client %s correspond à plusieurs partenaires : utilisez son code client."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "client is required."
+msgstr "le client est obligatoire."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "entry date %(entry)s is after the import date %(import_date)s."
+msgstr "la date d'entrée %(entry)s est postérieure à la date de l'import %(import_date)s."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "entry date %s is in the future."
+msgstr "la date d'entrée %s est dans le futur."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "entry date is required."
+msgstr "la date d'entrée est obligatoire."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "expiry date is required for article %s."
+msgstr "la DLC est obligatoire pour l'article %s."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "location %(location)s does not take this pallet format (%(format)s)."
+msgstr "l'emplacement %(location)s ne reçoit pas ce format de palette (%(format)s)."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "location %(location)s is in a zone forbidden for article %(article)s."
+msgstr "l'emplacement %(location)s est dans une zone interdite à l'article %(article)s."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "location %s cannot take this pallet: it is full, or its storage category refuses it."
+msgstr "l'emplacement %s ne peut pas recevoir cette palette : il est plein, ou sa catégorie de stockage la refuse."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "location %s is not an internal storage position."
+msgstr "l'emplacement %s n'est pas une alvéole de stockage interne."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "location %s is unknown."
+msgstr "l'emplacement %s est inconnu."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "location %s matches several locations: use its barcode."
+msgstr "l'emplacement %s correspond à plusieurs emplacements : utilisez son code-barres."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "location is required."
+msgstr "l'emplacement est obligatoire."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "lot is required for article %s."
+msgstr "le lot est obligatoire pour l'article %s."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "pallet %(pallet)s already carries client pallet reference %(reference)s for this client."
+msgstr "la palette %(pallet)s porte déjà la référence palette %(reference)s pour ce client."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "quantity %(quantity)s differs from the carton count %(cartons)s: a pallet counts its stock in cartons, one unit per carton."
+msgstr "la quantité %(quantity)s diffère du nombre de cartons %(cartons)s : une palette compte son stock en cartons, une unité par carton."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "quantity must be positive."
+msgstr "la quantité doit être positive."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/wms_initial_stock_import.py:0
+msgid "row is not interpretable (no value in any recognised column)."
+msgstr "la ligne n'est pas interprétable (aucune valeur dans une colonne reconnue)."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "same client pallet reference as line %s."
+msgstr "même référence palette du client que la ligne %s."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "same client, article, lot, location and entry date as line %s: give each pallet its client pallet reference."
+msgstr "même client, article, lot, emplacement et date d'entrée que la ligne %s : donnez à chaque palette sa référence palette du client."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "serial number %(serial)s is already on line %(line)s."
+msgstr "le numéro de série %(serial)s figure déjà à la ligne %(line)s."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "serial number %s is already in stock."
+msgstr "le numéro de série %s est déjà en stock."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "value is invalid for: %s."
+msgstr "valeur invalide pour : %s."

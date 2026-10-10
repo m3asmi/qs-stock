@@ -16,6 +16,16 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 #. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/stock_quant.py:0
+msgid ""
+"Only a stock manager can apply an inventory difference: the storekeeper "
+"counts, a manager applies."
+msgstr ""
+"Seul un responsable de stock applique un écart d'inventaire : le magasinier "
+"compte, un responsable applique."
+
+#. module: wms_security
 #: model:ir.ui.menu,name:wms_security.menu_wms_ops_reception
 msgid "Reception"
 msgstr "Réception"

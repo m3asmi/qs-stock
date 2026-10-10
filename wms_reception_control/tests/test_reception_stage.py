@@ -35,6 +35,7 @@ class TestReceptionStage(ReceptionListingCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.carrier = cls.env["res.partner"].create({"name": "R2 Transporteur"})
         cls.reviewers = []
         if not cls.env.ref(
             "wms_picking_workflow.group_n1_magasinier", raise_if_not_found=False
@@ -78,6 +79,8 @@ class TestReceptionStage(ReceptionListingCase):
         self.assertEqual(action["res_model"], "wms.reception.arrival")
         form = Form(self.env["wms.reception.arrival"].with_context(**action["context"]))
         form.truck_plate = plate
+        # Le transporteur est exigé à l'arrivée (décision du 9 octobre 2026).
+        form.carrier_id = self.carrier
         form.arrival_datetime = datetime(2026, 9, 23, 8, 0)
         return form.save().action_register()
 
@@ -128,6 +131,7 @@ class TestReceptionStage(ReceptionListingCase):
         self.assertEqual(len(control), 1)
         self.assertEqual(action["res_id"], control.id, "la fiche s'ouvre")
         self.assertEqual(control.truck_plate, "99999-B-1")
+        self.assertEqual(control.carrier_id, self.carrier)
         self.assertEqual(control.arrival_datetime, datetime(2026, 9, 23, 8, 0))
         self.assertEqual(control.listing_id.picking_id, picking)
         self.assertEqual(len(control.line_ids), 2, "une ligne par palette annoncée")

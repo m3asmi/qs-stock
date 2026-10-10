@@ -52,6 +52,8 @@
                             <field name="bl_attachment_ids" string="Document d'origine"
                                    widget="many2many_binary"/>
                             <field name="truck_plate" string="Matriculation camion"/>
+                            <field name="carrier_id"/>
+                            <field name="driver_name"/>
                             <field name="receptionist_id"/>
                         </group>
                         <group string="Rapprochement annoncé / reçu">

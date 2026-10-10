@@ -10,7 +10,9 @@ from lxml import etree
 from psycopg2 import IntegrityError
 
 from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tests import Form
 from odoo.tests.common import TransactionCase, tagged
+from odoo.tools import mute_logger
 from odoo.tools.safe_eval import safe_eval
 
 from odoo.addons.wms_reception_listing.models.security import (
@@ -363,6 +365,17 @@ class TestReceptionControl(TransactionCase):
         line = self._add_line(control)
         self._approve_tiers(picking)
         control.write({"truck_plate": "12345-A-6"})
+        self._assert_tier_reset(picking)
+
+        # Le transporteur et le chauffeur disent qui a livré, comme
+        # l'immatriculation : les corriger après approbation la remet en jeu.
+        self._approve_tiers(picking)
+        carrier = self.env["res.partner"].create({"name": "Transports Preuve"})
+        control.write({"carrier_id": carrier.id})
+        self._assert_tier_reset(picking)
+
+        self._approve_tiers(picking)
+        control.write({"driver_name": "Driss Amrani"})
         self._assert_tier_reset(picking)
 
         self._approve_tiers(picking)
@@ -1220,3 +1233,266 @@ class TestReceptionControl(TransactionCase):
             self.assertIn("wms_reception_control_count", button.get("invisible"))
         confirm = arch.xpath("//header/button[@name='action_confirm']")[0]
         self.assertIn("move_ids", confirm.get("invisible"))
+
+    # ------------------------------------------------------------------
+    # Décisions du 9 octobre 2026 : l'arrivée nomme le transporteur et le
+    # chauffeur ; chaque choix d'emplacement laisse sa trace au fil de la fiche.
+    # ------------------------------------------------------------------
+
+    def _sheet_messages(self, control):
+        """Tous les messages du fil de la fiche, quel qu'en soit le type."""
+        return self.env["mail.message"].search(
+            [("model", "=", control._name), ("res_id", "=", control.id)]
+        )
+
+    def _line_with_three_proposals(self, control):
+        line = self._add_line(control)
+        candidates = [
+            self._make_compatible_location("Trace %s" % rank) for rank in (1, 2, 3)
+        ]
+        line.write(
+            line._wms_suggestion_values(self._StubEngine, line.pallet_id, candidates)
+        )
+        return line, candidates
+
+    @staticmethod
+    def _chosen(line, location):
+        """Ce que dit la trace d'un choix d'emplacement pour la ligne."""
+        return "Location chosen for pallet %s: %s" % (
+            line.pallet_id.display_name,
+            location.display_name,
+        )
+
+    def _assert_location_trace(self, messages, author, headline, candidates):
+        """Un seul message, de l'utilisateur qui agit, qui dit ce qui a changé
+        (``headline``) et rappelle chacune des propositions avec sa capacité.
+        Rend le corps du message."""
+        self.assertEqual(len(messages), 1, "un changement, une trace")
+        self.assertEqual(messages.author_id, author, "qui")
+        self.assertTrue(messages.date, "quand")
+        body = str(messages.body)
+        self.assertIn(headline, body)
+        for rank, location in enumerate(candidates, start=1):
+            self.assertIn(
+                "Proposal %s: %s (capacite de %s)"
+                % (rank, location.display_name, location.name),
+                body,
+            )
+        return body
+
+    def test_arrival_requires_a_carrier_and_keeps_the_driver(self):
+        """Le transporteur est exigé à l'arrivée, le chauffeur noté s'il est
+        connu ; la fiche les garde et les montre."""
+        picking = self._make_picking()
+        carrier = self.env["res.partner"].create({"name": "Transports Atlas"})
+        action = picking.action_wms_register_arrival()
+        arrival = Form(self.env[action["res_model"]].with_context(**action["context"]))
+        arrival.truck_plate = "12345-A-6"
+        arrival.driver_name = "Karim Benali"
+        with self.assertRaisesRegex(AssertionError, "carrier_id"):
+            arrival.save()
+        with mute_logger("odoo.sql_db"), self.assertRaises(IntegrityError):
+            self.env["wms.reception.arrival"].create(
+                {"picking_id": picking.id, "truck_plate": "12345-A-6"}
+            )
+        self.assertFalse(picking.wms_reception_control_ids)
+
+        arrival.carrier_id = carrier
+        arrival.save().action_register()
+        control = picking.wms_reception_control_ids
+        self.assertEqual(control.carrier_id, carrier)
+        self.assertEqual(control.driver_name, "Karim Benali")
+        form_view = self.env.ref("wms_reception_control.wms_reception_control_form")
+        arch = etree.fromstring(
+            self.env["wms.reception.control"].get_view(form_view.id, "form")["arch"]
+        )
+        for name in ("carrier_id", "driver_name"):
+            self.assertTrue(arch.xpath("//field[@name='%s']" % name), name)
+
+    def test_choosing_a_suggestion_leaves_one_trace(self):
+        """Qui, quand, parmi quelles propositions, lequel : l'auteur et la date
+        du message, son corps pour le reste."""
+        control = self._make_control()
+        line, candidates = self._line_with_three_proposals(control)
+        storekeeper = self.env["res.users"].create(
+            {
+                "name": "Magasinier Trace",
+                "login": "task113_storekeeper",
+                "group_ids": [(6, 0, self.env.ref("stock.group_stock_user").ids)],
+            }
+        )
+        before = self._sheet_messages(control)
+        line.with_user(storekeeper).action_choose_suggestion_2()
+        self._assert_location_trace(
+            self._sheet_messages(control) - before,
+            storekeeper.partner_id,
+            self._chosen(line, candidates[1]),
+            candidates,
+        )
+
+    def test_setting_the_location_by_hand_leaves_one_trace(self):
+        """Saisi à la main dans la fiche, retiré, ou posé sur une ligne
+        nouvelle : l'emplacement laisse la même trace qu'une proposition."""
+        control = self._make_control()
+        line, candidates = self._line_with_three_proposals(control)
+        by_hand = self._make_compatible_location("Saisie manuelle")
+
+        before = self._sheet_messages(control)
+        with Form(control) as sheet:
+            with sheet.line_ids.edit(0) as row:
+                row.validated_location_id = by_hand
+        self._assert_location_trace(
+            self._sheet_messages(control) - before,
+            self.env.user.partner_id,
+            self._chosen(line, by_hand),
+            candidates,
+        )
+
+        before = self._sheet_messages(control)
+        line.write({"validated_location_id": False})
+        trace = self._sheet_messages(control) - before
+        self.assertEqual(len(trace), 1)
+        self.assertIn(
+            "Chosen location removed for pallet %s." % line.pallet_id.display_name,
+            str(trace.body),
+        )
+
+        before = self._sheet_messages(control)
+        other = self._add_line(control, location=by_hand)
+        trace = self._sheet_messages(control) - before
+        self.assertEqual(len(trace), 1)
+        self.assertIn(
+            "Location chosen for pallet %s: %s"
+            % (other.pallet_id.display_name, by_hand.display_name),
+            str(trace.body),
+        )
+        self.assertIn("No proposal.", str(trace.body))
+
+    def test_no_trace_when_the_chosen_location_does_not_change(self):
+        """Ni un choix répété, ni l'écriture d'autres champs ou de nouvelles
+        propositions ne laissent de trace : seul un changement en laisse une."""
+        control = self._make_control()
+        line, candidates = self._line_with_three_proposals(control)
+        before = self._sheet_messages(control)
+        line.action_choose_suggestion_1()
+        self.assertEqual(len(self._sheet_messages(control) - before), 1)
+
+        before = self._sheet_messages(control)
+        line.action_choose_suggestion_1()
+        line.write({"validated_location_id": candidates[0].id})
+        line.write({"carton_qty": 9, "observation": "Film abîmé"})
+        line.write(
+            line._wms_suggestion_values(
+                self._StubEngine, line.pallet_id, list(reversed(candidates))
+            )
+        )
+        self.assertFalse(self._sheet_messages(control) - before)
+        self.assertEqual(line.validated_location_id, candidates[0])
+
+    def test_moving_a_line_to_another_sheet_leaves_one_trace(self):
+        """Une ligne qui change de fiche avec son emplacement retenu y arrive
+        avec sa trace : la fiche d'où elle vient, l'emplacement déjà choisi
+        là-bas et les propositions, sans faire passer le déplacement pour un
+        choix. Un déplacement qui change aussi l'emplacement est un choix, qui
+        nomme la fiche d'origine. Réécrire la même fiche, ou déplacer une ligne
+        sans emplacement retenu, ne laisse rien."""
+        source = self._make_control()
+        line, candidates = self._line_with_three_proposals(source)
+        line.action_choose_suggestion_3()
+        unplaced = self._add_line(source)
+        target = self._make_control()
+
+        def both_sheets_messages():
+            return self._sheet_messages(source) | self._sheet_messages(target)
+
+        def moved_from(origin):
+            return (
+                "Pallet %s moved from control sheet %s, where its location had "
+                "already been chosen: %s"
+                % (
+                    line.pallet_id.display_name,
+                    origin.display_name,
+                    candidates[2].display_name,
+                )
+            )
+
+        before = both_sheets_messages()
+        line.write({"control_id": target.id})
+        trace = both_sheets_messages() - before
+        body = self._assert_location_trace(
+            trace, self.env.user.partner_id, moved_from(source), candidates
+        )
+        self.assertEqual(trace.res_id, target.id, "la trace suit la ligne")
+        self.assertNotIn("Location chosen", body, "déplacer n'est pas choisir")
+
+        before = both_sheets_messages()
+        line.write({"control_id": target.id})
+        unplaced.write({"control_id": target.id})
+        self.assertFalse(both_sheets_messages() - before)
+
+        # Rattachée par la liste de l'autre fiche (import, API) : même trace.
+        before = both_sheets_messages()
+        source.write({"line_ids": [(4, line.id)]})
+        trace = both_sheets_messages() - before
+        body = self._assert_location_trace(
+            trace, self.env.user.partner_id, moved_from(target), candidates
+        )
+        self.assertEqual(trace.res_id, source.id)
+        self.assertNotIn("Location chosen", body)
+
+        before = both_sheets_messages()
+        line.write({"control_id": target.id, "validated_location_id": candidates[0].id})
+        trace = both_sheets_messages() - before
+        body = self._assert_location_trace(
+            trace,
+            self.env.user.partner_id,
+            self._chosen(line, candidates[0]),
+            candidates,
+        )
+        self.assertEqual(trace.res_id, target.id)
+        self.assertIn("Line moved from control sheet %s." % source.display_name, body)
+
+    def test_replacing_the_pallet_of_a_placed_line_leaves_one_trace(self):
+        """Une autre palette mise sur une ligne dont l'emplacement est déjà
+        choisi y prend cet emplacement : la trace nomme la nouvelle palette,
+        celle qu'elle remplace, l'emplacement et les propositions, sans faire
+        passer le changement pour un choix. Changer aussi l'emplacement ne
+        laisse qu'un message ; réécrire la même palette, aucun."""
+        control = self._make_control()
+        line, candidates = self._line_with_three_proposals(control)
+        line.action_choose_suggestion_2()
+        first, second, third = (
+            line.pallet_id,
+            self._make_pallet(),
+            self._make_pallet(),
+        )
+
+        before = self._sheet_messages(control)
+        line.write({"pallet_id": second.id})
+        body = self._assert_location_trace(
+            self._sheet_messages(control) - before,
+            self.env.user.partner_id,
+            "Pallet %s replaces pallet %s on this line, whose location had "
+            "already been chosen: %s"
+            % (
+                second.display_name,
+                first.display_name,
+                candidates[1].display_name,
+            ),
+            candidates,
+        )
+        self.assertNotIn("Location chosen", body, "changer de palette n'est pas choisir")
+
+        before = self._sheet_messages(control)
+        line.write({"pallet_id": second.id})
+        self.assertFalse(self._sheet_messages(control) - before)
+
+        before = self._sheet_messages(control)
+        line.write({"pallet_id": third.id, "validated_location_id": candidates[0].id})
+        body = self._assert_location_trace(
+            self._sheet_messages(control) - before,
+            self.env.user.partner_id,
+            self._chosen(line, candidates[0]),
+            candidates,
+        )
+        self.assertIn("This line previously held pallet %s." % second.display_name, body)

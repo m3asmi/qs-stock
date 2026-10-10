@@ -1,6 +1,8 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 
+from markupsafe import Markup
+
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
@@ -389,6 +391,7 @@ class WmsReceptionControlLine(models.Model):
         lines.control_id._recompute_reserves()
         lines._sync_pallet_tracking()
         lines._invalidate_pallet_tags()
+        lines.filtered("validated_location_id")._wms_trace_location_choice()
         return lines
 
     def write(self, vals):
@@ -417,6 +420,18 @@ class WmsReceptionControlLine(models.Model):
             )
         if "pending_lot_id" in vals:
             raise AccessError(_("The pending lot identity is server-managed."))
+        traced_before = (
+            {
+                line.id: (
+                    line.control_id,
+                    line.pallet_id,
+                    line.validated_location_id,
+                )
+                for line in self
+            }
+            if {"control_id", "pallet_id", "validated_location_id"} & vals.keys()
+            else {}
+        )
         res = super().write(vals)
         if "carton_qty" in vals and "quantity" not in vals:
             self._wms_follow_carton_qty()
@@ -431,6 +446,8 @@ class WmsReceptionControlLine(models.Model):
         (old_pallets | self.pallet_id).invalidate_recordset(
             ["wms_missing_lot", "wms_missing_dlc"]
         )
+        if traced_before:
+            self._wms_trace_location_changes(traced_before)
         return res
 
     def unlink(self):
@@ -653,6 +670,139 @@ class WmsReceptionControlLine(models.Model):
             if location:
                 line.validated_location_id = location
         return True
+
+    def _wms_trace_location_changes(self, before):
+        """Tracer, après une écriture, les lignes dont l'emplacement retenu a
+        changé, et celles qui ont changé de fiche ou de palette en gardant un
+        emplacement retenu.
+
+        ``before`` donne, par ligne, sa fiche, sa palette et son emplacement
+        retenu avant l'écriture. Sans cette trace, la nouvelle fiche ou la
+        nouvelle palette porterait un emplacement sans dire d'où il vient ni
+        parmi quelles propositions il a été choisi. Réécrire la même valeur ne
+        trace rien ; une écriture qui change plusieurs de ces champs ne laisse
+        qu'un message par ligne.
+        """
+        for line in self:
+            control, pallet, location = before[line.id]
+            moved = line.control_id != control
+            replaced = line.pallet_id != pallet
+            chosen = line.validated_location_id != location
+            if chosen or ((moved or replaced) and line.validated_location_id):
+                line.control_id.message_post(
+                    body=line._wms_location_trace_body(
+                        chosen=chosen,
+                        origin=control if moved else None,
+                        previous_pallet=pallet if replaced else None,
+                    )
+                )
+
+    def _wms_trace_location_choice(self):
+        """Laisser au fil de la fiche la trace du choix d'emplacement.
+
+        Décision du 9 octobre 2026 : chaque fois que l'emplacement retenu pour
+        une palette est posé ou changé, l'historique de la fiche dit qui l'a
+        choisi et quand — l'auteur et la date du message, posté au nom de
+        l'utilisateur qui agit —, parmi quelles propositions, et lequel.
+
+        ``create`` l'appelle pour les lignes nées avec un emplacement, et
+        ``write`` passe par ``_wms_trace_location_changes`` : le bouton
+        « Choisir », la saisie dans la fiche, dans le formulaire de ligne, un
+        import ou un appel d'API laissent ainsi une trace chacun, et une seule.
+        """
+        for line in self:
+            line.control_id.message_post(body=line._wms_location_trace_body())
+
+    def _wms_location_trace_body(
+        self, chosen=True, origin=None, previous_pallet=None
+    ):
+        """Ce qui vient de changer sur la ligne, puis les propositions affichées."""
+        self.ensure_one()
+        notes = self._wms_location_trace_notes(chosen, origin, previous_pallet)
+        body = Markup("").join(Markup("<p>%s</p>") % note for note in notes)
+        proposals = []
+        for rank in range(1, self._WMS_SUGGESTION_SLOTS + 1):
+            proposal = self[self._wms_suggestion_field(rank)]
+            if not proposal:
+                continue
+            capacity = self[self._wms_capacity_field(rank)]
+            if capacity:
+                text = _(
+                    "Proposal %(rank)s: %(location)s (%(capacity)s)",
+                    rank=rank,
+                    location=proposal.display_name,
+                    capacity=capacity,
+                )
+            else:
+                text = _(
+                    "Proposal %(rank)s: %(location)s",
+                    rank=rank,
+                    location=proposal.display_name,
+                )
+            proposals.append(Markup("<li>%s</li>") % text)
+        if not proposals:
+            return body + Markup("<p>%s</p>") % _("No proposal.")
+        return body + Markup("<ul>%s</ul>") % Markup("").join(proposals)
+
+    def _wms_location_trace_notes(self, chosen, origin, previous_pallet):
+        """Les phrases qui disent ce qui vient de changer sur la ligne.
+
+        ``chosen`` : l'écriture a posé, changé ou retiré l'emplacement retenu.
+        Le message est alors un choix, qui nomme au besoin la fiche d'origine
+        (``origin``) et la palette remplacée (``previous_pallet``). Sinon la
+        ligne a seulement changé de fiche ou de palette en gardant un
+        emplacement choisi avant : les phrases le disent, sans faire passer
+        l'auteur de ce changement pour celui du choix.
+        """
+        pallet = self.pallet_id.display_name
+        location = self.validated_location_id.display_name
+        if not chosen and not origin:
+            return [
+                _(
+                    "Pallet %(pallet)s replaces pallet %(previous)s on this "
+                    "line, whose location had already been chosen: %(location)s",
+                    pallet=pallet,
+                    previous=previous_pallet.display_name,
+                    location=location,
+                )
+            ]
+        if not chosen:
+            notes = [
+                _(
+                    "Pallet %(pallet)s moved from control sheet %(sheet)s, where "
+                    "its location had already been chosen: %(location)s",
+                    pallet=pallet,
+                    sheet=origin.display_name,
+                    location=location,
+                )
+            ]
+        elif self.validated_location_id:
+            notes = [
+                _(
+                    "Location chosen for pallet %(pallet)s: %(location)s",
+                    pallet=pallet,
+                    location=location,
+                )
+            ]
+        else:
+            notes = [
+                _("Chosen location removed for pallet %(pallet)s.", pallet=pallet)
+            ]
+        if chosen and origin:
+            notes.append(
+                _(
+                    "Line moved from control sheet %(sheet)s.",
+                    sheet=origin.display_name,
+                )
+            )
+        if previous_pallet:
+            notes.append(
+                _(
+                    "This line previously held pallet %(previous)s.",
+                    previous=previous_pallet.display_name,
+                )
+            )
+        return notes
 
     def action_suggest_location(self):
         """Bouton PDA/tablette du contrôle Emplacement."""

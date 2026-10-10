@@ -9,4 +9,12 @@
         <field name="res_model">qs.stock.commitment</field>
         <field name="delay_count">0</field>
     </record>
+    <!-- Odoo freed part of a commitment's reservation (forced validation,
+         inventory count): its own type, one open per commitment. -->
+    <record id="mail_activity_type_commitment_shortage" model="mail.activity.type">
+        <field name="name">Commitment short of stock</field>
+        <field name="summary">Short of stock</field>
+        <field name="res_model">qs.stock.commitment</field>
+        <field name="delay_count">0</field>
+    </record>
 </odoo>

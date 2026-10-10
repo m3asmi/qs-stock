@@ -1,5 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+from markupsafe import Markup
+
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
@@ -91,11 +93,26 @@ class QsStockCommitmentLine(models.Model):
     state = fields.Selection(
         COMMITMENT_STATES, required=True, readonly=True, copy=False, default="draft"
     )
+    reserved_quantity = fields.Float(
+        string="Reserved",
+        digits="Product Unit",
+        compute="_compute_reserved_quantity",
+        help="Quantity the reservation of a committed line holds now, in the line's "
+        "unit: below the committed quantity when Odoo freed part of it.",
+    )
 
     @api.depends("product_id")
     def _compute_uom_id(self):
         for line in self:
             line.uom_id = line.product_id.uom_id
+
+    @api.depends("state", "reservation_id.quantity")
+    def _compute_reserved_quantity(self):
+        for line in self:
+            # The reservation's unit is the line's (_prepare_reservation_vals).
+            line.reserved_quantity = (
+                line.reservation_id.quantity if line.state == "committed" else 0.0
+            )
 
     @api.constrains("quantity")
     def _check_quantity(self):
@@ -213,6 +230,66 @@ class QsStockCommitmentLine(models.Model):
             "picking_type_id": self.location_id.warehouse_id.out_type_id.id,
             "origin": self.commitment_id.name,
         }
+
+    def _qs_notify_freed_reservation(self):
+        """Odoo freed part of the reservation of these committed lines (a
+        forced validation or an inventory count elsewhere): each commitment
+        still short of stock posts what it holds now and asks its author, once
+        while the activity is open, to look at it. The commitment stays
+        committed: releasing it is the author's decision."""
+        short = self.filtered(
+            lambda line: line.state == "committed"
+            and line.uom_id.compare(line.reserved_quantity, line.quantity) < 0
+        )
+        if not short:
+            return
+        activity_type = self.env.ref(
+            "qs_stock_reservation.mail_activity_type_commitment_shortage"
+        )
+        # sudo: whoever validates the other operation may only read the
+        # commitment; the notice is the system's, not theirs.
+        commitments = short.commitment_id.sudo()
+        open_alerts = self.env["mail.activity"].sudo().search(
+            [
+                ("res_model", "=", "qs.stock.commitment"),
+                ("res_id", "in", commitments.ids),
+                ("activity_type_id", "=", activity_type.id),
+            ]
+        )
+        alerted = set(open_alerts.mapped("res_id"))
+        for commitment in commitments:
+            details = [
+                _(
+                    "%(product)s, lot %(lot)s: %(reserved)s %(uom)s reserved of "
+                    "%(committed)s %(uom)s committed.",
+                    product=line.product_id.display_name,
+                    lot=line.lot_id.name or _("any"),
+                    reserved=line.reserved_quantity,
+                    committed=line.quantity,
+                    uom=line.uom_id.name,
+                )
+                for line in short.filtered(lambda line: line.commitment_id == commitment)
+            ]
+            commitment.message_post(
+                body=Markup("<p>%s</p><ul>%s</ul>")
+                % (
+                    _(
+                        "Odoo freed part of the stock reserved by this commitment, "
+                        "which the stock no longer covers:"
+                    ),
+                    Markup().join(Markup("<li>%s</li>") % detail for detail in details),
+                )
+            )
+            if commitment.id not in alerted:
+                commitment.activity_schedule(
+                    "qs_stock_reservation.mail_activity_type_commitment_shortage",
+                    summary=_("Short of stock"),
+                    note=_(
+                        "Part of the stock reserved by this commitment was freed: "
+                        "release it and commit again, or keep what it still holds."
+                    ),
+                    user_id=commitment.user_id.id,
+                )
 
     def _check_follows_header(self, new_state):
         # A line follows its commitment, except the handover of one line

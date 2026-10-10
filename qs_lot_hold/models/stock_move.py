@@ -33,3 +33,12 @@ class StockMove(models.Model):
             return super()._get_available_quantity(
                 location_id, lot_id, package_id, owner_id, strict, allow_negative
             )
+
+    # A quantity typed on a move without its lots (stock.move._set_quantity,
+    # also the components of a manufacturing order): Odoo picks the quants
+    # itself through _get_reserve_quantity. A held lot is left out there too,
+    # a free lot is taken in its place; a held lot chosen by hand stays refused
+    # by the guard on the lines.
+    def _set_quantity_done_prepare_vals(self, qty):
+        with cursor_marker(self.env, RESERVING_KEY, True):
+            return super()._set_quantity_done_prepare_vals(qty)

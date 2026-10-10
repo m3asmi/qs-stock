@@ -45,6 +45,10 @@ link with stock commitments (`qs_stock_reservation`), recalls.
 - Left out of every move's reservation (`stock.quant._get_gather_domain` and `_gather`, while a
   move reserves through `_update_reserved_quantity_vals` or `_get_available_quantity`, chained
   moves included), wherever the lot is; its quants show an available quantity of zero.
+- Left out too when a quantity is typed on a move without its lots (a delivery, the components
+  of a manufacturing order: `stock.move._set_quantity_done_prepare_vals`): Odoo takes a free lot
+  in its place instead of picking the held lot and refusing it afterwards. A held lot chosen by
+  hand on a line stays refused.
 - Refused on the server, at create, write and validation (`_action_done`): any line not done
   that carries such a lot and leaves a location that does not bypass the reservation (internal,
   transit), whatever the context. Lines leaving a vendor, customer, production or inventory
@@ -57,7 +61,9 @@ link with stock commitments (`qs_stock_reservation`), recalls.
   after the change.
 - Holding or blocking a lot deletes those lines, picked ones included, without reserving again,
   with the user's rights: if another module refuses a deletion, the whole decision fails (a lot
-  held by a stock commitment is blocked after the commitment is released).
+  held by a stock commitment is blocked after the commitment is released). Open deliveries and
+  transfers lose their line; open receipt lines are kept (they leave a vendor, customer,
+  production or inventory location): they bring the lot into stock, where it arrives held.
 
 ## Dedicated operation
 
@@ -65,7 +71,12 @@ From the lot form (*Hold Operation*): quantity, internal source location, purpos
 destination; it creates and validates the move without reservation. Purposes: quarantine (to an
 internal location), sample and destructive analysis (any location but a view), return to the
 supplier (a vendor location) and destruction (an inventory location, a scrap move). Any
-destination that is not internal needs Lots: Release, whatever the purpose. The move is
+destination that is not internal needs Lots: Release, whatever the purpose. The lot is taken
+wherever it lies in the source location, in a package or owned by a third party: one line per
+quant, the company's unpacked stock first, then the oldest. Each line keeps the quant's package
+as its source and its owner, who stays the owner at the destination; the package goes along
+(destination package) when the line takes all its content, otherwise the quantity leaves it. The
+move is
 recognised by its id in a marker on the database cursor, never by a context key nor a writable
 field: only its own lines are exempt, and a move chained to it by a push rule neither reserves
 nor takes the held lot. The lot keeps its state; the operation is posted in its chatter.

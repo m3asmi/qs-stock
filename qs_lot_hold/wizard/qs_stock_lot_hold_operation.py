@@ -120,8 +120,8 @@ class QsStockLotHoldOperation(models.TransientModel):
             )
         if self.uom_id.compare(self.quantity, 0) <= 0:
             raise UserError(_("The quantity of a lot hold operation must be positive."))
-        available = self.env["stock.quant"]._get_available_quantity(
-            self.product_id, self.location_id, lot_id=self.lot_id, strict=True
+        available = sum(
+            quant.quantity - quant.reserved_quantity for quant in self._qs_source_quants()
         )
         if self.uom_id.compare(self.quantity, available) > 0:
             raise UserError(
@@ -146,19 +146,59 @@ class QsStockLotHoldOperation(models.TransientModel):
             "origin": self.lot_id.name,
             "is_scrap": self.purpose == "destruction",
             "picked": True,
-            "move_line_ids": [
+            "move_line_ids": self._prepare_line_vals(),
+        }
+        return values
+
+    def _qs_source_quants(self):
+        """Free quants of the lot in the source location, in a package or not,
+        owned by a third party or not: the company's unpacked stock first, then
+        the oldest."""
+        quants = self.env["stock.quant"].search(
+            [
+                ("product_id", "=", self.product_id.id),
+                ("lot_id", "=", self.lot_id.id),
+                ("location_id", "=", self.location_id.id),
+            ]
+        )
+        return quants.filtered(
+            lambda q: self.uom_id.compare(q.quantity - q.reserved_quantity, 0) > 0
+        ).sorted(lambda q: (bool(q.package_id or q.owner_id), q.in_date, q.id))
+
+    def _prepare_line_vals(self):
+        """One line per quant taken, with its package and owner: the owner
+        stays the owner at the destination; the package goes along when the
+        line takes all its content, otherwise the quantity leaves it."""
+        lines = []
+        remaining = self.quantity
+        for quant in self._qs_source_quants():
+            if self.uom_id.compare(remaining, 0) <= 0:
+                break
+            taken = min(remaining, quant.quantity - quant.reserved_quantity)
+            remaining -= taken
+            package = quant.package_id
+            content = package.quant_ids.filtered(lambda q: not q.uom_id.is_zero(q.quantity))
+            whole_package = (
+                package
+                and not package.child_package_ids
+                and content == quant
+                and self.uom_id.compare(taken, quant.quantity) == 0
+            )
+            lines.append(
                 Command.create(
                     {
                         "product_id": self.product_id.id,
                         "uom_id": self.uom_id.id,
-                        "quantity": self.quantity,
+                        "quantity": taken,
                         "location_id": self.location_id.id,
                         "location_dest_id": self.location_dest_id.id,
                         "company_id": self.company_id.id,
                         "lot_id": self.lot_id.id,
+                        "package_id": package.id,
+                        "result_package_id": package.id if whole_package else False,
+                        "owner_id": quant.owner_id.id,
                         "picked": True,
                     }
                 )
-            ],
-        }
-        return values
+            )
+        return lines

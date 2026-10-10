@@ -119,6 +119,15 @@ class StockMoveLine(models.Model):
         outer = cache.get(_FREEING_KEY)
         cache[_FREEING_KEY] = True
         try:
-            return super()._free_reservation(*args, **kwargs)
+            moves = super()._free_reservation(*args, **kwargs)
         finally:
             cache[_FREEING_KEY] = outer
+        # Odoo reserved the freed moves again where it could: a commitment
+        # still short of its quantity says so instead of staying silent.
+        lines = (
+            self.env["qs.stock.commitment.line"]
+            .sudo()
+            .search([("reservation_id.move_id", "in", moves.ids), ("state", "=", "committed")])
+        )
+        lines._qs_notify_freed_reservation()
+        return moves

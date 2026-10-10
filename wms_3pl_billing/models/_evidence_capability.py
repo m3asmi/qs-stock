@@ -31,3 +31,24 @@ def has_risk_link_capability(records):
 
 def with_risk_link_capability(records):
     return records.with_context(**{_RISK_LINK_CONTEXT_KEY: _RISK_LINK_CAPABILITY})
+
+
+# Stock d'ouverture repris à la mise en service : sa couverture du risque a été
+# facturée par l'ancien système (décision de Rachid du 9 octobre 2026). Seule la
+# reprise (wms_initial_stock) détient cette capacité ; elle ne permet que de
+# créer une palette déjà facturée, sans ligne de facture Odoo.
+_PRIOR_RISK_COVERAGE_CONTEXT_KEY = "_wms_prior_risk_coverage_capability"
+_PRIOR_RISK_COVERAGE_CAPABILITY = object()
+
+
+def has_prior_risk_coverage_capability(records):
+    return (
+        records.env.context.get(_PRIOR_RISK_COVERAGE_CONTEXT_KEY)
+        is _PRIOR_RISK_COVERAGE_CAPABILITY
+    )
+
+
+def with_prior_risk_coverage_capability(records):
+    return records.with_context(
+        **{_PRIOR_RISK_COVERAGE_CONTEXT_KEY: _PRIOR_RISK_COVERAGE_CAPABILITY}
+    )

@@ -19,7 +19,10 @@ ligne de facture explicite produite par ``contract.line._qty_insurance``
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
-from ._evidence_capability import has_risk_link_capability
+from ._evidence_capability import (
+    has_prior_risk_coverage_capability,
+    has_risk_link_capability,
+)
 
 # Champs restreints en écriture après facturation de la couverture du risque
 # (« Modification valeur — Autorisation restreinte + historique »).
@@ -236,7 +239,18 @@ class WmsPallet(models.Model):
             "risk_coverage_invoiced",
             "risk_coverage_invoice_line_id",
         }
-        if any(server_fields & vals.keys() for vals in vals_list):
+        prior_coverage = has_prior_risk_coverage_capability(self)
+        if any(
+            server_fields & vals.keys()
+            # Seule exception : une palette du stock d'ouverture naît facturée,
+            # sans ligne de facture Odoo (capacité de la reprise du stock).
+            and not (
+                prior_coverage
+                and vals.keys() & server_fields == {"risk_coverage_invoiced"}
+                and vals["risk_coverage_invoiced"] is True
+            )
+            for vals in vals_list
+        ):
             raise UserError(
                 _(
                     "Risk-coverage billing fields are server-managed and "

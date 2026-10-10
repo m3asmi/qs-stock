@@ -817,3 +817,69 @@ msgstr "Seule une réception entrante a une arrivée."
 #: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_form
 msgid "Print Pallet Labels"
 msgstr "Imprimer les étiquettes palette"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_arrival__carrier_id
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__carrier_id
+msgid "Carrier"
+msgstr "Transporteur"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_arrival__driver_name
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__driver_name
+msgid "Driver Name"
+msgstr "Nom du chauffeur"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "Location chosen for pallet %(pallet)s: %(location)s"
+msgstr "Emplacement choisi pour la palette %(pallet)s : %(location)s"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "Chosen location removed for pallet %(pallet)s."
+msgstr "Emplacement choisi retiré pour la palette %(pallet)s."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "Proposal %(rank)s: %(location)s (%(capacity)s)"
+msgstr "Proposition %(rank)s : %(location)s (%(capacity)s)"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "Proposal %(rank)s: %(location)s"
+msgstr "Proposition %(rank)s : %(location)s"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "No proposal."
+msgstr "Aucune proposition."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "Line moved from control sheet %(sheet)s."
+msgstr "Ligne déplacée depuis la fiche de contrôle %(sheet)s."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "Pallet %(pallet)s moved from control sheet %(sheet)s, where its location had already been chosen: %(location)s"
+msgstr "Palette %(pallet)s déplacée depuis la fiche de contrôle %(sheet)s, où son emplacement avait déjà été choisi : %(location)s"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "Pallet %(pallet)s replaces pallet %(previous)s on this line, whose location had already been chosen: %(location)s"
+msgstr "La palette %(pallet)s remplace la palette %(previous)s sur cette ligne, dont l'emplacement avait déjà été choisi : %(location)s"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "This line previously held pallet %(previous)s."
+msgstr "Cette ligne portait auparavant la palette %(previous)s."

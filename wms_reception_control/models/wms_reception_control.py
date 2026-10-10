@@ -36,6 +36,8 @@ class WmsReceptionControl(models.Model):
             "arrival_datetime",
             "client_bl_number",
             "truck_plate",
+            "carrier_id",
+            "driver_name",
             "bl_attachment_ids",
         }
     )
@@ -90,6 +92,16 @@ class WmsReceptionControl(models.Model):
         help="Document d'origine attaché à la réception.",
     )
     truck_plate = fields.Char(string="Truck Plate")
+    # Décision du 9 octobre 2026 : l'arrivée nomme le transporteur, choisi
+    # parmi les contacts, et le chauffeur. L'assistant d'arrivée exige le
+    # transporteur ; la fiche ne l'impose pas, car celles ouvertes avant cette
+    # décision, ou à la main depuis la réception, n'en ont pas.
+    carrier_id = fields.Many2one(
+        comodel_name="res.partner",
+        string="Carrier",
+        check_company=True,
+    )
+    driver_name = fields.Char()
     receptionist_id = fields.Many2one(
         comodel_name="res.users",
         string="Receptionist",

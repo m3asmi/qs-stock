@@ -8,9 +8,13 @@ from odoo.exceptions import UserError
 class WmsReceptionArrival(models.TransientModel):
     """Enregistrer l'arrivée d'un camion (spec R2, invariant 7).
 
-    Le gardien ou le réceptionniste saisit l'immatriculation et l'heure ;
-    la fiche de contrôle naît alors, rattachée à la réception et pré-remplie
-    des palettes annoncées par le listing. Il n'en naît jamais deux.
+    Le gardien ou le réceptionniste saisit l'immatriculation, le transporteur,
+    le chauffeur s'il le connaît, et l'heure ; la fiche de contrôle naît
+    alors, rattachée à la réception et pré-remplie des palettes annoncées par
+    le listing. Il n'en naît jamais deux.
+
+    Décision du 9 octobre 2026 : le transporteur, choisi parmi les contacts,
+    est exigé à l'arrivée ; le nom du chauffeur reste facultatif.
     """
 
     _name = "wms.reception.arrival"
@@ -23,6 +27,12 @@ class WmsReceptionArrival(models.TransientModel):
         readonly=True,
     )
     truck_plate = fields.Char(string="Truck Plate", required=True)
+    carrier_id = fields.Many2one(
+        comodel_name="res.partner",
+        string="Carrier",
+        required=True,
+    )
+    driver_name = fields.Char()
     arrival_datetime = fields.Datetime(
         string="Arrival",
         required=True,
@@ -49,6 +59,8 @@ class WmsReceptionArrival(models.TransientModel):
             "owner_id": (owner or picking.partner_id).id,
             "listing_id": listing.id,
             "truck_plate": self.truck_plate,
+            "carrier_id": self.carrier_id.id,
+            "driver_name": self.driver_name,
             "arrival_datetime": self.arrival_datetime,
         }
         if listing:

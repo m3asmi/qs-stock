@@ -8,6 +8,8 @@
                 <group>
                     <field name="picking_id"/>
                     <field name="truck_plate"/>
+                    <field name="carrier_id"/>
+                    <field name="driver_name"/>
                     <field name="arrival_datetime"/>
                 </group>
                 <footer>

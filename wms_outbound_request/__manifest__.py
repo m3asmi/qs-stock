@@ -4,7 +4,7 @@
     "name": "Outbound Request",
     "summary": "Demande de sortie client : import Excel, cloisonnement par "
     "propriétaire, proposition de palettes et génération du picking",
-    "version": "20.0.2.1.0",
+    "version": "20.0.2.2.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "LGPL-3",
@@ -25,6 +25,9 @@
         # Les profils qui peuvent déroger à la règle « une sortie naît d'une
         # demande ».
         "wms_security",
+        # Pas de livraison négative (décision du 9 octobre 2026) : installer
+        # les sorties installe la règle, au lieu d'une installation à la main.
+        "stock_no_negative",
     ],
     "data": [
         "security/wms_outbound_request_groups.xml",

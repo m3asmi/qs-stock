@@ -3,3 +3,4 @@
 from . import wms_outbound_request
 from . import wms_outbound_request_line
 from . import stock_picking
+from . import stock_quant

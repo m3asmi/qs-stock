@@ -1,0 +1,829 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* qs_stock_reservation
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0\n"
+"Report-Msgid-Bugs-To: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
+msgid ""
+"%(location)s is not an internal stock location: stock is committed from an "
+"internal location only."
+msgstr ""
+"%(location)s n'est pas un emplacement de stock interne : le stock ne "
+"s'engage que depuis un emplacement interne."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
+msgid ""
+"%(name)s cannot be committed: %(product)s, lot %(lot)s, %(requested)s "
+"%(uom)s requested, %(available)s %(uom)s available in %(location)s."
+msgstr ""
+"%(name)s ne peut pas être engagé : %(product)s, lot %(lot)s, %(requested)s "
+"%(uom)s demandés, %(available)s %(uom)s disponibles dans %(location)s."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
+msgid "%(name)s has no line to commit."
+msgstr "%(name)s n'a aucune ligne à engager."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
+msgid "%(name)s is handed over once all its lines are."
+msgstr "%(name)s n'est cédé qu'une fois toutes ses lignes cédées."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
+msgid ""
+"%(name)s is no longer a draft: its lines cannot be added, removed or "
+"changed. Release it and commit again."
+msgstr ""
+"%(name)s n'est plus un brouillon : ses lignes ne peuvent être ni ajoutées, "
+"ni supprimées, ni modifiées. Libérez-le et engagez-le de nouveau."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
+msgid ""
+"%(name)s is no longer a draft: only its alert date can change. Release it "
+"and commit again."
+msgstr ""
+"%(name)s n'est plus un brouillon : seule sa date d'alerte peut changer. "
+"Libérez-le et engagez-le de nouveau."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
+msgid "%(product)s is not tracked in stock: it cannot be committed."
+msgstr "%(product)s n'est pas suivi en stock : il ne peut pas être engagé."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
+msgid ""
+"%(product)s, lot %(lot)s: %(reserved)s %(uom)s reserved of %(committed)s "
+"%(uom)s committed."
+msgstr ""
+"%(product)s, lot %(lot)s : %(reserved)s %(uom)s réservés sur %(committed)s "
+"%(uom)s engagés."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
+msgid "%(record)s cannot go from %(old)s to %(new)s."
+msgstr "%(record)s ne peut pas passer de %(old)s à %(new)s."
+
+#. module: qs_stock_reservation
+#: model_terms:ir.ui.view,arch_db:qs_stock_reservation.res_config_settings_view_form
+msgid "<span> days</span>"
+msgstr "<span> jours</span>"
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
+msgid "A commitment is handed over only by its stock move."
+msgstr "Un engagement n'est cédé que par son mouvement de stock."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
+msgid "A line of %(name)s follows the state of its commitment."
+msgstr "Une ligne de %(name)s suit l'état de son engagement."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
+msgid ""
+"A line of %(name)s is handed over only with the stock move that took it "
+"over."
+msgstr ""
+"Une ligne de %(name)s n'est cédée qu'avec le mouvement de stock qui l'a "
+"reprise."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
+msgid "A stock commitment is created in draft."
+msgstr "Un engagement de stock est créé en brouillon."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
+msgid "A stock commitment line is created in draft."
+msgstr "Une ligne d'engagement de stock est créée en brouillon."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__message_needaction
+msgid "Action Needed"
+msgstr "Action requise"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__activity_ids
+msgid "Activities"
+msgstr "Activités"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__activity_exception_decoration
+msgid "Activity Exception Decoration"
+msgstr "Indicateur d'exception d'activité"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__activity_plans_ids
+msgid "Activity Plans"
+msgstr "Plans d'activité"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__activity_state
+msgid "Activity State"
+msgstr "Statut de l'activité"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__activity_type_icon
+msgid "Activity Type Icon"
+msgstr "Icône de type d'activité"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__alert_date
+msgid "Alert Date"
+msgstr "Date d'alerte"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__message_attachment_count
+msgid "Attachment Count"
+msgstr "Nombre de pièces jointes"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__user_id
+msgid "Author"
+msgstr "Auteur"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_availability__available_qty
+msgid "Available"
+msgstr "Disponible"
+
+#. module: qs_stock_reservation
+#: model_terms:ir.ui.view,arch_db:qs_stock_reservation.qs_stock_commitment_view_form
+msgid "Cancel"
+msgstr "Annuler"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields.selection,name:qs_stock_reservation.selection__qs_stock_commitment__state__cancelled
+#: model:ir.model.fields.selection,name:qs_stock_reservation.selection__qs_stock_commitment_line__state__cancelled
+msgid "Cancelled"
+msgstr "Annulé"
+
+#. module: qs_stock_reservation
+#: model_terms:ir.ui.view,arch_db:qs_stock_reservation.qs_stock_commitment_view_form
+msgid "Commit"
+msgstr "Engager"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__commitment_id
+msgid "Commitment"
+msgstr "Engagement"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_res_company__qs_commitment_alert_days
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_res_config_settings__qs_commitment_alert_days
+msgid "Commitment Alert Delay"
+msgstr "Délai d'alerte des engagements"
+
+#. module: qs_stock_reservation
+#: model:ir.module.module,summary:base.module_qs_stock_reservation
+msgid ""
+"Commitment of a product and its lots to an order, a file or a study, weeks "
+"before the manufacturing order that takes it over."
+msgstr ""
+"Engagement d'un article et de ses lots envers une commande, un dossier ou "
+"une étude, des semaines avant l'ordre de fabrication qui le reprend."
+
+#. module: qs_stock_reservation
+#: model:mail.activity.type,name:qs_stock_reservation.mail_activity_type_commitment_shortage
+msgid "Commitment short of stock"
+msgstr "Engagement à court de stock"
+
+#. module: qs_stock_reservation
+#: model:mail.activity.type,name:qs_stock_reservation.mail_activity_type_commitment_review
+msgid "Commitment to review"
+msgstr "Engagement à revoir"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_availability__committed_qty
+#: model:ir.model.fields.selection,name:qs_stock_reservation.selection__qs_stock_commitment__state__committed
+#: model:ir.model.fields.selection,name:qs_stock_reservation.selection__qs_stock_commitment_line__state__committed
+#: model_terms:ir.ui.view,arch_db:qs_stock_reservation.qs_stock_commitment_availability_view_search
+#: model_terms:ir.ui.view,arch_db:qs_stock_reservation.qs_stock_commitment_view_search
+msgid "Committed"
+msgstr "Engagé"
+
+#. module: qs_stock_reservation
+#: model:ir.actions.act_window,name:qs_stock_reservation.qs_stock_commitment_availability_action
+#: model:ir.ui.menu,name:qs_stock_reservation.qs_stock_commitment_availability_menu
+msgid "Committed Stock Availability"
+msgstr "Disponibilité du stock engagé"
+
+#. module: qs_stock_reservation
+#: model:ir.model,name:qs_stock_reservation.model_res_company
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__company_id
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_availability__company_id
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: qs_stock_reservation
+#: model:ir.model,name:qs_stock_reservation.model_res_config_settings
+msgid "Config Settings"
+msgstr "Paramètres de configuration"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__create_uid
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__create_date
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: qs_stock_reservation
+#: model:res.groups,comment:qs_stock_reservation.group_stock_commitment
+msgid ""
+"Creates, reads and modifies stock commitments, and commits them. Releasing "
+"and cancelling stay with the inventory administrators."
+msgstr ""
+"Crée, lit et modifie les engagements de stock, et les engage. La libération "
+"et l'annulation restent aux administrateurs de l'inventaire."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment__alert_date
+msgid ""
+"Date from which the commitment is flagged for review. A commitment is never "
+"released automatically."
+msgstr ""
+"Date à partir de laquelle l'engagement est signalé à revoir. Un engagement "
+"n'est jamais libéré automatiquement."
+
+#. module: qs_stock_reservation
+#: model_terms:ir.ui.view,arch_db:qs_stock_reservation.res_config_settings_view_form
+msgid ""
+"Days after which a committed stock commitment is flagged for review by "
+"default. It is never released automatically."
+msgstr ""
+"Nombre de jours après lequel un engagement de stock engagé est signalé à "
+"revoir par défaut. Il n'est jamais libéré automatiquement."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_res_company__qs_commitment_alert_days
+#: model:ir.model.fields,help:qs_stock_reservation.field_res_config_settings__qs_commitment_alert_days
+msgid ""
+"Days after which a committed stock commitment is flagged for review, by "
+"default. A commitment is never released automatically."
+msgstr ""
+"Nombre de jours après lequel un engagement de stock engagé est signalé à "
+"revoir, par défaut. Un engagement n'est jamais libéré automatiquement."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment_availability__uom_id
+msgid "Default unit of measure used for all stock operations."
+msgstr ""
+"Unité de mesure par défaut utilisée pour toutes les opérations de stock."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__display_name
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_availability__display_name
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__display_name
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_res_company__display_name
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_res_config_settings__display_name
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_stock_move__display_name
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_stock_move_line__display_name
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_stock_reservation__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment__origin
+msgid "Displayed reference of the source document."
+msgstr "Référence affichée du document d'origine."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields.selection,name:qs_stock_reservation.selection__qs_stock_commitment__state__draft
+#: model:ir.model.fields.selection,name:qs_stock_reservation.selection__qs_stock_commitment_line__state__draft
+#: model_terms:ir.ui.view,arch_db:qs_stock_reservation.qs_stock_commitment_view_search
+msgid "Draft"
+msgstr "Brouillon"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__message_follower_ids
+msgid "Followers"
+msgstr "Abonnés"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__message_partner_ids
+msgid "Followers (Partners)"
+msgstr "Abonnés (partenaires)"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields.selection,name:qs_stock_reservation.selection__qs_stock_commitment__state__handed_over
+#: model:ir.model.fields.selection,name:qs_stock_reservation.selection__qs_stock_commitment_line__state__handed_over
+msgid "Handed Over"
+msgstr "Cédé"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__handover_move_id
+msgid "Handover Move"
+msgstr "Mouvement de cession"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__has_message
+msgid "Has Message"
+msgstr "A un message"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__id
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_availability__id
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__id
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_res_company__id
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_res_config_settings__id
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_stock_move__id
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_stock_move_line__id
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_stock_reservation__id
+msgid "ID"
+msgstr "ID"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__activity_exception_icon
+msgid "Icon"
+msgstr "Icône"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment__activity_exception_icon
+msgid "Icon to indicate an exception activity."
+msgstr "Icône pour indiquer une activité d'exception."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment__message_needaction
+msgid "If checked, new messages require your attention."
+msgstr "Si coché, de nouveaux messages demandent votre attention."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment__message_has_error
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment__message_has_sms_error
+msgid "If checked, some messages have a delivery error."
+msgstr "Si coché, certains messages ont une erreur de distribution."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__message_is_follower
+msgid "Is Follower"
+msgstr "Est abonné"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__write_uid
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__write_uid
+msgid "Last Updated by"
+msgstr "Dernière modification par"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__write_date
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__write_date
+msgid "Last Updated on"
+msgstr "Dernière modification le"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__line_ids
+#: model_terms:ir.ui.view,arch_db:qs_stock_reservation.qs_stock_commitment_view_form
+msgid "Lines"
+msgstr "Lignes"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_availability__location_id
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__location_id
+#: model_terms:ir.ui.view,arch_db:qs_stock_reservation.qs_stock_commitment_availability_view_search
+msgid "Location"
+msgstr "Emplacement"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_availability__lot_id
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__lot_id
+msgid "Lot"
+msgstr "Lot"
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
+msgid "Lot %(lot)s belongs to %(lot_product)s, not to %(product)s."
+msgstr "Le lot %(lot)s appartient à %(lot_product)s, pas à %(product)s."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment__activity_type_icon
+msgid "Material Symbols icon e.g. checklist"
+msgstr "Icône Material Symbols, par exemple checklist"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__message_has_error
+msgid "Message Delivery error"
+msgstr "Erreur de distribution de message"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__message_ids
+msgid "Messages"
+msgstr "Messages"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment__res_model
+msgid "Model of the document the stock is committed to."
+msgstr "Modèle du document auquel le stock est engagé."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__my_activity_date_deadline
+msgid "My Activity Deadline"
+msgstr "Échéance de mon activité"
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
+msgid "New"
+msgstr "Nouveau"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__activity_date_deadline
+msgid "Next Activity Deadline"
+msgstr "Date limite de l'activité à venir"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__activity_summary
+msgid "Next Activity Summary"
+msgstr "Résumé de l'activité suivante"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__activity_type_id
+msgid "Next Activity Type"
+msgstr "Type d'activités à venir"
+
+#. module: qs_stock_reservation
+#: model:res.groups.privilege,placeholder:qs_stock_reservation.res_groups_privilege_stock_commitment
+msgid "No"
+msgstr "Non"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__message_needaction_counter
+msgid "Number of Actions"
+msgstr "Nombre d'actions"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__message_has_error_counter
+msgid "Number of errors"
+msgstr "Nombre d'erreurs"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment__message_needaction_counter
+msgid "Number of messages requiring action"
+msgstr "Nombre de messages demandant une action"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment__message_has_error_counter
+msgid "Number of messages with delivery error"
+msgstr "Nombre de messages avec une erreur de distribution"
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
+msgid ""
+"Odoo freed part of the stock reserved by this commitment, which the stock no"
+" longer covers:"
+msgstr ""
+"Odoo a libéré une partie du stock réservé par cet engagement, que le stock "
+"ne couvre plus :"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_availability__physical_qty
+msgid "On Hand"
+msgstr "En stock"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment_availability__available_qty
+msgid "On hand minus everything reserved."
+msgstr "En stock moins tout ce qui est réservé."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
+msgid "Only a draft or cancelled stock commitment is deleted."
+msgstr "Seul un engagement de stock brouillon ou annulé se supprime."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
+msgid ""
+"Only its author or an inventory administrator releases or cancels a stock "
+"commitment."
+msgstr ""
+"Seuls son auteur ou un administrateur de l'inventaire libèrent ou annulent "
+"un engagement de stock."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
+msgid "Only stock commitment users commit stock."
+msgstr "Seuls les utilisateurs des engagements de stock engagent du stock."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__origin
+msgid "Origin"
+msgstr "Origine"
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
+msgid ""
+"Part of the stock reserved by this commitment was freed: release it and "
+"commit again, or keep what it still holds."
+msgstr ""
+"Une partie du stock réservé par cet engagement a été libérée : libérez-le et"
+" engagez-le de nouveau, ou gardez ce qu'il retient encore."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__partner_id
+msgid "Partner"
+msgstr "Partenaire"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_availability__product_id
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__product_id
+#: model_terms:ir.ui.view,arch_db:qs_stock_reservation.qs_stock_commitment_availability_view_search
+#: model_terms:ir.ui.view,arch_db:qs_stock_reservation.qs_stock_commitment_view_search
+msgid "Product"
+msgstr "Article"
+
+#. module: qs_stock_reservation
+#: model:ir.model,name:qs_stock_reservation.model_stock_move_line
+msgid "Product Moves (Stock Move Line)"
+msgstr "Mouvements d'article (ligne de mouvement de stock)"
+
+#. module: qs_stock_reservation
+#: model:ir.module.module,shortdesc:base.module_qs_stock_reservation
+msgid "QS Stock Commitments"
+msgstr "QS Engagements de stock"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__quantity
+msgid "Quantity"
+msgstr "Quantité"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment_line__reserved_quantity
+msgid ""
+"Quantity the reservation of a committed line holds now, in the line's unit: "
+"below the committed quantity when Odoo freed part of it."
+msgstr ""
+"Quantité que la réservation d'une ligne engagée retient maintenant, dans "
+"l'unité de la ligne : inférieure à la quantité engagée quand Odoo en a "
+"libéré une partie."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment__res_id
+msgid "Record of the document the stock is committed to."
+msgstr "Enregistrement du document auquel le stock est engagé."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__name
+msgid "Reference"
+msgstr "Référence"
+
+#. module: qs_stock_reservation
+#: model_terms:ir.ui.view,arch_db:qs_stock_reservation.qs_stock_commitment_view_form
+msgid "Release"
+msgstr "Libérer"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields.selection,name:qs_stock_reservation.selection__qs_stock_commitment__state__released
+#: model:ir.model.fields.selection,name:qs_stock_reservation.selection__qs_stock_commitment_line__state__released
+msgid "Released"
+msgstr "Libéré"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__reservation_id
+msgid "Reservation"
+msgstr "Réservation"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__reserved_quantity
+msgid "Reserved"
+msgstr "Réservé"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_availability__other_reserved_qty
+msgid "Reserved Otherwise"
+msgstr "Réservé par ailleurs"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment_availability__committed_qty
+msgid "Reserved by committed stock commitments."
+msgstr "Réservé par les engagements de stock engagés."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment_availability__other_reserved_qty
+msgid "Reserved by other stock moves."
+msgstr "Réservé par d'autres mouvements de stock."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__activity_user_id
+msgid "Responsible User"
+msgstr "Utilisateur responsable"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__message_has_sms_error
+msgid "SMS Delivery error"
+msgstr "Erreur de distribution de SMS"
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
+#: model:mail.activity.type,summary:qs_stock_reservation.mail_activity_type_commitment_shortage
+msgid "Short of stock"
+msgstr "À court de stock"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__res_model
+msgid "Source Model"
+msgstr "Modèle d'origine"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__res_id
+msgid "Source Record"
+msgstr "Enregistrement d'origine"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__state
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__state
+msgid "State"
+msgstr "État"
+
+#. module: qs_stock_reservation
+#: model_terms:ir.ui.view,arch_db:qs_stock_reservation.qs_stock_commitment_view_search
+msgid "Status"
+msgstr "Statut"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment__activity_state
+msgid ""
+"Status based on activities\n"
+"Overdue: Due date is already passed\n"
+"Today: Activity date is today\n"
+"Planned: Future activities."
+msgstr ""
+"Statut basé sur les activités\n"
+"En retard : l'échéance est déjà dépassée\n"
+"Aujourd'hui : la date d'activité est aujourd'hui\n"
+"Planifié : activités futures."
+
+#. module: qs_stock_reservation
+#: model:ir.model,name:qs_stock_reservation.model_qs_stock_commitment
+msgid "Stock Commitment"
+msgstr "Engagement de stock"
+
+#. module: qs_stock_reservation
+#: model_terms:ir.ui.view,arch_db:qs_stock_reservation.res_config_settings_view_form
+msgid "Stock Commitment Alert"
+msgstr "Alerte des engagements de stock"
+
+#. module: qs_stock_reservation
+#: model:ir.model,name:qs_stock_reservation.model_qs_stock_commitment_availability
+msgid "Stock Commitment Availability"
+msgstr "Disponibilité des engagements de stock"
+
+#. module: qs_stock_reservation
+#: model:ir.model,name:qs_stock_reservation.model_qs_stock_commitment_line
+msgid "Stock Commitment Line"
+msgstr "Ligne d'engagement de stock"
+
+#. module: qs_stock_reservation
+#: model:ir.actions.act_window,name:qs_stock_reservation.qs_stock_commitment_action
+#: model:ir.ui.menu,name:qs_stock_reservation.qs_stock_commitment_menu
+#: model:res.groups,name:qs_stock_reservation.group_stock_commitment
+msgid "Stock Commitments"
+msgstr "Engagements de stock"
+
+#. module: qs_stock_reservation
+#: model:ir.model,name:qs_stock_reservation.model_stock_move
+msgid "Stock Move"
+msgstr "Mouvement de stock"
+
+#. module: qs_stock_reservation
+#: model:ir.model,name:qs_stock_reservation.model_stock_reservation
+msgid "Stock Reservation"
+msgstr "Réservation de stock"
+
+#. module: qs_stock_reservation
+#: model:res.groups.privilege,name:qs_stock_reservation.res_groups_privilege_stock_commitment
+msgid "Stock commitments"
+msgstr "Engagements de stock"
+
+#. module: qs_stock_reservation
+#: model:ir.actions.server,name:qs_stock_reservation.ir_cron_commitment_alert_review_ir_actions_server
+msgid "Stock commitments: review those past their alert date"
+msgstr "Engagements de stock : revoir ceux dont la date d'alerte est passée"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment_line__location_id
+msgid "Stock location the quantity is reserved from."
+msgstr "Emplacement de stock d'où la quantité est réservée."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment_line__handover_move_id
+msgid "Stock move that took the commitment over."
+msgstr "Mouvement de stock qui a repris l'engagement."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
+msgid ""
+"The alert date of this stock commitment has passed: release it or set a "
+"later alert date."
+msgstr ""
+"La date d'alerte de cet engagement de stock est passée : libérez-le ou fixez"
+" une date d'alerte plus tardive."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
+msgid "The committed quantity of %(product)s must be positive."
+msgstr "La quantité engagée de %(product)s doit être positive."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
+msgid "The company of a stock commitment cannot be changed."
+msgstr "La société d'un engagement de stock ne peut pas être changée."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
+msgid ""
+"The reservation and the handover move of a commitment line are set by the "
+"system only."
+msgstr ""
+"La réservation et le mouvement de cession d'une ligne d'engagement ne sont "
+"fixés que par le système."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/stock_reservation.py:0
+msgid ""
+"This reservation belongs to the stock commitment %(name)s: release or cancel"
+" the commitment instead."
+msgstr ""
+"Cette réservation appartient à l'engagement de stock %(name)s : libérez ou "
+"annulez plutôt l'engagement."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
+#: model:mail.activity.type,summary:qs_stock_reservation.mail_activity_type_commitment_review
+msgid "To review"
+msgstr "À revoir"
+
+#. module: qs_stock_reservation
+#: model_terms:ir.ui.view,arch_db:qs_stock_reservation.qs_stock_commitment_availability_view_list
+msgid "Total"
+msgstr "Total"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment__activity_exception_decoration
+msgid "Type of the exception activity on record."
+msgstr "Type d'activité d'exception enregistrée."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_availability__uom_id
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__uom_id
+msgid "Unit"
+msgstr "Unité"
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment_line__lot_id
+msgid "Without a lot, the line commits a quantity of the product."
+msgstr "Sans lot, la ligne engage une quantité de l'article."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
+msgid "any"
+msgstr "quelconque"

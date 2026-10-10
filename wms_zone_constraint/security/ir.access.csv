@@ -10,3 +10,5 @@ access_wms_zone_derogation_finance_read,wms.zone.derogation finance read,wms.zon
 wms_zone_derogation_company_rule,Zone Derogation: multi-company,wms.zone.derogation,,crud,"[('company_id', 'in', company_ids + [False])]"
 access_wms_zone_derogation_wizard_request,wms.zone.derogation.wizard request,wms.zone.derogation.wizard,wms_security.group_derogation_request,crud,
 access_wms_zone_derogation_wizard_authorize,wms.zone.derogation.wizard authorize,wms.zone.derogation.wizard,wms_security.group_derogation_authorize,crud,
+access_wms_zone_refusal_manager,wms.zone.refusal manager read,wms.zone.refusal,stock.group_stock_manager,r,
+wms_zone_refusal_company_rule,Zone Refusal: multi-company,wms.zone.refusal,,crud,"[('company_id', 'in', company_ids + [False])]"

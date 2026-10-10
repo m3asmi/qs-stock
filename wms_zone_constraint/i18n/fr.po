@@ -20,6 +20,11 @@ msgstr ""
 
 
 #. module: wms_zone_constraint
+#: model_terms:ir.actions.act_window,help:wms_zone_constraint.action_wms_zone_refusal
+msgid "A move into a zone whose storage category is incompatible with the product is refused; it is recorded here even though the refused operation is cancelled."
+msgstr "Un mouvement vers une zone dont la catégorie sanitaire est incompatible avec l'article est refusé ; il est consigné ici, même si l'opération refusée est annulée."
+
+#. module: wms_zone_constraint
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__message_needaction
 msgid "Action Needed"
 msgstr "Nécessite une action"
@@ -97,6 +102,21 @@ msgid "Company"
 msgstr "Société"
 
 #. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__company_id
+msgid "Company ID"
+msgstr "ID de la société"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_refusal__company_id
+msgid "Company of the refused move: each company sees only its own refusals."
+msgstr "Société du mouvement refusé : chaque société ne voit que ses propres refus."
+
+#. module: wms_zone_constraint
+#: model:ir.model,name:wms_zone_constraint.model_res_config_settings
+msgid "Config Settings"
+msgstr "Paramètres de configuration"
+
+#. module: wms_zone_constraint
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__confirmed_datetime
 msgid "Confirmed Datetime"
 msgstr "Date de confirmation"
@@ -105,6 +125,7 @@ msgstr "Date de confirmation"
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_category__create_uid
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__create_uid
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation_wizard__create_uid
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__create_uid
 msgid "Created by"
 msgstr "Créé par"
 
@@ -112,15 +133,29 @@ msgstr "Créé par"
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_category__create_date
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__create_date
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation_wizard__create_date
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__create_date
 msgid "Created on"
 msgstr "Créé le"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__location_dest_name
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_refusal_search
+msgid "Destination Location"
+msgstr "Emplacement de destination"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__location_dest_id
+msgid "Destination Location ID"
+msgstr "ID de l'emplacement de destination"
 
 #. module: wms_zone_constraint
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_category__display_name
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__display_name
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation_wizard__display_name
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__display_name
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_product_template__display_name
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_res_company__display_name
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_res_config_settings__display_name
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_stock_location__display_name
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_stock_move__display_name
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_stock_move_line__display_name
@@ -141,6 +176,17 @@ msgstr "Abonnés (Partenaires)"
 #: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_derogation__activity_type_icon
 msgid "Font awesome icon e.g. fa-tasks"
 msgstr "Icône Font Awesome par ex. fa-tasks"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_res_config_settings__wms_zone_refusal_recipient_ids
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.res_config_settings_view_form_wms_zone_refusal
+msgid "Forbidden Zone Refusal Recipients"
+msgstr "Destinataires des refus en zone interdite"
+
+#. module: wms_zone_constraint
+#: model:ir.actions.server,name:wms_zone_constraint.ir_cron_wms_zone_refusal_digest_ir_actions_server
+msgid "Forbidden Zone Refusals: Daily Digest"
+msgstr "Refus en zone interdite : relevé quotidien"
 
 #. module: wms_zone_constraint
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__has_message
@@ -175,6 +221,12 @@ msgid "Incompatible Categories"
 msgstr "Catégories incompatibles"
 
 #. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_res_config_settings__wms_zone_refusal_recipient_ids
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.res_config_settings_view_form_wms_zone_refusal
+msgid "Internal users told once a day of the moves refused into a forbidden zone. Empty list: the notice goes to the company contact."
+msgstr "Utilisateurs internes prévenus une fois par jour des mouvements refusés en zone interdite. Liste vide : l'avis part au contact de la société."
+
+#. module: wms_zone_constraint
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__message_is_follower
 msgid "Is Follower"
 msgstr "Est un abonné"
@@ -183,6 +235,7 @@ msgstr "Est un abonné"
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_category__write_uid
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__write_uid
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation_wizard__write_uid
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__write_uid
 msgid "Last Updated by"
 msgstr "Mis à jour par"
 
@@ -190,8 +243,14 @@ msgstr "Mis à jour par"
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_category__write_date
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__write_date
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation_wizard__write_date
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__write_date
 msgid "Last Updated on"
 msgstr "Mis à jour le"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__lot_name
+msgid "Lot"
+msgstr "Lot"
 
 #. module: wms_zone_constraint
 #: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_product_template_zone_constraint_inherit
@@ -202,6 +261,12 @@ msgstr "Sanitaire ONSSA"
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__message_has_error
 msgid "Message Delivery error"
 msgstr "Erreur d'envoi du message"
+
+#. module: wms_zone_constraint
+#. odoo-python
+#: code:addons/wms_zone_constraint/models/wms_zone_refusal.py:0
+msgid "Moves refused into a forbidden zone: %s"
+msgstr "Mouvements refusés en zone interdite : %s"
 
 #. module: wms_zone_constraint
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__my_activity_date_deadline
@@ -224,6 +289,21 @@ msgid "Next Activity Type"
 msgstr "Type d'activités à venir"
 
 #. module: wms_zone_constraint
+#: model_terms:ir.actions.act_window,help:wms_zone_constraint.action_wms_zone_refusal
+msgid "No move refused into a forbidden zone."
+msgstr "Aucun mouvement refusé en zone interdite."
+
+#. module: wms_zone_constraint
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_refusal_search
+msgid "Not Notified"
+msgstr "Non signalés"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__notified
+msgid "Notified"
+msgstr "Signalé"
+
+#. module: wms_zone_constraint
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__message_needaction_counter
 msgid "Number of Actions"
 msgstr "Nombre d'actions"
@@ -244,14 +324,40 @@ msgid "Number of messages with delivery error"
 msgstr "Nombre de messages avec des erreurs d'envoi"
 
 #. module: wms_zone_constraint
+#. odoo-python
+#: code:addons/wms_zone_constraint/models/res_config_settings.py:0
+msgid "Only contacts of internal users can receive the forbidden zone refusals, since the digest names several clients' goods: %s"
+msgstr "Seuls les contacts d'utilisateurs internes peuvent recevoir les refus en zone interdite, car le relevé nomme les marchandises de plusieurs clients : %s"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__pallet_name
+msgid "Pallet"
+msgstr "Palette"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_refusal__pallet_name
+msgid "Pallet reference, or the package name when the package is not a pallet."
+msgstr "Référence de la palette, ou nom du colis quand ce n'est pas une palette."
+
+#. module: wms_zone_constraint
 #: model:ir.model,name:wms_zone_constraint.model_product_template
 msgid "Product"
 msgstr "Produit"
 
 #. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__product_id
+msgid "Product ID"
+msgstr "ID de l'article"
+
+#. module: wms_zone_constraint
 #: model:ir.model,name:wms_zone_constraint.model_stock_move_line
 msgid "Product Moves (Stock Move Line)"
 msgstr "Mouvements de produit (Ligne de mouvement de stock)"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__product_name
+msgid "Product Name"
+msgstr "Article"
 
 #. module: wms_zone_constraint
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_product_product__wms_zone_category_id
@@ -265,6 +371,31 @@ msgid "Products assigned to any of these categories cannot be moved into zones t
 msgstr "Les articles affectés à l'une de ces catégories ne peuvent pas être déplacés vers des zones qui portent cette catégorie."
 
 #. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__reason
+msgid "Reason"
+msgstr "Motif"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__refusal_date
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_refusal_search
+msgid "Refused On"
+msgstr "Refusé le"
+
+#. module: wms_zone_constraint
+#: model:ir.model,name:wms_zone_constraint.model_wms_zone_refusal
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_refusal_form
+msgid "Refused Zone Move"
+msgstr "Mouvement refusé en zone interdite"
+
+#. module: wms_zone_constraint
+#: model:ir.actions.act_window,name:wms_zone_constraint.action_wms_zone_refusal
+#: model:ir.ui.menu,name:wms_zone_constraint.menu_wms_zone_refusal
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_refusal_list
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_refusal_search
+msgid "Refused Zone Moves"
+msgstr "Mouvements refusés en zone interdite"
+
+#. module: wms_zone_constraint
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__activity_user_id
 msgid "Responsible User"
 msgstr "Utilisateur responsable"
@@ -273,6 +404,21 @@ msgstr "Utilisateur responsable"
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__message_has_sms_error
 msgid "SMS Delivery error"
 msgstr "Erreur d'envoi SMS"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_refusal__notified
+msgid "Set once the attempt has been sent in the daily digest: each attempt is sent once."
+msgstr "Coché dès que la tentative est partie dans le relevé quotidien : chaque tentative part une fois."
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__location_name
+msgid "Source Location"
+msgstr "Emplacement d'origine"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__location_id
+msgid "Source Location ID"
+msgstr "ID de l'emplacement d'origine"
 
 #. module: wms_zone_constraint
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__state
@@ -301,6 +447,22 @@ msgid "Storage category for this zone. Stock moves into this zone will be blocke
 msgstr "Catégorie sanitaire de cette zone. Les mouvements de stock vers cette zone seront bloqués si la catégorie sanitaire de l'article est déclarée incompatible."
 
 #. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_refusal__reason
+msgid "The refusal message shown to the user."
+msgstr "Le message de refus affiché à l'utilisateur."
+
+#. module: wms_zone_constraint
+#. odoo-python
+#: code:addons/wms_zone_constraint/models/wms_zone_refusal.py:0
+msgid "These moves were refused because the product's storage category is incompatible with the destination zone. Each attempt is reported once."
+msgstr "Ces mouvements ont été refusés : la catégorie sanitaire de l'article est incompatible avec la zone de destination. Chaque tentative n'est signalée qu'une fois."
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__picking_name
+msgid "Transfer"
+msgstr "Transfert"
+
+#. module: wms_zone_constraint
 #: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_derogation__activity_exception_decoration
 msgid "Type of the exception activity on record."
 msgstr "Type d'activité d'exception enregistrée."
@@ -309,6 +471,17 @@ msgstr "Type d'activité d'exception enregistrée."
 #: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_category__active
 msgid "Uncheck to disable this category without deleting it (useful during data migration to bypass the zone constraint)."
 msgstr "Décochez pour désactiver cette catégorie sans la supprimer (utile lors d'une migration de données, pour contourner la contrainte de zone)."
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__user_name
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_refusal_search
+msgid "User"
+msgstr "Utilisateur"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__user_id
+msgid "User ID"
+msgstr "ID de l'utilisateur"
 
 #. module: wms_zone_constraint
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__website_message_ids

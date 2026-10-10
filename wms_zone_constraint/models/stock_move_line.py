@@ -22,10 +22,8 @@ class StockMoveLine(models.Model):
         Palette entering a Chambre/Emplacement, checked against the ONSSA
         category Compatibility matrix; an active derogation is an
         Affectation exceptionnelle.
+
+        Un refus est consigné avant de remonter (``_wms_check_zone_line``).
         """
         for line in self:
-            line.move_id._wms_check_zone_pair(
-                line.product_id,
-                line.location_dest_id,
-                pallet_ref=line.move_id._wms_resolve_pallet_ref(line),
-            )
+            line.move_id._wms_check_zone_line(line)

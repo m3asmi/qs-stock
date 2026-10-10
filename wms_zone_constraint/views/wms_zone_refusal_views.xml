@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html). -->
+<odoo>
+    <!-- Mouvements refusés en zone interdite : un journal que les responsables de
+         stock lisent (qui, quand, quoi, d'où, vers où). Les droits n'ouvrent que
+         la lecture (security/ir.access.csv) : personne ne crée, ne modifie ni ne
+         supprime une trace ; seul le relevé quotidien la marque signalée. -->
+    <record id="view_wms_zone_refusal_list" model="ir.ui.view">
+        <field name="name">wms.zone.refusal.list</field>
+        <field name="model">wms.zone.refusal</field>
+        <field name="arch" type="xml">
+            <list string="Refused Zone Moves">
+                <field name="refusal_date"/>
+                <field name="user_name"/>
+                <field name="product_name"/>
+                <field name="lot_name" optional="show"/>
+                <field name="pallet_name" optional="show"/>
+                <field name="location_name"/>
+                <field name="location_dest_name"/>
+                <field name="picking_name"/>
+                <field name="notified" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_wms_zone_refusal_form" model="ir.ui.view">
+        <field name="name">wms.zone.refusal.form</field>
+        <field name="model">wms.zone.refusal</field>
+        <field name="arch" type="xml">
+            <form string="Refused Zone Move">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="refusal_date"/>
+                            <field name="user_name"/>
+                            <field name="picking_name"/>
+                            <field name="notified"/>
+                        </group>
+                        <group>
+                            <field name="product_name"/>
+                            <field name="lot_name"/>
+                            <field name="pallet_name"/>
+                            <field name="location_name"/>
+                            <field name="location_dest_name"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="reason"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_wms_zone_refusal_search" model="ir.ui.view">
+        <field name="name">wms.zone.refusal.search</field>
+        <field name="model">wms.zone.refusal</field>
+        <field name="arch" type="xml">
+            <search string="Refused Zone Moves">
+                <field name="product_name"/>
+                <field name="user_name"/>
+                <field name="location_dest_name"/>
+                <field name="picking_name"/>
+                <field name="lot_name"/>
+                <field name="pallet_name"/>
+                <filter name="not_notified" string="Not Notified"
+                        domain="[('notified', '=', False)]"/>
+                <separator/>
+                <filter name="filter_refusal_date" string="Refused On" date="refusal_date"/>
+                <group>
+                    <filter name="group_location_dest" string="Destination Location"
+                            domain="[]" context="{'group_by': 'location_dest_name'}"/>
+                    <filter name="group_user" string="User"
+                            domain="[]" context="{'group_by': 'user_name'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_wms_zone_refusal" model="ir.actions.act_window">
+        <field name="name">Refused Zone Moves</field>
+        <field name="res_model">wms.zone.refusal</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_wms_zone_refusal_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No move refused into a forbidden zone.
+            </p>
+            <p>
+                A move into a zone whose storage category is incompatible with the product is refused; it is recorded here even though the refused operation is cancelled.
+            </p>
+        </field>
+    </record>
+
+    <menuitem id="menu_wms_zone_refusal"
+              name="Refused Zone Moves"
+              parent="stock.menu_warehouse_report"
+              action="action_wms_zone_refusal"
+              groups="stock.group_stock_manager"
+              sequence="90"/>
+</odoo>

@@ -1,7 +1,11 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
-from odoo import _, api, models
+import logging
+
+from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
+
+_logger = logging.getLogger(__name__)
 
 
 class StockMove(models.Model):
@@ -101,6 +105,77 @@ class StockMove(models.Model):
         )
         return f"wms.pallet,{pallet.id}" if pallet else False
 
+    def _wms_check_zone_line(self, line):
+        """Contrôle d'une ligne à sa destination résolue ; un refus est consigné.
+
+        Appelé sur ``line.move_id`` — vide pour une ligne sans mouvement — par
+        ``_action_assign``, ``_action_done`` et la contrainte de la ligne. Le
+        refus remonte tel quel : même exception, même message.
+        """
+        pallet_ref = self._wms_resolve_pallet_ref(line)
+        try:
+            self._wms_check_zone_pair(
+                line.product_id, line.location_dest_id, pallet_ref=pallet_ref
+            )
+        except ValidationError as refusal:
+            self._wms_record_zone_refusal(refusal, line=line, pallet_ref=pallet_ref)
+            raise
+
+    def _wms_record_zone_refusal(self, refusal, line=None, pallet_ref=False):
+        """Consigne un refus de zone sans jamais masquer le refus lui-même.
+
+        Une trace qui ne s'écrit pas (connexion indisponible, verrou) est
+        journalisée ; l'appelant relève ensuite le refus d'origine, inchangé.
+        """
+        try:
+            values = self._wms_zone_refusal_values(
+                refusal, line=line, pallet_ref=pallet_ref
+            )
+            self.env["wms.zone.refusal"]._wms_log_refusal(values)
+        except Exception:
+            _logger.exception(
+                "wms_zone_constraint: a move refused into a forbidden zone "
+                "could not be recorded"
+            )
+
+    def _wms_zone_refusal_values(self, refusal, line=None, pallet_ref=False):
+        """Les valeurs simples d'un refus, lues avant l'annulation de la tentative.
+
+        Des noms, et les ids d'enregistrements validés avant la tentative
+        (utilisateur, article, emplacements) ; aucune clé vers le mouvement ni
+        la ligne, que la transaction refusée a pu créer.
+        """
+        record = line or self
+        picking = (line and line.picking_id) or self.picking_id
+        if line:
+            lot_name = line.lot_id.name or line.lot_name
+            # Une palette se nomme par sa référence ; sans palette, le colis.
+            pallet_name = (line.result_package_id or line.package_id).name
+            if pallet_ref:
+                model_name, res_id = pallet_ref.split(",")
+                # sudo : la palette se lit comme dans _wms_resolve_pallet_ref.
+                pallet = self.env[model_name].sudo().browse(int(res_id))
+                pallet_name = pallet.display_name
+        else:
+            lot_name = ", ".join(self.move_line_ids.lot_id.mapped("name"))
+            pallet_name = False
+        return {
+            "refusal_date": fields.Datetime.now(),
+            "user_id": self.env.uid,
+            "user_name": self.env.user.name,
+            "product_id": record.product_id.id,
+            "product_name": record.product_id.display_name,
+            "lot_name": lot_name or False,
+            "pallet_name": pallet_name or False,
+            "location_id": record.location_id.id,
+            "location_name": record.location_id.display_name,
+            "location_dest_id": record.location_dest_id.id,
+            "location_dest_name": record.location_dest_id.display_name,
+            "picking_name": picking.name or False,
+            "company_id": (record.company_id or self.env.company).id,
+            "reason": str(refusal),
+        }
+
     @api.constrains("location_dest_id", "product_id")
     def _check_zone_category_compatibility(self):
         """Header-level constraint: fires on move create/write (fast first-line check).
@@ -110,9 +185,15 @@ class StockMove(models.Model):
         attempted it either (single-sided fast check). Pallet-aware
         derogations are honoured at the move-line level below, where
         putaway has already resolved the real destination.
+
+        Un refus est consigné (``_wms_record_zone_refusal``) avant de remonter.
         """
         for move in self:
-            move._wms_check_zone_pair(move.product_id, move.location_dest_id)
+            try:
+                move._wms_check_zone_pair(move.product_id, move.location_dest_id)
+            except ValidationError as refusal:
+                move._wms_record_zone_refusal(refusal)
+                raise
 
     def _action_assign(self):
         """Extend assign: validate putaway-resolved move-line destinations.
@@ -124,20 +205,12 @@ class StockMove(models.Model):
         """
         res = super()._action_assign()
         for line in self.mapped("move_line_ids"):
-            line.move_id._wms_check_zone_pair(
-                line.product_id,
-                line.location_dest_id,
-                pallet_ref=line.move_id._wms_resolve_pallet_ref(line),
-            )
+            line.move_id._wms_check_zone_line(line)
         return res
 
     def _action_done(self, cancel_backorder=False):
         """Defensive pass at done time to catch any late destination rewrites."""
         res = super()._action_done(cancel_backorder=cancel_backorder)
         for line in self.mapped("move_line_ids"):
-            line.move_id._wms_check_zone_pair(
-                line.product_id,
-                line.location_dest_id,
-                pallet_ref=line.move_id._wms_resolve_pallet_ref(line),
-            )
+            line.move_id._wms_check_zone_line(line)
         return res

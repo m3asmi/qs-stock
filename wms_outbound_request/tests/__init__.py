@@ -7,3 +7,4 @@ from . import test_import_sample
 from . import test_manual_lines
 from . import test_line_entry_group
 from . import test_line_entry_migration
+from . import test_no_negative_stock

@@ -61,13 +61,26 @@ import logging
 from markupsafe import Markup
 
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 
 from .wms_loading_discrepancy import DIMENSIONS, _INTERNAL_WRITE_KEY
 
 _logger = logging.getLogger(__name__)
 
 _DIMENSION_LABELS = dict(DIMENSIONS)
+
+# Capacité privée, non sérialisable : un contexte RPC ne peut pas forger
+# l'identité de cet objet, et donc pas effacer la trace du premier scan.
+_FIRST_SCAN_GUARD = object()
+_FIRST_SCAN_GUARD_KEY = "_wms_scan_enforce_first_scan_guard"
+
+
+def has_first_scan_guard(records):
+    return records.env.context.get(_FIRST_SCAN_GUARD_KEY) is _FIRST_SCAN_GUARD
+
+
+def with_first_scan_guard(records):
+    return records.with_context(**{_FIRST_SCAN_GUARD_KEY: _FIRST_SCAN_GUARD})
 
 
 class StockPicking(models.Model):
@@ -102,6 +115,27 @@ class StockPicking(models.Model):
         copy=False,
     )
     wms_scan_receptionist_datetime = fields.Datetime(readonly=True, copy=False)
+    # Le premier scan d'une ligne, gardé même si la ligne disparaît ensuite :
+    # c'est lui qui ferme la modification urgente de la demande.
+    wms_first_scan_datetime = fields.Datetime(
+        string="Premier scan", readonly=True, copy=False
+    )
+
+    # ------------------------------------------------------------------
+    # La trace du premier scan : posée par le scan seul
+    # ------------------------------------------------------------------
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not has_first_scan_guard(self) and any(
+            "wms_first_scan_datetime" in vals for vals in vals_list
+        ):
+            raise AccessError(_("The first scan of a delivery is set by the scan."))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if "wms_first_scan_datetime" in vals and not has_first_scan_guard(self):
+            raise AccessError(_("The first scan of a delivery is set by the scan."))
+        return super().write(vals)
 
     def _compute_wms_discrepancy_counts(self):
         for picking in self:
@@ -251,6 +285,23 @@ class StockPicking(models.Model):
             # Reliquat, duplicata : voir la docstring du module.
             return self.env["wms.outbound.request"]
         return request
+
+    def _wms_preparation_started(self):
+        """Une palette scannée, même depuis retirée, ou un point de contrôle
+        confirmé : le chargement a commencé. La modification urgente de la
+        demande est alors refusée, l'écart se traite au contrôle au chargement
+        (décision du 9 octobre 2026)."""
+        self.ensure_one()
+        return (
+            super()._wms_preparation_started()
+            or bool(self.wms_first_scan_datetime)
+            or any(
+                line.barcode_scanned or line.barcode_scan_state != "pending"
+                for line in self.move_line_ids
+            )
+            or bool(self.wms_scan_handler_datetime)
+            or bool(self.wms_scan_receptionist_datetime)
+        )
 
     def _wms_refresh_loading_discrepancies(self):
         """Recalculer les écarts et renvoyer ceux qui restent à traiter.

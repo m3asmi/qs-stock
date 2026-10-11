@@ -24,4 +24,20 @@
         <field name="name">Outbound request: add a line</field>
         <field name="privilege_id" ref="privilege_outbound_line_entry"/>
     </record>
+
+    <!-- Approbation des modifications urgentes (décision de l'exploitant du
+         2026-10-09) : un groupe d'acte de la fiche utilisateur, comme les
+         groupes de validation de wms_picking_workflow, avec son propre
+         privilège. Aucun niveau ne l'implique ; une installation ne le donne
+         à personne. Le demandeur d'une modification ne l'approuve jamais,
+         quels que soient ses groupes (wms_outbound_change.py). -->
+    <record id="privilege_outbound_urgent_change_approve" model="res.groups.privilege">
+        <field name="name">Outbound request: approve urgent changes</field>
+        <field name="category_id" ref="base.module_category_supply_chain"/>
+        <field name="sequence">39</field>
+    </record>
+    <record id="group_outbound_urgent_change_approve" model="res.groups">
+        <field name="name">Outbound request: approve urgent changes</field>
+        <field name="privilege_id" ref="privilege_outbound_urgent_change_approve"/>
+    </record>
 </odoo>

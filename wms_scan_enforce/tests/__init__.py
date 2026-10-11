@@ -1,6 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 from . import test_wms_scan_enforce
+from . import test_urgent_change_scan
 from . import test_loading_control
 from . import test_scan_product_photo
 from . import test_camera_mount_guard

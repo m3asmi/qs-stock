@@ -13,7 +13,10 @@ Initial Stock Import
 Reprise du stock à la mise en service (décision de Rachid du 9 octobre 2026) :
 les palettes déjà présentes dans l'entrepôt sont chargées depuis un fichier, une
 ligne par palette, et naissent rangées à leur emplacement avec leur date d'entrée
-réelle. Aucun module n'en dépend : il se désinstalle après la mise en service.
+réelle. Aucun module n'en dépend, mais il reste installé après la mise en
+service : le désinstaller supprimerait les imports confirmés, qui sont la trace
+du stock d'ouverture (qui l'a chargé, quand, le fichier d'origine, les palettes
+créées).
 
 Menu : Inventaire > Opérations > Ajustements > Stock initial (responsables de
 stock seulement).

@@ -71,6 +71,9 @@ class TestWmsBillingAmountsUnchanged(TestWmsInvoiceGenerationBase):
             done_at,
             picking_code="incoming",
             product=self.product,
+            # Manutention à la palette (décision du 11 octobre 2026) : les
+            # 5 unités arrivent sur 5 palettes, d'où 5 × 20 = 100.
+            pallet_count=5,
         )
         self._validate_and_confirm()
 

@@ -142,8 +142,10 @@ def _add_reception_control(picking, product, quantity, owner, pallet=None):
             for _index in range(pallet_count)
         ]
     )
-    if pallet and not pallet.declared_value:
-        pallet.declared_value = picking.wms_valeur_declaree
+    if pallet:
+        pallet.filtered(lambda item: not item.declared_value).declared_value = (
+            picking.wms_valeur_declaree / len(pallet)
+        )
     control = env["wms.reception.control"].create(
         {
             "picking_id": picking.id,
@@ -536,11 +538,15 @@ class TestWmsBillingQuantity(common.TransactionCase):
 
     # ── Handling (picking-based) ───────────────────────────────────────────
 
-    def _make_validated_picking(self, picking_type_code, qty, date_done=None):
-        """Create a validated stock.picking with one move line.
+    def _make_validated_picking(
+        self, picking_type_code, qty, date_done=None, pallet_count=1
+    ):
+        """Create a validated stock.picking, one move line per pallet.
 
         Returns the picking in state='done' with move_line_ids.quantity set.
         picking.partner_id = self.partner so _qty_handling() domain matches.
+        Handling counts pallets (decision of 11 October 2026): ``qty`` is
+        spread over ``pallet_count`` pallets, each in its own package.
         """
         if date_done is None:
             date_done = datetime.datetime(2026, 5, 15, 12, 0, 0)
@@ -601,10 +607,45 @@ class TestWmsBillingQuantity(common.TransactionCase):
         picking.action_confirm()
         picking.action_assign()
 
+        packages = self.env["stock.package"].create(
+            [{} for _index in range(pallet_count)]
+        )
+        pallets = self.env["wms.pallet"].create(
+            [
+                {
+                    "owner_id": self.partner.id,
+                    "product_id": storable_product.id,
+                    "carton_qty": 1,
+                    "dimension_id": self.env.ref("wms_pallet.pallet_dimension_euro").id,
+                    "package_id": package.id,
+                }
+                for package in packages
+            ]
+        )
+        package_field = (
+            "result_package_id" if picking_type_code == "incoming" else "package_id"
+        )
+        move = picking.move_ids
+        move.move_line_ids.unlink()
+        self.env["stock.move.line"].create(
+            [
+                {
+                    "move_id": move.id,
+                    "picking_id": picking.id,
+                    "product_id": storable_product.id,
+                    "uom_id": storable_product.uom_id.id,
+                    "location_id": location_id.id,
+                    "location_dest_id": location_dest_id.id,
+                    package_field: pallet.package_id.id,
+                }
+                for pallet in pallets
+            ]
+        )
+
         # Set quantity on move lines
         scan_field_exists = "barcode_scanned" in self.env["stock.move.line"]._fields
         for ml in picking.move_line_ids:
-            ml.write({"quantity": qty, "owner_id": self.partner.id})
+            ml.write({"quantity": qty / pallet_count, "owner_id": self.partner.id})
             if picking_type_code != "incoming" and scan_field_exists:
                 # TASK-104 : si `wms_scan_enforce` est installé (avec sa
                 # dépendance `stock_barcodes`), le type de sortie est armé
@@ -615,7 +656,9 @@ class TestWmsBillingQuantity(common.TransactionCase):
                 ml.barcode_scanned = True
 
         if picking_type_code == "incoming":
-            _add_reception_control(picking, storable_product, qty, self.partner)
+            _add_reception_control(
+                picking, storable_product, qty, self.partner, pallet=pallets
+            )
         else:
             # Les livraisons portent elles aussi des paliers N1/N2.
             _approve_picking_tiers(picking)
@@ -633,16 +676,16 @@ class TestWmsBillingQuantity(common.TransactionCase):
     def test_handling_in_and_out(self):
         """Handling: 10 pallets in + 4 pallets out at 20 DH each = 280.0.
 
-        This test exercises ml.quantity (the O19 field). Reverting to ml.qty_done
-        would raise AttributeError, confirming the fix is genuinely required.
+        Each unit sits on its own pallet: handling counts pallets, one per
+        picking (decision of 11 October 2026), never units.
         """
         self._make_tariff(
             "handling",
             rate_handling_in=20.0,
             rate_handling_out=20.0,
         )
-        self._make_validated_picking("incoming", qty=10.0)
-        self._make_validated_picking("outgoing", qty=4.0)
+        self._make_validated_picking("incoming", qty=10.0, pallet_count=10)
+        self._make_validated_picking("outgoing", qty=4.0, pallet_count=4)
         line = self._make_line("wms_handling")
         qty = line._get_quantity_to_invoice(
             self.period_start, self.period_end, self.period_end

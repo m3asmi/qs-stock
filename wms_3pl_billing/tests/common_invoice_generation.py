@@ -220,8 +220,59 @@ class TestWmsInvoiceGenerationBase(AccountTestInvoicingCommon):
             ), warehouse.lot_stock_id
         return warehouse.lot_stock_id, self.env.ref("stock.stock_location_customers")
 
-    def _set_picking_done_quantity(self, move, picking, product, quantity):
+    def _handled_pallets(self, count, owner, company, product):
+        """``count`` palettes annoncées, chacune dans son colis, pour la manutention.
+
+        La manutention se facture à la palette (décision du 11 octobre 2026) :
+        une ligne d'opération sans palette est une preuve manquante. Laissées
+        en brouillon et sans date de réception, ces palettes n'entrent pas dans
+        l'assiette de l'entreposage.
+        """
+        packages = self.env["stock.package"].create([{} for _ in range(count)])
+        return self.env["wms.pallet"].with_company(company).create(
+            [
+                {
+                    "owner_id": owner.id,
+                    "product_id": product.id,
+                    "carton_qty": 1,
+                    "dimension_id": self.env.ref("wms_pallet.pallet_dimension_euro").id,
+                    "package_id": package.id,
+                    "company_id": company.id,
+                }
+                for package in packages
+            ]
+        )
+
+    def _set_picking_done_quantity(
+        self, move, picking, product, quantity, pallets=None
+    ):
         values = {"quantity": quantity, "owner_id": picking.partner_id.id}
+        if pallets:
+            # Une ligne par palette : celle que la réception remplit, celle
+            # dont la sortie prélève.
+            move.move_line_ids.unlink()
+            package_field = (
+                "result_package_id"
+                if picking.picking_type_code == "incoming"
+                else "package_id"
+            )
+            self.env["stock.move.line"].with_company(picking.company_id).create(
+                [
+                    {
+                        "move_id": move.id,
+                        "picking_id": picking.id,
+                        "product_id": product.id,
+                        "uom_id": product.uom_id.id,
+                        "location_id": picking.location_id.id,
+                        "location_dest_id": picking.location_dest_id.id,
+                        **values,
+                        "quantity": quantity / len(pallets),
+                        package_field: pallet.package_id.id,
+                    }
+                    for pallet in pallets
+                ]
+            )
+            return
         if move.move_line_ids:
             move.move_line_ids.write(values)
             return
@@ -255,8 +306,16 @@ class TestWmsInvoiceGenerationBase(AccountTestInvoicingCommon):
             protected.button_validate()
 
     def _create_done_picking(
-        self, company, owner, quantity, done_at, picking_code="outgoing", product=None
+        self,
+        company,
+        owner,
+        quantity,
+        done_at,
+        picking_code="outgoing",
+        product=None,
+        pallet_count=0,
     ):
+        """Une opération faite ; ``pallet_count`` palettes portent sa quantité."""
         product = product or self.product
         warehouse, picking_type = self._warehouse_and_picking_type(
             company, picking_code
@@ -300,7 +359,12 @@ class TestWmsInvoiceGenerationBase(AccountTestInvoicingCommon):
             )
         )
         picking.action_confirm()
-        self._set_picking_done_quantity(move, picking, product, quantity)
+        pallets = (
+            self._handled_pallets(pallet_count, owner, company, product)
+            if pallet_count
+            else None
+        )
+        self._set_picking_done_quantity(move, picking, product, quantity, pallets)
         if picking_code != "incoming" and (
             "barcode_scanned" in self.env["stock.move.line"]._fields
         ):
@@ -315,8 +379,10 @@ class TestWmsInvoiceGenerationBase(AccountTestInvoicingCommon):
         picking.move_line_ids.write({"date": done_at})
         return picking
 
-    def _create_done_outgoing(self, company, owner, quantity, done_at):
-        return self._create_done_picking(company, owner, quantity, done_at)
+    def _create_done_outgoing(self, company, owner, quantity, done_at, pallet_count=0):
+        return self._create_done_picking(
+            company, owner, quantity, done_at, pallet_count=pallet_count
+        )
 
     def _create_storage_contract(self, company_data, owner, product, name, date_start):
         company = company_data["company"]
@@ -579,8 +645,12 @@ class TestWmsInvoiceGenerationBase(AccountTestInvoicingCommon):
         # créées : l'assertion du test porte sur la ségrégation par société,
         # et elle serait vide de sens si les deux assiettes coïncidaient.
         self._wms_pallets(3, owner=owner, company=company, received_on=done_at)
-        self._create_done_outgoing(company, owner, 2.0, done_at)
-        self._create_done_outgoing(self.env.company, owner, 11.0, done_at)
+        # Manutention à la palette : 2 palettes sorties dans la société du
+        # contrat (2 × 20 = 40), 11 dans l'autre, qui ne doivent pas compter.
+        self._create_done_outgoing(company, owner, 2.0, done_at, pallet_count=2)
+        self._create_done_outgoing(
+            self.env.company, owner, 11.0, done_at, pallet_count=11
+        )
 
     def _assert_cross_company_invoice(
         self, move, company, currency, journal, revenue_account, sale_tax, handling_line

@@ -175,6 +175,60 @@ class TestExpectedReception(ReceptionListingCase):
             absent.picking_id, picking.backorder_ids,
             "la palette attendue suit le reliquat",
         )
+        self.assertEqual(absent.state, "draft", "attendue, elle n'est pas annulée")
+
+    # ── Décision du 11 octobre 2026 : ce qui n'arrivera pas est annulé
+
+    def _notes(self, listing):
+        return " ".join(str(body) for body in listing.message_ids.mapped("body"))
+
+    def test_absent_pallet_is_cancelled_with_a_note(self):
+        listing, picking, pallets = self._confirmed_listing()
+        control = self._control(picking)
+        absent = self._pallet(pallets, "R1-3")
+        control.line_ids.filtered(lambda l: l.pallet_id == absent).unlink()
+        self._validate(picking)
+        self.assertEqual(absent.state, "cancelled")
+        self.assertIn(absent.name, self._notes(listing))
+        self.assertEqual(set((pallets - absent).mapped("state")), {"stored"})
+        self.assertEqual(listing.state, "confirmed")
+
+    def test_cancelled_reception_cancels_every_pallet_it_awaits(self):
+        """Une palette rattachée à la réception sans ligne de listing (ajoutée
+        au contrôle) est annulée et nommée avec les autres."""
+        listing, picking, pallets = self._confirmed_listing()
+        extra = self.env["wms.pallet"].create(
+            {
+                "owner_id": self.owner.id,
+                "product_id": self.product_a.id,
+                "sanitary_category_id": self.category.id,
+                "dimension_id": self.env.ref("wms_pallet.pallet_dimension_euro").id,
+                "carton_qty": 10,
+                "declared_value": 100.0,
+                "picking_id": picking.id,
+            }
+        )
+        picking.action_cancel()
+        self.assertEqual(listing.state, "cancelled")
+        self.assertEqual(set((pallets | extra).mapped("state")), {"cancelled"})
+        self.assertIn(extra.name, self._notes(listing))
+
+    def test_cancelled_backorder_cancels_its_pallets_only(self):
+        listing, picking, pallets = self._confirmed_listing()
+        listing.wms_split_delivery = True
+        control = self._control(picking)
+        absent = self._pallet(pallets, "R1-3")
+        control.line_ids.filtered(lambda l: l.pallet_id == absent).unlink()
+        self._validate(picking)
+        picking.backorder_ids.action_cancel()
+        self.assertEqual(absent.state, "cancelled")
+        self.assertEqual(set((pallets - absent).mapped("state")), {"stored"})
+        self.assertEqual(listing.state, "confirmed", "le premier camion est reçu")
+        self.assertEqual(
+            set(listing.line_ids.mapped("state")), {"imported"},
+            "les lignes restent importées",
+        )
+        self.assertIn(absent.name, self._notes(listing))
 
     def test_two_lots_of_one_product_stay_two_demands(self):
         rows = [

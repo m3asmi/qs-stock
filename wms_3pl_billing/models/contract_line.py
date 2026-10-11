@@ -5,6 +5,7 @@ import logging
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
+from .wms_billing_stock_basis import WMS_PALLET_RECEIVED_STATES
 from .wms_tariff_config import TARIFF_MODEL_QTY_TYPES
 
 _logger = logging.getLogger(__name__)
@@ -692,7 +693,7 @@ class ContractLine(models.Model):
             [
                 ("owner_id", "=", owner.id),
                 ("company_id", "=", self.contract_id.company_id.id),
-                ("state", "!=", "draft"),
+                ("state", "in", WMS_PALLET_RECEIVED_STATES),
                 ("risk_coverage_invoiced", "=", False),
                 ("reception_datetime", ">=", period_dt_start),
                 ("reception_datetime", "<=", period_dt_end),

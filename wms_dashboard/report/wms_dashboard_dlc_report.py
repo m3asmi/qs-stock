@@ -28,7 +28,7 @@ class WmsDashboardDlcReport(models.AbstractModel):
     def _get_lot_lines(self, owner_id, only_in_stock):
         domain = [("owner_id", "=", owner_id), ("expiry_date", "!=", False)]
         if only_in_stock:
-            domain.append(("pallet_id.state", "not in", ["shipped", "depleted"]))
+            domain.append(("pallet_id.state", "not in", ["shipped", "depleted", "cancelled"]))
         return self.env["wms.pallet.lot"].search(domain, order="expiry_date, lot_id")
 
     def _get_report_values(self, docids, data=None):

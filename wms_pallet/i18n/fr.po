@@ -206,6 +206,29 @@ msgid "Depleted"
 msgstr "Épuisée"
 
 #. module: wms_pallet
+#: model:ir.model.fields.selection,name:wms_pallet.selection__wms_pallet__state__cancelled
+msgid "Cancelled"
+msgstr "Annulée"
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "Pallet %s has been received: only an announced pallet can be cancelled."
+msgstr "La palette %s a été reçue : seule une palette annoncée peut être annulée."
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "Pallet %s is cancelled: it cannot change state again."
+msgstr "La palette %s est annulée : son état ne peut plus changer."
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "A pallet is cancelled only by cancelling or closing its reception."
+msgstr "Une palette ne s'annule que par l'annulation ou la clôture de sa réception."
+
+#. module: wms_pallet
 #: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__product_name
 msgid "Designation"
 msgstr "Désignation"

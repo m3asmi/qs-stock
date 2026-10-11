@@ -81,6 +81,26 @@ class TestDashboardPalletReport(TestDashboardReportsBase):
         self.assertEqual(sum(pallets.mapped("carton_qty")), 65)
         self.assertEqual(len(pallets), 2)
 
+    def test_cancelled_pallet_is_not_in_stock(self):
+        """Décision du 11 octobre 2026 : une palette annulée n'est jamais arrivée."""
+        cancelled = self.env["wms.pallet"].create(
+            {
+                "owner_id": self.owner.id,
+                "product_id": self.product.id,
+                "carton_qty": 5,
+                "dimension_id": self.dimension.id,
+            }
+        )
+        cancelled._wms_cancel_announced()
+        report_model = self.env["report.wms_dashboard.report_wms_dashboard_pallet_situation"]
+        self.assertEqual(
+            report_model._get_pallets(self.owner.id, True), self.pallet_1 | self.pallet_2
+        )
+        wizard = self.env["wms.dashboard.pallet.report.wizard"].create(
+            {"owner_id": self.owner.id}
+        )
+        self.assertNotIn(cancelled, self.env["wms.pallet"].search(wizard._pallet_domain()))
+
     def test_pdf_generation_does_not_write(self):
         wizard = self._pallet_report_wizard()
         pallet_write_dates = self.pallet_1.write_date, self.pallet_2.write_date

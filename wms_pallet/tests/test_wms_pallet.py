@@ -103,6 +103,44 @@ class TestWmsPallet(TransactionCase):
         self.assertNotEqual(first.name, second.name)
         self.assertNotEqual(first.barcode, second.barcode)
 
+    def test_only_an_announced_pallet_is_cancelled_for_good(self):
+        """Décision du 11 octobre 2026 : annoncée, une palette s'annule ;
+        reçue, jamais ; annulée, elle ne change plus d'état."""
+        announced = self._create()
+        announced._wms_cancel_announced()
+        self.assertEqual(announced.state, "cancelled")
+        for state in ("draft", "stored"):
+            with self.assertRaises(ValidationError):
+                announced.write({"state": state})
+        received = self._create(package_id=self.package.id, state="stored")
+        with self.assertRaises(ValidationError):
+            received._wms_cancel_announced()
+
+    def test_only_the_server_cancels_a_pallet(self):
+        """Annuler une palette est la suite d'une réception annulée ou close,
+        jamais une écriture directe : ni RPC, ni création déjà annulée."""
+        user = self.env["res.users"].create(
+            {
+                "name": "Magasinier palette",
+                "login": "pallet_cancel_stock_user",
+                "group_ids": [(6, 0, self.env.ref("stock.group_stock_user").ids)],
+            }
+        )
+        announced = self._create().with_user(user)
+        with self.assertRaises(AccessError):
+            announced.write({"state": "cancelled"})
+        with self.assertRaises(AccessError):
+            self.env["wms.pallet"].with_user(user).create(
+                self._pallet_vals(state="cancelled")
+            )
+        with self.assertRaises(AccessError):
+            self._create(state="cancelled")
+        with self.assertRaises(AccessError):
+            self.env["wms.pallet"].with_user(user).with_context(
+                default_state="cancelled"
+            ).create(self._pallet_vals())
+        self.assertEqual(announced.state, "draft")
+
     # ------------------------------------------------------------------
     # 2. location_id suit le package (INV-004)
     # ------------------------------------------------------------------

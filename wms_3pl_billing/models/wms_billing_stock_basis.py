@@ -77,6 +77,10 @@ _logger = logging.getLogger(__name__)
 # et ne doit pas entrer dans l'assiette des périodes suivantes.
 WMS_PALLET_GONE_STATES = ("shipped", "depleted")
 
+# États d'une palette reçue, seule facturable : ni annoncée (``draft``), ni
+# annulée sans être jamais arrivée (``cancelled``, décision du 11 octobre 2026).
+WMS_PALLET_RECEIVED_STATES = ("stored", "shipped", "depleted")
+
 # Jeton process-local autorisant la seule transition d'écriture admise sur une
 # ligne d'assiette : le rattachement à sa ligne de facture. Même patron que
 # ``_evidence_capability`` et que ``wms.overrun.episode._MARK_BILLED_TOKEN`` —
@@ -352,7 +356,7 @@ class WmsBillingStockBasis(models.Model):
                 [
                     ("owner_id", "=", contract.partner_id.id),
                     ("company_id", "=", company.id),
-                    ("state", "!=", "draft"),
+                    ("state", "in", WMS_PALLET_RECEIVED_STATES),
                     ("reception_datetime", "<=", period_dt_end),
                     "|",
                     ("wms_exit_datetime", "=", False),

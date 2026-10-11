@@ -105,6 +105,9 @@ class WmsReceptionListingLine(models.Model):
             ("valid", "Valid"),
             ("rejected", "Rejected"),
             ("imported", "Imported"),
+            # Sa réception est annulée : la ligne quitte « importée », donc
+            # la clé de doublon (INV-053), et le client peut réannoncer.
+            ("cancelled", "Cancelled"),
         ],
         required=True,
         default="valid",
@@ -157,7 +160,14 @@ class WmsReceptionListingLine(models.Model):
     def write(self, vals):
         if {"state", "pallet_id", "rejection_reason"}.intersection(vals) and not has_server_guard(self):
             raise AccessError(_("Listing line qualification and import state are server-managed."))
-        if self.filtered(lambda line: line.state == "imported") and vals:
+        # Une ligne importée ne change plus, sauf son annulation par le serveur
+        # quand sa réception est annulée ; une ligne annulée ne change plus.
+        cancelling = vals == {"state": "cancelled"} and has_server_guard(self)
+        if (
+            self.filtered(lambda line: line.state in ("imported", "cancelled"))
+            and vals
+            and not cancelling
+        ):
             raise AccessError(_("An imported listing line cannot be altered."))
         if self.filtered(lambda line: line.state == "valid") and _BUSINESS_FIELDS.intersection(vals):
             raise AccessError(

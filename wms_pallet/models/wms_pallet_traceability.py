@@ -43,7 +43,7 @@ class WmsPalletTraceability(models.Model):
         """Return internal pallets missing lot or expiry information."""
         missing_lot, missing_dlc = self._traceability_missing_terms()
         domain = [
-            ("state", "not in", ["shipped", "depleted"]),
+            ("state", "not in", ["shipped", "depleted", "cancelled"]),
             ("location_id.usage", "=", "internal"),
             "|",
             *missing_lot,

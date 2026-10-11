@@ -63,6 +63,7 @@ class WmsReceptionListing(models.Model):
             ("draft", "Draft"),
             ("analyzed", "Analyzed"),
             ("confirmed", "Confirmed"),
+            ("cancelled", "Cancelled"),
         ],
         default="draft",
         required=True,
@@ -219,6 +220,83 @@ class WmsReceptionListing(models.Model):
         if self.state != "draft" or not has_server_guard(self):
             raise AccessError(_("Listing analysis must be performed by the import wizard."))
         return super(WmsReceptionListing, self).write({"state": "analyzed"})
+
+    def _wms_announced_pallets(self, picking):
+        """Les palettes encore annoncées pour cette réception.
+
+        ``picking_id`` de la palette vient de ``wms_reception_valuation``, dont
+        ce module ne dépend pas. Avec lui, toute palette brouillon de la
+        réception, même sans ligne de listing (ajoutée au contrôle) ; sans
+        lui, toute palette annoncée du listing.
+        """
+        self.ensure_one()
+        pallet_model = self.env["wms.pallet"]
+        if "picking_id" in pallet_model._fields:
+            return pallet_model.search(
+                [("picking_id", "=", picking.id), ("state", "=", "draft")]
+            )
+        return self.line_ids.pallet_id.filtered(lambda p: p.state == "draft")
+
+    def _wms_reception_cancelled(self, picking):
+        """Réception annulée (décision du 11 octobre 2026).
+
+        Ses palettes annoncées sont annulées. Si aucune palette du listing n'a
+        été reçue, le listing et ses lignes importées le sont aussi : les
+        lignes quittent la clé de doublon et le client peut réannoncer la
+        marchandise. Un reliquat annulé laisse le listing confirmé.
+
+        Idempotent : appelée par chaque chemin d'annulation (mouvements,
+        bouton), elle ne refait rien ni ne renote quand tout est déjà annulé.
+        """
+        self.ensure_one()
+        if self.state == "cancelled":
+            return
+        guarded = self.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD})
+        pallets = self._wms_announced_pallets(picking)
+        received = self.line_ids.pallet_id.filtered(
+            lambda p: p.state not in ("draft", "cancelled")
+        )
+        if received and not pallets:
+            return
+        pallets._wms_cancel_announced()
+        names = ", ".join(pallets.mapped("name")) or "-"
+        if received:
+            body = _(
+                "Reception %(picking)s was cancelled: its announced pallets are "
+                "cancelled (%(pallets)s). The pallets already received are kept.",
+                picking=picking.name,
+                pallets=names,
+            )
+        else:
+            guarded.line_ids.filtered(lambda line: line.state == "imported").write(
+                {"state": "cancelled"}
+            )
+            guarded.write({"state": "cancelled"})
+            body = _(
+                "Reception %(picking)s was cancelled: this listing, its lines and "
+                "its pallets are cancelled (%(pallets)s). The client can announce "
+                "these goods again.",
+                picking=picking.name,
+                pallets=names,
+            )
+        self.message_post(body=body)
+
+    def _wms_reception_closed_without(self, picking, pallets):
+        """Réception close sans reliquat : les palettes annoncées absentes de
+        la fiche de contrôle ne viendront plus, elles sont annulées."""
+        self.ensure_one()
+        pallets = pallets.filtered(lambda p: p.state == "draft")
+        if not pallets:
+            return
+        pallets._wms_cancel_announced()
+        self.message_post(
+            body=_(
+                "Reception %(picking)s was closed without backorder: the announced "
+                "pallets that did not arrive are cancelled (%(pallets)s).",
+                picking=picking.name,
+                pallets=", ".join(pallets.mapped("name")),
+            )
+        )
 
     @api.depends("line_ids.state", "line_ids.missing_dlc", "line_ids.missing_lot",
                  "line_ids.rejection_reason")

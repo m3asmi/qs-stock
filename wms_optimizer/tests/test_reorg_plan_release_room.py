@@ -13,6 +13,7 @@ Couverture :
 """
 from unittest.mock import patch
 
+from odoo import Command
 from odoo.exceptions import UserError
 from odoo.tests.common import TransactionCase, tagged
 
@@ -38,7 +39,12 @@ class TestWmsReorgPlanReleaseRoom(TransactionCase):
         warehouse = cls.env["stock.warehouse"].search([], limit=1)
         cls.wh_stock = warehouse.lot_stock_id
 
-        cls.cat_pec = cls.env.ref("wms_onssa_ma.cat_pec_congeles")
+        # wms_onssa_ma n'est pas une dépendance : sans lui, une catégorie propre.
+        cls.cat_pec = cls.env.ref(
+            "wms_onssa_ma.cat_pec_congeles", raise_if_not_found=False
+        ) or cls.env["wms.zone.category"].create(
+            {"name": "Produits de la pêche congelés", "code": "PEC_CONGELES"}
+        )
         cls.dimension = cls.env.ref("wms_pallet.pallet_dimension_euro")
 
         cls.owner = cls.env["res.partner"].create(
@@ -207,8 +213,15 @@ class TestWmsReorgPlanReleaseRoom(TransactionCase):
         ligne le dit explicitement -- jamais une destination inventée."""
         # Chambre isolée : seule chambre de sa catégorie sanitaire, sans
         # aucune autre destination compatible dans l'entrepôt.
+        # Incompatible avec toutes les autres catégories (wms_zone_constraint) :
+        # l'isolement ne dépend pas de la règle sanitaire de wms_onssa_ma.
+        others = self.env["wms.zone.category"].search([])
         cat_isolated = self.env["wms.zone.category"].create(
-            {"name": "Catégorie isolée TASK-080", "code": "ISOLEE-080"}
+            {
+                "name": "Catégorie isolée TASK-080",
+                "code": "ISOLEE-080",
+                "incompatible_category_ids": [Command.set(others.ids)],
+            }
         )
         chamber_isolated = self._wms_chamber(
             "TEST-ISO", "Chambre isolée (test)", wall=5, category=cat_isolated

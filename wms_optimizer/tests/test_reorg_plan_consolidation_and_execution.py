@@ -27,7 +27,12 @@ class TestWmsReorgPlanConsolidationAndExecution(TransactionCase):
         warehouse = cls.env["stock.warehouse"].search([], limit=1)
         cls.wh_stock = warehouse.lot_stock_id
 
-        cls.cat_pec = cls.env.ref("wms_onssa_ma.cat_pec_congeles")
+        # wms_onssa_ma n'est pas une dépendance : sans lui, une catégorie propre.
+        cls.cat_pec = cls.env.ref(
+            "wms_onssa_ma.cat_pec_congeles", raise_if_not_found=False
+        ) or cls.env["wms.zone.category"].create(
+            {"name": "Produits de la pêche congelés", "code": "PEC_CONGELES"}
+        )
         cls.dimension = cls.env.ref("wms_pallet.pallet_dimension_euro")
         cls.storage_cat = cls.env["stock.storage.category"].create(
             {"name": "Bac unitaire TASK-080 (bis)", "allow_new_product": "empty"}

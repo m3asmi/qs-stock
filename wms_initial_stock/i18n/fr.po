@@ -34,8 +34,8 @@ msgstr "<strong>Étape suivante :</strong> corrigez les lignes de l'onglet « Li
 
 #. module: wms_initial_stock
 #: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
-msgid "<strong>Next step:</strong> load the Excel or CSV file, one line per pallet, then click \"Analyze the File\". Required columns: Client (client code or name), Article, Location, Cartons, Quantity, Entry Date. Optional: Lot, Expiry Date, Declared Value, Client Pallet Reference."
-msgstr "<strong>Étape suivante :</strong> chargez le fichier Excel ou CSV, une ligne par palette, puis cliquez sur « Analyser le fichier ». Colonnes obligatoires : Client (code client ou nom), Article, Emplacement, Cartons, Quantité, Date d'entrée. Facultatives : Lot, DLC, Valeur déclarée, Référence palette du client."
+msgid "<strong>Next step:</strong> load the Excel or CSV file, one line per pallet, then click \"Analyze the File\". Required columns: Client (client code or name), Article, Location, Cartons, Quantity, Entry Date. Optional: Lot, Expiry Date, Declared Value, Client Pallet Reference, Pallet Format (Euro when empty)."
+msgstr "<strong>Étape suivante :</strong> chargez le fichier Excel ou CSV, une ligne par palette, puis cliquez sur « Analyser le fichier ». Colonnes obligatoires : Client (code client ou nom), Article, Emplacement, Cartons, Quantité, Date d'entrée. Facultatives : Lot, DLC, Valeur déclarée, Référence palette du client, Format palette (Euro si vide)."
 
 #. module: wms_initial_stock
 #. odoo-python
@@ -311,6 +311,16 @@ msgstr "Palette"
 #: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__pallet_count
 msgid "Pallet Count"
 msgstr "Nombre de palettes"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__dimension_id
+msgid "Pallet Dimension"
+msgstr "Format de palette"
+
+#. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__pallet_format
+msgid "Pallet Format"
+msgstr "Format palette"
 
 #. module: wms_initial_stock
 #. odoo-python
@@ -605,6 +615,18 @@ msgstr "le lot est obligatoire pour l'article %s."
 #: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
 msgid "pallet %(pallet)s already carries client pallet reference %(reference)s for this client."
 msgstr "la palette %(pallet)s porte déjà la référence palette %(reference)s pour ce client."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "pallet format %s is unknown."
+msgstr "le format de palette %s est inconnu."
+
+#. module: wms_initial_stock
+#. odoo-python
+#: code:addons/wms_initial_stock/models/initial_stock_qualifier.py:0
+msgid "pallet format %s matches several pallet formats."
+msgstr "le format de palette %s correspond à plusieurs formats de palette."
 
 #. module: wms_initial_stock
 #. odoo-python

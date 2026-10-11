@@ -18,6 +18,7 @@ FILE_FIELDS = (
     "entry_date",
     "declared_value",
     "client_pallet_ref",
+    "pallet_format",
 )
 # Le reste est posé par l'analyse, la qualification et la confirmation de
 # l'import, jamais à la main : l'import auquel la ligne appartient, son rang
@@ -31,6 +32,7 @@ SERVER_FIELDS = {
     "owner_id",
     "product_id",
     "location_id",
+    "dimension_id",
     "pallet_id",
 }
 
@@ -68,6 +70,8 @@ class WmsInitialStockImportLine(models.Model):
     entry_date = fields.Date(string="Entry Date")
     declared_value = fields.Float(string="Declared Value")
     client_pallet_ref = fields.Char(string="Client Pallet Reference")
+    # Vide : palette Euro (wms.initial.stock.import._wms_pallet_dimension).
+    pallet_format = fields.Char(string="Pallet Format")
     owner_id = fields.Many2one(
         comodel_name="res.partner", string="Owner", readonly=True
     )
@@ -76,6 +80,9 @@ class WmsInitialStockImportLine(models.Model):
     )
     location_id = fields.Many2one(
         comodel_name="stock.location", string="Storage Location", readonly=True
+    )
+    dimension_id = fields.Many2one(
+        comodel_name="wms.pallet.dimension", string="Pallet Dimension", readonly=True
     )
     state = fields.Selection(
         selection=[

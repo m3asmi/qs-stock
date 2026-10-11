@@ -202,6 +202,113 @@ class TestExpectedReception(ReceptionListingCase):
                 pallet.package_id.quant_ids.lot_id, pallet.lot_line_ids.lot_id
             )
 
+    def test_multi_lot_pallet_is_received_lot_by_lot(self):
+        """Décision du 11 octobre 2026 : réglage actif, une palette multi-lots
+        se contrôle une ligne par lot et sa réception se valide."""
+        self.env.company.wms_accept_multi_lot_pallet = True
+        rows = [
+            HEADER,
+            ["ML-1", "PA-001", "Produit A", 30, "PAL-ML", 60, "L-M1", date(2027, 3, 31), 1000],
+            ["ML-2", "PA-001", "Produit A", 30, "PAL-ML", 60, "L-M2", date(2027, 4, 30), 1000],
+        ]
+        listing = self._import(make_xlsx(rows), "r1-multi-lot.xlsx")
+        listing.action_confirm()
+        pallet = listing.line_ids.pallet_id
+        self.assertEqual(len(pallet.lot_line_ids), 2)
+        picking = listing.picking_id
+        control = self._control(picking)
+        self.assertEqual(
+            sorted(
+                (line.lot_id.name, line.expiry_date, line.carton_qty)
+                for line in control.line_ids
+            ),
+            [("L-M1", date(2027, 3, 31), 30), ("L-M2", date(2027, 4, 30), 30)],
+        )
+        self.assertEqual(control.received_pallet_qty, 1)
+        self.assertFalse(control.gap_observation)
+        counted = control.line_ids.filtered(lambda line: line.lot_id.name == "L-M2")
+        counted.carton_qty = 28
+        self._validate(picking)
+        self.assertEqual(picking.state, "done")
+        received = picking.move_line_ids.filtered(
+            lambda ml: ml.result_package_id == pallet.package_id
+        )
+        self.assertEqual(
+            sorted((ml.lot_id.name, ml.quantity) for ml in received),
+            [("L-M1", 30), ("L-M2", 28)],
+            "one move line per lot, in the pallet's package",
+        )
+        self.assertEqual(
+            sorted(
+                (quant.lot_id.name, quant.quantity)
+                for quant in pallet.package_id.quant_ids
+            ),
+            [("L-M1", 30), ("L-M2", 28)],
+        )
+        self.assertEqual(
+            sorted(
+                (allocation.lot_id.name, allocation.expiry_date, allocation.carton_qty)
+                for allocation in pallet.lot_line_ids
+            ),
+            [("L-M1", date(2027, 3, 31), 30), ("L-M2", date(2027, 4, 30), 28)],
+        )
+        self.assertEqual(pallet.carton_qty, 58, "the pallet holds the sum of its lots")
+        self.assertEqual(pallet.state, "stored")
+        self.assertEqual(pallet.location_id, picking.location_dest_id)
+        self.assertEqual(control.state, "validated")
+
+    def test_blind_multi_lot_pallet_is_counted_lot_by_lot(self):
+        """À l'aveugle, la fiche d'une palette multi-lots s'enregistre avant
+        le comptage ; un lot absent se compte à zéro et la réception se
+        valide."""
+        self.env.company.wms_accept_multi_lot_pallet = True
+        self.owner.wms_blind_reception = True
+        rows = [
+            HEADER,
+            ["MB-1", "PA-001", "Produit A", 30, "PAL-MB", 60, "L-B1", date(2027, 3, 31), 1000],
+            ["MB-2", "PA-001", "Produit A", 30, "PAL-MB", 60, "L-B2", date(2027, 4, 30), 1000],
+        ]
+        listing = self._import(make_xlsx(rows), "r1-multi-lot-blind.xlsx")
+        listing.action_confirm()
+        pallet = listing.line_ids.pallet_id
+        picking = listing.picking_id
+        control = self._control(picking)
+        self.assertEqual(len(control.line_ids), 2)
+        self.assertEqual(set(control.line_ids.mapped("carton_qty")), {0})
+        lots = {allocation.lot_id.name: allocation for allocation in pallet.lot_line_ids}
+        for line in control.line_ids:
+            allocation = line.pallet_lot_id
+            line.write(
+                {
+                    "carton_qty": 30 if allocation == lots["L-B1"] else 0,
+                    "lot_id": allocation.lot_id.id,
+                    "expiry_date": allocation.expiry_date,
+                }
+            )
+        absent_line = control.line_ids.filtered(
+            lambda line: line.pallet_lot_id == lots["L-B2"]
+        )
+        self.assertEqual(lots["L-B2"].carton_qty, 30, "before validation: announced")
+        self._validate(picking)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(
+            [(quant.lot_id.name, quant.quantity) for quant in pallet.package_id.quant_ids],
+            [("L-B1", 30)],
+            "the absent lot is not received",
+        )
+        self.assertFalse(lots["L-B2"].exists(), "the absent lot leaves the pallet")
+        self.assertEqual(
+            [(lot.lot_id.name, lot.carton_qty) for lot in pallet.lot_line_ids],
+            [("L-B1", 30)],
+        )
+        self.assertEqual(pallet.carton_qty, 30)
+        self.assertEqual(pallet.residual_carton_qty, 30)
+        self.assertTrue(absent_line.exists(), "its control line stays as evidence")
+        self.assertFalse(absent_line.pallet_lot_id)
+        self.assertTrue(absent_line.pallet_lot_key)
+        self.assertEqual(pallet.state, "stored")
+        self.assertEqual(control.state, "validated")
+
     def test_second_truck_is_prefilled_and_aligned(self):
         listing, picking, pallets = self._confirmed_listing()
         listing.wms_split_delivery = True

@@ -119,8 +119,9 @@ class WmsReceptionControl(models.Model):
         string="Received Pallets",
         compute="_compute_received_pallet_qty",
         store=True,
-        help="Nombre de lignes de contrôle saisies — c'est lui qui fait foi "
-        "pour le stock entré, et non l'annoncé.",
+        help="Nombre de palettes contrôlées (une palette multi-lots a une "
+        "ligne par lot) — c'est lui qui fait foi pour le stock entré, et non "
+        "l'annoncé.",
     )
     gap_pallet_qty = fields.Integer(
         string="Gap (announced - received)",
@@ -184,10 +185,11 @@ class WmsReceptionControl(models.Model):
                     announced = len(eligible)
             control.announced_pallet_qty = announced
 
-    @api.depends("line_ids")
+    @api.depends("line_ids.pallet_id")
     def _compute_received_pallet_qty(self):
+        # Des palettes, pas des lignes : une palette multi-lots en a une par lot.
         for control in self:
-            control.received_pallet_qty = len(control.line_ids)
+            control.received_pallet_qty = len(control.line_ids.pallet_id)
 
     @api.depends("announced_pallet_qty", "received_pallet_qty")
     def _compute_gap_pallet_qty(self):
@@ -252,8 +254,10 @@ class WmsReceptionControl(models.Model):
         la convention constatée sur la base de recette (1 unité = 1 carton). Lot et
         DLC ne sont repris que si la palette n'en annonce qu'un.
 
-        Une palette multi-lot n'est pas reprise : une ligne de contrôle la
-        refuse tant que son exception contrôlée n'est pas traitée
+        Une palette multi-lots (décision du 11 octobre 2026) donne une ligne
+        par lot de palette, avec son lot, sa DLC et ses cartons, quand la
+        société du listing l'accepte (``wms_accept_multi_lot_pallet``). Sans
+        ce réglage, elle n'est pas reprise : une ligne de contrôle la refuse
         (``_check_pallet_identity``), et la proposer rendrait la fiche entière
         impossible à enregistrer.
 
@@ -264,11 +268,12 @@ class WmsReceptionControl(models.Model):
         (``_sync_gap_observation``), pas contre la fiche.
         """
         blind = listing.owner_id.commercial_partner_id.wms_blind_reception
+        accept_multi_lot = listing.company_id.wms_accept_multi_lot_pallet
         announced = listing.line_ids.filtered(
             lambda line: (
                 line.state == "imported"
                 and line.pallet_id
-                and len(line.pallet_id.lot_line_ids) <= 1
+                and (accept_multi_lot or len(line.pallet_id.lot_line_ids) <= 1)
             )
         )
         if len(self) == 1:
@@ -276,6 +281,11 @@ class WmsReceptionControl(models.Model):
         commands = []
         for pallet in announced.pallet_id:
             lines = announced.filtered(lambda line, p=pallet: line.pallet_id == p)
+            if len(pallet.lot_line_ids) > 1:
+                commands += self._wms_prefill_pallet_lot_commands(
+                    pallet, lines, blind
+                )
+                continue
             # Le lot est porté par l'allocation de la palette : la ligne de
             # listing ne garde que son nom (``lot_name``).
             lots = lines.lot_id | pallet.lot_line_ids.lot_id
@@ -301,6 +311,46 @@ class WmsReceptionControl(models.Model):
                             expiries.pop() if len(expiries) == 1 else False
                         ),
                         "weight": sum(lines.mapped("weight")),
+                    }
+                )
+            )
+        return commands
+
+    @api.model
+    def _wms_prefill_pallet_lot_commands(self, pallet, lines, blind):
+        """Une ligne par lot d'une palette multi-lots, dans l'ordre de ses lots.
+
+        Lot, DLC et cartons viennent du lot de palette ; le poids, des lignes
+        du listing qui annoncent ce lot. Chaque ligne du listing ne compte
+        qu'une fois : les lignes sans lot vont au premier lot sans nom.
+        """
+        product = pallet.product_id
+        commands = []
+        weighed = lines.browse()
+        for allocation in pallet.lot_line_ids:
+            identity = {
+                "pallet_id": pallet.id,
+                "pallet_lot_id": allocation.id,
+                "product_id": product.id,
+                "uom_id": product.uom_id.id,
+            }
+            if blind:
+                commands.append(fields.Command.create(identity))
+                continue
+            lot_name = allocation.lot_id.name or False
+            announcing = (lines - weighed).filtered(
+                lambda line, name=lot_name: (line.lot_name or False) == name
+            )
+            weighed |= announcing
+            commands.append(
+                fields.Command.create(
+                    {
+                        **identity,
+                        "carton_qty": allocation.carton_qty,
+                        "quantity": allocation.carton_qty,
+                        "lot_id": allocation.lot_id.id,
+                        "expiry_date": allocation.expiry_date,
+                        "weight": sum(announcing.mapped("weight")),
                     }
                 )
             )
@@ -630,11 +680,10 @@ class WmsReceptionControl(models.Model):
 
     def _pallet_details_differ(self, listing_lines):
         self.ensure_one()
-        for line in self.line_ids:
+        # Palette par palette : une palette multi-lots a une ligne par lot.
+        for pallet, lines in self.line_ids.grouped("pallet_id").items():
             announced = listing_lines.filtered(
-                lambda listed, pallet=line.pallet_id: (
-                    listed.pallet_id == pallet
-                )
+                lambda listed, pallet=pallet: listed.pallet_id == pallet
             )
             if not announced:
                 return True
@@ -645,18 +694,18 @@ class WmsReceptionControl(models.Model):
                 announced.filtered("expiry_date").mapped("expiry_date")
             )
             if (
-                sum(announced.mapped("quantity")) != line.carton_qty
+                sum(announced.mapped("quantity"))
+                != sum(lines.mapped("carton_qty"))
                 or set(announced.mapped("product_id").ids)
-                != {line.product_id.id}
+                != set(lines.product_id.ids)
                 or (
                     announced_lots
-                    and announced_lots
-                    != ({line.lot_id.id} if line.lot_id else set())
+                    and announced_lots != set(lines.lot_id.ids)
                 )
                 or (
                     announced_expiries
                     and announced_expiries
-                    != ({line.expiry_date} if line.expiry_date else set())
+                    != set(lines.filtered("expiry_date").mapped("expiry_date"))
                 )
             ):
                 return True

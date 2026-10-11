@@ -69,6 +69,7 @@
                                 <list string="Control Lines" editable="bottom" open_form_view="1">
                                     <field name="sequence" string="#"/>
                                     <field name="pallet_id" string="Palette"/>
+                                    <field name="pallet_lot_id" options="{'no_create': True}" optional="hide"/>
                                     <field name="product_id" string="Article"/>
                                     <field name="quantity" string="Quantité" sum="Quantité totale"/>
                                     <field name="uom_id" string="Unité" options="{'no_create': True}" optional="hide"/>
@@ -90,6 +91,7 @@
                                     <group>
                                         <group>
                                             <field name="pallet_id"/>
+                                            <field name="pallet_lot_id" options="{'no_create': True}"/>
                                             <field name="product_id"/>
                                             <field name="quantity"/>
                                             <field name="uom_id" options="{'no_create': True}"/>
@@ -231,6 +233,7 @@
                             <group>
                                 <group>
                                     <field name="pallet_id"/>
+                                    <field name="pallet_lot_id" options="{'no_create': True}"/>
                                     <field name="product_id"/>
                                     <field name="quantity"/>
                                     <field name="uom_id" options="{'no_create': True}"/>

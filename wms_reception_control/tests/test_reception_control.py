@@ -574,6 +574,306 @@ class TestReceptionControl(TransactionCase):
             picking.button_validate()
         self.assertIn("multi-lots", str(caught.exception))
 
+    # ── Palette multi-lots acceptée par le réglage (décision du 11 octobre 2026)
+
+    def _make_multi_lot_pallet(self, lots=None):
+        """Une palette de 10 cartons en deux affectations : 4 puis 6."""
+        pallet = self._make_pallet()
+        lots = lots or (self._make_lot(), self._make_lot())
+        self.env["wms.pallet.lot"].create(
+            [
+                {
+                    "pallet_id": pallet.id,
+                    "lot_id": lot.id if lot else False,
+                    "expiry_date": expiry,
+                    "carton_qty": cartons,
+                }
+                for lot, expiry, cartons in zip(
+                    lots, (date(2027, 6, 30), date(2027, 9, 30)), (4, 6)
+                )
+            ]
+        )
+        return pallet
+
+    def _add_allocation_line(self, control, allocation, **values):
+        vals = {
+            "control_id": control.id,
+            "pallet_id": allocation.pallet_id.id,
+            "pallet_lot_id": allocation.id,
+            "product_id": self.product.id,
+            "uom_id": self.product.uom_id.id,
+            "quantity": allocation.carton_qty,
+            "carton_qty": allocation.carton_qty,
+            "lot_id": allocation.lot_id.id,
+            "expiry_date": allocation.expiry_date,
+        }
+        vals.update(values)
+        return self.env["wms.reception.control.line"].create(vals)
+
+    def _make_multi_lot_listing(self, pallet):
+        listing = self.env["wms.reception.listing"].create(
+            {"owner_id": self.owner.id, "company_id": self.env.company.id}
+        )
+        self.env["wms.reception.listing.line"].with_context(
+            **{LISTING_SERVER_GUARD_CONTEXT_KEY: LISTING_SERVER_GUARD}
+        ).create(
+            [
+                {
+                    "listing_id": listing.id,
+                    "client_ref": "ML-%s" % allocation.id,
+                    "product_id": self.product.id,
+                    "quantity": allocation.carton_qty,
+                    "cartons_per_pallet": pallet.carton_qty,
+                    "pallet_ref": pallet.name,
+                    "pallet_id": pallet.id,
+                    "lot_name": allocation.lot_id.name,
+                    "lot_id": allocation.lot_id.id,
+                    "expiry_date": allocation.expiry_date,
+                    "weight": 100.0,
+                    "state": "imported",
+                }
+                for allocation in pallet.lot_line_ids
+            ]
+        )
+        return listing
+
+    def test_multi_lot_setting_off_keeps_refusals(self):
+        self.assertFalse(self.env.company.wms_accept_multi_lot_pallet)
+        pallet = self._make_multi_lot_pallet()
+        with self.assertRaises(ValidationError) as caught:
+            self._add_allocation_line(self._make_control(), pallet.lot_line_ids[0])
+        self.assertIn("multi-lot", str(caught.exception))
+        listing = self._make_multi_lot_listing(pallet)
+        control = self._make_control(listing=listing)
+        self.assertEqual(control._wms_prefill_line_commands(listing), [])
+
+    def test_multi_lot_prefill_gives_one_line_per_lot(self):
+        self.env.company.wms_accept_multi_lot_pallet = True
+        pallet = self._make_multi_lot_pallet()
+        listing = self._make_multi_lot_listing(pallet)
+        control = self._make_control(listing=listing)
+        commands = control._wms_prefill_line_commands(listing)
+        values = [command[2] for command in commands]
+        self.assertEqual(
+            [
+                (
+                    vals["pallet_id"],
+                    vals["pallet_lot_id"],
+                    vals["lot_id"],
+                    vals["expiry_date"],
+                    vals["carton_qty"],
+                    vals["quantity"],
+                    vals["weight"],
+                )
+                for vals in values
+            ],
+            [
+                (
+                    pallet.id,
+                    allocation.id,
+                    allocation.lot_id.id,
+                    allocation.expiry_date,
+                    allocation.carton_qty,
+                    allocation.carton_qty,
+                    100.0,
+                )
+                for allocation in pallet.lot_line_ids
+            ],
+        )
+        control.write({"line_ids": commands})
+        self.assertEqual(len(control.line_ids), 2)
+        self.assertEqual(control.received_pallet_qty, 1, "one pallet, two lots")
+        self.assertEqual(control.announced_pallet_qty, 1)
+        self.assertFalse(control.gap_observation, "everything matches")
+        self.assertEqual(control.state, "checking")
+        self.assertEqual(pallet.carton_qty, 10)
+
+    def test_multi_lot_blind_prefill_hides_the_announcement(self):
+        self.env.company.wms_accept_multi_lot_pallet = True
+        self.owner.wms_blind_reception = True
+        pallet = self._make_multi_lot_pallet()
+        listing = self._make_multi_lot_listing(pallet)
+        commands = self._make_control(listing=listing)._wms_prefill_line_commands(
+            listing
+        )
+        self.assertEqual(
+            [command[2] for command in commands],
+            [
+                {
+                    "pallet_id": pallet.id,
+                    "pallet_lot_id": allocation.id,
+                    "product_id": self.product.id,
+                    "uom_id": self.product.uom_id.id,
+                }
+                for allocation in pallet.lot_line_ids
+            ],
+        )
+
+    def test_multi_lot_lines_update_each_allocation(self):
+        self.env.company.wms_accept_multi_lot_pallet = True
+        pallet = self._make_multi_lot_pallet()
+        first, second = pallet.lot_line_ids
+        control = self._make_control()
+        new_lot = self._make_lot()
+        self._add_allocation_line(control, first, carton_qty=3, quantity=3)
+        self._add_allocation_line(
+            control, second, lot_id=new_lot.id, expiry_date=date(2028, 1, 31)
+        )
+        self.assertEqual(
+            [(first.lot_id, first.carton_qty), (second.lot_id, second.carton_qty)],
+            [(first.lot_id, 3), (new_lot, 6)],
+        )
+        self.assertEqual(second.expiry_date, date(2028, 1, 31))
+        self.assertEqual(pallet.carton_qty, 9, "the pallet holds the sum of its lots")
+        self.assertEqual(pallet.residual_carton_qty, 9)
+        self.assertEqual(control.received_pallet_qty, 1)
+
+    def test_multi_lot_line_must_name_its_allocation(self):
+        self.env.company.wms_accept_multi_lot_pallet = True
+        pallet = self._make_multi_lot_pallet()
+        with self.assertRaises(ValidationError):
+            self._add_line(self._make_control(), pallet=pallet)
+        other = self._make_multi_lot_pallet()
+        with self.assertRaises(ValidationError):
+            self._add_allocation_line(
+                self._make_control(),
+                other.lot_line_ids[0],
+                pallet_id=pallet.id,
+            )
+
+    def test_multi_lot_allocation_is_received_once(self):
+        self.env.company.wms_accept_multi_lot_pallet = True
+        allocation = self._make_multi_lot_pallet().lot_line_ids[0]
+        self._add_allocation_line(self._make_control(), allocation)
+        with mute_logger("odoo.sql_db"), self.assertRaises(IntegrityError):
+            self._add_allocation_line(self._make_control(), allocation)
+
+    def test_whole_pallet_line_excludes_lot_lines(self):
+        """A pallet never has a line without allocation and one with."""
+        pallet = self._make_pallet()
+        allocation = self.env["wms.pallet.lot"].create(
+            {"pallet_id": pallet.id, "lot_id": self._make_lot().id, "carton_qty": 10}
+        )
+        control = self._make_control()
+        self._add_line(control, pallet=pallet, lot=allocation.lot_id)
+        with mute_logger("odoo.sql_db"), self.assertRaises(IntegrityError):
+            self._add_allocation_line(self._make_control(), allocation)
+
+    def test_lot_lines_exclude_whole_pallet_line(self):
+        pallet = self._make_pallet()
+        allocation = self.env["wms.pallet.lot"].create(
+            {"pallet_id": pallet.id, "lot_id": self._make_lot().id, "carton_qty": 10}
+        )
+        self._add_allocation_line(self._make_control(), allocation)
+        with mute_logger("odoo.sql_db"), self.assertRaises(IntegrityError):
+            self._add_line(self._make_control(), pallet=pallet, lot=allocation.lot_id)
+
+    def test_database_refuses_whole_line_next_to_lot_lines(self):
+        """The database itself, without the ORM, keeps a pallet received once:
+        as a whole or once per lot."""
+        self.env.company.wms_accept_multi_lot_pallet = True
+        pallet = self._make_multi_lot_pallet()
+        control = self._make_control()
+        first = self._add_allocation_line(control, pallet.lot_line_ids[0])
+        self._add_allocation_line(control, pallet.lot_line_ids[1])
+        self.env.flush_all()
+        # Each expected failure rolls back its own savepoint, so the next
+        # statement runs in a valid transaction.
+        with mute_logger("odoo.sql_db"), self.assertRaises(
+            IntegrityError
+        ), self.env.cr.savepoint():
+            self.env.cr.execute(
+                "UPDATE wms_reception_control_line SET pallet_lot_key = NULL "
+                "WHERE id = %s",
+                [first.id],
+            )
+        with mute_logger("odoo.sql_db"), self.assertRaises(
+            IntegrityError
+        ), self.env.cr.savepoint():
+            self.env.cr.execute(
+                "UPDATE wms_reception_control_line SET pallet_lot_key = %s "
+                "WHERE id = %s",
+                [pallet.lot_line_ids[1].id, first.id],
+            )
+        self.env.cr.execute(
+            "SELECT pallet_lot_key FROM wms_reception_control_line WHERE id = %s",
+            [first.id],
+        )
+        self.assertEqual(self.env.cr.fetchone()[0], pallet.lot_line_ids[0].id)
+
+    def test_multi_lot_validation_requires_every_lot(self):
+        self.env.company.wms_accept_multi_lot_pallet = True
+        pallet = self._make_multi_lot_pallet()
+        picking = self._make_picking()
+        control = self._make_control(picking=picking)
+        self._add_allocation_line(control, pallet.lot_line_ids[0])
+        with self.assertRaises(UserError) as caught:
+            picking.button_validate()
+        message = str(caught.exception)
+        self.assertIn(pallet.name, message)
+        self.assertIn(pallet.lot_line_ids[1].lot_id.name, message)
+        self.assertNotEqual(control.state, "validated")
+
+    def test_multi_lot_absent_lot_is_counted_at_zero(self):
+        """A lot counted at zero keeps its announcement, like a pallet counted
+        at zero, and satisfies the every-lot rule."""
+        self.env.company.wms_accept_multi_lot_pallet = True
+        pallet = self._make_multi_lot_pallet()
+        first, second = pallet.lot_line_ids
+        picking = self._make_picking()
+        control = self._make_control(picking=picking)
+        self._add_allocation_line(control, first, carton_qty=0, quantity=0.0)
+        self._add_allocation_line(control, second, carton_qty=5, quantity=5.0)
+        self.assertEqual((first.carton_qty, second.carton_qty), (4, 5))
+        self.assertEqual(pallet.carton_qty, 9)
+        picking._check_multi_lot_pallets(control.line_ids)
+
+    def test_multi_lot_prefill_weighs_each_listing_line_once(self):
+        self.env.company.wms_accept_multi_lot_pallet = True
+        pallet = self._make_multi_lot_pallet(lots=(False, False))
+        listing = self._make_multi_lot_listing(pallet)
+        commands = self._make_control(listing=listing)._wms_prefill_line_commands(
+            listing
+        )
+        self.assertEqual(
+            sum(command[2]["weight"] for command in commands),
+            sum(listing.line_ids.mapped("weight")),
+        )
+
+    def test_multi_lot_lotless_allocations_get_distinct_pending_lots(self):
+        self.env.company.wms_accept_multi_lot_pallet = True
+        self.product.tracking = "lot"
+        pallet = self._make_multi_lot_pallet(lots=(False, False))
+        control = self._make_control()
+        lines = self._add_allocation_line(
+            control, pallet.lot_line_ids[0]
+        ) | self._add_allocation_line(control, pallet.lot_line_ids[1])
+        self.assertEqual(len(lines.pending_lot_id), 2)
+        self.assertEqual(
+            pallet.lot_line_ids.lot_id, lines.pending_lot_id,
+            "each allocation carries its own pending lot",
+        )
+
+    def test_multi_lot_pallet_lands_in_one_location(self):
+        self.env.company.wms_accept_multi_lot_pallet = True
+        pallet = self._make_multi_lot_pallet()
+        picking = self._make_picking()
+        control = self._make_control(picking=picking)
+        bin_location = self.env["stock.location"].create(
+            {
+                "name": "Multi-lot bin",
+                "usage": "internal",
+                "location_id": self.stock_location.id,
+            }
+        )
+        first, second = pallet.lot_line_ids
+        self._add_allocation_line(control, first, validated_location_id=bin_location.id)
+        self._add_allocation_line(control, second)
+        with self.assertRaises(UserError) as caught:
+            picking.button_validate()
+        self.assertIn(pallet.name, str(caught.exception))
+        self.assertNotEqual(control.state, "validated")
+
     def test_pallet_identity_is_rechecked_before_validation(self):
         pallet = self._make_pallet()
         picking = self._make_picking()

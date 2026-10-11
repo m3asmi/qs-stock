@@ -699,14 +699,22 @@ class TestWmsStockSnapshotTask019(SnapshotFixtureMixin, TransactionCase):
 
 @tagged("post_install", "-at_install")
 class TestWmsStockSnapshotTask019PostInstall(TestWmsStockSnapshotTask019):
-    """Les mêmes tests, une fois ``wms_3pl_billing`` installé.
+    """Les tests de l'alerte de seuil, une fois ``wms_3pl_billing`` installé.
 
     À l'installation de ce module, ``wms.tariff.config`` n'existe pas encore :
     les tests de l'alerte de seuil s'y sautent. Rejoués ici, ils s'exécutent.
+    Les autres restent en at_install : en post_install, les gardes des modules
+    installés après celui-ci (fiche de contrôle de réception) s'appliqueraient
+    à leurs fixtures.
     """
 
     # Le chargeur d'Odoo ne collecte que les méthodes de la classe elle-même.
     allow_inherited_tests_method = True
+
+    def setUp(self):
+        super().setUp()
+        if not self._testMethodName.startswith("test_threshold_alert_"):
+            self.skipTest("déjà exécuté en at_install")
 
 
 class TestWmsSnapshotAlertRecipientsSetting(TransactionCase):

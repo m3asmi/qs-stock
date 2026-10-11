@@ -49,6 +49,7 @@ _SERVER_FIELDS = {
     "request_datetime",
     "approver_id",
     "decision_datetime",
+    "picking_id",
     "cancelled_picking_id",
     "generated_picking_id",
     "owner_id",
@@ -110,6 +111,14 @@ class WmsOutboundChange(models.Model):
         comodel_name="res.users", string="Decided By", readonly=True, copy=False
     )
     decision_datetime = fields.Datetime(string="Decided On", readonly=True, copy=False)
+    # Le bon que la modification change : remplacé entre-temps, elle ne
+    # s'applique plus (décision du 11 octobre 2026).
+    picking_id = fields.Many2one(
+        comodel_name="stock.picking",
+        string="Delivery When Requested",
+        readonly=True,
+        copy=False,
+    )
     cancelled_picking_id = fields.Many2one(
         comodel_name="stock.picking",
         string="Cancelled Delivery",
@@ -221,6 +230,7 @@ class WmsOutboundChange(models.Model):
                     "state": "requested",
                     "requester_id": self.env.uid,
                     "request_datetime": now,
+                    "picking_id": request.picking_id.id,
                 }
             )
             for name in HEADER_FIELDS:
@@ -467,6 +477,7 @@ class WmsOutboundChange(models.Model):
             request = change.request_id
             request._wms_lock_for_edit()
             request._wms_check_urgent_change_allowed()
+            change._wms_check_same_picking()
             change._wms_check_proposal()
             change._wms_decide("approved")
             old_picking = request.picking_id
@@ -499,6 +510,40 @@ class WmsOutboundChange(models.Model):
             )
         return True
 
+    def _wms_check_same_picking(self):
+        """Le bon a été remplacé depuis la demande : les anciennes valeurs de
+        la modification sont périmées, l'appliquer écraserait les nouvelles."""
+        self.ensure_one()
+        if self.picking_id and self.picking_id != self.request_id.picking_id:
+            raise UserError(
+                _(
+                    "Urgent change %(change)s was requested on delivery "
+                    "%(picking)s, which has since been replaced: request a new "
+                    "change.",
+                    change=self.display_name,
+                    picking=self.picking_id.name,
+                )
+            )
+
+    def _wms_lapse(self, picking):
+        """Le bon annulé hors modification : la demande attendue tombe.
+
+        Refusée par le système, sans approbateur, sous la garde serveur ;
+        ``sudo`` comme ``_wms_decide`` : celui qui annule le bon n'a que la
+        lecture de la modification.
+        """
+        for change in self.filtered(lambda change: change.state == "requested"):
+            with_server_guard(change.sudo()).write(
+                {
+                    "state": "refused",
+                    "approver_id": False,
+                    "decision_datetime": fields.Datetime.now(),
+                }
+            )
+            change.sudo()._wms_post(
+                _("Urgent change lapsed: delivery %s was cancelled.") % picking.name
+            )
+
     def action_refuse(self):
         for change in self:
             change._wms_check_decision()
@@ -512,11 +557,13 @@ class WmsOutboundChange(models.Model):
         """Les nouvelles valeurs, par la garde serveur de la demande."""
         self.ensure_one()
         request = self.request_id
-        request.picking_id.action_cancel()
+        old_picking = request.picking_id
+        old_picking.action_cancel()
         # Revenue en brouillon, la demande n'est plus gelée : les nouvelles
         # valeurs passent par ``write`` et ses contrôles, puis la génération
-        # habituelle compose le nouveau bon.
-        with_server_guard(request).write({"state": "draft", "picking_id": False})
+        # habituelle compose le nouveau bon. L'annulation du bon l'y a déjà
+        # remise ; l'appel, sans effet une seconde fois, garde ce contrat ici.
+        request._wms_reset_after_picking_cancel(old_picking)
         header = {
             name: _raw(new) for name, (_old, new) in self._wms_header_changes().items()
         }

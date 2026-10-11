@@ -18,6 +18,7 @@ from odoo.fields import Command
 from odoo.tests import Form, tagged
 from odoo.tests.common import TransactionCase
 
+from ..models.security import with_server_guard
 from .common import HEADER, OutboundRequestCase
 
 LINE_ENTRY = "wms_outbound_request.group_outbound_line_entry"
@@ -525,3 +526,37 @@ class TestUrgentChange(OutboundRequestCase):
             self.env.flush_all()
             self.env.cr.execute(ctid, [change.id])
             self.assertNotEqual(self.env.cr.fetchone()[0], before)
+
+    # ------------------------------------------------------------------
+    # Le bon annulé hors modification (décision du 11 octobre 2026)
+    # ------------------------------------------------------------------
+    def test_a_pending_change_lapses_when_its_picking_is_cancelled(self):
+        request = self._generated_request()
+        picking = request.picking_id
+        change = self._propose(request, new_requested_date=date(2026, 9, 8))
+        self.assertEqual(change.picking_id, picking)
+        picking.action_cancel()
+        self.assertEqual(request.state, "draft")
+        self.assertEqual(change.state, "refused")
+        self.assertFalse(change.approver_id)
+        self.assertTrue(change.decision_datetime)
+        self.assertTrue(self._posted(change, picking.name))
+        self.assertTrue(self._posted(request, "lapsed"))
+        with self.assertRaises(UserError):
+            change.with_user(self.approver).action_approve()
+        self.assertEqual(request.state, "draft")
+        self.assertEqual(request.requested_date, date(2026, 9, 7))
+
+    def test_approval_refuses_a_change_made_on_a_replaced_picking(self):
+        """Défense en profondeur : une modification restée demandée alors que
+        son bon a été remplacé n'écrase jamais les valeurs plus récentes."""
+        request = self._generated_request()
+        change = self._propose(request, new_requested_date=date(2026, 9, 8))
+        request.picking_id.action_cancel()
+        with_server_guard(change.sudo()).write(
+            {"state": "requested", "decision_datetime": False}
+        )
+        request.action_generate_picking()
+        with self.assertRaises(UserError):
+            change.with_user(self.approver).action_approve()
+        self.assertEqual(request.requested_date, date(2026, 9, 7))

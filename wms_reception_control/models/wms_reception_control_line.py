@@ -77,6 +77,25 @@ class WmsReceptionControlLine(models.Model):
         "(contrôle Palette).",
         required=True,
     )
+    pallet_lot_id = fields.Many2one(
+        comodel_name="wms.pallet.lot",
+        string="Pallet Lot",
+        index="btree_not_null",
+        # Un lot compté à zéro quitte la palette à la validation : sa ligne
+        # de contrôle reste, et garde son identité dans ``pallet_lot_key``.
+        ondelete="set null",
+        copy=False,
+        domain="[('pallet_id', '=', pallet_id)]",
+        help="Lot of the pallet this line controls. A multi-lot pallet, "
+        "accepted by the company setting, is controlled with one line per lot.",
+    )
+    pallet_lot_key = fields.Integer(
+        string="Pallet Lot Key",
+        readonly=True,
+        copy=False,
+        help="Server-managed identity of the controlled pallet lot, kept when "
+        "a lot counted at zero leaves the pallet at validation.",
+    )
     product_id = fields.Many2one(
         comodel_name="product.product",
         string="Article",
@@ -202,9 +221,22 @@ class WmsReceptionControlLine(models.Model):
         "CHECK(quantity >= 0)",
         "A control line cannot declare a negative quantity.",
     )
-    _pallet_uniq = models.Constraint(
-        "unique(pallet_id)",
-        "A pallet can only be physically received once.",
+    # Décision du 11 octobre 2026 : une palette multi-lots se contrôle une
+    # ligne par lot. La base garantit qu'une palette est reçue une fois, soit
+    # entière, soit une fois par lot, jamais les deux : deux lignes d'une même
+    # palette s'excluent si leurs « portées » se chevauchent. Une ligne
+    # entière (sans lot de palette) couvre tous les lots, une ligne par lot
+    # ne couvre que le sien. Types range natifs : aucune extension requise.
+    _pallet_received_once = models.Constraint(
+        "EXCLUDE USING gist ("
+        "int4range(pallet_id, pallet_id, '[]') WITH &&, "
+        # Un champ Integer vide est écrit 0 par l'ORM : 0 et NULL = palette
+        # entière.
+        "(CASE WHEN COALESCE(pallet_lot_key, 0) = 0 "
+        "THEN int4range(NULL, NULL) "
+        "ELSE int4range(pallet_lot_key, pallet_lot_key, '[]') END) WITH &&)",
+        "A pallet can only be physically received once: as a whole, or once "
+        "per lot.",
     )
 
     @api.constrains("line_status", "observation")
@@ -238,7 +270,12 @@ class WmsReceptionControlLine(models.Model):
                 )
 
     @api.constrains(
-        "control_id", "pallet_id", "product_id", "company_id", "lot_id"
+        "control_id",
+        "pallet_id",
+        "pallet_lot_id",
+        "product_id",
+        "company_id",
+        "lot_id",
     )
     def _check_control_identity(self):
         for line in self:
@@ -252,11 +289,24 @@ class WmsReceptionControlLine(models.Model):
     def _check_pallet_identity(self):
         self.ensure_one()
         pallet = self.pallet_id
-        if self.search_count(
-            [("pallet_id", "=", pallet.id), ("id", "!=", self.id)], limit=1
-        ):
+        allocation = self.pallet_lot_id
+        siblings = self.search(
+            [("pallet_id", "=", pallet.id), ("id", "!=", self.id)]
+        )
+        if siblings and not allocation:
             raise ValidationError(
                 _("A pallet can only be physically received once.")
+            )
+        if siblings.filtered(lambda line: not line.pallet_lot_key):
+            raise ValidationError(
+                _(
+                    "A pallet controlled as a whole cannot also be controlled "
+                    "lot by lot."
+                )
+            )
+        if siblings.filtered(lambda line: line.pallet_lot_key == allocation.id):
+            raise ValidationError(
+                _("A lot of a pallet can only be physically received once.")
             )
         if pallet.owner_id != self.control_id.owner_id:
             raise ValidationError(
@@ -274,12 +324,24 @@ class WmsReceptionControlLine(models.Model):
             raise ValidationError(
                 _("Only a draft pallet can be added to a reception control.")
             )
-        if len(pallet.lot_line_ids) > 1:
+        multi_lot = len(pallet.lot_line_ids) > 1
+        if multi_lot and not self.company_id.wms_accept_multi_lot_pallet:
             raise ValidationError(
                 _(
                     "A multi-lot pallet requires a dedicated controlled "
                     "exception before reception."
                 )
+            )
+        if multi_lot and not allocation:
+            raise ValidationError(
+                _(
+                    "Each control line of a multi-lot pallet must name the "
+                    "pallet lot it controls."
+                )
+            )
+        if allocation and allocation.pallet_id != pallet:
+            raise ValidationError(
+                _("The controlled pallet lot must belong to the line pallet.")
             )
         if (
             "picking_id" in pallet._fields
@@ -359,6 +421,8 @@ class WmsReceptionControlLine(models.Model):
         """
         for line in self:
             pallet = line.pallet_id
+            if line.pallet_lot_id.pallet_id != pallet:
+                line.pallet_lot_id = False
             if not pallet or not pallet.product_id:
                 continue
             line.product_id = pallet.product_id
@@ -367,6 +431,12 @@ class WmsReceptionControlLine(models.Model):
     def create(self, vals_list):
         if any("pending_lot_id" in vals for vals in vals_list):
             raise AccessError(_("The pending lot identity is server-managed."))
+        if any("pallet_lot_key" in vals for vals in vals_list):
+            raise AccessError(_("The pallet lot identity is server-managed."))
+        vals_list = [
+            dict(vals, pallet_lot_key=vals.get("pallet_lot_id") or False)
+            for vals in vals_list
+        ]
         controls = self.env["wms.reception.control"].browse(
             [vals.get("control_id") for vals in vals_list]
         )
@@ -420,6 +490,10 @@ class WmsReceptionControlLine(models.Model):
             )
         if "pending_lot_id" in vals:
             raise AccessError(_("The pending lot identity is server-managed."))
+        if "pallet_lot_key" in vals:
+            raise AccessError(_("The pallet lot identity is server-managed."))
+        if "pallet_lot_id" in vals:
+            vals = dict(vals, pallet_lot_key=vals["pallet_lot_id"] or False)
         traced_before = (
             {
                 line.id: (
@@ -523,6 +597,10 @@ class WmsReceptionControlLine(models.Model):
         lot_model = self.env["stock.lot"]
         for line in pending_lines:
             name = "PENDING-%s" % line.pallet_id.name
+            if line.pallet_lot_id:
+                # Une ligne par lot de palette : chacune son lot d'attente,
+                # sinon deux lots de palette sans nom en partageraient un.
+                name = "%s-%s" % (name, line.pallet_lot_id.id)
             lot = lot_model.search(
                 [
                     ("name", "=", name),
@@ -577,16 +655,47 @@ class WmsReceptionControlLine(models.Model):
                 {"pending_lot_id": False}
             )
 
+    def _wms_pallet_lot_values(self):
+        self.ensure_one()
+        return {
+            "lot_id": (self.lot_id or self.pending_lot_id).id,
+            "expiry_date": self.expiry_date,
+            "carton_qty": self.carton_qty,
+            "residual_carton_qty": self.carton_qty,
+        }
+
     def _sync_pallet_tracking(self):
-        """Keep the pallet's sole lot line aligned with physical evidence."""
-        for line in self:
+        """Keep the pallet's lot lines aligned with physical evidence.
+
+        A line controlling one lot of the pallet (``pallet_lot_id``) writes
+        that lot only; the pallet then holds the sum of its lots, all written
+        in one go so that the pallet's lot total holds at every write.
+
+        A lot counted at zero (absent, or not yet counted in blind
+        reception) leaves its lot as announced, as a pallet counted at zero
+        stays announced: a lot line carries at least one carton.
+        """
+        by_lot = self.filtered(
+            lambda line: line.pallet_lot_id.pallet_id == line.pallet_id
+        )
+        counted = by_lot.filtered(lambda line: line.carton_qty > 0)
+        for pallet, lines in counted.grouped("pallet_id").items():
+            cartons = {line.pallet_lot_id: line.carton_qty for line in lines}
+            pallet.write(
+                {
+                    "carton_qty": sum(
+                        cartons.get(allocation, allocation.carton_qty)
+                        for allocation in pallet.lot_line_ids
+                    ),
+                    "lot_line_ids": [
+                        (1, line.pallet_lot_id.id, line._wms_pallet_lot_values())
+                        for line in lines
+                    ],
+                }
+            )
+        for line in self - by_lot:
             pallet = line.pallet_id
-            values = {
-                "lot_id": (line.lot_id or line.pending_lot_id).id,
-                "expiry_date": line.expiry_date,
-                "carton_qty": line.carton_qty,
-                "residual_carton_qty": line.carton_qty,
-            }
+            values = line._wms_pallet_lot_values()
             if len(pallet.lot_line_ids) == 1:
                 pallet.write(
                     {

@@ -73,9 +73,65 @@ msgstr "Une palette multi-lots exige une exception contrôlée dédiée avant r�
 #. module: wms_reception_control
 #. odoo-python
 #: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
-#: model:ir.model.constraint,message:wms_reception_control.constraint_wms_reception_control_line_pallet_uniq
 msgid "A pallet can only be physically received once."
 msgstr "Une palette ne peut être réceptionnée physiquement qu'une seule fois."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "A lot of a pallet can only be physically received once."
+msgstr "Un lot de palette ne peut être réceptionné physiquement qu'une seule fois."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "A pallet controlled as a whole cannot also be controlled lot by lot."
+msgstr "Une palette contrôlée en entier ne peut pas l'être aussi lot par lot."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "Each control line of a multi-lot pallet must name the pallet lot it controls."
+msgstr "Chaque ligne de contrôle d'une palette multi-lots doit désigner le lot de palette qu'elle contrôle."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "The controlled pallet lot must belong to the line pallet."
+msgstr "Le lot de palette contrôlé doit appartenir à la palette de la ligne."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/stock_picking.py:0
+msgid "The lots of pallet %(pallet)s must be stored in the same location."
+msgstr "Les lots de la palette %(pallet)s doivent être rangés au même emplacement."
+
+#. module: wms_reception_control
+#: model:ir.model.constraint,message:wms_reception_control.constraint_wms_reception_control_line_pallet_received_once
+msgid "A pallet can only be physically received once: as a whole, or once per lot."
+msgstr "Une palette ne peut être réceptionnée physiquement qu'une seule fois : entière, ou une fois par lot."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/stock_picking.py:0
+msgid "Pallet %(pallet)s has no control line for its lot %(lot)s. Count it, at zero if it is absent, before validating."
+msgstr "La palette %(pallet)s n'a pas de ligne de contrôle pour son lot %(lot)s. Comptez-le, à zéro s'il est absent, avant de valider."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/stock_picking.py:0
+msgid "without lot"
+msgstr "sans lot"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__pallet_lot_id
+msgid "Pallet Lot"
+msgstr "Lot de palette"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control_line__pallet_lot_id
+msgid "Lot of the pallet this line controls. A multi-lot pallet, accepted by the company setting, is controlled with one line per lot."
+msgstr "Lot de la palette que contrôle cette ligne. Une palette multi-lots, acceptée par le réglage de la société, se contrôle une ligne par lot."
 
 #. module: wms_reception_control
 #. odoo-python
@@ -639,6 +695,22 @@ msgstr "Le propriétaire de la palette doit correspondre au propriétaire de la 
 #: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
 msgid "The pending lot identity is server-managed."
 msgstr "L'identité du lot en attente est gérée par le serveur."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "The pallet lot identity is server-managed."
+msgstr "L'identité du lot de palette est gérée par le serveur."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__pallet_lot_key
+msgid "Pallet Lot Key"
+msgstr "Identité du lot de palette"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control_line__pallet_lot_key
+msgid "Server-managed identity of the controlled pallet lot, kept when a lot counted at zero leaves the pallet at validation."
+msgstr "Identité, gérée par le serveur, du lot de palette contrôlé, conservée quand un lot compté à zéro quitte la palette à la validation."
 
 #. module: wms_reception_control
 #. odoo-python

@@ -229,8 +229,33 @@ class StockPicking(models.Model):
         result = super(StockPicking, self._wms_backorder_context()).button_validate()
         done = self.filtered(lambda picking: picking.state == "done")
         done.mapped("wms_reception_control_ids")._mark_validated()
+        done._wms_release_absent_lots()
         done._wms_store_received_pallets()
         return result
+
+    def _wms_release_absent_lots(self):
+        """Un lot compté à zéro n'est pas arrivé : il quitte sa palette.
+
+        Décision du 11 octobre 2026. À la validation, le lot de palette d'une
+        ligne comptée à zéro est retiré et la palette ne compte plus que ses
+        lots reçus ; la ligne de contrôle reste, avec son identité
+        (``pallet_lot_key``). Une palette dont aucun lot n'est arrivé reste
+        annoncée, comme une palette comptée à zéro. Avant la validation, un
+        lot à zéro reste annoncé (comptage à l'aveugle en cours).
+        """
+        lines = self.wms_reception_control_ids.line_ids.filtered("pallet_lot_id")
+        for pallet, pallet_lines in lines.grouped("pallet_id").items():
+            absent = pallet_lines.filtered(lambda line: line.carton_qty <= 0)
+            if not absent or absent == pallet_lines:
+                continue
+            gone = absent.pallet_lot_id
+            pallet.write(
+                {
+                    "carton_qty": sum((pallet.lot_line_ids - gone).mapped("carton_qty")),
+                    "lot_line_ids": [fields.Command.delete(lot.id) for lot in gone],
+                }
+            )
+        lines.invalidate_recordset(["pallet_lot_id"])
 
     def _wms_store_received_pallets(self):
         """Une palette reçue dans son colis est rangée, datée de sa réception.
@@ -270,6 +295,44 @@ class StockPicking(models.Model):
                         "passez-les en réserve avant de valider.",
                         picking=self.name,
                         control=control.name,
+                    )
+                )
+        self._check_multi_lot_pallets(controls.line_ids)
+
+    def _check_multi_lot_pallets(self, lines):
+        """Une palette contrôlée lot par lot l'est entièrement, en un lieu.
+
+        Chaque lot de la palette a sa ligne de contrôle — un lot absent se
+        compte à zéro, explicitement — et toutes ses lignes entrent au même
+        emplacement : une palette n'a qu'un colis, et le colis qu'un
+        emplacement.
+        """
+        self.ensure_one()
+        for pallet, pallet_lines in lines.filtered(
+            "pallet_lot_id"
+        ).grouped("pallet_id").items():
+            missing = pallet.lot_line_ids - pallet_lines.pallet_lot_id
+            if missing:
+                raise UserError(
+                    _(
+                        "Pallet %(pallet)s has no control line for its lot "
+                        "%(lot)s. Count it, at zero if it is absent, before "
+                        "validating.",
+                        pallet=pallet.name,
+                        lot=missing[0].lot_id.name or _("without lot"),
+                    )
+                )
+        for pallet, pallet_lines in lines.grouped("pallet_id").items():
+            destinations = {
+                line.validated_location_id or self.location_dest_id
+                for line in pallet_lines
+            }
+            if len(destinations) > 1:
+                raise UserError(
+                    _(
+                        "The lots of pallet %(pallet)s must be stored in the "
+                        "same location.",
+                        pallet=pallet.name,
                     )
                 )
 
@@ -330,7 +393,14 @@ class StockPicking(models.Model):
         lots = lines.lot_id | lot_lines.lot_id
         lots.lock_for_update()
         lots.invalidate_recordset()
-        if pallets.filtered(lambda pallet: len(pallet.lot_line_ids) > 1):
+        # Décision du 11 octobre 2026 : le réglage de la société de la fiche
+        # accepte la palette multi-lots, contrôlée une ligne par lot.
+        accept_multi_lot = all(
+            controls.company_id.mapped("wms_accept_multi_lot_pallet")
+        )
+        if not accept_multi_lot and pallets.filtered(
+            lambda pallet: len(pallet.lot_line_ids) > 1
+        ):
             raise UserError(
                 _(
                     "Une palette multi-lots exige une exception contrôlée "
@@ -530,16 +600,23 @@ class StockPicking(models.Model):
         for line in lines:
             pallet = line.pallet_id
             product = line.product_id
-            target = announced.filtered(
+            lot = self.env["stock.lot"]
+            if product.tracking:
+                lot = line.lot_id or line._get_pending_lot()
+            target = (announced - kept).filtered(
                 lambda move_line, package=pallet.package_id: (
                     move_line.result_package_id == package
                 )
             )
-            (target[1:]).unlink()
+            if line.pallet_lot_id:
+                # Palette multi-lots : une ligne de réception par lot dans le
+                # même colis, appariée par colis et lot.
+                target = target.filtered(
+                    lambda move_line, lot=lot: move_line.lot_id == lot
+                )
+            else:
+                (target[1:]).unlink()
             target = target[:1] or self._wms_new_control_move_line(line)
-            lot = self.env["stock.lot"]
-            if product.tracking:
-                lot = line.lot_id or line._get_pending_lot()
             values = {
                 "quantity": line.uom_id._compute_quantity(
                     line.quantity, product.uom_id, round=False

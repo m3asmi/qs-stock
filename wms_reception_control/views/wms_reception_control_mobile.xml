@@ -38,6 +38,7 @@
                          Une copie imbriquée ici n'était donc jamais rendue. -->
                     <list string="Palettes" editable="bottom" open_form_view="1">
                         <field name="pallet_id" string="Palette"/>
+                        <field name="pallet_lot_id" options="{'no_create': True}" optional="hide"/>
                         <field name="product_id" string="Article" optional="hide"/>
                         <field name="carton_qty" string="Cartons" sum="Cartons"/>
                         <field name="lot_id" context="{'default_product_id': product_id}" domain="[('product_id', '=', product_id)]" string="Lot" optional="hide"/>

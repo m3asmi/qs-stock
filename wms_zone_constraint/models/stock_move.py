@@ -12,7 +12,12 @@ class StockMove(models.Model):
     _inherit = "stock.move"
 
     def _wms_check_zone_pair(
-        self, product, dest_location, pallet_ref=False, ignore_derogation=False
+        self,
+        product,
+        dest_location,
+        pallet_ref=False,
+        ignore_derogation=False,
+        any_pallet=False,
     ):
         """Shared pair-check: raises ValidationError when product and zone are incompatible.
 
@@ -22,8 +27,8 @@ class StockMove(models.Model):
         matrix; an active derogation marks the couple as an Affectation
         exceptionnelle.
 
-        Returns early (no error) when the destination is not a zone, or when
-        either category is missing/inactive. Uses the symmetric
+        Returns early (no error) when neither the destination nor its chamber
+        is a zone, or when either category is missing/inactive. Uses the symmetric
         ``is_incompatible_with`` helper so a single-sided declaration blocks both
         directions without requiring double-entry.
 
@@ -45,48 +50,77 @@ class StockMove(models.Model):
         corrective transfer land back on the same still-incompatible
         chamber, which would close the derogation administratively without
         actually resolving the sanitary anomaly.
+
+        Décision du 11 octobre 2026 : les zones contrôlées sont la destination
+        et la chambre qui la contient (``zone_location_id``, elle-même pour
+        une zone) ; un casier d'une chambre interdite est refusé comme elle.
+        Une dérogation sur la destination ou sur la zone qui refuse lève le
+        refus ; le message nomme la zone qui refuse.
+
+        ``any_pallet=True`` : voir ``_wms_has_active_derogation`` (en-tête).
         """
-        if not dest_location.is_zone:
-            return
-        zone_cat = dest_location.wms_zone_category_id
-        if not zone_cat or not zone_cat.active:
-            return
         product_cat = product.product_tmpl_id.wms_zone_category_id
         if not product_cat or not product_cat.active:
             return
-        if not zone_cat.is_incompatible_with(product_cat):
-            return
-        if not ignore_derogation and self._wms_has_active_derogation(
-            product, dest_location, pallet_ref=pallet_ref
-        ):
-            return
-        raise ValidationError(
-            _(
-                "Cannot move product '%(product)s' (storage category: %(prod_cat)s) "
-                "into zone '%(zone)s' (zone category: %(zone_cat)s). "
-                "These storage categories are incompatible.",
-                product=product.display_name,
-                prod_cat=product_cat.name,
-                zone=dest_location.display_name,
-                zone_cat=zone_cat.name,
-            )
+        zones = (dest_location | dest_location.zone_location_id).filtered(
+            lambda location: location.is_zone
+            and location.wms_zone_category_id.active
         )
+        for zone in zones:
+            zone_cat = zone.wms_zone_category_id
+            if not zone_cat.is_incompatible_with(product_cat):
+                continue
+            if not ignore_derogation and self._wms_has_active_derogation(
+                product,
+                dest_location | zone,
+                pallet_ref=pallet_ref,
+                any_pallet=any_pallet,
+            ):
+                continue
+            raise ValidationError(
+                _(
+                    "Cannot move product '%(product)s' (storage category: "
+                    "%(prod_cat)s) into zone '%(zone)s' (zone category: "
+                    "%(zone_cat)s). These storage categories are incompatible.",
+                    product=product.display_name,
+                    prod_cat=product_cat.name,
+                    zone=zone.display_name,
+                    zone_cat=zone_cat.name,
+                )
+            )
 
-    def _wms_has_active_derogation(self, product, location, pallet_ref=False):
+    def _wms_has_active_derogation(
+        self, product, location, pallet_ref=False, any_pallet=False
+    ):
         """INV-017: a pallet-specific derogation only opens its own couple —
         it never falls back to a product-level match. A product-level
         derogation (no pallet involved, raw stock) matches on
         (product, location) only. The two granularities are deliberately
         kept separate so a pallet-scoped exception can never widen into a
         blanket permission for every future pallet of the same article.
+
+        ``location`` peut réunir la destination et sa chambre : une dérogation
+        sur l'une ou l'autre suffit.
+
+        ``any_pallet=True`` (en-tête du mouvement seulement, sans palette
+        connue) : une dérogation de palette de cet article suffit
+        provisoirement ; les lignes vérifient ensuite la palette exacte.
         """
         Derogation = self.env["wms.zone.derogation"].sudo()
-        domain = [("state", "=", "active"), ("location_id", "=", location.id)]
+        domain = [("state", "=", "active"), ("location_id", "in", location.ids)]
         if pallet_ref:
             return bool(
                 Derogation.search_count(domain + [("pallet_ref", "=", str(pallet_ref))])
             )
-        return bool(Derogation.search_count(domain + [("product_id", "=", product.id)]))
+        if Derogation.search_count(domain + [("product_id", "=", product.id)]):
+            return True
+        if not any_pallet:
+            return False
+        pallet_derogations = Derogation.search(domain + [("pallet_ref", "!=", False)])
+        return any(
+            derogation.pallet_ref.exists().product_id == product
+            for derogation in pallet_derogations
+        )
 
     def _wms_resolve_pallet_ref(self, line):
         """Best-effort: identify the ``wms.pallet`` a move line concerns via
@@ -190,7 +224,11 @@ class StockMove(models.Model):
         """
         for move in self:
             try:
-                move._wms_check_zone_pair(move.product_id, move.location_dest_id)
+                # Sans palette à l'en-tête : une dérogation de palette de cet
+                # article laisse passer, les lignes vérifient la palette exacte.
+                move._wms_check_zone_pair(
+                    move.product_id, move.location_dest_id, any_pallet=True
+                )
             except ValidationError as refusal:
                 move._wms_record_zone_refusal(refusal)
                 raise

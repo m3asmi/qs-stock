@@ -798,8 +798,12 @@ class TestZoneDerogationPalletOptional(TestZoneDerogationBase):
         )
         # A raw (no-package) move for the SAME product is still refused: a
         # pallet-scoped derogation must never widen into a product-wide one.
+        # The header passes provisionally (no pallet known there); the line,
+        # created at reservation, has no pallet and is refused.
+        move = self._make_move(self.product_fish, self.loc_zone_produce)
+        move._action_confirm()
         with self.assertRaises(ValidationError):
-            self._make_move(self.product_fish, self.loc_zone_produce)
+            move._action_assign()
 
     def test_71_couple_constraint_rejects_both_pallet_and_product(self):
         if "wms.pallet" not in self.env:

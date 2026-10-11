@@ -1048,6 +1048,43 @@ class TestReceptionControl(TransactionCase):
         with self.assertRaises(ValidationError):
             self._add_line(self._make_control(), location=location)
 
+    def _chamber_bin(self, name, category):
+        """Une chambre catégorisée et un casier sans catégorie qu'elle contient."""
+        chamber = self.env["stock.location"].create(
+            {
+                "name": name,
+                "location_id": self.stock_location.id,
+                "usage": "internal",
+                "is_zone": True,
+                "wms_zone_category_id": category.id,
+                "company_id": self.env.company.id,
+            }
+        )
+        return self.env["stock.location"].create(
+            {
+                "name": "%s - casier" % name,
+                "location_id": chamber.id,
+                "usage": "internal",
+                "company_id": self.env.company.id,
+            }
+        )
+
+    def test_bin_of_incompatible_chamber_is_rejected(self):
+        incompatible = self.env["wms.zone.category"].create(
+            {
+                "name": "Incompatible Chamber Category",
+                "code": "CONTROL_CHAMBER_INCOMPATIBLE",
+                "incompatible_category_ids": [(6, 0, self.category.ids)],
+            }
+        )
+        forbidden_bin = self._chamber_bin("Chambre interdite", incompatible)
+        self.assertFalse(forbidden_bin.wms_zone_category_id)
+        with self.assertRaises(ValidationError):
+            self._add_line(self._make_control(), location=forbidden_bin)
+        allowed_bin = self._chamber_bin("Chambre compatible", self.category)
+        line = self._add_line(self._make_control(), location=allowed_bin)
+        self.assertEqual(line.validated_location_id, allowed_bin)
+
     # ------------------------------------------------------------------
     # Trois propositions d'emplacement, avec leur capacite
     # ------------------------------------------------------------------

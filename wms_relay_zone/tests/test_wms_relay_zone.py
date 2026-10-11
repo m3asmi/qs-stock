@@ -7,8 +7,8 @@ Couverture : les cinq types de zone relais, sur des zones créées par les
 tests (les cinq zones livrées sont la donnée de l'exploitant, vérifiée par la recette du déploiement), l'invariant INV-095 (une zone relais
 n'est jamais un emplacement `bin` du moteur de proposition), l'invariant
 INV-096 (l'âge de résidence d'une palette en zone relais n'est jamais inconnu),
-l'invariant INV-097 (la sortie de zone relais exige une destination qui n'est
-pas elle-même une zone relais) et la revue quotidienne obligatoire.
+la sortie de zone relais par un transfert ordinaire, et la revue quotidienne
+obligatoire.
 """
 
 from datetime import datetime, timedelta
@@ -158,26 +158,41 @@ class TestPalletRelayAge(TestWmsRelayZoneBase):
 
 
 class TestPalletExitRelayZone(TestWmsRelayZoneBase):
-    def test_exit_requires_destination(self):
-        """INV-097 : sortie sans destination refusée."""
-        pallet, _pkg = self._place_pallet(self.reception)
-        with self.assertRaises(ValidationError):
-            pallet.wms_action_exit_relay_zone(False)
+    def test_pallet_has_no_direct_exit_method(self):
+        """La sortie de zone relais n'existe plus en raccourci : elle passe
+        par un transfert, qui laisse sa trace de mouvement."""
+        self.assertFalse(hasattr(self.env["wms.pallet"], "wms_action_exit_relay_zone"))
 
-    def test_exit_refuses_relay_zone_destination(self):
-        """INV-097 : la destination de sortie ne peut pas être une zone relais."""
-        pallet, _pkg = self._place_pallet(self.reception)
-        with self.assertRaises(ValidationError):
-            pallet.wms_action_exit_relay_zone(self.transfert.id)
-
-    def test_exit_to_valid_destination_moves_and_resets(self):
-        pallet, _pkg = self._place_pallet(self.reception)
+    def test_exit_by_internal_transfer_moves_and_resets(self):
+        pallet, package = self._place_pallet(self.reception)
+        self.assertTrue(pallet.wms_relay_entered_at)
         landing = self.env["stock.location"].create(
             {"name": "Chambre D", "usage": "internal", "location_id": self.stock.id}
         )
-        old, dest = pallet.wms_action_exit_relay_zone(landing.id)
-        self.assertEqual(old, self.reception)
-        self.assertEqual(dest, landing)
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.env.ref("stock.picking_type_internal").id,
+                "location_id": self.reception.id,
+                "location_dest_id": landing.id,
+            }
+        )
+        self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": self.product.id,
+                "uom_id": self.product.uom_id.id,
+                "product_uom_qty": 10.0,
+                "location_id": self.reception.id,
+                "location_dest_id": landing.id,
+            }
+        )
+        picking.action_confirm()
+        picking.action_assign()
+        self.assertEqual(picking.move_line_ids.package_id, package)
+        picking.with_context(skip_backorder=True).button_validate()
+        self.assertEqual(picking.state, "done")
+        pallet.invalidate_recordset()
+        self.assertEqual(package.location_id, landing)
         self.assertEqual(pallet.location_id, landing)
         self.assertFalse(pallet.wms_relay_entered_at, "Âge réinitialisé après sortie")
         self.assertEqual(pallet.wms_relay_since, 0)

@@ -403,6 +403,8 @@ class TestReceptionListing(ReceptionListingCase):
             ["CLI-2", "PA-001", "Produit A", 5, "PAL-1", 10, "LOT-2",
              date(2027, 2, 1)],
         ]
+        # Une palette multi-lots n'est acceptée que si la société le permet.
+        self.env.company.wms_accept_multi_lot_pallet = True
         listing = self._import(_make_xlsx(rows), "multi_lot.xlsx")
         listing.action_confirm()
         pallets = listing.line_ids.pallet_id
@@ -466,6 +468,7 @@ class TestReceptionListing(ReceptionListingCase):
              date(2027, 1, 1)],
             ["CLI-2", "PA-001", "Produit A", 5, "PAL-1", 10, "", ""],
         ]
+        self.env.company.wms_accept_multi_lot_pallet = True
         listing = self._import(_make_xlsx(rows), "known_and_unknown_lot.xlsx")
 
         listing.action_confirm()
@@ -481,6 +484,132 @@ class TestReceptionListing(ReceptionListingCase):
         )
         self.assertEqual(len(unknown_line), 1)
         self.assertEqual(unknown_line.carton_qty, 5)
+
+    # ------------------------------------------------------------------
+    # Palette multi-lots : un réglage de la société (décision du 11
+    # octobre 2026). Désactivé par défaut, ses lignes sont rejetées.
+    # ------------------------------------------------------------------
+    MULTI_LOT_HEADER = [
+        "client_ref", "product_ref", "quantity", "pallet_ref",
+        "cartons/palette", "lot", "dlc",
+    ]
+
+    def _multi_lot_rows(self):
+        return [
+            self.MULTI_LOT_HEADER,
+            ["ML-1", "PA-001", 5, "PAL-ML", 10, "LOT-1", date(2027, 1, 1)],
+            ["ML-2", "PA-001", 5, "PAL-ML", 10, "LOT-2", date(2027, 2, 1)],
+            # Un lot connu et un lot inconnu : la palette peut porter deux lots.
+            ["MU-1", "PA-001", 4, "PAL-MU", 8, "LOT-3", date(2027, 1, 1)],
+            ["MU-2", "PA-001", 4, "PAL-MU", 8, "", ""],
+            ["SL-1", "PA-001", 6, "PAL-SL", 6, "LOT-4", date(2027, 1, 1)],
+        ]
+
+    def test_multi_lot_pallet_rejected_when_the_setting_is_off(self):
+        self.assertFalse(self.env.company.wms_accept_multi_lot_pallet)
+        listing = self._import(_make_csv(self._multi_lot_rows()), "multi_lot.csv")
+
+        rejected = listing.line_ids.filtered(lambda l: l.state == "rejected")
+        self.assertEqual(
+            sorted(rejected.mapped("client_ref")), ["ML-1", "ML-2", "MU-1", "MU-2"]
+        )
+        for line in rejected:
+            self.assertTrue(line.rejection_reason.startswith("inconsistent: "))
+            self.assertIn(line.pallet_ref, line.rejection_reason)
+        self.assertEqual(listing.inconsistent_count, 4)
+        self.assertEqual(listing.rejected_count, 4)
+
+        listing.action_confirm()
+        self.assertEqual(listing.imported_count, 1)
+        self.assertEqual(listing.line_ids.pallet_id.client_ref, "SL-1")
+        self.assertFalse(rejected.pallet_id)
+
+    def test_multi_lot_pallet_keeps_its_existing_carton_reasons(self):
+        """Un groupe déjà incohérent garde son motif d'avant le réglage."""
+        self.assertFalse(self.env.company.wms_accept_multi_lot_pallet)
+        rows = [
+            self.MULTI_LOT_HEADER,
+            # Totaux déclarés contradictoires.
+            ["CT-1", "PA-001", 5, "PAL-CT", 10, "LOT-1", date(2027, 1, 1)],
+            ["CT-2", "PA-001", 5, "PAL-CT", 12, "LOT-2", date(2027, 2, 1)],
+            # Somme différente du total déclaré (INV-064).
+            ["SU-1", "PA-001", 5, "PAL-SU", 20, "LOT-3", date(2027, 1, 1)],
+            ["SU-2", "PA-001", 5, "PAL-SU", 20, "LOT-4", date(2027, 2, 1)],
+        ]
+        listing = self._import(_make_csv(rows), "multi_lot_cartons.csv")
+
+        reasons = {line.client_ref: line.rejection_reason for line in listing.line_ids}
+        conflicting = (
+            "inconsistent: pallet 'PAL-CT' has conflicting declared carton totals."
+        )
+        summed = (
+            "inconsistent: lines for pallet 'PAL-SU' sum 10 cartons but declared "
+            "total is 20 (INV-064)."
+        )
+        self.assertEqual(
+            reasons,
+            {"CT-1": conflicting, "CT-2": conflicting, "SU-1": summed, "SU-2": summed},
+        )
+
+    def test_multi_lot_pallet_grouped_when_the_setting_is_on(self):
+        self.env.company.wms_accept_multi_lot_pallet = True
+        listing = self._import(_make_csv(self._multi_lot_rows()), "multi_lot.csv")
+
+        self.assertEqual(listing.rejected_count, 0)
+        listing.action_confirm()
+        self.assertEqual(listing.imported_count, 5)
+        self.assertEqual(len(listing.line_ids.pallet_id), 3)
+        by_ref = {line.pallet_ref: line.pallet_id for line in listing.line_ids}
+        self.assertEqual(
+            sorted(by_ref["PAL-ML"].lot_line_ids.lot_id.mapped("name")),
+            ["LOT-1", "LOT-2"],
+        )
+        self.assertEqual(len(by_ref["PAL-MU"].lot_line_ids), 2)
+        self.assertEqual(len(by_ref["PAL-SL"].lot_line_ids), 1)
+
+    def test_multi_lot_setting_is_read_on_the_listing_company(self):
+        """Le réglage de la société du listing décide, jamais celui de l'utilisateur."""
+        other_company = self.env["res.company"].create({"name": "Multi-lot Company"})
+        self.env.user.company_ids |= other_company
+        self.env["stock.warehouse"].with_company(other_company).create(
+            {"name": "Multi-lot Warehouse", "code": "MLW", "company_id": other_company.id}
+        )
+        self.assertNotEqual(self.env.company, other_company)
+        rows = [
+            self.MULTI_LOT_HEADER,
+            ["CO-1", "PA-001", 5, "PAL-CO", 10, "LOT-1", date(2027, 1, 1)],
+            ["CO-2", "PA-001", 5, "PAL-CO", 10, "LOT-2", date(2027, 2, 1)],
+        ]
+
+        # La société active refuse, celle du listing accepte : le listing accepte.
+        other_company.wms_accept_multi_lot_pallet = True
+        accepting = self._import(_make_csv(rows), "on.csv", company=other_company)
+        self.assertEqual(accepting.rejected_count, 0)
+        accepting.action_confirm()
+        self.assertEqual(len(accepting.line_ids.pallet_id.lot_line_ids), 2)
+
+        # La société active accepte, celle du listing refuse : le listing refuse.
+        self.env.company.wms_accept_multi_lot_pallet = True
+        other_company.wms_accept_multi_lot_pallet = False
+        refusing = self._import(
+            _make_csv(rows),
+            "off.csv",
+            owner=self.env["res.partner"].create({"name": "Client sans multi-lots"}),
+            company=other_company,
+        )
+        self.assertEqual(refusing.inconsistent_count, 2)
+        self.assertEqual(refusing.valid_count, 0)
+
+    def test_multi_lot_setting_is_shown_in_the_inventory_settings(self):
+        settings = self.env["res.config.settings"].create({})
+        self.assertFalse(settings.wms_accept_multi_lot_pallet)
+        settings.wms_accept_multi_lot_pallet = True
+        settings.execute()
+        self.assertTrue(self.env.company.wms_accept_multi_lot_pallet)
+        arch = self.env["res.config.settings"].get_view(
+            self.env.ref("stock.res_config_settings_view_form").id
+        )["arch"]
+        self.assertIn('name="wms_accept_multi_lot_pallet"', arch)
 
     def test_confirmation_uses_listing_company_when_not_active(self):
         other_company = self.env["res.company"].create({"name": "Other Company"})

@@ -331,6 +331,8 @@ class TestListingManualEntry(ReceptionListingCase):
             ("F-3", "PA-001", 5, "PAL-F2", 10, "LOT-F3", date(2027, 2, 28)),
             ("F-4", "PB-002", 7, "", 0, "", None),
         ]
+        # PAL-F2 porte deux lots : la société accepte les palettes multi-lots.
+        self.env.company.wms_accept_multi_lot_pallet = True
         manual = self._draft()
         for row in rows:
             self._enter(manual, row)
@@ -367,6 +369,50 @@ class TestListingManualEntry(ReceptionListingCase):
         listing.action_confirm()
         self.assertEqual(len(listing.line_ids.pallet_id), 2)
         self.assertEqual(listing.imported_count, 2)
+
+    def test_manual_multi_lot_pallet_follows_the_company_setting(self):
+        """Saisie et requalification suivent le réglage, comme l'import."""
+        listing = self._draft()
+        self._enter(listing, ("ML-1", "PA-001", 5, "PAL-ML", 10, "LOT-1", DLC))
+        self._enter(listing, ("ML-2", "PA-001", 5, "PAL-ML", 10, "LOT-2", DLC))
+        self._enter(listing, ("SL-1", "PA-001", 6, "PAL-SL", 6, "LOT-3", DLC))
+        listing.action_finish_manual_entry()
+        self.assertEqual(listing.inconsistent_count, 2)
+        self.assertEqual(listing.valid_count, 1)
+        rejected = listing.line_ids.filtered(lambda line: line.state == "rejected")
+        self.assertTrue(
+            all(r.startswith("inconsistent: ") for r in rejected.mapped("rejection_reason"))
+        )
+
+        # Requalifiées sans correction, les lignes restent rejetées.
+        listing.action_requalify_rejected_lines()
+        self.assertEqual(listing.inconsistent_count, 2)
+
+        # Le réglage activé (par l'administrateur), la requalification les regroupe.
+        self.env["res.company"].browse(listing.company_id.id).wms_accept_multi_lot_pallet = True
+        listing.action_requalify_rejected_lines()
+        self.assertEqual(listing.rejected_count, 0)
+        listing.action_confirm()
+        pallet = listing.line_ids.filtered(lambda l: l.pallet_ref == "PAL-ML").pallet_id
+        self.assertEqual(len(pallet), 1)
+        self.assertEqual(len(pallet.lot_line_ids), 2)
+
+    def test_corrected_lot_makes_a_single_lot_pallet_valid(self):
+        listing = self._draft()
+        self._enter(listing, ("ML-1", "PA-001", 5, "PAL-ML", 10, "LOT-1", DLC))
+        self._enter(listing, ("ML-2", "PA-001", 5, "PAL-ML", 10, "LOT-2", DLC))
+        listing.action_finish_manual_entry()
+        self.assertEqual(listing.inconsistent_count, 2)
+        with Form(listing) as form:
+            with form.line_ids.edit(1) as line:
+                line.lot_name = "LOT-1"
+        listing.action_requalify_rejected_lines()
+        self.assertEqual(listing.rejected_count, 0)
+        listing.action_confirm()
+        pallet = listing.line_ids.pallet_id
+        self.assertEqual(len(pallet), 1)
+        self.assertEqual(pallet.lot_line_ids.lot_id.name, "LOT-1")
+        self.assertEqual(pallet.lot_line_ids.carton_qty, 10)
 
     # ------------------------------------------------------------------
     # Droits : ceux de l'import ; la finance lit

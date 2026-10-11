@@ -1,0 +1,551 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+"""Tâche 105 — une palette entamée au scan de sortie garde son reste.
+
+Scanner une palette sur l'écran de sortie la posait à la fois comme colis
+source et comme colis de destination. Le magasinier qui n'en prenait qu'une
+partie (20 cartons sur 40) déplaçait alors ces cartons « dans la palette » :
+à la validation, Odoo 20 trouvait le même colis à deux endroits et refusait
+le transfert. Ces tests rejouent le geste du magasinier sur l'écran de scan —
+scanner la palette, saisir les cartons pris, confirmer — puis valident la
+sortie.
+
+Le décor vient de ``wms_outbound_request`` : des palettes rangées dans une
+allée, chacune son colis et son quant.
+"""
+
+from datetime import date
+
+from odoo.fields import Command
+from odoo.tests import tagged
+
+from odoo.addons.wms_outbound_request.tests.common import OutboundRequestCase
+
+
+@tagged("post_install", "-at_install", "wms_scan_enforce")
+class TestPartialPalletScan(OutboundRequestCase):
+    """Entamée, la palette garde son reste ; entière, elle part en colis."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # L'écran de sortie tel que l'installation de wms_scan_enforce le pose.
+        cls.picking_type_out.barcode_option_group_id = cls.env.ref(
+            "stock_barcodes.stock_barcodes_option_group_picking_out"
+        )
+        cls.picker = cls.env["res.users"].create(
+            {
+                "name": "Magasinier 105",
+                "login": "magasinier.105",
+                "group_ids": [
+                    Command.set(
+                        [
+                            cls.env.ref("stock.group_stock_user").id,
+                            # Sans l'option « Colis », l'écran ne lit pas le
+                            # code d'une palette.
+                            cls.env.ref("stock.group_tracking_lot").id,
+                            cls.env.ref("stock.group_production_lot").id,
+                        ]
+                    )
+                ],
+            }
+        )
+        cls.product_lot = cls._make_product("Article Lot 105", "PL-105")
+        cls.product_lot.tracking = "lot"
+        cls.lot = cls.env["stock.lot"].create(
+            {"name": "LOT-105", "product_id": cls.product_lot.id}
+        )
+        cls.pallet_40 = cls._make_owned_pallet(cls.product_lot, 40, "P40", lot=cls.lot)
+        cls.product_plain = cls._make_product("Article Sans Lot 105", "PS-105")
+        cls.pallet_30 = cls._make_owned_pallet(cls.product_plain, 30, "P30")
+        # Une palette qui porte deux lots d'un même article, 20 cartons chacun.
+        cls.product_multi = cls._make_product("Article Deux Lots 105", "PM-105")
+        cls.product_multi.tracking = "lot"
+        cls.lot_a, cls.lot_b = cls.env["stock.lot"].create(
+            [
+                {"name": name, "product_id": cls.product_multi.id}
+                for name in ("LOT-105-A", "LOT-105-B")
+            ]
+        )
+        cls.pallet_multi = cls._make_multi_lot_pallet(
+            cls.product_multi, [(cls.lot_a, 20), (cls.lot_b, 20)], "PML"
+        )
+
+    @classmethod
+    def _make_multi_lot_pallet(cls, product, lots_cartons, name):
+        """Une palette d'Alpha qui porte plusieurs lots d'un même article."""
+        package = cls.env["stock.package"].create({"name": "PACK-105-%s" % name})
+        cls.env["stock.quant"].create(
+            [
+                {
+                    "product_id": product.id,
+                    "location_id": cls.shelf.id,
+                    "quantity": cartons,
+                    "package_id": package.id,
+                    "lot_id": lot.id,
+                    "owner_id": cls.alpha.id,
+                }
+                for lot, cartons in lots_cartons
+            ]
+        )
+        pallet = cls.env["wms.pallet"].create(
+            {
+                "owner_id": cls.alpha.id,
+                "product_id": product.id,
+                "sanitary_category_id": cls.category.id,
+                "carton_qty": sum(cartons for _lot, cartons in lots_cartons),
+                "dimension_id": cls.dimension.id,
+                "package_id": package.id,
+                "lot_line_ids": [
+                    Command.create(
+                        {
+                            "carton_qty": cartons,
+                            "expiry_date": date(2027, 5, 1),
+                            "lot_id": lot.id,
+                        }
+                    )
+                    for lot, cartons in lots_cartons
+                ],
+            }
+        )
+        pallet.state = "stored"
+        return pallet
+
+    @classmethod
+    def _make_owned_pallet(cls, product, cartons, name, lot=None):
+        """Une palette d'Alpha, dont le quant porte aussi la propriété native."""
+        pallet = cls._make_pallet(
+            product,
+            cartons,
+            owner=cls.alpha,
+            expiry_date=date(2027, 5, 1),
+            lot=lot,
+            name=name,
+        )
+        pallet.package_id.quant_ids.owner_id = cls.alpha
+        return pallet
+
+    # ------------------------------------------------------------------
+    # Le geste du magasinier
+    # ------------------------------------------------------------------
+    def _outgoing_picking(self, demands):
+        """Une sortie réservée ; ``demands`` : [(article, cartons), …]."""
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.picking_type_out.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+                "move_ids": [
+                    Command.create(
+                        {
+                            "product_id": product.id,
+                            "product_uom_qty": cartons,
+                            "uom_id": product.uom_id.id,
+                            "location_id": self.stock.id,
+                            "location_dest_id": self.customer_loc.id,
+                        }
+                    )
+                    for product, cartons in demands
+                ],
+            }
+        )
+        picking.action_confirm()
+        picking.action_assign()
+        return picking
+
+    def _scan_screen(self, picking):
+        action = picking.with_user(self.picker).action_barcode_scan()
+        return (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+
+    def _scan(self, screen, pallet):
+        """Scanner le code de la palette, comme le fait le client web."""
+        screen._barcode_scanned = pallet.package_id.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertEqual(screen.package_id, pallet.package_id, screen.message)
+
+    def _take(self, screen, pallet, cartons, lot=None):
+        """Scanner la palette, choisir le lot s'il le faut, saisir les cartons
+        pris, confirmer."""
+        self._scan(screen, pallet)
+        if lot:
+            screen.lot_id = lot
+        screen.product_qty = cartons
+        self.assertTrue(screen.action_confirm(), screen.message)
+
+    def _scanned(self, picking):
+        """(palette source, colis de destination, cartons) de chaque ligne.
+
+        Une fois les quants déplacés, Odoo 20 repasse ``_check_entire_pack``
+        sur la sortie (``stock.move.line._action_done``) et marquerait « colis
+        entier » la ligne qui a pris autant qu'il reste — 20 sur 40 — sans rien
+        déplacer de plus : la lecture après validation prouve que la marque
+        est retirée.
+        """
+        return picking.move_line_ids.mapped(
+            lambda line: (line.package_id, line.result_package_id, line.quantity)
+        )
+
+    def _pallet_quants(self, pallet):
+        """(emplacement, propriétaire, lot, cartons) de chaque quant de la palette."""
+        quants = self.env["stock.quant"].search(
+            [("package_id", "=", pallet.package_id.id), ("quantity", "!=", 0)]
+        )
+        return [
+            (quant.location_id, quant.owner_id, quant.lot_id, quant.quantity)
+            for quant in quants
+        ]
+
+    def _assert_rest(self, pallet, cartons):
+        """Le reste est dans la palette, à son emplacement, avec lot et propriétaire."""
+        self.assertEqual(
+            self._pallet_quants(pallet),
+            [(self.shelf, self.alpha, pallet.lot_id, cartons)],
+        )
+        self.assertEqual(pallet.residual_carton_qty, cartons)
+        self.assertTrue(pallet.is_open, "la palette est entamée")
+        self.assertEqual(pallet.state, "stored")
+        self.assertEqual(pallet.location_id, self.shelf)
+
+    # ------------------------------------------------------------------
+    # Les cas
+    # ------------------------------------------------------------------
+    def test_partial_pallet_leaves_its_rest_in_the_pallet(self):
+        """20 cartons sur 40 : la sortie se valide, 20 restent dans la palette."""
+        picking = self._outgoing_picking([(self.product_lot, 20)])
+        self._take(self._scan_screen(picking), self.pallet_40, 20)
+        self.assertEqual(
+            self._scanned(picking),
+            [(self.pallet_40.package_id, self.env["stock.package"], 20)],
+            "les cartons pris quittent la palette, qui reste la source",
+        )
+        self.assertEqual(
+            (picking.move_line_ids.lot_id, picking.move_line_ids.owner_id),
+            (self.lot, self.alpha),
+        )
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(
+            self._scanned(picking),
+            [(self.pallet_40.package_id, self.env["stock.package"], 20)],
+            "la sortie validée n'a pas la palette entamée pour destination",
+        )
+        self.assertFalse(picking.move_line_ids.is_entire_pack)
+        self._assert_rest(self.pallet_40, 20)
+
+    def test_whole_pallet_still_leaves_as_a_package(self):
+        """40 cartons sur 40 : la palette part entière, en colis, comme avant."""
+        picking = self._outgoing_picking([(self.product_lot, 40)])
+        self._take(self._scan_screen(picking), self.pallet_40, 40)
+        package = self.pallet_40.package_id
+        self.assertEqual(self._scanned(picking), [(package, package, 40)])
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(self._scanned(picking), [(package, package, 40)])
+        self.assertEqual(
+            self._pallet_quants(self.pallet_40),
+            [(self.customer_loc, self.alpha, self.lot, 40)],
+        )
+        self.assertEqual(self.pallet_40.residual_carton_qty, 0)
+
+    def test_two_partial_pallets_in_one_picking(self):
+        """Deux palettes entamées dans une même sortie : chacune garde son reste."""
+        picking = self._outgoing_picking(
+            [(self.product_lot, 20), (self.product_plain, 10)]
+        )
+        screen = self._scan_screen(picking)
+        self._take(screen, self.pallet_40, 20)
+        self._take(screen, self.pallet_30, 10)
+        no_package = self.env["stock.package"]
+        self.assertEqual(
+            set(self._scanned(picking)),
+            {
+                (self.pallet_40.package_id, no_package, 20),
+                (self.pallet_30.package_id, no_package, 10),
+            },
+        )
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self._assert_rest(self.pallet_40, 20)
+        self._assert_rest(self.pallet_30, 20)
+
+    def test_scan_check_counts_a_partial_pallet_as_scanned(self):
+        """Le scan bloquant compte la palette entamée comme scannée.
+
+        Les deux points de contrôle sont exigés : chacun refuse sa confirmation
+        tant qu'une ligne reste à scanner. Une palette entamée et une palette
+        entière partent dans la même sortie.
+        """
+        self.assertTrue(self.picking_type_out.wms_scan_required)
+        self.picking_type_out.wms_scan_point = "both"
+        picking = self._outgoing_picking(
+            [(self.product_lot, 20), (self.product_plain, 30)]
+        )
+        screen = self._scan_screen(picking)
+        self._take(screen, self.pallet_40, 20)
+        self._take(screen, self.pallet_30, 30)
+        package_30 = self.pallet_30.package_id
+        self.assertEqual(
+            set(self._scanned(picking)),
+            {
+                (self.pallet_40.package_id, self.env["stock.package"], 20),
+                (package_30, package_30, 30),
+            },
+        )
+        picking.action_wms_confirm_scan_handler()
+        picking.action_wms_confirm_scan_receptionist()
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self._assert_rest(self.pallet_40, 20)
+        self.assertEqual(
+            self._pallet_quants(self.pallet_30),
+            [(self.customer_loc, self.alpha, self.env["stock.lot"], 30)],
+        )
+
+    def test_one_lot_of_a_two_lot_pallet_leaves_the_other_in_it(self):
+        """Tout le lot réservé d'une palette à deux lots : l'autre lot y reste."""
+        picking = self._outgoing_picking([(self.product_multi, 20)])
+        reserved = picking.move_line_ids.lot_id
+        self.assertEqual(len(reserved), 1)
+        self._take(self._scan_screen(picking), self.pallet_multi, 20, lot=reserved)
+        package = self.pallet_multi.package_id
+        self.assertEqual(
+            self._scanned(picking), [(package, self.env["stock.package"], 20)]
+        )
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(
+            self._pallet_quants(self.pallet_multi),
+            [(self.shelf, self.alpha, (self.lot_a | self.lot_b) - reserved, 20)],
+        )
+        self.assertEqual(self.pallet_multi.residual_carton_qty, 20)
+
+    def test_an_empty_shipping_package_keeps_its_cartons(self):
+        """Un colis d'expédition créé à l'écran reste la destination choisie."""
+        picking = self._outgoing_picking([(self.product_plain, 10)])
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_30)
+        screen.action_create_package()
+        shipping = screen.result_package_id
+        self.assertTrue(shipping)
+        screen.product_qty = 10
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertEqual(
+            self._scanned(picking), [(self.pallet_30.package_id, shipping, 10)]
+        )
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(
+            self.env["stock.quant"]
+            .search([("package_id", "=", shipping.id)])
+            .mapped(lambda quant: (quant.location_id, quant.quantity)),
+            [(self.customer_loc, 10)],
+        )
+        self._assert_rest(self.pallet_30, 20)
+
+    def test_two_shipping_packages_from_one_pallet_stay_apart(self):
+        """Dix cartons d'une palette dans un colis, dix dans un autre : la seconde
+        confirmation ne reprend pas la ligne du premier colis."""
+        picking = self._outgoing_picking([(self.product_plain, 20)])
+        screen = self._scan_screen(picking)
+        shippings = self.env["stock.package"]
+        for _box in range(2):
+            self._scan(screen, self.pallet_30)
+            screen.action_create_package()
+            shippings |= screen.result_package_id
+            screen.product_qty = 10
+            self.assertTrue(screen.action_confirm(), screen.message)
+        package = self.pallet_30.package_id
+        self.assertEqual(
+            set(self._scanned(picking)) - {(package, self.env["stock.package"], 0)},
+            {(package, shippings[0], 10), (package, shippings[1], 10)},
+        )
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        for shipping in shippings:
+            self.assertEqual(
+                self.env["stock.quant"]
+                .search([("package_id", "=", shipping.id)])
+                .mapped(lambda quant: (quant.location_id, quant.quantity)),
+                [(self.customer_loc, 10)],
+            )
+        self._assert_rest(self.pallet_30, 10)
+
+    def test_a_pallet_partly_repacked_is_not_its_destination(self):
+        """Un lot d'une palette à deux lots mis dans un colis d'expédition, l'autre
+        pris sans colis : la palette n'est la destination d'aucune ligne."""
+        picking = self._outgoing_picking([(self.product_multi, 40)])
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_multi)
+        screen.lot_id = self.lot_a
+        screen.action_create_package()
+        shipping = screen.result_package_id
+        screen.product_qty = 20
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self._scan(screen, self.pallet_multi)
+        screen.result_package_id = False
+        screen.lot_id = self.lot_b
+        screen.product_qty = 20
+        self.assertTrue(screen.action_confirm(), screen.message)
+        package = self.pallet_multi.package_id
+        self.assertEqual(
+            sorted(
+                (line.lot_id.name, line.package_id, line.result_package_id, line.quantity)
+                for line in picking.move_line_ids
+            ),
+            [
+                ("LOT-105-A", package, shipping, 20),
+                ("LOT-105-B", package, self.env["stock.package"], 20),
+            ],
+        )
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(self.pallet_multi.residual_carton_qty, 0)
+
+    def test_a_locked_stored_pallet_does_not_take_cartons(self):
+        """Une palette stockée verrouillée en destination : les cartons pris en
+        partie d'une autre palette n'y entrent pas."""
+        picking = self._outgoing_picking([(self.product_plain, 10)])
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_30)
+        screen.result_package_id = self.pallet_40.package_id
+        screen.action_keep_result_package()
+        self.assertTrue(screen.keep_result_package)
+        screen.product_qty = 10
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertEqual(
+            self._scanned(picking),
+            [(self.pallet_30.package_id, self.env["stock.package"], 10)],
+        )
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self._assert_rest(self.pallet_30, 20)
+        self.assertEqual(
+            self._pallet_quants(self.pallet_40),
+            [(self.shelf, self.alpha, self.lot, 40)],
+        )
+
+    def test_a_locked_shipping_package_stays_the_destination(self):
+        """Un colis d'expédition vide verrouillé reste la destination d'une
+        confirmation à l'autre."""
+        picking = self._outgoing_picking([(self.product_plain, 20)])
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_30)
+        screen.action_create_package()
+        shipping = screen.result_package_id
+        screen.action_keep_result_package()
+        for _round in range(2):
+            self._scan(screen, self.pallet_30)
+            self.assertEqual(screen.result_package_id, shipping)
+            screen.product_qty = 10
+            self.assertTrue(screen.action_confirm(), screen.message)
+            self.assertEqual(screen.result_package_id, shipping)
+        package = self.pallet_30.package_id
+        self.assertEqual(
+            sum(
+                line.quantity
+                for line in picking.move_line_ids
+                if (line.package_id, line.result_package_id) == (package, shipping)
+            ),
+            20,
+        )
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(
+            self.env["stock.quant"]
+            .search([("package_id", "=", shipping.id)])
+            .mapped(lambda quant: (quant.location_id, quant.quantity)),
+            [(self.customer_loc, 20)],
+        )
+        self._assert_rest(self.pallet_30, 10)
+
+    def test_a_whole_pallet_destination_does_not_carry_over(self):
+        """Une palette entière confirmée, puis une palette à deux lots entamée :
+        les cartons de la seconde ne partent pas dans la première."""
+        picking = self._outgoing_picking(
+            [(self.product_plain, 30), (self.product_multi, 20)]
+        )
+        reserved = picking.move_line_ids.filtered(
+            lambda line: line.product_id == self.product_multi
+        ).lot_id
+        screen = self._scan_screen(picking)
+        self._take(screen, self.pallet_30, 30)
+        self._take(screen, self.pallet_multi, 20, lot=reserved)
+        package_30 = self.pallet_30.package_id
+        package_multi = self.pallet_multi.package_id
+        self.assertEqual(
+            set(self._scanned(picking)),
+            {
+                (package_30, package_30, 30),
+                (package_multi, self.env["stock.package"], 20),
+            },
+        )
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(
+            self._pallet_quants(self.pallet_30),
+            [(self.customer_loc, self.alpha, self.env["stock.lot"], 30)],
+        )
+        self.assertEqual(
+            self._pallet_quants(self.pallet_multi),
+            [(self.shelf, self.alpha, (self.lot_a | self.lot_b) - reserved, 20)],
+        )
+
+    def test_a_two_lot_pallet_taken_whole_leaves_as_a_package(self):
+        """Les deux lots pris, en deux confirmations : la palette part entière."""
+        picking = self._outgoing_picking([(self.product_multi, 40)])
+        screen = self._scan_screen(picking)
+        self._take(screen, self.pallet_multi, 20, lot=self.lot_a)
+        self._take(screen, self.pallet_multi, 20, lot=self.lot_b)
+        package = self.pallet_multi.package_id
+        self.assertEqual(
+            sorted(
+                (line.lot_id.name, line.package_id, line.result_package_id, line.quantity)
+                for line in picking.move_line_ids
+            ),
+            [
+                ("LOT-105-A", package, package, 20),
+                ("LOT-105-B", package, package, 20),
+            ],
+            "les lignes réservées sont reprises, la palette en destination",
+        )
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(
+            set(self._pallet_quants(self.pallet_multi)),
+            {
+                (self.customer_loc, self.alpha, self.lot_a, 20),
+                (self.customer_loc, self.alpha, self.lot_b, 20),
+            },
+        )
+        self.assertEqual(self.pallet_multi.residual_carton_qty, 0)
+
+    def test_only_the_outgoing_screen_changes(self):
+        """Réception, transfert interne : le scan pose toujours la palette en destination."""
+        package = self.pallet_40.package_id
+        option_group = self.picking_type_out.barcode_option_group_id
+        expected = {
+            "outgoing": self.env["stock.package"],
+            "internal": package,
+            "incoming": package,
+        }
+        for code, destination in expected.items():
+            with self.subTest(code=code):
+                screen = (
+                    self.env["wiz.stock.barcodes.read.picking"]
+                    .with_user(self.picker)
+                    .create(
+                        {
+                            "option_group_id": option_group.id,
+                            "picking_type_code": code,
+                            "step": 1,
+                            "location_id": self.shelf.id,
+                        }
+                    )
+                )
+                self._scan(screen, self.pallet_40)
+                self.assertEqual(screen.result_package_id, destination)

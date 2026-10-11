@@ -13,6 +13,7 @@
     "data": [
         "data/ir_cron.xml",
         "data/mail_templates.xml",
+        "data/mail_activity_type.xml",
         "views/wms_relay_zone_views.xml",
         "views/res_config_settings_views.xml",
         'security/ir.access.csv',

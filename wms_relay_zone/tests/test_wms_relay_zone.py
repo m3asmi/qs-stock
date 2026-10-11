@@ -14,7 +14,7 @@ obligatoire.
 from datetime import datetime, timedelta
 
 from odoo.exceptions import ValidationError
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, new_test_user
 
 
 class TestWmsRelayZoneBase(TransactionCase):
@@ -428,3 +428,158 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
             self.env["res.config.settings"].create(
                 {"wms_relay_stagnation_days": 0}
             )
+
+
+class TestRelayStagnationActivity(TestWmsRelayZoneBase):
+    """Une palette qui stagne laisse une activité ouverte au chef d'entrepôt,
+    jusqu'à ce qu'elle quitte la zone relais (décision du 11 octobre 2026)."""
+
+    LOGGER = "odoo.addons.wms_relay_zone.models.wms_relay_review"
+
+    def setUp(self):
+        super().setUp()
+        self.Review = self.env["wms.relay.review"]
+        self.Params = self.env["ir.config_parameter"].sudo()
+        self.activity_type = self.env.ref(
+            "wms_relay_zone.mail_activity_type_relay_stagnation"
+        )
+        self.chef = new_test_user(
+            self.env,
+            login="chef_relais",
+            groups="stock.group_stock_manager",
+            email="chef.relais@example.com",
+        )
+        self.Params.set_str(
+            self.Review.STAGNATION_RECIPIENTS_PARAM, str(self.chef.partner_id.id)
+        )
+        self.warehouse = self.env["stock.warehouse"].search(
+            [("company_id", "=", self.env.company.id)], limit=1
+        )
+
+    def _stagnating_pallet(self, days):
+        pallet, package = self._place_pallet(self.reception)
+        pallet.wms_relay_entered_at = datetime.now() - timedelta(days=days)
+        return pallet, package
+
+    def _open_activities(self, pallet):
+        return self.env["mail.activity"].search(
+            [
+                ("res_model", "=", "wms.pallet"),
+                ("res_id", "=", pallet.id),
+                ("activity_type_id", "=", self.activity_type.id),
+            ]
+        )
+
+    def _transfer_out(self, destination):
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.env.ref("stock.picking_type_internal").id,
+                "location_id": self.reception.id,
+                "location_dest_id": destination.id,
+            }
+        )
+        self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": self.product.id,
+                "uom_id": self.product.uom_id.id,
+                "product_uom_qty": 10.0,
+                "location_id": self.reception.id,
+                "location_dest_id": destination.id,
+            }
+        )
+        picking.action_confirm()
+        picking.action_assign()
+        picking.with_context(skip_backorder=True).button_validate()
+        self.assertEqual(picking.state, "done")
+
+    def test_stagnating_pallet_gets_one_activity_for_the_recipient(self):
+        pallet, _package = self._stagnating_pallet(days=4)
+
+        self.Review.action_run_daily_review()
+
+        activity = self._open_activities(pallet)
+        self.assertEqual(len(activity), 1)
+        self.assertEqual(activity.user_id, self.chef)
+
+    def test_pallet_under_threshold_gets_no_activity(self):
+        pallet, _package = self._stagnating_pallet(days=1)
+
+        self.Review.action_run_daily_review()
+
+        self.assertFalse(self._open_activities(pallet))
+
+    def test_assignee_falls_back_to_warehouse_partner_user(self):
+        """Destinataire sans utilisateur interne : le responsable de l'entrepôt."""
+        no_user = self.env["res.partner"].create({"name": "Contact sans compte"})
+        self.Params.set_str(self.Review.STAGNATION_RECIPIENTS_PARAM, str(no_user.id))
+        responsable = new_test_user(
+            self.env, login="resp_entrepot", groups="stock.group_stock_manager"
+        )
+        self.warehouse.partner_id = responsable.partner_id
+        pallet, _package = self._stagnating_pallet(days=4)
+
+        self.Review.action_run_daily_review()
+
+        self.assertEqual(self._open_activities(pallet).user_id, responsable)
+
+    def test_second_review_adds_no_activity(self):
+        pallet, _package = self._stagnating_pallet(days=4)
+
+        self.Review.action_run_daily_review()
+        self.Review.action_run_daily_review()
+
+        self.assertEqual(len(self._open_activities(pallet)), 1)
+
+    def test_leaving_the_zone_closes_the_activity(self):
+        pallet, _package = self._stagnating_pallet(days=4)
+        self.Review.action_run_daily_review()
+        self.assertTrue(self._open_activities(pallet))
+        landing = self.env["stock.location"].create(
+            {"name": "Chambre E", "usage": "internal", "location_id": self.stock.id}
+        )
+
+        self._transfer_out(landing)
+
+        self.assertFalse(self._open_activities(pallet))
+        self.assertTrue(
+            any(
+                landing.display_name in (message.body or "")
+                for message in pallet.message_ids
+            ),
+            "la clôture nomme l'emplacement où la palette est partie",
+        )
+
+    def test_activity_closed_by_hand_is_recreated(self):
+        pallet, _package = self._stagnating_pallet(days=4)
+        self.Review.action_run_daily_review()
+        self._open_activities(pallet).action_feedback(feedback="vu")
+        self.assertFalse(self._open_activities(pallet))
+
+        self.Review.action_run_daily_review()
+
+        self.assertEqual(len(self._open_activities(pallet)), 1)
+
+    def test_no_assignee_logs_and_still_sends_the_email(self):
+        no_user = self.env["res.partner"].create(
+            {"name": "Contact sans compte", "email": "contact@example.com"}
+        )
+        self.Params.set_str(self.Review.STAGNATION_RECIPIENTS_PARAM, str(no_user.id))
+        self.warehouse.partner_id = self.env["res.partner"].create(
+            {"name": "Entrepôt sans compte"}
+        )
+        pallet, _package = self._stagnating_pallet(days=4)
+
+        with self.assertLogs(self.LOGGER, "WARNING") as logs:
+            review = self.Review.action_run_daily_review()
+
+        self.assertFalse(self._open_activities(pallet))
+        self.assertTrue(
+            any("activit" in line for line in logs.output),
+            "l'activité non créée est signalée au journal",
+        )
+        mails = self.env["mail.mail"].search(
+            [("model", "=", "wms.relay.review"), ("res_id", "=", review.id)]
+        )
+        self.assertEqual(len(mails), 1)
+        self.assertIn(no_user, mails.recipient_ids)

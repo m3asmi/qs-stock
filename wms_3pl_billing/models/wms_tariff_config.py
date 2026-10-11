@@ -292,6 +292,12 @@ class WmsTariffConfig(models.Model):
                     _("Insurance rate must be between 0 and 100 percent.")
                 )
 
+    @api.constrains("contract_id")
+    def _check_wms_single_billing_contract(self):
+        """Un tarif fait de son contrat un contrat de facturation : au plus un
+        actif par client et société sur une même période."""
+        self.contract_id._check_wms_single_billing_contract()
+
     @api.model_create_multi
     def create(self, vals_list):
         if not self.env.su:

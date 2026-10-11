@@ -95,10 +95,12 @@ class TestWmsBillingLineTraceability(TestWmsInvoiceGenerationBase):
         self.assertFalse(line.wms_invoice_rubric)
 
     def _forfaitaire_contract(self, name):
+        # Un client à lui : self.owner a déjà son contrat de facturation actif.
+        owner = self.env["res.partner"].create({"name": "%s owner" % name})
         contract = self.env["contract.contract"].create(
             {
                 "name": name,
-                "partner_id": self.owner.id,
+                "partner_id": owner.id,
                 "company_id": self.env.company.id,
                 "wms_contract_type": "forfaitaire",
                 "wms_forfait_monthly_amount": 5000.0,
@@ -177,10 +179,12 @@ class TestWmsBillingRubric(TestWmsInvoiceGenerationBase):
 
     def setUp(self):
         super().setUp()
+        # Un client à lui : self.owner a déjà son contrat de facturation actif.
+        forfait_owner = self.env["res.partner"].create({"name": "QA Forfait owner"})
         self.forfait_contract = self.env["contract.contract"].create(
             {
                 "name": "QA Forfait Rubrique",
-                "partner_id": self.owner.id,
+                "partner_id": forfait_owner.id,
                 "company_id": self.env.company.id,
                 "wms_contract_type": "forfaitaire",
                 "wms_forfait_monthly_amount": 5000.0,

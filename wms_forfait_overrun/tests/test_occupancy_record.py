@@ -66,7 +66,9 @@ class TestWmsOccupancyRecordBase(TransactionCase):
         relevé n'existe que dans cette fenêtre (D-3). Le défaut
         ``2026-01-01`` couvre toutes les dates utilisées par les tests, qui
         raisonnent en 2026 ; ``contract.contract.date_start`` vaut sinon la
-        date du jour, ce qui exclurait les scénarios rétrospectifs.
+        date du jour, ce qui exclurait les scénarios rétrospectifs. Les dates
+        contractuelles ``wms_date_*``, que l'occupation lit comme la
+        facturation, reprennent les mêmes bornes.
         """
         owner = self.env["res.partner"].create({"name": name})
         contract = self.env["contract.contract"].create(
@@ -74,10 +76,11 @@ class TestWmsOccupancyRecordBase(TransactionCase):
                 "name": f"Contrat {name}",
                 "partner_id": owner.id,
                 "date_start": date_start,
+                "wms_date_start": date_start,
             }
         )
         if date_end:
-            contract.date_end = date_end
+            contract.write({"date_end": date_end, "wms_date_end": date_end})
         tariff = self.env["wms.tariff.config"].create(
             {
                 "contract_id": contract.id,
@@ -211,12 +214,17 @@ class TestOccupancyEvidenceSecurity(TestWmsOccupancyRecordBase):
         owner, first, _tariff = self._make_owner_with_forfait(
             "Client Contrats Ambigus", 10.0
         )
+        # Deux contrats actifs qui se chevauchent ne s'enregistrent plus : la
+        # garde couvre les données antérieures à cette règle, recréées ici en
+        # SQL après un enregistrement de contrats successifs.
+        first.wms_date_end = "2026-03-31"
         second = self.env["contract.contract"].create(
             {
                 "name": "Second contrat ambigu",
                 "partner_id": owner.id,
                 "company_id": self.env.company.id,
                 "date_start": "2026-01-01",
+                "wms_date_start": "2026-04-01",
             }
         )
         self.env["wms.tariff.config"].create(
@@ -226,6 +234,12 @@ class TestOccupancyEvidenceSecurity(TestWmsOccupancyRecordBase):
                 "forfait_threshold": 20.0,
             }
         ).action_validate()
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE contract_contract SET wms_date_end = NULL WHERE id = %s",
+            (first.id,),
+        )
+        first.invalidate_recordset(["wms_date_end"])
         with self.assertRaisesRegex(UserError, "plusieurs contrats au forfait"):
             self.Occupancy._ensure_reading(
                 owner, first, datetime(2026, 5, 1)
@@ -889,8 +903,8 @@ class TestOccupancyContractPeriod(TestWmsOccupancyRecordBase):
             _fields = {"is_terminated": None, "terminate_date": None}
 
             def __init__(self, terminate_date):
-                self.date_start = date(2026, 1, 1)
-                self.date_end = False
+                self.wms_date_start = date(2026, 1, 1)
+                self.wms_date_end = False
                 self.is_terminated = True
                 self.terminate_date = terminate_date
 
@@ -916,6 +930,74 @@ class TestOccupancyContractPeriod(TestWmsOccupancyRecordBase):
             ),
             "Résilié sans date connue : contrat considéré clos",
         )
+
+
+class TestOccupancyBillingBounds(TestWmsOccupancyRecordBase):
+    """L'occupation lit les bornes de la facturation (``wms_date_*``), pas
+    les dates OCA : deux contrats successifs au sens de la facturation ne
+    sont jamais ambigus pour le relevé horaire."""
+
+    def test_successive_contracts_with_overlapping_oca_dates_are_read_and_billed(self):
+        self.env.user.group_ids |= self.env.ref("wms_3pl_billing.group_resp_admin")
+        self.env.user.group_ids |= self.env.ref("wms_3pl_billing.group_dg")
+        owner, first, _tariff = self._make_owner_with_forfait("Client Relais", 10.0)
+        first.wms_date_end = "2026-05-15"
+        # Dates OCA laissées ouvertes : elles se chevauchent avec le suivant.
+        second = self.env["contract.contract"].create(
+            {
+                "name": "Contrat Relais suivant",
+                "partner_id": owner.id,
+                "date_start": "2026-01-01",
+                "wms_date_start": "2026-05-16",
+            }
+        )
+        self.env["wms.tariff.config"].create(
+            {
+                "contract_id": second.id,
+                "tariff_model": "forfait",
+                "forfait_amount": 5000.0,
+                "forfait_threshold": 10.0,
+                "rate_overflow": 220.0,
+            }
+        ).action_validate()
+        lines = {}
+        for contract in (first, second):
+            lines[contract] = self.env["contract.line"].create(
+                {
+                    "contract_id": contract.id,
+                    "product_id": self.product.id,
+                    "name": "Forfait",
+                    "qty_type": "wms_forfait",
+                    "price_unit": 1.0,
+                    "recurring_rule_type": "monthly",
+                    "recurring_interval": 1,
+                    "date_start": "2026-01-01",
+                }
+            )
+            contract.action_wms_validate()
+            contract.action_wms_confirm_invoicing()
+        self._create_stored_pallets(owner, 20, datetime(2026, 4, 1, 8, 0, 0))
+
+        self.Occupancy.sudo().action_backfill_occupancy(
+            datetime(2026, 5, 1, 0, 0, 0),
+            datetime(2026, 5, 31, 23, 0, 0),
+            owner_ids=[owner.id],
+        )
+        for contract, days in ((first, 15), (second, 16)):
+            self.assertEqual(
+                self.Occupancy.search_count([("contract_id", "=", contract.id)]),
+                days * 24,
+            )
+
+        month = (date(2026, 5, 1), date(2026, 5, 31), date(2026, 5, 31))
+        splits = {}
+        for contract, line in lines.items():
+            quantity = line._get_quantity_to_invoice(*month)
+            splits[contract] = line._wms_pop_forfait_split(quantity)
+        # Le montant du forfait au dernier contrat du mois ; chacun son dépassement.
+        self.assertEqual(splits[first][0], 0.0)
+        self.assertEqual(splits[second][0], 5000.0)
+        self.assertGreater(splits[second][1], 0.0)
 
 
 class TestOccupancyCronIsolation(TestWmsOccupancyRecordBase):

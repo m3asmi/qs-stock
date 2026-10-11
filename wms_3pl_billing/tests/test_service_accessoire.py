@@ -309,6 +309,9 @@ class TestWmsServiceEventEvidence(ServiceAccessoireMixin):
         other_contract = self._service_contract(
             "QA SERV Second Contract", self.service_owner
         )
+        # Deux contrats de facturation actifs du même client se succèdent.
+        self.contract.wms_date_end = self.period_end
+        other_contract.wms_date_start = self.period_end + datetime.timedelta(days=1)
         self._service_line(other_contract, self.film, 10.0)
         self._service_event(other_contract, self.film, quantity=7.0)
 
@@ -396,6 +399,15 @@ class TestWmsServiceZeroGuardRegression(ServiceAccessoireMixin):
                 )
             ]
         )
+        if "wms.overrun.episode" in self.env:
+            # Le contrat, sans date de début, couvre le mois : sa série
+            # d'occupation doit être complète, comme le relevé horaire l'aurait
+            # produite.
+            self.env["wms.occupancy.record"].sudo().action_backfill_occupancy(
+                datetime.datetime.combine(self.period_start, datetime.time(0)),
+                datetime.datetime.combine(self.period_end, datetime.time(23)),
+                owner_ids=[self.zero_owner.id],
+            )
 
     def test_other_qty_types_still_skip_at_zero_quantity(self):
         """STO / HAND / RISK / Forfait à zéro → aucune ligne, donc aucune

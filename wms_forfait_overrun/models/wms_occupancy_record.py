@@ -296,29 +296,32 @@ class WmsOccupancyRecord(models.Model):
         reconstruit des heures passées, qui doivent être acceptées si le
         contrat les couvrait à l'époque.
 
+        Les bornes sont celles de la facturation
+        (``contract.contract._wms_billing_bounds`` : ``wms_date_start`` /
+        ``wms_date_end``, raccourcies par ``terminate_date``), jamais les
+        dates OCA : la règle « un contrat de facturation actif à la fois »
+        porte sur ces bornes, et deux contrats successifs pour elle seraient
+        sinon ambigus ici.
+
         Un contrat résilié sans aucune date connue (ni ``terminate_date``,
-        ni ``date_end``) est considéré comme clos : mieux vaut ne rien
+        ni ``wms_date_end``) est considéré comme clos : mieux vaut ne rien
         observer que produire une base de facturation hors contrat.
         """
         if isinstance(record_datetime, str):
             record_datetime = fields.Datetime.from_string(record_datetime)
         day = self._wms_business_day_of(record_datetime)
 
-        if contract.date_start and day < contract.date_start:
+        date_start, date_end = self.env["contract.contract"]._wms_billing_bounds(
+            contract
+        )
+        if date_start and day < date_start:
             return False
-
-        date_end = contract.date_end or False
-        if "is_terminated" in contract._fields and contract.is_terminated:
-            terminate_date = (
-                contract.terminate_date
-                if "terminate_date" in contract._fields
-                else False
-            )
-            if terminate_date:
-                date_end = min(date_end, terminate_date) if date_end else terminate_date
-            elif not date_end:
-                return False
-
+        if (
+            date_end is None
+            and "is_terminated" in contract._fields
+            and contract.is_terminated
+        ):
+            return False
         return not (date_end and day > date_end)
 
     @api.model

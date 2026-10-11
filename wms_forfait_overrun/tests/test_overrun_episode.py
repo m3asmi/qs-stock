@@ -65,6 +65,7 @@ class TestWmsOverrunEpisodeBase(TransactionCase):
                 "name": f"Contrat {name}",
                 "partner_id": owner.id,
                 "date_start": date_start,
+                "wms_date_start": date_start,
             }
         )
         tariff = self.env["wms.tariff.config"].create(
@@ -317,12 +318,15 @@ class TestSyncEpisodes(TestWmsOverrunEpisodeBase):
             "Client Renouvellement", 1000.0, date_start="2026-05-01"
         )
         first_contract.date_end = "2026-05-03"
+        first_contract.wms_date_end = "2026-05-03"
         second_contract = self.env["contract.contract"].create(
             {
                 "name": "Contrat renouvelé Client Renouvellement",
                 "partner_id": owner.id,
                 "date_start": "2026-05-04",
+                "wms_date_start": "2026-05-04",
                 "date_end": "2026-05-06",
+                "wms_date_end": "2026-05-06",
             }
         )
         self.env["wms.tariff.config"].create(
@@ -584,8 +588,15 @@ class TestSyncEpisodes(TestWmsOverrunEpisodeBase):
         """Contrat non forfaitaire : aucun épisode (garanti en amont par
         _get_forfait_contracts, aucun relevé n'est même produit)."""
         owner = self.env["res.partner"].create({"name": "Client Non Forfait"})
+        # Commencé après la période : hors contrat, aucune heure n'est attendue
+        # (la date OCA du jour jouait ce rôle avant que l'occupation ne lise
+        # les dates contractuelles).
         contract = self.env["contract.contract"].create(
-            {"name": "Contrat Stockage", "partner_id": owner.id}
+            {
+                "name": "Contrat Stockage",
+                "partner_id": owner.id,
+                "wms_date_start": "2026-06-01",
+            }
         )
         self.env["wms.tariff.config"].create(
             {

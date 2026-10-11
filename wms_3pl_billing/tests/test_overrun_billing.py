@@ -697,6 +697,7 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
         first_line = self._forfait_line(date_start=datetime.date(2026, 5, 1))
         first_line.date_end = datetime.date(2026, 5, 3)
         self.contract.date_end = datetime.date(2026, 5, 3)
+        self.contract.wms_date_end = datetime.date(2026, 5, 3)
 
         second_contract = self._renewed_forfait_contract()
         first_start = datetime.datetime(2026, 5, 1)
@@ -711,8 +712,10 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
         )
 
         # Montant total de chaque facture, parts confondues (INV-110) : ce test
-        # vérifie qu'aucune occupation ne déborde d'un contrat sur l'autre.
-        self.assertAlmostEqual(self._forfait_total(first_move), 5000.0 + 100 * 220.0)
+        # vérifie qu'aucune occupation ne déborde d'un contrat sur l'autre. Le
+        # montant du forfait n'est facturé qu'une fois, par le dernier contrat
+        # du mois (décision du 11 octobre 2026) ; chacun facture son dépassement.
+        self.assertAlmostEqual(self._forfait_total(first_move), 100 * 220.0)
         self.assertAlmostEqual(self._forfait_total(second_move), 7000.0 + 300 * 330.0)
         self.assertEqual(
             self.Episode.search(

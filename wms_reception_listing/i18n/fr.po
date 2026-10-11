@@ -980,3 +980,47 @@ msgstr "Aucune palette à étiqueter."
 #: code:addons/wms_reception_listing/models/wms_pallet.py:0
 msgid "These pallets have no package yet and cannot be labelled: %s"
 msgstr "Ces palettes n'ont pas encore de colis et ne peuvent pas être étiquetées : %s"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_res_company__wms_accept_multi_lot_pallet
+#: model:ir.model.fields,field_description:wms_reception_listing.field_res_config_settings__wms_accept_multi_lot_pallet
+msgid "Accept multi-lot pallets"
+msgstr "Accepter les palettes multi-lots"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,help:wms_reception_listing.field_res_company__wms_accept_multi_lot_pallet
+#: model:ir.model.fields,help:wms_reception_listing.field_res_config_settings__wms_accept_multi_lot_pallet
+msgid ""
+"When enabled, reception listing lines that share a pallet reference and an "
+"article but announce different lots form one pallet with one allocation per "
+"lot. When disabled, these lines are rejected as inconsistent."
+msgstr ""
+"Activé : les lignes d'un listing de réception qui partagent une référence de "
+"palette et un article mais annoncent des lots différents forment une seule "
+"palette, avec une affectation par lot. Désactivé : ces lignes sont rejetées "
+"comme incohérentes."
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.res_config_settings_view_form_wms_reception_listing
+msgid "Multi-lot pallets in reception listings"
+msgstr "Palettes multi-lots dans les listings de réception"
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.res_config_settings_view_form_wms_reception_listing
+msgid ""
+"Accept listing lines that share a pallet reference and an article with "
+"different lots. Disabled: these lines are rejected as inconsistent."
+msgstr ""
+"Accepter les lignes d'un listing qui partagent une référence de palette et un "
+"article avec des lots différents. Désactivé : ces lignes sont rejetées comme "
+"incohérentes."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid ""
+"pallet '%s' announces several lots; this company does not accept multi-lot "
+"pallets."
+msgstr ""
+"la palette '%s' annonce plusieurs lots ; cette société n'accepte pas les "
+"palettes multi-lots."

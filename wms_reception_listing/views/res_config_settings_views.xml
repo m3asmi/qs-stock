@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Décision du 11 octobre 2026 : la société décide si un listing de
+         réception accepte une palette annonçant plusieurs lots. -->
+    <record id="res_config_settings_view_form_wms_reception_listing" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.wms.reception.listing</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="stock.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@name='operations_setting_container']" position="inside">
+                <setting id="wms_accept_multi_lot_pallet"
+                         string="Multi-lot pallets in reception listings"
+                         help="Accept listing lines that share a pallet reference and an article with different lots. Disabled: these lines are rejected as inconsistent.">
+                    <field name="wms_accept_multi_lot_pallet"/>
+                </setting>
+            </xpath>
+        </field>
+    </record>
+</odoo>

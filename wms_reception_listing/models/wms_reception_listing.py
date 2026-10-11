@@ -689,11 +689,15 @@ class WmsReceptionListing(models.Model):
             if line.pallet_ref:
                 groups.setdefault(line.pallet_ref, Line)
                 groups[line.pallet_ref] |= line
+        accept_multi_lot = self.company_id.wms_accept_multi_lot_pallet
         for pallet_ref, group in groups.items():
             product_ids = group.mapped("product_id")
             declared_quantities = set(
                 quantity for quantity in group.mapped("cartons_per_pallet") if quantity
             )
+            # Un lot absent compte comme un lot distinct d'un lot nommé : la
+            # palette donnerait deux affectations (cf. _materialize_pallet_lots).
+            lot_names = set(line.lot_name or "" for line in group)
             if len(product_ids) > 1:
                 # Le préfixe est concaténé HORS de ``_()`` (comme ``missing:``,
                 # ``duplicate:`` et ``unknown_product:`` ailleurs dans ce
@@ -719,6 +723,14 @@ class WmsReceptionListing(models.Model):
                     "total": sum(group.mapped("quantity")),
                     "declared": next(iter(declared_quantities)),
                 }
+            elif len(lot_names) > 1 and not accept_multi_lot:
+                # Décision du 11 octobre 2026 : réglage de la société du
+                # listing. Testé en dernier : un groupe déjà incohérent garde
+                # le motif qu'il portait avant ce réglage.
+                reason = "inconsistent: " + _(
+                    "pallet '%s' announces several lots; this company does not "
+                    "accept multi-lot pallets."
+                ) % pallet_ref
             else:
                 continue
             group.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(

@@ -5,3 +5,4 @@ from . import test_loading_control
 from . import test_scan_product_photo
 from . import test_camera_mount_guard
 from . import test_unscanned_digest
+from . import test_partial_pallet_scan

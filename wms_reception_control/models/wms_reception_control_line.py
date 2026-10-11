@@ -828,6 +828,10 @@ class WmsReceptionControlLine(models.Model):
         Un produit à catégorie sanitaire ne peut pas être validé sur un
         emplacement incompatible ; ``wms_zone_constraint`` porte la règle de
         compatibilité catégorie / zone.
+
+        Comme le mouvement, il lit l'emplacement et la chambre qui le
+        contient (``zone_location_id``) : un casier d'une chambre
+        incompatible est refusé.
         """
         for line in self:
             if not line.validated_location_id or not line.product_id:
@@ -837,16 +841,17 @@ class WmsReceptionControlLine(models.Model):
             product_category = product.product_tmpl_id.wms_zone_category_id
             if not product_category:
                 continue
-            location_category = location.wms_zone_category_id
-            if location_category and location_category.is_incompatible_with(
-                product_category
-            ):
-                raise ValidationError(
-                    _(
-                        "L'article %(product)s (catégorie %(cat)s) n'est "
-                        "pas compatible avec l'emplacement %(loc)s.",
-                        product=line.product_id.display_name,
-                        cat=product_category.display_name,
-                        loc=line.validated_location_id.display_name,
+            for checked in location | location.zone_location_id:
+                location_category = checked.wms_zone_category_id
+                if location_category and location_category.is_incompatible_with(
+                    product_category
+                ):
+                    raise ValidationError(
+                        _(
+                            "L'article %(product)s (catégorie %(cat)s) n'est "
+                            "pas compatible avec l'emplacement %(loc)s.",
+                            product=line.product_id.display_name,
+                            cat=product_category.display_name,
+                            loc=checked.display_name,
+                        )
                     )
-                )

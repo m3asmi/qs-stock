@@ -20,3 +20,17 @@ def has_server_guard(recordset):
 def with_server_guard(recordset):
     """Return the recordset carrying the server capability."""
     return recordset.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD})
+
+
+def without_defaults(recordset, field_names):
+    """The recordset, without the context defaults of these fields.
+
+    At creation Odoo fills the missing values from the context's
+    ``default_<field>`` keys (``_add_missing_default_values``): a caller would
+    set a server-owned field without naming it in the values, past the guard
+    that reads them. Same shape as ``wms_initial_stock.models.security``.
+    """
+    keys = {"default_" + name for name in field_names}
+    return recordset.with_context(
+        {key: value for key, value in recordset.env.context.items() if key not in keys}
+    )

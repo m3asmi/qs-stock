@@ -195,3 +195,10 @@ class StockPicking(models.Model):
         """
         return_picking = super(StockPicking, with_server_guard(self))._create_return()
         return return_picking.with_env(self.env)
+
+    def _wms_preparation_started(self):
+        """Vrai dès qu'une marchandise de ce bon est prise : la modification
+        urgente de sa demande n'est plus possible, l'écart se traite au
+        chargement. ``wms_scan_enforce`` l'étend à la palette scannée."""
+        self.ensure_one()
+        return any(self.move_ids.mapped("picked"))

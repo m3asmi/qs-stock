@@ -4,6 +4,6 @@ from . import wms_loading_discrepancy
 from . import stock_picking_type
 from . import res_config_settings
 from . import stock_picking
+from . import stock_move_line
 from . import wiz_stock_barcodes_read
 from . import wiz_stock_barcodes_read_picking
-from . import stock_move_line

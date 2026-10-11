@@ -4,7 +4,7 @@
     "name": "Outbound Request",
     "summary": "Demande de sortie client : import Excel, cloisonnement par "
     "propriétaire, proposition de palettes et génération du picking",
-    "version": "20.0.2.2.0",
+    "version": "20.0.2.3.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "LGPL-3",
@@ -36,6 +36,7 @@
         "views/wms_outbound_request_views.xml",
         "views/wms_outbound_import_views.xml",
         "views/stock_picking_views.xml",
+        "views/wms_outbound_change_views.xml",
         'security/ir.access.csv',
     ],
     "installable": True,

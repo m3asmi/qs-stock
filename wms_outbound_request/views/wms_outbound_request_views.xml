@@ -59,6 +59,12 @@
                             invisible="state != 'proposed'"/>
                     <button name="action_open_import_report" type="object"
                             string="Import report"/>
+                    <!-- Le client rappelle après la génération du bon : motif,
+                         anciennes et nouvelles valeurs, puis approbation. -->
+                    <button name="action_urgent_change" type="object"
+                            string="Urgent Change"
+                            groups="wms_outbound_request.group_outbound_line_entry"
+                            invisible="state != 'done'"/>
                     <button name="action_cancel" type="object" string="Cancel"
                             confirm="Annuler cette demande de sortie ? Le client devra en émettre une nouvelle."
                             invisible="state in ('done', 'cancel')"/>
@@ -114,6 +120,19 @@
                                     <field name="proposed_location_ids"
                                            widget="many2many_tags" optional="hide"/>
                                     <field name="rejection_reason"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Urgent Changes" name="urgent_changes"
+                              invisible="not urgent_change_ids">
+                            <field name="urgent_change_ids" readonly="1">
+                                <list create="0" delete="0">
+                                    <field name="request_datetime"/>
+                                    <field name="requester_id"/>
+                                    <field name="reason"/>
+                                    <field name="state" widget="badge"/>
+                                    <field name="approver_id"/>
+                                    <field name="decision_datetime"/>
                                 </list>
                             </field>
                         </page>

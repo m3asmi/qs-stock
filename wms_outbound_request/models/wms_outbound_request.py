@@ -150,6 +150,12 @@ class WmsOutboundRequest(models.Model):
         required=True,
         index=True,
     )
+    urgent_change_ids = fields.One2many(
+        comodel_name="wms.outbound.change",
+        inverse_name="request_id",
+        string="Urgent Changes",
+        readonly=True,
+    )
 
     # ── Rapport d'import (INV-128) ───────────────────────────────────────
     read_row_count = fields.Integer(string="Rows Read", readonly=True)
@@ -651,6 +657,56 @@ class WmsOutboundRequest(models.Model):
                 )
             with_server_guard(request).write({"state": "cancel"})
         return True
+
+    # ------------------------------------------------------------------
+    # Modification urgente (décisions de l'exploitant du 9 octobre 2026)
+    # ------------------------------------------------------------------
+    def action_urgent_change(self):
+        """Ouvrir une modification urgente, préremplie des valeurs actuelles."""
+        self.ensure_one()
+        changes = self.env["wms.outbound.change"]
+        changes._wms_check_can_request()
+        self._wms_check_urgent_change_allowed()
+        changes._wms_check_no_pending(self)
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Urgent Change"),
+            "res_model": "wms.outbound.change",
+            "view_mode": "form",
+            "target": "current",
+            "context": {"default_request_id": self.id},
+        }
+
+    def _wms_check_urgent_change_allowed(self):
+        """Une demande dont le bon est ouvert et dont rien n'est encore pris."""
+        self.ensure_one()
+        picking = self.picking_id
+        if self.state != "done" or not picking or picking.state in ("done", "cancel"):
+            raise UserError(
+                _(
+                    "Request %s has no open delivery: only a request whose "
+                    "delivery is neither done nor cancelled can receive an "
+                    "urgent change."
+                )
+                % self.name
+            )
+        if picking._wms_preparation_started():
+            raise UserError(
+                _(
+                    "Goods of delivery %s have already been scanned or loaded: "
+                    "the request can no longer change. Handle the difference "
+                    "at loading, through the loading control and its "
+                    "discrepancies."
+                )
+                % picking.name
+            )
+
+    def _wms_change_lines(self):
+        """Les lignes servies, celles qu'une modification urgente peut changer."""
+        self.ensure_one()
+        return self.line_ids.filtered(
+            lambda line: line.state == "accepted" and line.quantity > 0
+        )
 
     # ------------------------------------------------------------------
     # Navigation

@@ -38,6 +38,20 @@
                     <button name="action_wms_confirm_scan_receptionist" type="object"
                             string="Confirmer le scan réceptionniste"
                             invisible="state == 'done' or wms_scan_receptionist_datetime"/>
+                    <group string="Pallet Changes at Scan"
+                           invisible="not wms_pallet_swap_line_ids">
+                        <field name="wms_pallet_swap_line_ids" nolabel="1"
+                               colspan="2" readonly="1">
+                            <list>
+                                <field name="product_id"/>
+                                <field name="package_id" string="Pallet Taken"/>
+                                <field name="wms_swap_replaced_package_id"/>
+                                <field name="wms_swap_reason"/>
+                                <field name="wms_swap_user_id"/>
+                                <field name="wms_swap_datetime"/>
+                            </list>
+                        </field>
+                    </group>
                     <field name="wms_loading_discrepancy_ids" nolabel="1"
                            readonly="1"
                            context="{'default_picking_id': id}">

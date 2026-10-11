@@ -1,0 +1,341 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+"""Une autre palette que la palette réservée, au scan de sortie.
+
+Décision du 11 octobre 2026 : scanner à la sortie une palette autre que celle
+réservée avertit, nomme la palette réservée et exige un motif avant que le scan
+ne s'applique. Le motif, la palette remplacée, l'utilisateur et la date restent
+sur la ligne de mouvement, en lecture seule, et le remplacement se lit sur le
+bon. Ces tests rejouent le geste du magasinier sur l'écran de scan.
+"""
+
+from datetime import date
+
+from odoo.exceptions import AccessError
+from odoo.fields import Command
+from odoo.tests import tagged
+
+from odoo.addons.wms_outbound_request.tests.common import OutboundRequestCase
+
+
+@tagged("post_install", "-at_install", "wms_scan_enforce")
+class TestPalletSwapReason(OutboundRequestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.picking_type_out.barcode_option_group_id = cls.env.ref(
+            "stock_barcodes.stock_barcodes_option_group_picking_out"
+        )
+        cls.picking_type_out.wms_scan_required = True
+        cls.picker = cls.env["res.users"].create(
+            {
+                "name": "Magasinier Motif",
+                "login": "magasinier.motif",
+                "group_ids": [
+                    Command.set(
+                        [
+                            cls.env.ref("stock.group_stock_user").id,
+                            cls.env.ref("stock.group_tracking_lot").id,
+                            cls.env.ref("stock.group_production_lot").id,
+                        ]
+                    )
+                ],
+            }
+        )
+        cls.product = cls._make_product("Article Motif", "PMO-1")
+        cls.pallets = [
+            cls._make_pallet(
+                cls.product, 30, owner=cls.alpha, expiry_date=date(2027, 5, 1), name=n
+            )
+            for n in ("M1", "M2")
+        ]
+        # Quatre palettes de 10 d'un même article sans lot : une sortie de 20
+        # en réserve deux, les deux autres restent libres.
+        cls.product_four = cls._make_product("Article Quatre Palettes", "PMO-4")
+        cls.four_pallets = [
+            cls._make_pallet(
+                cls.product_four,
+                10,
+                owner=cls.alpha,
+                expiry_date=date(2027, 5, 1),
+                name=n,
+            )
+            for n in ("Q1", "Q2", "Q3", "Q4")
+        ]
+        for pallet in cls.pallets + cls.four_pallets:
+            pallet.package_id.quant_ids.owner_id = cls.alpha
+
+    def _outgoing_picking(self, cartons=10, product=None):
+        product = product or self.product
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.picking_type_out.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+                "move_ids": [
+                    Command.create(
+                        {
+                            "product_id": product.id,
+                            "product_uom_qty": cartons,
+                            "uom_id": product.uom_id.id,
+                            "location_id": self.stock.id,
+                            "location_dest_id": self.customer_loc.id,
+                        }
+                    )
+                ],
+            }
+        )
+        picking.action_confirm()
+        picking.action_assign()
+        return picking
+
+    def _reserved_and_other(self, picking):
+        reserved = picking.move_line_ids.package_id
+        self.assertEqual(len(reserved), 1, "une seule palette réservée")
+        other = next(p.package_id for p in self.pallets if p.package_id != reserved)
+        return reserved, other
+
+    def _scan_screen(self, picking):
+        action = picking.with_user(self.picker).action_barcode_scan()
+        return (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+
+    def _scan(self, screen, package, cartons):
+        screen._barcode_scanned = package.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertEqual(screen.package_id, package, screen.message)
+        screen.product_qty = cartons
+
+    def test_other_pallet_without_reason_applies_nothing(self):
+        picking = self._outgoing_picking()
+        reserved, other = self._reserved_and_other(picking)
+        screen = self._scan_screen(picking)
+        self._scan(screen, other, 10)
+        self.assertTrue(screen.wms_swap_required, "l'écran avertit dès le scan")
+        self.assertEqual(screen.wms_swap_reserved_package_ids, reserved)
+        self.assertFalse(screen.action_confirm())
+        self.assertIn(reserved.name, screen.message, "le message nomme la réservée")
+        self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))
+        self.assertNotIn(other, picking.move_line_ids.package_id)
+        self.assertFalse(picking.wms_first_scan_datetime, "aucun scan appliqué")
+        # Un motif fait de blancs n'en est pas un.
+        screen.wms_swap_reason = "   "
+        self.assertFalse(screen.action_confirm())
+        self.assertNotIn(other, picking.move_line_ids.package_id)
+
+    def test_other_pallet_with_reason_is_kept_on_the_line(self):
+        picking = self._outgoing_picking()
+        reserved, other = self._reserved_and_other(picking)
+        screen = self._scan_screen(picking)
+        self._scan(screen, other, 10)
+        screen.wms_swap_reason = "Palette réservée inaccessible"
+        self.assertTrue(screen.action_confirm(), screen.message)
+        line = picking.move_line_ids.filtered(lambda ml: ml.package_id == other)
+        self.assertEqual(len(line), 1)
+        self.assertEqual(line.quantity, 10)
+        self.assertEqual(line.wms_swap_reason, "Palette réservée inaccessible")
+        self.assertEqual(line.wms_swap_replaced_package_id, reserved)
+        self.assertEqual(line.wms_swap_user_id, self.picker)
+        self.assertTrue(line.wms_swap_datetime)
+        self.assertEqual(picking.wms_pallet_swap_line_ids, line)
+        self.assertFalse(screen.wms_swap_reason, "le motif ne passe pas au scan suivant")
+        self.assertTrue(picking.wms_first_scan_datetime)
+        # Lecture seule : ni le magasinier ni l'administrateur ne le réécrivent.
+        for user in (self.picker, self.env.user):
+            for vals in (
+                {"wms_swap_reason": "autre"},
+                {"wms_swap_replaced_package_id": False},
+                {"wms_swap_user_id": False},
+                {"wms_swap_datetime": False},
+            ):
+                with self.subTest(user=user.login, vals=vals):
+                    with self.assertRaises(AccessError):
+                        line.with_user(user).write(vals)
+        with self.assertRaises(AccessError):
+            self.env["stock.move.line"].create(
+                {
+                    "picking_id": picking.id,
+                    "move_id": picking.move_ids.id,
+                    "product_id": self.product.id,
+                    "location_id": self.shelf.id,
+                    "location_dest_id": self.customer_loc.id,
+                    "wms_swap_reason": "forgé",
+                }
+            )
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        line = picking.move_line_ids.filtered(lambda ml: ml.package_id == other)
+        self.assertEqual(line.wms_swap_replaced_package_id, reserved)
+
+    def test_reserved_pallet_does_not_prompt(self):
+        picking = self._outgoing_picking()
+        reserved, _other = self._reserved_and_other(picking)
+        screen = self._scan_screen(picking)
+        self._scan(screen, reserved, 10)
+        self.assertFalse(screen.wms_swap_required)
+        self.assertTrue(screen.action_confirm(), screen.message)
+        line = picking.move_line_ids.filtered("barcode_scanned")
+        self.assertEqual(line.package_id, reserved)
+        self.assertFalse(line.wms_swap_reason)
+        self.assertFalse(picking.wms_pallet_swap_line_ids)
+        # La palette entamée garde son reste (tâche 105).
+        self.assertFalse(line.result_package_id)
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(sum(reserved.quant_ids.mapped("quantity")), 20)
+
+    def test_two_replacements_name_two_reserved_pallets(self):
+        """Deux palettes libres prises pour deux réservées : chacune remplace
+        la sienne, jamais deux fois la même."""
+        picking = self._outgoing_picking(20, product=self.product_four)
+        reserved = picking.move_line_ids.package_id
+        self.assertEqual(len(reserved), 2)
+        free = [p.package_id for p in self.four_pallets if p.package_id not in reserved]
+        screen = self._scan_screen(picking)
+        for package in free:
+            self._scan(screen, package, 10)
+            screen.wms_swap_reason = "Palette réservée bloquée"
+            self.assertTrue(screen.action_confirm(), screen.message)
+        swaps = picking.wms_pallet_swap_line_ids
+        self.assertEqual(swaps.package_id, free[0] | free[1])
+        self.assertEqual(swaps.wms_swap_replaced_package_id, reserved)
+
+    def test_screen_opened_from_the_operation_type_still_requires_a_reason(self):
+        """Ouvert depuis le type d'opération, l'écran n'a pas de bon avant la
+        confirmation : le refus tient, rien ne s'écrit sans motif.
+
+        En mode guidé (l'écran de sortie installé), rien ne se confirme sans
+        bon choisi ; hors mode guidé, le bon n'est trouvé qu'à la confirmation.
+        """
+        self.picking_type_out.barcode_option_group_id.barcode_guided_mode = False
+        picking = self._outgoing_picking()
+        reserved, other = self._reserved_and_other(picking)
+        action = self.picking_type_out.with_user(self.picker).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+        self.assertFalse(screen.picking_id)
+        # Sans bon, l'écran attend l'emplacement scanné avant la palette.
+        screen.location_id = self.shelf
+        self._scan(screen, other, 10)
+        self.assertFalse(screen.action_confirm())
+        self.assertIn(reserved.name, screen.message)
+        self.assertNotIn(other, picking.move_line_ids.package_id)
+        self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))
+        screen.wms_swap_reason = "Palette réservée inaccessible"
+        self.assertTrue(screen.action_confirm(), screen.message)
+        line = picking.move_line_ids.filtered(lambda ml: ml.package_id == other)
+        self.assertEqual(line.wms_swap_replaced_package_id, reserved)
+
+    def test_no_prompt_when_the_scan_is_not_required(self):
+        """Le contrôle suit le scan bloquant de la sortie : sans lui, rien ne change."""
+        self.picking_type_out.wms_scan_required = False
+        picking = self._outgoing_picking()
+        _reserved, other = self._reserved_and_other(picking)
+        screen = self._scan_screen(picking)
+        self._scan(screen, other, 10)
+        self.assertFalse(screen.wms_swap_required)
+        self.assertTrue(screen.action_confirm(), screen.message)
+        line = picking.move_line_ids.filtered(lambda ml: ml.package_id == other)
+        self.assertEqual(len(line), 1)
+        self.assertFalse(line.wms_swap_reason)
+
+    def test_screen_code_does_not_bypass_the_reason(self):
+        """Le code de l'écran s'écrit depuis le client : passé en « réception »
+        sur une sortie, il n'exempte pas du motif."""
+        picking = self._outgoing_picking()
+        reserved, other = self._reserved_and_other(picking)
+        screen = self._scan_screen(picking)
+        screen.picking_type_code = "incoming"
+        self._scan(screen, other, 10)
+        self.assertTrue(screen.wms_swap_required)
+        self.assertFalse(screen.action_confirm())
+        self.assertIn(reserved.name, screen.message)
+        self.assertNotIn(other, picking.move_line_ids.package_id)
+        screen.wms_swap_reason = "Palette réservée inaccessible"
+        self.assertTrue(screen.action_confirm(), screen.message)
+        line = picking.move_line_ids.filtered(lambda ml: ml.package_id == other)
+        self.assertEqual(line.wms_swap_replaced_package_id, reserved)
+
+    def test_incoming_and_internal_pickings_never_prompt(self):
+        """Réception et transfert interne, même au scan bloquant : aucun motif."""
+        option_group = self.picking_type_out.barcode_option_group_id
+        supplier = self.env.ref("stock.stock_location_suppliers")
+        for xmlid, source in (
+            ("stock.picking_type_internal", self.stock),
+            ("stock.picking_type_in", supplier),
+        ):
+            with self.subTest(picking_type=xmlid):
+                picking_type = self.env.ref(xmlid)
+                picking_type.write(
+                    {
+                        "barcode_option_group_id": option_group.id,
+                        "wms_scan_required": True,
+                    }
+                )
+                picking = self.env["stock.picking"].create(
+                    {
+                        "picking_type_id": picking_type.id,
+                        "location_id": source.id,
+                        "location_dest_id": self.stock.id,
+                        "move_ids": [
+                            Command.create(
+                                {
+                                    "product_id": self.product.id,
+                                    "product_uom_qty": 10,
+                                    "uom_id": self.product.uom_id.id,
+                                    "location_id": source.id,
+                                    "location_dest_id": self.stock.id,
+                                }
+                            )
+                        ],
+                    }
+                )
+                picking.action_confirm()
+                picking.action_assign()
+                reserved = picking.move_line_ids.package_id
+                other = next(
+                    p.package_id for p in self.pallets if p.package_id != reserved
+                )
+                if picking_type.code == "internal":
+                    self.assertTrue(reserved, "le transfert interne réserve une palette")
+                screen = self._scan_screen(picking)
+                self.assertEqual(screen.picking_type_code, picking_type.code)
+                # Une réception lit sinon la palette chez le fournisseur.
+                screen.location_id = self.shelf
+                self._scan(screen, other, 10)
+                self.assertFalse(screen.wms_swap_required)
+                self.assertFalse(screen._wms_swap_reserved_packages())
+
+    def test_automatic_confirmation_reason_then_rescan(self):
+        """Écran en confirmation automatique : le scan refusé avertit, le
+        magasinier saisit le motif puis rescanne la palette, qui passe."""
+        self.picking_type_out.barcode_option_group_id.write(
+            {"is_manual_confirm": False, "is_manual_qty": False}
+        )
+        picking = self._outgoing_picking()
+        reserved, other = self._reserved_and_other(picking)
+        screen = self._scan_screen(picking)
+
+        def scan():
+            # Le scan confirme seul : rien à saisir entre la lecture et l'envoi.
+            screen._barcode_scanned = other.name
+            screen._on_barcode_scanned()
+            screen.dummy_on_barcode_scanned()
+
+        scan()
+        self.assertIn(reserved.name, screen.message)
+        self.assertEqual(screen.package_id, other, "l'écran garde la palette")
+        self.assertNotIn(other, picking.move_line_ids.package_id)
+        screen.wms_swap_reason = "Palette réservée inaccessible"
+        scan()
+        line = picking.move_line_ids.filtered(lambda ml: ml.package_id == other)
+        self.assertEqual(len(line), 1)
+        self.assertEqual(line.wms_swap_reason, "Palette réservée inaccessible")
+        self.assertEqual(line.wms_swap_replaced_package_id, reserved)

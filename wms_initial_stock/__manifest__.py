@@ -8,8 +8,9 @@
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "LGPL-3",
-    # Décision de Rachid du 9 octobre 2026. Aucun module ne dépend de celui-ci :
-    # il se désinstalle après la mise en service.
+    # Décision de Rachid du 9 octobre 2026. Aucun module ne dépend de celui-ci,
+    # mais il reste installé après la mise en service : le désinstaller
+    # supprimerait les imports confirmés, trace du stock d'ouverture.
     "depends": [
         # La lecture du fichier (formats, bornes, en-têtes, conversions, motifs
         # de rejet) et l'impression des étiquettes de palettes.

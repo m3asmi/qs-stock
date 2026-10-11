@@ -35,10 +35,10 @@ def make_xlsx(rows):
     return base64.b64encode(buffer.getvalue()).decode()
 
 
-def make_csv(rows):
+def make_csv(rows, delimiter=","):
     """An in-memory UTF-8 CSV file, base64 as a str."""
     buffer = io.StringIO()
-    writer = csv.writer(buffer)
+    writer = csv.writer(buffer, delimiter=delimiter)
     for row in rows:
         writer.writerow(row)
     return base64.b64encode(buffer.getvalue().encode("utf-8")).decode()

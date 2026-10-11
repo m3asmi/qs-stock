@@ -18,15 +18,17 @@ from odoo.addons.wms_reception_listing.wizards.wms_reception_listing_import impo
 from odoo.addons.wms_reception_listing.wizards.wms_reception_listing_import import (
     _INVALID_NUMERIC,
     _REASON_MISSING,
+    normalize_header,
 )
 
 from .initial_stock_qualifier import InitialStockQualifier, entry_datetime
 from .security import has_server_step, with_server_step, without_defaults
 
-# Les colonnes du fichier et les en-têtes reconnus. Même règle que le listing :
-# casse et séparateurs (« _ », « - », espace) indifférents, colonnes dans
-# n'importe quel ordre. Une colonne qui veut dire la même chose que dans un
-# listing en reprend les en-têtes.
+# Les colonnes du fichier et les en-têtes reconnus. Même règle que le listing
+# (``normalize_header``) : casse, accents, séparateurs (« _ », « - », espace)
+# et apostrophe droite ou courbe indifférents, colonnes dans n'importe quel
+# ordre. Une colonne qui veut dire la même chose que dans un listing en
+# reprend les en-têtes.
 _HEADER_ALIASES = {
     "owner_ref": {
         "client", "code client", "client code", "nom client", "client name",
@@ -53,7 +55,7 @@ _HEADER_ALIASES = {
     "client_pallet_ref": _LISTING_HEADER_ALIASES["pallet_ref"]
     | {
         "ref palette client", "référence palette client", "client pallet ref",
-        "client pallet reference",
+        "client pallet reference", "référence palette du client",
     },
 }
 _REQUIRED_COLUMNS = (
@@ -359,16 +361,13 @@ class WmsInitialStockImport(models.Model):
 
     @api.model
     def _wms_column_map(self, header):
-        def normalize(text):
-            return str(text or "").strip().lower().replace("_", " ").replace("-", " ")
-
         aliases = {
-            name: {normalize(alias) for alias in names}
+            name: {normalize_header(alias) for alias in names}
             for name, names in _HEADER_ALIASES.items()
         }
         column_map = {}
         for index, title in enumerate(header):
-            label = normalize(title)
+            label = normalize_header(title)
             for name, names in aliases.items():
                 if label and name not in column_map and label in names:
                     column_map[name] = index

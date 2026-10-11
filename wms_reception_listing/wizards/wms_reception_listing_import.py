@@ -4,6 +4,8 @@ import codecs
 import csv
 import io
 import math
+import re
+import unicodedata
 import zipfile
 from xml.etree.ElementTree import ParseError
 
@@ -36,10 +38,28 @@ _MAX_XLSX_MEMBER_BYTES = 16 * 1024 * 1024  # 16 MB
 _MAX_XLSX_XML_MEMBER_BYTES = 16 * 1024 * 1024  # 16 MB
 _MAX_XLSX_SHARED_STRINGS_BYTES = 8 * 1024 * 1024  # 8 MB
 
+
+def normalize_header(text):
+    """The form under which a column header and an alias are compared.
+
+    Case, accents and surrounding spaces do not matter, and the separators
+    ``_``, ``-``, space and the straight or curly apostrophe are one and the
+    same: « date d'entrée », « Date d’Entrée » and « date_d_entree » match.
+    The initial stock import uses this function too: one rule for both files.
+    """
+    label = unicodedata.normalize("NFKD", str(text or "").lower())
+    label = "".join(char for char in label if not unicodedata.combining(char))
+    # U+2019 is the curly apostrophe Excel's autocorrect types.
+    for separator in ("_", "-", "'", "\N{RIGHT SINGLE QUOTATION MARK}"):
+        label = label.replace(separator, " ")
+    return " ".join(label.split())
+
+
 # En-têtes reconnus. La map est volontairement tolérante :
-# casse, accents, pluriels, underscores et synonymes courants. Le matching
-# est insensible à la casse et aux séparateurs (``_`` ≡ espace ≡ ``-``),
-# et l'ordre des colonnes est libre.
+# pluriels, underscores et synonymes courants ; ``normalize_header`` rend
+# le matching insensible à la casse, aux accents, aux séparateurs
+# (``_`` ≡ espace ≡ ``-``) et à l'apostrophe droite ou courbe. L'ordre des
+# colonnes est libre.
 _HEADER_ALIASES = {
     "client_ref": {
         "client", "client_ref", "reference client", "ref client",
@@ -325,11 +345,24 @@ class WmsReceptionListingImport(models.TransientModel):
         Le décodeur est posé en dehors de la boucle pour ne pas le
         reconstruire ligne par ligne ; en contrepartie, on accepte un coût
         unique d'inspection des 4 premiers octets (BOM UTF-8 et heuristique
-        latin-1).
+        latin-1). Le séparateur, ``,`` ou ``;``, est choisi par
+        ``_csv_delimiter``.
         """
         encoding = "utf-8-sig" if self._is_utf8(content) else "latin-1"
+        delimiter = self._csv_delimiter(content)
         with io.TextIOWrapper(io.BytesIO(content), encoding=encoding, newline="") as text:
-            yield from csv.reader(text, strict=True)
+            yield from csv.reader(text, delimiter=delimiter, strict=True)
+
+    def _csv_delimiter(self, content):
+        """``;`` when the header line holds more of them than ``,``, else ``,``.
+
+        A French Excel exports its CSV with ``;``. Both are ASCII bytes, the
+        same in UTF-8 and latin-1, so the raw header line is counted before
+        decoding. Tab stays unsupported.
+        """
+        # The header ends at the first line break, LF, CRLF or CR alone.
+        header = re.split(rb"[\r\n]", content, maxsplit=1)[0]
+        return ";" if header.count(b";") > header.count(b",") else ","
 
     def _is_utf8(self, content):
         decoder = codecs.getincrementaldecoder("utf-8")()
@@ -403,24 +436,20 @@ class WmsReceptionListingImport(models.TransientModel):
         """Mappe les en-têtes aux champs canoniques.
 
         L'ordre des colonnes est libre : seule la présence d'un alias
-        reconnu compte. Le matching est insensible à la casse et aux
-        séparateurs (``_`` ≡ espace ≡ ``-``) ; un en-tête vide est
-        ignoré (utile pour les fichiers disposant d'une ligne de
-        titre décorative avant la vraie première ligne de données).
+        reconnu compte. Le matching passe par ``normalize_header`` ; un
+        en-tête vide est ignoré (utile pour les fichiers disposant d'une
+        ligne de titre décorative avant la vraie première ligne de
+        données).
         """
-        def _normalize(text):
-            return (str(text or "").strip().lower()
-                    .replace("_", " ").replace("-", " "))
-
         mapping = {}
         for idx, raw in enumerate(header):
-            label = _normalize(raw)
+            label = normalize_header(raw)
             if not label:
                 continue
             for field, aliases in _HEADER_ALIASES.items():
                 if field in mapping:
                     continue
-                normalized = {_normalize(a) for a in aliases}
+                normalized = {normalize_header(a) for a in aliases}
                 if label in normalized:
                     mapping[field] = idx
         return mapping

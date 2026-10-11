@@ -13,6 +13,7 @@ from ._evidence_capability import (
     with_evidence_write_capability,
     with_risk_link_capability,
 )
+from .contract_line import WMS_QTY_TYPE_KEYS
 
 _logger = logging.getLogger(__name__)
 
@@ -224,6 +225,108 @@ class ContractContract(models.Model):
                     )
                 )
 
+    # ── Dates de facturation (décision du 11 octobre 2026) ───────────────
+
+    def _wms_is_billing_contract(self):
+        """Un contrat de facturation porte un tarif ou une ligne ``wms_*``."""
+        self.ensure_one()
+        return bool(self.wms_tariff_config_ids) or any(
+            line.qty_type in WMS_QTY_TYPE_KEYS for line in self.contract_line_ids
+        )
+
+    @api.model
+    def _wms_billing_bounds(self, contract):
+        """(début, fin) facturables du contrat ; ``None`` : pas de borne.
+
+        Les bornes sont celles du référentiel contractuel, que la reconduction
+        tacite prolonge. Une résiliation (``contract_termination``, qui n'est
+        pas une dépendance) arrête le contrat à sa date quand elle est plus
+        tôt, comme ``wms_occupancy_record._contract_covers_datetime``.
+        """
+        start = contract.wms_date_start or None
+        end = contract.wms_date_end or None
+        if "is_terminated" in contract._fields and contract.is_terminated:
+            terminate_date = (
+                contract.terminate_date if "terminate_date" in contract._fields else False
+            )
+            if terminate_date and (not end or terminate_date < end):
+                end = terminate_date
+        return start, end
+
+    def _wms_billing_window(self, period_start, period_end):
+        """Les jours de la période que le contrat couvre, ou ``None``."""
+        self.ensure_one()
+        start, end = self._wms_billing_bounds(self)
+        first = max(period_start, start) if start else period_start
+        last = min(period_end, end) if end else period_end
+        return (first, last) if first <= last else None
+
+    def _wms_other_billing_contracts(self):
+        """Les autres contrats de facturation actifs du client dans la société."""
+        self.ensure_one()
+        # sudo : un contrat que l'utilisateur ne lit pas compte quand même.
+        others = (
+            self.sudo()
+            .with_context(active_test=True)
+            .search(
+                [
+                    ("id", "!=", self.id),
+                    ("partner_id", "=", self.partner_id.id),
+                    ("company_id", "=", self.company_id.id),
+                ]
+            )
+        )
+        return others.filtered(lambda contract: contract._wms_is_billing_contract())
+
+    def _wms_bills_whole_month(self, period_start, period_end):
+        """Le contrat facture-t-il l'entreposage et le forfait de la période ?
+
+        Oui s'il en couvre au moins un jour et qu'aucun autre contrat de
+        facturation du client ne commence après lui dans la période : le
+        dernier contrat qui couvre le mois le facture en entier, une fois.
+        """
+        own = self._wms_billing_window(period_start, period_end)
+        if not own:
+            return False
+        for other in self._wms_other_billing_contracts():
+            window = other._wms_billing_window(period_start, period_end)
+            if window and window[0] > own[0]:
+                return False
+        return True
+
+    @api.constrains(
+        "partner_id",
+        "company_id",
+        "wms_date_start",
+        "wms_date_end",
+        "active",
+        "contract_line_ids",
+        "wms_tariff_config_ids",
+    )
+    def _check_wms_single_billing_contract(self):
+        """Au plus un contrat de facturation actif par client et société à la fois."""
+        for contract in self.sudo():
+            if not contract.active or not contract._wms_is_billing_contract():
+                continue
+            start, end = self._wms_billing_bounds(contract)
+            for other in contract._wms_other_billing_contracts():
+                other_start, other_end = self._wms_billing_bounds(other)
+                if (not start or not other_end or start <= other_end) and (
+                    not other_start or not end or other_start <= end
+                ):
+                    raise ValidationError(
+                        _(
+                            "Client '%(client)s' already has the active billing "
+                            "contract '%(other)s' on these dates in company "
+                            "'%(company)s': contract '%(contract)s' cannot "
+                            "overlap it.",
+                            client=contract.partner_id.display_name,
+                            other=other.name or "",
+                            company=contract.company_id.display_name,
+                            contract=contract.name or "",
+                        )
+                    )
+
     def _wms_assert_renewable(self):
         """Refuser toute reconduction que le contrat n'autorise pas."""
         self.ensure_one()
@@ -301,7 +404,15 @@ class ContractContract(models.Model):
     def write(self, vals):
         if "x_wms_validation_state" in vals and not has_evidence_write_capability(self):
             raise UserError(_("3PL contract billing state cannot be changed directly."))
-        return super().write(vals)
+        result = super().write(vals)
+        # Les champs de contract_termination (dépendance facultative) ne
+        # peuvent pas figurer dans @api.constrains : lever une résiliation ou
+        # la reculer peut créer un chevauchement, vérifié ici.
+        if {"is_terminated", "terminate_date"}.intersection(vals) and (
+            "is_terminated" in self._fields
+        ):
+            self._check_wms_single_billing_contract()
+        return result
 
     # ── Validation actions ─────────────────────────────────────────────────
 
@@ -392,7 +503,9 @@ class ContractContract(models.Model):
         non advenus et perdait définitivement les prestations, la manutention
         et l'assurance du reste du mois.
 
-        For each active contract that has 3PL tariff configurations:
+        For each active contract that has 3PL tariff configurations or
+        wms_* lines and
+        whose dates cover at least one day of the elapsed month:
         1. Trigger wms.stock.snapshot for the last day of the elapsed month.
         2. Iterate all active contract lines with wms_* qty_type.
         3. Compute quantities and generate a draft account.move per contract.
@@ -420,8 +533,15 @@ class ContractContract(models.Model):
         contracts = self.search(
             [
                 ("active", "=", True),
+                # Un contrat de facturation : un tarif ou une ligne wms_*
+                # (un contrat de prestations seules n'a pas de tarif).
+                "|",
                 ("wms_tariff_config_ids", "!=", False),
+                ("contract_line_ids.qty_type", "in", list(WMS_QTY_TYPE_KEYS)),
             ]
+        ).filtered(
+            # Un contrat qui commence après le mois ou finit avant n'est pas facturé.
+            lambda contract: contract._wms_billing_window(period_start, period_end)
         )
 
         created_count = 0
@@ -773,8 +893,10 @@ class ContractContract(models.Model):
         """
         contract.ensure_one()
         contract = contract.with_company(contract.company_id)
+        # Les jours du mois que le contrat couvre : ses événements s'y bornent.
+        window = contract._wms_billing_window(period_start, period_end)
         wms_lines = self._wms_billable_contract_lines(contract)
-        if not wms_lines:
+        if not window or not wms_lines:
             return None
         company = contract.company_id or self.env.company
         billing_model = self.with_company(company)
@@ -816,7 +938,7 @@ class ContractContract(models.Model):
                 # l'existence d'une prestation confirmée (INV-112), jamais sur
                 # un montant — même principe qu'INV-110 : la classification
                 # appartient à la ligne, pas à sa valeur.
-                if line._wms_service_line_is_billable(period_start, period_end):
+                if line._wms_service_line_is_billable(*window):
                     invoice_vals["invoice_line_ids"].append(
                         self._wms_invoice_line_command(line, contract, company, qty)
                     )

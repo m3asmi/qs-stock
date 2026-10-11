@@ -161,6 +161,13 @@ class ContractLine(models.Model):
                     )
                 )
 
+    @api.constrains("contract_id", "qty_type")
+    def _check_wms_single_billing_contract(self):
+        """Une ligne ``wms_*`` fait de son contrat un contrat de facturation."""
+        self.filtered(
+            lambda line: line.qty_type in WMS_QTY_TYPE_KEYS
+        ).contract_id._check_wms_single_billing_contract()
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
@@ -223,13 +230,22 @@ class ContractLine(models.Model):
         if not period_first_date or not period_last_date:
             return 0.0
 
+        # Les événements se bornent aux jours que le contrat couvre ;
+        # l'entreposage et le forfait se facturent au mois entier, par le
+        # dernier contrat du client qui couvre la période.
+        contract = line.contract_id
+        window = contract._wms_billing_window(period_first_date, period_last_date)
+        if not window:
+            return 0.0
+        window_first, window_last = window
+
         # SERV — court-circuite wms.tariff.config volontairement : les
         # douze prestations sont tarifées une par une sur la ligne de contrat
         # (price_unit), pas par un modèle tarifaire commun. Les faire passer
         # par le garde-fou « no tariff config → 0.0 » rendrait toute prestation
         # rendue non facturable, ce que la règle des services accessoires interdit.
         if line.qty_type == "wms_service":
-            return line._qty_services(period_first_date, period_last_date)
+            return line._qty_services(window_first, window_last)
 
         tariff = line._get_tariff_config(period_first_date)
         if not tariff:
@@ -241,15 +257,26 @@ class ContractLine(models.Model):
             )
             return 0.0
 
-        dispatch = {
-            "wms_storage": line._qty_storage,
-            "wms_handling": line._qty_handling,
-            "wms_insurance": line._qty_insurance,
-            "wms_forfait": line._qty_forfait,
-            "wms_overrun_insurance": line._qty_overrun_insurance,
-        }
-        method = dispatch[line.qty_type]
-        qty = method(tariff, period_first_date, period_last_date)
+        if line.qty_type == "wms_storage":
+            if not contract._wms_bills_whole_month(period_first_date, period_last_date):
+                return 0.0
+            qty = line._qty_storage(tariff, period_first_date, period_last_date)
+        elif line.qty_type == "wms_forfait":
+            qty = line._qty_forfait(
+                tariff,
+                window_first,
+                window_last,
+                bill_amount=contract._wms_bills_whole_month(
+                    period_first_date, period_last_date
+                ),
+            )
+        else:
+            dispatch = {
+                "wms_handling": line._qty_handling,
+                "wms_insurance": line._qty_insurance,
+                "wms_overrun_insurance": line._qty_overrun_insurance,
+            }
+            qty = dispatch[line.qty_type](tariff, window_first, window_last)
         _logger.debug(
             "wms_3pl_billing: line %s qty_type=%s period=%s→%s qty=%s",
             line.id,
@@ -729,27 +756,30 @@ class ContractLine(models.Model):
         data = self.env.cr.precommit.data.get(_RISK_COVERAGE_PENDING_KEY, {})
         return data.pop(self.id, self.env["wms.pallet"])
 
-    def _qty_forfait(self, tariff, period_first_date, period_last_date):
+    def _qty_forfait(self, tariff, period_first_date, period_last_date, bill_amount=True):
         """Compute flat-rate forfait + overflow.
 
         Returns forfait_amount + the dépassement forfaitaire charge
         (TASK-057). ``price_unit`` on the contract line should be
-        1 DH so that quantity = total DH.
+        1 DH so that quantity = total DH. ``bill_amount`` false: the monthly
+        amount is billed by a later contract of the month, only the overflow
+        of these days is.
         """
+        forfait_amount = tariff.forfait_amount if bill_amount else 0.0
         owner = self._get_owner()
         if not owner:
-            self._wms_stash_forfait_split(tariff.forfait_amount, 0.0)
-            return tariff.forfait_amount
+            self._wms_stash_forfait_split(forfait_amount, 0.0)
+            return forfait_amount
 
         overflow_amount = self._wms_forfait_overflow(
             tariff, period_first_date, period_last_date, owner
         )
-        total = tariff.forfait_amount + overflow_amount
-        self._wms_stash_forfait_split(tariff.forfait_amount, overflow_amount)
+        total = forfait_amount + overflow_amount
+        self._wms_stash_forfait_split(forfait_amount, overflow_amount)
         _logger.debug(
             "wms_3pl_billing: forfait owner=%s forfait_amount=%.2f overflow=%.2f total=%.2f",
             owner.name,
-            tariff.forfait_amount,
+            forfait_amount,
             overflow_amount,
             total,
         )

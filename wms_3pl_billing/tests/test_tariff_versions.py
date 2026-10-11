@@ -91,9 +91,11 @@ class TestTariffVersions(TestWmsOverrunBillingBase):
             self.contract.sudo().unlink()
         self.assertTrue(tariff.exists())
 
-        # Un contrat qui n'a que des brouillons se supprime, avec eux.
+        # Un contrat qui n'a que des brouillons se supprime, avec eux. Un client
+        # à lui : self.owner a déjà son contrat de facturation actif.
+        other_owner = self.env["res.partner"].create({"name": "Client sans version"})
         other = self.env["contract.contract"].create(
-            {"name": "Contrat sans version validée", "partner_id": self.owner.id}
+            {"name": "Contrat sans version validée", "partner_id": other_owner.id}
         )
         draft = self.env["wms.tariff.config"].create(
             {"contract_id": other.id, "tariff_model": "forfait"}

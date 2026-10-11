@@ -291,6 +291,8 @@ class TestWmsOverrunBillingBase(AccountTestInvoicingCommon):
                 "partner_id": self.owner.id,
                 "company_id": self.env.company.id,
                 "date_start": datetime.date(2026, 5, 4),
+                "wms_date_start": datetime.date(2026, 5, 4),
+                "wms_date_end": datetime.date(2026, 5, 6),
             }
         )
         self.env["wms.tariff.config"].create(

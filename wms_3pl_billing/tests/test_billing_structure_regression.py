@@ -150,6 +150,15 @@ class TestWmsBillingAmountsUnchanged(TestWmsInvoiceGenerationBase):
             }
         )
 
+        if "wms.overrun.episode" in self.env:
+            # Le contrat, sans date de début, couvre le mois : sa série
+            # d'occupation doit être complète, comme le relevé horaire l'aurait
+            # produite.
+            self.env["wms.occupancy.record"].sudo().action_backfill_occupancy(
+                datetime.datetime.combine(self.period_start, datetime.time(0)),
+                datetime.datetime.combine(self.period_end, datetime.time(23)),
+                owner_ids=[overrun_owner.id],
+            )
         move = self.env["contract.contract"]._generate_invoice_draft(
             contract, self.period_start, self.period_end
         )

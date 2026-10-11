@@ -202,6 +202,18 @@ msgid "Client code '%(code)s' is already held by '%(holder)s'."
 msgstr "Le code client « %(code)s » est déjà détenu par « %(holder)s »."
 
 #. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid ""
+"Client '%(client)s' already has the active billing contract '%(other)s' on "
+"these dates in company '%(company)s': contract '%(contract)s' cannot overlap"
+" it."
+msgstr ""
+"Le client « %(client)s » a déjà le contrat de facturation actif "
+"« %(other)s » à ces dates dans la société « %(company)s » : le contrat "
+"« %(contract)s » ne peut pas le chevaucher."
+
+#. module: wms_3pl_billing
 #: model:ir.model,name:wms_3pl_billing.model_res_company
 msgid "Companies"
 msgstr "Sociétés"

@@ -376,6 +376,12 @@ msgid "Handling Tariff"
 msgstr "Tarif de manutention"
 
 #. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_line.py:0
+msgid "Handling for contract '%(contract)s' cannot be billed: done lines of %(pickings)s carry no pallet."
+msgstr "La manutention du contrat « %(contract)s » ne peut pas être facturée : des lignes faites de %(pickings)s ne portent aucune palette."
+
+#. module: wms_3pl_billing
 #: model:ir.model.fields.selection,name:wms_3pl_billing.selection__wms_tariff_config__tariff_model__handling
 msgid "Handling in/out"
 msgstr "Manutention (entrée/sortie)"

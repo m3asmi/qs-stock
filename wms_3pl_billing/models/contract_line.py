@@ -506,9 +506,12 @@ class ContractLine(models.Model):
     def _qty_handling(self, tariff, period_first_date, period_last_date):
         """Compute handling charges: (pallets received × rate_in) + (pallets shipped × rate_out).
 
-        Counts validated incoming and outgoing stock.picking for the owner in the
-        billing period.  Returns total handling amount in DH.  Since the contract
-        line price_unit is typically 1 for handling, the quantity IS the amount.
+        Counts the pallets (``wms.pallet`` linked to the line's package) of the
+        owner's done incoming and outgoing stock.picking in the billing period,
+        each pallet once per picking (decision of 11 October 2026: per pallet,
+        never per unit or carton).  Returns total handling amount in DH.  Since
+        the contract line price_unit is typically 1 for handling, the quantity
+        IS the amount.
         """
         owner = self._get_owner()
         if not owner:
@@ -544,42 +547,69 @@ class ContractLine(models.Model):
             ]
         )
 
-        malformed = (incoming | outgoing).move_line_ids.filtered(
-            lambda move_line: move_line.state == "done"
-            and move_line.quantity
-            and move_line.owner_id != owner
+        evidence = (incoming | outgoing).move_line_ids.filtered(
+            lambda move_line: move_line.state == "done" and move_line.quantity
         )
-        if malformed:
+        if evidence.filtered(lambda move_line: move_line.owner_id != owner):
+            raise self._wms_handling_owner_error()
+
+        # A received pallet is the package the line puts the goods in; a shipped
+        # pallet is the package the line takes them from.
+        qty_in, unpalletised_in = self._wms_handling_pallet_count(
+            incoming, evidence, "result_package_id", owner
+        )
+        qty_out, unpalletised_out = self._wms_handling_pallet_count(
+            outgoing, evidence, "package_id", owner
+        )
+        unpalletised = unpalletised_in | unpalletised_out
+        if unpalletised:
             raise UserError(
                 _(
-                    "Handling records for contract '%s' contain missing or "
-                    "inconsistent owner evidence."
+                    "Handling for contract '%(contract)s' cannot be billed: done "
+                    "lines of %(pickings)s carry no pallet."
                 )
-                % self.contract_id.display_name
+                % {
+                    "contract": self.contract_id.display_name,
+                    "pickings": ", ".join(unpalletised.mapped("name")),
+                }
             )
-
-        qty_in = sum(
-            ml.quantity
-            for pick in incoming
-            for ml in pick.move_line_ids
-            if ml.state == "done"
-        )
-        qty_out = sum(
-            ml.quantity
-            for pick in outgoing
-            for ml in pick.move_line_ids
-            if ml.state == "done"
-        )
 
         total = (qty_in * tariff.rate_handling_in) + (qty_out * tariff.rate_handling_out)
         _logger.debug(
-            "wms_3pl_billing: handling owner=%s qty_in=%.2f qty_out=%.2f total=%.2f",
+            "wms_3pl_billing: handling owner=%s pallets_in=%d pallets_out=%d total=%.2f",
             owner.name,
             qty_in,
             qty_out,
             total,
         )
         return total
+
+    def _wms_handling_owner_error(self):
+        return UserError(
+            _(
+                "Handling records for contract '%s' contain missing or "
+                "inconsistent owner evidence."
+            )
+            % self.contract_id.display_name
+        )
+
+    def _wms_handling_pallet_count(self, pickings, evidence, package_field, owner):
+        """Count each pallet once per picking, whatever its lines, lots or cartons.
+
+        Returns the count and the pickings holding a done line without a pallet:
+        such a line is missing evidence, never counted as zero or as one.
+        """
+        count = 0
+        unpalletised = self.env["stock.picking"]
+        for picking in pickings:
+            lines = evidence.filtered(lambda line, p=picking: line.picking_id == p)
+            if lines.filtered(lambda line: not line[package_field].wms_pallet_id):
+                unpalletised |= picking
+            pallets = lines[package_field].wms_pallet_id
+            if pallets.filtered(lambda pallet: pallet.owner_id != owner):
+                raise self._wms_handling_owner_error()
+            count += len(pallets)
+        return count, unpalletised
 
     def _qty_insurance(self, tariff, period_first_date, period_last_date):
         """Couverture du risque, une fois par palette, à la première entrée.

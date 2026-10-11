@@ -16,3 +16,4 @@ from . import test_storage_billable_stock
 from . import test_forfait_legacy_snapshot_base
 from . import test_periode_revolue  # noqa: F401
 from . import test_billing_from_arrival  # noqa: F401
+from . import test_handling_per_pallet  # noqa: F401

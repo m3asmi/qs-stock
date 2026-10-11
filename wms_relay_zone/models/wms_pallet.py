@@ -12,12 +12,12 @@ zones relais :
   Toujours >= 0 pour une palette en zone relais, 0 hors zone relais
   (INV-096 : l'âge n'est jamais inconnu pour une palette en zone relais).
 
-INV-097 : une sortie de zone relais exige une destination explicite qui n'est
-pas elle-même une zone relais. Sans destination, la sortie est refusée.
+Une palette quitte une zone relais par un transfert ordinaire de son colis,
+qui laisse sa trace de mouvement et passe les contrôles de zone et
+d'emplacement ; la synchronisation ci-dessous remet alors son âge à zéro.
 """
 
-from odoo import _, api, fields, models
-from odoo.exceptions import ValidationError
+from odoo import api, fields, models
 
 
 class WmsPallet(models.Model):
@@ -87,51 +87,6 @@ class WmsPallet(models.Model):
         res = super().write(vals)
         self._wms_sync_relay_entered()
         return res
-
-    # ------------------------------------------------------------------ #
-    # Invariant INV-097 : sortie de zone relais avec destination explicite
-    # ------------------------------------------------------------------ #
-    def wms_action_exit_relay_zone(self, destination_id):
-        """Sort une palette de sa zone relais vers une destination explicite.
-
-        Refuse (ValidationError) si la destination est absente ou est
-        elle-même une zone relais (INV-097).
-        """
-        self.ensure_one()
-        if not destination_id:
-            raise ValidationError(
-                _(
-                    "Sortie de zone relais impossible pour la palette "
-                    "%(pallet)s sans destination. Fournissez un "
-                    "emplacement de destination explicite.",
-                    pallet=self.display_name,
-                )
-            )
-        dest = self.env["stock.location"].browse(destination_id)
-        if dest.wms_is_relay_zone:
-            raise ValidationError(
-                _(
-                    "Impossible de sortir la palette %(pallet)s vers la "
-                    "zone relais %(dest)s : la destination de sortie ne "
-                    "peut pas être elle-même une zone relais.",
-                    pallet=self.display_name,
-                    dest=dest.display_name,
-                )
-            )
-        if not self.package_id:
-            raise ValidationError(
-                _(
-                    "La palette %(pallet)s n'a pas de colis attaché : "
-                    "impossible de la relocaliser.",
-                    pallet=self.display_name,
-                )
-            )
-        old_location = self.location_id
-        # Un write de location_id sur le colis relocalise les quants via
-        # stock.package.write → quant.move_quants (déplacement colis complet).
-        self.package_id.write({"location_id": dest.id})
-        self._wms_sync_relay_entered()
-        return (old_location, dest)
 
 
 class StockPackage(models.Model):

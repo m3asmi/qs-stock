@@ -9,6 +9,7 @@ last place of a location. The rejection reasons carry the listing's prefixes
 outside ``_()`` as in the listing, so that they stay readable whatever the
 language.
 """
+import unicodedata
 from collections import defaultdict
 from datetime import UTC, datetime, time, timedelta
 
@@ -37,6 +38,13 @@ def entry_datetime(entry_date):
     return datetime.combine(entry_date, time(12, 0))
 
 
+def _fold(text):
+    """A name as a file and the catalogue compare it: no case, accents or extra spaces."""
+    decomposed = unicodedata.normalize("NFKD", text or "")
+    bare = "".join(char for char in decomposed if not unicodedata.combining(char))
+    return " ".join(bare.casefold().split())
+
+
 class InitialStockQualifier:
     """Qualifies the lines of one import; one instance per qualification run."""
 
@@ -47,15 +55,11 @@ class InitialStockQualifier:
         self.today = fields.Date.context_today(record)
         self.import_date = fields.Date.context_today(record, record.import_datetime)
         self.engine = self.env["wms.location.engine"]
-        # The capacity of a position is counted in pallets of this format
-        # (wms.location.engine._wms_free_slots); the import creates this format.
-        self.probe = self.env["wms.pallet"].new(
-            {"dimension_id": record._wms_pallet_dimension().id}
-        )
-        # The storage categories that refuse this format, as the engine
-        # filters its candidates (None: no format restriction applies).
-        self.format_domain = self.engine._wms_dimension_domain(self.probe)
+        # A line without a pallet format is a pallet of this one.
+        self.default_dimension = record._wms_pallet_dimension()
         self.reader = self.env["wms.reception.listing.import"]
+        self.dimensions = None
+        self.probes = {}
         self.owners = {}
         self.products = {}
         self.locations = {}
@@ -72,8 +76,13 @@ class InitialStockQualifier:
                 with_server_step(line).write(self._qualify_line(line))
 
     def _qualify_line(self, line):
-        resolved = {"owner_id": False, "product_id": False, "location_id": False}
-        owner = product = location = None
+        resolved = {
+            "owner_id": False,
+            "product_id": False,
+            "location_id": False,
+            "dimension_id": False,
+        }
+        owner = product = location = dimension = None
         reason = self._unreadable_reason(line) or self._missing_reason(line)
         if not reason:
             owner, reason = self._owner(line.owner_ref)
@@ -85,13 +94,16 @@ class InitialStockQualifier:
             location, reason = self._location(line.location_ref)
             resolved["location_id"] = location.id
         if not reason:
+            dimension, reason = self._dimension(line.pallet_format)
+            resolved["dimension_id"] = dimension.id
+        if not reason:
             reason = (
                 self._tracking_reason(line, product)
                 or self._quantity_reason(line, product)
                 or self._entry_date_reason(line)
                 or self._duplicate_reason(line, owner, product, location)
                 or self._zone_reason(product, location)
-                or self._capacity_reason(line, product, location)
+                or self._capacity_reason(line, product, location, dimension)
             )
         if reason:
             return dict(resolved, state="rejected", rejection_reason=reason)
@@ -206,6 +218,31 @@ class InitialStockQualifier:
                 )
             self.locations[reference] = (locations if reason else found, reason)
         return self.locations[reference]
+
+    def _dimension(self, reference):
+        """The pallet format by its name, case and accents aside; Euro without one."""
+        if not reference:
+            return self.default_dimension, False
+        dimensions = self.env["wms.pallet.dimension"]
+        if self.dimensions is None:
+            # A short reference table, read once: each active format by its
+            # name in the user's language and in English.
+            self.dimensions = {}
+            formats = dimensions.search([])
+            for named in (formats, formats.with_context(lang="en_US")):
+                for dimension in named:
+                    key = _fold(dimension.name)
+                    self.dimensions[key] = self.dimensions.get(key, dimensions) | dimension
+        found = self.dimensions.get(_fold(reference), dimensions)
+        if not found:
+            return dimensions, _REASON_INCONSISTENT + _(
+                "pallet format %s is unknown.", reference
+            )
+        if len(found) > 1:
+            return dimensions, _REASON_INCONSISTENT + _(
+                "pallet format %s matches several pallet formats.", reference
+            )
+        return found, False
 
     # ------------------------------------------------------------------
     # The line itself
@@ -381,19 +418,31 @@ class InitialStockQualifier:
                 )
         return False
 
-    def _capacity_reason(self, line, product, location):
+    def _probe(self, dimension):
+        """A pallet of this format, and the domain of the positions that take it."""
+        if dimension.id not in self.probes:
+            probe = self.env["wms.pallet"].new({"dimension_id": dimension.id})
+            # The storage categories that refuse this format, as the engine
+            # filters its candidates (None: no format restriction applies).
+            self.probes[dimension.id] = (probe, self.engine._wms_dimension_domain(probe))
+        return self.probes[dimension.id]
+
+    def _capacity_reason(self, line, product, location, dimension):
         """The capacity rules of the location engine, counting the earlier lines."""
+        # The capacity of a position is counted in pallets of the line's format
+        # (wms.location.engine._wms_free_slots).
+        probe, format_domain = self._probe(dimension)
         # Critère 7 du moteur (format de palette) : une catégorie de stockage
         # qui déclare ses capacités sans ce format le refuse.
-        if self.format_domain and not location.filtered_domain(self.format_domain):
+        if format_domain and not location.filtered_domain(format_domain):
             return _REASON_INCONSISTENT + _(
                 "location %(location)s does not take this pallet format (%(format)s).",
                 location=location.display_name,
-                format=self.probe.dimension_id.display_name,
+                format=dimension.display_name,
             )
         accepted = self.accepted[location.id]
         category = location.storage_category_id
-        free = self.engine._wms_free_slots(self.probe, location)
+        free = self.engine._wms_free_slots(probe, location)
         full = free is not None and free - len(accepted) <= 0
         # _check_can_be_used ne voit que le stock en base : ses deux règles
         # « vide seulement » et « même article seulement » sont appliquées ici

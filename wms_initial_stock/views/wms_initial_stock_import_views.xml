@@ -45,7 +45,7 @@
                 </header>
                 <!-- Un texte par ligne : le terme à traduire est cette ligne. -->
                 <div class="alert alert-info mb-0" role="status" invisible="state != 'draft'">
-                    <strong>Next step:</strong> load the Excel or CSV file, one line per pallet, then click "Analyze the File". Required columns: Client (client code or name), Article, Location, Cartons, Quantity, Entry Date. Optional: Lot, Expiry Date, Declared Value, Client Pallet Reference.
+                    <strong>Next step:</strong> load the Excel or CSV file, one line per pallet, then click "Analyze the File". Required columns: Client (client code or name), Article, Location, Cartons, Quantity, Entry Date. Optional: Lot, Expiry Date, Declared Value, Client Pallet Reference, Pallet Format (Euro when empty).
                 </div>
                 <div class="alert alert-warning mb-0" role="status"
                      invisible="state != 'analyzed' or not rejected_count">
@@ -107,6 +107,7 @@
                                     <field name="entry_date" readonly="parent.state != 'analyzed'"/>
                                     <field name="declared_value" readonly="parent.state != 'analyzed'"/>
                                     <field name="client_pallet_ref" readonly="parent.state != 'analyzed'"/>
+                                    <field name="pallet_format" readonly="parent.state != 'analyzed'"/>
                                 </list>
                             </field>
                         </page>
@@ -126,6 +127,7 @@
                                     <field name="entry_date"/>
                                     <field name="declared_value" optional="show"/>
                                     <field name="client_pallet_ref" optional="show"/>
+                                    <field name="dimension_id" optional="show"/>
                                     <field name="pallet_id"/>
                                     <field name="rejection_reason" optional="show"/>
                                 </list>

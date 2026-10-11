@@ -1,4 +1,5 @@
 from . import test_initial_stock_confirm
 from . import test_initial_stock_guards
 from . import test_initial_stock_headers
+from . import test_initial_stock_pallet_format
 from . import test_initial_stock_qualification

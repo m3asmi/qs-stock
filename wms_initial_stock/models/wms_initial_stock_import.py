@@ -57,11 +57,20 @@ _HEADER_ALIASES = {
         "ref palette client", "référence palette client", "client pallet ref",
         "client pallet reference", "référence palette du client",
     },
+    # Facultative : sans elle, ou cellule vide, la palette est Euro.
+    "pallet_format": {
+        "format palette", "format de palette", "pallet format",
+        "type palette", "type de palette", "pallet type", "dimension palette",
+        "dimensions palette", "pallet dimension",
+    },
 }
 _REQUIRED_COLUMNS = (
     "owner_ref", "product_ref", "location_ref", "carton_qty", "quantity", "entry_date",
 )
-_TEXT_COLUMNS = ("owner_ref", "product_ref", "lot_name", "location_ref", "client_pallet_ref")
+_TEXT_COLUMNS = (
+    "owner_ref", "product_ref", "lot_name", "location_ref", "client_pallet_ref",
+    "pallet_format",
+)
 _NUMBER_COLUMNS = ("carton_qty", "quantity", "declared_value")
 _DATE_COLUMNS = ("expiry_date", "entry_date")
 # Plafond d'une colonne entière PostgreSQL : au-delà, la ligne ne s'écrirait pas.
@@ -223,7 +232,7 @@ class WmsInitialStockImport(models.Model):
         return self.line_ids.filtered(lambda line: line.state == "rejected")
 
     def _wms_pallet_dimension(self):
-        """The pallet format of the imported pallets, as for a listing."""
+        """The pallet format of a line without one, as for a listing."""
         dimension = self.env.ref(
             "wms_pallet.pallet_dimension_euro", raise_if_not_found=False
         ) or self.env["wms.pallet.dimension"].search([], limit=1)
@@ -429,14 +438,13 @@ class WmsInitialStockImport(models.Model):
         self.ensure_one()
         lines = self.line_ids.sorted("sequence")
         lots = self._wms_lots(lines)
-        dimension = self._wms_pallet_dimension()
         # The opening stock was insured under the previous system (Rachid,
         # 9 October 2026): each pallet is born with its insurance invoiced.
         pallets = (
             with_prior_risk_coverage_capability(
                 self.env["wms.pallet"].with_company(self.company_id)
             )
-            .create([self._wms_pallet_vals(line, dimension) for line in lines])
+            .create([self._wms_pallet_vals(line) for line in lines])
             .with_env(self.env)
         )
         # The package is named after its pallet, as for a listing: the label
@@ -490,7 +498,7 @@ class WmsInitialStockImport(models.Model):
             lots[line.id] = found.get(key, lot_model)
         return lots
 
-    def _wms_pallet_vals(self, line, dimension):
+    def _wms_pallet_vals(self, line):
         product = line.product_id
         return {
             "owner_id": line.owner_id.id,
@@ -500,7 +508,9 @@ class WmsInitialStockImport(models.Model):
             "client_ref": (line.client_pallet_ref or "").strip() or False,
             "client_product_code": line.product_ref,
             "carton_qty": line.carton_qty,
-            "dimension_id": dimension.id,
+            # The format the qualification found for the line, Euro without one;
+            # the confirmation has just qualified every line again.
+            "dimension_id": line.dimension_id.id,
             "declared_value": line.declared_value,
             "reception_datetime": entry_datetime(line.entry_date),
             "company_id": self.company_id.id,

@@ -33,7 +33,15 @@ séparateurs.
 - Obligatoires : Client (code client, sinon nom exact), Article (référence
   interne ou code-barres), Emplacement (code-barres, sinon nom complet, sinon
   nom), Cartons, Quantité (dans l'unité de l'article), Date d'entrée.
-- Facultatives : Lot, DLC, Valeur déclarée, Référence palette du client.
+- Facultatives : Lot, DLC, Valeur déclarée, Référence palette du client, Format
+  palette.
+- Format palette : le nom d'un format de palette actif, sans tenir compte de la
+  casse, des accents ni des espaces, dans la langue de l'utilisateur ou en
+  anglais. La ligne est qualifiée avec ce format (capacité, places libres, refus
+  du format par la catégorie de stockage de l'emplacement) et sa palette est
+  créée avec lui. Un format inconnu ou ambigu rejette la ligne, qui se corrige
+  dans l'onglet « Lignes à corriger ». Colonne absente ou cellule vide : palette
+  Euro.
 
 Le contrôle
 -----------

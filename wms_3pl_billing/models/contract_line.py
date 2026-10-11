@@ -5,6 +5,8 @@ import logging
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
+from .wms_tariff_config import TARIFF_MODEL_QTY_TYPES
+
 _logger = logging.getLogger(__name__)
 
 WMS_QTY_TYPES = [
@@ -229,7 +231,7 @@ class ContractLine(models.Model):
         if line.qty_type == "wms_service":
             return line._qty_services(period_first_date, period_last_date)
 
-        tariff = line._get_tariff_config()
+        tariff = line._get_tariff_config(period_first_date)
         if not tariff:
             _logger.warning(
                 "wms_3pl_billing: no tariff config for line %s (contract %s, type %s) — returning 0",
@@ -258,6 +260,19 @@ class ContractLine(models.Model):
         )
         return qty
 
+    def _prepare_invoice_line(self):
+        """The contract's own invoicing (OCA button) prices storage like the
+        month-end run: at the rate of the version in force for the period."""
+        vals = super()._prepare_invoice_line()
+        # Empty: nothing to invoice (contract_variable_quantity, skip_zero_qty).
+        if vals and self.qty_type == "wms_storage":
+            period_first_date = self._get_period_to_invoice(
+                self.last_date_invoiced, self.recurring_next_date
+            )[0]
+            if period_first_date:
+                vals["price_unit"] = self._get_tariff_config(period_first_date).rate_storage
+        return vals
+
     # ── Private helpers ────────────────────────────────────────────────────
 
     def _check_contract_validated(self):
@@ -273,33 +288,31 @@ class ContractLine(models.Model):
                 % (contract.name, state or "draft")
             )
 
-    def _get_tariff_config(self):
-        """Return the WmsTariffConfig record for this line's tariff model.
+    def _get_tariff_config(self, period_first_date):
+        """Return the tariff version in force for this line's billing period.
 
-        Maps qty_type → tariff_model key and searches the contract's configs.
-        Returns first match or empty recordset.
+        Maps qty_type → tariff_model key; the version is the one in force on
+        the first day of the period. Returns an empty recordset when none is.
         """
-        model_map = {
-            "wms_storage": "storage",
-            "wms_handling": "handling",
-            "wms_insurance": "insurance",
-            "wms_forfait": "forfait",
-            # La couverture du risque sur dépassement lit le MÊME
-            # modèle tarifaire « forfait » que le dépassement lui-même. Ses
-            # deux entrées — palettes contractuelles et valeur déclarée
-            # contractuelle — sont le dénominateur et le numérateur d'une
-            # seule fraction ; les répartir sur deux configurations les
-            # laisserait diverger.
-            "wms_overrun_insurance": "forfait",
-        }
-        tariff_model = model_map.get(self.qty_type)
-        return self.env["wms.tariff.config"].search(
+        # La couverture du risque sur dépassement lit le MÊME modèle
+        # tarifaire « forfait » que le dépassement lui-même. Ses deux entrées
+        # — palettes contractuelles et valeur déclarée contractuelle — sont
+        # le dénominateur et le numérateur d'une seule fraction ; les
+        # répartir sur deux configurations les laisserait diverger.
+        tariff_model = next(
+            (
+                model
+                for model, qty_types in TARIFF_MODEL_QTY_TYPES.items()
+                if self.qty_type in qty_types
+            ),
+            None,
+        )
+        return self.env["wms.tariff.config"]._wms_in_force(
             [
                 ("contract_id", "=", self.contract_id.id),
                 ("tariff_model", "=", tariff_model),
-                ("validation_state", "=", "validated"),
             ],
-            limit=1,
+            period_first_date,
         )
 
     def _get_owner(self):
@@ -356,8 +369,8 @@ class ContractLine(models.Model):
         ====================================================
 
         Retourne une « quantité équivalente » exprimée en unités au tarif
-        standard, pour que le ``price_unit`` de la ligne de contrat reste
-        ``rate_storage`` :
+        standard, pour que le prix de la ligne de facture reste le
+        ``rate_storage`` de la version en vigueur (``contract_contract``) :
 
             qty_equivalent = pallets_standard
                              + pallets_late × (rate_late / rate_standard)

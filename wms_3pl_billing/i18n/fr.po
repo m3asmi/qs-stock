@@ -43,8 +43,53 @@ msgstr "Une facture 3PL comptabilisée doit avoir terminé le circuit de validat
 #. module: wms_3pl_billing
 #. odoo-python
 #: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
-msgid "A tariff configuration for model '%s' already exists on contract '%s'. Only one config per model per contract is allowed."
-msgstr "Une configuration tarifaire pour le modèle « %s » existe déjà sur le contrat « %s ». Une seule configuration par modèle et par contrat est autorisée."
+msgid "A new version is created from a validated tariff."
+msgstr "Une nouvelle version se crée à partir d'un tarif validé."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "A validated tariff version cannot be modified: create a new version from it, then validate it."
+msgstr "Une version de tarif validée ne se modifie pas : créez-en une nouvelle version, puis validez-la."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "Contract '%(contract)s' already has a draft version of this tariff model: validate or delete it first."
+msgstr "Le contrat « %(contract)s » a déjà une version brouillon de ce modèle tarifaire : validez-la ou supprimez-la d'abord."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "Contract '%(contract)s' already has a version of this tariff model validated for that month: validate the new one next month."
+msgstr "Le contrat « %(contract)s » a déjà une version de ce modèle tarifaire validée pour ce mois : validez la nouvelle le mois prochain."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__effective_month
+msgid "Effective Month"
+msgstr "Mois d'entrée en vigueur"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_wms_tariff_config__effective_month
+msgid "First day of the billing month from which this validated version applies. Empty: since always, the first validated version of this tariff model on the contract."
+msgstr "Premier jour du mois de facturation à partir duquel cette version validée s'applique. Vide : depuis toujours, la première version validée de ce modèle tarifaire sur le contrat."
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_tariff_config_form
+msgid "New Version"
+msgstr "Nouvelle version"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "A contract with a validated tariff version cannot be deleted: archive it instead."
+msgstr "Un contrat qui porte une version de tarif validée ne se supprime pas : archivez-le."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "A validated tariff version cannot be deleted; only a draft can."
+msgstr "Une version de tarif validée ne se supprime pas ; seul un brouillon le peut."
 
 #. module: wms_3pl_billing
 #. odoo-python

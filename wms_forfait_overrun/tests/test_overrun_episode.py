@@ -75,6 +75,7 @@ class TestWmsOverrunEpisodeBase(TransactionCase):
                 "rate_overflow": 220.0,
             }
         )
+        tariff.action_validate()
         return owner, contract, tariff
 
     def _hourly_series(self, owner, contract, start_dt, threshold, overrun_counts):
@@ -331,7 +332,7 @@ class TestSyncEpisodes(TestWmsOverrunEpisodeBase):
                 "forfait_threshold": 1000.0,
                 "rate_overflow": 220.0,
             }
-        )
+        ).action_validate()
         first_start = datetime(2026, 5, 1)
         second_start = datetime(2026, 5, 4)
         self._hourly_series(owner, first_contract, first_start, 1000.0, [100] * 72)

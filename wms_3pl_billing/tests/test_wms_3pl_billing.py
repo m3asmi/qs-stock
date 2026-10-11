@@ -375,9 +375,9 @@ class TestWmsBillingQuantity(common.TransactionCase):
             validation_state="draft",
         )
         line = self._make_line("wms_storage")
-        self.assertFalse(line._get_tariff_config())
+        self.assertFalse(line._get_tariff_config(self.period_start))
         tariff.action_validate()
-        self.assertEqual(line._get_tariff_config(), tariff)
+        self.assertEqual(line._get_tariff_config(self.period_start), tariff)
 
     # ── Storage (rule-of-23) ───────────────────────────────────────────────
 

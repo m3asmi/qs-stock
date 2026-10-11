@@ -260,11 +260,12 @@ class WmsOccupancyRecord(models.Model):
         )
 
     @api.model
-    def _get_forfait_threshold(self, contract):
-        """Seuil forfaitaire en vigueur, lu en lecture seule sur wms_3pl_billing."""
-        tariff = contract.wms_tariff_config_ids.filtered(
-            lambda c: c.tariff_model == "forfait"
-        )[:1]
+    def _get_forfait_threshold(self, contract, day):
+        """Seuil de la version forfaitaire en vigueur le jour ``day``."""
+        tariff = self.env["wms.tariff.config"]._wms_in_force(
+            [("contract_id", "=", contract.id), ("tariff_model", "=", "forfait")],
+            day,
+        )
         return tariff.forfait_threshold if tariff else 0.0
 
     @api.model
@@ -333,7 +334,16 @@ class WmsOccupancyRecord(models.Model):
         contracts = self.env["contract.contract"].search(
             [
                 ("active", "=", True),
-                ("wms_tariff_config_ids.tariff_model", "=", "forfait"),
+                # Un brouillon n'est en vigueur nulle part : sans version
+                # validée, le seuil serait nul et toute palette en surplus.
+                (
+                    "wms_tariff_config_ids",
+                    "any",
+                    [
+                        ("tariff_model", "=", "forfait"),
+                        ("validation_state", "=", "validated"),
+                    ],
+                ),
             ]
         )
         if as_of is None:
@@ -371,7 +381,10 @@ class WmsOccupancyRecord(models.Model):
             "contract_id": contract.id,
             "record_datetime": record_datetime,
             "pallet_count": len(pallets),
-            "threshold": self._get_forfait_threshold(contract),
+            "threshold": self._get_forfait_threshold(
+                contract,
+                self._wms_business_day_of(fields.Datetime.to_datetime(record_datetime)),
+            ),
             "company_id": company.id,
             "currency_id": company.currency_id.id,
         }

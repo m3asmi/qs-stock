@@ -529,7 +529,7 @@ class TestWmsStockSnapshotTask019(SnapshotFixtureMixin, TransactionCase):
                 "tariff_model": "forfait",
                 "forfait_threshold": threshold,
             }
-        )
+        ).action_validate()
         return owner
 
     def _mails_for(self, model, res_id):
@@ -672,11 +672,41 @@ class TestWmsStockSnapshotTask019(SnapshotFixtureMixin, TransactionCase):
 
         self.assertEqual(len(self._mails_for("res.partner", owner.id)), before)
 
+    def test_threshold_alert_reads_the_version_in_force_today(self):
+        if "wms.tariff.config" not in self.env:
+            self.skipTest("wms_3pl_billing absent : alerte de seuil non installée")
+        owner = self._owner_with_forfait("Client Seuil Versionné", 5.0)
+        tariff = self.env["wms.tariff.config"].search(
+            [("contract_id.partner_id", "=", owner.id)]
+        )
+        version = tariff.browse(tariff.action_new_version()["res_id"])
+        version.forfait_threshold = 50.0
+        # Un brouillon n'est pas en vigueur.
+        self.assertEqual(self.Snapshot._forfait_thresholds()[owner], 5.0)
+        # Validée aujourd'hui, la version ne vaut qu'au mois prochain.
+        version.action_validate()
+        self.assertEqual(self.Snapshot._forfait_thresholds()[owner], 5.0)
+        next_month = version.effective_month
+        with freeze_time(f"{next_month} 12:00:00"):
+            self.assertEqual(self.Snapshot._forfait_thresholds()[owner], 50.0)
+
     def test_threshold_alert_skipped_without_billing_module(self):
         if "wms.tariff.config" in self.env:
             self.skipTest("wms_3pl_billing installé : le repli sans modèle tarifaire n'est pas exerçable")
         self.assertEqual(self.Snapshot._forfait_thresholds(), {})
         self.assertEqual(self.Snapshot.action_run_threshold_alert(), 0)
+
+
+@tagged("post_install", "-at_install")
+class TestWmsStockSnapshotTask019PostInstall(TestWmsStockSnapshotTask019):
+    """Les mêmes tests, une fois ``wms_3pl_billing`` installé.
+
+    À l'installation de ce module, ``wms.tariff.config`` n'existe pas encore :
+    les tests de l'alerte de seuil s'y sautent. Rejoués ici, ils s'exécutent.
+    """
+
+    # Le chargeur d'Odoo ne collecte que les méthodes de la classe elle-même.
+    allow_inherited_tests_method = True
 
 
 class TestWmsSnapshotAlertRecipientsSetting(TransactionCase):

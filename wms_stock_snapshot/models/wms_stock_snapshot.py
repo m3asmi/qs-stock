@@ -833,17 +833,18 @@ class WmsStockSnapshot(models.Model):
             )
             return {}
         today = fields.Date.today()
-        configs = self.env["wms.tariff.config"].search(
+        # The version in force today: a draft, or a version validated for a
+        # later month, is not the contract's threshold yet.
+        configs = self.env["wms.tariff.config"]._wms_in_force(
             [
                 ("tariff_model", "=", "forfait"),
-                ("forfait_threshold", ">", 0),
                 ("contract_id.company_id", "=", self.env.company.id),
                 "|",
                 ("contract_id.date_end", "=", False),
                 ("contract_id.date_end", ">=", today),
             ],
-            order="contract_id, id",
-        )
+            today,
+        ).filtered(lambda config: config.forfait_threshold > 0)
         thresholds = {}
         for config in configs:
             owner = config.contract_id.partner_id

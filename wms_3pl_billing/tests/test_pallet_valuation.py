@@ -11,6 +11,8 @@ Verifiable Flow Goals et le Domain / State Invariants de TASK-055.
 import datetime
 from unittest.mock import patch
 
+from freezegun import freeze_time
+
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests import tagged
 from odoo.tests.common import new_test_user
@@ -407,6 +409,28 @@ class TestWmsPalletValuationCalc(TestWmsPalletValuationBase):
         )
         self.assertAlmostEqual(pallet.risk_coverage_amount, 50.0, places=2)
         self.env.company.wms_taux_assurance = 0.17
+
+    def test_rate_is_the_version_in_force_at_reception(self):
+        """La couverture se facture au mois de la première entrée : au taux
+        de la version en vigueur ce mois-là, pas à celui du jour du calcul."""
+        with freeze_time("2026-05-10 12:00:00"):
+            first = self._tariff("insurance", rate_insurance=0.5)
+        version = first.browse(first.action_new_version()["res_id"])
+        version.rate_insurance = 1.0
+        with freeze_time("2026-05-20 12:00:00"):
+            version.action_validate()
+        may = self._pallet(
+            valuation_mode="declared_value",
+            declared_value=10000.0,
+            reception_datetime=datetime.datetime(2026, 5, 25, 8, 0, 0),
+        )
+        june = self._pallet(
+            valuation_mode="declared_value",
+            declared_value=10000.0,
+            reception_datetime=datetime.datetime(2026, 6, 5, 8, 0, 0),
+        )
+        self.assertAlmostEqual(may.risk_coverage_amount, 50.0, places=2)
+        self.assertAlmostEqual(june.risk_coverage_amount, 100.0, places=2)
 
     def test_draft_insurance_tariff_is_ignored_until_validated(self):
         self.env.company.wms_taux_assurance = 1.0

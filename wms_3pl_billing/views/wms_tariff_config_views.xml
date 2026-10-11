@@ -8,6 +8,7 @@
             <list string="Tariff Configurations">
                 <field name="contract_id"/>
                 <field name="tariff_model"/>
+                <field name="effective_month"/>
                 <field name="validation_state" widget="badge"
                        decoration-info="validation_state == 'draft'"
                        decoration-success="validation_state == 'validated'"/>
@@ -36,46 +37,54 @@
                             class="btn-primary"
                             groups="wms_security.group_tariff_validate"
                             invisible="validation_state == 'validated'"/>
+                    <button name="action_new_version" type="object" string="New Version"
+                            groups="wms_security.group_tariff_propose"
+                            invisible="validation_state != 'validated'"/>
                     <field name="validation_state" widget="statusbar"/>
                 </header>
                 <sheet>
                     <group>
                         <group string="General">
-                            <field name="contract_id"/>
-                            <field name="line_id"/>
-                            <field name="tariff_model"/>
+                            <field name="contract_id" readonly="validation_state == 'validated'"/>
+                            <field name="line_id" readonly="validation_state == 'validated'"/>
+                            <field name="tariff_model" readonly="validation_state == 'validated'"/>
+                            <field name="effective_month"
+                                   invisible="validation_state != 'validated'"/>
                         </group>
                     </group>
                     <notebook>
                         <page string="Storage" invisible="tariff_model != 'storage'">
                             <group>
-                                <field name="rate_storage"/>
-                                <field name="late_rule"/>
+                                <field name="rate_storage" readonly="validation_state == 'validated'"/>
+                                <field name="late_rule" readonly="validation_state == 'validated'"/>
                                 <field name="late_rule_fixed_day"
+                                       readonly="validation_state == 'validated'"
                                        invisible="late_rule != 'fixed_day_23'"/>
                                 <field name="late_threshold_day_display"
                                        invisible="late_rule == 'none'"/>
                                 <field name="rate_storage_late"
+                                       readonly="validation_state == 'validated'"
                                        invisible="late_rule == 'none'"/>
                             </group>
                         </page>
                         <page string="Handling" invisible="tariff_model != 'handling'">
                             <group>
-                                <field name="rate_handling_in"/>
-                                <field name="rate_handling_out"/>
+                                <field name="rate_handling_in" readonly="validation_state == 'validated'"/>
+                                <field name="rate_handling_out" readonly="validation_state == 'validated'"/>
                             </group>
                         </page>
                         <page string="Insurance" invisible="tariff_model != 'insurance'">
                             <group>
-                                <field name="rate_insurance"/>
+                                <field name="rate_insurance" readonly="validation_state == 'validated'"/>
                             </group>
                         </page>
                         <page string="Forfait" invisible="tariff_model != 'forfait'">
                             <group>
-                                <field name="forfait_amount"/>
-                                <field name="forfait_threshold"/>
-                                <field name="rate_overflow"/>
-                                <field name="forfait_declared_value"/>
+                                <field name="forfait_amount" readonly="validation_state == 'validated'"/>
+                                <field name="forfait_threshold" readonly="validation_state == 'validated'"/>
+                                <field name="rate_overflow" readonly="validation_state == 'validated'"/>
+                                <field name="forfait_declared_value"
+                                       readonly="validation_state == 'validated'"/>
                             </group>
                         </page>
                     </notebook>

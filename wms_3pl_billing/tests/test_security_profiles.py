@@ -3,7 +3,7 @@
 
 from pathlib import Path
 
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase, new_test_user
 
@@ -80,17 +80,32 @@ class TestSecurityProfiles(TransactionCase):
         with self.assertRaises(AccessError):
             proposed.action_validate()
 
-    def test_finance_validates_and_proposer_cannot_change_validated_tariff(self):
+    def test_validated_tariff_is_immutable_and_changes_through_a_new_version(self):
         finance = self.users["finance"]
         tariff = self.tariff.with_user(finance)
         tariff.action_validate()
-        tariff.write({"rate_storage": 265.0})
         self.assertEqual(tariff.validation_state, "validated")
-        self.assertEqual(tariff.rate_storage, 265.0)
+        # Personne ne modifie une version validée, pas même son validateur
+        # ni le superutilisateur.
+        with self.assertRaises(ValidationError):
+            tariff.write({"rate_storage": 265.0})
+        with self.assertRaises(ValidationError):
+            self.tariff.write({"rate_storage": 265.0})
         with self.assertRaises(AccessError):
             self.tariff.with_user(self.users["commercial"]).write(
                 {"rate_storage": 270.0}
             )
+        self.assertEqual(self.tariff.rate_storage, 260.0)
+
+        commercial = self.users["commercial"]
+        action = self.tariff.with_user(commercial).action_new_version()
+        version = self.env(user=commercial)["wms.tariff.config"].browse(action["res_id"])
+        self.assertEqual(version.validation_state, "draft")
+        self.assertEqual(version.contract_id, self.contract)
+        self.assertEqual(version.rate_storage, 260.0)
+        self.assertFalse(version.effective_month)
+        version.write({"rate_storage": 270.0})
+        self.assertEqual(self.tariff.rate_storage, 260.0)
 
     def test_validation_state_cannot_be_forged_or_demoted(self):
         commercial = self.users["commercial"]

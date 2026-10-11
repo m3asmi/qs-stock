@@ -75,17 +75,30 @@
                 <page string="Tariff Config" name="wms_tariff">
                     <field name="wms_tariff_config_ids">
                         <list editable="bottom">
-                            <field name="tariff_model"/>
-                            <field name="line_id"/>
-                            <field name="rate_storage" optional="show"/>
-                            <field name="late_rule" optional="show"/>
-                            <field name="rate_storage_late" optional="show"/>
-                            <field name="rate_handling_in" optional="show"/>
-                            <field name="rate_handling_out" optional="show"/>
-                            <field name="rate_insurance" optional="show"/>
-                            <field name="forfait_amount" optional="show"/>
-                            <field name="forfait_threshold" optional="show"/>
-                            <field name="rate_overflow" optional="show"/>
+                            <field name="tariff_model" readonly="validation_state == 'validated'"/>
+                            <field name="effective_month"/>
+                            <field name="validation_state" widget="badge"
+                                   decoration-info="validation_state == 'draft'"
+                                   decoration-success="validation_state == 'validated'"/>
+                            <field name="line_id" readonly="validation_state == 'validated'"/>
+                            <field name="rate_storage" optional="show"
+                                   readonly="validation_state == 'validated'"/>
+                            <field name="late_rule" optional="show"
+                                   readonly="validation_state == 'validated'"/>
+                            <field name="rate_storage_late" optional="show"
+                                   readonly="validation_state == 'validated'"/>
+                            <field name="rate_handling_in" optional="show"
+                                   readonly="validation_state == 'validated'"/>
+                            <field name="rate_handling_out" optional="show"
+                                   readonly="validation_state == 'validated'"/>
+                            <field name="rate_insurance" optional="show"
+                                   readonly="validation_state == 'validated'"/>
+                            <field name="forfait_amount" optional="show"
+                                   readonly="validation_state == 'validated'"/>
+                            <field name="forfait_threshold" optional="show"
+                                   readonly="validation_state == 'validated'"/>
+                            <field name="rate_overflow" optional="show"
+                                   readonly="validation_state == 'validated'"/>
                         </list>
                     </field>
                 </page>

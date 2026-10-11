@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <!-- One neutral GS1 logistic label per pallet. The values come from
+         stock.package._qs_pallet_label_values(); a biz-* module changes the layout by
+         inheriting report_pallet_label_document, and the content by extending that method. -->
+    <template id="report_pallet_label_document">
+        <div class="page qs_pallet_label" style="page-break-after: always; font-size: 11px;">
+            <div name="sender" class="border-bottom border-dark pb-1">
+                <div t-out="pallet.company_id.name or env.company.name" class="fw-bold"/>
+            </div>
+            <div name="addresses" class="row border-bottom border-dark py-1">
+                <div class="col-7" name="ship_to">
+                    <div class="text-muted">Ship to</div>
+                    <div t-if="values['partner']" t-out="values['partner']"
+                         t-options="{'widget': 'contact', 'fields': ['name', 'address'], 'no_marker': True}"/>
+                </div>
+                <div class="col-5" name="shipment">
+                    <div t-if="values['picking']">
+                        <span class="text-muted">Transfer</span>
+                        <span t-out="values['picking'].name"/>
+                    </div>
+                    <div t-if="values['carrier']">
+                        <span class="text-muted">Carrier</span>
+                        <span t-out="values['carrier'].display_name"/>
+                    </div>
+                    <div>
+                        <span class="text-muted">Packages</span>
+                        <span t-out="values['package_count']" class="qs_package_count"/>
+                    </div>
+                </div>
+            </div>
+            <div name="content" class="border-bottom border-dark py-1">
+                <div t-foreach="values['contents']" t-as="content">
+                    <span t-out="content[0].display_name"/>
+                    <span t-if="content[1]"> - <t t-out="content[1].name"/></span>
+                    <span>: <t t-out="content[2]"/> <t t-out="content[0].uom_id.name"/></span>
+                </div>
+                <div t-if="values['packages']" name="package_names" class="text-muted">
+                    <t t-out="', '.join(values['packages'].mapped('name'))"/>
+                </div>
+            </div>
+            <div name="barcodes">
+                <div t-foreach="values['barcodes']" t-as="barcode" class="text-center pt-2">
+                    <img t-att-src="barcode['src']" style="width: 100%; height: 60px;"
+                         alt="GS1-128"/>
+                    <div t-out="barcode['text']" class="qs_gs1_text fw-bold"/>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <template id="report_pallet_label">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="pallet">
+                <t t-set="values" t-value="pallet._qs_pallet_label_values()"/>
+                <t t-call="web.basic_layout">
+                    <t t-call="qs_stock_pallet.report_pallet_label_document"/>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

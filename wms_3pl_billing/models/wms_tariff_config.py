@@ -3,6 +3,9 @@
 import logging
 
 import calendar
+from datetime import date
+
+from dateutil.relativedelta import relativedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
@@ -17,17 +20,51 @@ WMS_TARIFF_MODELS = [
 ]
 
 
+# Contract line types billed from each tariff model (contract_line.py).
+TARIFF_MODEL_QTY_TYPES = {
+    "storage": ("wms_storage",),
+    "handling": ("wms_handling",),
+    "insurance": ("wms_insurance",),
+    # La couverture du risque sur dépassement lit le même modèle « forfait ».
+    "forfait": ("wms_forfait", "wms_overrun_insurance"),
+}
+
+# Ce qu'une version validée fige : tout ce qui fait un montant facturé, et
+# son état, pour qu'aucun retour en brouillon ne la rende modifiable.
+_VERSION_LOCKED_FIELDS = frozenset({
+    "validation_state",
+    "contract_id",
+    "line_id",
+    "tariff_model",
+    "effective_month",
+    "rate_storage",
+    "late_rule",
+    "late_rule_fixed_day",
+    "rate_storage_late",
+    "rate_handling_in",
+    "rate_handling_out",
+    "rate_insurance",
+    "forfait_amount",
+    "forfait_threshold",
+    "rate_overflow",
+    "forfait_declared_value",
+})
+
+
 class WmsTariffConfig(models.Model):
     """Per-contract-line tariff parameters for the 3PL billing engine.
 
-    One record per active tariff model per contract.  A contract may have
-    multiple WmsTariffConfig lines (e.g. storage + handling + insurance all
-    billed together), each linked to its own contract.line via ``line_id``.
+    Dated versions per tariff model and contract (decision of 11 October
+    2026): a validated version applies from the billing month that follows
+    its validation and is never edited again; a change is a new draft version
+    (:meth:`action_new_version`). The first validated version of a model has
+    no predecessor and applies since always. Every reader goes through
+    :meth:`_wms_in_force`.
     """
 
     _name = "wms.tariff.config"
     _description = "3PL Tariff Configuration"
-    _order = "contract_id, tariff_model"
+    _order = "contract_id, tariff_model, effective_month desc nulls last, id desc"
 
     validation_state = fields.Selection(
         [("draft", "Draft"), ("validated", "Validated")],
@@ -35,6 +72,15 @@ class WmsTariffConfig(models.Model):
         required=True,
         copy=False,
         index=True,
+    )
+    effective_month = fields.Date(
+        string="Effective Month",
+        copy=False,
+        readonly=True,
+        index=True,
+        help="First day of the billing month from which this validated version "
+        "applies. Empty: since always, the first validated version of this "
+        "tariff model on the contract.",
     )
 
     # ── Links ──────────────────────────────────────────────────────────────
@@ -170,24 +216,52 @@ class WmsTariffConfig(models.Model):
             rec.display_name = f"{contract_name} / {model_label}" if contract_name else model_label
 
     # ── Constraints ────────────────────────────────────────────────────────
-    @api.constrains("tariff_model", "contract_id")
-    def _check_unique_model_per_contract(self):
-        for rec in self:
-            dups = self.search(
-                [
-                    ("contract_id", "=", rec.contract_id.id),
-                    ("tariff_model", "=", rec.tariff_model),
-                    ("id", "!=", rec.id),
-                ]
-            )
-            if dups:
-                raise ValidationError(
-                    _(
-                        "A tariff configuration for model '%s' already exists on "
-                        "contract '%s'. Only one config per model per contract is allowed."
-                    )
-                    % (rec.tariff_model, rec.contract_id.name)
+    @api.model
+    def _wms_check_version_slot(self, contract_id, tariff_model, state, month, exclude_ids=()):
+        """At most one draft, and one validated version per effective month.
+
+        Checked before writing, for its message: the unique indexes below
+        hold the rule against concurrent transactions, but a database error
+        is all they say.
+        """
+        domain = [
+            ("contract_id", "=", contract_id),
+            ("tariff_model", "=", tariff_model),
+            ("validation_state", "=", state),
+            ("id", "not in", list(exclude_ids)),
+        ]
+        if state == "validated":
+            domain.append(("effective_month", "=", month))
+        if not self.search_count(domain, limit=1):
+            return
+        contract = self.env["contract.contract"].browse(contract_id)
+        if state == "draft":
+            raise ValidationError(
+                _(
+                    "Contract '%(contract)s' already has a draft version "
+                    "of this tariff model: validate or delete it first.",
+                    contract=contract.name,
                 )
+            )
+        raise ValidationError(
+            _(
+                "Contract '%(contract)s' already has a version of this tariff "
+                "model validated for that month: validate the new one next month.",
+                contract=contract.name,
+            )
+        )
+
+    # Les index tiennent la règle de _wms_check_version_slot entre deux
+    # transactions concurrentes, qu'une recherche préalable ne voit pas.
+    _one_draft_per_model = models.UniqueIndex(
+        "(contract_id, tariff_model) WHERE validation_state = 'draft'",
+        "Un contrat n'a qu'une version brouillon par modèle tarifaire.",
+    )
+    _one_validated_per_month = models.UniqueIndex(
+        "(contract_id, tariff_model, COALESCE(effective_month, '0001-01-01'::date))"
+        " WHERE validation_state = 'validated'",
+        "Un contrat n'a qu'une version validée par modèle tarifaire et par mois.",
+    )
 
     _late_rule_fixed_day_range = models.Constraint(
         "CHECK(late_rule_fixed_day >= 1 AND late_rule_fixed_day <= 28)",
@@ -227,6 +301,13 @@ class WmsTariffConfig(models.Model):
                 if vals.get("validation_state", "draft") != "draft":
                     raise AccessError(_("A tariff must be created as a draft."))
                 vals["validation_state"] = "draft"
+        for vals in vals_list:
+            self._wms_check_version_slot(
+                vals.get("contract_id"),
+                vals.get("tariff_model") or self._fields["tariff_model"].default(self),
+                vals.get("validation_state", "draft"),
+                vals.get("effective_month", False),
+            )
         return super().create(vals_list)
 
     def write(self, vals):
@@ -246,6 +327,26 @@ class WmsTariffConfig(models.Model):
             )
             if validated and not can_validate:
                 raise AccessError(_("Only tariff validators may modify validated tariffs."))
+        # Superuser included: an invoice already computed from a validated
+        # version must stay explainable by it.
+        if _VERSION_LOCKED_FIELDS.intersection(vals) and self.filtered(
+            lambda record: record.validation_state == "validated"
+        ):
+            raise ValidationError(
+                _(
+                    "A validated tariff version cannot be modified: create a new "
+                    "version from it, then validate it."
+                )
+            )
+        if {"contract_id", "tariff_model"}.intersection(vals):
+            for rec in self:
+                self._wms_check_version_slot(
+                    vals.get("contract_id", rec.contract_id.id),
+                    vals.get("tariff_model", rec.tariff_model),
+                    rec.validation_state,
+                    rec.effective_month,
+                    exclude_ids=self.ids,
+                )
         return super().write(vals)
 
     def unlink(self):
@@ -253,6 +354,12 @@ class WmsTariffConfig(models.Model):
             "wms_security.group_tariff_validate"
         ):
             raise AccessError(_("Only tariff validators may delete tariffs."))
+        # Superuser included: a validated version may have been read by an
+        # invoice; only a draft is deleted.
+        if self.filtered(lambda record: record.validation_state == "validated"):
+            raise UserError(
+                _("A validated tariff version cannot be deleted; only a draft can.")
+            )
         return super().unlink()
 
     def action_validate(self):
@@ -263,7 +370,72 @@ class WmsTariffConfig(models.Model):
         invalid = self.filtered(lambda record: record.validation_state != "draft")
         if invalid:
             raise ValidationError(_("Only draft tariffs may be validated."))
-        super(WmsTariffConfig, self).write({"validation_state": "validated"})
+        for rec in self:
+            # The first validated version has no predecessor: it applies since
+            # always, so the month of its validation is billed with it.
+            has_predecessor = self.search_count(
+                [
+                    ("contract_id", "=", rec.contract_id.id),
+                    ("tariff_model", "=", rec.tariff_model),
+                    ("validation_state", "=", "validated"),
+                ],
+                limit=1,
+            )
+            month = rec._wms_next_billing_month() if has_predecessor else False
+            self._wms_check_version_slot(
+                rec.contract_id.id, rec.tariff_model, "validated", month, exclude_ids=rec.ids
+            )
+            super(WmsTariffConfig, rec).write(
+                {"validation_state": "validated", "effective_month": month}
+            )
+
+    def _wms_next_billing_month(self):
+        """First day of the month after today, in the company's timezone."""
+        self.ensure_one()
+        partner_tz = self.contract_id.company_id.partner_id.tz
+        record = self.with_context(tz=partner_tz) if partner_tz else self
+        return fields.Date.context_today(record).replace(day=1) + relativedelta(months=1)
+
+    def action_new_version(self):
+        """Copy a validated version into a new draft version, and open it."""
+        self.ensure_one()
+        if self.validation_state != "validated":
+            raise UserError(_("A new version is created from a validated tariff."))
+        version = self.copy()
+        return {
+            "type": "ir.actions.act_window",
+            "res_model": self._name,
+            "res_id": version.id,
+            "view_mode": "form",
+            "target": "current",
+        }
+
+    @api.model
+    def _wms_in_force(self, domain, on_date):
+        """Validated versions in force on ``on_date`` among ``domain``.
+
+        Per contract and tariff model, the version with the latest effective
+        month on or before ``on_date``; an empty month reads "since always".
+        Keeps the search order of the versions returned.
+        """
+        versions = self.search(
+            list(domain)
+            + [
+                ("validation_state", "=", "validated"),
+                "|",
+                ("effective_month", "=", False),
+                ("effective_month", "<=", on_date),
+            ]
+        )
+        latest = {}
+        for version in versions:
+            key = (version.contract_id.id, version.tariff_model)
+            month = version.effective_month or date.min
+            if key not in latest or month > (latest[key].effective_month or date.min):
+                latest[key] = version
+        return versions.filtered(
+            lambda version: latest[(version.contract_id.id, version.tariff_model)] == version
+        )
 
     @api.model
     def _wms_get_late_threshold_day(self, rule, year, month):

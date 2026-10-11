@@ -40,6 +40,7 @@ Table des évènements du Stock facturable, une ligne = un test :
 """
 import datetime
 
+from freezegun import freeze_time
 from psycopg2 import IntegrityError
 
 from odoo.exceptions import UserError
@@ -685,6 +686,24 @@ class TestWmsStorageBillableStock(common.TransactionCase):
 
     # ── La Règle fin de mois module le tarif, jamais l'assiette ────────
 
+    def _late_rule_tariff(self):
+        """Le même tarif, avec la Règle fin de mois ``fixed_day_23``.
+
+        Une version validée ne se modifie plus : une nouvelle version,
+        validée en avril, vaut à partir de mai, juin compris.
+        """
+        action = self.tariff.action_new_version()
+        self.tariff = self.tariff.browse(action["res_id"])
+        self.tariff.write(
+            {
+                "rate_storage_late": 100.0,
+                "late_rule": "fixed_day_23",
+                "late_rule_fixed_day": 23,
+            }
+        )
+        with freeze_time("2026-04-20 12:00:00"):
+            self.tariff.action_validate()
+
     def test_regle_fin_de_mois_module_le_tarif_pas_lassiette(self):
         """Règle fin de mois sur la NOUVELLE assiette : deux palettes, l'une reçue le 10,
         l'autre le 25 (fenêtre de fin de mois de la règle ``fixed_day_23``).
@@ -694,13 +713,7 @@ class TestWmsStorageBillableStock(common.TransactionCase):
         n°3 des Test Requirements de TASK-078 : la Règle fin de mois
         continue de s'appliquer au tarif, pas à l'assiette.
         """
-        self.tariff.write(
-            {
-                "rate_storage_late": 100.0,
-                "late_rule": "fixed_day_23",
-                "late_rule_fixed_day": 23,
-            }
-        )
+        self._late_rule_tariff()
         self._pallet(received_on=datetime.datetime(2026, 5, 10, 8, 0, 0))
         self._pallet(received_on=datetime.datetime(2026, 5, 25, 8, 0, 0))
 
@@ -718,13 +731,7 @@ class TestWmsStorageBillableStock(common.TransactionCase):
         juin. Le tarif réduit vaut pour son mois d'entrée, pas pour la vie
         entière de la palette (INV-021, FLOW-014).
         """
-        self.tariff.write(
-            {
-                "rate_storage_late": 100.0,
-                "late_rule": "fixed_day_23",
-                "late_rule_fixed_day": 23,
-            }
-        )
+        self._late_rule_tariff()
         self._pallet(received_on=datetime.datetime(2026, 5, 25, 8, 0, 0))
 
         june_qty = self.line._get_quantity_to_invoice(

@@ -344,6 +344,22 @@ class ContractContract(models.Model):
             raise UserError(_("Only DG users can reset contract validation state."))
         with_evidence_write_capability(self).write({"x_wms_validation_state": "draft"})
 
+    def unlink(self):
+        # The tariff versions go with their contract (ondelete cascade): a
+        # validated one, never deleted on its own, must not go this way either.
+        # sudo: the caller may not read tariffs; only their existence counts.
+        if self.env["wms.tariff.config"].sudo().search_count(
+            [("contract_id", "in", self.ids), ("validation_state", "=", "validated")],
+            limit=1,
+        ):
+            raise UserError(
+                _(
+                    "A contract with a validated tariff version cannot be "
+                    "deleted: archive it instead."
+                )
+            )
+        return super().unlink()
+
     # ── Month-end cron ─────────────────────────────────────────────────────
 
     @api.model
@@ -811,11 +827,19 @@ class ContractContract(models.Model):
             # ci-dessous n'est DÉLIBÉRÉMENT pas relâchée pour ce poste : à la
             # différence des services accessoires, un montant nul y signifie « pas de surplus à
             # couvrir », donc pas de fait générateur, donc pas de ligne.
-            overrun_insurance_vals = (
+            extra_vals = (
                 line._wms_pop_overrun_insurance_basis()
                 if line.qty_type == "wms_overrun_insurance"
                 else None
             )
+            if line.qty_type == "wms_storage":
+                # L'entreposage compte des palettes : son prix est le tarif
+                # de la version en vigueur sur la période, jamais le prix
+                # saisi sur la ligne de contrat. Les autres postes rendent
+                # déjà des dirhams calculés sur cette version.
+                extra_vals = {
+                    "price_unit": line._get_tariff_config(period_start).rate_storage
+                }
             if qty != 0.0:
                 invoice_vals["invoice_line_ids"].append(
                     self._wms_invoice_line_command(
@@ -823,7 +847,7 @@ class ContractContract(models.Model):
                         contract,
                         company,
                         qty,
-                        extra_vals=overrun_insurance_vals,
+                        extra_vals=extra_vals,
                     )
                 )
         if not invoice_vals["invoice_line_ids"]:

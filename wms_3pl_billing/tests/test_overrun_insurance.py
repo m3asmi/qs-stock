@@ -439,7 +439,11 @@ class TestWmsOverrunInsuranceRegularisation(TestWmsOverrunInsuranceBase):
         tariff = self.env["wms.tariff.config"].search(
             [("contract_id", "=", self.contract.id), ("tariff_model", "=", "forfait")]
         )
-        tariff.write({"forfait_declared_value": 2000000.0})
+        # Une version validée ne se modifie plus : le changement est une
+        # nouvelle version.
+        version = tariff.browse(tariff.action_new_version()["res_id"])
+        version.write({"forfait_declared_value": 2000000.0})
+        version.action_validate()
         self.contract.write({"wms_risk_coverage_rate": 1.0})
 
         move = self._regularise(400000.0)

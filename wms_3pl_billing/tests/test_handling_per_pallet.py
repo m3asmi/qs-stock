@@ -261,7 +261,7 @@ class TestHandlingPerPallet(TestWmsInvoiceGenerationBase):
         picking = self._done_picking("outgoing", [(False, 3.0)], self.in_may)
         with self.assertRaisesRegex(UserError, picking.name):
             self.handling_line._qty_handling(
-                self.handling_line._get_tariff_config(),
+                self.handling_line._get_tariff_config(self.period_start),
                 self.period_start,
                 self.period_end,
             )

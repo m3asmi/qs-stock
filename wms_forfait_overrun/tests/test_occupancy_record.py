@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 from unittest.mock import patch
 
 from dateutil.relativedelta import relativedelta
+from freezegun import freeze_time
 from psycopg2 import IntegrityError
 
 from odoo import fields
@@ -84,6 +85,7 @@ class TestWmsOccupancyRecordBase(TransactionCase):
                 "forfait_threshold": threshold,
             }
         )
+        tariff.action_validate()
         return owner, contract, tariff
 
     def _create_stored_pallets(self, owner, count, start_dt,
@@ -193,8 +195,8 @@ class TestOccupancyEvidenceSecurity(TestWmsOccupancyRecordBase):
                 "tariff_model": "forfait",
                 "forfait_threshold": 10.0,
             }
-        )
-        reading = self.Occupancy.sudo()._ensure_reading(
+        ).action_validate()
+        reading =self.Occupancy.sudo()._ensure_reading(
             owner, contract, datetime(2026, 5, 1)
         )
         self.assertEqual(reading.company_id, other_company)
@@ -223,7 +225,7 @@ class TestOccupancyEvidenceSecurity(TestWmsOccupancyRecordBase):
                 "tariff_model": "forfait",
                 "forfait_threshold": 20.0,
             }
-        )
+        ).action_validate()
         with self.assertRaisesRegex(UserError, "plusieurs contrats au forfait"):
             self.Occupancy._ensure_reading(
                 owner, first, datetime(2026, 5, 1)
@@ -445,20 +447,29 @@ class TestOccupancyImmutability(TestWmsOccupancyRecordBase):
         self.assertEqual(reading.overrun_count, 200)
         self.assertTrue(reading.is_over_threshold)
 
-        # Avenant au contrat : le forfait passe à 1500.
-        tariff.forfait_threshold = 1500.0
+        # Avenant au contrat : une version à 1500 validée le 1er mai, en
+        # vigueur au 1er juin.
+        version = tariff.browse(tariff.action_new_version()["res_id"])
+        version.forfait_threshold = 1500.0
+        with freeze_time("2026-05-01 12:00:00"):
+            version.action_validate()
         reading.invalidate_recordset()
 
         self.assertEqual(reading.threshold, 1000.0, "INV-024 : seuil figé")
         self.assertEqual(reading.overrun_count, 200, "Le dépassement figé ne se réécrit pas")
         self.assertTrue(reading.is_over_threshold)
 
-        # Un nouveau relevé, lui, reflète bien le nouveau seuil.
-        reading_after = self.Occupancy._ensure_reading(
+        # Le reste du mois garde la version précédente.
+        reading_may = self.Occupancy._ensure_reading(
             owner, contract, datetime(2026, 5, 1, 11, 0, 0)
         )
-        self.assertEqual(reading_after.threshold, 1500.0)
-        self.assertEqual(reading_after.overrun_count, 0)
+        self.assertEqual(reading_may.threshold, 1000.0)
+        # Un relevé du mois suivant lit la version en vigueur ce jour-là.
+        reading_june = self.Occupancy._ensure_reading(
+            owner, contract, datetime(2026, 6, 1, 11, 0, 0)
+        )
+        self.assertEqual(reading_june.threshold, 1500.0)
+        self.assertEqual(reading_june.overrun_count, 0)
 
     def test_write_is_refused(self):
         """INV-028 : un relevé n'est jamais modifié après création."""

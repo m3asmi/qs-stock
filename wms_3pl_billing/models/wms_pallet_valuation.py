@@ -135,7 +135,7 @@ class WmsPallet(models.Model):
         """
         return
 
-    @api.depends("declared_value", "owner_id", "company_id")
+    @api.depends("declared_value", "owner_id", "company_id", "reception_datetime")
     def _compute_risk_coverage_amount(self):
         for pallet in self:
             rate = pallet._wms_resolve_risk_coverage_rate()
@@ -144,18 +144,24 @@ class WmsPallet(models.Model):
             )
 
     def _wms_resolve_risk_coverage_rate(self):
-        """Taux de couverture : contrat du client → société → repli (INV-031)."""
+        """Taux de couverture : contrat du client → société → repli (INV-031).
+
+        Le taux du contrat est celui de la version en vigueur le jour de la
+        première entrée, dont le mois est celui où la couverture se facture
+        (``contract_line._qty_insurance``) ; avant réception, celle du jour.
+        """
         self.ensure_one()
         if self.owner_id:
-            tariff = self.env["wms.tariff.config"].search(
+            tariff = self.env["wms.tariff.config"]._wms_in_force(
                 [
                     ("contract_id.partner_id", "=", self.owner_id.id),
                     ("contract_id.company_id", "=", self.company_id.id),
                     ("tariff_model", "=", "insurance"),
-                    ("validation_state", "=", "validated"),
                 ],
-                limit=1,
-            )
+                self.reception_datetime.date()
+                if self.reception_datetime
+                else fields.Date.context_today(self),
+            )[:1]
             if tariff:
                 return tariff.rate_insurance
         if self.company_id.wms_taux_assurance:

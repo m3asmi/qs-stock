@@ -9,3 +9,4 @@ from . import test_line_entry_group
 from . import test_line_entry_migration
 from . import test_no_negative_stock
 from . import test_urgent_change
+from . import test_cancel_reset

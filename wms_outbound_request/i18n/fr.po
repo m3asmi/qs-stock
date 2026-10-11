@@ -270,6 +270,16 @@ msgid "Delivery Address"
 msgstr "Adresse de livraison"
 
 #. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid ""
+"Delivery %s was cancelled: the request is back to draft, it can be generated"
+" again or cancelled."
+msgstr ""
+"Le bon de sortie %s a été annulé : la demande revient en brouillon, elle "
+"peut être générée de nouveau ou annulée."
+
+#. module: wms_outbound_request
 #: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__product_name
 msgid "Designation"
 msgstr "Désignation"
@@ -1036,6 +1046,11 @@ msgid "Cancelled Delivery"
 msgstr "Bon de sortie annulé"
 
 #. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__picking_id
+msgid "Delivery When Requested"
+msgstr "Bon de sortie à la demande"
+
+#. module: wms_outbound_request
 #: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__generated_picking_id
 msgid "Regenerated Delivery"
 msgstr "Bon de sortie régénéré"
@@ -1402,6 +1417,22 @@ msgstr ""
 #: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
 msgid "Urgent change refused by %s."
 msgstr "Modification urgente refusée par %s."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid "Urgent change lapsed: delivery %s was cancelled."
+msgstr "Modification urgente caduque : le bon de sortie %s a été annulé."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"Urgent change %(change)s was requested on delivery %(picking)s, which has "
+"since been replaced: request a new change."
+msgstr ""
+"La modification urgente %(change)s a été demandée sur le bon de sortie "
+"%(picking)s, remplacé depuis : demandez une nouvelle modification."
 
 #. module: wms_outbound_request
 #. odoo-python

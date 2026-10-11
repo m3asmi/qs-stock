@@ -183,6 +183,18 @@ class StockPicking(models.Model):
             )
         return backorder
 
+    def action_cancel(self):
+        """Annuler le bon d'une demande la remet en brouillon (11 octobre 2026)."""
+        result = super().action_cancel()
+        self._wms_reset_cancelled_requests()
+        return result
+
+    def _wms_reset_cancelled_requests(self):
+        """Chaque bon de demande arrivé en ``cancel`` remet sa demande en
+        brouillon ; la méthode partagée écarte reliquats et bons remplacés."""
+        for picking in self.filtered("wms_outbound_request_id"):
+            picking.wms_outbound_request_id._wms_reset_after_picking_cancel(picking)
+
     def _create_return(self):
         """Le retour natif pose ``return_id`` sous le jeton serveur du module.
 
@@ -202,3 +214,14 @@ class StockPicking(models.Model):
         chargement. ``wms_scan_enforce`` l'étend à la palette scannée."""
         self.ensure_one()
         return any(self.move_ids.mapped("picked"))
+
+
+class StockMove(models.Model):
+    _inherit = "stock.move"
+
+    def _action_cancel(self):
+        """Un bon de demande annulé par ses mouvements, et non par son bouton,
+        remet aussi sa demande en brouillon."""
+        result = super()._action_cancel()
+        self.picking_id._wms_reset_cancelled_requests()
+        return result

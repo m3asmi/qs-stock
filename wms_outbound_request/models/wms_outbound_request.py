@@ -658,6 +658,40 @@ class WmsOutboundRequest(models.Model):
             with_server_guard(request).write({"state": "cancel"})
         return True
 
+    def _wms_reset_after_picking_cancel(self, picking):
+        """Le bon de la demande annulé, la demande revient en brouillon sans bon.
+
+        Décision de l'exploitant du 11 octobre 2026 : de là elle se régénère ou
+        s'annule. Méthode unique de l'annulation native du bon et de la
+        modification urgente. Seul le bon de la demande compte : un reliquat ou
+        un bon déjà remplacé ne la touche pas. Un bon annulé n'a rien livré
+        (une sortie validée, même en partie, est ``done``) : la demande d'un bon
+        qui a livré ne revient jamais en brouillon. Sans effet une seconde fois.
+        """
+        for request in self:
+            if (
+                request.state != "done"
+                or request.picking_id != picking
+                or picking.state != "cancel"
+            ):
+                continue
+            with_server_guard(request).write({"state": "draft", "picking_id": False})
+            # Une modification urgente encore attendue portait sur ce bon :
+            # elle tombe, sinon elle écraserait plus tard les valeurs nouvelles.
+            request.urgent_change_ids._wms_lapse(picking)
+            request.message_post(
+                body=_(
+                    "Delivery %s was cancelled: the request is back to draft, "
+                    "it can be generated again or cancelled."
+                )
+                % picking.name
+            )
+            _logger.info(
+                "outbound request %s back to draft: delivery %s cancelled",
+                request.name,
+                picking.name,
+            )
+
     # ------------------------------------------------------------------
     # Modification urgente (décisions de l'exploitant du 9 octobre 2026)
     # ------------------------------------------------------------------

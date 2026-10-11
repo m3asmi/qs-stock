@@ -14,7 +14,8 @@
                 <field name="user_id"/>
                 <field name="state" widget="badge"
                        decoration-info="state == 'analyzed'"
-                       decoration-success="state == 'confirmed'"/>
+                       decoration-success="state == 'confirmed'"
+                       decoration-muted="state == 'cancelled'"/>
                 <field name="imported_count" string="Importées"/>
                 <field name="rejected_count" string="Rejetées"/>
                 <field name="missing_data_count" string="Données manquantes" optional="show"/>

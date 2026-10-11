@@ -398,6 +398,7 @@ class TestTraceabilityAlert(TransactionCase):
             expiry=date(2027, 1, 31),
         )
         self._pallet(self.owner_a, "DEPLETED", state="depleted")
+        self._pallet(self.owner_b, "CANCELLED", state="draft")._wms_cancel_announced()
 
         self.env["wms.pallet"]._cron_missing_traceability_alert()
 

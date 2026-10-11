@@ -231,7 +231,23 @@ class StockPicking(models.Model):
         done.mapped("wms_reception_control_ids")._mark_validated()
         done._wms_release_absent_lots()
         done._wms_store_received_pallets()
+        done._wms_cancel_absent_pallets()
         return result
+
+    def _wms_cancel_absent_pallets(self):
+        """Close sans reliquat, la réception n'attend plus ses palettes absentes.
+
+        Décision du 11 octobre 2026 : une palette annoncée absente de la fiche
+        de contrôle est annulée, avec une note sur le listing. Livraison en
+        plusieurs fois, elle a déjà suivi le reliquat (``_create_backorder_picking``) :
+        il ne reste rien à annuler ici.
+        """
+        for picking in self.filtered("wms_reception_listing_id"):
+            # Le valideur clôt la réception ; le listing et ses palettes en
+            # suivent l'issue, posée par le serveur (cf. wms_reception_listing).
+            picking.wms_reception_listing_id.sudo()._wms_reception_closed_without(
+                picking, picking._wms_pending_pallets().sudo()
+            )
 
     def _wms_release_absent_lots(self):
         """Un lot compté à zéro n'est pas arrivé : il quitte sa palette.

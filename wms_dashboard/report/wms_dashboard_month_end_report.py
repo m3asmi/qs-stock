@@ -30,7 +30,7 @@ class WmsDashboardMonthEndReport(models.AbstractModel):
     def _get_lot_lines(self, owner_id, only_in_stock):
         domain = [("owner_id", "=", owner_id)]
         if only_in_stock:
-            domain.append(("pallet_id.state", "not in", ["shipped", "depleted"]))
+            domain.append(("pallet_id.state", "not in", ["shipped", "depleted", "cancelled"]))
         return self.env["wms.pallet.lot"].search(
             domain, order="product_id, lot_id, expiry_date"
         )

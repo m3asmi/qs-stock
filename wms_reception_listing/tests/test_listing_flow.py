@@ -139,6 +139,66 @@ class TestListingFlow(ReceptionListingCase):
         self.assertEqual(len(pallets.package_id), 2, "un colis par palette")
 
     # ------------------------------------------------------------------
+    # Réception annulée (décision du 11 octobre 2026)
+    # ------------------------------------------------------------------
+    def _confirmed_rows(self):
+        return [
+            HEADER,
+            ["K-1", "PA-001", "Produit A", 30, "PAL-K1", 30, "L-K1", date(2027, 1, 31)],
+            ["K-2", "PB-002", "Produit B", 20, "PAL-K2", 20, "L-K2", date(2027, 1, 31)],
+        ]
+
+    def _cancel_reception(self, listing):
+        listing.action_confirm()
+        pallets = listing.line_ids.pallet_id
+        self.assertEqual(len(pallets), 2)
+        self.op_env["stock.picking"].browse(listing.picking_id.id).action_cancel()
+        self.assertEqual(listing.picking_id.state, "cancel")
+        return pallets
+
+    def test_cancelled_reception_cancels_its_listing(self):
+        listing = self._import_as_operator(self._confirmed_rows())
+        pallets = self._cancel_reception(listing)
+        self.assertEqual(listing.state, "cancelled")
+        self.assertEqual(set(listing.line_ids.mapped("state")), {"cancelled"})
+        self.assertEqual(set(pallets.mapped("state")), {"cancelled"})
+        notes = " ".join(str(body) for body in listing.message_ids.mapped("body"))
+        for pallet in pallets:
+            self.assertIn(pallet.name, notes, "la note nomme chaque palette annulée")
+        listing.picking_id.action_cancel()
+        self.assertEqual(
+            len(listing.message_ids.filtered(lambda m: pallets[0].name in str(m.body))),
+            1,
+            "une réception déjà annulée n'est pas retraitée",
+        )
+
+    def test_reception_cancelled_through_its_moves_cancels_its_listing(self):
+        """Toute annulation qui atteint la réception compte, pas seulement son
+        bouton : ici ses mouvements, comme une annulation propagée."""
+        listing = self._import_as_operator(self._confirmed_rows())
+        listing.action_confirm()
+        pallets = listing.line_ids.pallet_id
+        listing.picking_id.move_ids._action_cancel()
+        self.assertEqual(listing.picking_id.state, "cancel")
+        self.assertEqual(listing.state, "cancelled")
+        self.assertEqual(set(listing.line_ids.mapped("state")), {"cancelled"})
+        self.assertEqual(set(pallets.mapped("state")), {"cancelled"})
+        listing.picking_id.action_cancel()
+        self.assertEqual(
+            len(listing.message_ids.filtered(lambda m: pallets[0].name in str(m.body))),
+            1,
+            "la suite d'une annulation ne se rejoue pas",
+        )
+
+    def test_cancelled_goods_can_be_announced_again(self):
+        self._cancel_reception(self._import_as_operator(self._confirmed_rows()))
+        again = self._import_as_operator(self._confirmed_rows())
+        self.assertEqual(again.rejected_count, 0, "plus aucun doublon")
+        again.action_confirm()
+        self.assertEqual(again.state, "confirmed")
+        self.assertEqual(len(again.line_ids.pallet_id), 2)
+
+    # ------------------------------------------------------------------
     # Guidage du formulaire
     # ------------------------------------------------------------------
     def _form_arch(self):

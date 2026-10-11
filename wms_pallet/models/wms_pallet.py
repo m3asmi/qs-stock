@@ -7,7 +7,12 @@ from collections import defaultdict
 from datetime import date
 
 from odoo import _, api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import AccessError, ValidationError
+
+# Capacité serveur d'annuler une palette : un objet, qu'un contexte venu du
+# RPC (JSON) ne peut pas forger. Seul ``_wms_cancel_announced`` la donne.
+_CANCEL_CAPABILITY = object()
+_CANCEL_CONTEXT_KEY = "_wms_pallet_cancel_capability"
 
 # Clé d'agrégation du contrôle de somme différé (M-5). Nommée d'après le module
 # et la fonctionnalité, comme le recommande `odoo.tools.misc.Callbacks`.
@@ -144,6 +149,9 @@ class WmsPallet(models.Model):
             ("stored", "Stored"),
             ("shipped", "Shipped"),
             ("depleted", "Depleted"),
+            # Annoncée, jamais reçue : sa réception est annulée ou close sans
+            # elle (décision du 11 octobre 2026). Posé par le serveur seul.
+            ("cancelled", "Cancelled"),
         ],
         default="draft",
         required=True,
@@ -243,6 +251,10 @@ class WmsPallet(models.Model):
             if not vals.get("residual_carton_qty"):
                 vals["residual_carton_qty"] = vals.get("carton_qty", 1)
         pallets = super().create(vals_list)
+        # Lu après création : l'état vient des valeurs ou d'un ``default_state``
+        # du contexte, que le RPC peut aussi envoyer.
+        if pallets.filtered(lambda p: p.state == "cancelled"):
+            pallets._check_cancel_capability()
         pallets.filtered(lambda p: not p.barcode)._generate_pallet_barcode()
         return pallets
 
@@ -627,6 +639,8 @@ class WmsPallet(models.Model):
         rend la palette introuvable au quai, sans aucun signal avant ce
         moment-là.
         """
+        if "state" in vals:
+            self._check_cancel_transition(vals["state"])
         if "carton_qty" in vals and "residual_carton_qty" not in vals:
             # Une palette jamais entamée reste pleine : sa quantité résiduelle
             # suit sa capacité. Sans cette reprise, corriger la capacité d'une
@@ -692,6 +706,38 @@ class WmsPallet(models.Model):
                     )
                 )
         return super().write(vals)
+
+    def _check_cancel_transition(self, state):
+        """Seule une palette annoncée s'annule, et une palette annulée le reste.
+
+        Une palette reçue a du stock, des dates et peut-être une facture :
+        l'annuler l'effacerait de l'assiette sans mouvement. Une palette
+        annulée n'a jamais été reçue : la ranger de nouveau la ferait facturer.
+        """
+        if state == "cancelled":
+            self._check_cancel_capability()
+            refused = self.filtered(lambda p: p.state not in ("draft", "cancelled"))
+            message = _(
+                "Pallet %s has been received: only an announced pallet can be cancelled."
+            )
+        else:
+            refused = self.filtered(lambda p: p.state == "cancelled")
+            message = _("Pallet %s is cancelled: it cannot change state again.")
+        if refused:
+            raise ValidationError(message % ", ".join(refused.mapped("name")))
+
+    def _check_cancel_capability(self):
+        if self.env.context.get(_CANCEL_CONTEXT_KEY) is not _CANCEL_CAPABILITY:
+            raise AccessError(
+                _("A pallet is cancelled only by cancelling or closing its reception.")
+            )
+
+    def _wms_cancel_announced(self):
+        """Annuler des palettes annoncées : réservé au serveur, suite d'une
+        réception annulée ou close sans elles (décision du 11 octobre 2026)."""
+        return self.with_context(**{_CANCEL_CONTEXT_KEY: _CANCEL_CAPABILITY}).write(
+            {"state": "cancelled"}
+        )
 
     @api.constrains("package_id")
     def _check_package_is_not_reusable(self):

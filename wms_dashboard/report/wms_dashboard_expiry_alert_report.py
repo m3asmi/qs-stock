@@ -36,7 +36,7 @@ class WmsDashboardExpiryAlertReport(models.AbstractModel):
         domain = [
             ("owner_id", "=", owner_id),
             ("expiry_date", "!=", False),
-            ("pallet_id.state", "not in", ["shipped", "depleted"]),
+            ("pallet_id.state", "not in", ["shipped", "depleted", "cancelled"]),
         ]
         lines = self.env["wms.pallet.lot"].search(domain, order="expiry_date, lot_id")
         expired = lines.filtered(lambda line: line.expiry_date < today)

@@ -27,3 +27,10 @@ class StockMove(models.Model):
         return super()._prepare_merge_moves_distinct_fields() + [
             "wms_announced_lot_id"
         ]
+
+    def _action_cancel(self):
+        """Toute annulation de mouvements qui annule une réception de listing
+        — bouton, annulation propagée, appel serveur — en tire la suite."""
+        result = super()._action_cancel()
+        self.picking_id._wms_cancel_listing_receptions()
+        return result

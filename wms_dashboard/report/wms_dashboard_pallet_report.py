@@ -23,7 +23,7 @@ class WmsDashboardPalletReport(models.AbstractModel):
     def _get_pallets(self, owner_id, only_in_stock):
         domain = [("owner_id", "=", owner_id)]
         if only_in_stock:
-            domain.append(("state", "not in", ["shipped", "depleted"]))
+            domain.append(("state", "not in", ["shipped", "depleted", "cancelled"]))
         return self.env["wms.pallet"].search(domain, order="lot_id, name")
 
     def _get_report_values(self, docids, data=None):

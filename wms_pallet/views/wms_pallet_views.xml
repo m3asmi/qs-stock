@@ -17,7 +17,7 @@
                 <field name="state" widget="badge"
                        decoration-info="state == 'draft'"
                        decoration-success="state == 'stored'"
-                       decoration-muted="state in ('shipped', 'depleted')"/>
+                       decoration-muted="state in ('shipped', 'depleted', 'cancelled')"/>
                 <field name="company_id" column_invisible="1"/>
             </list>
         </field>
@@ -130,7 +130,7 @@
                         domain="['|', ('lot_line_ids', '=', False), '|', ('lot_line_ids.lot_id', '=', False), ('lot_line_ids.expiry_date', '=', False)]"/>
                 <filter name="filter_client_follow_up"
                         string="Client information to follow up"
-                        domain="[('state', 'not in', ['shipped', 'depleted']), ('location_id.usage', '=', 'internal'), '|', ('lot_line_ids', '=', False), '|', ('lot_line_ids.lot_id', '=', False), ('lot_line_ids.expiry_date', '=', False)]"/>
+                        domain="[('state', 'not in', ['shipped', 'depleted', 'cancelled']), ('location_id.usage', '=', 'internal'), '|', ('lot_line_ids', '=', False), '|', ('lot_line_ids.lot_id', '=', False), ('lot_line_ids.expiry_date', '=', False)]"/>
                 <separator/>
                 <filter name="filter_shipped" string="Expédiées" domain="[('state', '=', 'shipped')]"/>
                 <filter name="filter_depleted" string="Épuisées" domain="[('state', '=', 'depleted')]"/>

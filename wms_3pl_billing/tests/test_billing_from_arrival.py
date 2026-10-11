@@ -156,6 +156,26 @@ class TestPalletNeverReceived(BillingFromArrivalCase):
 
 
 @tagged("post_install", "-at_install")
+class TestCancelledPalletNeverBilled(BillingFromArrivalCase):
+    """Décision du 11 octobre 2026 : une palette annulée n'est jamais arrivée."""
+
+    def test_cancelled_pallet_is_billed_neither_for_storage_nor_for_insurance(self):
+        received = create_received_pallets(
+            self.env["wms.pallet"],
+            [self._pallet_vals(datetime.datetime(2026, 5, 10, 10, 0), 10000.0)],
+        )
+        # Datée dans la période, comme une palette annoncée puis annulée.
+        cancelled = self.env["wms.pallet"].create(
+            self._pallet_vals(datetime.datetime(2026, 5, 12, 10, 0), 40000.0)
+        )
+        cancelled._wms_cancel_announced()
+
+        self.assertEqual(self._qty(self.storage_line, MAY), 1.0)
+        self.assertEqual(self._basis(MAY).pallet_id, received)
+        self.assertAlmostEqual(self._qty(self.insurance_line, MAY), 17.0, places=2)
+
+
+@tagged("post_install", "-at_install")
 class TestBilledFromReceptionValidation(BillingFromArrivalCase):
     """De l'annonce à la facture : la validation de la réception date la palette.
 

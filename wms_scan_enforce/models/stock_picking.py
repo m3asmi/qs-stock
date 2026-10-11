@@ -120,6 +120,12 @@ class StockPicking(models.Model):
     wms_first_scan_datetime = fields.Datetime(
         string="Premier scan", readonly=True, copy=False
     )
+    # Les palettes prises au scan à la place de la palette réservée.
+    wms_pallet_swap_line_ids = fields.Many2many(
+        comodel_name="stock.move.line",
+        string="Pallet Changes",
+        compute="_compute_wms_pallet_swap_line_ids",
+    )
 
     # ------------------------------------------------------------------
     # La trace du premier scan : posée par le scan seul
@@ -136,6 +142,13 @@ class StockPicking(models.Model):
         if "wms_first_scan_datetime" in vals and not has_first_scan_guard(self):
             raise AccessError(_("The first scan of a delivery is set by the scan."))
         return super().write(vals)
+
+    @api.depends("move_line_ids.wms_swap_reason")
+    def _compute_wms_pallet_swap_line_ids(self):
+        for picking in self:
+            picking.wms_pallet_swap_line_ids = picking.move_line_ids.filtered(
+                "wms_swap_reason"
+            )
 
     def _compute_wms_discrepancy_counts(self):
         for picking in self:

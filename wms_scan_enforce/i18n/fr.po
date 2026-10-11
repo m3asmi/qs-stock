@@ -111,3 +111,81 @@ msgstr "Transfert"
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.res_config_settings_view_form_wms_scan_enforce
 msgid "Unscanned Outbound Digest Recipients"
 msgstr "Destinataires du relevé des sorties bloquées faute de scan"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_move_line__wms_swap_reason
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wiz_stock_barcodes_read_picking__wms_swap_reason
+msgid "Pallet Change Reason"
+msgstr "Motif du changement de palette"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_move_line__wms_swap_replaced_package_id
+msgid "Replaced Pallet"
+msgstr "Palette remplacée"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_move_line__wms_swap_user_id
+msgid "Pallet Changed By"
+msgstr "Palette changée par"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_move_line__wms_swap_datetime
+msgid "Pallet Changed On"
+msgstr "Palette changée le"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_pallet_swap_line_ids
+msgid "Pallet Changes"
+msgstr "Changements de palette"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wiz_stock_barcodes_read_picking__wms_swap_reserved_package_ids
+msgid "Reserved Pallets"
+msgstr "Palettes réservées"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wiz_stock_barcodes_read_picking__wms_swap_required
+msgid "Pallet Change Reason Required"
+msgstr "Motif de changement de palette exigé"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,help:wms_scan_enforce.field_wiz_stock_barcodes_read_picking__wms_swap_reason
+msgid "Why another pallet than the reserved one is taken."
+msgstr "Pourquoi une autre palette que la palette réservée est prise."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Pallet %(scanned)s is not the one reserved for this article (%(reserved)s): enter the reason for the change, then confirm."
+msgstr "La palette %(scanned)s n'est pas celle réservée pour cet article (%(reserved)s) : saisissez le motif du changement, puis confirmez."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move_line.py:0
+msgid "The pallet change of a move line is recorded by the scan."
+msgstr "Le changement de palette d'une ligne de mouvement est enregistré par le scan."
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_pallet_swap
+msgid "This is not the reserved pallet."
+msgstr "Ce n'est pas la palette réservée."
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_pallet_swap
+msgid "Reserved pallet:"
+msgstr "Palette réservée :"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_pallet_swap
+msgid "Reason required to take this pallet"
+msgstr "Motif obligatoire pour prendre cette palette"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_picking_form_wms_loading_control
+msgid "Pallet Changes at Scan"
+msgstr "Changements de palette au scan"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_picking_form_wms_loading_control
+msgid "Pallet Taken"
+msgstr "Palette prise"

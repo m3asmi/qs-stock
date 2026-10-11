@@ -1,10 +1,34 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 from odoo import api, fields, models
+from odoo.exceptions import AccessError
 
 from .stock_picking import with_first_scan_guard
 
 _SCANNED_STATES = ("done", "done_forced")
+
+# Le changement de palette d'une ligne est posé par l'écran de scan seul :
+# capacité privée, non sérialisable, comme celle du premier scan.
+_PALLET_SWAP_GUARD = object()
+_PALLET_SWAP_GUARD_KEY = "_wms_scan_enforce_pallet_swap_guard"
+_PALLET_SWAP_FIELDS = frozenset(
+    (
+        "wms_swap_reason",
+        "wms_swap_replaced_package_id",
+        "wms_swap_user_id",
+        "wms_swap_datetime",
+    )
+)
+
+
+def _check_pallet_swap_guard(records, vals):
+    if (
+        _PALLET_SWAP_FIELDS.intersection(vals)
+        and records.env.context.get(_PALLET_SWAP_GUARD_KEY) is not _PALLET_SWAP_GUARD
+    ):
+        raise AccessError(
+            records.env._("The pallet change of a move line is recorded by the scan.")
+        )
 
 
 def _is_scan(vals):
@@ -32,12 +56,37 @@ class StockMoveLine(models.Model):
     scannée peut ensuite être supprimée (déréservation, correction) : la trace
     reste sur le bon, et la modification urgente de sa demande reste refusée
     (décision du 9 octobre 2026).
+
+    Une palette prise à la place de la palette réservée garde sur sa ligne le
+    motif donné au scan, la palette remplacée, l'utilisateur et la date
+    (décision du 11 octobre 2026). Ces champs ne s'écrivent que par le scan.
     """
 
     _inherit = "stock.move.line"
 
+    wms_swap_reason = fields.Char(
+        string="Pallet Change Reason", readonly=True, copy=False
+    )
+    wms_swap_replaced_package_id = fields.Many2one(
+        comodel_name="stock.package",
+        string="Replaced Pallet",
+        readonly=True,
+        copy=False,
+    )
+    wms_swap_user_id = fields.Many2one(
+        comodel_name="res.users",
+        string="Pallet Changed By",
+        readonly=True,
+        copy=False,
+    )
+    wms_swap_datetime = fields.Datetime(
+        string="Pallet Changed On", readonly=True, copy=False
+    )
+
     @api.model_create_multi
     def create(self, vals_list):
+        for vals in vals_list:
+            _check_pallet_swap_guard(self, vals)
         lines = super().create(vals_list)
         lines.filtered(
             lambda line: line.barcode_scanned
@@ -46,6 +95,7 @@ class StockMoveLine(models.Model):
         return lines
 
     def write(self, vals):
+        _check_pallet_swap_guard(self, vals)
         result = super().write(vals)
         if _is_scan(vals):
             self._wms_note_first_scan()
@@ -63,6 +113,17 @@ class StockMoveLine(models.Model):
         with_first_scan_guard(pickings.sudo()).with_context(
             skip_validation_check=True
         ).write({"wms_first_scan_datetime": fields.Datetime.now()})
+
+    def _wms_record_pallet_swap(self, replaced, reason):
+        """Noter sur ces lignes la palette prise à la place de ``replaced``."""
+        self.with_context(**{_PALLET_SWAP_GUARD_KEY: _PALLET_SWAP_GUARD}).write(
+            {
+                "wms_swap_reason": reason,
+                "wms_swap_replaced_package_id": replaced.id,
+                "wms_swap_user_id": self.env.user.id,
+                "wms_swap_datetime": fields.Datetime.now(),
+            }
+        )
 
     def _action_done(self):
         loose = self.filtered(

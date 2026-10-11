@@ -297,6 +297,10 @@ class TestPalletSwapReason(OutboundRequestCase):
                         ],
                     }
                 )
+                # wms_reception_valuation, installé à côté, refuse de confirmer
+                # une réception sans valeur déclarée.
+                if "wms_valeur_declaree" in picking._fields:
+                    picking.wms_valeur_declaree = 1000.0
                 picking.action_confirm()
                 picking.action_assign()
                 reserved = picking.move_line_ids.package_id

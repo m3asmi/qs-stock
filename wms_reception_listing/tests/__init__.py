@@ -3,6 +3,7 @@
 from . import test_reception_listing
 from . import test_reception_listing_import_security
 from . import test_picking_owner  # noqa: F401
+from . import test_import_headers  # noqa: F401
 from . import test_import_sample  # noqa: F401
 from . import test_listing_flow  # noqa: F401
 from . import test_manual_entry  # noqa: F401

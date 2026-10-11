@@ -15,6 +15,8 @@ trace — INV-125.
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
 
+from .security import check_server_owned
+
 
 class StockPicking(models.Model):
     _inherit = "stock.picking"
@@ -43,6 +45,43 @@ class StockPicking(models.Model):
         help="Palette nommément désignée en mode « Palette précise ». Ignoré "
         "pour tout autre mode.",
     )
+    wms_native_topup = fields.Boolean(
+        string="Complément hors stratégie",
+        compute="_compute_wms_native_topup",
+        store=True,
+        readonly=True,
+        copy=False,
+        help="Coché quand les palettes de la stratégie ne couvrent pas le "
+        "besoin et qu'Odoo a réservé le reste ailleurs dans le stock ; le "
+        "message du picking nomme l'article et la quantité. Suit la "
+        "réservation en cours : décoché quand plus aucune ligne réservée hors "
+        "stratégie ne reste.",
+    )
+
+    @api.depends("move_ids.state", "move_ids.move_line_ids.wms_native_topup")
+    def _compute_wms_native_topup(self):
+        """Coché tant qu'une ligne marquée native reste, réservée ou prélevée.
+
+        Les lignes d'un mouvement annulé ne comptent pas. Une ligne retirée,
+        par déréservation complète ou partielle ou à la main, emporte sa
+        marque avec elle : le drapeau suit exactement les lignes restantes.
+        """
+        for picking in self:
+            picking.wms_native_topup = any(
+                line.wms_native_topup
+                for move in picking.move_ids
+                if move.state != "cancel"
+                for line in move.move_line_ids
+            )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        check_server_owned(self, vals_list, ["wms_native_topup"])
+        return super().create(vals_list)
+
+    def write(self, vals):
+        check_server_owned(self, [vals], ["wms_native_topup"])
+        return super().write(vals)
 
     @api.constrains("wms_picking_strategy", "wms_picking_strategy_pallet_id")
     def _check_precise_pallet_owner(self):

@@ -407,3 +407,232 @@ class TestWmsPickingStrategy(TransactionCase):
         picking.action_assign()
 
         self.assertEqual(picking.move_ids.state, "assigned")
+
+    # ------------------------------------------------------------------
+    # Complément natif signalé (décision du 11 octobre 2026)
+    # ------------------------------------------------------------------
+    def _loose_quant(self, product, quantity):
+        """Stock hors palette : un quant sans colis, que seule la réservation
+        native peut prendre."""
+        self.env["stock.quant"].create(
+            {
+                "product_id": product.id,
+                "location_id": self.stock.id,
+                "quantity": quantity,
+            }
+        )
+
+    def _topup_messages(self, picking, product):
+        return picking.message_ids.filtered(
+            lambda message: product.display_name in (message.body or "")
+        )
+
+    def test_native_topup_flags_picking_and_names_quantity(self):
+        product = self._product("Article Complement")
+        package = self._package_with_quant(product, 10, name="PACK-COMPLEMENT")
+        self._pallet(product, package, 10, expiry_date=date(2026, 12, 1))
+        self._loose_quant(product, 20)
+
+        picking = self._outbound_picking(product, 25)
+        picking.action_assign()
+
+        self.assertEqual(picking.move_ids.state, "assigned")
+        self.assertTrue(
+            picking.wms_native_topup,
+            "les palettes de la stratégie ne couvrent que 10 sur 25 : complément natif",
+        )
+        messages = self._topup_messages(picking, product)
+        self.assertEqual(len(messages), 1, "un seul message, même après une revérification")
+        self.assertIn("15", messages.body, "la quantité réservée nativement est nommée")
+
+    def _mixed_topup_picking(self, name):
+        """Bon de sortie servi pour 10 par sa palette et pour 15 nativement."""
+        product = self._product(name)
+        package = self._package_with_quant(product, 10, name="PACK-%s" % name)
+        self._pallet(product, package, 10, expiry_date=date(2026, 12, 1))
+        self._loose_quant(product, 20)
+        picking = self._outbound_picking(product, 25)
+        lines = picking.move_ids.move_line_ids
+        strategy_lines = lines.filtered("package_id")
+        self.assertTrue(picking.wms_native_topup)
+        self.assertEqual(sum(strategy_lines.mapped("quantity")), 10)
+        self.assertEqual((lines - strategy_lines).mapped("wms_native_topup"), [True])
+        self.assertFalse(any(strategy_lines.mapped("wms_native_topup")))
+        return picking, strategy_lines, lines - strategy_lines
+
+    def test_native_lines_removed_clears_flag(self):
+        picking, _strategy_lines, native_lines = self._mixed_topup_picking(
+            "Article Lignes Natives Retirees"
+        )
+        native_lines.unlink()
+        self.assertFalse(picking.wms_native_topup, "plus aucune ligne native")
+
+    def test_strategy_lines_removed_keeps_flag(self):
+        picking, strategy_lines, _native_lines = self._mixed_topup_picking(
+            "Article Lignes Strategie Retirees"
+        )
+        strategy_lines.unlink()
+        self.assertTrue(picking.wms_native_topup, "la ligne native reste réservée")
+
+    def test_strategy_covering_need_does_not_flag(self):
+        product = self._product("Article Couvert")
+        package = self._package_with_quant(product, 40, name="PACK-COUVERT")
+        self._pallet(product, package, 40, expiry_date=date(2026, 12, 1))
+        self._loose_quant(product, 40)
+
+        picking = self._outbound_picking(product, 30)
+        picking.action_assign()
+
+        self.assertEqual(picking.move_ids.state, "assigned")
+        self.assertFalse(picking.wms_native_topup)
+        self.assertFalse(self._topup_messages(picking, product))
+
+    def test_native_modes_do_not_flag(self):
+        for mode in ("fifo", "article"):
+            with self.subTest(mode=mode):
+                product = self._product("Article Natif %s" % mode)
+                self._loose_quant(product, 20)
+
+                picking = self._outbound_picking(product, 10, mode=mode)
+                picking.action_assign()
+
+                self.assertEqual(picking.move_ids.state, "assigned")
+                self.assertFalse(picking.wms_native_topup)
+
+    def test_incoming_picking_is_never_flagged(self):
+        product = self._product("Article Reception Complement")
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.picking_type_in.id,
+                "location_id": self.supplier_loc.id,
+                "location_dest_id": self.stock.id,
+            }
+        )
+        self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": product.id,
+                "uom_id": product.uom_id.id,
+                "product_uom_qty": 10,
+                "location_id": self.supplier_loc.id,
+                "location_dest_id": self.stock.id,
+            }
+        )
+        picking.action_confirm()
+        picking.action_assign()
+
+        self.assertEqual(picking.move_ids.state, "assigned")
+        self.assertFalse(picking.wms_native_topup)
+
+    def test_unreserve_clears_flag_and_reservation_sets_it_again(self):
+        product = self._product("Article Annulation Reservation")
+        self._loose_quant(product, 20)
+
+        picking = self._outbound_picking(product, 10)
+        self.assertTrue(picking.wms_native_topup, "aucune palette : tout est natif")
+
+        picking.do_unreserve()
+        self.assertFalse(picking.wms_native_topup, "plus aucune réservation : drapeau levé")
+
+        picking.action_assign()
+        self.assertTrue(picking.wms_native_topup)
+        self.assertEqual(len(self._topup_messages(picking, product)), 2)
+
+    def test_native_topup_is_never_written_by_hand(self):
+        product = self._product("Article Ecriture Interdite")
+        self._loose_quant(product, 5)
+        picking = self._outbound_picking(product, 5, mode="fifo")
+        self.assertFalse(picking.wms_native_topup)
+
+        for target, field in (
+            (picking, "wms_native_topup"),
+            (picking.move_ids.move_line_ids, "wms_native_topup"),
+        ):
+            for env_target in (target, target.sudo()):
+                with self.subTest(field=field, su=env_target.env.su):
+                    with self.assertRaises(UserError):
+                        env_target.write({field: 1})
+        with self.assertRaises(UserError):
+            self.env["stock.picking"].create(
+                {
+                    "picking_type_id": self.picking_type_out.id,
+                    "location_id": self.stock.id,
+                    "location_dest_id": self.customer_loc.id,
+                    "wms_native_topup": True,
+                }
+            )
+        with self.assertRaises(UserError):
+            self.env["stock.picking"].with_context(
+                default_wms_native_topup=True
+            ).create({"picking_type_id": self.picking_type_out.id})
+        self.assertFalse(picking.wms_native_topup)
+
+    def test_palette_precise_other_article_is_flagged(self):
+        """Un article que la palette désignée ne porte pas est hors stratégie."""
+        product = self._product("Article Precise Couvert")
+        package = self._package_with_quant(product, 20, name="PACK-PRECISE-COUVERT")
+        pallet = self._pallet(product, package, 20)
+        other = self._product("Article Precise Autre")
+        self._loose_quant(other, 8)
+
+        picking = self._outbound_picking(product, 10, mode="palette_precise", pallet=pallet)
+        self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": other.id,
+                "uom_id": other.uom_id.id,
+                "product_uom_qty": 8,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+            }
+        )
+        picking.action_confirm()
+        picking.action_assign()
+
+        self.assertEqual(picking.state, "assigned")
+        self.assertTrue(picking.wms_native_topup)
+        self.assertTrue(self._topup_messages(picking, other))
+        self.assertFalse(self._topup_messages(picking, product), "l'article de la palette est couvert")
+
+    def test_unreserved_article_is_not_flagged(self):
+        """Odoo ne réserve rien pour un article non stocké : aucun complément."""
+        product = self.env["product.product"].create(
+            {"name": "Article Consommable", "type": "consu", "is_storable": False}
+        )
+
+        picking = self._outbound_picking(product, 10)
+        picking.action_assign()
+
+        self.assertEqual(picking.move_ids.state, "assigned")
+        self.assertFalse(picking.wms_native_topup)
+        self.assertFalse(self._topup_messages(picking, product))
+
+    def test_partial_unreserve_follows_remaining_reservation(self):
+        covered = self._product("Article Partiel Couvert")
+        package = self._package_with_quant(covered, 20, name="PACK-PARTIEL")
+        self._pallet(covered, package, 20, expiry_date=date(2026, 12, 1))
+        native = self._product("Article Partiel Natif")
+        self._loose_quant(native, 10)
+
+        picking = self._outbound_picking(covered, 10)
+        self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": native.id,
+                "uom_id": native.uom_id.id,
+                "product_uom_qty": 10,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+            }
+        )
+        picking.action_confirm()
+        picking.action_assign()
+        self.assertTrue(picking.wms_native_topup)
+        covered_move = picking.move_ids.filtered(lambda m: m.product_id == covered)
+        native_move = picking.move_ids - covered_move
+
+        covered_move._do_unreserve()
+        self.assertTrue(picking.wms_native_topup, "le natif reste réservé")
+
+        native_move._do_unreserve()
+        self.assertFalse(picking.wms_native_topup, "plus rien de natif n'est réservé")

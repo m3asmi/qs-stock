@@ -16,6 +16,10 @@
                     readonly="state in ['cancel', 'done']"
                     options="{'no_create': True}"
                 />
+                <field
+                    name="wms_native_topup"
+                    invisible="picking_type_code != 'outgoing' or not wms_native_topup"
+                />
             </xpath>
         </field>
     </record>
@@ -27,6 +31,13 @@
             <field name="origin" position="after">
                 <field name="wms_picking_strategy" string="Stratégie de préparation" />
             </field>
+            <filter name="backorder" position="after">
+                <filter
+                    name="wms_native_topup"
+                    string="Complément hors stratégie"
+                    domain="[('wms_native_topup', '=', True)]"
+                />
+            </filter>
         </field>
     </record>
 </odoo>

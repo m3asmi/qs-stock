@@ -31,6 +31,9 @@ from datetime import date
 
 from odoo import _, models
 from odoo.exceptions import UserError
+from odoo.tools.misc import formatLang
+
+from .security import with_server_guard
 
 _logger = logging.getLogger(__name__)
 
@@ -40,8 +43,11 @@ class StockMove(models.Model):
 
     def _action_assign(self, force_qty=False):
         if not force_qty:
-            for move in self:
-                move._wms_orient_reservation()
+            oriented = self.browse(
+                [move.id for move in self if move._wms_orient_reservation()]
+            )
+            reserved_by_strategy = {move.id: move.quantity for move in oriented}
+            lines_by_strategy = {move.id: move.move_line_ids for move in oriented}
             # Appel sans argument : ``wms_zone_constraint._action_assign``
             # (chargé plus tôt dans la chaîne d'héritage) ne déclare pas
             # ``force_qty`` et ne le retransmet pas non plus à son propre
@@ -49,7 +55,9 @@ class StockMove(models.Model):
             # chemin courant (jamais appelé avec ``force_qty=True`` en
             # pratique) ; un futur appelant qui le ferait heurterait déjà
             # cette même limite, indépendamment de ce module.
-            return super()._action_assign()
+            res = super()._action_assign()
+            oriented._wms_signal_native_topup(reserved_by_strategy, lines_by_strategy)
+            return res
         return super()._action_assign(force_qty=force_qty)
 
     # ------------------------------------------------------------------
@@ -63,6 +71,9 @@ class StockMove(models.Model):
         reliquat — jamais un blocage, un classement (Resolved Decisions #20
         du contrat de conception). Seuls les bons de sortie sont concernés :
         les pickings entrants ne sont jamais affectés (Test Requirements).
+
+        Renvoie ``True`` quand une stratégie à palettes a orienté le
+        mouvement : seul ce cas peut voir un complément natif signalé.
         """
         self.ensure_one()
         if self.picked or self.state not in (
@@ -82,14 +93,13 @@ class StockMove(models.Model):
             # _update_reserved_quantity, _get_available_move_lines).
             return
         if mode == "palette_precise":
-            self._wms_orient_palette_precise(picking)
-            return
+            return self._wms_orient_palette_precise(picking)
         if mode == "palette_entamee":
             self._wms_reserve_pallets(self._wms_open_pallet_candidates(), picking)
-            return
+            return True
         if mode == "fefo":
             self._wms_reserve_pallets(self._wms_fefo_pallet_candidates(), picking)
-            return
+            return True
         # "fifo" et "article" : aucune orientation. Odoo trie nativement par
         # in_date (fifo, y compris comme défaut sans réglage) ; "article"
         # laisse expressément la réservation libre sur la référence.
@@ -154,9 +164,11 @@ class StockMove(models.Model):
             )
         if pallet.product_id != self.product_id:
             # Ce mouvement ne concerne pas l'article de la palette désignée :
-            # rien à orienter ici, la réservation native s'applique.
-            return
+            # la stratégie n'en couvre rien, la réservation native s'applique
+            # et ce complément est signalé comme tout autre.
+            return True
         self._wms_reserve_pallets(pallet, picking)
+        return True
 
     # ------------------------------------------------------------------
     # Palette entamée
@@ -263,3 +275,58 @@ class StockMove(models.Model):
                     pallet.expiry_date or "absente",
                     pallet.residual_carton_qty,
                 )
+
+    # ------------------------------------------------------------------
+    # Complément natif signalé (décision du 11 octobre 2026)
+    # ------------------------------------------------------------------
+    def _wms_signal_native_topup(self, reserved_by_strategy, lines_by_strategy):
+        """Signaler sur le bon de sortie ce que la réservation native a ajouté.
+
+        La stratégie reste une préférence : quand ses palettes ne couvrent pas
+        le besoin, ``super()._action_assign()`` complète sur le reste du stock.
+        Ce complément n'est jamais bloqué, mais il est rendu visible : les
+        lignes que ``super()`` a créées portent la marque
+        ``wms_native_topup``, le drapeau du picking se calcule sur les lignes
+        marquées qui restent, et un message nomme l'article et la quantité
+        réservée hors stratégie au moment du complément.
+
+        Règle de marquage : une ligne est native si elle n'existait pas après
+        le passage de la stratégie. Le complément ne peut pas grossir une
+        ligne de la stratégie : celle-ci a épuisé ses palettes candidates
+        avant de laisser la main. Seule une quantité prise sur le stock
+        compte : un mouvement dont Odoo contourne la réservation (article non
+        stocké, emplacement sans réservation) n'est jamais signalé. Écrit en
+        ``sudo`` sous le jeton serveur : c'est une trace du système, qui ne
+        doit jamais faire échouer une réservation faute de droit.
+        """
+        topups = {}
+        for move in self:
+            if move._should_bypass_reservation():
+                continue
+            native = move.quantity - reserved_by_strategy[move.id]
+            if move.uom_id.compare(native, 0) <= 0:
+                continue
+            new_lines = move.move_line_ids - lines_by_strategy[move.id]
+            with_server_guard(new_lines.sudo()).write({"wms_native_topup": True})
+            topups.setdefault(move.picking_id, []).append((move, native))
+        for picking, lines in topups.items():
+            strategies = dict(
+                picking._fields["wms_picking_strategy"]._description_selection(self.env)
+            )
+            details = "; ".join(
+                _(
+                    "%(product)s : %(quantity)s %(uom)s",
+                    product=move.product_id.display_name,
+                    quantity=formatLang(self.env, native, dp="Product Unit"),
+                    uom=move.uom_id.name,
+                )
+                for move, native in lines
+            )
+            picking.sudo().message_post(
+                body=_(
+                    "Stratégie « %(strategy)s » insuffisante : réservation "
+                    "complétée par Odoo hors stratégie, %(details)s.",
+                    strategy=strategies.get(picking.wms_picking_strategy),
+                    details=details,
+                )
+            )

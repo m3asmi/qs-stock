@@ -61,3 +61,27 @@ msgstr "Palette"
 #: model:ir.model,name:wms_relay_zone.model_stock_package
 msgid "Package"
 msgstr "Colis"
+
+#. module: wms_relay_zone
+#: model:mail.activity.type,name:wms_relay_zone.mail_activity_type_relay_stagnation
+#: model:mail.activity.type,summary:wms_relay_zone.mail_activity_type_relay_stagnation
+msgid "Relay zone stagnation"
+msgstr "Stagnation en zone relais"
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_relay_review.py:0
+msgid "Pallet %(pallet)s in %(zone)s for %(days)s day(s)"
+msgstr "Palette %(pallet)s en %(zone)s depuis %(days)s jour(s)"
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet.py:0
+msgid "The pallet left the relay zone for %(location)s."
+msgstr "La palette a quitté la zone relais pour %(location)s."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet.py:0
+msgid "no location"
+msgstr "aucun emplacement"

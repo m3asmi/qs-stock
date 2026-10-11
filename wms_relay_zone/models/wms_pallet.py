@@ -17,7 +17,7 @@ qui laisse sa trace de mouvement et passe les contrôles de zone et
 d'emplacement ; la synchronisation ci-dessous remet alors son âge à zéro.
 """
 
-from odoo import api, fields, models
+from odoo import _, api, fields, models
 
 
 class WmsPallet(models.Model):
@@ -65,14 +65,51 @@ class WmsPallet(models.Model):
         """Synchronise ``wms_relay_entered_at`` avec la localisation réelle.
 
         Entrée en zone relais → horodate l'entrée (INV-096). Sortie de toute
-        zone relais → réinitialise l'âge.
+        zone relais → réinitialise l'âge et clôt l'activité de stagnation
+        ouverte.
         """
+        leaving = self.browse()
         for pallet in self:
             if pallet._wms_is_in_relay_zone():
                 if not pallet.wms_relay_entered_at:
                     pallet.wms_relay_entered_at = fields.Datetime.now()
             elif pallet.wms_relay_entered_at:
+                leaving |= pallet
                 pallet.wms_relay_entered_at = False
+        if leaving:
+            leaving._wms_close_stagnation_activities()
+
+    def _wms_close_stagnation_activities(self):
+        """Clôt (fait) les activités de stagnation ouvertes des palettes sorties.
+
+        En superutilisateur : le magasinier qui valide le transfert n'a pas à
+        pouvoir écrire l'activité du chef d'entrepôt pour qu'elle se ferme.
+        """
+        activity_type = self.env.ref(
+            "wms_relay_zone.mail_activity_type_relay_stagnation",
+            raise_if_not_found=False,
+        )
+        if not activity_type:
+            return
+        activities = (
+            self.env["mail.activity"]
+            .sudo()
+            .search(
+                [
+                    ("res_model", "=", self._name),
+                    ("res_id", "in", self.ids),
+                    ("activity_type_id", "=", activity_type.id),
+                ]
+            )
+        )
+        for activity in activities:
+            pallet = self.browse(activity.res_id)
+            activity.action_feedback(
+                feedback=_(
+                    "The pallet left the relay zone for %(location)s.",
+                    location=pallet.location_id.display_name or _("no location"),
+                )
+            )
 
     # ------------------------------------------------------------------ #
     # CRUD — garde du suivi de résidence

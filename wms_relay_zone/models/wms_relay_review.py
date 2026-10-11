@@ -102,13 +102,9 @@ class WmsRelayReview(models.Model):
         return days if days > 0 else self.DEFAULT_STAGNATION_DAYS
 
     @api.model
-    def _wms_stagnation_recipients(self):
-        """Destinataires de l'alerte de stagnation (le chef d'entrepôt).
-
-        Résolus depuis ``STAGNATION_RECIPIENTS_PARAM`` (ids ``res.partner``
-        séparés par des virgules) ; à défaut, le contact de la société reçoit
-        l'alerte, pour qu'elle ne tombe jamais dans le vide.
-        """
+    def _wms_stagnation_recipient_setting(self):
+        """Contacts réglés dans ``STAGNATION_RECIPIENTS_PARAM`` (ids
+        ``res.partner`` séparés par des virgules), dans l'ordre du réglage."""
         raw = (
             self.env["ir.config_parameter"]
             .sudo()
@@ -120,7 +116,17 @@ class WmsRelayReview(models.Model):
             for tok in raw.replace(";", ",").split(",")
             if tok.strip().isdigit()
         ]
-        partners = self.env["res.partner"].browse(ids).exists()
+        return self.env["res.partner"].browse(ids).exists()
+
+    @api.model
+    def _wms_stagnation_recipients(self):
+        """Destinataires de l'alerte de stagnation (le chef d'entrepôt).
+
+        Résolus depuis ``STAGNATION_RECIPIENTS_PARAM`` ; à défaut, le contact
+        de la société reçoit l'alerte, pour qu'elle ne tombe jamais dans le
+        vide.
+        """
+        partners = self._wms_stagnation_recipient_setting()
         # La revue nomme les clients propriétaires de chaque zone relais : elle
         # ne part pas à un contact externe, qui y lirait qui d'autre entrepose
         # ici.
@@ -157,6 +163,15 @@ class WmsRelayReview(models.Model):
             _logger.exception(
                 "wms_relay_zone : revue du %s enregistrée, mais l'alerte de "
                 "stagnation n'a pas pu partir.",
+                review_date,
+            )
+        # L'activité ne coûte ni la revue ni le courriel, déjà partis.
+        try:
+            review._wms_schedule_stagnation_activities()
+        except Exception:  # noqa: BLE001 — la revue prime sur ses activités
+            _logger.exception(
+                "wms_relay_zone : revue du %s enregistrée, mais les activités "
+                "de stagnation n'ont pas pu être planifiées.",
                 review_date,
             )
         _logger.info(
@@ -297,6 +312,115 @@ class WmsRelayReview(models.Model):
             self.stagnation_threshold_days,
         )
         return 1
+
+    @api.model
+    def _wms_first_internal_user(self, partners):
+        """Premier utilisateur interne actif des contacts, dans leur ordre."""
+        for partner in partners.sudo().with_context(active_test=True):
+            users = partner.user_ids.filtered(
+                lambda user: user.active and not user.share
+            )
+            if users:
+                return self.env["res.users"].browse(users[:1].id)
+        return self.env["res.users"]
+
+    @api.model
+    def _wms_stagnation_assignee(self):
+        """Chef d'entrepôt à qui revient l'activité de stagnation.
+
+        Le premier utilisateur interne des destinataires réglés ; à défaut,
+        celui du contact de l'entrepôt, comme l'alerte DLC. Jamais un
+        utilisateur du portail : la revue nomme les clients de la zone.
+        """
+        assignee = self._wms_first_internal_user(
+            self._wms_stagnation_recipient_setting()
+        )
+        if assignee:
+            return assignee
+        warehouse = self.env["stock.warehouse"].search(
+            [("company_id", "=", self.env.company.id)], limit=1
+        )
+        return self._wms_first_internal_user(
+            warehouse.partner_id or self.env.company.partner_id
+        )
+
+    def _wms_schedule_stagnation_activities(self):
+        """Une activité ouverte par palette stagnante, au chef d'entrepôt.
+
+        Une palette qui en a déjà une ouverte n'en reçoit pas d'autre ; celle
+        qui a été close à la main revient à la revue suivante tant que la
+        palette reste en zone relais. La sortie de zone la clôt
+        (``wms.pallet._wms_sync_relay_entered``).
+
+        :return: nombre d'activités créées
+        """
+        self.ensure_one()
+        activity_type = self.env.ref(
+            "wms_relay_zone.mail_activity_type_relay_stagnation",
+            raise_if_not_found=False,
+        )
+        if not activity_type:
+            _logger.warning(
+                "wms_relay_zone : type d'activité de stagnation introuvable, "
+                "aucune activité planifiée pour la revue du %s.",
+                self.date,
+            )
+            return 0
+        pallets = self.env["wms.pallet"].search(
+            [("location_id.wms_is_relay_zone", "=", True)]
+        )
+        pallets._compute_wms_relay_since()
+        stagnating = pallets.filtered(
+            lambda pallet: pallet.wms_relay_since >= self.stagnation_threshold_days
+        )
+        if not stagnating:
+            return 0
+        open_ids = set(
+            self.env["mail.activity"]
+            .search(
+                [
+                    ("res_model", "=", "wms.pallet"),
+                    ("res_id", "in", stagnating.ids),
+                    ("activity_type_id", "=", activity_type.id),
+                ]
+            )
+            .mapped("res_id")
+        )
+        to_schedule = stagnating.filtered(lambda pallet: pallet.id not in open_ids)
+        if not to_schedule:
+            return 0
+        assignee = self._wms_stagnation_assignee()
+        if not assignee:
+            _logger.warning(
+                "wms_relay_zone : aucun utilisateur interne parmi les "
+                "destinataires de la stagnation ni pour le contact de "
+                "l'entrepôt ; activité de stagnation non créée pour %s.",
+                ", ".join(to_schedule.mapped("name")),
+            )
+            return 0
+        created = 0
+        for pallet in to_schedule:
+            try:
+                with self.env.cr.savepoint():
+                    pallet.activity_schedule(
+                        activity_type_id=activity_type.id,
+                        date_deadline=self.date,
+                        summary=_(
+                            "Pallet %(pallet)s in %(zone)s for %(days)s day(s)",
+                            pallet=pallet.name,
+                            zone=pallet.location_id.display_name,
+                            days=pallet.wms_relay_since,
+                        ),
+                        user_id=assignee.id,
+                    )
+                created += 1
+            except Exception:  # noqa: BLE001 — une palette ne coûte pas les autres
+                _logger.exception(
+                    "wms_relay_zone : activité de stagnation non créée pour la "
+                    "palette %s.",
+                    pallet.name,
+                )
+        return created
 
 
 class WmsRelayReviewLine(models.Model):

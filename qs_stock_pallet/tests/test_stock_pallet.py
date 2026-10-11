@@ -1,0 +1,345 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+from psycopg2 import IntegrityError
+
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tests import new_test_user, tagged
+from odoo.tools import mute_logger
+from odoo.tools.barcode import check_barcode_encoding
+
+from odoo.addons.base.tests.common import BaseCommon
+from odoo.addons.qs_stock_pallet.models.res_company import sscc_check_digit
+
+PREFIX_A = "0614141"
+PREFIX_B = "7610425"
+
+
+@tagged("post_install", "-at_install")
+class TestStockPallet(BaseCommon):
+    # Odoo 20.0's BaseCommon runs each test as a user holding only base.group_user: the
+    # scenarios run as the administrator, the rights only through with_user().
+    _test_user_groups = None
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env.company
+        cls.company.write({"qs_gs1_company_prefix": PREFIX_A, "qs_sscc_extension_digit": 1})
+        cls.warehouse = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.company.id)], limit=1
+        )
+        cls.stock_loc = cls.warehouse.lot_stock_id
+        cls.supplier_loc = cls.env.ref("stock.stock_location_suppliers")
+        cls.unit = cls.env.ref("uom.product_uom_unit")
+        cls.carton_type = cls.env["stock.package.type"].create(
+            {"name": "Carton", "base_weight": 0.2}
+        )
+        cls.pallet_type = cls.env["stock.package.type"].create(
+            {
+                "name": "Euro pallet",
+                "base_weight": 20.0,
+                "qs_is_pallet": True,
+                "qs_packages_per_pallet": 60,
+            }
+        )
+        cls.product = cls.env["product.product"].create(
+            {
+                "name": "Towel",
+                "is_storable": True,
+                "weight": 0.5,
+                "barcode": "5901234123457",
+            }
+        )
+        cls.product_lot = cls.env["product.product"].create(
+            {
+                "name": "Yarn",
+                "is_storable": True,
+                "tracking": "lot",
+                "weight": 1.25,
+                "barcode": "4006381333931",
+            }
+        )
+        cls.stock_user = new_test_user(
+            cls.env,
+            login="qs_pallet_stock_user",
+            groups="stock.group_stock_user,stock.group_tracking_lot",
+        )
+        cls.stock_manager = new_test_user(
+            cls.env, login="qs_pallet_stock_manager", groups="stock.group_stock_manager"
+        )
+
+    # helpers
+
+    def _receipt(self, product, quantity):
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.warehouse.in_type_id.id,
+                "location_id": self.supplier_loc.id,
+                "location_dest_id": self.stock_loc.id,
+            }
+        )
+        self.env["stock.move"].create(
+            {
+                "product_id": product.id,
+                "product_uom_qty": quantity,
+                "uom_id": self.unit.id,
+                "picking_id": picking.id,
+                "location_id": self.supplier_loc.id,
+                "location_dest_id": self.stock_loc.id,
+            }
+        )
+        picking.action_confirm()
+        picking.action_assign()
+        return picking
+
+    def _receipt_in_cartons(self, quantity):
+        """A receipt of `quantity` units of the product, one unit per carton."""
+        picking = self._receipt(self.product, quantity)
+        picking.move_line_ids._split_in_chunk(1, package_type_id=self.carton_type.id)
+        return picking
+
+    def _palletize(self, picking, user=None, **vals):
+        wizard = (
+            self.env["qs.stock.palletize"]
+            .with_user(user or self.env.user)
+            .create({"picking_id": picking.id, "package_type_id": self.pallet_type.id, **vals})
+        )
+        action = wizard.action_palletize()
+        return self.env["stock.package"].search(action["domain"], order="name")
+
+    def _pallet_in_stock(self, contents):
+        pallet = self.env["stock.package"].create({"package_type_id": self.pallet_type.id})
+        for product, quantity, lot in contents:
+            self.env["stock.quant"]._update_available_quantity(
+                product, self.stock_loc, quantity, lot_id=lot, package_id=pallet
+            )
+        return pallet
+
+    def _render(self, report, records):
+        html, _format = self.env["ir.actions.report"]._render_qweb_html(report, records.ids)
+        return html.decode() if isinstance(html, bytes) else str(html)
+
+    # 1. SSCC
+
+    def test_sscc_check_digit_known_values(self):
+        # Examples of the GS1 General Specifications.
+        self.assertEqual(sscc_check_digit("10614141123456789"), 7)
+        self.assertEqual(sscc_check_digit("37610425002123456"), 9)
+
+    def test_pallet_named_by_valid_sscc(self):
+        pallet = self.env["stock.package"].create({"package_type_id": self.pallet_type.id})
+        self.assertEqual(len(pallet.name), 18)
+        self.assertTrue(pallet.name.startswith("1" + PREFIX_A))
+        self.assertTrue(pallet.valid_sscc)
+        self.assertTrue(check_barcode_encoding(pallet.name, "sscc"))
+        self.assertEqual(pallet.qs_sscc_company_id, self.company)
+        self.assertFalse(pallet.qs_sscc_warning)
+        carton = self.env["stock.package"].create({"package_type_id": self.carton_type.id})
+        self.assertFalse(carton.valid_sscc)
+        self.assertFalse(carton.qs_sscc_company_id)
+
+    def test_duplicate_sscc_refused(self):
+        first, second = self.env["stock.package"].create(
+            [{"package_type_id": self.pallet_type.id} for _i in range(2)]
+        )
+        self.assertNotEqual(first.name, second.name)
+        with self.assertRaises(IntegrityError), mute_logger("odoo.sql_db"):
+            second.name = first.name
+            second.flush_recordset()
+
+    def test_duplicate_explicit_sscc_refused(self):
+        sscc = "106141419999999991"
+        self.assertTrue(check_barcode_encoding(sscc, "sscc"))
+        pallet = self.env["stock.package"].create(
+            {"name": sscc, "package_type_id": self.pallet_type.id}
+        )
+        self.assertEqual(pallet.qs_sscc_company_id, self.company)
+        # The SSCC company is not cleared by writing it.
+        pallet.qs_sscc_company_id = False
+        self.assertEqual(pallet.qs_sscc_company_id, self.company)
+        with self.assertRaises(IntegrityError), mute_logger("odoo.sql_db"):
+            self.env["stock.package"].create(
+                {"name": sscc, "package_type_id": self.pallet_type.id}
+            ).flush_recordset()
+
+    def test_no_prefix_keeps_native_name_with_message(self):
+        self.company.qs_gs1_company_prefix = False
+        pallet = self.env["stock.package"].create({"package_type_id": self.pallet_type.id})
+        self.assertTrue(pallet.name)
+        self.assertFalse(pallet.valid_sscc)
+        self.assertFalse(pallet.qs_sscc_company_id)
+        self.assertIn("GS1 company prefix", pallet.qs_sscc_warning)
+        wizard = self.env["qs.stock.palletize"].create(
+            {
+                "picking_id": self._receipt(self.product, 1).id,
+                "package_type_id": self.pallet_type.id,
+            }
+        )
+        self.assertIn("GS1 company prefix", wizard.sscc_warning)
+
+    # 2. Palletisation by capacity
+
+    def test_receipt_130_cartons_60_per_pallet(self):
+        picking = self._receipt_in_cartons(130)
+        self.assertEqual(len(picking.move_line_ids.result_package_id), 130)
+        pallets = self._palletize(picking, user=self.stock_user)
+        self.assertEqual(len(pallets), 3)
+        self.assertTrue(all(pallets.mapped("valid_sscc")))
+        self.assertEqual(
+            sorted(len(p.child_package_dest_ids) for p in pallets), [10, 60, 60]
+        )
+        # Native nesting once the receipt is done: the cartons are in their pallet.
+        picking.move_ids.picked = True
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(sorted(len(p.child_package_ids) for p in pallets), [10, 60, 60])
+        self.assertEqual(pallets.child_package_ids.parent_package_id, pallets)
+
+    def test_quantity_by_native_package_type_capacity(self):
+        self.env["uom.uom"].create(
+            {
+                "name": "Pallet of 60",
+                "relative_factor": 60,
+                "relative_uom_id": self.unit.id,
+                "package_type_id": self.pallet_type.id,
+            }
+        )
+        picking = self._receipt(self.product, 130)
+        pallets = self._palletize(picking, mode="quantity")
+        self.assertEqual(len(pallets), 3)
+        quantities = sorted(
+            sum(picking.move_line_ids.filtered(lambda ml, p=p: ml.result_package_id == p)
+                .mapped("quantity"))
+            for p in pallets
+        )
+        self.assertEqual(quantities, [10, 60, 60])
+
+        # Two lines of 30 of the same product fill one pallet of 60.
+        picking = self._receipt(self.product, 60)
+        picking.move_line_ids._split(30, False)
+        self.assertEqual(len(picking.move_line_ids), 2)
+        pallets = self._palletize(picking, mode="quantity")
+        self.assertEqual(len(pallets), 1)
+        self.assertEqual(picking.move_line_ids.result_package_id, pallets)
+
+    def test_package_of_another_open_transfer_refused(self):
+        first, second = self._receipt(self.product, 1), self._receipt(self.product, 1)
+        carton = self.env["stock.package"].create({"package_type_id": self.carton_type.id})
+        (first.move_line_ids | second.move_line_ids).result_package_id = carton
+        with self.assertRaisesRegex(UserError, "no other open transfer"):
+            self._palletize(first)
+
+    def test_wizard_refuses_non_pallet_type(self):
+        picking = self._receipt(self.product, 1)
+        with self.assertRaisesRegex(UserError, "pallet type"):
+            self._palletize(picking, package_type_id=self.carton_type.id)
+
+    # 3. Packing list per pallet
+
+    def test_packing_list_per_pallet(self):
+        picking = self._receipt_in_cartons(25)
+        pallets = self._palletize(picking, packages_per_pallet=13)
+        self.assertEqual(len(pallets), 2)
+        picking.move_ids.picked = True
+        picking.button_validate()
+        packing_lists = picking._qs_pallet_packing_lists()
+        self.assertEqual([pl["pallet"] for pl in packing_lists], list(pallets))
+        by_count = sorted(packing_lists, key=lambda pl: len(pl["packages"]))
+        self.assertEqual([len(pl["packages"]) for pl in by_count], [12, 13])
+        for packing in packing_lists:
+            cartons = [p["package"] for p in packing["packages"]]
+            self.assertEqual(
+                set(cartons), set(packing["pallet"].child_package_ids), "its own cartons"
+            )
+            for package in packing["packages"]:
+                self.assertAlmostEqual(package["weight"], 0.7)
+        self.assertAlmostEqual(by_count[0]["weight"], 20 + 12 * 0.7)
+        self.assertAlmostEqual(by_count[1]["weight"], 20 + 13 * 0.7)
+        html = self._render("qs_stock_pallet.action_report_pallet_packing_list", picking)
+        self.assertEqual(html.count("qs_packing_list"), 2)
+        for pallet in pallets:
+            self.assertIn(pallet.name, html)
+            for carton in pallet.child_package_ids:
+                self.assertIn(carton.name, html)
+
+    # 4. GS1-128 label
+
+    def test_label_single_product_has_gtin_and_lot(self):
+        lot = self.env["stock.lot"].create({"name": "LOT-A1", "product_id": self.product_lot.id})
+        pallet = self._pallet_in_stock([(self.product_lot, 40, lot)])
+        html = self._render("qs_stock_pallet.action_report_pallet_label", pallet)
+        self.assertIn("(00) %s" % pallet.name, html)
+        self.assertIn("(02) 04006381333931", html)
+        self.assertIn("(37) 40", html)
+        self.assertIn("(10) LOT-A1", html)
+        self.assertIn("(13) ", html)
+        self.assertIn("(3102) 005000", html)
+
+    def test_label_mixed_pallet_has_no_gtin_nor_lot(self):
+        lot = self.env["stock.lot"].create({"name": "LOT-B1", "product_id": self.product_lot.id})
+        pallet = self._pallet_in_stock([(self.product_lot, 4, lot), (self.product, 6, False)])
+        html = self._render("qs_stock_pallet.action_report_pallet_label", pallet)
+        self.assertIn("(00) %s" % pallet.name, html)
+        self.assertNotIn("(02)", html)
+        self.assertNotIn("(10)", html)
+        self.assertIn("(3102) 000800", html)
+
+    def test_label_lot_outside_gs1_set_left_out(self):
+        lot = self.env["stock.lot"].create({"name": "ÉTÉ", "product_id": self.product_lot.id})
+        pallet = self._pallet_in_stock([(self.product_lot, 4, lot)])
+        html = self._render("qs_stock_pallet.action_report_pallet_label", pallet)
+        self.assertIn("(02) 04006381333931", html)
+        self.assertNotIn("(10)", html)
+
+    def test_gs1_prefix_ascii_digits_only(self):
+        with self.assertRaises(ValidationError):
+            self.company.qs_gs1_company_prefix = "١٢٣٤٥"
+
+    def test_gs1_barcode_value_separators(self):
+        package = self.env["stock.package"]
+        value = package._qs_gs1_barcode_value(
+            [("02", "04006381333931"), ("37", "40"), ("10", "LOT-A1")]
+        )
+        self.assertEqual(value, "\xf10204006381333931" + "3740\xf1" + "10LOT-A1")
+
+    # 5. Two companies
+
+    def test_two_companies_separate_prefixes_and_sequences(self):
+        company_b = self.env["res.company"].create(
+            {
+                "name": "Pallet Co B",
+                "qs_gs1_company_prefix": PREFIX_B,
+                "qs_sscc_extension_digit": 3,
+            }
+        )
+        packages = self.env["stock.package"]
+        pallets_a = packages.create([{"package_type_id": self.pallet_type.id} for _i in range(2)])
+        pallet_b = packages.with_company(company_b).create(
+            {"package_type_id": self.pallet_type.id}
+        )
+        self.assertTrue(pallet_b.valid_sscc)
+        self.assertEqual(pallet_b.name[:8], "3" + PREFIX_B)
+        self.assertEqual(pallet_b.name[8:17], "000000001")
+        self.assertEqual(pallet_b.qs_sscc_company_id, company_b)
+        serials_a = [int(p.name[8:17]) for p in pallets_a]
+        self.assertEqual(serials_a[1], serials_a[0] + 1)
+        self.assertTrue(all(p.name.startswith("1" + PREFIX_A) for p in pallets_a))
+        self.assertNotEqual(
+            self.company._qs_sscc_sequence(), company_b._qs_sscc_sequence()
+        )
+
+    # Rights
+
+    def test_sscc_settings_by_stock_manager_only(self):
+        settings = (
+            self.env["qs.stock.sscc.settings"]
+            .with_user(self.stock_manager)
+            .create({"gs1_company_prefix": "123456789", "sscc_extension_digit": 5})
+        )
+        settings.action_save()
+        self.assertEqual(self.company.qs_gs1_company_prefix, "123456789")
+        self.assertEqual(self.company.qs_sscc_extension_digit, 5)
+        with self.assertRaises(AccessError):
+            self.env["qs.stock.sscc.settings"].with_user(self.stock_user).create(
+                {"gs1_company_prefix": "1234567"}
+            )

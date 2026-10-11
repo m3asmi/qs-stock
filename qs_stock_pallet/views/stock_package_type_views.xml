@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="stock_package_type_form" model="ir.ui.view">
+        <field name="name">stock.package.type.form.qs.pallet</field>
+        <field name="model">stock.package.type</field>
+        <field name="inherit_id" ref="stock.stock_package_type_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='identification']/field[@name='barcode']" position="before">
+                <field name="qs_is_pallet"/>
+                <field name="qs_packages_per_pallet" invisible="not qs_is_pallet"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="stock_package_type_tree" model="ir.ui.view">
+        <field name="name">stock.package.type.list.qs.pallet</field>
+        <field name="model">stock.package.type</field>
+        <field name="inherit_id" ref="stock.stock_package_type_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="qs_is_pallet" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,3 @@
+id,name,model_id,group_id/id,operation,domain
+access_palletize_stock_user,qs.stock.palletize.stock.user,qs.stock.palletize,stock.group_stock_user,crud,
+access_sscc_settings_stock_manager,qs.stock.sscc.settings.stock.manager,qs.stock.sscc.settings,stock.group_stock_manager,crud,

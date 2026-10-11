@@ -1,0 +1,466 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* qs_stock_pallet
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-10-11 18:57+0000\n"
+"PO-Revision-Date: 2026-10-11 18:57+0000\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/wizard/qs_stock_palletize.py:0
+msgid ""
+"%(company)s has no GS1 company prefix: the pallets will keep the native "
+"package name instead of an SSCC."
+msgstr ""
+"%(company)s n'a pas de préfixe d'entreprise GS1 : les palettes garderont le "
+"nom natif du colis au lieu d'un SSCC."
+
+#. module: qs_stock_pallet
+#: model:ir.actions.report,print_report_name:qs_stock_pallet.action_report_pallet_packing_list
+msgid "'Packing List - %s' % object.name"
+msgstr "'Liste de colisage - %s' % object.name"
+
+#. module: qs_stock_pallet
+#: model:ir.actions.report,print_report_name:qs_stock_pallet.action_report_pallet_label
+msgid "'Pallet - %s' % object.name"
+msgstr "'Palette - %s' % object.name"
+
+#. module: qs_stock_pallet
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.report_pallet_label_document
+msgid "<span class=\"text-muted\">Carrier</span>"
+msgstr "<span class=\"text-muted\">Transporteur</span>"
+
+#. module: qs_stock_pallet
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.report_pallet_label_document
+msgid "<span class=\"text-muted\">Packages</span>"
+msgstr "<span class=\"text-muted\">Colis</span>"
+
+#. module: qs_stock_pallet
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.report_pallet_label_document
+msgid "<span class=\"text-muted\">Transfer</span>"
+msgstr "<span class=\"text-muted\">Transfert</span>"
+
+#. module: qs_stock_pallet
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.report_pallet_packing_list_document
+msgid "<span>Packing List</span>"
+msgstr "<span>Liste de colisage</span>"
+
+#. module: qs_stock_pallet
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.report_pallet_packing_list_document
+msgid "<strong>Packages:</strong>"
+msgstr "<strong>Colis :</strong>"
+
+#. module: qs_stock_pallet
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.report_pallet_packing_list_document
+msgid "<strong>Pallet Type:</strong>"
+msgstr "<strong>Type de palette :</strong>"
+
+#. module: qs_stock_pallet
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.report_pallet_packing_list_document
+msgid "<strong>Partner:</strong>"
+msgstr "<strong>Partenaire :</strong>"
+
+#. module: qs_stock_pallet
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.report_pallet_packing_list_document
+msgid "<strong>Total Weight:</strong>"
+msgstr "<strong>Poids total :</strong>"
+
+#. module: qs_stock_pallet
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.report_pallet_packing_list_document
+msgid "<strong>Transfer:</strong>"
+msgstr "<strong>Transfert :</strong>"
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/wizard/qs_stock_palletize.py:0
+msgid "A done or cancelled transfer cannot be palletized."
+msgstr "Un transfert fait ou annulé ne peut pas être palettisé."
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/wizard/qs_stock_palletize.py:0
+msgid "Choose a pallet type of the transfer's company, or a shared one."
+msgstr "Choisissez un type de palette de la société du transfert, ou un type partagé."
+
+#. module: qs_stock_pallet
+#: model:ir.model.constraint,message:qs_stock_pallet.constraint_stock_package_qs_sscc_company_uniq
+msgid "An SSCC can only be used once per company."
+msgstr "Un SSCC ne peut servir qu'une fois par société."
+
+#. module: qs_stock_pallet
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.qs_stock_palletize_view_form
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.qs_stock_sscc_settings_view_form
+msgid "Cancel"
+msgstr "Annuler"
+
+#. module: qs_stock_pallet
+#: model:ir.model,name:qs_stock_pallet.model_res_company
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_palletize__company_id
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_sscc_settings__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,help:qs_stock_pallet.field_qs_stock_sscc_settings__gs1_company_prefix
+#: model:ir.model.fields,help:qs_stock_pallet.field_res_company__qs_gs1_company_prefix
+msgid ""
+"Company prefix allocated by GS1 (4 to 12 digits). Without it, pallets keep "
+"the native package name instead of an SSCC."
+msgstr ""
+"Préfixe d'entreprise attribué par GS1 (4 à 12 chiffres). Sans lui, les "
+"palettes gardent le nom natif du colis au lieu d'un SSCC."
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,help:qs_stock_pallet.field_stock_package__qs_sscc_company_id
+msgid "Company whose GS1 prefix and sequence gave this package its SSCC."
+msgstr ""
+"Société dont le préfixe GS1 et la séquence ont donné son SSCC à ce colis."
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_palletize__create_uid
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_sscc_settings__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_palletize__create_date
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_sscc_settings__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_palletize__display_name
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_sscc_settings__display_name
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_res_company__display_name
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_stock_package__display_name
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_stock_package_type__display_name
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_stock_picking__display_name
+msgid "Display Name"
+msgstr "Nom affiché"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,help:qs_stock_pallet.field_qs_stock_sscc_settings__sscc_extension_digit
+#: model:ir.model.fields,help:qs_stock_pallet.field_res_company__qs_sscc_extension_digit
+msgid "First digit of the SSCC (0 to 9), chosen by the company."
+msgstr "Premier chiffre du SSCC (0 à 9), choisi par la société."
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_sscc_settings__gs1_company_prefix
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_res_company__qs_gs1_company_prefix
+msgid "GS1 Company Prefix"
+msgstr "Préfixe d'entreprise GS1"
+
+#. module: qs_stock_pallet
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.report_pallet_label_document
+msgid "GS1-128"
+msgstr "GS1-128"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_palletize__id
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_sscc_settings__id
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_res_company__id
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_stock_package__id
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_stock_package_type__id
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_stock_picking__id
+msgid "ID"
+msgstr "ID"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_palletize__write_uid
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_sscc_settings__write_uid
+msgid "Last Updated by"
+msgstr "Dernière mise à jour par"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_palletize__write_date
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_sscc_settings__write_date
+msgid "Last Updated on"
+msgstr "Dernière mise à jour le"
+
+#. module: qs_stock_pallet
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.report_pallet_packing_list_document
+msgid "Lot/Serial Number"
+msgstr "Numéro de lot/série"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_palletize__mode
+msgid "Mode"
+msgstr "Mode"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,help:qs_stock_pallet.field_stock_package_type__qs_packages_per_pallet
+msgid "Number of packages the palletisation puts on one pallet of this type."
+msgstr "Nombre de colis que la palettisation met sur une palette de ce type."
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/wizard/qs_stock_sscc_settings.py:0
+msgid "Only an inventory administrator can change SSCC settings."
+msgstr "Seul un administrateur des stocks peut modifier les réglages SSCC."
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/wizard/qs_stock_palletize.py:0
+msgid ""
+"Only packages of this transfer, and of no other open transfer, can be "
+"palletized."
+msgstr ""
+"Seuls les colis de ce transfert, et d'aucun autre transfert en cours, peuvent "
+"être palettisés."
+
+#. module: qs_stock_pallet
+#: model:ir.model,name:qs_stock_pallet.model_stock_package
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.report_pallet_packing_list_document
+msgid "Package"
+msgstr "Colis"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_palletize__package_ids
+msgid "Packages"
+msgstr "Colis"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,help:qs_stock_pallet.field_stock_package__qs_is_pallet
+#: model:ir.model.fields,help:qs_stock_pallet.field_stock_package_type__qs_is_pallet
+msgid ""
+"Packages of this type are pallets: named by an SSCC when the company has a "
+"GS1 company prefix, filled by the palletisation of a transfer."
+msgstr ""
+"Les colis de ce type sont des palettes : nommées par un SSCC quand la "
+"société a un préfixe d'entreprise GS1, remplies par la palettisation d'un "
+"transfert."
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_palletize__packages_per_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_stock_package_type__qs_packages_per_pallet
+msgid "Packages per Pallet"
+msgstr "Colis par palette"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields.selection,name:qs_stock_pallet.selection__qs_stock_palletize__mode__package
+msgid "Packages per pallet"
+msgstr "Colis par palette"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,help:qs_stock_pallet.field_qs_stock_palletize__mode
+msgid ""
+"Packages: the selected packages go onto pallets, so many per pallet. "
+"Quantity: the selected unpacked quantities go onto pallets, as much per "
+"pallet as the unit of measure linked to the pallet type holds."
+msgstr ""
+"Colis : les colis choisis vont sur des palettes, tant par palette. "
+"Quantité : les quantités choisies, hors colis, vont sur des palettes, autant "
+"par palette que l'unité de mesure liée au type de palette en contient."
+
+#. module: qs_stock_pallet
+#: model:ir.actions.report,name:qs_stock_pallet.action_report_pallet_packing_list
+msgid "Packing List per Pallet"
+msgstr "Liste de colisage par palette"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_stock_package__qs_is_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_stock_package_type__qs_is_pallet
+msgid "Pallet"
+msgstr "Palette"
+
+#. module: qs_stock_pallet
+#: model:ir.actions.report,name:qs_stock_pallet.action_report_pallet_label
+msgid "Pallet Label (GS1-128)"
+msgstr "Étiquette de palette (GS1-128)"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_palletize__package_type_id
+msgid "Pallet Type"
+msgstr "Type de palette"
+
+#. module: qs_stock_pallet
+#: model:ir.actions.act_window,name:qs_stock_pallet.qs_stock_palletize_action
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.qs_stock_palletize_view_form
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.view_picking_form
+msgid "Palletize"
+msgstr "Palettiser"
+
+#. module: qs_stock_pallet
+#: model:ir.model,name:qs_stock_pallet.model_qs_stock_palletize
+msgid "Palletize a Transfer"
+msgstr "Palettiser un transfert"
+
+#. module: qs_stock_pallet
+#: model:ir.module.module,summary:base.module_qs_stock_pallet
+msgid ""
+"Pallets named by SSCC, palletisation of a transfer by capacity, neutral "
+"GS1-128 pallet label and packing list per pallet."
+msgstr ""
+"Palettes nommées par SSCC, palettisation d'un transfert par capacité, "
+"étiquette de palette GS1-128 neutre et liste de colisage par palette."
+
+#. module: qs_stock_pallet
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.report_pallet_packing_list_document
+msgid "Product"
+msgstr "Article"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields.selection,name:qs_stock_pallet.selection__qs_stock_palletize__mode__quantity
+msgid "Product quantity per pallet"
+msgstr "Quantité d'article par palette"
+
+#. module: qs_stock_pallet
+#: model:ir.module.module,shortdesc:base.module_qs_stock_pallet
+msgid "QS Stock Pallet"
+msgstr "QS Palettes de stock"
+
+#. module: qs_stock_pallet
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.report_pallet_packing_list_document
+msgid "Quantity"
+msgstr "Quantité"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_stock_package__qs_sscc_company_id
+msgid "SSCC Company"
+msgstr "Société du SSCC"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_sscc_settings__sscc_extension_digit
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_res_company__qs_sscc_extension_digit
+msgid "SSCC Extension Digit"
+msgstr "Chiffre d'extension SSCC"
+
+#. module: qs_stock_pallet
+#: model:ir.actions.act_window,name:qs_stock_pallet.qs_stock_sscc_settings_action
+#: model:ir.model,name:qs_stock_pallet.model_qs_stock_sscc_settings
+#: model:ir.ui.menu,name:qs_stock_pallet.qs_stock_sscc_settings_menu
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.qs_stock_sscc_settings_view_form
+msgid "SSCC Settings"
+msgstr "Réglages SSCC"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_palletize__sscc_warning
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_stock_package__qs_sscc_warning
+msgid "SSCC Warning"
+msgstr "Avertissement SSCC"
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/models/res_company.py:0
+msgid "SSCC serial - %(company)s"
+msgstr "Numéro de série SSCC - %(company)s"
+
+#. module: qs_stock_pallet
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.qs_stock_sscc_settings_view_form
+msgid "Save"
+msgstr "Enregistrer"
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/wizard/qs_stock_palletize.py:0
+msgid "Set the number of packages per pallet."
+msgstr "Indiquez le nombre de colis par palette."
+
+#. module: qs_stock_pallet
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.report_pallet_label_document
+msgid "Ship to"
+msgstr "Livrer à"
+
+#. module: qs_stock_pallet
+#: model:ir.model,name:qs_stock_pallet.model_stock_package_type
+msgid "Stock package type"
+msgstr "Type de colis"
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/models/res_company.py:0
+msgid "The GS1 company prefix must have 4 to 12 digits."
+msgstr "Le préfixe d'entreprise GS1 doit avoir de 4 à 12 chiffres."
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/models/res_company.py:0
+msgid "The SSCC extension digit must be between 0 and 9."
+msgstr "Le chiffre d'extension SSCC doit être compris entre 0 et 9."
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/models/res_company.py:0
+msgid ""
+"The SSCC serial numbers of %(company)s are exhausted for the GS1 company "
+"prefix %(prefix)s."
+msgstr ""
+"Les numéros de série SSCC de %(company)s sont épuisés pour le préfixe "
+"d'entreprise GS1 %(prefix)s."
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/models/stock_package_type.py:0
+msgid "The number of packages per pallet must be positive."
+msgstr "Le nombre de colis par palette doit être positif."
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/wizard/qs_stock_palletize.py:0
+msgid ""
+"The pallet type %(type)s has no capacity for %(product)s: link a unit of "
+"measure (packaging) to the pallet type."
+msgstr ""
+"Le type de palette %(type)s n'a pas de capacité pour %(product)s : liez une "
+"unité de mesure (conditionnement) au type de palette."
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/wizard/qs_stock_palletize.py:0
+msgid "There is no package to palletize."
+msgstr "Il n'y a aucun colis à palettiser."
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/wizard/qs_stock_palletize.py:0
+msgid "There is no unpacked quantity to palletize."
+msgstr "Il n'y a aucune quantité hors colis à palettiser."
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/models/stock_package.py:0
+msgid ""
+"This pallet has no SSCC: %(company)s has no GS1 company prefix (Inventory > "
+"Configuration > SSCC Settings)."
+msgstr ""
+"Cette palette n'a pas de SSCC : %(company)s n'a pas de préfixe d'entreprise "
+"GS1 (Inventaire > Configuration > Réglages SSCC)."
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/models/stock_package.py:0
+msgid "This pallet's name is not a valid SSCC."
+msgstr "Le nom de cette palette n'est pas un SSCC valide."
+
+#. module: qs_stock_pallet
+#: model:ir.model,name:qs_stock_pallet.model_stock_picking
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_palletize__picking_id
+msgid "Transfer"
+msgstr "Transfert"
+
+#. module: qs_stock_pallet
+#: model:ir.model.fields,field_description:qs_stock_pallet.field_qs_stock_palletize__move_line_ids
+msgid "Unpacked Quantities"
+msgstr "Quantités hors colis"
+
+#. module: qs_stock_pallet
+#: model_terms:ir.ui.view,arch_db:qs_stock_pallet.report_pallet_packing_list_document
+msgid "Weight"
+msgstr "Poids"
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/wizard/qs_stock_sscc_settings.py:0
+msgid "You cannot change the SSCC settings of this company."
+msgstr "Vous ne pouvez pas modifier les réglages SSCC de cette société."

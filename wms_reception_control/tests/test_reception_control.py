@@ -443,19 +443,125 @@ class TestReceptionControl(TransactionCase):
         attachment.write({"raw": b"amended-bl"})
         self._assert_tier_reset(picking)
 
-    def test_flow042_non_conform_line_blocks_validation(self):
-        picking = self._make_picking()
+    def _quarantine_zone(self):
+        return self.env["stock.location"].create(
+            {
+                "name": "Quarantaine contrôle",
+                "usage": "internal",
+                "location_id": self.stock_location.id,
+                "wms_is_relay_zone": True,
+                "wms_relay_kind": "quarantaine",
+            }
+        )
+
+    def _picking_without_moves(self):
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.in_type.id,
+                "location_id": self.supplier.id,
+                "location_dest_id": self.stock_location.id,
+            }
+        )
+        if "wms_valeur_declaree" in picking._fields:
+            picking.wms_valeur_declaree = 1000.0
+        if "owner_id" in picking._fields:
+            picking.owner_id = self.owner
+        return picking
+
+    def test_non_conform_pallet_is_received_in_quarantine(self):
+        """Décision du 11 octobre 2026 : la palette non conforme ne bloque plus
+        la réception, elle entre en zone de quarantaine, rangée mais marquée."""
+        zone = self._quarantine_zone()
+        picking = self._picking_without_moves()
+        if not picking._has_reception_tier_process():
+            self.skipTest("Stock finalization requires the tier workflow")
         control = self._make_control(picking=picking)
-        self._add_line(
+        good = self._add_line(control)
+        bad = self._add_line(
+            control, status="non_conform", observation="Damaged packaging"
+        )
+        self.assertEqual(control.state, "with_reserves")
+        self._approve_tiers(picking)
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(control.state, "validated")
+        held, received = bad.pallet_id, good.pallet_id
+        self.assertEqual(held.package_id.location_id, zone)
+        self.assertEqual(held.location_id, zone)
+        self.assertEqual(held.state, "stored")
+        self.assertTrue(held.wms_quarantined)
+        self.assertEqual(received.location_id, self.stock_location)
+        self.assertEqual(received.state, "stored")
+        self.assertFalse(received.wms_quarantined)
+
+    def test_waiting_delivery_never_reserves_the_quarantined_pallet(self):
+        """La réservation qu'Odoo relance à la fin de la réception
+        (``_trigger_assign``) ne prend pas la palette non conforme reçue."""
+        self._quarantine_zone()
+        delivery_vals = {
+            "picking_type_id": self.warehouse.out_type_id.id,
+            "location_id": self.stock_location.id,
+            "location_dest_id": self.env.ref("stock.stock_location_customers").id,
+            "partner_id": self.owner.id,
+            "move_ids": [
+                (
+                    0,
+                    0,
+                    {
+                        "product_id": self.product.id,
+                        "product_uom_qty": 20.0,
+                        "uom_id": self.product.uom_id.id,
+                        "location_id": self.stock_location.id,
+                        "location_dest_id": self.env.ref(
+                            "stock.stock_location_customers"
+                        ).id,
+                    },
+                )
+            ],
+        }
+        if "owner_id" in self.env["stock.picking"]._fields:
+            delivery_vals["owner_id"] = self.owner.id
+        if "wms_picking_strategy" in self.env["stock.picking"]._fields:
+            delivery_vals["wms_picking_strategy"] = "fifo"
+        delivery = self.env["stock.picking"].create(delivery_vals)
+        delivery.action_confirm()
+        self.assertFalse(delivery.move_ids.move_line_ids)
+        picking = self._picking_without_moves()
+        if not picking._has_reception_tier_process():
+            self.skipTest("Stock finalization requires the tier workflow")
+        control = self._make_control(picking=picking)
+        good = self._add_line(control)
+        bad = self._add_line(
+            control, status="non_conform", observation="Damaged packaging"
+        )
+        self._approve_tiers(picking)
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        reserved = delivery.move_ids.move_line_ids.package_id
+        self.assertIn(good.pallet_id.package_id, reserved)
+        self.assertNotIn(bad.pallet_id.package_id, reserved)
+
+    def test_non_conform_without_quarantine_zone_blocks_validation(self):
+        picking = self._picking_without_moves()
+        control = self._make_control(picking=picking)
+        line = self._add_line(
             control,
             status="non_conform",
             observation="Damaged packaging",
         )
-        self._set_done_quantity(picking, 10.0)
         with self.assertRaises(UserError) as caught:
             picking.button_validate()
-        self.assertIn("non conformes", str(caught.exception).lower())
+        self.assertIn("quarantine relay zone", str(caught.exception))
+        self.assertNotEqual(picking.state, "done")
+        self.assertFalse(picking.move_ids)
+        self.assertEqual(line.pallet_id.state, "draft")
+        self.assertFalse(line.pallet_id.wms_quarantined)
         self.assertEqual(control.state, "with_reserves")
+
+    def test_non_conform_line_still_requires_an_observation(self):
+        self._quarantine_zone()
+        with self.assertRaises(ValidationError):
+            self._add_line(self._make_control(), status="non_conform")
 
     def test_inv060_controlled_quantity_must_match_stock_quantity(self):
         picking = self._make_picking()

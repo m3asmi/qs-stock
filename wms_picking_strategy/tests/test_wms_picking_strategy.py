@@ -636,3 +636,55 @@ class TestWmsPickingStrategy(TransactionCase):
 
         native_move._do_unreserve()
         self.assertFalse(picking.wms_native_topup, "plus rien de natif n'est réservé")
+
+    # ------------------------------------------------------------------
+    # Palette en quarantaine (décision du 11 octobre 2026)
+    # ------------------------------------------------------------------
+    def _assert_quarantine_never_reserved(self, product, quarantined, mode):
+        """La palette en quarantaine est servie la première sans la règle."""
+        quarantined._wms_set_quarantined()
+        picking = self._outbound_picking(product, 30, mode=mode)
+        picking.action_assign()
+        packages = picking.move_ids.move_line_ids.package_id
+        self.assertTrue(packages, "le reste du stock est réservé")
+        self.assertNotIn(quarantined.package_id, packages)
+        self.assertEqual(picking.move_ids.quantity, 30)
+
+    def test_quarantined_pallet_is_never_reserved_in_fefo(self):
+        product = self._product("Article Quarantaine FEFO")
+        held = self._pallet(
+            product,
+            self._package_with_quant(product, 40, name="PACK-QUAR-FEFO"),
+            40,
+            expiry_date=date(2026, 11, 1),
+        )
+        self._pallet(
+            product,
+            self._package_with_quant(product, 40, name="PACK-FREE-FEFO"),
+            40,
+            expiry_date=date(2027, 3, 1),
+        )
+        self._assert_quarantine_never_reserved(product, held, "fefo")
+
+    def test_quarantined_pallet_is_never_reserved_in_palette_entamee(self):
+        product = self._product("Article Quarantaine Entamee")
+        held = self._pallet(
+            product, self._package_with_quant(product, 72, name="PACK-QUAR-OPEN"), 72
+        )
+        self._pallet(
+            product, self._package_with_quant(product, 72, name="PACK-FREE-FULL"), 72
+        )
+        self._open_pallet_via_internal_transfer(product, 20)
+        held.invalidate_recordset()
+        self.assertTrue(held.is_open)
+        self._assert_quarantine_never_reserved(product, held, "palette_entamee")
+
+    def test_quarantined_pallet_is_never_reserved_in_fifo(self):
+        product = self._product("Article Quarantaine FIFO")
+        held = self._pallet(
+            product, self._package_with_quant(product, 40, name="PACK-QUAR-FIFO"), 40
+        )
+        self._pallet(
+            product, self._package_with_quant(product, 40, name="PACK-FREE-FIFO"), 40
+        )
+        self._assert_quarantine_never_reserved(product, held, "fifo")

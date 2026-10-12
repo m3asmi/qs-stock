@@ -73,6 +73,24 @@ class TestOutboundFlow(OutboundRequestCase):
         self.assertEqual(line.quantity, 30)
         self.assertTrue(line.is_partial)
 
+    def test_quarantined_pallet_is_neither_proposed_nor_available(self):
+        """Décision du 11 octobre 2026 : la palette non conforme reçue en
+        quarantaine n'est servie à aucune sortie, même à DLC plus courte."""
+        held = self._make_pallet(
+            self.product_shared,
+            20,
+            owner=self.alpha,
+            expiry_date=date(2026, 2, 1),
+            name="SQ",
+        )
+        held._wms_set_quarantined()
+        request = self._shared_request()
+        self.assertEqual(request._wms_available_cartons(self.product_shared), 30)
+        request.action_propose_pallets()
+        line = request.line_ids
+        self.assertIn(self.alpha_shared, line.proposed_pallet_ids)
+        self.assertNotIn(held, line.proposed_pallet_ids)
+
     def test_proposal_lists_the_locations_for_the_coordinator(self):
         request = self._shared_request()
         request.action_propose_pallets()

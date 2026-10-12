@@ -1,10 +1,65 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
-from odoo import fields, models
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
+
+# Écritures qui peuvent désigner à la main le colis pris par une ligne.
+_QUARANTINE_GUARDED_FIELDS = {"package_id", "quant_id", "location_id", "move_id", "picking_id"}
 
 
 class StockMoveLine(models.Model):
     _inherit = "stock.move.line"
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        lines = super().create(vals_list)
+        lines._wms_check_quarantine_pick()
+        return lines
+
+    def write(self, vals):
+        res = super().write(vals)
+        if _QUARANTINE_GUARDED_FIELDS & vals.keys():
+            # Une ligne faite qu'on corrige déplace du stock : elle aussi.
+            self._wms_check_quarantine_pick(
+                include_done=bool({"package_id", "location_id"} & vals.keys())
+            )
+        return res
+
+    def _wms_check_quarantine_pick(self, include_done=False):
+        """Une palette en quarantaine ne sort que depuis sa zone.
+
+        Décision du 11 octobre 2026. La réservation l'écarte déjà
+        (``stock.quant``, ``stock.move``) ; une ligne saisie à la main passe par
+        la recherche stricte et la prendrait quand même, et la validation
+        (``stock.move._action_done``) le vérifie encore. Restent permis : les
+        inventaires, l'entrée en quarantaine (le colis est alors celui de
+        destination), toute sortie depuis la zone, et les lignes faites qu'on
+        ne déplace pas.
+        """
+        lines = self.filtered(
+            lambda line: line.package_id
+            and (include_done or line.state != "done")
+            and not line.move_id.is_inventory
+        )
+        if not lines:
+            return
+        package_ids = self.env["stock.quant"]._wms_quarantined_package_ids()
+        for line in lines.filtered(lambda line: line.package_id.id in package_ids):
+            source = (
+                line.move_id.location_id
+                or line.picking_id.location_id
+                or line.location_id
+            )
+            if source._wms_is_quarantine_area():
+                continue
+            pallet = line.package_id.sudo().wms_pallet_id[:1]
+            raise UserError(
+                _(
+                    "Pallet %(pallet)s is in quarantine: it can only leave from "
+                    "the quarantine zone.",
+                    pallet=pallet.name or line.package_id.name,
+                )
+            )
 
     wms_pallet_processed = fields.Boolean(
         string="Entame enregistrée",

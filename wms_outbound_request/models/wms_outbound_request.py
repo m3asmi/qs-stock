@@ -385,6 +385,9 @@ class WmsOutboundRequest(models.Model):
                 ("product_id", "=", product.id),
                 ("company_id", "=", self.company_id.id),
                 ("state", "=", "stored"),
+                # Décision du 11 octobre 2026 : une palette en quarantaine
+                # n'est servie à aucune sortie.
+                ("wms_quarantined", "=", False),
                 ("residual_carton_qty", ">", 0),
             ]
         )

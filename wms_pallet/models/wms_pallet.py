@@ -13,6 +13,9 @@ from odoo.exceptions import AccessError, ValidationError
 # RPC (JSON) ne peut pas forger. Seul ``_wms_cancel_announced`` la donne.
 _CANCEL_CAPABILITY = object()
 _CANCEL_CONTEXT_KEY = "_wms_pallet_cancel_capability"
+# Même principe pour la quarantaine : posée et levée par le serveur seul.
+_QUARANTINE_CAPABILITY = object()
+_QUARANTINE_CONTEXT_KEY = "_wms_pallet_quarantine_capability"
 
 # Clé d'agrégation du contrôle de somme différé (M-5). Nommée d'après le module
 # et la fonctionnalité, comme le recommande `odoo.tools.misc.Callbacks`.
@@ -157,6 +160,17 @@ class WmsPallet(models.Model):
         required=True,
         index=True,
     )
+    # Décision du 11 octobre 2026 : une palette non conforme à la réception
+    # entre en zone de quarantaine. Elle reste rangée (facturée, elle occupe
+    # une position) mais n'est servie à aucune sortie.
+    wms_quarantined = fields.Boolean(
+        string="Quarantined",
+        readonly=True,
+        copy=False,
+        index=True,
+        help="Received non-conforming: the pallet stays in the quarantine "
+        "zone and is not available for any outgoing flow.",
+    )
     # ── Palette entamée ──────────────────────────────────
     residual_carton_qty = fields.Integer(
         string="Cartons restants",
@@ -255,6 +269,8 @@ class WmsPallet(models.Model):
         # du contexte, que le RPC peut aussi envoyer.
         if pallets.filtered(lambda p: p.state == "cancelled"):
             pallets._check_cancel_capability()
+        if pallets.filtered("wms_quarantined"):
+            pallets._check_quarantine_capability()
         pallets.filtered(lambda p: not p.barcode)._generate_pallet_barcode()
         return pallets
 
@@ -641,6 +657,15 @@ class WmsPallet(models.Model):
         """
         if "state" in vals:
             self._check_cancel_transition(vals["state"])
+        if "wms_quarantined" in vals or (
+            "package_id" in vals
+            and self.filtered(
+                lambda p: p.wms_quarantined and p.package_id.id != vals["package_id"]
+            )
+        ):
+            # Changer de colis libérerait l'ancien, que la réservation
+            # reprendrait : une palette en quarantaine garde le sien.
+            self._check_quarantine_capability()
         if "carton_qty" in vals and "residual_carton_qty" not in vals:
             # Une palette jamais entamée reste pleine : sa quantité résiduelle
             # suit sa capacité. Sans cette reprise, corriger la capacité d'une
@@ -738,6 +763,18 @@ class WmsPallet(models.Model):
         return self.with_context(**{_CANCEL_CONTEXT_KEY: _CANCEL_CAPABILITY}).write(
             {"state": "cancelled"}
         )
+
+    def _check_quarantine_capability(self):
+        if self.env.context.get(_QUARANTINE_CONTEXT_KEY) is not _QUARANTINE_CAPABILITY:
+            raise AccessError(
+                _("A pallet enters or leaves quarantine only through its reception or release.")
+            )
+
+    def _wms_set_quarantined(self, quarantined=True):
+        """Mettre en quarantaine (ou l'en sortir) : réservé au serveur."""
+        return self.with_context(
+            **{_QUARANTINE_CONTEXT_KEY: _QUARANTINE_CAPABILITY}
+        ).write({"wms_quarantined": quarantined})
 
     @api.constrains("package_id")
     def _check_package_is_not_reusable(self):

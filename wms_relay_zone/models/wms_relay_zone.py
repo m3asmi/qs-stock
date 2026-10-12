@@ -68,6 +68,43 @@ class WmsRelayZone(models.Model):
                     )
                 )
 
+    def _wms_is_quarantine_area(self):
+        """La source d'une sortie est dans une zone relais de quarantaine."""
+        if not self:
+            return False
+        self.ensure_one()
+        return bool(
+            self.search_count(
+                [
+                    ("id", "parent_of", self.id),
+                    ("wms_is_relay_zone", "=", True),
+                    ("wms_relay_kind", "=", "quarantaine"),
+                ],
+                limit=1,
+            )
+        )
+
+    @api.model
+    def _wms_quarantine_zone_for(self, location):
+        """Zone de quarantaine de l'entrepôt d'un emplacement, ou rien.
+
+        Décision du 11 octobre 2026 : une palette non conforme à la réception
+        y entre. Plusieurs zones dans l'entrepôt : la première par nom complet.
+        """
+        warehouse = location.warehouse_id
+        if not warehouse:
+            return self.browse()
+        return self.search(
+            [
+                ("warehouse_id", "=", warehouse.id),
+                ("usage", "=", "internal"),
+                ("wms_is_relay_zone", "=", True),
+                ("wms_relay_kind", "=", "quarantaine"),
+            ],
+            order="complete_name, id",
+            limit=1,
+        )
+
     @api.constrains("wms_relay_kind")
     def _check_relay_kind_requires_flag(self):
         for loc in self:

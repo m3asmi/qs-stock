@@ -16,6 +16,9 @@
         "mail",
         "wms_pallet",
         "wms_reception_listing",
+        # Une palette non conforme entre dans la zone de quarantaine
+        # (décision du 11 octobre 2026).
+        "wms_relay_zone",
     ],
     "data": [
         "data/wms_reception_control_sequence.xml",

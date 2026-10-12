@@ -260,6 +260,16 @@ msgstr ""
 #. odoo-python
 #: code:addons/wms_relay_zone/models/stock_picking.py:0
 msgid ""
+"Transfer %(picking)s moves pallet %(pallet)s of %(owner)s: its owner cannot "
+"be changed."
+msgstr ""
+"Le transfert %(picking)s déplace la palette %(pallet)s de %(owner)s : son "
+"propriétaire ne peut pas être changé."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/stock_picking.py:0
+msgid ""
 "Transfer %(picking)s returns pallet %(pallet)s to its client %(owner)s: it "
 "cannot go to another client."
 msgstr ""

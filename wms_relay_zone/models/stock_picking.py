@@ -61,6 +61,19 @@ class StockPicking(models.Model):
         if "wms_quarantine_pallet_id" in vals:
             self._wms_check_quarantine_link_capability()
         result = super().write(vals)
+        if "owner_id" in vals:
+            for picking in self.filtered("wms_quarantine_pallet_id"):
+                pallet = picking.wms_quarantine_pallet_id
+                if picking.owner_id != pallet.owner_id:
+                    raise UserError(
+                        _(
+                            "Transfer %(picking)s moves pallet %(pallet)s of "
+                            "%(owner)s: its owner cannot be changed.",
+                            picking=picking.name,
+                            pallet=pallet.name,
+                            owner=pallet.owner_id.display_name,
+                        )
+                    )
         if "partner_id" in vals:
             for picking in self.filtered("wms_quarantine_pallet_id"):
                 if not picking._wms_goes_to_pallet_owner():

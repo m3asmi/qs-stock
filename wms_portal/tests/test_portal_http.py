@@ -100,6 +100,26 @@ class TestPortalHttpIsolation(HttpCase):
         self.assertIn("ProdHttpA025", body, "A should see own product")
         self.assertNotIn("ProdHttpB025", body, "A must not see B's product")
 
+    def test_portal_a_stock_page_renders_own_lot_only(self):
+        """User A /my/stock shows the lot of A's stock, never B's lot."""
+        env = self.env
+        lots = {}
+        for owner, product, quant, name in (
+            (self.owner_a, self.product_a, self.quant_a, "LotHttpA025"),
+            (self.owner_b, self.product_b, self.quant_b, "LotHttpB025"),
+        ):
+            product.tracking = "lot"
+            lots[owner] = env["stock.lot"].create(
+                {"name": name, "product_id": product.id}
+            )
+            quant.sudo().lot_id = lots[owner]
+        self.authenticate("http_portal_a025", "portal_a025_pw")
+        resp = self.url_open("/my/stock")
+        self.assertEqual(resp.status_code, 200)
+        body = resp.text
+        self.assertIn("LotHttpA025", body, "A should see the lot of its stock")
+        self.assertNotIn("LotHttpB025", body, "A must not see B's lot")
+
     def test_portal_a_stock_page_table_is_responsive_and_accessible(self):
         """TASK-033: the result table is wrapped, and its headers scoped."""
         self.authenticate("http_portal_a025", "portal_a025_pw")

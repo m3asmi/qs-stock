@@ -16,6 +16,7 @@
         "data/mail_activity_type.xml",
         "views/wms_relay_zone_views.xml",
         "views/res_config_settings_views.xml",
+        "views/wms_quarantine_views.xml",
         'security/ir.access.csv',
     ],
     "installable": True,

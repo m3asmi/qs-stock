@@ -13,6 +13,21 @@ from .test_wms_relay_zone import TestWmsRelayZoneBase
 
 
 class TestQuarantineZone(TestWmsRelayZoneBase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # The warehouse's own quarantine zones are the operator's data (a
+        # client layer delivers one under WH/Stock): archived here, so that
+        # the zone of the warehouse is the one of this test.
+        cls.env["stock.location"].search(
+            [
+                ("warehouse_id", "=", cls.stock.warehouse_id.id),
+                ("wms_is_relay_zone", "=", True),
+                ("wms_relay_kind", "=", "quarantaine"),
+                ("id", "!=", cls.quarantaine.id),
+            ]
+        ).active = False
+
     def _outgoing(self, source, quantity):
         picking = self.env["stock.picking"].create(
             {

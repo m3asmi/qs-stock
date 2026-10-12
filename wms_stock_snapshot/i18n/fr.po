@@ -98,6 +98,43 @@ msgid "Expiry Alert Recipients"
 msgstr "Destinataires de l'alerte DLC"
 
 #. module: wms_stock_snapshot
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.res_config_settings_view_form_wms_snapshot
+msgid "Expiry Alert Threshold"
+msgstr "Seuil de l'alerte DLC"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_res_config_settings__wms_dlc_alert_days
+msgid "Expiry Alert Threshold (days)"
+msgstr "Seuil de l'alerte DLC (jours)"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,help:wms_stock_snapshot.field_res_config_settings__wms_dlc_alert_days
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.res_config_settings_view_form_wms_snapshot
+msgid "A lot on a pallet still in stock is alerted when its expiry date falls within this number of days, expired lots included."
+msgstr "Un lot sur une palette encore en stock est signalé quand sa DLC tombe dans ce nombre de jours, lots périmés compris."
+
+#. module: wms_stock_snapshot
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.res_config_settings_view_form_wms_snapshot
+msgid "day(s)"
+msgstr "jour(s)"
+
+#. module: wms_stock_snapshot
+#. odoo-python
+#: code:addons/wms_stock_snapshot/models/res_config_settings.py:0
+msgid "The expiry alert threshold must be between 1 and %s days."
+msgstr "Le seuil de l'alerte DLC doit être compris entre 1 et %s jours."
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_stock_lot__wms_dlc_alerted_expiry
+msgid "Alerted Expiry Date"
+msgstr "DLC alertée"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,help:wms_stock_snapshot.field_stock_lot__wms_dlc_alerted_expiry
+msgid "Expiry date for which the expiry alert last scheduled an activity."
+msgstr "DLC pour laquelle l'alerte DLC a posé sa dernière activité."
+
+#. module: wms_stock_snapshot
 #: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_stock_snapshot_search
 msgid "Group by Date"
 msgstr "Regrouper par date"
@@ -115,8 +152,8 @@ msgstr "Regrouper par client propriétaire"
 #. module: wms_stock_snapshot
 #: model:ir.model.fields,help:wms_stock_snapshot.field_res_config_settings__wms_dlc_recipient_ids
 #: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.res_config_settings_view_form_wms_snapshot
-msgid "Internal users emailed about each lot that expires within seven days. Empty list: the alert goes to the warehouse contact, else to the company contact."
-msgstr "Utilisateurs internes prévenus par courriel de chaque lot qui expire dans les sept jours. Liste vide : l'alerte part au contact de l'entrepôt, à défaut à celui de la société."
+msgid "Internal users emailed about each lot that expires within the expiry alert threshold. Empty list: the alert goes to the warehouse contact, else to the company contact."
+msgstr "Utilisateurs internes prévenus par courriel de chaque lot qui expire dans le seuil de l'alerte DLC. Liste vide : l'alerte part au contact de l'entrepôt, à défaut à celui de la société."
 
 #. module: wms_stock_snapshot
 #: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_snapshot_wizard__write_uid

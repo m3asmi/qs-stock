@@ -4,3 +4,4 @@ from . import test_wms_stock_snapshot
 from . import test_periode_revolue  # noqa: F401
 from . import test_snapshot_guards  # noqa: F401
 from . import test_dlc_recipients  # noqa: F401
+from . import test_dlc_alert_single  # noqa: F401

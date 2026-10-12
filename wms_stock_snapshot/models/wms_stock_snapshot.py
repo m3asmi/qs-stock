@@ -59,6 +59,11 @@ class WmsStockSnapshot(models.Model):
     THRESHOLD_ALERT_LOG_PARAM = "wms_stock_snapshot.threshold_alert_log"
     # Destinataires de l'alerte DLC, réglés dans les paramètres d'Inventaire.
     DLC_RECIPIENTS_PARAM = "wms_stock_snapshot.dlc_recipient_ids"
+    # Seuil de l'alerte DLC, en jours, réglé au même endroit.
+    DLC_DAYS_PARAM = "wms_stock_snapshot.dlc_alert_days"
+    DEFAULT_DLC_DAYS = 7
+    # Dix ans : au-delà, le seuil n'a plus de sens et la date déborderait.
+    MAX_DLC_DAYS = 3650
     # Types de relevé figés (« rapport figé […] données
     # immuables »). Les lignes `manual` restent modifiables : ce sont des
     # éditions à la demande, pas le relevé de fin de mois que la recette
@@ -725,16 +730,54 @@ class WmsStockSnapshot(models.Model):
         return internal
 
     @api.model
+    def _dlc_alert_days(self):
+        """Seuil de l'alerte DLC en jours ; illisible, nul ou au-delà de dix ans,
+        le seuil livré."""
+        raw = (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_str(self.DLC_DAYS_PARAM, "")
+        )
+        try:
+            days = int(str(raw).strip())
+        except (TypeError, ValueError):
+            return self.DEFAULT_DLC_DAYS
+        return days if 0 < days <= self.MAX_DLC_DAYS else self.DEFAULT_DLC_DAYS
+
+    @api.model
+    def _dlc_alert_lines(self, domain=None):
+        """Les lignes de lot alertées : seule sélection de l'alerte DLC.
+
+        Lignes des palettes encore en stock (ni expédiées, ni épuisées) dont la
+        DLC tombe au plus tard au seuil réglé, périmées comprises. La date lue
+        est ``wms.pallet.lot.expiry_date``, jamais ``stock.lot.expiration_date``.
+        La tâche planifiée et le rapport du tableau de bord la partagent ;
+        ``domain`` restreint la sélection (le rapport la limite à un client).
+        """
+        horizon = fields.Date.today() + timedelta(days=self._dlc_alert_days())
+        return self.env["wms.pallet.lot"].search(
+            [
+                ("expiry_date", "!=", False),
+                ("expiry_date", "<=", horizon),
+                ("pallet_id.state", "not in", ["shipped", "depleted", "cancelled"]),
+                *(domain or []),
+            ],
+            order="expiry_date, lot_id",
+        )
+
+    @api.model
     def action_run_dlc_alert(self):
         """Entry point for the daily DLC cron.
 
-        Scans stock.lot where expiration_date <= today + 7 days and no existing
-        DLC Alert activity. For each qualifying lot, schedules a mail.activity
-        for the warehouse responsible AND emails the recipients set in the
-        Inventory settings — the warehouse responsible when none is set —
-        through the ``mail_template_dlc_alert`` template (TASK-019). Lots
-        already carrying the activity are skipped, so the email is sent once
-        per lot.
+        Alerts the lots of ``_dlc_alert_lines`` (pallets still in stock, expiry
+        date within the configured threshold). For each lot without an open
+        DLC Alert activity, and whose activity was not already handled for the
+        same expiry date, schedules a mail.activity for the warehouse
+        responsible AND emails the recipients set in the Inventory settings —
+        the warehouse responsible when none is set — through the
+        ``mail_template_dlc_alert`` template (TASK-019): the email leaves only
+        with a new activity. Then runs the missing traceability check of
+        ``wms_pallet``, whose own cron is switched off.
         """
         self._wms_check_snapshot_manager(
             _(
@@ -742,47 +785,59 @@ class WmsStockSnapshot(models.Model):
                 "de péremption : elle écrit à des tiers et crée des activités."
             )
         )
-        threshold = fields.Datetime.now() + timedelta(days=7)
-        lots = self.env["stock.lot"].search(
-            [
-                ("expiration_date", "!=", False),
-                ("expiration_date", "<=", threshold),
-            ]
-        )
+        # La DLC d'un lot est la plus proche de ses lignes alertées.
+        expiry_by_lot = {}
+        for line in self._dlc_alert_lines().filtered("lot_id"):
+            expiry_by_lot.setdefault(line.lot_id, line.expiry_date)
+        lots = self.env["stock.lot"].union(expiry_by_lot)
         alert_type = self._dlc_alert_type()
+        open_ids = set(
+            self.env["mail.activity"]
+            .search(
+                [
+                    ("res_model", "=", "stock.lot"),
+                    ("res_id", "in", lots.ids),
+                    ("activity_type_id", "=", alert_type.id),
+                ]
+            )
+            .mapped("res_id")
+        )
         responsible_partner = self._dlc_responsible_partner()
         responsible_user = responsible_partner.user_ids[:1]
         # Le courriel part aux destinataires réglés ; sans réglage valable, au
         # responsable d'entrepôt comme avant. L'activité garde ce responsable.
         recipients = self._dlc_configured_recipients() or responsible_partner
         template = self.env.ref("wms_stock_snapshot.mail_template_dlc_alert")
+        days = self._dlc_alert_days()
 
         created = 0
         skipped = 0
-        for lot in lots:
-            # Check no existing DLC Alert activity on this lot
-            existing_activity = self.env["mail.activity"].search_count(
-                [
-                    ("res_model", "=", "stock.lot"),
-                    ("res_id", "=", lot.id),
-                    ("activity_type_id", "=", alert_type.id),
-                ]
-            )
-            if existing_activity:
+        for lot, expiry in expiry_by_lot.items():
+            # Une activité ouverte, ou déjà posée pour cette même DLC : rien.
+            # L'échéance de l'activité se reporte ; la DLC alertée, notée sur
+            # le lot, non.
+            if lot.id in open_ids:
+                # Activité ouverte avant que la DLC alertée soit notée.
+                if not lot.wms_dlc_alerted_expiry:
+                    lot.wms_dlc_alerted_expiry = expiry
+                skipped += 1
+                continue
+            if lot.wms_dlc_alerted_expiry == expiry:
                 skipped += 1
                 continue
 
-            exp_date_str = fields.Date.to_string(lot.expiration_date.date())
             lot.activity_schedule(
                 activity_type_id=alert_type.id,
                 summary=_("DLC: %(lot)s expire le %(date)s") % {
                     "lot": lot.name,
-                    "date": exp_date_str,
+                    "date": fields.Date.to_string(expiry),
                 },
-                date_deadline=lot.expiration_date.date(),
+                date_deadline=expiry,
                 user_id=responsible_user.id if responsible_user else self.env.uid,
             )
-            template.send_mail(
+            lot.wms_dlc_alerted_expiry = expiry
+            # Le courriel dit la DLC de l'activité et le seuil réglé.
+            template.with_context(wms_dlc_expiry=expiry, wms_dlc_days=days).send_mail(
                 lot.id,
                 email_values={
                     "recipient_ids": [(4, partner.id) for partner in recipients]
@@ -795,6 +850,21 @@ class WmsStockSnapshot(models.Model):
             created,
             skipped,
         )
+        self.env["wms.pallet"]._cron_missing_traceability_alert()
+
+    @api.model
+    def _wms_disable_pallet_traceability_cron(self):
+        """L'alerte DLC lance le contrôle de traçabilité : sa tâche propre s'arrête.
+
+        L'enregistrement de ``wms_pallet`` est en noupdate : sa donnée ne le
+        désactiverait pas sur une base existante. Appelé à chaque installation
+        et mise à jour de ce module.
+        """
+        cron = self.env.ref(
+            "wms_pallet.ir_cron_missing_traceability_alert", raise_if_not_found=False
+        )
+        if cron and cron.active:
+            cron.active = False
 
     # ── Threshold alert (TASK-019) ───────────────────────────────────────
 

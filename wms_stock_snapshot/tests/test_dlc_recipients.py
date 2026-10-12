@@ -8,11 +8,8 @@ contact de l'entrepôt ; vide, ou sans contact interne valable, l'alerte part
 comme avant. L'activité « Alerte DLC » garde son responsable.
 """
 
-from datetime import timedelta
-
 from lxml import etree
 
-from odoo import fields
 from odoo.exceptions import ValidationError
 from odoo.tests import Form
 from odoo.tests.common import TransactionCase, new_test_user
@@ -81,14 +78,7 @@ class TestDlcAlertRecipients(SnapshotFixtureMixin, TransactionCase):
         return portal.partner_id | lone | shared.partner_id
 
     def _lot(self, name):
-        return self.env["stock.lot"].create(
-            {
-                "name": name,
-                "product_id": self.product_dlc.id,
-                "company_id": self.env.company.id,
-                "expiration_date": fields.Datetime.now() + timedelta(days=2),
-            }
-        )
+        return self._wms_dlc_lot(self.product_dlc, name, 2)
 
     def _alert_mail(self, lot):
         self.Snapshot.action_run_dlc_alert()

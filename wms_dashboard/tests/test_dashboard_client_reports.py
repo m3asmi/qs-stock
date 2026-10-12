@@ -187,6 +187,47 @@ class TestDashboardExpiryAlertSeparation(TestDashboardClientReportsBase):
         self.assertNotIn(self.lot_far.id, far_ids)
 
 
+class TestDashboardExpiryAlertMatchesCron(TestDashboardClientReportsBase):
+    """The report and the DLC cron of wms_stock_snapshot list the same lots."""
+
+    def _report_lots(self):
+        report_model = self.env["report.wms_dashboard.report_wms_dashboard_expiry_alert"]
+        expired, near_expiry = report_model._get_alert_lines(self.owner_a.id)
+        return (expired | near_expiry).lot_id
+
+    def _cron_lots(self):
+        snapshot = self.env["wms.stock.snapshot"]
+        snapshot.action_run_dlc_alert()
+        activities = self.env["mail.activity"].search(
+            [
+                ("res_model", "=", "stock.lot"),
+                ("activity_type_id", "=", snapshot._dlc_alert_type().id),
+            ]
+        )
+        lots = self.env["stock.lot"].browse(activities.mapped("res_id"))
+        return lots.filtered(lambda lot: lot in (self.lot_expired | self.lot_near | self.lot_far))
+
+    def test_report_and_cron_list_the_same_lots(self):
+        params = self.env["ir.config_parameter"].sudo()
+        for days, expected in (
+            ("7", self.lot_expired | self.lot_near),
+            ("90", self.lot_expired | self.lot_near | self.lot_far),
+        ):
+            with self.subTest(days=days):
+                params.set_str("wms_stock_snapshot.dlc_alert_days", days)
+                self.assertEqual(self._report_lots(), expected)
+                self.assertEqual(self._cron_lots(), expected)
+
+    def test_report_horizon_follows_the_setting(self):
+        self.env["ir.config_parameter"].sudo().set_str(
+            "wms_stock_snapshot.dlc_alert_days", "90"
+        )
+        report_model = self.env["report.wms_dashboard.report_wms_dashboard_expiry_alert"]
+        values = report_model._get_report_values([], {"owner_id": self.owner_a.id})
+        self.assertEqual(values["horizon_days"], 90)
+        self.assertIn(self.lot_far, values["near_expiry"].lot_id)
+
+
 class TestDashboardClientReportsRenderReadOnly(TestDashboardClientReportsBase):
     def _render_html(self, report_name, wizard, data):
         html, _mime = self.env["ir.actions.report"]._render_qweb_html(

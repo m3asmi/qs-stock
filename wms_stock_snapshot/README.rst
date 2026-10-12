@@ -21,10 +21,25 @@ Paramètres, bloc « Opérations ». Chacun est un paramètre système
 (``ir.config_parameter``) qui contient des ids ``res.partner`` séparés par des
 virgules ; la vérification de mise en service lit ces clés telles quelles.
 
+``wms_stock_snapshot.dlc_alert_days``
+    Seuil de l'alerte DLC, en jours (« Seuil de l'alerte DLC », 7 par défaut ;
+    une valeur absente, illisible ou nulle vaut 7). La tâche planifiée
+    « Alerte quotidienne de péremption (DLC) » signale les lots dont une ligne
+    de palette encore en stock (ni expédiée, ni épuisée) porte une DLC
+    (``wms.pallet.lot.expiry_date``) au plus tard à ce seuil, périmés compris.
+    Le rapport « Produits proches péremption, produits périmés » du tableau de
+    bord lit la même sélection.
+
+    - Une activité « Alerte DLC » par lot, ouverte jusqu'à son traitement ;
+      traitée, elle n'est pas recréée pour la même DLC.
+    - Le courriel part seulement quand l'activité est créée.
+    - La même tâche lance le contrôle de traçabilité manquante de
+      ``wms_pallet`` ; la tâche propre de ce contrôle est désactivée à chaque
+      installation ou mise à jour de ce module.
+
 ``wms_stock_snapshot.dlc_recipient_ids``
-    Destinataires du courriel de l'alerte DLC, envoyé une fois par lot qui
-    expire dans les sept jours (tâche planifiée « Alerte quotidienne de
-    péremption (DLC) »).
+    Destinataires du courriel de l'alerte DLC, envoyé une fois par activité
+    créée.
 
     - Seuls les contacts d'utilisateurs internes actifs sont acceptés : un
       contact sans utilisateur, un contact du portail, ou un contact qu'un

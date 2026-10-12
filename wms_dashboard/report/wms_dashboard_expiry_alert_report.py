@@ -2,24 +2,21 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Client report: "Produits proches péremption, produits périmés" (alerte) — an
 owner-scoped, read-only listing of ``wms.pallet.lot`` lines split in two:
-already expired, and expiring within the J+7 horizon.
+already expired, and expiring within the DLC alert threshold.
 
-J+7 reuses the horizon of ``wms_stock_snapshot``'s own DLC cron
-(``action_run_dlc_alert``) so the two alerts agree on what "soon" means — but
-this report reads ``wms.pallet.lot.expiry_date``, never
-``stock.lot.expiration_date`` as that cron does (project rule, see
-``wms_reports.models.stock_picking``), and it creates no
+The lines come from ``wms.stock.snapshot._dlc_alert_lines``, the selection of
+the DLC cron (``action_run_dlc_alert``), with the threshold set in the
+Inventory settings: the report and the cron list the same lots. It reads
+``wms.pallet.lot.expiry_date``, never ``stock.lot.expiration_date`` (project
+rule, see ``wms_reports.models.stock_picking``), and it creates no
 ``mail.activity`` and writes nothing (Regression 4): it is a read-only pull,
-the cron is the push side and is untouched (Exclus).
+the cron is the push side.
 """
 import logging
-from datetime import timedelta
 
 from odoo import fields, models
 
 _logger = logging.getLogger(__name__)
-
-_ALERT_HORIZON_DAYS = 7
 
 
 class WmsDashboardExpiryAlertReport(models.AbstractModel):
@@ -29,19 +26,17 @@ class WmsDashboardExpiryAlertReport(models.AbstractModel):
     _inherit = "report.report_xlsx.abstract"
     _description = "Expiry Alert Report (proche péremption / périmé)"
 
+    def _alert_days(self):
+        return self.env["wms.stock.snapshot"]._dlc_alert_days()
+
     def _get_alert_lines(self, owner_id):
         """Return (expired, near_expiry) wms.pallet.lot recordsets, sorted by expiry."""
         today = fields.Date.today()
-        horizon = today + timedelta(days=_ALERT_HORIZON_DAYS)
-        domain = [
-            ("owner_id", "=", owner_id),
-            ("expiry_date", "!=", False),
-            ("pallet_id.state", "not in", ["shipped", "depleted", "cancelled"]),
-        ]
-        lines = self.env["wms.pallet.lot"].search(domain, order="expiry_date, lot_id")
+        lines = self.env["wms.stock.snapshot"]._dlc_alert_lines(
+            [("owner_id", "=", owner_id)]
+        )
         expired = lines.filtered(lambda line: line.expiry_date < today)
-        near_expiry = lines.filtered(lambda line: today <= line.expiry_date <= horizon)
-        return expired, near_expiry
+        return expired, lines - expired
 
     def _get_report_values(self, docids, data=None):
         owner_id = data and data.get("owner_id")
@@ -58,7 +53,7 @@ class WmsDashboardExpiryAlertReport(models.AbstractModel):
             "near_expiry": near_expiry,
             "owner": owner,
             "owner_name": owner_name,
-            "horizon_days": _ALERT_HORIZON_DAYS,
+            "horizon_days": self._alert_days(),
             "data": data or {},
         }
 
@@ -107,6 +102,6 @@ class WmsDashboardExpiryAlertReport(models.AbstractModel):
         row = self._write_alert_section(sheet, row, "Produits périmés", expired, bold, number_fmt)
         self._write_alert_section(
             sheet, row,
-            f"Produits proches péremption (J+{_ALERT_HORIZON_DAYS})",
+            f"Produits proches péremption (J+{self._alert_days()})",
             near_expiry, bold, number_fmt,
         )

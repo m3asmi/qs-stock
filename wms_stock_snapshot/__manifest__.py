@@ -2,11 +2,13 @@
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 {
     "name": "Stock Snapshot",
-    "version": "20.0.2.1.0",
+    "version": "20.0.2.2.0",
     "author": "Qamar Soft",
     "summary": "Stock-at-a-date snapshots (monthly/daily with retention) + DLC/expiry email alerts and forfait threshold alerts for third-party-logistics owner stock billing.",
     "category": "Inventory",
-    "depends": ["stock", "mail", "product_expiry"],
+    # wms_pallet : l'alerte DLC lit la DLC des lignes de lot des palettes en
+    # stock, et lance le contrôle de traçabilité manquante de ce module.
+    "depends": ["stock", "mail", "product_expiry", "wms_pallet"],
     "data": [
         "data/ir_cron.xml",
         "data/mail_templates.xml",

@@ -301,7 +301,13 @@ class TestWmsServiceEventEvidence(ServiceAccessoireMixin):
             places=2,
         )
         move = self._generate(self.contract)
-        self.assertAlmostEqual(move.amount_untaxed, 40.0, places=2)
+        current = move.invoice_line_ids.filtered(lambda line: not line.wms_origin_month)
+        self.assertAlmostEqual(current.price_subtotal, 40.0, places=2)
+        # Le contrat n'a pas de date de début : la prestation d'avril, jamais
+        # facturée, arrive sur sa propre ligne (décision du 11 octobre 2026).
+        april = move.invoice_line_ids - current
+        self.assertEqual(april.wms_origin_month, datetime.date(2026, 4, 1))
+        self.assertAlmostEqual(april.quantity, 100.0, places=2)
 
     def test_event_of_another_contract_is_not_billed_here(self):
         """Le rapprochement se fait sur le contrat, jamais sur le seul client :

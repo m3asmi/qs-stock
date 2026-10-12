@@ -4,6 +4,7 @@ import logging
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
+from odoo.tools import float_compare
 
 from ._evidence_capability import (
     has_evidence_write_capability,
@@ -107,6 +108,7 @@ _LOCKED_LINE_FINANCIAL_FIELDS = {
     "tax_base_amount",
     "extra_tax_data",
     "contract_line_id",
+    "wms_origin_month",
     "balance",
     "amount_currency",
     "debit",
@@ -501,6 +503,9 @@ class AccountMove(models.Model):
                     fields=", ".join(sorted(touched)),
                 )
             )
+        if vals.get("state", "cancel") != "cancel":
+            # Même garde que button_draft, pour une écriture directe de l'état.
+            self._wms_check_services_not_billed_again()
         if "x_wms_validation_state" in vals and not has_evidence_write_capability(self):
             raise UserError(
                 _("3PL invoice validation state cannot be changed directly.")
@@ -539,7 +544,32 @@ class AccountMove(models.Model):
 
     def button_draft(self):
         self._wms_check_financial_evidence_lifecycle(_("reset to draft"))
+        self._wms_check_services_not_billed_again()
         return super().button_draft()
+
+    def _wms_check_services_not_billed_again(self):
+        """Une facture annulée rend ses prestations à la facturation suivante.
+
+        Si l'une d'elles a changé ou a été refacturée depuis, la facture ne
+        revient plus : elle la facturerait une seconde fois. Chaque ligne de
+        prestations doit encore porter exactement les quantités qu'elle facture.
+        """
+        # sudo : qui annule une facture ne lit pas forcément les prestations.
+        Event = self.env["wms.service.event"].sudo()
+        lines = self.filtered(lambda move: move.state == "cancel").invoice_line_ids
+        for line in lines.filtered(
+            lambda line: line.contract_line_id.qty_type == "wms_service"
+        ):
+            billed = sum(Event.search([("invoice_line_id", "=", line.id)]).mapped("quantity"))
+            if float_compare(billed, line.quantity, precision_digits=2):
+                raise UserError(
+                    _(
+                        "The invoice %(move)s cannot be reset to draft: its "
+                        "services changed or were billed again since it was "
+                        "cancelled.",
+                        move=line.move_id.display_name,
+                    )
+                )
 
     def unlink(self):
         self._wms_check_financial_evidence_lifecycle(_("deleted"))
@@ -583,6 +613,15 @@ class AccountMoveLine(models.Model):
         related="move_id.x_wms_period_end",
         store=True,
         string="3PL Period End",
+    )
+    wms_origin_month = fields.Date(
+        string="3PL Month of Origin",
+        readonly=True,
+        copy=False,
+        index=True,
+        help="First day of the month a late item belongs to: entered after "
+        "that month's invoice, it is billed on this one. Empty for the items "
+        "of the invoice period.",
     )
     wms_forfait_portion = fields.Selection(
         selection=[
@@ -1061,7 +1100,30 @@ class AccountMoveLine(models.Model):
                     fields=", ".join(sorted(touched)),
                 )
             )
+        if touched and self._wms_bills_services():
+            raise UserError(
+                _(
+                    "This invoice line billed services: cancel its invoice "
+                    "before changing it."
+                )
+            )
         return super().write(vals)
+
+    def _wms_bills_services(self):
+        """Une de ces lignes, d'une facture non annulée, porte-t-elle des
+        prestations ? La changer ou la supprimer laisserait des prestations
+        liées sans facture qui les facture : seule l'annulation les rend."""
+        if has_evidence_write_capability(self):
+            return False
+        standing = self.filtered(lambda line: line.parent_state != "cancel")
+        # sudo : l'existence d'un lien suffit, quels que soient les droits sur
+        # les prestations.
+        return bool(
+            standing
+            and self.env["wms.service.event"]
+            .sudo()
+            .search_count([("invoice_line_id", "in", standing.ids)], limit=1)
+        )
 
     def unlink(self):
         if self._wms_financial_evidence_moves():
@@ -1069,6 +1131,13 @@ class AccountMoveLine(models.Model):
                 _(
                     "This invoice line cannot be deleted because its invoice "
                     "is immutable financial evidence."
+                )
+            )
+        if self._wms_bills_services():
+            raise UserError(
+                _(
+                    "This invoice line billed services: cancel its invoice "
+                    "before deleting it."
                 )
             )
         return super().unlink()

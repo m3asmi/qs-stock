@@ -1,11 +1,13 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 import logging
+from datetime import datetime, time, timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
 from .wms_billing_stock_basis import WMS_PALLET_RECEIVED_STATES
+from .wms_service_event import WMS_BILLABLE_SERVICE_STATE, WMS_UNBILLED_SERVICE_DOMAIN
 from .wms_tariff_config import TARIFF_MODEL_QTY_TYPES
 
 _logger = logging.getLogger(__name__)
@@ -66,6 +68,10 @@ _OVERRUN_INSURANCE_PENDING_KEY = "wms_3pl_billing.pending_overrun_insurance"
 # qu'elle alimente. Le gel de l'assiette sur cette ligne se fait
 # strictement après le succès réel de account.move.create().
 _STORAGE_BASIS_PENDING_KEY = "wms_3pl_billing.pending_storage_basis"
+
+# Même patron pour les prestations accessoires comptées, rattachées à leur
+# ligne de facture après sa création : une prestation ne se facture qu'une fois.
+_SERVICE_PENDING_KEY = "wms_3pl_billing.pending_service_events"
 
 
 class ContractLine(models.Model):
@@ -731,7 +737,7 @@ class ContractLine(models.Model):
         )
         return total
 
-    def _wms_stash_pending_risk_coverage(self, pallets):
+    def _wms_stash_pending_risk_coverage(self, pallets, origin_month=False):
         """Mémoriser les palettes candidates à la couverture de risque.
 
         ``account.move.line`` n'existe pas encore au moment où
@@ -746,16 +752,19 @@ class ContractLine(models.Model):
         mutées : l'entrée reste simplement non récupérée dans
         ``cr.precommit.data`` jusqu'à la fin de la transaction, sans effet
         sur la base.
+
+        ``origin_month`` sépare les palettes d'un mois déjà facturé, qui ont
+        leur propre ligne, de celles de la période.
         """
         self.ensure_one()
         data = self.env.cr.precommit.data.setdefault(_RISK_COVERAGE_PENDING_KEY, {})
-        data[self.id] = pallets
+        data[(self.id, origin_month)] = pallets
 
-    def _wms_pop_pending_risk_coverage_pallets(self):
+    def _wms_pop_pending_risk_coverage_pallets(self, origin_month=False):
         """Récupérer et oublier les palettes en attente de rapprochement."""
         self.ensure_one()
         data = self.env.cr.precommit.data.get(_RISK_COVERAGE_PENDING_KEY, {})
-        return data.pop(self.id, self.env["wms.pallet"])
+        return data.pop((self.id, origin_month), self.env["wms.pallet"])
 
     def _qty_forfait(self, tariff, period_first_date, period_last_date, bill_amount=True):
         """Compute flat-rate forfait + overflow.
@@ -1225,17 +1234,121 @@ class ContractLine(models.Model):
         automatique que personne n'a validée n'a été attestée par personne.
         """
         self.ensure_one()
+        return self._wms_unbilled_service_events(
+            [("date", ">=", period_first_date), ("date", "<=", period_last_date)]
+        )
+
+    def _wms_unbilled_service_events(self, date_domain):
+        """Les prestations confirmées de la ligne qu'aucune facture ne porte."""
+        self.ensure_one()
         if not self.wms_service_catalog_id:
             return self.env["wms.service.event"]
         return self.env["wms.service.event"].search(
             [
                 ("contract_id", "=", self.contract_id.id),
                 ("catalog_id", "=", self.wms_service_catalog_id.id),
-                ("state", "=", "confirmed"),
-                ("date", ">=", period_first_date),
-                ("date", "<=", period_last_date),
+                ("state", "=", WMS_BILLABLE_SERVICE_STATE),
+                *date_domain,
+                *WMS_UNBILLED_SERVICE_DOMAIN,
             ]
         )
+
+    def _wms_stash_pending_service_events(self, events, origin_month=False):
+        """Même patron que la couverture du risque : les prestations comptées
+        ne sont rattachées à leur ligne qu'après la création de la facture."""
+        self.ensure_one()
+        data = self.env.cr.precommit.data.setdefault(_SERVICE_PENDING_KEY, {})
+        data[(self.id, origin_month)] = events
+
+    def _wms_pop_pending_service_events(self, origin_month=False):
+        self.ensure_one()
+        data = self.env.cr.precommit.data.get(_SERVICE_PENDING_KEY, {})
+        return data.pop((self.id, origin_month), self.env["wms.service.event"])
+
+    # ── Éléments arrivés après la facture de leur mois (11 octobre 2026) ──
+
+    def _wms_late_months(self, period_first_date):
+        """Ce qui reste à facturer d'avant la période, par mois d'origine.
+
+        Une prestation confirmée ou une palette reçue datée d'un mois déjà
+        facturé, mais saisie après sa facture, se facture sur la suivante.
+        Seuls les éléments datés du début du contrat à la veille de la
+        période comptent. Rend ``[(premier jour du mois, quantité)]`` et
+        mémorise les éléments comptés, rattachés après la création de la
+        facture. Une palette se facture au montant figé à sa réception, au
+        taux de la version en vigueur ce mois-là, et seulement si un tarif de
+        couverture y était en vigueur.
+        """
+        self.ensure_one()
+        items = self._wms_late_items(period_first_date)
+        if not items:
+            return []
+        line = self.with_company(self.contract_id.company_id)
+        line._check_contract_validated()
+        is_service = line.qty_type == "wms_service"
+
+        def month_of(item):
+            day = item.date if is_service else item.reception_datetime.date()
+            return day.replace(day=1)
+
+        months = []
+        for month in sorted({month_of(item) for item in items}):
+            month_items = items.filtered(lambda item, month=month: month_of(item) == month)
+            if is_service:
+                line._wms_stash_pending_service_events(month_items, month)
+                months.append((month, sum(month_items.mapped("quantity"))))
+                continue
+            if not line._get_tariff_config(month):
+                continue
+            for pallet in month_items:
+                pallet._wms_check_ready_for_risk_coverage()
+            line._wms_stash_pending_risk_coverage(month_items, month)
+            months.append((month, sum(month_items.mapped("risk_coverage_amount"))))
+        return months
+
+    def _wms_late_items(self, period_first_date):
+        """Les éléments non facturés datés du contrat avant la période.
+
+        Lecture seule : ni mémorisation ni contrôle. Bornés par le début et
+        la fin du contrat : un contrat terminé facture encore ses retards,
+        jamais ce qui a suivi sa fin.
+        """
+        self.ensure_one()
+        line = self.with_company(self.contract_id.company_id)
+        if line.qty_type == "wms_service":
+            empty = self.env["wms.service.event"]
+        elif line.qty_type == "wms_insurance":
+            empty = self.env["wms.pallet"]
+        else:
+            return None
+        since, end = line.contract_id._wms_billing_bounds(line.contract_id)
+        before = period_first_date
+        if end:
+            before = min(before, end + timedelta(days=1))
+        if since and since >= before:
+            return empty
+        if line.qty_type == "wms_insurance":
+            return line._wms_late_risk_coverage_pallets(since, before)
+        date_domain = [("date", "<", before)]
+        if since:
+            date_domain.append(("date", ">=", since))
+        return line._wms_unbilled_service_events(date_domain)
+
+    def _wms_late_risk_coverage_pallets(self, since, before):
+        """Palettes reçues avant la période dont la couverture reste à facturer."""
+        owner = self._get_owner()
+        if not owner:
+            return self.env["wms.pallet"]
+        domain = [
+            ("owner_id", "=", owner.id),
+            ("company_id", "=", self.contract_id.company_id.id),
+            ("state", "in", WMS_PALLET_RECEIVED_STATES),
+            ("risk_coverage_invoiced", "=", False),
+            ("reception_datetime", "<", datetime.combine(before, time.min)),
+        ]
+        if since:
+            domain.append(("reception_datetime", ">=", datetime.combine(since, time.min)))
+        return self.env["wms.pallet"].search(domain)
 
     def _qty_services(self, period_first_date, period_last_date):
         """Quantité SERV de la période : la somme des prestations rendues.
@@ -1249,6 +1362,7 @@ class ContractLine(models.Model):
         """
         self.ensure_one()
         events = self._wms_service_events(period_first_date, period_last_date)
+        self._wms_stash_pending_service_events(events)
         qty = sum(events.mapped("quantity"))
         _logger.debug(
             "wms_3pl_billing: SERV line %s service=%s period=%s→%s events=%s qty=%s",

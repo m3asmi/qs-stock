@@ -7,6 +7,7 @@ from dateutil.relativedelta import relativedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tools import format_date
 
 from ._evidence_capability import (
     has_evidence_write_capability,
@@ -260,6 +261,16 @@ class ContractContract(models.Model):
         first = max(period_start, start) if start else period_start
         last = min(period_end, end) if end else period_end
         return (first, last) if first <= last else None
+
+    def _wms_has_late_items(self, period_start):
+        """Le contrat validé a-t-il des éléments d'avant la période à facturer ?"""
+        self.ensure_one()
+        if self.x_wms_validation_state not in ("validated", "invoiced"):
+            return False
+        return any(
+            line._wms_late_items(period_start)
+            for line in self._wms_billable_contract_lines(self)
+        )
 
     def _wms_other_billing_contracts(self):
         """Les autres contrats de facturation actifs du client dans la société."""
@@ -540,8 +551,10 @@ class ContractContract(models.Model):
                 ("contract_line_ids.qty_type", "in", list(WMS_QTY_TYPE_KEYS)),
             ]
         ).filtered(
-            # Un contrat qui commence après le mois ou finit avant n'est pas facturé.
+            # Un contrat qui commence après le mois ou finit avant n'est pas
+            # facturé, sauf ce qui lui est arrivé après sa dernière facture.
             lambda contract: contract._wms_billing_window(period_start, period_end)
+            or contract._wms_has_late_items(period_start)
         )
 
         created_count = 0
@@ -834,7 +847,14 @@ class ContractContract(models.Model):
 
     @api.model
     def _wms_invoice_line_command(
-        self, line, contract, company, quantity, forfait_portion=False, extra_vals=None
+        self,
+        line,
+        contract,
+        company,
+        quantity,
+        forfait_portion=False,
+        extra_vals=None,
+        origin_month=False,
     ):
         company_line = line.with_company(company)
         taxes = company_line.product_id.taxes_id.filtered(
@@ -846,6 +866,18 @@ class ContractContract(models.Model):
             # (art. 145-III-5°) exige « les prix, quantité et nature » des
             # services rendus, et un dépassement n'est pas le forfait.
             name = _("%(name)s — dépassement", name=name)
+        if origin_month:
+            # Un élément arrivé après la facture de son mois : la ligne dit
+            # de quel mois il est, dans la langue du client.
+            name = "%s — %s" % (
+                name,
+                format_date(
+                    self.env,
+                    origin_month,
+                    lang_code=contract.partner_id.lang,
+                    date_format="MMMM y",
+                ),
+            )
         line_vals = {
             "product_id": line.product_id.id,
             "name": name,
@@ -857,6 +889,7 @@ class ContractContract(models.Model):
             "tax_ids": [(6, 0, taxes.ids)],
             "contract_line_id": line.id,
             "wms_forfait_portion": forfait_portion,
+            "wms_origin_month": origin_month,
         }
         if not line_vals["account_id"]:
             # Ni l'article ni sa catégorie n'ont de compte de produits :
@@ -877,6 +910,7 @@ class ContractContract(models.Model):
     def _wms_finalize_generated_invoice(self, billing_model, values, contract):
         move = billing_model._wms_create_billing_move(values)
         billing_model._wms_link_risk_coverage_invoice_lines(move)
+        billing_model._wms_link_service_event_invoice_lines(move)
         billing_model._wms_link_overrun_episode_invoice_lines(move)
         billing_model._wms_link_storage_basis_invoice_lines(move)
         _logger.info(
@@ -896,14 +930,16 @@ class ContractContract(models.Model):
         # Les jours du mois que le contrat couvre : ses événements s'y bornent.
         window = contract._wms_billing_window(period_start, period_end)
         wms_lines = self._wms_billable_contract_lines(contract)
-        if not window or not wms_lines:
+        if not wms_lines:
             return None
         company = contract.company_id or self.env.company
         billing_model = self.with_company(company)
         invoice_vals = self._wms_invoice_values(
             contract, company, period_start, period_end
         )
-        for line in wms_lines:
+        # Sans jour couvert dans la période (contrat terminé), seuls ses
+        # éléments arrivés en retard se facturent, plus bas.
+        for line in wms_lines if window else wms_lines.browse():
             qty = line._get_quantity_to_invoice(period_start, period_end, period_end)
             if line.qty_type == "wms_forfait":
                 # INV-110 : le forfait et son dépassement sont deux
@@ -972,6 +1008,21 @@ class ContractContract(models.Model):
                         extra_vals=extra_vals,
                     )
                 )
+        # Décision du 11 octobre 2026 : ce qui est arrivé après la facture de
+        # son mois se facture ici, une ligne par mois d'origine.
+        for line in wms_lines:
+            for month, qty in line._wms_late_months(period_start):
+                if line.qty_type == "wms_service":
+                    # INV-111 : même règle d'affichage que la ligne du mois.
+                    keep = bool(line.price_unit or line.wms_service_catalog_id.show_when_zero)
+                else:
+                    keep = qty != 0.0
+                if keep:
+                    invoice_vals["invoice_line_ids"].append(
+                        self._wms_invoice_line_command(
+                            line, contract, company, qty, origin_month=month
+                        )
+                    )
         if not invoice_vals["invoice_line_ids"]:
             return None
         return self._wms_finalize_generated_invoice(
@@ -1018,13 +1069,45 @@ class ContractContract(models.Model):
             contract_line = inv_line.contract_line_id
             if not contract_line or contract_line.qty_type != "wms_insurance":
                 continue
-            pallets = contract_line._wms_pop_pending_risk_coverage_pallets()
+            pallets = contract_line._wms_pop_pending_risk_coverage_pallets(
+                inv_line.wms_origin_month
+            )
             if pallets:
                 with_risk_link_capability(pallets).write(
                     {
                         "risk_coverage_invoiced": True,
                         "risk_coverage_invoice_line_id": inv_line.id,
                     }
+                )
+
+    def _recurring_create_invoice(self, date_ref=False):
+        """Le bouton « Créer les factures » d'OCA facture lui aussi les
+        prestations et la couverture du risque : il les relie à ses lignes
+        comme la fin de mois, sinon elles reviendraient en retard le mois
+        suivant et seraient facturées deux fois."""
+        moves = super()._recurring_create_invoice(date_ref)
+        for move in moves:
+            self._wms_link_risk_coverage_invoice_lines(move)
+            self._wms_link_service_event_invoice_lines(move)
+        return moves
+
+    def _wms_link_service_event_invoice_lines(self, move):
+        """Relier chaque prestation facturée à sa ligne de facture.
+
+        Même patron que la couverture du risque : le lien n'est posé qu'après
+        la création réelle de la facture. Une prestation liée ne se facture
+        plus et ne se modifie plus tant que sa facture n'est pas annulée.
+        """
+        for inv_line in move.invoice_line_ids:
+            contract_line = inv_line.contract_line_id
+            if not contract_line or contract_line.qty_type != "wms_service":
+                continue
+            events = contract_line._wms_pop_pending_service_events(
+                inv_line.wms_origin_month
+            )
+            if events:
+                with_evidence_write_capability(events).write(
+                    {"invoice_line_id": inv_line.id}
                 )
 
     def _wms_link_storage_basis_invoice_lines(self, move):

@@ -73,6 +73,33 @@ class TestOverrunGapDeferral(TestWmsOverrunInsuranceBase):
             and (code is None or line.wms_billing_code == code)
         )
 
+    def test_episode_frozen_after_a_deferral_ends_at_its_closing_reading(self):
+        """Février reporté puis régularisé ; mars finit par 24 relevés en
+        dépassement, le 1er avril à minuit est sous le seuil. Avril fige
+        l'épisode à ce relevé de clôture : 24 heures, surveillé, comme la
+        facturation ordinaire l'aurait classé ; aucun montant ne change."""
+        self._february_with_gap()
+        self._invoice(FEB, FEB_END)
+        self._backfill_gap()
+        self._full_series(datetime.datetime(2026, 3, 1), [0] * 720 + [500] * 24)
+        march = self._invoice(MAR, MAR_END)
+        self.assertFalse(self._lines(march, portion="overrun"))
+        self._month_series(APR, APR_END, 0, 0)
+
+        april = self._invoice(APR, APR_END)
+
+        episode = self.Episode.search(
+            [
+                ("contract_id", "=", self.contract.id),
+                ("start_datetime", "=", datetime.datetime(2026, 3, 31)),
+            ]
+        )
+        self.assertEqual(episode.end_datetime, datetime.datetime(2026, 4, 1))
+        self.assertEqual((episode.duration_hours, episode.state), (24.0, "watched"))
+        self.assertFalse(episode.billed)
+        self.assertEqual(self._lines(april, portion="forfait").mapped("quantity"), [5000.0])
+        self.assertFalse(self._lines(april, portion="overrun"))
+
     def test_gap_month_goes_out_with_forfait_and_without_overrun(self):
         self._february_with_gap()
         move = self._invoice(FEB, FEB_END)

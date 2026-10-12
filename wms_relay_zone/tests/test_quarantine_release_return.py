@@ -406,6 +406,16 @@ class TestQuarantineReleaseReturn(TestWmsRelayZoneBase):
             package.quant_ids.filtered(lambda q: q.lot_id == lot_b).quantity, 10.0
         )
 
+    def test_the_owner_of_a_return_cannot_be_changed(self):
+        pallet, _package = self._quarantined_pallet()
+        picking = self._return(pallet)
+        other = self.env["res.partner"].create({"name": "Autre client QRR"})
+        with self.assertRaisesRegex(UserError, pallet.name):
+            picking.owner_id = other
+        self.assertEqual(picking.owner_id, pallet.owner_id)
+        # Réécrire le même propriétaire reste permis.
+        picking.owner_id = pallet.owner_id
+
     def test_reassigning_a_return_reserves_only_its_pallet(self):
         # Two pallets of the same owner and product in the zone: whatever the
         # removal order, a plain reservation of one of the two returns would

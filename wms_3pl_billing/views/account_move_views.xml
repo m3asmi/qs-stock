@@ -57,6 +57,7 @@
                 <field name="wms_contract_origin_id"/>
                 <field name="wms_period_start" optional="hide"/>
                 <field name="wms_period_end" optional="hide"/>
+                <field name="wms_origin_month" optional="show"/>
                 <field name="wms_billing_code"/>
                 <field name="wms_invoice_rubric"/>
                 <field name="quantity"/>

@@ -78,6 +78,7 @@
                        decoration-success="state == 'confirmed'"
                        decoration-warning="state == 'proposed'"
                        decoration-muted="state == 'discarded'"/>
+                <field name="invoice_line_id" optional="hide"/>
                 <field name="company_id" column_invisible="True"/>
             </list>
         </field>
@@ -112,6 +113,7 @@
                             <field name="user_id"/>
                             <field name="pallet_id"/>
                             <field name="picking_id"/>
+                            <field name="invoice_line_id" invisible="not invoice_line_id"/>
                             <field name="company_id"
                                    groups="base.group_multi_company"/>
                         </group>
@@ -137,6 +139,8 @@
                         domain="[('state', '=', 'proposed')]"/>
                 <filter name="filter_confirmed" string="Facturables"
                         domain="[('state', '=', 'confirmed')]"/>
+                <filter name="filter_not_invoiced" string="Non facturées"
+                        domain="[('state', '=', 'confirmed'), '|', ('invoice_line_id', '=', False), ('invoice_line_id.parent_state', '=', 'cancel')]"/>
                 <separator/>
                 <filter name="filter_date" string="Date de prestation" date="date"/>
                 <group>

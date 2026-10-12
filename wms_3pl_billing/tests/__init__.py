@@ -19,3 +19,4 @@ from . import test_billing_from_arrival  # noqa: F401
 from . import test_handling_per_pallet  # noqa: F401
 from . import test_tariff_versions  # noqa: F401
 from . import test_contract_dates  # noqa: F401
+from . import test_late_entries  # noqa: F401

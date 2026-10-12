@@ -1239,3 +1239,77 @@ msgstr "Confirmer cette facture ? Elle pourra ensuite être comptabilisée."
 #: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_contract_contract_wms_billing_form
 msgid "Renew the contract for an identical period?"
 msgstr "Reconduire le contrat pour une période identique ?"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move_line__wms_origin_month
+msgid "3PL Month of Origin"
+msgstr "Mois d'origine"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_account_move_line__wms_origin_month
+msgid ""
+"First day of the month a late item belongs to: entered after that month's "
+"invoice, it is billed on this one. Empty for the items of the invoice "
+"period."
+msgstr ""
+"Premier jour du mois auquel appartient un élément arrivé en retard : saisi "
+"après la facture de ce mois, il est facturé sur celle-ci. Vide pour les "
+"éléments de la période facturée."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_event__invoice_line_id
+msgid "Invoice Line"
+msgstr "Ligne de facture"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_wms_service_event__invoice_line_id
+msgid ""
+"Invoice line that billed this service, set by billing only. While its "
+"invoice is not cancelled, the service is billed and can no longer be "
+"changed."
+msgstr ""
+"Ligne de facture qui a facturé cette prestation, posée par la facturation "
+"seule. Tant que sa facture n'est pas annulée, la prestation est facturée et "
+"ne peut plus être modifiée."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_service_event.py:0
+msgid "Only billing links a service to an invoice line."
+msgstr "Seule la facturation rattache une prestation à une ligne de facture."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_service_event.py:0
+msgid ""
+"The service %(service)s is already invoiced and can no longer be changed, "
+"discarded or deleted."
+msgstr ""
+"La prestation %(service)s est déjà facturée : elle ne peut plus être "
+"modifiée, écartée ni supprimée."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The invoice %(move)s cannot be reset to draft: its services changed or were "
+"billed again since it was cancelled."
+msgstr ""
+"La facture %(move)s ne peut pas revenir en brouillon : ses prestations ont "
+"changé ou ont été refacturées depuis son annulation."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "This invoice line billed services: cancel its invoice before deleting it."
+msgstr ""
+"Cette ligne de facture a facturé des prestations : annulez sa facture avant "
+"de la supprimer."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "This invoice line billed services: cancel its invoice before changing it."
+msgstr ""
+"Cette ligne de facture a facturé des prestations : annulez sa facture avant "
+"de la modifier."

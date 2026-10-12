@@ -781,9 +781,13 @@ class WmsOverrunEpisode(models.Model):
         en cours y commence, jamais avant. Laissé ouvert, il ferait relire la
         série depuis lui, à travers le trou, et bloquerait un mois complet.
         Son dépassement, s'il en a un, est facturé par le recalcul du mois
-        ouvert, qui ne lit pas les épisodes. Il est figé à son dernier relevé
-        connu, comme une facture le ferait (une heure au moins : la fin suit
-        le début)."""
+        ouvert, qui ne lit pas les épisodes. Si la série, complète depuis son
+        début, montre son relevé de clôture au plus tard à la reprise, il est
+        clos à ce relevé avec les métriques de la facturation ordinaire
+        (:meth:`_compute_episode_metrics`) : 24 relevés suivis d'un relevé
+        sous le seuil font un épisode surveillé de 24 heures. Sinon il est
+        figé à son dernier relevé connu, comme une facture le ferait (une
+        heure au moins : la fin suit le début)."""
         stale = self.search(
             [
                 ("owner_id", "=", owner_id),
@@ -794,12 +798,42 @@ class WmsOverrunEpisode(models.Model):
             ]
         )
         for episode in stale:
+            closed = self._wms_closed_run_metrics(
+                owner_id, contract_id, episode.start_datetime, sync_start
+            )
+            if closed:
+                closed.pop("start_datetime")
+                episode.write(closed)
+                continue
             episode.write(
                 {
                     "end_datetime": episode.start_datetime
                     + timedelta(hours=max(episode.duration_hours, 1.0))
                 }
             )
+
+    @api.model
+    def _wms_closed_run_metrics(self, owner_id, contract_id, start, until):
+        """Métriques du dépassement commencé à ``start`` s'il se clôt, sans
+        heure manquante, par un relevé sous le seuil au plus tard à
+        ``until`` ; sinon ``None``. Lecture seule."""
+        Occupancy = self.env["wms.occupancy.record"]
+        run = Occupancy.browse()
+        expected = start
+        for reading in Occupancy._get_occupancy_series(
+            owner_id, start, until, contract_id=contract_id
+        ):
+            if reading.record_datetime != expected:
+                return None
+            if not reading.is_over_threshold:
+                if not run:
+                    return None
+                return self._compute_episode_metrics(
+                    run, closing_datetime=reading.record_datetime
+                )
+            run |= reading
+            expected += timedelta(hours=1)
+        return None
 
     @api.model
     def _wms_ideal_overrun(self, owner_id, contract_id, period_first_date, period_last_date):

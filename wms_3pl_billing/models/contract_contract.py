@@ -839,6 +839,8 @@ class ContractContract(models.Model):
             "x_wms_contract_id": contract.id,
             "x_wms_period_start": period_start,
             "x_wms_period_end": period_end,
+            # What OCA's _prepare_invoice sets, which this builder bypasses.
+            "invoice_origin": contract.name,
             "invoice_line_ids": [],
         }
         if contract.journal_id:

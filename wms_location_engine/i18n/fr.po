@@ -66,3 +66,44 @@ msgstr "Formats de palette"
 #: model_terms:ir.ui.view,arch_db:wms_location_engine.wms_pallet_dimension_view_form_location_engine
 msgid "Physical Dimensions"
 msgstr "Dimensions physiques"
+
+#. module: wms_location_engine
+#. odoo-python
+#: code:addons/wms_location_engine/models/wms_location_engine.py:0
+msgid "weight, quantity or package capacity exceeded"
+msgstr "capacité dépassée en poids, en quantité ou en nombre de colis"
+
+#. module: wms_location_engine
+#. odoo-python
+#: code:addons/wms_location_engine/models/wms_location_engine.py:0
+msgid "Location over capacity"
+msgstr "Emplacement au-delà de sa capacité"
+
+#. module: wms_location_engine
+#. odoo-python
+#: code:addons/wms_location_engine/models/wms_location_engine.py:0
+msgid ""
+"%(location)s cannot hold %(item)s: %(reasons)s. The move remains possible."
+msgstr ""
+"%(location)s ne peut pas recevoir %(item)s : %(reasons)s. Le mouvement reste "
+"possible."
+
+#. module: wms_location_engine
+#. odoo-python
+#: code:addons/wms_location_engine/models/stock_move_line.py:0
+msgid ""
+"%(location)s is reserved for %(client)s: %(item)s, owned by %(owner)s, "
+"cannot be put there."
+msgstr ""
+"%(location)s est réservé à %(client)s : %(item)s, propriété de %(owner)s, ne "
+"peut pas y entrer."
+
+#. module: wms_location_engine
+#. odoo-python
+#: code:addons/wms_location_engine/models/stock_move_line.py:0
+msgid ""
+"%(location)s is reserved for %(client)s: %(item)s has no owner and cannot be "
+"put there."
+msgstr ""
+"%(location)s est réservé à %(client)s : %(item)s n'a pas de propriétaire et ne "
+"peut pas y entrer."

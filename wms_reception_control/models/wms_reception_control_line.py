@@ -427,6 +427,28 @@ class WmsReceptionControlLine(models.Model):
                 continue
             line.product_id = pallet.product_id
 
+    @api.onchange("validated_location_id")
+    def _onchange_wms_capacity_warning(self):
+        """Avertir d'un emplacement retenu au-delà de sa capacité, sans bloquer.
+
+        Décision du 11 octobre 2026. La règle est celle du moteur optionnel
+        ``wms_location_engine`` : sans lui, rien n'est vérifié.
+        """
+        if "wms.location.engine" not in self.env:
+            return None
+        warning = self.env["wms.location.engine"].wms_capacity_warning(
+            self.validated_location_id,
+            self.product_id,
+            self.uom_id._compute_quantity(
+                self.quantity or self.carton_qty, self.product_id.uom_id
+            )
+            if self.uom_id and self.product_id
+            else self.quantity or self.carton_qty,
+            package=self.pallet_id.package_id,
+            pallet=self.pallet_id,
+        )
+        return {"warning": warning} if warning else None
+
     @api.model_create_multi
     def create(self, vals_list):
         if any("pending_lot_id" in vals for vals in vals_list):

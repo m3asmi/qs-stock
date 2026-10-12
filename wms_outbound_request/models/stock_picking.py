@@ -127,9 +127,14 @@ class StockPicking(models.Model):
         picking = self
         while picking and picking.id not in seen:
             seen.add(picking.id)
-            if picking.wms_outbound_request_id or (
-                picking.wms_direct_delivery_reason or ""
-            ).strip():
+            if (
+                picking.wms_outbound_request_id
+                or (picking.wms_direct_delivery_reason or "").strip()
+                # Une sortie créée par le serveur pour sa propre raison
+                # (crochet de wms_pallet), comme le retour d'une palette en
+                # quarantaine à son client.
+                or picking._wms_is_legitimate_server_origin()
+            ):
                 return True
             returned = picking.return_id
             if (

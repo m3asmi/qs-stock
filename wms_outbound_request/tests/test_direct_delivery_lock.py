@@ -7,6 +7,8 @@ pièce opposable. Seuls un retour, un reliquat, ou une dérogation motivée par
 un coordinateur ou un responsable logistique y échappent.
 """
 
+from unittest.mock import patch
+
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests.common import new_test_user, tagged
 
@@ -48,6 +50,22 @@ class TestDirectDeliveryLock(OutboundRequestCase):
     def test_operator_cannot_create_a_delivery_directly(self):
         with self.assertRaisesRegex(ValidationError, "client request"):
             self._create_as(self.operator)
+
+    def test_a_server_origin_opens_the_lock(self):
+        """Le crochet de ``wms_pallet`` : une sortie que le serveur crée pour
+        sa propre raison (retour d'une palette en quarantaine) passe, et son
+        reliquat aussi ; toute autre reste refusée."""
+        picking_class = type(self.env["stock.picking"])
+        with patch.object(
+            picking_class,
+            "_wms_is_legitimate_server_origin",
+            lambda picking: picking.origin == "SERVER-ORIGIN",
+        ):
+            picking = self._create_as(self.operator, origin="SERVER-ORIGIN")
+            backorder = picking.with_user(self.operator)._create_backorder_picking()
+            self.assertEqual(backorder.backorder_id, picking)
+            with self.assertRaisesRegex(ValidationError, "client request"):
+                self._create_as(self.operator, origin="ANYTHING")
 
     def test_operator_cannot_set_the_derogation_reason(self):
         with self.assertRaises(AccessError):

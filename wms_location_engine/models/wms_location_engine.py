@@ -162,6 +162,58 @@ class WmsLocationEngine(models.AbstractModel):
         return self._wms_fill_state_hint(location)
 
     @api.model
+    def wms_capacity_warning(
+        self, location, product, quantity, package=None, pallet=None, exclude_ids=()
+    ):
+        """Avertissement d'un choix de destination au-delà de sa capacité.
+
+        Décision du 11 octobre 2026 : dépasser la capacité d'un emplacement
+        avertit et reste possible. Les règles sont celles du post-filtre du
+        moteur — ``_check_can_be_used`` (poids, quantité, nombre de colis) et
+        le format de palette accepté par la catégorie de stockage. Renvoie le
+        dictionnaire ``warning`` d'un onchange, ou ``False``.
+        """
+        if not (location and product):
+            return False
+        reasons = []
+        # Format de palette : comme ``_wms_dimension_domain``, une catégorie
+        # de stockage sans capacité déclarée accepte tous les formats.
+        if pallet and location.storage_category_id.capacity_ids:
+            dimension_reason = self._wms_dimension_rejection_reason(pallet, location)
+            if dimension_reason:
+                reasons.append(dimension_reason)
+        if package and package.package_type_id:
+            location_qty = len(
+                location.quant_ids.package_id.filtered(
+                    lambda p: p.package_type_id == package.package_type_id
+                )
+            )
+        else:
+            location_qty = sum(
+                location.quant_ids.filtered(
+                    lambda q: q.product_id == product and q.quantity > 0
+                ).mapped("quantity")
+            )
+        if not location.with_context(
+            exclude_sml_ids=set(exclude_ids)
+        )._check_can_be_used(
+            product, quantity=quantity, package=package, location_qty=location_qty
+        ):
+            reasons.append(_("weight, quantity or package capacity exceeded"))
+        if not reasons:
+            return False
+        return {
+            "title": _("Location over capacity"),
+            "message": _(
+                "%(location)s cannot hold %(item)s: %(reasons)s. "
+                "The move remains possible.",
+                location=location.display_name,
+                item=(pallet or product).display_name,
+                reasons="; ".join(reasons),
+            ),
+        }
+
+    @api.model
     def _wms_free_slots(self, pallet, location):
         """Places restantes quand un plafond par type de colis est configuré.
 

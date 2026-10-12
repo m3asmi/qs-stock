@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html). -->
+<odoo>
+    <!-- A 3PL invoice (one a contract generated) prints the client code, the
+         billing period, its origin and the amount in words; any other
+         invoice prints as the standard one. -->
+    <template id="report_invoice_document" inherit_id="account.report_invoice_document">
+        <xpath expr="//div[@name='origin']" position="attributes">
+            <!-- The 3PL origin below replaces the contract reference. -->
+            <attribute name="t-if">o.invoice_origin and not o.x_wms_contract_id</attribute>
+        </xpath>
+        <xpath expr="//div[@name='customer_code']" position="before">
+            <!-- The contract's own client first: a child partner may carry
+                 its own code, distinct from its company's. -->
+            <t t-set="wms_client_code"
+               t-value="o.partner_id.wms_client_code or o.commercial_partner_id.wms_client_code"/>
+            <div class="col" name="wms_client_code"
+                 t-if="o.x_wms_contract_id and wms_client_code">
+                <strong>Client Code</strong>
+                <div t-out="wms_client_code"/>
+            </div>
+            <div class="col" name="wms_billing_period" t-if="o.x_wms_contract_id">
+                <strong>Billing Period</strong>
+                <div t-out="o._wms_print_period()"/>
+            </div>
+            <t t-set="wms_origin" t-value="o.x_wms_contract_id and o._wms_print_origin()"/>
+            <div class="col" name="wms_origin" t-if="wms_origin">
+                <strong>Origin</strong>
+                <div t-out="wms_origin"/>
+            </div>
+        </xpath>
+        <!-- The closing sentence replaces the standard words line, and does
+             not wait for the company setting that gates it. -->
+        <xpath expr="//p[@t-if='o.company_id.display_invoice_amount_total_words']" position="after">
+            <p class="lh-sm" name="wms_amount_total_words"
+               t-if="o.x_wms_contract_id and o.amount_total_words">
+                <span>This invoice is closed at the sum of:</span>
+                <span t-field="o.amount_total_words"/>
+            </p>
+        </xpath>
+        <xpath expr="//p[@t-if='o.company_id.display_invoice_amount_total_words']" position="attributes">
+            <attribute name="t-if">o.company_id.display_invoice_amount_total_words and not o.x_wms_contract_id</attribute>
+        </xpath>
+    </template>
+</odoo>

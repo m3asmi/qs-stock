@@ -4,7 +4,7 @@ import logging
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
-from odoo.tools import float_compare
+from odoo.tools import float_compare, format_date
 
 from ._evidence_capability import (
     has_evidence_write_capability,
@@ -574,6 +574,56 @@ class AccountMove(models.Model):
     def unlink(self):
         self._wms_check_financial_evidence_lifecycle(_("deleted"))
         return super().unlink()
+
+    def _wms_print_period(self):
+        """Billing period of a 3PL invoice, in the language of the print."""
+        self.ensure_one()
+        if not (self.x_wms_period_start and self.x_wms_period_end):
+            return ""
+        return _(
+            "From %(start)s to %(end)s",
+            start=format_date(self.env, self.x_wms_period_start),
+            end=format_date(self.env, self.x_wms_period_end),
+        )
+
+    def _wms_print_origin(self):
+        """Contract type and temperature regimes, printed as the invoice origin.
+
+        The regime is defined on wms.zone.category by wms_onssa_ma, which this
+        module does not depend on: without it, the origin is the contract
+        type alone.
+        """
+        self.ensure_one()
+        contract = self.x_wms_contract_id
+        parts = []
+        # The type frozen on the lines at issue (INV-110): a contract that
+        # switched since does not relabel an invoice already sent. Lines
+        # older than that snapshot fall back to the current type.
+        issued = [
+            t for t in self.invoice_line_ids.mapped("wms_contract_type_at_issue") if t
+        ]
+        contract_type = (issued and issued[0]) or contract.wms_contract_type
+        if contract_type:
+            types = dict(
+                contract._fields["wms_contract_type"]._description_selection(self.env)
+            )
+            parts.append(types[contract_type])
+        # sudo: only the regime label of these reference records is printed,
+        # and a user allowed to print the invoice need not read
+        # wms.zone.category (stock and finance groups only).
+        categories = contract.sudo().wms_allowed_category_ids
+        if "temperature_regime" in categories._fields:
+            regimes = set(categories.mapped("temperature_regime"))
+            labels = [
+                label
+                for code, label in categories._fields[
+                    "temperature_regime"
+                ]._description_selection(self.env)
+                if code in regimes
+            ]
+            if labels:
+                parts.append(" / ".join(labels))
+        return " — ".join(parts)
 
 
 class AccountMoveLine(models.Model):

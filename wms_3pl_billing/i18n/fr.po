@@ -156,6 +156,32 @@ msgid "Billing Period End"
 msgstr "Fin de période de facturation"
 
 #. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.report_invoice_document
+msgid "<strong>Billing Period</strong>"
+msgstr "<strong>Période de facturation</strong>"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.report_invoice_document
+msgid "<strong>Client Code</strong>"
+msgstr "<strong>Code client</strong>"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.report_invoice_document
+msgid "<strong>Origin</strong>"
+msgstr "<strong>Origine</strong>"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.report_invoice_document
+msgid "<span>This invoice is closed at the sum of:</span>"
+msgstr "<span>Arrêtée la présente facture à la somme de :</span>"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "From %(start)s to %(end)s"
+msgstr "Du %(start)s au %(end)s"
+
+#. module: wms_3pl_billing
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_account_bank_statement_line__x_wms_period_start
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move__x_wms_period_start
 msgid "Billing Period Start"

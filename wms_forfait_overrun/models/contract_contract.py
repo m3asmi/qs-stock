@@ -1,0 +1,113 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
+"""Fin de mois : prévenir le responsable administratif des dépassements
+reportés pour un trou dans la série d'Occupation (décision du 11 octobre
+2026). Un courriel par société et par exécution, qui liste ses reports encore
+ouverts : un report non comblé est signalé à nouveau chaque mois."""
+
+import logging
+
+from odoo import api, models
+
+_logger = logging.getLogger(__name__)
+
+
+class ContractContract(models.Model):
+    _inherit = "contract.contract"
+
+    @api.model
+    def action_wms_billing_month_end(self):
+        result = super().action_wms_billing_month_end()
+        # Comme la notification de fin de mois : prévenir ne doit jamais
+        # défaire les factures déjà écrites.
+        try:
+            notified = self._wms_notify_overrun_deferrals()
+        except Exception:  # noqa: BLE001
+            notified = 0
+            _logger.exception(
+                "wms_billing_month_end : la notification des dépassements "
+                "reportés a échoué."
+            )
+        result["overrun_deferrals_notified"] = notified
+        return result
+
+    def _wms_has_late_items(self, period_start):
+        """Un contrat terminé est encore facturé pour un mois reporté dont la
+        série est désormais complète : seules ses lignes reportées partent."""
+        if super()._wms_has_late_items(period_start):
+            return True
+        if self.x_wms_validation_state not in ("validated", "invoiced"):
+            return False
+        # sudo : la sélection de fin de mois lit le report, preuve de facturation.
+        deferrals = self.env["wms.overrun.deferral"].sudo().search(
+            [
+                ("contract_id", "=", self.id),
+                ("state", "=", "open"),
+                ("date_end", "<", period_start),
+            ]
+        )
+        return any(deferral._wms_series_complete() for deferral in deferrals)
+
+    def _generate_invoice_draft_atomic(self, contract, period_start, period_end):
+        """Le report se clôt avec la facture de fin de mois qui porte ses
+        lignes, jamais au calcul des quantités (le bouton OCA ne les porte
+        pas). Sans facture, seul un report sans dépassement se clôt."""
+        move = super()._generate_invoice_draft_atomic(contract, period_start, period_end)
+        self.env["wms.overrun.episode"].sudo()._wms_close_regularised_deferrals(
+            contract.id, period_start, move or self.env["account.move"]
+        )
+        return move
+
+    @api.model
+    def _wms_overrun_deferral_recipients(self, company):
+        """Les responsables administratifs de cette société, sinon son contact."""
+        group = self.env.ref("wms_3pl_billing.group_resp_admin")
+        # sudo : les utilisateurs d'une autre société ne sont pas visibles
+        # depuis la société courante ; le filtre sur la société reste explicite.
+        users = self.env["res.users"].sudo().search(
+            [
+                ("active", "=", True),
+                ("share", "=", False),
+                ("all_group_ids", "in", group.id),
+                ("company_ids", "in", company.id),
+            ]
+        )
+        return users.partner_id or company.partner_id
+
+    @api.model
+    def _wms_notify_overrun_deferrals(self):
+        """Un courriel par société listant ses reports ouverts ; rend leur nombre."""
+        # sudo : la fin de mois tourne en service ; le report se lit seulement
+        # par le responsable administratif. Chaque société reçoit ses seuls
+        # reports, à ses seuls responsables.
+        deferrals = self.env["wms.overrun.deferral"].sudo().search(
+            [("state", "=", "open")], order="date_start, id"
+        )
+        if not deferrals:
+            return 0
+        template = self.env.ref(
+            "wms_forfait_overrun.mail_template_overrun_deferral",
+            raise_if_not_found=False,
+        )
+        if not template:
+            _logger.warning(
+                "wms_billing_month_end : modèle de notification des reports "
+                "introuvable, %d report(s) non signalé(s).",
+                len(deferrals),
+            )
+            return 0
+        sent = 0
+        for company in deferrals.company_id:
+            company_deferrals = deferrals.filtered(lambda d, c=company: d.company_id == c)
+            recipients = self._wms_overrun_deferral_recipients(company)
+            rows = company_deferrals._wms_notification_rows(company.partner_id.lang)
+            template.sudo().with_company(company).with_context(
+                wms_deferral_rows=rows
+            ).send_mail(
+                company_deferrals[0].id,
+                email_values={
+                    "recipient_ids": [(4, partner.id) for partner in recipients]
+                },
+            )
+            sent += 1
+        return sent

@@ -515,8 +515,10 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
         self.assertEqual(episode.surplus_declared_value, 20000.0)
         self.assertEqual(sum(invoice_lines.mapped("quantity")) - 5000.0, 200 * 220.0)
 
-    def test_gap_in_series_raises_instead_of_wrong_invoice(self):
-        """FLOW-023, chemin d'erreur : trou dans la série → erreur explicite."""
+    def test_gap_in_series_defers_the_overrun_instead_of_wrong_invoice(self):
+        """FLOW-023, chemin d'erreur : un trou dans la série ne facture jamais
+        un épisode raccourci. Décision du 11 octobre 2026 : la facture part
+        avec le forfait seul, et le dépassement du mois est reporté."""
         self._tariff(
             forfait_amount=5000.0, forfait_threshold=1000.0, rate_overflow=220.0
         )
@@ -528,10 +530,18 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
             lambda r: r.record_datetime == start + timedelta(hours=50)
         ).unlink()
 
-        with self.assertRaises(UserError):
-            self.env["contract.contract"]._generate_invoice_draft(
-                self.contract, datetime.date(2026, 5, 1), datetime.date(2026, 5, 10)
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, datetime.date(2026, 5, 1), datetime.date(2026, 5, 10)
+        )
+
+        self.assertEqual(self._forfait_total(move), 5000.0)
+        self.assertFalse(self._forfait_overrun_line(move))
+        self.assertFalse(self.Episode.search([("contract_id", "=", self.contract.id)]))
+        self.assertTrue(
+            self.env["wms.overrun.deferral"].search(
+                [("contract_id", "=", self.contract.id), ("state", "=", "open")]
             )
+        )
 
     def test_linked_draft_invoice_cannot_be_cancelled_deleted_or_stripped(self):
         self._tariff(

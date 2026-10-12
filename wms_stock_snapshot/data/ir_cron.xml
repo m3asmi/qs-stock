@@ -47,4 +47,8 @@
         </record>
 
     </data>
+
+    <!-- L'alerte DLC lance le contrôle de traçabilité manquante de wms_pallet :
+         sa tâche propre, en noupdate, est arrêtée à chaque installation et mise à jour. -->
+    <function model="wms.stock.snapshot" name="_wms_disable_pallet_traceability_cron"/>
 </odoo>

@@ -2,7 +2,10 @@
 <odoo>
     <data noupdate="1">
 
-        <!-- Alerte DLC J+7 (TASK-019) : rendue sur le lot, envoyée au responsable d'entrepôt. -->
+        <!-- Alerte DLC (TASK-019) : rendue sur le lot, envoyée aux destinataires réglés.
+             La DLC alertée (celle de l'activité, lue sur la ligne de palette) et le seuil
+             réglé viennent du contexte posé par action_run_dlc_alert : wms_dlc_expiry,
+             wms_dlc_days. Le corps est réécrit par la migration 20.0.2.2.0. -->
         <record id="mail_template_dlc_alert" model="mail.template">
             <field name="name">alerte DLC J+7</field>
             <field name="model_id" ref="stock.model_stock_lot"/>
@@ -13,13 +16,13 @@
     <p>
         Le lot <strong t-out="object.name"/> de l'article
         <strong t-out="object.product_id.display_name"/>
-        <t t-if="object.expiration_date">
-            expire le <strong t-out="format_datetime(object.expiration_date, dt_format='short')"/>
+        <t t-if="ctx.get('wms_dlc_expiry')">
+            expire le <strong t-out="format_date(ctx.get('wms_dlc_expiry'))"/>
         </t>
         <t t-else="">
             n'a plus de date d'expiration renseignée
         </t>
-        (horizon d'alerte : 7 jours).
+        (seuil d'alerte : <t t-out="ctx.get('wms_dlc_days')"/> jours).
     </p>
     <p>
         Une activité « Alerte DLC » a été créée sur le lot pour suivre son traitement

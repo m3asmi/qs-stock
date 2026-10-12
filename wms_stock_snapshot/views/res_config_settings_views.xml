@@ -16,9 +16,15 @@
                            widget="many2many_tags"
                            options="{'no_create': True}"/>
                 </setting>
+                <setting id="wms_dlc_alert_days"
+                         string="Expiry Alert Threshold"
+                         help="A lot on a pallet still in stock is alerted when its expiry date falls within this number of days, expired lots included.">
+                    <field name="wms_dlc_alert_days" class="o_light_label"/>
+                    <span class="text-muted"> day(s)</span>
+                </setting>
                 <setting id="wms_dlc_recipient_ids"
                          string="Expiry Alert Recipients"
-                         help="Internal users emailed about each lot that expires within seven days. Empty list: the alert goes to the warehouse contact, else to the company contact.">
+                         help="Internal users emailed about each lot that expires within the expiry alert threshold. Empty list: the alert goes to the warehouse contact, else to the company contact.">
                     <field name="wms_dlc_recipient_ids"
                            widget="many2many_tags"
                            options="{'no_create': True}"

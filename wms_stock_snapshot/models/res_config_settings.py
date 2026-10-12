@@ -33,13 +33,30 @@ class ResConfigSettings(models.TransientModel):
         "config_id",
         "partner_id",
         string="Expiry Alert Recipients",
-        help="Internal users emailed about each lot that expires within seven "
-        "days. Empty list: the alert goes to the warehouse contact, else to the "
-        "company contact.",
+        help="Internal users emailed about each lot that expires within the "
+        "expiry alert threshold. Empty list: the alert goes to the warehouse "
+        "contact, else to the company contact.",
+    )
+    wms_dlc_alert_days = fields.Integer(
+        string="Expiry Alert Threshold (days)",
+        help="A lot on a pallet still in stock is alerted when its expiry date "
+        "falls within this number of days, expired lots included.",
     )
 
     def _wms_alert_param(self):
         return self.env["wms.stock.snapshot"].ALERT_RECIPIENTS_PARAM
+
+    @api.constrains("wms_dlc_alert_days")
+    def _check_wms_dlc_alert_days(self):
+        max_days = self.env["wms.stock.snapshot"].MAX_DLC_DAYS
+        for settings in self:
+            if not 1 <= settings.wms_dlc_alert_days <= max_days:
+                raise ValidationError(
+                    _(
+                        "The expiry alert threshold must be between 1 and %s days.",
+                        max_days,
+                    )
+                )
 
     @api.constrains("wms_dlc_recipient_ids")
     def _check_wms_dlc_recipient_ids(self):
@@ -73,6 +90,7 @@ class ResConfigSettings(models.TransientModel):
         res["wms_alert_recipient_ids"] = [(6, 0, partners.ids)]
         dlc_partners = self.env["wms.stock.snapshot"]._dlc_configured_recipients()
         res["wms_dlc_recipient_ids"] = [(6, 0, dlc_partners.ids)]
+        res["wms_dlc_alert_days"] = self.env["wms.stock.snapshot"]._dlc_alert_days()
         return res
 
     def set_values(self):
@@ -84,4 +102,7 @@ class ResConfigSettings(models.TransientModel):
         self.env["ir.config_parameter"].sudo().set_str(
             self.env["wms.stock.snapshot"].DLC_RECIPIENTS_PARAM,
             ",".join(str(partner_id) for partner_id in self.wms_dlc_recipient_ids.ids),
+        )
+        self.env["ir.config_parameter"].sudo().set_str(
+            self.env["wms.stock.snapshot"].DLC_DAYS_PARAM, str(self.wms_dlc_alert_days)
         )

@@ -129,6 +129,44 @@ class SnapshotFixtureMixin:
         picking.button_validate()
         return picking
 
+    def _wms_dlc_lot(self, product, name, days, *, owner=None, state=None):
+        """Un lot dont la ligne de palette porte la DLC à J+``days``.
+
+        L'alerte DLC lit ``wms.pallet.lot.expiry_date`` des palettes en stock :
+        le lot seul, sans palette, n'est plus alerté. ``state`` pose l'état de
+        la palette (``shipped``, ``depleted``) quand le test en a besoin.
+        """
+        lot = self.env["stock.lot"].create(
+            {
+                "name": name,
+                "product_id": product.id,
+                "company_id": self.env.company.id,
+                "expiration_date": fields.Datetime.now() + timedelta(days=days),
+            }
+        )
+        pallet = self.env["wms.pallet"].create(
+            {
+                "owner_id": (owner or self.owner).id,
+                "product_id": product.id,
+                "carton_qty": 10,
+                "dimension_id": self.env.ref("wms_pallet.pallet_dimension_euro").id,
+                "lot_line_ids": [
+                    (
+                        0,
+                        0,
+                        {
+                            "lot_id": lot.id,
+                            "expiry_date": fields.Date.today() + timedelta(days=days),
+                            "carton_qty": 10,
+                        },
+                    )
+                ],
+            }
+        )
+        if state:
+            pallet.state = state
+        return lot
+
 
 # Odoo 20 place une classe sans étiquette en post_install, où les gardes des modules
 # installés après celui-ci s'appliquent ; at_install garde la position de 19.0.
@@ -186,14 +224,7 @@ class TestWmsStockSnapshot(SnapshotFixtureMixin, TransactionCase):
                 **_wms_category_vals(self.env, xmlid="wms_onssa_ma.cat_paoa_04"),
             }
         )
-        lot = self.env["stock.lot"].create(
-            {
-                "name": "LOT-DLC-001",
-                "product_id": product_tracked.id,
-                "company_id": self.env.company.id,
-                "expiration_date": fields.Datetime.now() + timedelta(days=3),
-            }
-        )
+        lot = self._wms_dlc_lot(product_tracked, "LOT-DLC-001", 3)
 
         # First cron run → creates activity
         self.Snapshot.action_run_dlc_alert()
@@ -597,14 +628,7 @@ class TestWmsStockSnapshotTask019(SnapshotFixtureMixin, TransactionCase):
                 **_wms_category_vals(self.env, xmlid="wms_onssa_ma.cat_paoa_04"),
             }
         )
-        lot = self.env["stock.lot"].create(
-            {
-                "name": "LOT-DLC-MAIL-001",
-                "product_id": product_tracked.id,
-                "company_id": self.env.company.id,
-                "expiration_date": fields.Datetime.now() + timedelta(days=2),
-            }
-        )
+        lot = self._wms_dlc_lot(product_tracked, "LOT-DLC-MAIL-001", 2)
         responsible = self.Snapshot._dlc_responsible_partner()
         before = len(self._mails_for("stock.lot", lot.id))
 

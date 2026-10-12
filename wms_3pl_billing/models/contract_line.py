@@ -61,6 +61,9 @@ _FORFAIT_SPLIT_PENDING_KEY = "wms_3pl_billing.pending_forfait_split"
 # création de la ligne rouvrirait la porte qu'INV-115 ferme, puisqu'un tarif
 # ou une valeur modifiés après coup réécriraient une facture déjà émise.
 _OVERRUN_INSURANCE_PENDING_KEY = "wms_3pl_billing.pending_overrun_insurance"
+# RISK-OVR due d'un mois ouvert régularisé : {(contrat, mois): montant}, lu à
+# la clôture du mois par wms_forfait_overrun.
+_DEFERRED_INSURANCE_DUE_KEY = "wms_3pl_billing.deferred_insurance_due"
 
 # Même patron encore : l'assiette du Stock facturable retenue par
 # _qty_storage — une ligne wms.billing.stock.basis par palette — mémorisée
@@ -925,9 +928,9 @@ class ContractLine(models.Model):
 
         Le volume facturé du mois est le maximum (jamais la somme,
         INV-039) des ``sustained_overrun`` des épisodes facturables non
-        encore facturés touchant la période. Lève ``UserError`` (propagée
-        depuis ``wms.overrun.episode._sync_episodes``) sur un trou dans la
-        série d'Occupation (FLOW-023, chemin d'erreur).
+        encore facturés touchant la période. Un trou dans la série
+        d'Occupation rend un volume nul : ``wms_forfait_overrun`` reporte le
+        dépassement du mois (décision du 11 octobre 2026).
 
         Les épisodes candidats sont seulement mémorisés ici
         (:meth:`_wms_stash_pending_overrun_episodes`) — jamais marqués
@@ -987,7 +990,7 @@ class ContractLine(models.Model):
             owner.id, self.contract_id.id, period_first_date, period_last_date
         )
 
-    def _wms_stash_pending_overrun_episodes(self, episodes):
+    def _wms_stash_pending_overrun_episodes(self, episodes, origin_month=False):
         """Mémoriser les épisodes candidats à la facturation du dépassement.
 
         Même patron transactionnel que
@@ -1000,13 +1003,13 @@ class ContractLine(models.Model):
         """
         self.ensure_one()
         data = self.env.cr.precommit.data.setdefault(_OVERRUN_PENDING_KEY, {})
-        data[self.id] = episodes
+        data[(self.id, origin_month)] = episodes
 
-    def _wms_pop_pending_overrun_episodes(self):
+    def _wms_pop_pending_overrun_episodes(self, origin_month=False):
         """Récupérer et oublier les épisodes en attente de rapprochement."""
         self.ensure_one()
         data = self.env.cr.precommit.data.get(_OVERRUN_PENDING_KEY, {})
-        return data.pop(self.id, self.env["wms.overrun.episode"])
+        return data.pop((self.id, origin_month), self.env["wms.overrun.episode"])
 
     def _wms_stash_forfait_split(self, forfait_amount, overflow_amount):
         """Mémoriser le découpage forfait / dépassement du calcul en cours."""
@@ -1116,6 +1119,24 @@ class ContractLine(models.Model):
         overrun_pallets, episodes = self._wms_retained_overrun_pallets(
             tariff, period_first_date, period_last_date, owner
         )
+        return self._wms_overrun_insurance_amount(
+            tariff, overrun_pallets, episodes, period_first_date, period_last_date
+        )
+
+    def _wms_overrun_insurance_amount(
+        self,
+        tariff,
+        overrun_pallets,
+        episodes,
+        period_first_date,
+        period_last_date,
+        origin_month=False,
+        rate=None,
+    ):
+        """Montant RISK-OVR d'un volume retenu ; sa base est mémorisée pour
+        la ligne de la période, ou celle du mois d'origine reporté. ``rate`` :
+        le taux de ce mois-là, sinon celui du contrat."""
+        self.ensure_one()
         if not overrun_pallets:
             # Dépassement nul : il n'y a pas de surplus, donc pas de risque
             # sur le surplus. Aucune ligne — pas une ligne à zéro : la
@@ -1125,7 +1146,8 @@ class ContractLine(models.Model):
 
         contract = self.contract_id
         currency = contract.currency_id or contract.company_id.currency_id
-        rate = contract.wms_risk_coverage_rate
+        if rate is None:
+            rate = contract.wms_risk_coverage_rate
         contractual_pallets = tariff.forfait_threshold
         contractual_value = tariff.forfait_declared_value
         real_value = self._wms_declared_surplus_value(overrun_pallets, episodes)
@@ -1173,7 +1195,8 @@ class ContractLine(models.Model):
                 "wms_surplus_overrun_pallets": overrun_pallets,
                 "wms_surplus_value": surplus_value,
                 "wms_surplus_rate": rate,
-            }
+            },
+            origin_month,
         )
         # Observabilité (TASK-077) : la base retenue, le volume et le montant
         # au niveau info ; la valeur déclarée est une donnée sensible et ne
@@ -1202,7 +1225,7 @@ class ContractLine(models.Model):
         )
         return amount
 
-    def _wms_stash_overrun_insurance_basis(self, basis_vals):
+    def _wms_stash_overrun_insurance_basis(self, basis_vals, origin_month=False):
         """Mémoriser la base retenue par le dernier ``_qty_overrun_insurance``.
 
         Même canal transactionnel que :meth:`_wms_stash_forfait_split` :
@@ -1215,13 +1238,13 @@ class ContractLine(models.Model):
         data = self.env.cr.precommit.data.setdefault(
             _OVERRUN_INSURANCE_PENDING_KEY, {}
         )
-        data[self.id] = basis_vals
+        data[(self.id, origin_month)] = basis_vals
 
-    def _wms_pop_overrun_insurance_basis(self):
+    def _wms_pop_overrun_insurance_basis(self, origin_month=False):
         """Récupérer et oublier la base retenue, ou ``{}`` s'il n'y en a pas."""
         self.ensure_one()
         data = self.env.cr.precommit.data.get(_OVERRUN_INSURANCE_PENDING_KEY, {})
-        return data.pop(self.id, {})
+        return data.pop((self.id, origin_month), {})
 
     # ── Services accessoires (TASK-076) ───────────────────────────────
 
@@ -1280,6 +1303,8 @@ class ContractLine(models.Model):
         couverture y était en vigueur.
         """
         self.ensure_one()
+        if self.qty_type in ("wms_forfait", "wms_overrun_insurance"):
+            return self._wms_deferred_overrun_months(period_first_date)
         items = self._wms_late_items(period_first_date)
         if not items:
             return []
@@ -1304,6 +1329,80 @@ class ContractLine(models.Model):
                 pallet._wms_check_ready_for_risk_coverage()
             line._wms_stash_pending_risk_coverage(month_items, month)
             months.append((month, sum(month_items.mapped("risk_coverage_amount"))))
+        return months
+
+    def _wms_deferred_overrun_months(self, period_first_date):
+        """La régularisation d'un mois ouvert pour un trou dans la série
+        d'Occupation (décision du 11 octobre 2026) : ce que le mois aurait dû
+        facturer sur la série complète, au tarif et au taux de son mois, moins
+        ce que sa facture a porté. Jamais négatif."""
+        self.ensure_one()
+        if "wms.overrun.episode" not in self.env:
+            return []
+        line = self.with_company(self.contract_id.company_id)
+        # Même accès que _wms_billable_overrun_episodes : preuve financière,
+        # lue par ce seul chemin serveur de facturation.
+        Episode = self.env["wms.overrun.episode"].sudo().with_company(
+            self.contract_id.company_id
+        )
+        months = []
+        owner = self._get_owner()
+        if not owner:
+            return months
+        forfait_lines = self.contract_id.contract_line_ids.filtered(
+            lambda other: other.qty_type == "wms_forfait" and not other.is_canceled
+        )
+        if self.qty_type == "wms_overrun_insurance" and not forfait_lines:
+            # Sans ligne de forfait, le dépassement reporté ne part pas et son
+            # report reste ouvert : sa couverture partirait à chaque facture.
+            return months
+        for (
+            month,
+            volume,
+            episodes,
+            rate,
+            billed_overrun,
+            billed_insurance,
+            risk_billable,
+        ) in Episode._get_regularised_overrun(
+            owner.id, self.contract_id.id, period_first_date
+        ):
+            tariff = line._get_tariff_config(month)
+            if not tariff:
+                continue
+            if line.qty_type == "wms_forfait":
+                # Le volume du mois est un maximum, au tarif de dépassement du
+                # mois ; ce que les factures non annulées portent déjà s'en déduit.
+                due = volume * tariff.rate_overflow - billed_overrun
+            elif not risk_billable:
+                # Le mois ne facturait pas de RISK-OVR : rien n'est dû.
+                continue
+            else:
+                amount = line._wms_overrun_insurance_amount(
+                    tariff,
+                    volume,
+                    episodes,
+                    month,
+                    fields.Date.end_of(month, "month"),
+                    origin_month=month,
+                    rate=rate,
+                )
+                # Le mois ne se clôt que si sa couverture due est facturée.
+                self.env.cr.precommit.data.setdefault(
+                    _DEFERRED_INSURANCE_DUE_KEY, {}
+                )[(self.contract_id.id, month)] = amount
+                due = amount - billed_insurance
+            if due < 0:
+                _logger.warning(
+                    "wms_3pl_billing: régularisation négative ignorée, contrat %s "
+                    "mois %s poste %s : %.2f",
+                    self.contract_id.name,
+                    month,
+                    line.qty_type,
+                    due,
+                )
+            if due > 0:
+                months.append((month, due))
         return months
 
     def _wms_late_items(self, period_first_date):

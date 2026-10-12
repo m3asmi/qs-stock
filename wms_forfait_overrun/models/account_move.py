@@ -11,7 +11,8 @@ la ligne de facture »).
 Champ non stocké, volontairement : le nombre d'épisodes liés à une facture
 est trivial à recalculer et ne mérite pas une colonne à maintenir.
 """
-from odoo import fields, models
+from odoo import _, fields, models
+from odoo.exceptions import UserError
 
 
 class AccountMove(models.Model):
@@ -58,4 +59,44 @@ class AccountMove(models.Model):
             self.env["wms.overrun.episode"].sudo().search_count(
                 [("invoice_line_id", "in", line_ids)]
             )
+            # Les lignes qui ont réglé un mois ouvert (décision du 11 octobre
+            # 2026) sont des preuves au même titre.
+            or self._wms_overrun_deferrals()
         )
+
+    def _wms_overrun_deferrals(self):
+        # sudo : comme ci-dessus, la recherche se borne aux lignes de ces
+        # factures.
+        return self.env["wms.overrun.deferral"].sudo().search(
+            [("invoice_line_ids", "in", self.line_ids.ids)]
+        )
+
+    def button_cancel(self):
+        """Une annulation (privilégiée : les preuves la refusent sinon) rouvre
+        les mois que la facture réglait ; la facture suivante les refacture."""
+        deferrals = self._wms_overrun_deferrals()
+        result = super().button_cancel()
+        deferrals._wms_reopen()
+        return result
+
+    def button_draft(self):
+        """Annulée, la facture a rouvert les mois qu'elle réglait : la
+        remettre en brouillon les facturerait deux fois. Refusé même en
+        chemin privilégié."""
+        cancelled = self.filtered(lambda move: move.state == "cancel")
+        if cancelled._wms_overrun_deferrals():
+            raise UserError(
+                _(
+                    "Cette facture réglait un dépassement reporté pour un trou "
+                    "dans la série d'Occupation. Son annulation a rouvert le "
+                    "mois, qui sera facturé à nouveau sur la prochaine facture : "
+                    "elle ne peut pas revenir en brouillon."
+                )
+            )
+        return super().button_draft()
+
+    def unlink(self):
+        deferrals = self._wms_overrun_deferrals()
+        result = super().unlink()
+        deferrals.exists()._wms_reopen()
+        return result

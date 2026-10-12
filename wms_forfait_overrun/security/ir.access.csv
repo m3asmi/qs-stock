@@ -5,3 +5,5 @@ wms_occupancy_record_company_rule,Occupancy records: allowed companies,wms.occup
 access_wms_overrun_episode_user,wms.overrun.episode user,wms.overrun.episode,stock.group_stock_user,r,
 access_wms_overrun_episode_billing,wms.overrun.episode billing,wms.overrun.episode,wms_3pl_billing.group_resp_admin,r,
 wms_overrun_episode_company_rule,Overrun episodes: allowed companies,wms.overrun.episode,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_overrun_deferral_billing,wms.overrun.deferral billing,wms.overrun.deferral,wms_3pl_billing.group_resp_admin,r,
+wms_overrun_deferral_company_rule,Overrun deferrals: allowed companies,wms.overrun.deferral,,crud,"[('company_id', 'in', company_ids)]"

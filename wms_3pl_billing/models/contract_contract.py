@@ -1010,8 +1010,15 @@ class ContractContract(models.Model):
                 )
         # Décision du 11 octobre 2026 : ce qui est arrivé après la facture de
         # son mois se facture ici, une ligne par mois d'origine.
+        # Le dépassement d'un mois reporté pour un trou dans la série
+        # d'Occupation y entre aussi, sur sa ligne de dépassement et de RISK-OVR.
         for line in wms_lines:
             for month, qty in line._wms_late_months(period_start):
+                extra_vals = (
+                    line._wms_pop_overrun_insurance_basis(month)
+                    if line.qty_type == "wms_overrun_insurance"
+                    else None
+                )
                 if line.qty_type == "wms_service":
                     # INV-111 : même règle d'affichage que la ligne du mois.
                     keep = bool(line.price_unit or line.wms_service_catalog_id.show_when_zero)
@@ -1020,7 +1027,15 @@ class ContractContract(models.Model):
                 if keep:
                     invoice_vals["invoice_line_ids"].append(
                         self._wms_invoice_line_command(
-                            line, contract, company, qty, origin_month=month
+                            line,
+                            contract,
+                            company,
+                            qty,
+                            forfait_portion=(
+                                "overrun" if line.qty_type == "wms_forfait" else False
+                            ),
+                            extra_vals=extra_vals,
+                            origin_month=month,
                         )
                     )
         if not invoice_vals["invoice_line_ids"]:
@@ -1166,7 +1181,9 @@ class ContractContract(models.Model):
             # du forfait, qui ne le porte pas.
             if inv_line.wms_forfait_portion != "overrun":
                 continue
-            episodes = contract_line._wms_pop_pending_overrun_episodes()
+            episodes = contract_line._wms_pop_pending_overrun_episodes(
+                inv_line.wms_origin_month
+            )
             if episodes:
                 episodes._wms_mark_billed(inv_line)
 

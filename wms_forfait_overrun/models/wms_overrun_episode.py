@@ -36,7 +36,7 @@ rester lisible après cette purge.
 """
 
 import logging
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
@@ -61,6 +61,12 @@ BILLABLE_HOURS = 48.0
 # An RPC caller cannot forge object identity through ``context``.
 _MARK_BILLED_TOKEN = object()
 
+# Mois ouverts recalculés pour la facture en cours, clos à sa création :
+# {(contrat, premier jour du mois facturé):
+#     {report: (volume dû, [(dépassement soutenu, valeur du surplus)])}}.# RISK-OVR due d'un mois ouvert, posée par wms_3pl_billing (contract_line).
+_INSURANCE_DUE_KEY = "wms_3pl_billing.deferred_insurance_due"
+_REGULARISED_KEY = "wms_forfait_overrun.regularised_deferrals"
+
 # Champs figés une fois l'épisode clos (end_datetime posé) et a fortiori une
 # fois facturé (INV-040, INV-072). La même écriture qui pose end_datetime ou
 # billed pour la première fois reste autorisée : le filtre ci-dessous lit
@@ -83,6 +89,16 @@ _IMMUTABLE_IDENTITY_FIELDS = {
     "company_id",
     "currency_id",
 }
+
+
+class OccupancyGapError(UserError):
+    """Trou dans la série d'Occupation : le seul cas où la facture part sans
+    son dépassement (décision du 11 octobre 2026). Toute autre erreur reste
+    une ``UserError`` ordinaire et annule la facture du contrat."""
+
+    def __init__(self, message, missing):
+        super().__init__(message)
+        self.missing = missing
 
 
 class WmsOverrunEpisode(models.Model):
@@ -455,7 +471,7 @@ class WmsOverrunEpisode(models.Model):
             owner_id, start, end, contract_id=contract_id
         )
         if missing:
-            raise UserError(
+            raise OccupancyGapError(
                 _(
                     "Trou dans la série d'Occupation du client entre "
                     "%(start)s et %(end)s : %(count)s heure(s) manquante(s), "
@@ -469,7 +485,8 @@ class WmsOverrunEpisode(models.Model):
                     end=end,
                     count=len(missing),
                     first=missing[0],
-                )
+                ),
+                missing,
             )
 
     @api.model
@@ -574,7 +591,60 @@ class WmsOverrunEpisode(models.Model):
     def _get_monthly_billable_overrun(
         self, owner_id, contract_id, period_first_date, period_last_date
     ):
-        """Return maximum monthly sustained volume and unbilled episodes."""
+        """Return maximum monthly sustained volume and unbilled episodes.
+
+        Décision du 11 octobre 2026 : un trou dans la série ne bloque plus la
+        facture. Un mois dont la série est incomplète est facturé sans
+        dépassement ni RISK-OVR et noté ouvert (``wms.overrun.deferral``). Les
+        mois ouverts dont la série est devenue complète sont recalculés à
+        chaque facture, sans rien écrire (:meth:`_wms_ideal_overrun`), et
+        leur différence part sur la facture en cours.
+
+        Un mois qui a déjà un report (refacturé après annulation) ne se
+        facture que par ce recalcul : un seul chemin règle un mois reporté.
+
+        Après un mois reporté, les épisodes enregistrés ne reflètent plus la
+        série : le mois reprend au départ que la série seule désigne
+        (:meth:`_wms_resume_start`), après avoir figé les épisodes ouverts
+        plus anciens (:meth:`_wms_freeze_stale_episodes`).
+        """
+        self._wms_regularise_deferrals(owner_id, contract_id, period_first_date)
+        Deferral = self.env["wms.overrun.deferral"]
+        if Deferral.search_count(
+            [("contract_id", "=", contract_id), ("date_start", "=", period_first_date)]
+        ):
+            return 0, self.browse()
+        after_deferred_month = Deferral.search_count(
+            [("contract_id", "=", contract_id), ("date_end", "<", period_first_date)]
+        )
+        try:
+            if not after_deferred_month:
+                result = self._billable_overrun_of_period(
+                    owner_id, contract_id, period_first_date, period_last_date
+                )
+            else:
+                sync_start = self._wms_resume_start(
+                    owner_id, contract_id, period_first_date
+                )
+                self._wms_freeze_stale_episodes(owner_id, contract_id, sync_start)
+                result = self._billable_overrun_of_period(
+                    owner_id,
+                    contract_id,
+                    period_first_date,
+                    period_last_date,
+                    sync_start=sync_start,
+                )
+        except OccupancyGapError as gap:
+            Deferral._wms_defer(
+                owner_id, contract_id, period_first_date, period_last_date, gap.missing
+            )
+            return 0, self.browse()
+        return result
+
+    @api.model
+    def _billable_overrun_of_period(
+        self, owner_id, contract_id, period_first_date, period_last_date, sync_start=None
+    ):
         period_start_dt = fields.Datetime.from_string(
             fields.Date.to_string(period_first_date) + " 00:00:00"
         )
@@ -582,7 +652,7 @@ class WmsOverrunEpisode(models.Model):
             fields.Date.to_string(period_last_date) + " 23:59:59"
         )
         synced = self._sync_episodes(
-            owner_id, contract_id, period_start_dt, period_end_dt
+            owner_id, contract_id, sync_start or period_start_dt, period_end_dt
         )
 
         known_unbilled_billable = self.search(
@@ -607,6 +677,287 @@ class WmsOverrunEpisode(models.Model):
             return 0, self.browse()
         volume = max(candidates.mapped("sustained_overrun"))
         return volume, candidates
+
+    # ── Mois ouverts : recalcul en lecture seule (11 octobre 2026) ───────
+
+    @api.model
+    def _wms_resume_start(self, owner_id, contract_id, period_first_date):
+        """Début de l'épisode en cours à la première heure de la période, tel
+        que la série seule le désigne, comme si chaque mois avait été facturé.
+
+        Seul le dépassement en cours au changement de période relie deux
+        périodes : un épisode facturé dans la période précédente y est figé,
+        sa suite forme un nouvel épisode au début de celle-ci. Un dépassement
+        qui finit la période précédente depuis au moins 49 relevés y a donc
+        été facturé (48 heures atteintes avant sa fin) ; plus court, son
+        épisode commence à son premier relevé et continue ici — même s'il se
+        clôt dès la première heure de cette période : le relevé de clôture
+        compte dans sa durée (:meth:`_compute_episode_metrics`).
+
+        Tout ce qui relie donc la période à la précédente est la longueur L
+        du dépassement qui finit celle-ci, lue en remontant heure par heure
+        depuis sa dernière heure jusqu'au premier relevé sous le seuil (ou une
+        heure hors du contrat) : 0 ou au moins 49, rien n'est en cours ; de 1 à
+        48, l'épisode commence L heures avant — utile si la période s'ouvre en
+        dépassement, ou si L vaut 48 (clos à la première heure, 48 heures).
+
+        Une heure manquante peut être au-dessus ou au-dessous du seuil : L
+        devient un ensemble de valeurs possibles. Le trou n'est levé
+        (``OccupancyGapError``) que si ces valeurs donnent des départs
+        différents ; sinon il ne change rien à la période. Des heures dues
+        sans aucun relevé de la société avant la période ne sont pas
+        attendues : l'enregistrement horaire n'existait pas encore. Lecture
+        seule.
+        """
+        Occupancy = self.env["wms.occupancy.record"]
+        start_dt = datetime.combine(period_first_date, time.min)
+        contract = self.env["contract.contract"].browse(contract_id)
+        if not Occupancy.search_count(
+            [
+                ("company_id", "=", contract.company_id.id),
+                ("record_datetime", "<", start_dt),
+            ],
+            limit=1,
+        ):
+            return start_dt
+        readings = {
+            reading.record_datetime: reading
+            for reading in Occupancy._get_occupancy_series(
+                owner_id,
+                start_dt - timedelta(hours=BILLABLE_HOURS + 1),
+                start_dt,
+                contract_id=contract_id,
+            )
+        }
+        lengths, missing = set(), []
+        hour, running = start_dt - timedelta(hours=1), 0
+        while True:
+            if running > BILLABLE_HOURS:
+                lengths.add(running)
+                break
+            reading = readings.get(hour)
+            if not reading:
+                if not Occupancy._check_series_continuity(
+                    owner_id, hour, hour, contract_id=contract_id
+                ):
+                    lengths.add(running)  # hors du contrat : arrêt
+                    break
+                missing.append(hour)
+                lengths.add(running)  # l'heure manquante sous le seuil
+            elif not reading.is_over_threshold:
+                lengths.add(running)
+                break
+            running += 1
+            hour -= timedelta(hours=1)
+        opening = readings.get(start_dt)
+        opens_over = {opening.is_over_threshold} if opening else {True, False}
+
+        def resume(length, over):
+            if 0 < length <= BILLABLE_HOURS and (over or length == BILLABLE_HOURS):
+                return start_dt - timedelta(hours=length)
+            return start_dt
+
+        starts = {resume(length, over) for length in lengths for over in opens_over}
+        if len(starts) > 1:
+            # Les heures manquantes (et la première de la période, si elle
+            # manque) décident du départ : la période attend leur rattrapage.
+            self._check_complete_series(
+                Occupancy,
+                owner_id,
+                contract_id,
+                missing[-1] if missing else start_dt,
+                start_dt,
+            )
+            return start_dt
+        return starts.pop()
+
+    @api.model
+    def _wms_freeze_stale_episodes(self, owner_id, contract_id, sync_start):
+        """Figer les épisodes ouverts non facturés commencés avant la reprise.
+
+        Mutation volontaire, sans effet sur l'argent : un tel épisode a été
+        laissé ouvert par un mois dont la série était incomplète. La série
+        désigne la reprise (:meth:`_wms_resume_start`) ; l'épisode réellement
+        en cours y commence, jamais avant. Laissé ouvert, il ferait relire la
+        série depuis lui, à travers le trou, et bloquerait un mois complet.
+        Son dépassement, s'il en a un, est facturé par le recalcul du mois
+        ouvert, qui ne lit pas les épisodes. Il est figé à son dernier relevé
+        connu, comme une facture le ferait (une heure au moins : la fin suit
+        le début)."""
+        stale = self.search(
+            [
+                ("owner_id", "=", owner_id),
+                ("contract_id", "=", contract_id),
+                ("end_datetime", "=", False),
+                ("billed", "=", False),
+                ("start_datetime", "<", sync_start),
+            ]
+        )
+        for episode in stale:
+            episode.write(
+                {
+                    "end_datetime": episode.start_datetime
+                    + timedelta(hours=max(episode.duration_hours, 1.0))
+                }
+            )
+
+    @api.model
+    def _wms_ideal_overrun(self, owner_id, contract_id, period_first_date, period_last_date):
+        """Ce que la période aurait dû facturer si la série avait toujours été
+        complète : (volume, [(dépassement soutenu, valeur du surplus)] des
+        épisodes facturables du mois). Même règle que la facturation
+        ordinaire — un épisode se facture au mois de ses 48 heures, figé à
+        la fin de ce mois — calculée sur les relevés seuls, sans lire ni
+        écrire aucun épisode : rejouable, le résultat ne dépend que de la
+        série. Lève ``OccupancyGapError`` tant que la série manque."""
+        Occupancy = self.env["wms.occupancy.record"]
+        start = self._wms_resume_start(owner_id, contract_id, period_first_date)
+        period_start_dt = datetime.combine(period_first_date, time.min)
+        end_dt = datetime.combine(period_last_date, time(23, 59, 59))
+        self._check_complete_series(Occupancy, owner_id, contract_id, start, end_dt)
+        series = Occupancy._get_occupancy_series(
+            owner_id, start, end_dt, contract_id=contract_id
+        )
+        billed = []
+        run = Occupancy.browse()
+
+        def settle(closing):
+            if not run:
+                return
+            metrics = self._compute_episode_metrics(run, closing_datetime=closing)
+            qualified = run[0].record_datetime + timedelta(hours=BILLABLE_HOURS)
+            if metrics["state"] == BILLABLE and period_start_dt <= qualified <= end_dt:
+                billed.append(
+                    (metrics["sustained_overrun"], metrics["surplus_declared_value"])
+                )
+
+        for reading in series:
+            if reading.is_over_threshold:
+                run |= reading
+                continue
+            settle(reading.record_datetime)
+            run = Occupancy.browse()
+        settle(None)
+        volume = max((sustained for sustained, _value in billed), default=0)
+        return volume, billed
+
+    @api.model
+    def _wms_regularise_deferrals(self, owner_id, contract_id, period_first_date):
+        """Recalculer chaque mois ouvert dont la série est désormais complète.
+
+        Chaque mois se résout seul : un trou plus ancien ne le bloque pas.
+        Le résultat n'est que mémorisé pour la facture en cours ; le mois ne
+        se clôt qu'avec la facture de fin de mois qui porte sa différence
+        (:meth:`_wms_close_regularised_deferrals`). Le bouton OCA, qui calcule
+        les quantités sans lignes reportées, le laisse donc ouvert."""
+        month = period_first_date.replace(day=1)
+        pending = self.env.cr.precommit.data.setdefault(_REGULARISED_KEY, {})
+        computed = pending[(contract_id, month)] = {}
+        # Les mois ouverts antérieurs, et le report du mois facturé lui-même,
+        # quel que soit son état : refacturé, il ne paie que ce qui manque.
+        deferrals = self.env["wms.overrun.deferral"].search(
+            [
+                ("contract_id", "=", contract_id),
+                "|",
+                "&",
+                ("state", "=", "open"),
+                ("date_end", "<", month),
+                ("date_start", "=", period_first_date),
+            ],
+            order="date_start",
+        )
+        for deferral in deferrals:
+            try:
+                computed[deferral.id] = self._wms_ideal_overrun(
+                    owner_id, contract_id, deferral.date_start, deferral.date_end
+                )
+            except OccupancyGapError as gap:
+                deferral._wms_flag(gap.missing)
+
+    @api.model
+    def _get_regularised_overrun(self, owner_id, contract_id, period_first_date):
+        """Les mois ouverts que la facture de cette période régularise :
+        [(mois, volume dû, épisodes en mémoire, taux RISK-OVR du mois,
+        dépassement et RISK-OVR déjà facturés par des factures non annulées,
+        RISK-OVR due au mois)].
+        Les épisodes sont des enregistrements en
+        mémoire (jamais écrits) portant le dépassement soutenu et la valeur du
+        surplus, ce que lit la couverture du risque.
+
+        Calculé par la quantité du forfait ; un contrat terminé, qui n'a plus
+        de quantité du mois, le calcule ici."""
+        month = period_first_date.replace(day=1)
+        pending = self.env.cr.precommit.data.get(_REGULARISED_KEY, {})
+        if (contract_id, month) not in pending:
+            self._wms_regularise_deferrals(owner_id, contract_id, period_first_date)
+            pending = self.env.cr.precommit.data[_REGULARISED_KEY]
+        result = []
+        for deferral_id, (volume, billed) in pending[(contract_id, month)].items():
+            deferral = self.env["wms.overrun.deferral"].browse(deferral_id)
+            episodes = self.browse()
+            for sustained, value in billed:
+                episodes |= self.new(
+                    {
+                        "sustained_overrun": sustained,
+                        "surplus_declared_value": value,
+                        "currency_id": deferral.contract_id.currency_id.id,
+                    }
+                )
+            result.append(
+                (
+                    deferral.date_start.replace(day=1),
+                    volume,
+                    episodes,
+                    deferral.risk_coverage_rate,
+                    deferral.billed_overrun,
+                    deferral.billed_insurance,
+                    deferral.risk_billable,
+                )
+            )
+        return result
+
+    @api.model
+    def _wms_close_regularised_deferrals(self, contract_id, period_first_date, move):
+        """Relier aux mois ouverts les lignes de la facture qui vient d'être
+        créée qui les facturent, puis clore ceux qui n'ont plus rien à
+        facturer. Les lignes reliées sont des preuves financières : la facture
+        ne s'annule plus, et son annulation privilégiée rouvre le mois."""
+        month = period_first_date.replace(day=1)
+        data = self.env.cr.precommit.data
+        Deferral = self.env["wms.overrun.deferral"]
+
+        def overrun_lines(origin):
+            return move.invoice_line_ids.filtered(
+                lambda line: line.wms_origin_month == origin
+                and (
+                    line.wms_forfait_portion == "overrun"
+                    or line.wms_billing_code == "RISK-OVR"
+                )
+            )
+
+        for deferral_id, (volume, _billed) in data.get(_REGULARISED_KEY, {}).pop(
+            (contract_id, month), {}
+        ).items():
+            deferral = Deferral.browse(deferral_id)
+            origin = deferral.date_start.replace(day=1)
+            deferral.invoice_line_ids |= overrun_lines(origin)
+            tariff = self.env["wms.tariff.config"]._wms_in_force(
+                [("contract_id", "=", contract_id), ("tariff_model", "=", "forfait")],
+                origin,
+            )
+            insurance_due = data.get(_INSURANCE_DUE_KEY, {}).pop(
+                (contract_id, origin), None
+            )
+            overrun_paid = volume * tariff.rate_overflow <= deferral.billed_overrun + 0.005
+            # Le dépassement et sa couverture se règlent tous deux. Une
+            # couverture due que rien n'a calculée (ligne RISK-OVR annulée
+            # depuis) laisse le mois ouvert, signalé au responsable.
+            insurance_paid = not deferral.risk_billable or (
+                insurance_due is not None
+                and insurance_due <= deferral.billed_insurance + 0.005
+            )
+            if overrun_paid and insurance_paid:
+                deferral._wms_settle(volume, month)
 
     def _wms_mark_billed(self, invoice_line):
         """Geler et marquer facturés ces épisodes — INV-040.

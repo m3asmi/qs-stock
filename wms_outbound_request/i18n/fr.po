@@ -1005,7 +1005,7 @@ msgstr "Ligne de modification urgente de demande de sortie"
 #: model:res.groups,name:wms_outbound_request.group_outbound_urgent_change_approve
 #: model:res.groups.privilege,name:wms_outbound_request.privilege_outbound_urgent_change_approve
 msgid "Outbound request: approve urgent changes"
-msgstr "Approuve les modifications urgentes de sortie"
+msgstr "Demande de sortie : approbation des modifications urgentes"
 
 #. module: wms_outbound_request
 #: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__reason

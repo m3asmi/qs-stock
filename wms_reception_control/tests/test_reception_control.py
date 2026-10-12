@@ -47,6 +47,16 @@ class TestReceptionControl(TransactionCase):
         cls.dimension = cls.env.ref(
             "wms_pallet.pallet_dimension_euro", raise_if_not_found=False
         ) or cls.env["wms.pallet.dimension"].search([], limit=1)
+        # The warehouse's own quarantine zones are the operator's data (a
+        # client layer delivers one under WH/Stock): archived here, so that a
+        # test decides whether the warehouse has one (``_quarantine_zone``).
+        cls.env["stock.location"].search(
+            [
+                ("warehouse_id", "=", cls.warehouse.id),
+                ("wms_is_relay_zone", "=", True),
+                ("wms_relay_kind", "=", "quarantaine"),
+            ]
+        ).active = False
 
     def _make_picking(self, demand=10.0, declared_value=500.0):
         vals = {

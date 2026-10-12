@@ -3,8 +3,36 @@
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
-# Écritures qui peuvent désigner à la main le colis pris par une ligne.
-_QUARANTINE_GUARDED_FIELDS = {"package_id", "quant_id", "location_id", "move_id", "picking_id"}
+# Écritures qui peuvent désigner à la main le colis pris par une ligne, ou
+# l'endroit où il va.
+_QUARANTINE_GUARDED_FIELDS = {
+    "package_id",
+    "quant_id",
+    "location_id",
+    "location_dest_id",
+    "move_id",
+    "picking_id",
+    "quantity",
+    "uom_id",
+    "lot_id",
+    "owner_id",
+    "result_package_id",
+}
+
+# Écritures qui, sur une ligne faite, déplacent à nouveau du stock : les
+# déclencheurs du cœur (``stock.move.line.write``, liste ``triggers``) et la
+# quantité ; il annule puis rejoue le mouvement.
+_QUARANTINE_DONE_MOVING_FIELDS = {
+    "location_id",
+    "location_dest_id",
+    "lot_id",
+    "package_id",
+    "result_package_id",
+    "owner_id",
+    "uom_id",
+    "quantity",
+    "quant_id",
+}
 
 
 class StockMoveLine(models.Model):
@@ -13,7 +41,8 @@ class StockMoveLine(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         lines = super().create(vals_list)
-        lines._wms_check_quarantine_pick()
+        # Une ligne créée sur un mouvement fait déplace aussitôt le stock.
+        lines._wms_check_quarantine_pick(include_done=True)
         return lines
 
     def write(self, vals):
@@ -21,7 +50,7 @@ class StockMoveLine(models.Model):
         if _QUARANTINE_GUARDED_FIELDS & vals.keys():
             # Une ligne faite qu'on corrige déplace du stock : elle aussi.
             self._wms_check_quarantine_pick(
-                include_done=bool({"package_id", "location_id"} & vals.keys())
+                include_done=bool(_QUARANTINE_DONE_MOVING_FIELDS & vals.keys())
             )
         return res
 
@@ -33,8 +62,8 @@ class StockMoveLine(models.Model):
         la recherche stricte et la prendrait quand même, et la validation
         (``stock.move._action_done``) le vérifie encore. Restent permis : les
         inventaires, l'entrée en quarantaine (le colis est alors celui de
-        destination), toute sortie depuis la zone, et les lignes faites qu'on
-        ne déplace pas.
+        destination), les lignes faites qu'on ne déplace pas, et une ligne
+        partie de la zone que ``_wms_check_quarantine_exit`` accepte.
         """
         lines = self.filtered(
             lambda line: line.package_id
@@ -51,6 +80,7 @@ class StockMoveLine(models.Model):
                 or line.location_id
             )
             if source._wms_is_quarantine_area():
+                line._wms_check_quarantine_exit()
                 continue
             pallet = line.package_id.sudo().wms_pallet_id[:1]
             raise UserError(
@@ -60,6 +90,12 @@ class StockMoveLine(models.Model):
                     pallet=pallet.name or line.package_id.name,
                 )
             )
+
+    def _wms_check_quarantine_exit(self):
+        """Point d'extension : une ligne prend une palette en quarantaine
+        depuis sa zone. Sans zone de quarantaine (``wms_relay_zone``, qui
+        redéfinit cette méthode), aucune ligne n'arrive ici."""
+        self.ensure_one()
 
     wms_pallet_processed = fields.Boolean(
         string="Entame enregistrée",

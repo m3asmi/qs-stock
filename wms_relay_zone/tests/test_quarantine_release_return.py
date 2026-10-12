@@ -263,6 +263,149 @@ class TestQuarantineReleaseReturn(TestWmsRelayZoneBase):
         action = pallet.with_user(self.manager).wms_action_return_quarantine()
         return self.env["stock.picking"].browse(action["res_id"])
 
+    def _ordinary_exit(self, **picking_vals):
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.env.ref("stock.picking_type_internal").id,
+                "location_id": self.quarantaine.id,
+                "location_dest_id": self.landing.id,
+                **picking_vals,
+            }
+        )
+        move = self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": self.product.id,
+                "uom_id": self.product.uom_id.id,
+                "product_uom_qty": 10.0,
+                "location_id": self.quarantaine.id,
+                "location_dest_id": self.landing.id,
+            }
+        )
+        picking.action_confirm()
+        return picking, move
+
+    def _line_vals(self, move, package, picking):
+        return {
+            "move_id": move.id,
+            "picking_id": picking.id,
+            "product_id": self.product.id,
+            "uom_id": self.product.uom_id.id,
+            "location_id": self.quarantaine.id,
+            "location_dest_id": self.landing.id,
+            "package_id": package.id,
+            "owner_id": self.owner.id,
+            "quantity": 10.0,
+        }
+
+    def test_an_ordinary_move_cannot_borrow_the_return_transfer(self):
+        """La ligne d'un mouvement ordinaire posée sur le transfert du retour
+        n'ouvre pas la sortie : le transfert du mouvement compte aussi."""
+        pallet, package = self._quarantined_pallet()
+        returned = self._return(pallet)
+        returned.action_cancel()
+        _picking, move = self._ordinary_exit()
+        with self.assertRaisesRegex(UserError, pallet.name):
+            self.env["stock.move.line"].create(
+                self._line_vals(move, package, returned)
+            )
+        self.assertEqual(package.location_id, self.quarantaine)
+
+    def test_a_forged_backorder_of_a_return_cannot_take_the_pallet(self):
+        """Un transfert ordinaire qui se dit reliquat d'un retour n'en reçoit
+        pas le lien : seul le serveur le pose sur un vrai reliquat."""
+        pallet, package = self._quarantined_pallet()
+        returned = self._return(pallet)
+        returned.do_unreserve()
+        picking, move = self._ordinary_exit(backorder_id=returned.id)
+        self.assertFalse(picking.wms_quarantine_pallet_id)
+        with self.assertRaisesRegex(UserError, pallet.name):
+            self.env["stock.move.line"].create(
+                self._line_vals(move, package, picking)
+            )
+        self.assertEqual(package.location_id, self.quarantaine)
+
+    def _done_ordinary_exit_of(self, package, quantity):
+        """Sortie ordinaire faite depuis la zone, avant toute quarantaine."""
+        picking, move = self._ordinary_exit()
+        move.product_uom_qty = quantity
+        picking.action_assign()
+        self.assertEqual(picking.move_line_ids.package_id, package)
+        picking.move_line_ids.quantity = quantity
+        picking.move_line_ids.picked = True
+        picking.move_ids._action_done()
+        self.assertEqual(move.state, "done")
+        return move
+
+    def test_a_line_added_to_a_done_transfer_cannot_take_the_pallet(self):
+        """Une ligne créée sur un mouvement fait déplace le stock aussitôt :
+        elle est vérifiée comme une autre."""
+        plain = self.env["stock.package"].create({"name": "PACK-PLAIN"})
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": self.quarantaine.id,
+                "quantity": 10.0,
+                "package_id": plain.id,
+                "owner_id": self.owner.id,
+            }
+        )
+        move = self._done_ordinary_exit_of(plain, 10.0)
+        pallet, package = self._quarantined_pallet()
+        with self.assertRaisesRegex(UserError, pallet.name):
+            self.env["stock.move.line"].create(
+                self._line_vals(move, package, move.picking_id)
+            )
+        self.assertEqual(package.location_id, self.quarantaine)
+
+    def test_a_done_exit_cannot_grow_once_the_pallet_is_quarantined(self):
+        """Une sortie faite avant la quarantaine ne prend pas davantage de la
+        palette une fois celle-ci en quarantaine."""
+        pallet, package = self._quarantined_pallet()
+        pallet._wms_set_quarantined(False)
+        move = self._done_ordinary_exit_of(package, 4.0)
+        pallet._wms_set_quarantined()
+        with self.assertRaisesRegex(UserError, pallet.name):
+            move.move_line_ids.quantity = 6.0
+        self.assertEqual(package.quant_ids.quantity, 6.0)
+
+    def test_a_done_exit_cannot_switch_to_another_lot_of_the_pallet(self):
+        """Changer le lot d'une sortie faite rejoue le mouvement : il ne prend
+        pas un lot de la palette une fois celle-ci en quarantaine."""
+        self.product.tracking = "lot"
+        lot_a, lot_b = self.env["stock.lot"].create(
+            [
+                {"name": "LOT-QA", "product_id": self.product.id},
+                {"name": "LOT-QB", "product_id": self.product.id},
+            ]
+        )
+        pallet, package = self._quarantined_pallet()
+        pallet._wms_set_quarantined(False)
+        package.quant_ids.lot_id = lot_a
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": self.quarantaine.id,
+                "quantity": 10.0,
+                "package_id": package.id,
+                "owner_id": self.owner.id,
+                "lot_id": lot_b.id,
+            }
+        )
+        picking, move = self._ordinary_exit()
+        move.product_uom_qty = 4.0
+        self.env["stock.move.line"].create(
+            dict(self._line_vals(move, package, picking), quantity=4.0, lot_id=lot_a.id)
+        )
+        move.picked = True
+        move._action_done()
+        pallet._wms_set_quarantined()
+        with self.assertRaisesRegex(UserError, pallet.name):
+            move.move_line_ids.lot_id = lot_b
+        self.assertEqual(
+            package.quant_ids.filtered(lambda q: q.lot_id == lot_b).quantity, 10.0
+        )
+
     def test_reassigning_a_return_reserves_only_its_pallet(self):
         # Two pallets of the same owner and product in the zone: whatever the
         # removal order, a plain reservation of one of the two returns would
@@ -283,8 +426,15 @@ class TestQuarantineReleaseReturn(TestWmsRelayZoneBase):
 
     def test_a_return_cannot_ship_another_pallet(self):
         pallet, _package = self._quarantined_pallet()
-        _other, other_package = self._quarantined_pallet()
+        other, other_package = self._quarantined_pallet()
         picking = self._return(pallet)
+        # Another quarantined pallet has its own exit: refused on the line.
+        with self.assertRaisesRegex(UserError, other.name):
+            picking.move_line_ids.write(
+                {"package_id": other_package.id, "result_package_id": other_package.id}
+            )
+        # A pallet that is not in quarantine: refused at validation.
+        _free, other_package = self._place_pallet(self.quarantaine)
         picking.move_line_ids.write(
             {"package_id": other_package.id, "result_package_id": other_package.id}
         )
@@ -428,6 +578,18 @@ class TestQuarantineReleaseReturn(TestWmsRelayZoneBase):
         backorder.do_unreserve()
         backorder.action_assign()
         self.assertEqual(backorder.move_line_ids.package_id, package)
+        # The backorder ships the rest out of the zone: it is the return.
+        backorder.move_line_ids.picked = True
+        self._mark_scanned(backorder)
+        backorder.with_user(self.manager).with_context(
+            skip_backorder=True
+        ).button_validate()
+        self.assertEqual(backorder.state, "done")
+        self.assertFalse(
+            package.quant_ids.filtered(
+                lambda quant: quant.location_id == self.quarantaine and quant.quantity
+            )
+        )
 
     def test_a_partial_return_passes_the_outbound_origin_rule(self):
         """With wms_outbound_request installed, the return and its backorder

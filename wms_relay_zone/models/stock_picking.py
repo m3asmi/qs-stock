@@ -3,16 +3,23 @@
 """Le transfert de sortie de quarantaine reste lié à sa palette.
 
 Le lien est posé par le serveur seul, suit le reliquat, et tient la
-réservation comme la validation sur le colis de cette palette.
+réservation comme la validation sur le colis de cette palette. C'est la seule
+sortie de la zone pour une palette en quarantaine (décision du 11 octobre
+2026) : un autre transfert ne la réserve pas et ne la valide pas.
 """
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
+from odoo.fields import Domain
 
 # Capacité serveur de poser le lien, qu'un contexte venu du RPC ne peut pas
 # forger (même principe que la quarantaine de wms_pallet).
 _LINK_CAPABILITY = object()
 _LINK_CONTEXT_KEY = "_wms_quarantine_link_capability"
+# Réservation d'un mouvement qui sort de la zone sans lien : les colis en
+# quarantaine en sont écartés. La marque ne peut qu'écarter du stock.
+_EXIT_CLOSED = object()
+_EXIT_CLOSED_KEY = "_wms_quarantine_exit_closed"
 
 
 def with_quarantine_link(records):
@@ -87,21 +94,28 @@ class StockPicking(models.Model):
             )
         return backorder
 
-    def _wms_is_legitimate_server_origin(self):
-        """Un retour de quarantaine, ou son reliquat, est une sortie que le
-        serveur crée pour sa palette, sans demande du client, tant qu'elle va
-        au client propriétaire de la palette."""
+    def _wms_quarantine_exit_pallet(self):
+        """Palette que ce transfert, ou celui dont il est le reliquat, libère
+        ou rend à son client."""
         picking = self
         seen = set()
         while picking and picking.id not in seen:
             seen.add(picking.id)
             if picking.wms_quarantine_pallet_id:
-                owner = picking.wms_quarantine_pallet_id.owner_id
-                return (
-                    self.partner_id.commercial_partner_id
-                    == owner.commercial_partner_id
-                )
+                return picking.wms_quarantine_pallet_id
             picking = picking.backorder_id
+        return self.env["wms.pallet"]
+
+    def _wms_is_legitimate_server_origin(self):
+        """Un retour de quarantaine, ou son reliquat, est une sortie que le
+        serveur crée pour sa palette, sans demande du client, tant qu'elle va
+        au client propriétaire de la palette."""
+        pallet = self._wms_quarantine_exit_pallet()
+        if pallet:
+            return (
+                self.partner_id.commercial_partner_id
+                == pallet.owner_id.commercial_partner_id
+            )
         return super()._wms_is_legitimate_server_origin()
 
 
@@ -112,13 +126,20 @@ class StockMove(models.Model):
         self, need, location_id, lot_id=None, package_id=None, owner_id=None, strict=True
     ):
         """Un transfert de sortie de quarantaine ne réserve que le colis de sa
-        palette, quel que soit le chemin de la réservation."""
+        palette, quel que soit le chemin de la réservation ; un autre mouvement
+        qui sort de la zone n'y prend aucune palette en quarantaine."""
+        move = self
         pallet = self.picking_id.wms_quarantine_pallet_id
         if pallet:
             if package_id and package_id != pallet.package_id:
                 return [], 0
             package_id = pallet.package_id
-        return super()._update_reserved_quantity_vals(
+        elif (
+            location_id._wms_is_quarantine_area()
+            and not self.location_dest_id._wms_is_quarantine_area()
+        ):
+            move = self.with_context(**{_EXIT_CLOSED_KEY: _EXIT_CLOSED})
+        return super(StockMove, move)._update_reserved_quantity_vals(
             need, location_id, lot_id, package_id, owner_id, strict
         )
 
@@ -141,3 +162,53 @@ class StockMove(models.Model):
                     )
                 )
         return super()._action_done(cancel_backorder=cancel_backorder)
+
+
+class StockMoveLine(models.Model):
+    _inherit = "stock.move.line"
+
+    def _wms_check_quarantine_exit(self):
+        """La palette ne quitte la zone que par sa libération ou son retour :
+        le transfert de la ligne et celui de son mouvement sont liés à elle.
+        Le lien est lu sur le transfert lui-même, jamais par ``backorder_id``
+        que l'ORM laisse écrire : un reliquat de retour reçoit le lien du
+        serveur (``_create_backorder_picking``). Un déplacement qui reste dans
+        la zone de quarantaine passe."""
+        super()._wms_check_quarantine_exit()
+        destination = self.location_dest_id or self.move_id.location_dest_id
+        if destination._wms_is_quarantine_area():
+            return
+        pickings = self.picking_id | self.move_id.picking_id
+        if pickings and all(
+            picking.wms_quarantine_pallet_id.package_id == self.package_id
+            for picking in pickings
+        ):
+            return
+        held = self.package_id.sudo().wms_pallet_id[:1]
+        raise UserError(
+            _(
+                "Pallet %(pallet)s is in quarantine: it leaves the quarantine "
+                "zone only by its release or its return to its client.",
+                pallet=held.name or self.package_id.name,
+            )
+        )
+
+
+class StockQuant(models.Model):
+    _inherit = "stock.quant"
+
+    def _get_gather_domain(
+        self, product_id, location_id, lot_id=None, package_id=None, owner_id=None, strict=False
+    ):
+        domain = super()._get_gather_domain(
+            product_id, location_id, lot_id, package_id, owner_id, strict
+        )
+        if self.env.context.get(_EXIT_CLOSED_KEY) is not _EXIT_CLOSED:
+            return domain
+        package_ids = self._wms_quarantined_package_ids()
+        if not package_ids:
+            return domain
+        return domain & (
+            Domain("package_id", "=", False)
+            | Domain("package_id", "not in", list(package_ids))
+        )

@@ -271,3 +271,13 @@ msgstr ""
 #: code:addons/wms_relay_zone/models/stock_picking.py:0
 msgid "without package"
 msgstr "sans colis"
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/stock_picking.py:0
+msgid ""
+"Pallet %(pallet)s is in quarantine: it leaves the quarantine zone only by its "
+"release or its return to its client."
+msgstr ""
+"La palette %(pallet)s est en quarantaine : elle ne quitte la zone de "
+"quarantaine que par sa libération ou son retour à son client."

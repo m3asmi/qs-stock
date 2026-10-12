@@ -14,6 +14,7 @@
                 <field name="residual_carton_qty" sum="Total cartons restants" optional="show"/>
                 <field name="is_open" readonly="1" optional="show"/>
                 <field name="location_id"/>
+                <field name="wms_quarantined" optional="show"/>
                 <field name="state" widget="badge"
                        decoration-info="state == 'draft'"
                        decoration-success="state == 'stored'"
@@ -33,6 +34,9 @@
                            statusbar_visible="draft,stored,shipped"/>
                 </header>
                 <sheet>
+                    <field name="wms_quarantined" invisible="1"/>
+                    <widget name="web_ribbon" title="Quarantine"
+                            bg_color="text-bg-danger" invisible="not wms_quarantined"/>
                     <div class="oe_title">
                         <h1><field name="name" readonly="1"/></h1>
                     </div>
@@ -113,6 +117,8 @@
                         domain="[('state', '=', 'draft')]"/>
                 <filter name="filter_stored" string="Stored"
                         domain="[('state', '=', 'stored')]"/>
+                <filter name="filter_quarantined" string="Quarantined"
+                        domain="[('wms_quarantined', '=', True)]"/>
                 <separator/>
                 <!-- FLOW-004 / FLOW-005 : le filtre par lequel le
                      préparateur trouve la palette à ouvrir sans en ouvrir une

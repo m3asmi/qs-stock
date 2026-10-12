@@ -229,6 +229,38 @@ msgid "A pallet is cancelled only by cancelling or closing its reception."
 msgstr "Une palette ne s'annule que par l'annulation ou la clôture de sa réception."
 
 #. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "A pallet enters or leaves quarantine only through its reception or release."
+msgstr "Une palette n'entre en quarantaine ou n'en sort que par sa réception ou sa libération."
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/stock_move_line.py:0
+msgid "Pallet %(pallet)s is in quarantine: it can only leave from the quarantine zone."
+msgstr "La palette %(pallet)s est en quarantaine : elle ne peut sortir que de la zone de quarantaine."
+
+#. module: wms_pallet
+#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__wms_quarantined
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_search
+msgid "Quarantined"
+msgstr "En quarantaine"
+
+#. module: wms_pallet
+#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__wms_quarantined
+msgid ""
+"Received non-conforming: the pallet stays in the quarantine zone and is not "
+"available for any outgoing flow."
+msgstr ""
+"Reçue non conforme : la palette reste en zone de quarantaine et n'est servie "
+"à aucune sortie."
+
+#. module: wms_pallet
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_form
+msgid "Quarantine"
+msgstr "Quarantaine"
+
+#. module: wms_pallet
 #: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__product_name
 msgid "Designation"
 msgstr "Désignation"

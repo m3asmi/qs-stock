@@ -180,7 +180,7 @@ class StockMove(models.Model):
             ("is_open", "=", True),
             ("state", "=", "stored"),
             ("residual_carton_qty", ">", 0),
-        ]
+        ] + self._wms_quarantine_domain()
         owner = self._wms_expected_owner()
         if owner:
             domain.append(("owner_id", "=", owner.id))
@@ -204,7 +204,7 @@ class StockMove(models.Model):
             ("product_id", "=", self.product_id.id),
             ("state", "=", "stored"),
             ("residual_carton_qty", ">", 0),
-        ]
+        ] + self._wms_quarantine_domain()
         owner = self._wms_expected_owner()
         if owner:
             domain.append(("owner_id", "=", owner.id))
@@ -216,6 +216,18 @@ class StockMove(models.Model):
     # ------------------------------------------------------------------
     # Mécanique commune
     # ------------------------------------------------------------------
+    def _wms_quarantine_domain(self):
+        """Une palette en quarantaine n'est candidate que depuis sa zone.
+
+        Décision du 11 octobre 2026 : hors de la zone de quarantaine (et pour
+        la proposition d'une demande de sortie, sans source), elle n'est
+        jamais proposée ; depuis la zone, elle se sert comme les autres.
+        """
+        self.ensure_one()
+        if self.location_id._wms_is_quarantine_area():
+            return []
+        return [("wms_quarantined", "=", False)]
+
     def _wms_expected_owner(self):
         """Client attendu pour ce mouvement, au sens de la ségrégation par client.
 

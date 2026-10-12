@@ -4,6 +4,8 @@
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
+from odoo.addons.wms_pallet.models.stock_quant import QUARANTINE_PACKAGES_KEY
+
 
 class StockPicking(models.Model):
     """Composition avec la validation de réception (TASK-062).
@@ -205,6 +207,7 @@ class StockPicking(models.Model):
         }
 
     def button_validate(self):
+        quarantine_packages = self.env["stock.package"]
         for picking in self:
             picking.lock_for_update()
             picking.invalidate_recordset()
@@ -226,11 +229,19 @@ class StockPicking(models.Model):
             picking._materialize_reception_control_moves()
             picking._check_reception_control_quantities()
             picking._sync_reception_pallet_tracking()
-        result = super(StockPicking, self._wms_backorder_context()).button_validate()
+            quarantine_packages |= picking._wms_quarantine_pallets().package_id
+        # Odoo relance la réservation des sorties en attente dans la
+        # validation, avant que la palette ne soit marquée : ses colis en sont
+        # écartés dès maintenant (cf. wms_pallet, stock.quant).
+        pickings = self._wms_backorder_context().with_context(
+            **{QUARANTINE_PACKAGES_KEY: quarantine_packages.ids}
+        )
+        result = super(StockPicking, pickings).button_validate()
         done = self.filtered(lambda picking: picking.state == "done")
         done.mapped("wms_reception_control_ids")._mark_validated()
         done._wms_release_absent_lots()
         done._wms_store_received_pallets()
+        done._wms_quarantine_received_pallets()
         done._wms_cancel_absent_pallets()
         return result
 
@@ -300,20 +311,54 @@ class StockPicking(models.Model):
                         "moins une ligne avant de valider la réception."
                     )
                 )
-            if control.line_ids.filtered(
-                lambda line: line.line_status == "non_conform"
-            ):
-                raise UserError(
-                    _(
-                        "La réception '%(picking)s' contient des palettes "
-                        "non conformes sur la fiche de contrôle "
-                        "'%(control)s'. Traitez les non-conformités ou "
-                        "passez-les en réserve avant de valider.",
-                        picking=self.name,
-                        control=control.name,
-                    )
+        if self._wms_quarantine_pallets() and not self._wms_quarantine_zone():
+            raise UserError(
+                _(
+                    "Reception %(picking)s has non-conforming pallets, which are "
+                    "received into the quarantine relay zone, but warehouse "
+                    "%(warehouse)s has no quarantine relay zone. Create it before "
+                    "validating.",
+                    picking=self.name,
+                    warehouse=self.location_dest_id.warehouse_id.display_name
+                    or self.location_dest_id.display_name,
                 )
+            )
         self._check_multi_lot_pallets(controls.line_ids)
+
+    def _wms_quarantine_pallets(self):
+        """Palettes d'une ligne non conforme : toute la palette va en quarantaine.
+
+        Décision du 11 octobre 2026. Une palette multi-lots n'a qu'un colis :
+        un seul lot non conforme y envoie la palette entière.
+        """
+        self.ensure_one()
+        return self.wms_reception_control_ids.line_ids.filtered(
+            lambda line: line.line_status == "non_conform"
+        ).pallet_id
+
+    def _wms_quarantine_zone(self):
+        self.ensure_one()
+        return self.env["stock.location"]._wms_quarantine_zone_for(
+            self.location_dest_id
+        )
+
+    def _wms_control_destination(self, line):
+        """Emplacement où entre la palette d'une ligne de contrôle.
+
+        Une palette non conforme entre en quarantaine, quel que soit
+        l'emplacement choisi au contrôle ; les autres là où il a été choisi.
+        """
+        self.ensure_one()
+        if line.pallet_id in self._wms_quarantine_pallets():
+            return self._wms_quarantine_zone()
+        return line.validated_location_id or self.location_dest_id
+
+    def _wms_quarantine_received_pallets(self):
+        """Une palette non conforme reçue est rangée et marquée en quarantaine."""
+        for picking in self:
+            picking._wms_quarantine_pallets().filtered(
+                lambda pallet: pallet.state == "stored"
+            )._wms_set_quarantined()
 
     def _check_multi_lot_pallets(self, lines):
         """Une palette contrôlée lot par lot l'est entièrement, en un lieu.
@@ -340,8 +385,7 @@ class StockPicking(models.Model):
                 )
         for pallet, pallet_lines in lines.grouped("pallet_id").items():
             destinations = {
-                line.validated_location_id or self.location_dest_id
-                for line in pallet_lines
+                self._wms_control_destination(line) for line in pallet_lines
             }
             if len(destinations) > 1:
                 raise UserError(
@@ -514,9 +558,8 @@ class StockPicking(models.Model):
                         "product_uom_qty": line.quantity,
                         "uom_id": line.uom_id.id,
                         "location_id": picking.location_id.id,
-                        "location_dest_id": (
-                            line.validated_location_id
-                            or picking.location_dest_id
+                        "location_dest_id": picking._wms_control_destination(
+                            line
                         ).id,
                     }
                 )
@@ -638,9 +681,7 @@ class StockPicking(models.Model):
                     line.quantity, product.uom_id, round=False
                 ),
                 "lot_id": lot.id,
-                "location_dest_id": (
-                    line.validated_location_id or self.location_dest_id
-                ).id,
+                "location_dest_id": self._wms_control_destination(line).id,
                 "result_package_id": pallet.package_id.id,
                 "picked": True,
             }
@@ -758,7 +799,7 @@ class StockPicking(models.Model):
         controlled = {}
         for line in controls.line_ids:
             product = line.product_id
-            destination = line.validated_location_id or self.location_dest_id
+            destination = self._wms_control_destination(line)
             lot = self.env["stock.lot"]
             if product.tracking:
                 lot = line.lot_id or line._get_pending_lot()

@@ -120,6 +120,12 @@ msgstr "La palette %(pallet)s n'a pas de ligne de contrôle pour son lot %(lot)s
 #. module: wms_reception_control
 #. odoo-python
 #: code:addons/wms_reception_control/models/stock_picking.py:0
+msgid "Reception %(picking)s has non-conforming pallets, which are received into the quarantine relay zone, but warehouse %(warehouse)s has no quarantine relay zone. Create it before validating."
+msgstr "La réception %(picking)s contient des palettes non conformes, reçues en zone relais de quarantaine, mais l'entrepôt %(warehouse)s n'a pas de zone relais de quarantaine. Créez-la avant de valider."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/stock_picking.py:0
 msgid "without lot"
 msgstr "sans lot"
 

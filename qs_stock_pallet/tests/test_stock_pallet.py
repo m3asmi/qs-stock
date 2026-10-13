@@ -30,6 +30,7 @@ class TestStockPallet(BaseCommon):
         )
         cls.stock_loc = cls.warehouse.lot_stock_id
         cls.supplier_loc = cls.env.ref("stock.stock_location_suppliers")
+        cls.customer_loc = cls.env.ref("stock.stock_location_customers")
         cls.unit = cls.env.ref("uom.product_uom_unit")
         cls.carton_type = cls.env["stock.package.type"].create(
             {"name": "Carton", "base_weight": 0.2}
@@ -70,12 +71,12 @@ class TestStockPallet(BaseCommon):
 
     # helpers
 
-    def _receipt(self, product, quantity):
+    def _transfer(self, picking_type, source, destination, product, quantity):
         picking = self.env["stock.picking"].create(
             {
-                "picking_type_id": self.warehouse.in_type_id.id,
-                "location_id": self.supplier_loc.id,
-                "location_dest_id": self.stock_loc.id,
+                "picking_type_id": picking_type.id,
+                "location_id": source.id,
+                "location_dest_id": destination.id,
             }
         )
         self.env["stock.move"].create(
@@ -84,13 +85,18 @@ class TestStockPallet(BaseCommon):
                 "product_uom_qty": quantity,
                 "uom_id": self.unit.id,
                 "picking_id": picking.id,
-                "location_id": self.supplier_loc.id,
-                "location_dest_id": self.stock_loc.id,
+                "location_id": source.id,
+                "location_dest_id": destination.id,
             }
         )
         picking.action_confirm()
         picking.action_assign()
         return picking
+
+    def _receipt(self, product, quantity):
+        return self._transfer(
+            self.warehouse.in_type_id, self.supplier_loc, self.stock_loc, product, quantity
+        )
 
     def _receipt_in_cartons(self, quantity):
         """A receipt of `quantity` units of the product, one unit per carton."""
@@ -261,6 +267,76 @@ class TestStockPallet(BaseCommon):
             self.assertIn(pallet.name, html)
             for carton in pallet.child_package_ids:
                 self.assertIn(carton.name, html)
+
+    def _palletized_delivery(self):
+        """A delivery of 4 cartons, 2 per pallet, validated: (delivery, first, second)."""
+        self.env["stock.quant"]._update_available_quantity(self.product, self.stock_loc, 4)
+        delivery = self._transfer(
+            self.warehouse.out_type_id, self.stock_loc, self.customer_loc, self.product, 4
+        )
+        delivery.move_line_ids._split_in_chunk(1, package_type_id=self.carton_type.id)
+        first, second = self._palletize(delivery, packages_per_pallet=2)
+        planned = delivery._qs_pallet_packing_lists()
+        self.assertEqual([pl["pallet"] for pl in planned], [first, second])
+        delivery.move_ids.picked = True
+        delivery.button_validate()
+        self.assertEqual(delivery.state, "done")
+        return delivery, first, second
+
+    @staticmethod
+    def _placements(picking):
+        """{move line: (pallet, package)} as the packing lists of the transfer show them."""
+        return {
+            line: (packing["pallet"], package["package"])
+            for packing in picking._qs_pallet_packing_lists()
+            for package in packing["packages"]
+            for line in package["lines"]
+        }
+
+    def test_packing_list_of_done_delivery_keeps_its_pallets(self):
+        """A carton put on another pallet after the delivery stays on the pallet it left on
+        in the delivery's packing list (package history of the lines); an open transfer
+        follows the planned pallets."""
+        delivery, first, second = self._palletized_delivery()
+        moved = first.child_package_ids[:1]
+        self.assertTrue(moved)
+        # After the delivery, the carton comes back and is put on another pallet.
+        back = self._transfer(
+            self.warehouse.in_type_id, self.customer_loc, self.stock_loc, self.product, 1
+        )
+        back.move_line_ids.write({"package_id": moved.id, "result_package_id": moved.id})
+        other = self.env["stock.package"].create({"package_type_id": self.pallet_type.id})
+        moved.action_put_in_pack(package_id=other.id)
+        back.move_ids.picked = True
+        back.button_validate()
+        self.assertEqual(back.state, "done")
+        self.assertEqual(moved.parent_package_id, other)
+        self.assertEqual(moved._qs_top_pallet(), other)
+        cartons = {
+            pl["pallet"]: {p["package"] for p in pl["packages"]}
+            for pl in delivery._qs_pallet_packing_lists()
+        }
+        self.assertEqual(set(cartons), {first, second})
+        self.assertIn(moved, cartons[first])
+        self.assertEqual([len(cartons[first]), len(cartons[second])], [2, 2])
+        self.assertEqual(
+            [pl["pallet"] for pl in back._qs_pallet_packing_lists()], list(other)
+        )
+
+    def test_packing_list_of_done_delivery_keeps_its_cartons(self):
+        """A done line whose result package is changed or cleared after the delivery stays
+        listed in the carton and on the pallet recorded at validation."""
+        delivery, first, second = self._palletized_delivery()
+        before = self._placements(delivery)
+        self.assertEqual(len(before), 4)
+        on_first = next(line for line, (pallet, _c) in before.items() if pallet == first)
+        on_second = next(line for line, (pallet, _c) in before.items() if pallet == second)
+        history = (on_first | on_second).package_history_id
+        # Afterwards, one line is put in a carton of the other pallet, the other unpacked.
+        on_first.result_package_id = before[on_second][1]
+        on_second.result_package_id = False
+        self.assertEqual((on_first | on_second).package_history_id, history)
+        self.assertEqual(self._placements(delivery), before)
 
     # 4. GS1-128 label
 

@@ -4,7 +4,7 @@
     "name": "QS Stock Pallet",
     "summary": "Pallets named by SSCC, palletisation of a transfer by capacity, "
     "neutral GS1-128 pallet label and packing list per pallet.",
-    "version": "20.0.1.0.0",
+    "version": "20.0.1.0.1",
     "category": "Inventory",
     "author": "Qamar Soft",
     "website": "https://github.com/m3asmi/qs-socle",

@@ -10,6 +10,28 @@ from .reception_control_interface import (
     has_server_guard,
 )
 
+CONDITION_SELECTION = [
+    ("good", "Good"),
+    ("acceptable", "Acceptable"),
+    ("not_acceptable", "Not acceptable"),
+]
+
+# Immatriculation, chauffeur et température existent aussi sur la réception
+# (`wms_reports`, optionnel). La fiche est la source, la réception la suit ;
+# une correction faite sur la réception revient sur la fiche. Seule une
+# valeur qui diffère est recopiée : le retour trouve des valeurs égales et
+# s'arrête de lui-même, sans contexte qu'un appel RPC pourrait poser.
+PICKING_MIRROR_FIELDS = {
+    "truck_plate": "wms_vehicle_plate",
+    "driver_name": "wms_driver_name",
+    "vehicle_temperature": "wms_temperature",
+}
+
+
+def mirror_differs(left, right):
+    """Une chaîne vide et False sont la même absence de valeur."""
+    return (left or False) != (right or False)
+
 
 class WmsReceptionControl(models.Model):
     """Section A de la fiche — en-tête de la fiche de contrôle de réception.
@@ -39,6 +61,14 @@ class WmsReceptionControl(models.Model):
             "carrier_id",
             "driver_name",
             "bl_attachment_ids",
+            "driver_identity_number",
+            "client_order_number",
+            "seal_number",
+            "vehicle_temperature",
+            "vehicle_condition",
+            "pallet_condition",
+            "arrangement_condition",
+            "temperature_condition",
         }
     )
 
@@ -102,6 +132,45 @@ class WmsReceptionControl(models.Model):
         check_company=True,
     )
     driver_name = fields.Char()
+    # Bon d'entrée (12 octobre 2026). La pièce d'identité du chauffeur n'est
+    # lue que par la réception et les responsables (décision de Rachid) :
+    # ni Finance, ni Commercial, ni le portail ; jamais recopiée ni suivie
+    # dans le chatter.
+    driver_identity_number = fields.Char(
+        string="Driver ID Card Number",
+        groups="stock.group_stock_user",
+        copy=False,
+    )
+    # Le N° BL client est le bon de livraison du client ; le bon d'entrée
+    # papier porte en plus le numéro de sa commande.
+    client_order_number = fields.Char(string="Client Order Number")
+    seal_number = fields.Char(string="Seal Number")
+    vehicle_temperature = fields.Float(
+        string="Vehicle Temperature (°C)",
+        digits=(16, 1),
+    )
+    vehicle_condition = fields.Selection(
+        selection=CONDITION_SELECTION, string="Vehicle Condition"
+    )
+    pallet_condition = fields.Selection(
+        selection=CONDITION_SELECTION, string="Pallets Condition"
+    )
+    arrangement_condition = fields.Selection(
+        selection=CONDITION_SELECTION, string="Arrangement Condition"
+    )
+    temperature_condition = fields.Selection(
+        selection=CONDITION_SELECTION, string="Temperature Condition"
+    )
+    chamber_location_ids = fields.Many2many(
+        comodel_name="stock.location",
+        string="Chambers",
+        compute="_compute_chamber_location_ids",
+        help="Chambres où les palettes de la fiche sont rangées.",
+    )
+    total_carton_qty = fields.Integer(
+        string="Total Cartons",
+        compute="_compute_total_carton_qty",
+    )
     receptionist_id = fields.Many2one(
         comodel_name="res.users",
         string="Receptionist",
@@ -197,6 +266,40 @@ class WmsReceptionControl(models.Model):
             control.gap_pallet_qty = (
                 control.announced_pallet_qty - control.received_pallet_qty
             )
+
+    @api.depends("line_ids.validated_location_id")
+    def _compute_chamber_location_ids(self):
+        """La chambre de chaque emplacement validé, à défaut l'emplacement.
+
+        La chambre vient de ``wms_warehouse_plan``, optionnel : sans lui, ou
+        pour un emplacement hors chambre, l'emplacement validé est imprimé.
+        """
+        for control in self:
+            locations = control.line_ids.validated_location_id
+            if "wms_chamber_id" in locations._fields:
+                chambers = locations.browse(
+                    [(loc.wms_chamber_id or loc).id for loc in locations]
+                )
+            else:
+                chambers = locations
+            control.chamber_location_ids = chambers
+
+    @api.depends("line_ids.carton_qty")
+    def _compute_total_carton_qty(self):
+        for control in self:
+            control.total_carton_qty = sum(control.line_ids.mapped("carton_qty"))
+
+    def _wms_slip_driver_identity(self):
+        """Le numéro de pièce d'identité, si l'utilisateur peut le lire.
+
+        Le bon d'entrée s'imprime aussi par Finance, qui lit la fiche sans
+        lire ce champ : il n'y est alors pas imprimé.
+        """
+        self.ensure_one()
+        field = self._fields["driver_identity_number"]
+        if not self.has_field_access(field, "read"):
+            return False
+        return self.driver_identity_number
 
     @api.onchange("picking_id")
     def _onchange_picking_id(self):
@@ -380,10 +483,20 @@ class WmsReceptionControl(models.Model):
             vals["name"] = self.env["ir.sequence"].next_by_code(
                 "wms.reception.control"
             ) or _("New")
+            # Ce que la réception porte déjà, la fiche le reprend, sauf ce que
+            # la création dit elle-même (0 °C, chauffeur vidé).
+            for control_field, picking_field in PICKING_MIRROR_FIELDS.items():
+                if (
+                    picking_field in picking._fields
+                    and control_field not in vals
+                    and picking[picking_field]
+                ):
+                    vals[control_field] = picking[picking_field]
         controls = super().create(vals_list)
         controls._bind_bl_attachment_uploads()
         controls._sync_gap_observation()
         controls._invalidate_tier_approvals()
+        controls._wms_mirror_to_picking()
         return controls
 
     def write(self, vals):
@@ -431,7 +544,27 @@ class WmsReceptionControl(models.Model):
             self._recompute_reserves()
         if self._EVIDENCE_FIELDS & vals.keys():
             self._invalidate_tier_approvals()
+        if PICKING_MIRROR_FIELDS.keys() & vals.keys():
+            self._wms_mirror_to_picking()
         return result
+
+    def _wms_mirror_to_picking(self):
+        """La réception suit la fiche : immatriculation, chauffeur, température.
+
+        Sans ``wms_reports``, la réception n'a pas ces champs : rien à suivre.
+        Seul ce qui diffère est écrit : une écriture venue de la réception y
+        trouve déjà ses valeurs et ne lui revient pas.
+        """
+        for control in self:
+            picking = control.picking_id
+            changes = {
+                picking_field: control[control_field]
+                for control_field, picking_field in PICKING_MIRROR_FIELDS.items()
+                if picking_field in picking._fields
+                and mirror_differs(picking[picking_field], control[control_field])
+            }
+            if changes:
+                picking.write(changes)
 
     def unlink(self):
         self._lock_and_refresh_state(allow_referencing=False)

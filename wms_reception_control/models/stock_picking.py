@@ -6,6 +6,8 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 
 from odoo.addons.wms_pallet.models.stock_quant import QUARANTINE_PACKAGES_KEY
 
+from .wms_reception_control import PICKING_MIRROR_FIELDS, mirror_differs
+
 
 class StockPicking(models.Model):
     """Composition avec la validation de réception (TASK-062).
@@ -414,7 +416,34 @@ class StockPicking(models.Model):
                         "control is created."
                     )
                 )
-        return super().write(vals)
+        result = super().write(vals)
+        self._wms_mirror_to_controls(vals)
+        return result
+
+    def _wms_mirror_to_controls(self, vals):
+        """Une immatriculation corrigée sur la réception revient sur sa fiche.
+
+        La fiche reste la source (``PICKING_MIRROR_FIELDS``) ; sans ce retour,
+        la réception et la fiche divergeraient dès la première correction.
+        Seul ce qui diffère est écrit : la même valeur réécrite ne touche pas
+        la fiche, donc ne remet pas ses approbations à zéro.
+        """
+        mirrored = [
+            (control_field, picking_field)
+            for control_field, picking_field in PICKING_MIRROR_FIELDS.items()
+            if picking_field in vals
+        ]
+        if not mirrored:
+            return
+        for picking in self:
+            for control in picking.wms_reception_control_ids:
+                changes = {
+                    control_field: picking[picking_field]
+                    for control_field, picking_field in mirrored
+                    if mirror_differs(control[control_field], picking[picking_field])
+                }
+                if changes:
+                    control.write(changes)
 
     def _lock_reception_evidence(self, controls):
         """Lock and refresh all physical evidence used for finalization."""

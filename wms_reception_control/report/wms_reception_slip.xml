@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Bon d'entrée (12 octobre 2026) : le papier « BON D'ENTRÉE » de MKZ,
+         tiré de la fiche de contrôle. Le numéro de pièce d'identité du
+         chauffeur n'est imprimé que pour qui peut le lire. -->
+    <record id="action_report_wms_reception_slip" model="ir.actions.report">
+        <field name="name">Receipt Slip</field>
+        <field name="model">wms.reception.control</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">wms_reception_control.report_wms_reception_slip</field>
+        <field name="print_report_name">'Receipt Slip - %s' % object.name</field>
+        <field name="binding_model_id" ref="model_wms_reception_control"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_wms_reception_slip">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <t t-set="picking" t-value="o.picking_id"/>
+                    <t t-set="driver_identity" t-value="o._wms_slip_driver_identity()"/>
+                    <div class="page">
+                        <h2>Receipt Slip <span t-field="o.name"/></h2>
+
+                        <div class="row mb-3">
+                            <div class="col-6">
+                                <p class="mb-1"><strong>Date:</strong> <span t-field="o.arrival_datetime"/></p>
+                                <p class="mb-1"><strong>Place:</strong>
+                                    <span t-if="picking.picking_type_id.warehouse_id" t-field="picking.picking_type_id.warehouse_id.name"/>
+                                    <span t-else="" t-field="picking.location_dest_id.display_name"/>
+                                </p>
+                                <p class="mb-1"><strong>Client:</strong> <span t-field="o.owner_id.display_name"/></p>
+                                <p class="mb-1" t-if="picking.partner_id and picking.partner_id != o.owner_id">
+                                    <strong>Goods received from:</strong> <span t-field="picking.partner_id.display_name"/>
+                                </p>
+                                <p class="mb-1"><strong>Reception:</strong> <span t-field="picking.name"/></p>
+                                <p class="mb-1" t-if="o.chamber_location_ids"><strong>Chamber(s):</strong>
+                                    <t t-out="', '.join(o.chamber_location_ids.mapped('name'))"/>
+                                </p>
+                                <p class="mb-1" t-if="o.client_bl_number"><strong>Client delivery note:</strong> <span t-field="o.client_bl_number"/></p>
+                                <p class="mb-1" t-if="o.client_order_number"><strong>Order number:</strong> <span t-field="o.client_order_number"/></p>
+                            </div>
+                            <div class="col-6">
+                                <p class="mb-1"><strong>Carrier:</strong> <span t-if="o.carrier_id" t-field="o.carrier_id.display_name"/></p>
+                                <p class="mb-1"><strong>Vehicle plate:</strong> <span t-field="o.truck_plate"/></p>
+                                <p class="mb-1"><strong>Driver:</strong> <span t-field="o.driver_name"/></p>
+                                <p class="mb-1" t-if="driver_identity"><strong>ID card number:</strong> <t t-out="driver_identity"/></p>
+                                <p class="mb-1"><strong>Seal number:</strong> <span t-field="o.seal_number"/></p>
+                                <p class="mb-1"><strong>Vehicle temperature:</strong> <span t-field="o.vehicle_temperature"/> °C</p>
+                            </div>
+                        </div>
+
+                        <table class="table table-sm table-bordered">
+                            <thead>
+                                <tr>
+                                    <th class="text-end">Cartons</th>
+                                    <th>Product</th>
+                                    <th>Pallet</th>
+                                    <th>Lot</th>
+                                    <th>Expiry date</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="o.line_ids" t-as="line">
+                                    <td class="text-end"><span t-field="line.carton_qty"/></td>
+                                    <td><span t-field="line.product_id.display_name"/></td>
+                                    <td><span t-if="line.pallet_id" t-field="line.pallet_id.name"/></td>
+                                    <td><span t-if="line.lot_id" t-field="line.lot_id.name"/></td>
+                                    <td><span t-field="line.expiry_date"/></td>
+                                </tr>
+                            </tbody>
+                            <tfoot>
+                                <tr>
+                                    <th class="text-end"><span t-field="o.total_carton_qty"/></th>
+                                    <th>Total cartons</th>
+                                    <th colspan="3">Total pallets: <span t-field="o.received_pallet_qty"/></th>
+                                </tr>
+                            </tfoot>
+                        </table>
+
+                        <table class="table table-sm table-bordered mt-3">
+                            <tr>
+                                <th style="width: 40%;">Vehicle condition</th>
+                                <td><span t-field="o.vehicle_condition"/></td>
+                            </tr>
+                            <tr>
+                                <th>Product condition: Pallets</th>
+                                <td><span t-field="o.pallet_condition"/></td>
+                            </tr>
+                            <tr>
+                                <th>Product condition: Arrangement</th>
+                                <td><span t-field="o.arrangement_condition"/></td>
+                            </tr>
+                            <tr>
+                                <th>Product condition: Temperature</th>
+                                <td><span t-field="o.temperature_condition"/></td>
+                            </tr>
+                        </table>
+
+                        <div class="row mt-5">
+                            <div class="col-6">
+                                <p><strong>Signature <t t-out="o.company_id.name"/></strong></p>
+                                <p class="text-muted">Name, date and signature</p>
+                                <div style="border-bottom: 1px solid #000; height: 48px;"/>
+                            </div>
+                            <div class="col-6">
+                                <p><strong>Client signature</strong></p>
+                                <p class="text-muted">Name, date and signature</p>
+                                <div style="border-bottom: 1px solid #000; height: 48px;"/>
+                            </div>
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

@@ -518,6 +518,7 @@ msgstr "Document d'origine"
 #. module: wms_reception_control
 #: model:ir.model,name:wms_reception_control.model_wms_pallet
 #: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__pallet_id
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
 msgid "Pallet"
 msgstr "Palette"
 
@@ -961,3 +962,206 @@ msgstr "La palette %(pallet)s remplace la palette %(previous)s sur cette ligne, 
 #: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
 msgid "This line previously held pallet %(previous)s."
 msgstr "Cette ligne portait auparavant la palette %(previous)s."
+
+#. module: wms_reception_control
+#: model:ir.actions.report,print_report_name:wms_reception_control.action_report_wms_reception_slip
+msgid "'Receipt Slip - %s' % object.name"
+msgstr "\"Bon d'entrée - %s\" % object.name"
+
+#. module: wms_reception_control
+#: model:ir.actions.report,name:wms_reception_control.action_report_wms_reception_slip
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "Receipt Slip"
+msgstr "Bon d'entrée"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "<strong>Carrier:</strong>"
+msgstr "<strong>Transporteur :</strong>"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "<strong>Chamber(s):</strong>"
+msgstr "<strong>Chambre(s) :</strong>"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "<strong>Client delivery note:</strong>"
+msgstr "<strong>N° BL client :</strong>"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "<strong>Client signature</strong>"
+msgstr "<strong>Visa client</strong>"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "<strong>Client:</strong>"
+msgstr "<strong>Client :</strong>"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "<strong>Date:</strong>"
+msgstr "<strong>Date :</strong>"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "<strong>Driver:</strong>"
+msgstr "<strong>Chauffeur :</strong>"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "<strong>Goods received from:</strong>"
+msgstr "<strong>Marchandise reçue de :</strong>"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "<strong>ID card number:</strong>"
+msgstr "<strong>N° CIN :</strong>"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "<strong>Order number:</strong>"
+msgstr "<strong>N° de commande :</strong>"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "<strong>Place:</strong>"
+msgstr "<strong>Lieu :</strong>"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "<strong>Reception:</strong>"
+msgstr "<strong>Réception :</strong>"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "<strong>Seal number:</strong>"
+msgstr "<strong>N° de plomb :</strong>"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "<strong>Vehicle plate:</strong>"
+msgstr "<strong>Immatriculation :</strong>"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "<strong>Vehicle temperature:</strong>"
+msgstr "<strong>Température du véhicule :</strong>"
+
+#. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__wms_reception_arrival__vehicle_condition__good
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__wms_reception_control__arrangement_condition__good
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__wms_reception_control__pallet_condition__good
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__wms_reception_control__temperature_condition__good
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__wms_reception_control__vehicle_condition__good
+msgid "Good"
+msgstr "Bien"
+
+#. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__wms_reception_arrival__vehicle_condition__not_acceptable
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__wms_reception_control__arrangement_condition__not_acceptable
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__wms_reception_control__pallet_condition__not_acceptable
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__wms_reception_control__temperature_condition__not_acceptable
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__wms_reception_control__vehicle_condition__not_acceptable
+msgid "Not acceptable"
+msgstr "Non acceptable"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__arrangement_condition
+msgid "Arrangement Condition"
+msgstr "État : arrangement"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__pallet_condition
+msgid "Pallets Condition"
+msgstr "État : palettes"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__temperature_condition
+msgid "Temperature Condition"
+msgstr "État : température"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_arrival__vehicle_condition
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__vehicle_condition
+msgid "Vehicle Condition"
+msgstr "État du véhicule"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__chamber_location_ids
+msgid "Chambers"
+msgstr "Chambres"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__client_order_number
+msgid "Client Order Number"
+msgstr "N° de commande client"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_arrival__driver_identity_number
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__driver_identity_number
+msgid "Driver ID Card Number"
+msgstr "N° CIN du chauffeur"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "Expiry date"
+msgstr "DLC"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "Name, date and signature"
+msgstr "Nom, date et signature"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "Product"
+msgstr "Article"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "Product condition: Arrangement"
+msgstr "État de la marchandise : arrangement"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "Product condition: Pallets"
+msgstr "État de la marchandise : palettes"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "Product condition: Temperature"
+msgstr "État de la marchandise : température"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_arrival__seal_number
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__seal_number
+msgid "Seal Number"
+msgstr "N° de plomb"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "Signature"
+msgstr "Visa"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__total_carton_qty
+msgid "Total Cartons"
+msgstr "Total cartons"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "Total pallets:"
+msgstr "Total palettes :"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_arrival__vehicle_temperature
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__vehicle_temperature
+msgid "Vehicle Temperature (°C)"
+msgstr "Température du véhicule (°C)"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "Vehicle condition"
+msgstr "État du véhicule"

@@ -1,8 +1,10 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 
-from odoo import _, fields, models
+from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+
+from ..models.wms_reception_control import CONDITION_SELECTION
 
 
 class WmsReceptionArrival(models.TransientModel):
@@ -33,11 +35,46 @@ class WmsReceptionArrival(models.TransientModel):
         required=True,
     )
     driver_name = fields.Char()
+    # Bon d'entrée (12 octobre 2026) : ce que le gardien relève au portail.
+    driver_identity_number = fields.Char(
+        string="Driver ID Card Number",
+        groups="stock.group_stock_user",
+    )
+    seal_number = fields.Char(string="Seal Number")
+    vehicle_temperature = fields.Float(
+        string="Vehicle Temperature (°C)",
+        digits=(16, 1),
+    )
+    vehicle_condition = fields.Selection(
+        selection=CONDITION_SELECTION, string="Vehicle Condition"
+    )
     arrival_datetime = fields.Datetime(
         string="Arrival",
         required=True,
         default=fields.Datetime.now,
     )
+
+    @api.model
+    def default_get(self, fields_list):
+        """Pré-remplir chauffeur et température de ce que la réception porte.
+
+        Un champ laissé tel quel garde la valeur déjà notée ; un 0 °C saisi
+        reste 0 °C (un Float ne distingue pas « vide » de zéro).
+        """
+        values = super().default_get(fields_list)
+        picking = self.env["stock.picking"].browse(values.get("picking_id"))
+        for wizard_field, picking_field in (
+            ("driver_name", "wms_driver_name"),
+            ("vehicle_temperature", "wms_temperature"),
+        ):
+            if (
+                picking
+                and wizard_field in fields_list
+                and picking_field in picking._fields
+                and picking[picking_field]
+            ):
+                values[wizard_field] = picking[picking_field]
+        return values
 
     def action_register(self):
         self.ensure_one()
@@ -61,6 +98,10 @@ class WmsReceptionArrival(models.TransientModel):
             "truck_plate": self.truck_plate,
             "carrier_id": self.carrier_id.id,
             "driver_name": self.driver_name,
+            "driver_identity_number": self.driver_identity_number,
+            "seal_number": self.seal_number,
+            "vehicle_temperature": self.vehicle_temperature,
+            "vehicle_condition": self.vehicle_condition,
             "arrival_datetime": self.arrival_datetime,
         }
         if listing:

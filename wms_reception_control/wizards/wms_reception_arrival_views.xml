@@ -10,6 +10,10 @@
                     <field name="truck_plate"/>
                     <field name="carrier_id"/>
                     <field name="driver_name"/>
+                    <field name="driver_identity_number"/>
+                    <field name="seal_number"/>
+                    <field name="vehicle_temperature"/>
+                    <field name="vehicle_condition"/>
                     <field name="arrival_datetime"/>
                 </group>
                 <footer>

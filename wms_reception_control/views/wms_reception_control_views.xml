@@ -54,12 +54,24 @@
                             <field name="truck_plate" string="Matriculation camion"/>
                             <field name="carrier_id"/>
                             <field name="driver_name"/>
+                            <field name="driver_identity_number"/>
+                            <field name="client_order_number"/>
+                            <field name="seal_number"/>
                             <field name="receptionist_id"/>
                         </group>
-                        <group string="Rapprochement annoncé / reçu">
-                            <field name="announced_pallet_qty" string="Palettes annoncées"/>
-                            <field name="received_pallet_qty" string="Palettes reçues"/>
-                            <field name="gap_pallet_qty" string="Écart annoncé / reçu"/>
+                        <group>
+                            <group string="Rapprochement annoncé / reçu" colspan="2">
+                                <field name="announced_pallet_qty" string="Palettes annoncées"/>
+                                <field name="received_pallet_qty" string="Palettes reçues"/>
+                                <field name="gap_pallet_qty" string="Écart annoncé / reçu"/>
+                            </group>
+                            <group string="État à l'arrivée" colspan="2">
+                                <field name="vehicle_temperature"/>
+                                <field name="vehicle_condition"/>
+                                <field name="pallet_condition"/>
+                                <field name="arrangement_condition"/>
+                                <field name="temperature_condition"/>
+                            </group>
                         </group>
                     </group>
                     <notebook>

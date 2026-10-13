@@ -55,6 +55,15 @@ packages, their products, lots and quantities, the weight of each package and th
 weight. A weight entered on the package (`shipping_weight`) wins over the weight computed from the
 products and the package type's own weight.
 
+A package is listed on the outermost pallet holding it. On an ongoing transfer, that is the
+planned container, else the current one. On a done transfer, it is the container at
+validation, from the package history of its lines (`stock.move.line.package_history_id`,
+followed through the transfer's own histories), as the native delivery slip does: a package
+put on another pallet afterwards stays listed on the pallet it left on. A done line is also
+listed in the package of that history, even when its result package is changed or cleared
+afterwards. A done line without a package history (validated without destination packages)
+follows its current result package and container.
+
 ## Rights
 
 Native rights on packages and transfers: inventory users palletise. The SSCC settings of a company

@@ -123,13 +123,17 @@ class TestLocationGenerator(TransactionCase):
         self.assertEqual(set(created.mapped("location_id")), {rack})
 
     def test_the_address_is_written_with_hyphens(self):
-        """The MKZ addressing plan writes C1-R10-E3-P07: the generator follows it."""
-        chamber = self._create_chamber("C1", "storage", 9, 2, self.cat_frozen)
+        """Chamber-Rack-Level-Position, separated by hyphens: QA1-R10-E3-P07.
+
+        The chamber code is one no client layer defines, so the test also
+        runs where a client's chambers (C1, C2…) are installed.
+        """
+        chamber = self._create_chamber("QA1", "storage", 9, 2, self.cat_frozen)
         created, _skipped = self._generate(chamber, level_count=3)
 
-        position = created.filtered(lambda loc: loc.name == "C1-R10-E3-P07")
+        position = created.filtered(lambda loc: loc.name == "QA1-R10-E3-P07")
         self.assertEqual(len(position), 1)
-        self.assertEqual(position.location_id.name, "C1-R10")
+        self.assertEqual(position.location_id.name, "QA1-R10")
         self.assertFalse(
             [name for name in created.mapped("name") if "_" in name],
             "No generated address keeps the underscore",

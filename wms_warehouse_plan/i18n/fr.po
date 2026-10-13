@@ -26,6 +26,12 @@ msgstr "%(chamber)s — %(created)s emplacement(s) créé(s), %(skipped)s déjà
 
 #. module: wms_warehouse_plan
 #. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_move_line.py:0
+msgid "%(location)s is inactive (%(reason)s): %(item)s cannot be put there."
+msgstr "%(location)s est inactive (%(reason)s) : %(item)s ne peut pas y être rangé."
+
+#. module: wms_warehouse_plan
+#. odoo-python
 #: code:addons/wms_warehouse_plan/wizards/wms_location_generator.py:0
 msgid "%(location)s is not a chamber. Generation starts from a chamber, which is the zone every position hangs under."
 msgstr "%(location)s n'est pas une chambre. La génération part d'une chambre, la zone sous laquelle toutes les positions sont rattachées."

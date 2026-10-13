@@ -3,3 +3,4 @@
 
 from . import test_warehouse_plan
 from . import test_location_generator
+from . import test_inactive_position_guard

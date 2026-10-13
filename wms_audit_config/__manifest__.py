@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 {
     "name": "Audit Config",
-    "version": "20.0.2.0.0",
+    "version": "20.0.2.1.0",
     "author": "Qamar Soft",
     "summary": "Business-day boundary (00:00) and before/after audit trail on critical operations.",
     "category": "Warehouse",
@@ -36,6 +36,9 @@
     "depends": [
         "account",
         "auditlog",
+        "contract",
+        "product_expiry",
+        "stock",
         "wms_3pl_billing",
         "wms_forfait_overrun",
         "wms_picking_workflow",

@@ -29,6 +29,10 @@
             'wms.pallet',
             'stock.picking',
             'wms.zone.derogation',
+            'stock.lot',
+            'stock.location',
+            'contract.contract',
+            'contract.line',
         ])]</field>
         <field name="context">{'create': False, 'edit': False, 'delete': False}</field>
         <field name="help" type="html">

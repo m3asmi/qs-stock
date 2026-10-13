@@ -24,11 +24,16 @@ What a position must still carry, and why:
   which is what stops the two coordinates from drifting apart.
 
 The address is the one the domain language fixes:
-``Chambre_Rayon_Étage_Position``, e.g. ``C1_R10_E3_P07``.
+``Chambre-Rayon-Étage-Position``, e.g. ``C1-R10-E3-P07``.
 """
+
+import logging
+import re
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
+
+_logger = logging.getLogger(__name__)
 
 
 class WmsLocationGenerator(models.TransientModel):
@@ -124,7 +129,7 @@ class WmsLocationGenerator(models.TransientModel):
                 )
 
     # ------------------------------------------------------------------
-    # Naming — Chambre_Rayon_Étage_Position
+    # Naming — Chambre-Rayon-Étage-Position
     # ------------------------------------------------------------------
 
     def _wms_rack_code(self, rack):
@@ -135,14 +140,111 @@ class WmsLocationGenerator(models.TransientModel):
         return "E%d" % level
 
     def _wms_rack_name(self, rack):
-        return "%s_%s" % (self.chamber_id.wms_chamber_code, self._wms_rack_code(rack))
+        return "%s-%s" % (self.chamber_id.wms_chamber_code, self._wms_rack_code(rack))
 
     def _wms_position_name(self, rack, level, depth):
-        return "%s_%s_P%02d" % (
+        return "%s-%s-P%02d" % (
             self._wms_rack_name(rack),
             self._wms_level_code(level),
             depth,
         )
+
+    @api.model
+    def _wms_hyphenate_legacy_addresses(self):
+        """Rename the addresses generated before the hyphen: C1_R10_E3_P07.
+
+        Left as they were, a second run of the generator would not find its
+        own racks by name and would build each of them again. Only the names
+        the generator could have written are touched (numbers from 1, its own
+        padding), and only renamed: nothing changes parent. When the hyphen
+        rack already exists beside the legacy one, the legacy rack and its
+        positions are left as they are, with a warning; the generator knows
+        positions by their coordinates, so it does not create them again. A
+        name already taken under the same parent is left alone, with a
+        warning. Returns the count of locations renamed.
+        """
+        Location = self.env["stock.location"].with_context(active_test=False)
+        renamed = 0
+        chambers = Location.search(
+            [("wms_is_chamber", "=", True), ("wms_chamber_code", "!=", False)]
+        )
+        for chamber in chambers:
+            code = chamber.wms_chamber_code
+            rack_pattern = re.compile(r"%s_R(\d+)" % re.escape(code))
+            for rack in Location.search([("location_id", "=", chamber.id)]):
+                match = rack_pattern.fullmatch(rack.name)
+                number = match and self._wms_generated_number(match.group(1), 2)
+                if not number:
+                    continue
+                if rack.usage != "internal":
+                    # The generator makes internal racks only: a view or any
+                    # other location with that name is not one of them.
+                    _logger.warning(
+                        "Location %s (id %s) and its children left as they are:"
+                        " usage %s, not a rack the generator made.",
+                        rack.name,
+                        rack.id,
+                        rack.usage,
+                    )
+                    continue
+                target_name = "%s-%s" % (code, self._wms_rack_code(number))
+                twin = Location.search(
+                    [("location_id", "=", chamber.id), ("name", "=", target_name)],
+                    limit=1,
+                )
+                if twin:
+                    _logger.warning(
+                        "Rack %s (id %s) and its positions left as they are: rack"
+                        " %s (id %s) already exists under %s.",
+                        rack.name,
+                        rack.id,
+                        twin.name,
+                        twin.id,
+                        chamber.complete_name,
+                    )
+                    continue
+                renamed += self._wms_hyphenate_positions(rack, target_name)
+                renamed += self._wms_rename_if_free(rack, target_name)
+        return renamed
+
+    def _wms_hyphenate_positions(self, rack, target_name):
+        Location = self.env["stock.location"].with_context(active_test=False)
+        pattern = re.compile(r"%s_E(\d+)_P(\d+)" % re.escape(rack.name))
+        done = 0
+        for position in Location.search([("location_id", "=", rack.id)]):
+            match = pattern.fullmatch(position.name)
+            level = match and self._wms_generated_number(match.group(1), 1)
+            depth = match and self._wms_generated_number(match.group(2), 2)
+            if level and depth:
+                name = "%s-%s-P%02d" % (target_name, self._wms_level_code(level), depth)
+                done += self._wms_rename_if_free(position, name)
+        return done
+
+    @api.model
+    def _wms_generated_number(self, digits, width):
+        """The number, if the generator could have written these digits."""
+        number = int(digits)
+        return number if number >= 1 and "%0*d" % (width, number) == digits else 0
+
+    @api.model
+    def _wms_rename_if_free(self, location, name):
+        parent = location.location_id
+        taken = (
+            self.env["stock.location"]
+            .with_context(active_test=False)
+            .search_count([("location_id", "=", parent.id), ("name", "=", name)])
+        )
+        if taken:
+            _logger.warning(
+                "Location %s (id %s) not renamed: %s already exists under %s.",
+                location.name,
+                location.id,
+                name,
+                parent.complete_name,
+            )
+            return 0
+        location.name = name
+        return 1
 
     # ------------------------------------------------------------------
     # Tree
@@ -157,8 +259,18 @@ class WmsLocationGenerator(models.TransientModel):
             .with_context(active_test=False)
             .search([("location_id", "=", chamber.id), ("name", "=", name)], limit=1)
         )
-        if existing:
+        if existing.usage == "internal":
             return existing
+        if existing:
+            raise UserError(
+                _(
+                    "%(location)s already exists in chamber %(chamber)s but is not "
+                    "a storage rack. Rename or move it before generating, so that "
+                    "the rack is not created a second time beside it.",
+                    location=existing.display_name,
+                    chamber=chamber.wms_chamber_code,
+                )
+            )
         return self.env["stock.location"].create(
             {
                 "name": name,
@@ -232,6 +344,21 @@ class WmsLocationGenerator(models.TransientModel):
             "SELECT id FROM stock_location WHERE id = %s FOR UPDATE", (chamber.id,)
         )
         Location = self.env["stock.location"]
+        # A position is known by its coordinates anywhere in the chamber,
+        # archived or not, whatever its name or rack: a legacy C1_R10 left
+        # beside a C1-R10 must not have its positions built a second time.
+        # Only a position holds them: an internal bin, as the generator makes.
+        held = {
+            (loc.rack, loc.level, loc.wms_depth_position)
+            for loc in Location.with_context(active_test=False).search(
+                [
+                    ("wms_chamber_id", "=", chamber.id),
+                    ("usage", "=", "internal"),
+                    ("location_kind", "=", "bin"),
+                    ("rack", "!=", False),
+                ]
+            )
+        }
         vals_list = []
         skipped = 0
         for rack in range(self.rack_start, self.rack_start + self.rack_count):
@@ -244,7 +371,12 @@ class WmsLocationGenerator(models.TransientModel):
             for level in range(1, self.level_count + 1):
                 for depth in range(1, self.depth_to + 1):
                     name = self._wms_position_name(rack, level, depth)
-                    if name in taken:
+                    coordinates = (
+                        self._wms_rack_code(rack),
+                        self._wms_level_code(level),
+                        depth,
+                    )
+                    if name in taken or coordinates in held:
                         skipped += 1
                         continue
                     vals_list.append(

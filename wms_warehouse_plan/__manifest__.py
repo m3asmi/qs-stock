@@ -3,7 +3,7 @@
 {
     "name": "Warehouse Plan",
     "summary": "Physical chambers, depth bounds, and inactive cold-system positions",
-    "version": "20.0.2.0.0",
+    "version": "20.0.2.1.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "LGPL-3",

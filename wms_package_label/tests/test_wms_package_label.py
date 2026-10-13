@@ -202,7 +202,7 @@ class TestWmsPackageLabelPrintOrder(TransactionCase):
         depth out-of-band (see class docstring)."""
         location = self.Location.create(
             {
-                "name": name or "%s_P%02d" % (rack.name, depth),
+                "name": name or "%s-P%02d" % (rack.name, depth),
                 "usage": "internal",
                 "location_id": rack.id,
             }
@@ -672,7 +672,7 @@ class TestWmsPackageLabelNoLocation(TransactionCase):
     def test_rendered_label_never_shows_the_storage_location(self):
         location = self.Location.create(
             {
-                "name": "C1_R10_E3_P07",
+                "name": "C1-R10-E3-P07",
                 "usage": "internal",
                 "location_id": self.stock_loc.id,
             }
@@ -695,7 +695,7 @@ class TestWmsPackageLabelNoLocation(TransactionCase):
         rendered = html.decode() if isinstance(html, bytes) else html
 
         self.assertNotIn(
-            "C1_R10_E3_P07",
+            "C1-R10-E3-P07",
             rendered,
             "INV-102: the rendered pallet label must never show a location",
         )

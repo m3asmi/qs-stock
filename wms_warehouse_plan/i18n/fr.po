@@ -33,6 +33,12 @@ msgstr "%(location)s est inactive (%(reason)s) : %(item)s ne peut pas y être ra
 #. module: wms_warehouse_plan
 #. odoo-python
 #: code:addons/wms_warehouse_plan/wizards/wms_location_generator.py:0
+msgid "%(location)s already exists in chamber %(chamber)s but is not a storage rack. Rename or move it before generating, so that the rack is not created a second time beside it."
+msgstr "%(location)s existe déjà dans la chambre %(chamber)s mais n'est pas un rayonnage de stockage. Renommez-le ou déplacez-le avant de générer, pour que le rayonnage ne soit pas créé une seconde fois à côté."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/wizards/wms_location_generator.py:0
 msgid "%(location)s is not a chamber. Generation starts from a chamber, which is the zone every position hangs under."
 msgstr "%(location)s n'est pas une chambre. La génération part d'une chambre, la zone sous laquelle toutes les positions sont rattachées."
 
@@ -279,8 +285,8 @@ msgstr "Rayonnages × étages × profondeurs, avant déduction de ce qui existe 
 
 #. module: wms_warehouse_plan
 #: model:ir.model.fields,help:wms_warehouse_plan.field_stock_location__wms_chamber_code
-msgid "Short code opening every position address: C1 in C1_R10_E3_P07."
-msgstr "Code court qui ouvre l'adresse de chaque position : C1 dans C1_R10_E3_P07."
+msgid "Short code opening every position address: C1 in C1-R10-E3-P07."
+msgstr "Code court qui ouvre l'adresse de chaque position : C1 dans C1-R10-E3-P07."
 
 #. module: wms_warehouse_plan
 #: model:ir.model.fields,field_description:wms_warehouse_plan.field_wms_location_generator__storage_category_id

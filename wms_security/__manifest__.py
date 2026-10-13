@@ -1,7 +1,7 @@
 {
     "name": "3PL Security",
     "summary": "Niveaux Exploitation et Facturation (logique Odoo) et groupes d'acte",
-    "version": "20.0.3.1.0",
+    "version": "20.0.3.2.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "LGPL-3",

@@ -46,6 +46,11 @@ AUDITED_MODELS = (
     "wms.pallet",
     "stock.picking",
     "wms.zone.derogation",
+    # Exigence MKZ du 12 octobre 2026.
+    "stock.lot",
+    "stock.location",
+    "contract.contract",
+    "contract.line",
 )
 
 OUT_OF_SCOPE_MODEL = "res.partner"

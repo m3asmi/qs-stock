@@ -26,6 +26,31 @@ msgstr ""
 "compte, un responsable applique."
 
 #. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/stock_move.py:0
+msgid ""
+"A done stock move cannot be deleted: it belongs to the stock history."
+msgstr ""
+"Un mouvement de stock fait ne peut pas être supprimé : il appartient à "
+"l'historique du stock."
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/stock_lot.py:0
+msgid ""
+"Lot %(lots)s appears in stock moves or on pallets: it cannot be deleted, its"
+" history must stay traceable."
+msgstr ""
+"Le lot %(lots)s figure dans des mouvements de stock ou sur des palettes : il"
+" ne peut pas être supprimé, son historique doit rester traçable."
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/stock_lot.py:0
+msgid "Only a stock manager can delete a lot."
+msgstr "Seul un responsable de stock peut supprimer un lot."
+
+#. module: wms_security
 #: model:ir.ui.menu,name:wms_security.menu_wms_ops_reception
 msgid "Reception"
 msgstr "Réception"

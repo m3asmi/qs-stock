@@ -42,7 +42,7 @@ class StockLocation(models.Model):
         string="Chamber code",
         index=True,
         copy=False,
-        help="Short code opening every position address: C1 in C1_R10_E3_P07.",
+        help="Short code opening every position address: C1 in C1-R10-E3-P07.",
     )
     wms_chamber_type = fields.Selection(
         selection=[

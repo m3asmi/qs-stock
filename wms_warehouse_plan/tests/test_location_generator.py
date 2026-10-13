@@ -109,11 +109,11 @@ class TestLocationGenerator(TransactionCase):
         self.assertEqual(skipped, 0)
         self.assertEqual(
             sorted(created.mapped("name")),
-            ["CH-A_R10_E1_P%02d" % depth for depth in range(1, 10)],
+            ["CH-A-R10-E1-P%02d" % depth for depth in range(1, 10)],
         )
 
         rack = self.Location.search(
-            [("location_id", "=", self.c1.id), ("name", "=", "CH-A_R10")]
+            [("location_id", "=", self.c1.id), ("name", "=", "CH-A-R10")]
         )
         self.assertTrue(self.c1.is_zone)
         self.assertEqual(self.c1.location_kind, "zone")
@@ -121,6 +121,171 @@ class TestLocationGenerator(TransactionCase):
         self.assertEqual(rack.location_id, self.c1, "The rack hangs on the chamber")
         self.assertEqual(set(created.mapped("location_kind")), {"bin"})
         self.assertEqual(set(created.mapped("location_id")), {rack})
+
+    def test_the_address_is_written_with_hyphens(self):
+        """The MKZ addressing plan writes C1-R10-E3-P07: the generator follows it."""
+        chamber = self._create_chamber("C1", "storage", 9, 2, self.cat_frozen)
+        created, _skipped = self._generate(chamber, level_count=3)
+
+        position = created.filtered(lambda loc: loc.name == "C1-R10-E3-P07")
+        self.assertEqual(len(position), 1)
+        self.assertEqual(position.location_id.name, "C1-R10")
+        self.assertFalse(
+            [name for name in created.mapped("name") if "_" in name],
+            "No generated address keeps the underscore",
+        )
+
+    def test_underscore_addresses_are_hyphenated_and_not_generated_twice(self):
+        """The upgrade renames what the generator wrote before the hyphen."""
+        created, _skipped = self._generate(self.c1)
+        rack = created.location_id
+        # Back to the old shape, as a chamber generated before the change.
+        rack.name = "CH-A_R10"
+        for position in created:
+            position.name = "CH-A_R10_E1_P%02d" % position.wms_depth_position
+        foreign = self.Location.create(
+            {"name": "CH-A_R10_note", "usage": "internal", "location_id": rack.id}
+        )
+        # A hyphen name already taken under the same parent stays untouched.
+        taken = created[-1]
+        self.Location.create(
+            {"name": "CH-A-R10-E1-P09", "usage": "internal", "location_id": rack.id}
+        )
+
+        renamed = self.Generator._wms_hyphenate_legacy_addresses()
+
+        self.assertEqual(renamed, 9, "The rack and 8 of the 9 positions")
+        self.assertEqual(rack.name, "CH-A-R10")
+        self.assertEqual(taken.name, "CH-A_R10_E1_P09")
+        self.assertEqual(foreign.name, "CH-A_R10_note")
+        for position in created - taken:
+            self.assertRegex(position.name, r"^CH-A-R10-E1-P0[1-8]$")
+            self.assertTrue(
+                position.complete_name.endswith("/CH-A-R10/" + position.name),
+                "The full name follows the rename",
+            )
+        self.assertEqual(self.Generator._wms_hyphenate_legacy_addresses(), 0)
+
+        again, skipped = self._generate(self.c1)
+        self.assertFalse(again, "Nothing is generated twice after the rename")
+        self.assertEqual(skipped, 9)
+
+    def test_a_legacy_rack_beside_its_hyphen_twin_is_left_alone(self):
+        """C1_R10 cannot become C1-R10 when C1-R10 exists: nothing moves.
+
+        The generator then knows the positions by their coordinates, not by
+        their names: it creates none of them again under the empty twin.
+        """
+        created, _skipped = self._generate(self.c1)
+        twin = created.location_id
+        legacy = self.Location.create(
+            {"name": "CH-A_R10", "usage": "internal", "location_id": self.c1.id}
+        )
+        for position in created:
+            position.write(
+                {
+                    "location_id": legacy.id,
+                    "name": "CH-A_R10_E1_P%02d" % position.wms_depth_position,
+                }
+            )
+        # An archived position still holds its coordinates.
+        created[0].active = False
+
+        renamed = self.Generator._wms_hyphenate_legacy_addresses()
+
+        self.assertEqual(renamed, 0)
+        self.assertEqual(legacy.name, "CH-A_R10")
+        self.assertEqual(set(created.mapped("location_id")), {legacy})
+        self.assertEqual(
+            sorted(created.mapped("name")),
+            ["CH-A_R10_E1_P%02d" % depth for depth in range(1, 10)],
+        )
+        self.assertFalse(self.Location.search([("location_id", "=", twin.id)]))
+
+        again, skipped = self._generate(self.c1)
+        self.assertFalse(again, "No position is created at coordinates already held")
+        self.assertEqual(skipped, 9)
+
+    def test_only_a_position_holds_its_coordinates(self):
+        """A location that is not a bin, at R10 E1 depth 1, leaves P01 missing."""
+        block = self.Location.create(
+            {
+                "name": "Block R10",
+                "usage": "internal",
+                "location_id": self.c1.id,
+                "rack": "R10",
+                "level": "E1",
+                "wms_depth_position": 1,
+            }
+        )
+        self.Location.create(
+            {"name": "Inside the block", "usage": "internal", "location_id": block.id}
+        )
+        self.assertNotEqual(block.location_kind, "bin")
+
+        created, skipped = self._generate(self.c1)
+
+        self.assertEqual(skipped, 0)
+        self.assertIn("CH-A-R10-E1-P01", created.mapped("name"))
+
+    def test_a_legacy_name_on_something_else_than_a_rack_is_left_alone(self):
+        """A view called CH-A_R10 is not a rack the generator made."""
+        view = self.Location.create(
+            {"name": "CH-A_R10", "usage": "view", "location_id": self.c1.id}
+        )
+        child = self.Location.create(
+            {"name": "CH-A_R10_E1_P01", "usage": "internal", "location_id": view.id}
+        )
+
+        renamed = self.Generator._wms_hyphenate_legacy_addresses()
+
+        self.assertEqual(renamed, 0)
+        self.assertEqual(view.name, "CH-A_R10")
+        self.assertEqual(child.name, "CH-A_R10_E1_P01")
+
+    def test_a_rack_name_taken_by_something_else_stops_the_generator(self):
+        """No second CH-A-R10 beside a view of that name: the user is told."""
+        self.Location.create(
+            {"name": "CH-A-R10", "usage": "view", "location_id": self.c1.id}
+        )
+
+        with self.assertRaisesRegex(UserError, "CH-A-R10"):
+            self._generate(self.c1)
+        self.assertEqual(
+            self.Location.search_count(
+                [("location_id", "=", self.c1.id), ("name", "=", "CH-A-R10")]
+            ),
+            1,
+        )
+
+    def test_only_what_the_generator_could_write_is_renamed(self):
+        """R00, E0, P00 or a padding the generator never writes stay as they are."""
+        names = {}
+        rack_zero = self.Location.create(
+            {"name": "CH-A_R00", "usage": "internal", "location_id": self.c1.id}
+        )
+        rack_one = self.Location.create(
+            {"name": "CH-A_R01", "usage": "internal", "location_id": self.c1.id}
+        )
+        for parent, name in (
+            (rack_zero, "CH-A_R00_E1_P01"),
+            (rack_one, "CH-A_R01_E0_P01"),
+            (rack_one, "CH-A_R01_E1_P00"),
+            (rack_one, "CH-A_R01_E1_P001"),
+            (rack_one, "CH-A_R01_E01_P01"),
+        ):
+            location = self.Location.create(
+                {"name": name, "usage": "internal", "location_id": parent.id}
+            )
+            names[location] = name
+
+        renamed = self.Generator._wms_hyphenate_legacy_addresses()
+
+        self.assertEqual(renamed, 1, "Only the rack CH-A_R01")
+        self.assertEqual(rack_one.name, "CH-A-R01")
+        self.assertEqual(rack_zero.name, "CH-A_R00")
+        for location, name in names.items():
+            self.assertEqual(location.name, name)
 
     def test_belonging_is_read_from_the_tree_not_written(self):
         """The whole point of the change: no value to set, none to contradict."""
@@ -142,7 +307,7 @@ class TestLocationGenerator(TransactionCase):
 
     def test_every_field_the_engine_and_the_map_require_is_written(self):
         created, _skipped = self._generate(self.c1, level_count=2)
-        p07 = created.filtered(lambda loc: loc.name == "CH-A_R10_E2_P07")
+        p07 = created.filtered(lambda loc: loc.name == "CH-A-R10-E2-P07")
         self.assertEqual(len(p07), 1)
 
         self.assertEqual(p07.usage, "internal")
@@ -180,7 +345,7 @@ class TestLocationGenerator(TransactionCase):
 
     def test_a_position_holding_stock_is_never_touched(self):
         created, _skipped = self._generate(self.c1)
-        position = created.filtered(lambda loc: loc.name == "CH-A_R10_E1_P03")
+        position = created.filtered(lambda loc: loc.name == "CH-A-R10-E1-P03")
         product = self.env["product.product"].create(
             {
                 "name": "Stored carton",
@@ -260,8 +425,8 @@ class TestLocationGenerator(TransactionCase):
             set(c1_created.mapped("complete_name"))
             & set(c4_created.mapped("complete_name"))
         )
-        self.assertTrue(all(n.startswith("CH-A_") for n in c1_created.mapped("name")))
-        self.assertTrue(all(n.startswith("CH-B_") for n in c4_created.mapped("name")))
+        self.assertTrue(all(n.startswith("CH-A-") for n in c1_created.mapped("name")))
+        self.assertTrue(all(n.startswith("CH-B-") for n in c4_created.mapped("name")))
 
     def test_the_button_opens_the_positions_it_just_created(self):
         wizard = self._wizard(self.c1)

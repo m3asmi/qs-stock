@@ -3,7 +3,7 @@
 """Le client ne voit que la chambre, jamais le chemin interne de l'entrepôt.
 
 TASK-033 (ux-portail-client) : la colonne Emplacement affichait
-`location_id.complete_name` (ex. WH/Stock/C1/C1_R10_E3_P07) sur l'écran, le
+`location_id.complete_name` (ex. WH/Stock/C1/C1-R10-E3-P07) sur l'écran, le
 PDF et le XLSX du portail client — l'arborescence interne de l'entrepôt,
 exposée telle quelle au client. Décision métier : le client voit la chambre
 seule, lue depuis `stock.location.wms_chamber_id` (module
@@ -76,7 +76,7 @@ class TestPortalLocationDisplay(HttpCase):
         )
         self.position_in_chamber = env["stock.location"].create(
             {
-                "name": "C033_R10_E3_P07",
+                "name": "C033-R10-E3-P07",
                 "usage": "internal",
                 "location_id": self.chamber.id,
             }
@@ -156,7 +156,7 @@ class TestPortalLocationDisplay(HttpCase):
         body = resp.text
         self.assertIn("ChambreTest033", body, "la chambre doit apparaître")
         self.assertNotIn(
-            "C033_R10_E3_P07",
+            "C033-R10-E3-P07",
             body,
             "le chemin interne complet ne doit jamais atteindre le client",
         )
@@ -187,7 +187,7 @@ class TestPortalLocationDisplay(HttpCase):
         self.assertEqual(resp.status_code, 200)
         body = resp.text
         self.assertIn("ChambreTest033", body)
-        self.assertNotIn("C033_R10_E3_P07", body)
+        self.assertNotIn("C033-R10-E3-P07", body)
 
     def test_ecran_historique_isolation_par_proprietaire(self):
         self._authenticate()
@@ -207,7 +207,7 @@ class TestPortalLocationDisplay(HttpCase):
         # conversion wkhtmltopdf) : le contenu textuel reste vérifiable ici.
         body = resp.content.decode("utf-8", errors="ignore")
         self.assertIn("ChambreTest033", body)
-        self.assertNotIn("C033_R10_E3_P07", body)
+        self.assertNotIn("C033-R10-E3-P07", body)
         self.assertNotIn("ProduitVoisinChambre033", body, "isolation par propriétaire")
 
     # ------------------------------------------------------------------ #
@@ -245,7 +245,7 @@ class TestPortalLocationDisplay(HttpCase):
         )
         for location_value in location_by_product.values():
             self.assertNotIn(
-                "C033_R10_E3_P07",
+                "C033-R10-E3-P07",
                 str(location_value or ""),
                 "le chemin interne complet ne doit jamais figurer dans l'export",
             )

@@ -1,0 +1,7 @@
+id,name,model_id,group_id/id,operation,domain
+access_qs_lot_recall_dossier_stock_user,qs.lot.recall.dossier.stock.user,qs.lot.recall.dossier,stock.group_stock_user,cr,
+rule_qs_lot_recall_dossier_company,lot recall dossier multi-company,qs.lot.recall.dossier,,crud,"[('company_id', 'in', company_ids)]"
+access_qs_lot_recall_dossier_line_stock_user,qs.lot.recall.dossier.line.stock.user,qs.lot.recall.dossier.line,stock.group_stock_user,cr,
+rule_qs_lot_recall_dossier_line_company,lot recall dossier line multi-company,qs.lot.recall.dossier.line,,crud,"[('dossier_id.company_id', 'in', company_ids)]"
+access_qs_lot_recall_exposure_stock_user,qs.lot.recall.exposure.stock.user,qs.lot.recall.exposure,stock.group_stock_user,crud,
+access_qs_lot_recall_exposure_line_stock_user,qs.lot.recall.exposure.line.stock.user,qs.lot.recall.exposure.line,stock.group_stock_user,crud,

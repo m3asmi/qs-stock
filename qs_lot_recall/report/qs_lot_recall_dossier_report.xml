@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="action_report_lot_recall_dossier" model="ir.actions.report">
+        <field name="name">Traceability Dossier</field>
+        <field name="model">qs.lot.recall.dossier</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">qs_lot_recall.report_lot_recall_dossier</field>
+        <field name="print_report_name">'Traceability Dossier - %s' % object.lot_id.name</field>
+        <field name="binding_model_id" ref="model_qs_lot_recall_dossier" />
+        <field name="binding_type">report</field>
+    </record>
+
+    <!-- Every line, in one edition: nothing to unfold (CM-12). -->
+    <template id="report_lot_recall_dossier_lines">
+        <table class="table table-sm o_main_table">
+            <thead>
+                <tr>
+                    <th>Lot</th>
+                    <th>Product</th>
+                    <th class="text-end">Quantity</th>
+                    <th>Partner</th>
+                    <th>Delivery Address</th>
+                    <th>Transfer</th>
+                    <th>Date</th>
+                    <th>Lot Reference</th>
+                    <th>Lot Properties</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr t-foreach="lines" t-as="line">
+                    <td><span t-field="line.lot_id.name" /></td>
+                    <td><span t-field="line.product_id" /></td>
+                    <td class="text-end">
+                        <span t-field="line.quantity" /> <span t-field="line.uom_id" />
+                    </td>
+                    <td><span t-field="line.partner_id" /></td>
+                    <td><span t-field="line.partner_shipping_id" /></td>
+                    <td><span t-field="line.picking_id" /></td>
+                    <td><span t-field="line.date" /></td>
+                    <td><span t-field="line.lot_ref" /></td>
+                    <td><span t-field="line.lot_properties" /></td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
+    <template id="report_lot_recall_dossier_document">
+        <t t-call="web.external_layout">
+            <div class="page">
+                <h2>Traceability Dossier <span t-field="o.lot_id.name" /></h2>
+                <div class="row mt-3 mb-3">
+                    <div class="col-6">
+                        <div><strong>Product:</strong> <span t-field="o.product_id" /></div>
+                        <!-- As recorded when the dossier was assembled. -->
+                        <div t-if="o.lot_ref">
+                            <strong>Lot Reference:</strong> <span t-field="o.lot_ref" />
+                        </div>
+                        <div t-if="o.lot_properties">
+                            <strong>Lot Properties:</strong> <span t-field="o.lot_properties" />
+                        </div>
+                        <div><strong>Company:</strong> <span t-field="o.company_id" /></div>
+                    </div>
+                    <div class="col-6">
+                        <div><strong>Dossier Date:</strong> <span t-field="o.date" /></div>
+                        <div><strong>Author:</strong> <span t-field="o.user_id" /></div>
+                    </div>
+                </div>
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th class="text-end">Received or Produced</th>
+                            <th class="text-end">Delivered, Net of Returns</th>
+                            <th class="text-end">In Stock at the Dossier Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="text-end">
+                                <span t-field="o.qty_received" /> <span t-field="o.uom_id" />
+                            </td>
+                            <td class="text-end">
+                                <span t-field="o.qty_delivered" /> <span t-field="o.uom_id" />
+                            </td>
+                            <td class="text-end">
+                                <span t-field="o.qty_in_stock" /> <span t-field="o.uom_id" />
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+                <h4>Transfers of the Lot</h4>
+                <t t-call="qs_lot_recall.report_lot_recall_dossier_lines" lines="o.lot_line_ids" />
+                <h4>Upstream: Consumed Lots</h4>
+                <t
+                    t-call="qs_lot_recall.report_lot_recall_dossier_lines"
+                    lines="o.upstream_line_ids"
+                />
+                <h4>Downstream: Produced Lots</h4>
+                <t
+                    t-call="qs_lot_recall.report_lot_recall_dossier_lines"
+                    lines="o.downstream_line_ids"
+                />
+                <h4>Customers</h4>
+                <t
+                    t-call="qs_lot_recall.report_lot_recall_dossier_lines"
+                    lines="o.customer_line_ids"
+                />
+            </div>
+        </t>
+    </template>
+
+    <template id="report_lot_recall_dossier">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="qs_lot_recall.report_lot_recall_dossier_document" />
+            </t>
+        </t>
+    </template>
+</odoo>

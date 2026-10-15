@@ -1,0 +1,268 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <!-- Lines: the list behind the Lines button, exported to a spreadsheet. -->
+    <record id="qs_lot_recall_dossier_line_view_list" model="ir.ui.view">
+        <field name="name">qs.lot.recall.dossier.line.list</field>
+        <field name="model">qs.lot.recall.dossier.line</field>
+        <field name="arch" type="xml">
+            <list create="0" delete="0">
+                <field name="dossier_id" optional="hide" />
+                <field name="direction" />
+                <field name="picking_type_id" optional="show" />
+                <field name="lot_id" />
+                <field name="product_id" />
+                <field name="quantity" />
+                <field name="uom_id" groups="uom.group_uom" />
+                <field name="partner_id" />
+                <field name="partner_shipping_id" optional="show" />
+                <field name="picking_id" />
+                <field name="date" />
+                <field name="lot_ref" optional="show" />
+                <field name="lot_properties" optional="show" />
+                <button
+                    name="action_lot_dossier"
+                    type="object"
+                    string="Dossier"
+                    icon="account_tree"
+                />
+            </list>
+        </field>
+    </record>
+
+    <record id="qs_lot_recall_dossier_line_view_form" model="ir.ui.view">
+        <field name="name">qs.lot.recall.dossier.line.form</field>
+        <field name="model">qs.lot.recall.dossier.line</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <header>
+                    <button name="action_lot_dossier" type="object" string="Dossier of the Lot" />
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="dossier_id" />
+                            <field name="direction" />
+                            <field name="lot_id" />
+                            <field name="product_id" />
+                            <field name="quantity" />
+                            <field name="uom_id" groups="uom.group_uom" />
+                            <field name="date" />
+                        </group>
+                        <group>
+                            <field name="partner_id" />
+                            <field name="partner_shipping_id" />
+                            <field name="picking_id" />
+                            <field name="picking_type_id" />
+                            <field name="lot_ref" />
+                            <field name="lot_properties" />
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="qs_lot_recall_dossier_line_view_search" model="ir.ui.view">
+        <field name="name">qs.lot.recall.dossier.line.search</field>
+        <field name="model">qs.lot.recall.dossier.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="lot_id" />
+                <field name="product_id" />
+                <field name="partner_id" />
+                <field name="picking_id" />
+                <filter name="lot" string="The Lot" domain="[('direction', '=', 'lot')]" />
+                <filter name="upstream" string="Upstream" domain="[('direction', '=', 'upstream')]" />
+                <filter
+                    name="downstream"
+                    string="Downstream"
+                    domain="[('direction', '=', 'downstream')]"
+                />
+                <filter name="customer" string="Customers" domain="[('direction', '=', 'customer')]" />
+                <group>
+                    <filter name="group_direction" string="Direction" context="{'group_by': 'direction'}" />
+                    <filter name="group_lot" string="Lot" context="{'group_by': 'lot_id'}" />
+                    <filter name="group_partner" string="Partner" context="{'group_by': 'partner_id'}" />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="qs_lot_recall_dossier_line_action" model="ir.actions.act_window">
+        <field name="name">Traceability Dossier Lines</field>
+        <field name="res_model">qs.lot.recall.dossier.line</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Dossiers -->
+    <record id="qs_lot_recall_dossier_view_list" model="ir.ui.view">
+        <field name="name">qs.lot.recall.dossier.list</field>
+        <field name="model">qs.lot.recall.dossier</field>
+        <field name="arch" type="xml">
+            <list create="0" delete="0">
+                <field name="date" />
+                <field name="lot_id" />
+                <field name="product_id" />
+                <field name="user_id" widget="many2one_avatar_user" />
+                <field name="company_id" groups="base.group_multi_company" optional="show" />
+            </list>
+        </field>
+    </record>
+
+    <record id="qs_lot_recall_dossier_view_form" model="ir.ui.view">
+        <field name="name">qs.lot.recall.dossier.form</field>
+        <field name="model">qs.lot.recall.dossier</field>
+        <field name="arch" type="xml">
+            <form string="Traceability Dossier" create="0" edit="0" delete="0">
+                <header>
+                    <button
+                        name="%(action_report_lot_recall_dossier)d"
+                        type="action"
+                        string="Print"
+                        class="btn-primary"
+                    />
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button
+                            name="action_open_lines"
+                            type="object"
+                            class="oe_stat_button"
+                            icon="list_alt"
+                        >
+                            <field name="line_count" widget="statinfo" string="Lines" />
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <label for="lot_id" />
+                        <h1>
+                            <field name="lot_id" />
+                        </h1>
+                    </div>
+                    <group>
+                        <group name="dossier">
+                            <field name="product_id" />
+                            <field name="lot_ref" />
+                            <field name="lot_properties" />
+                            <field name="date" />
+                            <field name="user_id" widget="many2one_avatar_user" />
+                            <field name="company_id" groups="base.group_multi_company" />
+                        </group>
+                        <group name="quantities" string="Quantities">
+                            <field name="qty_received" />
+                            <field name="qty_delivered" />
+                            <field name="qty_in_stock" />
+                            <field name="uom_id" groups="uom.group_uom" />
+                        </group>
+                    </group>
+                    <notebook>
+                        <page name="lot" string="The Lot">
+                            <field name="lot_line_ids">
+                                <list>
+                                    <field name="picking_id" />
+                                    <field name="picking_type_id" />
+                                    <field name="date" />
+                                    <field name="quantity" />
+                                    <field name="uom_id" groups="uom.group_uom" />
+                                    <field name="partner_id" />
+                                    <field name="partner_shipping_id" />
+                                    <field name="lot_ref" optional="hide" />
+                                    <field name="lot_properties" optional="hide" />
+                                </list>
+                            </field>
+                        </page>
+                        <page name="upstream" string="Upstream">
+                            <field name="upstream_line_ids">
+                                <list>
+                                    <field name="lot_id" />
+                                    <field name="product_id" />
+                                    <field name="quantity" />
+                                    <field name="uom_id" groups="uom.group_uom" />
+                                    <field name="partner_id" string="Supplier" />
+                                    <field name="picking_id" string="Receipt" />
+                                    <field name="date" />
+                                    <field name="lot_ref" />
+                                    <field name="lot_properties" />
+                                    <button
+                                        name="action_lot_dossier"
+                                        type="object"
+                                        string="Dossier"
+                                        icon="account_tree"
+                                    />
+                                </list>
+                            </field>
+                        </page>
+                        <page name="downstream" string="Downstream">
+                            <field name="downstream_line_ids">
+                                <list>
+                                    <field name="lot_id" />
+                                    <field name="product_id" />
+                                    <field name="quantity" string="Quantity Produced" />
+                                    <field name="uom_id" groups="uom.group_uom" />
+                                    <field name="date" />
+                                    <field name="lot_ref" optional="hide" />
+                                    <field name="lot_properties" optional="hide" />
+                                    <button
+                                        name="action_lot_dossier"
+                                        type="object"
+                                        string="Dossier"
+                                        icon="account_tree"
+                                    />
+                                </list>
+                            </field>
+                        </page>
+                        <page name="customers" string="Customers">
+                            <field name="customer_line_ids">
+                                <list>
+                                    <field name="lot_id" />
+                                    <field name="product_id" />
+                                    <field name="partner_id" string="Customer" />
+                                    <field name="partner_shipping_id" />
+                                    <field name="quantity" string="Delivered, Net of Returns" />
+                                    <field name="uom_id" groups="uom.group_uom" />
+                                    <field name="date" string="Last Delivery" />
+                                    <button
+                                        name="action_lot_dossier"
+                                        type="object"
+                                        string="Dossier"
+                                        icon="account_tree"
+                                    />
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="qs_lot_recall_dossier_view_search" model="ir.ui.view">
+        <field name="name">qs.lot.recall.dossier.search</field>
+        <field name="model">qs.lot.recall.dossier</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="lot_id" />
+                <field name="product_id" />
+                <field name="user_id" />
+                <filter name="my_dossiers" string="My Dossiers" domain="[('user_id', '=', uid)]" />
+                <filter name="date" string="Date" date="date" />
+                <group>
+                    <filter name="group_lot" string="Lot" context="{'group_by': 'lot_id'}" />
+                    <filter name="group_user" string="Author" context="{'group_by': 'user_id'}" />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="qs_lot_recall_dossier_action" model="ir.actions.act_window">
+        <field name="name">Traceability Dossiers</field>
+        <field name="res_model">qs.lot.recall.dossier</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No traceability dossier yet</p>
+            <p>Assemble the dossier of a lot from the lot itself (Traceability Dossier).</p>
+        </field>
+    </record>
+</odoo>

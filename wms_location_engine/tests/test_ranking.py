@@ -371,6 +371,50 @@ class TestLocationRanking(TransactionCase):
         )
 
     # ------------------------------------------------------------------
+    # C5 — Article grouping (same product ABC class)
+    # ------------------------------------------------------------------
+
+    def test_c5_same_abc_class_zone_preferred(self):
+        """An A-class pallet ranks first the zone already holding A-class
+        goods, read from the product's ``abc_classification``.
+
+        Both zones hold one Gamma quant of the same quantity and the
+        candidates share their depth, so C3, C4, C6, C9, C10, C11 and C12
+        tie; the tie-break alone would pick R03, created first."""
+        other_fast_mover = self.env["product.product"].create(
+            {
+                "name": "Autre produit rapide A",
+                "is_storable": True,
+                "wms_zone_category_id": self.cat_frozen.id,
+                "abc_classification": "a",
+            }
+        )
+        for product, location in (
+            (self.cheese, self.loc_r03_p01),
+            (other_fast_mover, self.loc_r08_p01),
+        ):
+            self.env["stock.quant"].create(
+                {
+                    "product_id": product.id,
+                    "location_id": location.id,
+                    "quantity": 10.0,
+                    "owner_id": self.gamma.id,
+                }
+            )
+        self.env.flush_all()
+
+        ranked = self.Engine._rank_candidates(
+            self.loc_r03_p05 | self.loc_r08_p05,
+            self.pallet_alpha_fast,
+        )
+        self.assertEqual(
+            ranked[0].id,
+            self.loc_r08_p05.id,
+            "The zone holding A-class goods must rank first for an A-class "
+            "pallet — article grouping C5",
+        )
+
+    # ------------------------------------------------------------------
     # C10 — Depth (deep first)
     # ------------------------------------------------------------------
 

@@ -4,5 +4,6 @@ from . import (
     stock_lot,
     stock_move,
     stock_move_line,
+    stock_picking_type,
     stock_quant,
 )

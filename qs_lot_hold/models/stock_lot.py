@@ -103,12 +103,14 @@ class StockLot(models.Model):
                 )
         self._qs_apply_decision(decision_type, reason)
 
-    def _qs_apply_decision(self, decision_type, reason):
+    def _qs_apply_decision(self, decision_type, reason, own_companies=False):
         """Apply a decision to the lots it concerns, the others are left out.
 
         Holding or blocking a lot first deletes the lines that the guard would
         refuse, picked ones included, with the user's rights: if another module
-        refuses a deletion, the whole decision fails."""
+        refuses a deletion, the whole decision fails. With `own_companies`, only
+        the lines of the companies the user works in are deleted; those of
+        another company stay, refused by the guard while the lot is held."""
         allowed, target, _group = DECISION_RULES[decision_type]
         lots = self.filtered(lambda lot: lot.qs_hold_state in allowed)
         if not lots:
@@ -129,12 +131,10 @@ class StockLot(models.Model):
         lots.sudo().write({"qs_hold_state": target})
         if target != "available":
             # sudo to find every line of the lots, deleted with the user's rights.
-            lines = (
-                self.env["stock.move.line"]
-                .sudo()
-                .search([("lot_id", "in", lots.ids), ("state", "not in", ("done", "cancel"))])
-                ._qs_hold_guarded()
-            )
+            domain = [("lot_id", "in", lots.ids), ("state", "not in", ("done", "cancel"))]
+            if own_companies:
+                domain.append(("company_id", "in", self.env.companies.ids))
+            lines = self.env["stock.move.line"].sudo().search(domain)._qs_hold_guarded()
             lines.sudo(False).unlink()
         self.env["qs.stock.lot.hold.decision"].sudo().create(decisions)
 

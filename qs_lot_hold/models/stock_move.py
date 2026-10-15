@@ -42,3 +42,10 @@ class StockMove(models.Model):
     def _set_quantity_done_prepare_vals(self, qty):
         with cursor_marker(self.env, RESERVING_KEY, True):
             return super()._set_quantity_done_prepare_vals(qty)
+
+    # An operation type that holds its lots: once the moves are done (their
+    # lines are done before the moves, stock.move._action_done).
+    def _action_done(self, cancel_backorder=False):
+        moves = super()._action_done(cancel_backorder=cancel_backorder)
+        moves.move_line_ids._qs_hold_done_lots()
+        return moves

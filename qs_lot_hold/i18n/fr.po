@@ -182,6 +182,22 @@ msgid "Display Name"
 msgstr "Nom affiché"
 
 #. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/models/stock_move_line.py:0
+msgid "Done in %(transfer)s, an operation type that holds its lots."
+msgstr "Fait dans %(transfer)s, un type d'opération qui met ses lots en attente."
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,help:qs_lot_hold.field_stock_picking_type__qs_hold_done_lots
+msgid ""
+"Each available lot moved by a done operation of this type goes back to "
+"pending, until a release decision (a return to inspect, for instance)."
+msgstr ""
+"Chaque lot disponible déplacé par une opération faite de ce type repasse en "
+"attente, jusqu'à une décision de libération (un retour à contrôler, par "
+"exemple)."
+
+#. module: qs_lot_hold
 #: model:ir.model.fields,help:qs_lot_hold.field_product_product__qs_lot_release_required
 #: model:ir.model.fields,help:qs_lot_hold.field_product_template__qs_lot_release_required
 msgid ""
@@ -213,6 +229,11 @@ msgstr "Mettre en attente"
 #: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold
 msgid "Hold Decisions"
 msgstr "Décisions sur l'état"
+
+#. module: qs_lot_hold
+#: model:ir.model.fields,field_description:qs_lot_hold.field_stock_picking_type__qs_hold_done_lots
+msgid "Hold Lots on Done"
+msgstr "Mettre les lots en attente une fois fait"
 
 #. module: qs_lot_hold
 #: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold

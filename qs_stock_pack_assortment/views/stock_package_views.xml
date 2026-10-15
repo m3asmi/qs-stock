@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="stock_package_view_form" model="ir.ui.view">
+        <field name="name">stock.package.form.qs.assortment</field>
+        <field name="model">stock.package</field>
+        <field name="inherit_id" ref="stock.stock_package_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[hasclass('oe_title')]" position="before">
+                <div class="alert alert-warning" role="alert"
+                     invisible="not qs_assortment_id or qs_carton_complete">
+                    This carton does not hold exactly one assortment: it is incomplete.
+                </div>
+            </xpath>
+            <xpath expr="//field[@name='package_type_id']" position="after">
+                <field name="qs_assortment_id" invisible="not qs_assortment_id"/>
+                <field name="qs_carton_complete" invisible="1"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- The cartons of a transfer, one row per carton: the list the transfer opens, and the
+         spreadsheet the native export makes of it (its visible columns). -->
+    <record id="stock_package_view_list_carton" model="ir.ui.view">
+        <field name="name">stock.package.list.qs.carton</field>
+        <field name="model">stock.package</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <list string="Assortment Cartons" create="0" default_order="id"
+                  decoration-warning="not qs_carton_complete">
+                <field name="qs_carton_number"/>
+                <field name="name" string="Carton"/>
+                <field name="qs_assortment_id"/>
+                <field name="qs_carton_content"/>
+                <field name="qs_carton_lots"/>
+                <field name="qs_carton_quantity" sum="Total"/>
+                <field name="qs_carton_net_weight" sum="Total"/>
+                <field name="qs_carton_gross_weight" sum="Total"/>
+                <field name="qs_weight_uom_name"/>
+                <field name="qs_carton_dimensions"/>
+                <field name="qs_carton_complete"/>
+                <field name="qs_carton_picking_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_carton_list" model="ir.actions.act_window">
+        <field name="name">Assortment Cartons</field>
+        <field name="res_model">stock.package</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="stock_package_view_list_carton"/>
+        <field name="domain">[('qs_assortment_id', '!=', False)]</field>
+    </record>
+</odoo>

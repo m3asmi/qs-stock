@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="paperformat_carton_label" model="report.paperformat">
+        <field name="name">Carton Label (A6)</field>
+        <field name="format">A6</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">4</field>
+        <field name="margin_bottom">4</field>
+        <field name="margin_left">4</field>
+        <field name="margin_right">4</field>
+        <field name="header_line" eval="False"/>
+        <field name="header_spacing">0</field>
+        <field name="dpi">96</field>
+    </record>
+
+    <record id="action_report_carton_label" model="ir.actions.report">
+        <field name="name">Carton Label</field>
+        <field name="model">stock.package</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">qs_stock_pack_assortment.report_carton_label</field>
+        <field name="print_report_name">'Carton - %s' % object.name</field>
+        <field name="paperformat_id" ref="paperformat_carton_label"/>
+        <field name="binding_model_id" ref="stock.model_stock_package"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <record id="action_report_carton_packing_list" model="ir.actions.report">
+        <field name="name">Carton Packing List</field>
+        <field name="model">stock.picking</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">qs_stock_pack_assortment.report_carton_packing_list</field>
+        <field name="print_report_name">'Carton Packing List - %s' % object.name</field>
+        <field name="binding_model_id" ref="stock.model_stock_picking"/>
+        <field name="binding_type">report</field>
+    </record>
+</odoo>

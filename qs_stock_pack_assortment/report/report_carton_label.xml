@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <!-- One neutral label per assortment carton. The values come from
+         stock.package._qs_carton_label_values(); a biz-* module changes the layout by
+         inheriting report_carton_label_document, and the content by extending that method. -->
+    <template id="report_carton_label_document">
+        <div class="page qs_carton_label" style="page-break-after: always; font-size: 11px;">
+            <div name="sender" class="border-bottom border-dark pb-1">
+                <div t-out="values['picking'].company_id.name or env.company.name"
+                     class="fw-bold"/>
+            </div>
+            <div name="carton" class="border-bottom border-dark py-1">
+                <div t-out="values['assortment'].code" class="fs-3 fw-bold qs_carton_code"/>
+                <div t-out="values['assortment'].name"/>
+                <div t-out="values['number_text']" class="fs-5 fw-bold qs_carton_number"/>
+                <div t-if="not values['complete']" class="fs-5 fw-bold qs_carton_incomplete">
+                    INCOMPLETE CARTON
+                </div>
+            </div>
+            <div name="customer" class="border-bottom border-dark py-1">
+                <div t-if="values['partner']">
+                    <span class="text-muted">Customer</span>
+                    <span t-out="values['partner'].display_name" class="qs_carton_partner"/>
+                </div>
+                <div t-if="values['order']">
+                    <span class="text-muted">Order</span>
+                    <span t-out="values['order']" class="qs_carton_order"/>
+                </div>
+                <div t-if="values['picking']">
+                    <span class="text-muted">Transfer</span>
+                    <span t-out="values['picking'].name"/>
+                </div>
+            </div>
+            <div name="content" class="border-bottom border-dark py-1">
+                <div t-foreach="values['rows']" t-as="row" class="qs_carton_row">
+                    <span t-out="row['product'].display_name"/>:
+                    <span t-out="row['quantity_text']"/>
+                    <span t-out="row['product'].uom_id.name"/>
+                    <span t-if="row['lots']" class="text-muted">
+                        (<t t-out="row['lots']"/>)</span>
+                </div>
+            </div>
+            <div name="weights" class="py-1">
+                <div>
+                    <span class="text-muted">Net weight</span>
+                    <span t-out="values['net_weight']"
+                          t-options="{'widget': 'float', 'precision': 2}"
+                          class="qs_carton_net_weight"/>
+                    <span t-out="weight_uom"/>
+                </div>
+                <div>
+                    <span class="text-muted">Gross weight</span>
+                    <span t-out="values['gross_weight']"
+                          t-options="{'widget': 'float', 'precision': 2}"
+                          class="qs_carton_gross_weight"/>
+                    <span t-out="weight_uom"/>
+                </div>
+                <div t-if="values['dimensions']">
+                    <span class="text-muted">Dimensions</span>
+                    <span t-out="values['dimensions']"/>
+                </div>
+            </div>
+            <div t-out="values['carton'].name" class="text-center fw-bold pt-1"/>
+        </div>
+    </template>
+
+    <template id="report_carton_label">
+        <t t-call="web.html_container">
+            <t t-set="weight_uom"
+               t-value="env['product.template']._get_weight_uom_name_from_ir_config_parameter()"/>
+            <t t-foreach="docs._qs_carton_label_values()" t-as="values">
+                <t t-call="web.basic_layout">
+                    <t t-call="qs_stock_pack_assortment.report_carton_label_document"/>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

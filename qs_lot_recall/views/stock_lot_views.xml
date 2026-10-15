@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <!-- On the view of qs_lot_hold, which adds the header to the lot form. -->
+    <record id="stock_lot_view_form_recall" model="ir.ui.view">
+        <field name="name">stock.lot.form.qs.lot.recall</field>
+        <field name="model">stock.lot</field>
+        <field name="inherit_id" ref="qs_lot_hold.stock_lot_view_form_hold" />
+        <field name="arch" type="xml">
+            <xpath expr="//header/field[@name='qs_hold_state']" position="before">
+                <button
+                    name="action_qs_lot_recall_dossier"
+                    type="object"
+                    string="Traceability Dossier"
+                    groups="stock.group_stock_user"
+                    invisible="not id"
+                />
+            </xpath>
+            <div name="button_box" position="inside">
+                <button
+                    name="action_qs_lot_recall_dossiers"
+                    type="object"
+                    class="oe_stat_button"
+                    icon="account_tree"
+                    groups="stock.group_stock_user"
+                    invisible="not qs_recall_dossier_count"
+                >
+                    <field name="qs_recall_dossier_count" widget="statinfo" string="Dossiers" />
+                </button>
+            </div>
+        </field>
+    </record>
+
+    <!-- The lots of a transfer (smart button of the transfer form). -->
+    <record id="stock_lot_view_list_transfer" model="ir.ui.view">
+        <field name="name">stock.lot.list.qs.lot.recall.transfer</field>
+        <field name="model">stock.lot</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <list create="0" delete="0">
+                <field name="name" decoration-bf="1" />
+                <field name="product_id" />
+                <field name="ref" optional="show" />
+                <field name="qs_recall_picking_qty" />
+                <field name="uom_id" groups="uom.group_uom" />
+                <field
+                    name="qs_hold_state"
+                    widget="badge"
+                    decoration-warning="qs_hold_state == 'pending'"
+                    decoration-danger="qs_hold_state == 'blocked'"
+                    optional="show"
+                />
+                <button
+                    name="action_qs_lot_recall_dossier"
+                    type="object"
+                    string="Dossier"
+                    icon="account_tree"
+                />
+            </list>
+        </field>
+    </record>
+</odoo>

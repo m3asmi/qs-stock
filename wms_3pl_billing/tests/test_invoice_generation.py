@@ -267,11 +267,11 @@ class TestWmsInvoiceGeneration(TestWmsInvoiceGenerationBase):
                 {
                     "name": "Forged validated contract",
                     "partner_id": self.owner.id,
-                    "x_wms_validation_state": "invoiced",
+                    "x_wms_validation_state": "validated",
                 }
             )
         with self.assertRaises(UserError):
-            self.contract.sudo().write({"x_wms_validation_state": "invoiced"})
+            self.contract.sudo().write({"x_wms_validation_state": "validated"})
         with self.assertRaises(UserError):
             self.env["account.move"].sudo().create(
                 {
@@ -502,7 +502,6 @@ class TestWmsInvoiceGeneration(TestWmsInvoiceGenerationBase):
         )
         self._seed_cross_company_evidence(other_company, owner)
         contract.action_wms_validate()
-        contract.action_wms_confirm_invoicing()
         self.assertEqual(contract.currency_id, contract_currency)
         move = self.env["contract.contract"]._generate_invoice_draft(
             contract, self.period_start, self.period_end

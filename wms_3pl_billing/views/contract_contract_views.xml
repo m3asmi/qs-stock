@@ -9,15 +9,10 @@
             <!-- Add validation state to header status bar -->
             <xpath expr="//header" position="inside">
                 <field name="x_wms_validation_state" widget="statusbar"
-                       statusbar_visible="draft,validated,invoiced"/>
+                       statusbar_visible="draft,validated"/>
                 <button name="action_wms_validate" type="object"
-                        string="Validate (Resp. Admin)"
+                        string="Approve (DG)"
                         invisible="x_wms_validation_state != 'draft'"
-                        groups="wms_3pl_billing.group_resp_admin"
-                        class="oe_highlight"/>
-                <button name="action_wms_confirm_invoicing" type="object"
-                        string="Confirm Invoicing (DG)"
-                        invisible="x_wms_validation_state != 'validated'"
                         groups="wms_3pl_billing.group_dg"
                         class="oe_highlight"/>
                 <button name="action_wms_reset_draft" type="object"

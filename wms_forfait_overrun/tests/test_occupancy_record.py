@@ -975,7 +975,6 @@ class TestOccupancyBillingBounds(TestWmsOccupancyRecordBase):
                 }
             )
             contract.action_wms_validate()
-            contract.action_wms_confirm_invoicing()
         self._create_stored_pallets(owner, 20, datetime(2026, 4, 1, 8, 0, 0))
 
         self.Occupancy.sudo().action_backfill_occupancy(

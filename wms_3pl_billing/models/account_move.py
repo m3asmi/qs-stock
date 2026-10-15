@@ -149,7 +149,7 @@ class AccountMove(models.Model):
         tracking=True,
         help=(
             "Controls the approval workflow for 3PL invoices. "
-            "DG must confirm before the invoice can be posted."
+            "The DG confirmation posts the invoice."
         ),
     )
 
@@ -423,7 +423,12 @@ class AccountMove(models.Model):
             )
 
     def action_wms_invoice_confirm(self):
-        """DG confirms the invoice — sets state to invoiced."""
+        """DG confirms the validated invoices and posts them, in one step.
+
+        The approval and the posting stand or fall together: if posting fails
+        (archived account, analytic or any other accounting check), the
+        savepoint rolls the approval back and the invoice stays validated.
+        """
         for move in self:
             if not self.env.user.has_group("wms_3pl_billing.group_dg"):
                 raise UserError(
@@ -437,14 +442,26 @@ class AccountMove(models.Model):
                     )
                     % move.x_wms_validation_state
                 )
-            with_evidence_write_capability(move).write(
+        with self.env.cr.savepoint():
+            with_evidence_write_capability(self).write(
                 {"x_wms_validation_state": "invoiced"}
             )
+            # The checks of the native Confirm button, except the abnormal
+            # amount wizard: the DG's confirmation is that review, and a wizard
+            # returned here would leave an approved invoice unposted.
+            self.with_context(
+                validate_analytic=True, disable_abnormal_invoice_detection=True
+            ).action_post()
 
-    # ── DG gate on action_post ─────────────────────────────────────────────
+    # ── DG gate on posting ─────────────────────────────────────────────────
 
-    def action_post(self):
-        """Override to block posting of 3PL invoices that are not DG-confirmed."""
+    def _wms_check_posting_approved(self):
+        """Refuse to post a 3PL invoice the DG has not confirmed.
+
+        Called by action_post and by write() on ``state = posted``, which every
+        posting path reaches: the list and wizard posting, the autopost cron
+        (``_post``) and a direct write.
+        """
         wms_invoices = self.filtered(
             lambda m: m.x_wms_contract_id or m.x_wms_validation_state != "draft"
         )
@@ -458,6 +475,10 @@ class AccountMove(models.Model):
                     )
                     % (move.name, move.x_wms_validation_state or "draft")
                 )
+
+    def action_post(self):
+        """Override to block posting of 3PL invoices that are not DG-confirmed."""
+        self._wms_check_posting_approved()
         protected_self = with_evidence_write_capability(self)
         return super(AccountMove, protected_self).action_post()
 
@@ -506,6 +527,24 @@ class AccountMove(models.Model):
         if vals.get("state", "cancel") != "cancel":
             # Même garde que button_draft, pour une écriture directe de l'état.
             self._wms_check_services_not_billed_again()
+        if vals.get("state") == "posted":
+            self._wms_check_posting_approved()
+        # A reset invoice can be changed: only the DG resets an approved 3PL
+        # invoice, and it goes back through the check and the DG approval.
+        reset_approved = self.browse()
+        if vals.get("state") == "draft":
+            reset_approved = self.filtered(
+                lambda move: move.state != "draft"
+                and move.x_wms_validation_state != "draft"
+            )
+            if (
+                reset_approved
+                and not self.env.su
+                and not self.env.user.has_group("wms_3pl_billing.group_dg")
+            ):
+                raise UserError(
+                    _("Only users in the Billing DG group can reset an approved invoice.")
+                )
         if "x_wms_validation_state" in vals and not has_evidence_write_capability(self):
             raise UserError(
                 _("3PL invoice validation state cannot be changed directly.")
@@ -536,7 +575,12 @@ class AccountMove(models.Model):
             and not has_evidence_write_capability(self)
         ):
             raise UserError(_("3PL invoice identity cannot be changed directly."))
-        return super().write(vals)
+        res = super().write(vals)
+        if reset_approved:
+            with_evidence_write_capability(reset_approved).write(
+                {"x_wms_validation_state": "draft"}
+            )
+        return res
 
     def button_cancel(self):
         self._wms_check_financial_evidence_lifecycle(_("cancelled"))

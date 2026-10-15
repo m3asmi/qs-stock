@@ -416,7 +416,6 @@ class TestWmsInvoiceGenerationBase(AccountTestInvoicingCommon):
             }
         )
         contract.action_wms_validate()
-        contract.action_wms_confirm_invoicing()
         return contract, line
 
     def _billed_month_period(self):
@@ -511,8 +510,6 @@ class TestWmsInvoiceGenerationBase(AccountTestInvoicingCommon):
     def _validate_and_confirm(self):
         self.contract.action_wms_validate()
         self.assertEqual(self.contract.x_wms_validation_state, "validated")
-        self.contract.action_wms_confirm_invoicing()
-        self.assertEqual(self.contract.x_wms_validation_state, "invoiced")
 
     def _cross_company_accounting(self):
         other_company = self.env["res.company"].create(

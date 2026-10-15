@@ -101,7 +101,6 @@ class TestWmsOverrunBillingBase(AccountTestInvoicingCommon):
         cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_resp_admin")
         cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_dg")
         cls.contract.action_wms_validate()
-        cls.contract.action_wms_confirm_invoicing()
 
     def _tariff(
         self, forfait_amount=5000.0, forfait_threshold=1000.0, rate_overflow=220.0
@@ -309,5 +308,4 @@ class TestWmsOverrunBillingBase(AccountTestInvoicingCommon):
         )
         line.write({"name": "Forfait renouvelé", "date_end": datetime.date(2026, 5, 6)})
         contract.action_wms_validate()
-        contract.action_wms_confirm_invoicing()
         return contract

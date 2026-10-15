@@ -877,7 +877,7 @@ class TestWmsBillingLateEntryReceptionAnchor(common.TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_resp_admin")
+        cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_dg")
         # location_id est invisible sur le formulaire de transfert sans le
         # multi-emplacement (même garde que test_pallet_open.py).
         cls.env.user.group_ids |= cls.env.ref("stock.group_stock_multi_locations")
@@ -1284,7 +1284,7 @@ class TestWmsInvoiceActionPost(common.TransactionCase):
 
     Creates a real posted-eligible out_invoice and verifies:
     - action_post() raises UserError while x_wms_validation_state != "invoiced"
-    - action_post() succeeds (state == "posted") once x_wms_validation_state == "invoiced"
+    - the DG confirmation of a validated invoice posts it (state == "posted")
     """
 
     @classmethod
@@ -1397,10 +1397,8 @@ class TestWmsInvoiceActionPost(common.TransactionCase):
         product, contract_line = self._invoice_line_source()
         invoice_vals = self._invoice_values(journal, account, product, contract_line)
         move = self.env["contract.contract"]._wms_create_billing_move(invoice_vals)
-        if validation_state in ("validated", "invoiced"):
+        if validation_state == "validated":
             move.action_wms_invoice_validate()
-        if validation_state == "invoiced":
-            move.action_wms_invoice_confirm()
         return move
 
     def test_action_post_blocked_when_draft(self):
@@ -1419,14 +1417,10 @@ class TestWmsInvoiceActionPost(common.TransactionCase):
         with self.assertRaises(UserError):
             move.action_post()
 
-    def test_action_post_succeeds_when_invoiced(self):
-        """action_post() posts the move when x_wms_validation_state == 'invoiced'.
-
-        Bypasses the group check by writing x_wms_validation_state directly,
-        isolating the test to the posting gate rather than the group ACL.
-        """
-        move = self._make_invoice(validation_state="invoiced")
+    def test_dg_confirmation_posts_the_move(self):
+        """The DG confirmation sets 'invoiced' and posts in the same action."""
+        move = self._make_invoice(validation_state="validated")
         self.assertEqual(move.state, "draft")
-        # Should NOT raise — DG gate passes for "invoiced" state
-        move.action_post()
+        move.action_wms_invoice_confirm()
+        self.assertEqual(move.x_wms_validation_state, "invoiced")
         self.assertEqual(move.state, "posted")

@@ -184,7 +184,6 @@ class TestOverrunBillingTransactionSafety(TestWmsOverrunBillingBase):
         ).action_validate()
         self._forfait_line(contract=contract, date_start=period_start)
         contract.action_wms_validate()
-        contract.action_wms_confirm_invoicing()
         self._full_series(
             datetime.datetime.combine(period_start, datetime.time.min),
             [0] * ((period_end - period_start).days * 24 + 24),

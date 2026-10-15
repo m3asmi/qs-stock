@@ -30,7 +30,7 @@ class TestBusinessDayWiring(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_resp_admin")
+        cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_dg")
         cls.company = cls.env.company
         cls.company.wms_closing_tz = "Africa/Casablanca"
 

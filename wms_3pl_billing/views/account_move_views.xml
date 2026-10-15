@@ -16,8 +16,8 @@
                         groups="wms_3pl_billing.group_resp_admin"
                         class="oe_highlight"/>
                 <button name="action_wms_invoice_confirm" type="object"
-                        string="Confirm Invoice (DG)"
-                        confirm="Confirm this invoice? It can then be posted."
+                        string="Confirm and Post (DG)"
+                        confirm="Confirm this invoice and post it?"
                         invisible="not x_wms_contract_id or x_wms_validation_state != 'validated'"
                         groups="wms_3pl_billing.group_dg"
                         class="oe_highlight"/>

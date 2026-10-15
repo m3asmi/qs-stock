@@ -75,7 +75,6 @@ class ServiceAccessoireMixin(TestWmsInvoiceGenerationBase):
             )
         contract = self.env["contract.contract"].create(values)
         contract.action_wms_validate()
-        contract.action_wms_confirm_invoicing()
         return contract
 
     def _service_line(self, contract, catalog, price_unit):

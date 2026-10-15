@@ -62,7 +62,6 @@ class TestHandlingPerPallet(TestWmsInvoiceGenerationBase):
             }
         )
         cls.handling_contract.action_wms_validate()
-        cls.handling_contract.action_wms_confirm_invoicing()
         cls.warehouse = cls.env["stock.warehouse"].search(
             [("company_id", "=", cls.env.company.id)], limit=1
         )

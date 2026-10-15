@@ -115,7 +115,6 @@ class TestWmsPalletValuationBase(AccountTestInvoicingCommon):
         cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_resp_admin")
         cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_dg")
         cls.contract.action_wms_validate()
-        cls.contract.action_wms_confirm_invoicing()
 
     def _tariff(self, model="insurance", **kwargs):
         vals = {"contract_id": self.contract.id, "tariff_model": model}

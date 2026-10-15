@@ -108,7 +108,6 @@ class TestWmsBillingLineTraceability(TestWmsInvoiceGenerationBase):
             }
         )
         contract.action_wms_validate()
-        contract.action_wms_confirm_invoicing()
         return contract
 
     def test_risk_and_service_lines_carry_their_code(self):
@@ -204,7 +203,6 @@ class TestWmsBillingRubric(TestWmsInvoiceGenerationBase):
             }
         )
         self.forfait_contract.action_wms_validate()
-        self.forfait_contract.action_wms_confirm_invoicing()
         self.tariff = self.env["wms.tariff.config"].create(
             {
                 "contract_id": self.forfait_contract.id,

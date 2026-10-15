@@ -137,7 +137,6 @@ class TestWmsBillingAmountsUnchanged(TestWmsInvoiceGenerationBase):
             }
         )
         contract.action_wms_validate()
-        contract.action_wms_confirm_invoicing()
         with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(
             {
                 "date": self.period_end,

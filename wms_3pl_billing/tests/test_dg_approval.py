@@ -1,0 +1,281 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
+"""The general manager approves a 3PL contract alone, and his confirmation of
+a checked 3PL invoice posts it (decision of 15 October 2026; CDC §8.3 step 8,
+§12.2)."""
+
+from odoo import Command
+from odoo.exceptions import UserError
+from odoo.tests import tagged
+from odoo.tests.common import new_test_user
+
+from .common_invoice_generation import TestWmsInvoiceGenerationBase
+
+NOT_POSTABLE = "cannot be posted"
+# Accounting state, 3PL state: not posted, checked by the Resp. Admin only.
+CHECKED = ("draft", "validated")
+
+
+def _states(move):
+    return move.state, move.x_wms_validation_state
+
+
+def _invoice_figures(move):
+    """Totals and lines: what an approval never changes."""
+    return (
+        move.amount_untaxed,
+        move.amount_tax,
+        move.amount_total,
+        [
+            (line.product_id, line.quantity, line.price_unit, line.tax_ids)
+            for line in move.invoice_line_ids
+        ],
+    )
+
+
+@tagged("post_install", "-at_install")
+class TestDgApproval(TestWmsInvoiceGenerationBase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        company = cls.env.company
+        # Accounting administrator too, so that only the billing rule, never
+        # the access rights on contracts and invoices, tells the two apart.
+        cls.finance = new_test_user(
+            cls.env,
+            login="dg_approval_finance",
+            groups="base.group_user,wms_security.group_finance,"
+            "account.group_account_manager",
+            company_id=company.id,
+        )
+        cls.dg = new_test_user(
+            cls.env,
+            login="dg_approval_dg",
+            groups="base.group_user,wms_3pl_billing.group_dg,"
+            "account.group_account_manager",
+            company_id=company.id,
+        )
+
+    def _assert_tracked_by(self, record, user, label):
+        """The chatter keeps who moved the state to ``label``, and when."""
+        self.env.cr.flush()  # runs the tracking precommit hooks
+        messages = record.message_ids.filtered(
+            lambda message: message.author_id == user.partner_id
+            and label in str(message.body)
+        )
+        self.assertTrue(messages, "no tracked '%s' by %s" % (label, user.login))
+        self.assertTrue(messages[0].date)
+
+    def _draft_invoice(self):
+        self.contract.with_user(self.dg).action_wms_validate()
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, self.period_start, self.period_end
+        )
+        self.assertEqual(_states(move), ("draft", "draft"))
+        return move
+
+    def _checked_invoice(self):
+        move = self._draft_invoice()
+        move.with_user(self.finance).action_wms_invoice_validate()
+        self.assertEqual(move.x_wms_validation_state, "validated")
+        return move
+
+    def _assert_no_path_posts(self, move):
+        """Every way Odoo posts an entry stops at the approval gate."""
+        paths = {
+            "Confirm button": lambda m: m.action_post(),
+            "list Post action": lambda m: m.action_validate_moves_with_confirmation(),
+            "Post wizard": lambda m: m.env["validate.account.move"]
+            .with_context(active_model="account.move", active_ids=m.ids)
+            .create({"force_post": True})
+            .validate_move(),
+            "autopost cron": lambda m: m._post(),
+            "direct posting": lambda m: m._post(soft=False),
+            "state write": lambda m: m.write({"state": "posted"}),
+        }
+        for path, post in paths.items():
+            for target in (move.with_user(self.dg), move.sudo()):
+                with (
+                    self.subTest(path=path, user=target.env.user.login),
+                    self.assertRaisesRegex(UserError, NOT_POSTABLE),
+                ):
+                    post(target)
+        self.assertEqual(move.state, "draft")
+
+    # ── Contract ───────────────────────────────────────────────────────────
+
+    def test_dg_approves_a_draft_contract_in_one_action(self):
+        self.assertTrue(self.finance.has_group("wms_3pl_billing.group_resp_admin"))
+        self.assertFalse(self.finance.has_group("wms_3pl_billing.group_dg"))
+        self.assertEqual(self.contract.x_wms_validation_state, "draft")
+        with self.assertRaises(UserError):
+            self.contract.with_user(self.finance).action_wms_validate()
+        self.assertEqual(self.contract.x_wms_validation_state, "draft")
+
+        self.contract.with_user(self.dg).action_wms_validate()
+
+        self.assertEqual(self.contract.x_wms_validation_state, "validated")
+        self._assert_tracked_by(self.contract, self.dg, "Approved (DG)")
+        self.assertEqual(
+            self.contract._fields["x_wms_validation_state"].get_values(self.env),
+            ["draft", "validated"],
+            "one approval: no state between draft and approved",
+        )
+        with self.assertRaises(UserError):
+            self.contract.with_user(self.dg).action_wms_validate()
+
+    def test_only_the_dg_resets_an_approved_contract(self):
+        self.contract.with_user(self.dg).action_wms_validate()
+        with self.assertRaises(UserError):
+            self.contract.with_user(self.finance).action_wms_reset_draft()
+        self.assertEqual(self.contract.x_wms_validation_state, "validated")
+        self.contract.with_user(self.dg).action_wms_reset_draft()
+        self.assertEqual(self.contract.x_wms_validation_state, "draft")
+
+    def test_month_end_bills_the_approved_contract_and_skips_a_draft_one(self):
+        draft_owner = self.env["res.partner"].create({"name": "Draft contract owner"})
+        draft_contract = self.env["contract.contract"].create(
+            {
+                "name": "Draft 3PL contract",
+                "partner_id": draft_owner.id,
+                "company_id": self.env.company.id,
+            }
+        )
+        self.env["wms.tariff.config"].create(
+            {
+                "contract_id": draft_contract.id,
+                "tariff_model": "storage",
+                "rate_storage": 10.0,
+            }
+        ).action_validate()
+        self.env["contract.line"].create(
+            {
+                "contract_id": draft_contract.id,
+                "product_id": self.product.id,
+                "name": "Draft contract storage",
+                "qty_type": "wms_storage",
+                "price_unit": 10.0,
+                "recurring_rule_type": "monthly",
+                "recurring_interval": 1,
+                "date_start": self.period_start,
+            }
+        )
+        self._wms_pallets(4, owner=draft_owner)
+        self.contract.with_user(self.dg).action_wms_validate()
+
+        self.env["contract.contract"].action_wms_billing_month_end()
+
+        period_start, period_end = self._billed_month_period()
+        Move = self.env["account.move"]
+        self.assertTrue(
+            Move.search(
+                [
+                    ("x_wms_contract_id", "=", self.contract.id),
+                    ("x_wms_period_start", "=", period_start),
+                    ("x_wms_period_end", "=", period_end),
+                ]
+            ),
+            "the contract approved by the DG is billed",
+        )
+        self.assertFalse(
+            Move.search_count([("x_wms_contract_id", "=", draft_contract.id)]),
+            "a draft contract is not billed",
+        )
+
+    # ── Invoice ────────────────────────────────────────────────────────────
+
+    def test_dg_confirmation_posts_the_checked_invoice(self):
+        move = self._checked_invoice()
+        figures = _invoice_figures(move)
+        with self.assertRaises(UserError):
+            move.with_user(self.finance).action_wms_invoice_confirm()
+        self.assertEqual(_states(move), CHECKED)
+
+        move.with_user(self.dg).action_wms_invoice_confirm()
+
+        self.assertEqual(_states(move), ("posted", "invoiced"))
+        self.assertEqual(_invoice_figures(move), figures)
+        self._assert_tracked_by(move, self.dg, "Invoiced (DG confirmed)")
+
+    def test_an_unchecked_invoice_is_neither_confirmed_nor_posted(self):
+        move = self._draft_invoice()
+        with self.assertRaises(UserError):
+            move.with_user(self.dg).action_wms_invoice_confirm()
+        self._assert_no_path_posts(move)
+        self.assertEqual(move.x_wms_validation_state, "draft")
+
+    def test_a_checked_invoice_is_posted_only_by_the_dg_confirmation(self):
+        move = self._checked_invoice()
+        self._assert_no_path_posts(move)
+        self.assertEqual(move.x_wms_validation_state, "validated")
+
+    def test_a_posting_error_leaves_the_invoice_checked_not_approved(self):
+        move = self._checked_invoice()
+        # An archived income account: one of Odoo's own posting checks.
+        move.invoice_line_ids.account_id.active = False
+        # No assertRaises here: its savepoint would hide whether the
+        # confirmation rolls back its own approval.
+        try:
+            move.with_user(self.dg).action_wms_invoice_confirm()
+        except UserError as error:
+            self.assertIn("archived", str(error))
+        else:
+            self.fail("an archived account must stop the posting")
+
+        self.assertEqual(_states(move), CHECKED)
+        move.invalidate_recordset()
+        self.assertEqual(_states(move), CHECKED)
+        self.env.cr.flush()
+        self.assertFalse(
+            move.message_ids.filtered(
+                lambda message: "Invoiced (DG confirmed)" in str(message.body)
+            ),
+            "a failed posting records no approval",
+        )
+
+    def test_a_reset_invoice_needs_a_new_check_and_dg_approval(self):
+        move = self._checked_invoice()
+        move.with_user(self.dg).action_wms_invoice_confirm()
+        self.assertEqual(_states(move), ("posted", "invoiced"))
+
+        with self.assertRaises(UserError):
+            move.with_user(self.finance).button_draft()
+        self.assertEqual(_states(move), ("posted", "invoiced"))
+
+        move.with_user(self.dg).button_draft()
+
+        self.assertEqual(_states(move), ("draft", "draft"))
+        self._assert_no_path_posts(move)
+        self.assertEqual(move.x_wms_validation_state, "draft")
+
+    def test_a_direct_reset_write_also_clears_the_approval(self):
+        move = self._checked_invoice()
+        move.with_user(self.dg).action_wms_invoice_confirm()
+        with self.assertRaises(UserError):
+            move.with_user(self.finance).write({"state": "draft"})
+
+        move.with_user(self.dg).write({"state": "draft"})
+
+        self.assertEqual(_states(move), ("draft", "draft"))
+        self._assert_no_path_posts(move)
+
+    def test_a_plain_invoice_is_not_gated(self):
+        """Only 3PL invoices wait for the DG: an ordinary invoice posts as usual."""
+        move = self.env["account.move"].create(
+            {
+                "move_type": "out_invoice",
+                "partner_id": self.owner.id,
+                "invoice_date": self.period_end,
+                "invoice_line_ids": [
+                    Command.create(
+                        {
+                            "product_id": self.product.id,
+                            "quantity": 1.0,
+                            "price_unit": 5.0,
+                        }
+                    )
+                ],
+            }
+        )
+        move.with_user(self.finance).action_post()
+        self.assertEqual(move.state, "posted")

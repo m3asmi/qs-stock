@@ -90,7 +90,6 @@ class TestContractDates(TestWmsInvoiceGenerationBase):
             ]
         )
         contract.action_wms_validate()
-        contract.action_wms_confirm_invoicing()
         return contract
 
     def _reception(self, partner, day):
@@ -257,7 +256,6 @@ class TestContractDates(TestWmsInvoiceGenerationBase):
             }
         )
         contract.action_wms_validate()
-        contract.action_wms_confirm_invoicing()
         self.env["wms.service.event"].create(
             {
                 "catalog_id": catalog.id,

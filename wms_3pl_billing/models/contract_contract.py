@@ -32,19 +32,21 @@ class ContractContract(models.Model):
     MONTH_END_RECIPIENTS_PARAM = "wms_3pl_billing.month_end_recipient_ids"
 
     # ── Validation state ───────────────────────────────────────────────────
+    # One approval, by the DG alone (decision of 15 October 2026). It lands on
+    # "validated", the state month-end billing already bills
+    # (contract_line._check_contract_validated).
     x_wms_validation_state = fields.Selection(
         selection=[
             ("draft", "Draft"),
-            ("validated", "Validated (resp. admin)"),
-            ("invoiced", "Invoiced"),
+            ("validated", "Approved (DG)"),
         ],
         string="3PL Billing State",
         default="draft",
         copy=False,
         tracking=True,
         help=(
-            "Resp. Admin marks 'validated' after reviewing the billing data. "
-            "DG must confirm before invoicing can proceed."
+            "The DG approves the contract. Month-end billing bills approved "
+            "contracts only."
         ),
     )
 
@@ -265,7 +267,7 @@ class ContractContract(models.Model):
     def _wms_has_late_items(self, period_start):
         """Le contrat validé a-t-il des éléments d'avant la période à facturer ?"""
         self.ensure_one()
-        if self.x_wms_validation_state not in ("validated", "invoiced"):
+        if self.x_wms_validation_state != "validated":
             return False
         return any(
             line._wms_late_items(period_start)
@@ -428,11 +430,11 @@ class ContractContract(models.Model):
     # ── Validation actions ─────────────────────────────────────────────────
 
     def action_wms_validate(self):
-        """Resp. Admin validates the contract billing data."""
+        """The DG approves the contract: month-end billing bills it."""
         self.ensure_one()
-        if not self.env.user.has_group("wms_3pl_billing.group_resp_admin"):
+        if not self.env.user.has_group("wms_3pl_billing.group_dg"):
             raise UserError(
-                _("Only users in the Billing Admin group can validate contracts.")
+                _("Only users in the Billing DG group can approve contracts.")
             )
         if self.x_wms_validation_state != "draft":
             raise UserError(
@@ -440,23 +442,6 @@ class ContractContract(models.Model):
             )
         with_evidence_write_capability(self).write(
             {"x_wms_validation_state": "validated"}
-        )
-
-    def action_wms_confirm_invoicing(self):
-        """DG confirms — allows invoice posting."""
-        self.ensure_one()
-        if not self.env.user.has_group("wms_3pl_billing.group_dg"):
-            raise UserError(_("Only users in the Billing DG group can confirm invoicing."))
-        if self.x_wms_validation_state != "validated":
-            raise UserError(
-                _(
-                    "Contract must be validated by Resp. Admin before DG can confirm. "
-                    "Current state: %s"
-                )
-                % self.x_wms_validation_state
-            )
-        with_evidence_write_capability(self).write(
-            {"x_wms_validation_state": "invoiced"}
         )
 
     def action_wms_reset_draft(self):

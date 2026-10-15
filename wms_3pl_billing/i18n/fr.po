@@ -135,6 +135,16 @@ msgid "Apply Tacit Renewal"
 msgstr "Appliquer le renouvellement tacite"
 
 #. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_contract_contract_wms_billing_form
+msgid "Approve (DG)"
+msgstr "Approuver (DG)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__contract_contract__x_wms_validation_state__validated
+msgid "Approved (DG)"
+msgstr "Approuvé (DG)"
+
+#. module: wms_3pl_billing
 #: model:ir.model,name:wms_3pl_billing.model_wms_billing_stock_basis
 msgid "Assiette du Stock facturable"
 msgstr "Assiette du stock facturable"
@@ -251,13 +261,8 @@ msgstr "Société"
 
 #. module: wms_3pl_billing
 #: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_account_move_wms_billing_form
-msgid "Confirm Invoice (DG)"
-msgstr "Confirmer la facture (DG)"
-
-#. module: wms_3pl_billing
-#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_contract_contract_wms_billing_form
-msgid "Confirm Invoicing (DG)"
-msgstr "Confirmer la facturation (DG)"
+msgid "Confirm and Post (DG)"
+msgstr "Confirmer et comptabiliser (DG)"
 
 #. module: wms_3pl_billing
 #: model:ir.model.fields.selection,name:wms_3pl_billing.selection__wms_service_event__state__confirmed
@@ -330,12 +335,6 @@ msgid "Contract is already in state '%s'."
 msgstr "Le contrat est déjà à l'état « %s »."
 
 #. module: wms_3pl_billing
-#. odoo-python
-#: code:addons/wms_3pl_billing/models/contract_contract.py:0
-msgid "Contract must be validated by Resp. Admin before DG can confirm. Current state: %s"
-msgstr "Le contrat doit être validé par le Resp. Admin avant que la DG puisse confirmer. État actuel : %s"
-
-#. module: wms_3pl_billing
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_pallet_dimension_ids
 msgid "Contractual Pallet Dimensions"
 msgstr "Dimensions de palette contractuelles"
@@ -348,8 +347,8 @@ msgstr "Contribution à la couverture du risque (RISK)"
 #. module: wms_3pl_billing
 #: model:ir.model.fields,help:wms_3pl_billing.field_account_bank_statement_line__x_wms_validation_state
 #: model:ir.model.fields,help:wms_3pl_billing.field_account_move__x_wms_validation_state
-msgid "Controls the approval workflow for 3PL invoices. DG must confirm before the invoice can be posted."
-msgstr "Pilote le circuit d'approbation des factures 3PL. La DG doit confirmer avant que la facture puisse être comptabilisée."
+msgid "Controls the approval workflow for 3PL invoices. The DG confirmation posts the invoice."
+msgstr "Pilote le circuit d'approbation des factures 3PL. La confirmation de la DG comptabilise la facture."
 
 #. module: wms_3pl_billing
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_billing_stock_basis__create_uid
@@ -538,11 +537,6 @@ msgstr "La facture est déjà à l'état « %s »."
 #: code:addons/wms_3pl_billing/models/account_move.py:0
 msgid "Invoice must be validated by Resp. Admin before DG can confirm. Current state: %s"
 msgstr "La facture doit être validée par le Resp. Admin avant que la DG puisse confirmer. État actuel : %s"
-
-#. module: wms_3pl_billing
-#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__contract_contract__x_wms_validation_state__invoiced
-msgid "Invoiced"
-msgstr "Facturé"
 
 #. module: wms_3pl_billing
 #: model:ir.model.fields.selection,name:wms_3pl_billing.selection__account_move__x_wms_validation_state__invoiced
@@ -813,15 +807,15 @@ msgstr "Seuls les validateurs de tarifs peuvent valider des tarifs."
 
 #. module: wms_3pl_billing
 #. odoo-python
-#: code:addons/wms_3pl_billing/models/contract_contract.py:0
-msgid "Only users in the Billing Admin group can validate contracts."
-msgstr "Seuls les utilisateurs du groupe Administrateur de facturation peuvent valider les contrats."
-
-#. module: wms_3pl_billing
-#. odoo-python
 #: code:addons/wms_3pl_billing/models/account_move.py:0
 msgid "Only users in the Billing Admin group can validate invoices."
 msgstr "Seuls les utilisateurs du groupe Administrateur de facturation peuvent valider les factures."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Only users in the Billing DG group can approve contracts."
+msgstr "Seuls les utilisateurs du groupe DG de facturation peuvent approuver les contrats."
 
 #. module: wms_3pl_billing
 #. odoo-python
@@ -831,9 +825,9 @@ msgstr "Seuls les utilisateurs du groupe DG de facturation peuvent confirmer les
 
 #. module: wms_3pl_billing
 #. odoo-python
-#: code:addons/wms_3pl_billing/models/contract_contract.py:0
-msgid "Only users in the Billing DG group can confirm invoicing."
-msgstr "Seuls les utilisateurs du groupe DG de facturation peuvent confirmer la facturation."
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "Only users in the Billing DG group can reset an approved invoice."
+msgstr "Seuls les utilisateurs du groupe DG de facturation peuvent remettre en brouillon une facture approuvée."
 
 #. module: wms_3pl_billing
 #: model:ir.model.fields,help:wms_3pl_billing.field_wms_tariff_config__line_id
@@ -919,8 +913,8 @@ msgstr "Remettre en brouillon"
 
 #. module: wms_3pl_billing
 #: model:ir.model.fields,help:wms_3pl_billing.field_contract_contract__x_wms_validation_state
-msgid "Resp. Admin marks 'validated' after reviewing the billing data. DG must confirm before invoicing can proceed."
-msgstr "Le Resp. Admin bascule l'état sur 'validated' après avoir vérifié les données de facturation. La DG doit confirmer avant que la facturation puisse être lancée."
+msgid "The DG approves the contract. Month-end billing bills approved contracts only."
+msgstr "La DG approuve le contrat. La facturation de fin de mois ne facture que les contrats approuvés."
 
 #. module: wms_3pl_billing
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_risk_coverage_rate
@@ -1135,11 +1129,6 @@ msgid "Validate"
 msgstr "Valider"
 
 #. module: wms_3pl_billing
-#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_contract_contract_wms_billing_form
-msgid "Validate (Resp. Admin)"
-msgstr "Valider (Resp. Admin)"
-
-#. module: wms_3pl_billing
 #: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_account_move_wms_billing_form
 msgid "Validate Invoice (Resp. Admin)"
 msgstr "Valider la facture (Resp. Admin)"
@@ -1151,7 +1140,6 @@ msgstr "Validé"
 
 #. module: wms_3pl_billing
 #: model:ir.model.fields.selection,name:wms_3pl_billing.selection__account_move__x_wms_validation_state__validated
-#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__contract_contract__x_wms_validation_state__validated
 msgid "Validated (resp. admin)"
 msgstr "Validé (Resp. Admin)"
 
@@ -1258,8 +1246,8 @@ msgstr "Contrôle"
 
 #. module: wms_3pl_billing
 #: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_account_move_wms_billing_form
-msgid "Confirm this invoice? It can then be posted."
-msgstr "Confirmer cette facture ? Elle pourra ensuite être comptabilisée."
+msgid "Confirm this invoice and post it?"
+msgstr "Confirmer cette facture et la comptabiliser ?"
 
 #. module: wms_3pl_billing
 #: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_contract_contract_wms_billing_form

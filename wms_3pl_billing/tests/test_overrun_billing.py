@@ -192,7 +192,6 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
             contract=contract, date_start=datetime.date(2026, 5, 1)
         )
         contract.action_wms_validate()
-        contract.action_wms_confirm_invoicing()
         return company, owner, contract, line, usd
 
     def test_sustained_overrun_billed_at_full_rate_no_proration(self):
@@ -688,7 +687,6 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
         self.assertEqual(move.x_wms_validation_state, "validated")
         move.action_wms_invoice_confirm()
         self.assertEqual(move.x_wms_validation_state, "invoiced")
-        move.action_post()
 
         self.assertEqual(move.state, "posted")
         self.assertTrue(move.line_ids - linked_line)

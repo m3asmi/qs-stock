@@ -3,6 +3,7 @@
 
 from pathlib import Path
 
+from odoo import Command
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase, new_test_user
@@ -137,10 +138,20 @@ class TestSecurityProfiles(TransactionCase):
         self.assertNotIn("(6, 0", catalogue)
 
     def test_flow051_invoice_profile_success_and_unauthorized_error(self):
+        # A line, so that the DG confirmation can post the invoice.
         move = self.env["account.move"].sudo().create(
             {
                 "move_type": "out_invoice",
                 "partner_id": self.partner.id,
+                "invoice_line_ids": [
+                    Command.create(
+                        {
+                            "name": "TASK-064 service",
+                            "quantity": 1.0,
+                            "price_unit": 100.0,
+                        }
+                    )
+                ],
             }
         )
         with self.assertRaises(UserError):
@@ -154,6 +165,7 @@ class TestSecurityProfiles(TransactionCase):
             move.with_user(self.users["finance"]).action_wms_invoice_confirm()
         move.with_user(self.users["direction_generale"]).action_wms_invoice_confirm()
         self.assertEqual(move.x_wms_validation_state, "invoiced")
+        self.assertEqual(move.state, "posted")
 
     def test_only_finance_and_dg_reach_real_invoice_validation_boundary(self):
         for profile, allowed in {

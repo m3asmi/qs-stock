@@ -44,6 +44,12 @@ class StockPicking(models.Model):
         self._check_owner_required_for_client_receipt()
         return super().button_validate()
 
+    def _action_done(self):
+        # A receipt validated from draft gets its lines inside the
+        # validation, after the check above: check them once they exist.
+        self._check_owner_required_for_client_receipt()
+        return super()._action_done()
+
     def _is_client_owned_receipt_type(self):
         self.ensure_one()
         picking_type = self.picking_type_id
@@ -66,6 +72,18 @@ class StockPicking(models.Model):
             if not picking._is_client_owned_receipt_type():
                 continue
             company_partner = picking.company_id.partner_id
+            # Odoo writes the header owner onto every line when it validates:
+            # a header owned by the company would make the client's goods its own.
+            if picking.owner_id == company_partner:
+                raise UserError(
+                    _(
+                        "Réception client refusée : %(picking)s a pour "
+                        "propriétaire %(company)s. Une marchandise client "
+                        "ne peut pas entrer en stock au nom de l'entrepôt.",
+                        picking=picking.display_name,
+                        company=company_partner.display_name,
+                    )
+                )
             for line in picking.move_line_ids:
                 owner = line.owner_id
                 if owner and owner != company_partner:

@@ -302,12 +302,16 @@ class TestWmsCarrierNote(TransactionCase):
     def test_carrier_name_is_frozen_after_validation(self):
         """INV-134 couvre le transporteur comme les autres mentions."""
         picking = self._make_picking()
-        picking.write({"wms_carrier_name": "Transports Chaouia"})
+        # 3PL : la sortie et le stock qu'elle prend appartiennent au client.
+        picking.write(
+            {"wms_carrier_name": "Transports Chaouia", "owner_id": self.owner.id}
+        )
         self.env["stock.quant"].create(
             {
                 "product_id": self.product.id,
                 "location_id": self.location_stock.id,
                 "quantity": 5,
+                "owner_id": self.owner.id,
             }
         )
         self.env["stock.move"].create(

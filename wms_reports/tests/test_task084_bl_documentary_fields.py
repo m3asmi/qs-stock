@@ -449,11 +449,14 @@ class TestWmsBlDocumentaryFields(TransactionCase):
     # FLOW-093 / INV-134 — champs documentaires figés après validation
     # ------------------------------------------------------------------
     def _validate_simple_delivery(self, picking):
+        # 3PL : la sortie et le stock qu'elle prend appartiennent au client.
+        picking.owner_id = self.owner
         self.env["stock.quant"].create(
             {
                 "product_id": self.product.id,
                 "location_id": self.location_stock.id,
                 "quantity": 5,
+                "owner_id": self.owner.id,
             }
         )
         self.env["stock.move"].create(

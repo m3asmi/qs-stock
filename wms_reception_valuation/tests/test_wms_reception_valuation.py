@@ -58,12 +58,15 @@ class TestWmsReceptionValuation(TransactionCase):
         cls.supplier_location = cls.env.ref("stock.stock_location_suppliers")
         cls.customer_location = cls.env.ref("stock.stock_location_customers")
         cls.stock_location = cls.env.ref("stock.stock_location_stock")
+        # 3PL : réceptions et livraisons appartiennent à un client propriétaire.
+        cls.owner = cls.env["res.partner"].create({"name": "Client Valorisation"})
 
     def _create_incoming_picking(self, valeur_declaree=100.0):
         """Create an incoming picking with given declared value."""
         picking = self.env["stock.picking"].create(
             {
                 "picking_type_id": self.picking_type_in.id,
+                "owner_id": self.owner.id,
                 "location_id": self.supplier_location.id,
                 "location_dest_id": self.stock_location.id,
                 "wms_valeur_declaree": valeur_declaree,
@@ -88,6 +91,7 @@ class TestWmsReceptionValuation(TransactionCase):
         picking = self.env["stock.picking"].create(
             {
                 "picking_type_id": self.picking_type_out.id,
+                "owner_id": self.owner.id,
                 "location_id": self.stock_location.id,
                 "location_dest_id": self.customer_location.id,
                 "move_ids": [
@@ -192,6 +196,7 @@ class TestWmsReceptionValuation(TransactionCase):
         picking.action_assign()
         for ml in picking.move_line_ids:
             ml.quantity = 1.0
+            ml.owner_id = self.owner
         try:
             picking.button_validate()
         except UserError as e:
@@ -205,6 +210,7 @@ class TestWmsReceptionValuation(TransactionCase):
         incoming.action_assign()
         for ml in incoming.move_line_ids:
             ml.quantity = 1.0
+            ml.owner_id = self.owner
         incoming.button_validate()
 
         # Now create outgoing
@@ -267,6 +273,7 @@ class TestWmsReceptionValuation(TransactionCase):
         picking.action_assign()
         for ml in picking.move_line_ids:
             ml.quantity = 1.0
+            ml.owner_id = self.owner
         picking.button_validate()
         self.assertEqual(picking.state, "done")
         return picking

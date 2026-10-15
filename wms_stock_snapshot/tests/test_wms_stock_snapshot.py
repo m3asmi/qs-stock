@@ -126,6 +126,9 @@ class SnapshotFixtureMixin:
         for ml in picking.move_line_ids:
             if not ml.quantity:
                 ml.quantity = qty
+            # 3PL : une ligne de réception porte le client de la réception.
+            if not ml.owner_id:
+                ml.owner_id = picking.owner_id
         picking.button_validate()
         return picking
 

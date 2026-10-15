@@ -161,6 +161,7 @@ class TestDirectDeliveryLock(OutboundRequestCase):
         receipt.action_confirm()
         receipt.move_ids.quantity = 2.0
         receipt.move_ids.picked = True
+        receipt.move_line_ids.owner_id = self.alpha
         # La validation native du stock, sans les gardes de réception
         # (fiche de contrôle, paliers) : ce test porte sur le retour.
         receipt._action_done()

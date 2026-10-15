@@ -81,7 +81,7 @@ class StockPicking(models.Model):
         applique les groupes de champ, pas ``readonly``). Sans cette garde,
         n'importe quel profil disposant de l'écriture sur la réception pouvait
         remettre le verrou à faux — puis, ``restart_validation()`` d'OCA n'étant
-        protégé par aucun groupe, recomposer un circuit à deux niveaux.
+        protégé par aucun groupe, recomposer un circuit sans validation finale.
 
         La garde porte sur l'invariant, pas sur un droit : elle vaut aussi sous
         ``sudo()``, car « une exigence née une fois ne se retire pas » est une
@@ -199,9 +199,9 @@ class StockPicking(models.Model):
         verrou, quiconque peut écrire sur la réception ramènerait la valeur
         déclarée sous le seuil — le recalcul d'un champ stocké ne bute pas sur
         le verrou d'écriture d'OCA —, relancerait la validation et obtiendrait
-        un circuit à deux niveaux. Une exigence née une fois ne se retire donc
-        plus : elle est inscrite sur la réception, et le domaine du palier la
-        relit telle quelle.
+        un circuit sans validation finale. Une exigence née une fois ne se
+        retire donc plus : elle est inscrite sur la réception, et le domaine du
+        palier la relit telle quelle.
         """
         for picking in self:
             if not picking.wms_n3_verrouille and picking._wms_n3_is_required():
@@ -214,27 +214,25 @@ class StockPicking(models.Model):
         return super().request_validation()
 
     # ------------------------------------------------------------------
-    # À la place — décisions de l'exploitant du 2026-09-23 et du 2026-10-08
+    # À la place — décisions de l'exploitant du 2026-09-23, du 2026-10-08 et
+    # du 2026-10-15
     # ------------------------------------------------------------------
     # Écart assumé à la règle N3 : le titulaire de la validation finale peut
-    # approuver seul une réception. Depuis le 2026-10-03, tout palier supérieur
-    # approuve à la place des paliers du dessous ; depuis le 2026-10-08, dans
-    # sa seule opération : un groupe de réception n'agit jamais sur un palier
-    # de sortie, ni l'inverse, et rien n'est au-dessus de la validation finale.
+    # approuver seul une réception, à la place de la validation de la
+    # réception encore ouverte. Rien d'autre ne s'approuve à la place de
+    # quiconque : rien n'est au-dessus de la validation finale, un groupe de
+    # réception n'agit jamais sur un palier de sortie, et l'expédition n'a
+    # qu'une validation (une approbation par flux, 2026-10-15).
     # Ces approbations restent visibles : chaque palier remplacé porte le
     # titulaire en done_by et un commentaire qui le dit.
     # « Porter » un palier s'entend comme ``base_tier_validation`` lit les
     # approbateurs : membre **direct** du groupe (``user_ids``).
-    # Les groupes de chaque opération, du premier palier au dernier.
+    # Les groupes de chaque opération, du premier palier au dernier ; une
+    # opération d'un seul palier n'a rien à remplacer et n'y figure pas.
     _WMS_STEP_GROUPS = (
         (
-            "wms_picking_workflow.group_n1_magasinier",
             "wms_picking_workflow.group_n2_chef_entrepot",
             "wms_picking_workflow.group_n3_resp_logistique",
-        ),
-        (
-            "wms_picking_workflow.group_shipping_first_check",
-            "wms_picking_workflow.group_shipping_second_check",
         ),
     )
 
@@ -297,10 +295,10 @@ class StockPicking(models.Model):
         ``base_tier_validation`` ne compose les paliers qu'une fois, à
         ``request_validation()``, et ne les recompose jamais seul. En mode
         conditionnel, une réception dont la valeur déclarée était encore sous le
-        seuil au moment de la demande garde donc un circuit à deux niveaux — et
-        se validerait avec deux approbations quand bien même la valeur a depuis
-        largement dépassé le seuil. C'est exactement le contournement que la
-        règle N3 vise.
+        seuil au moment de la demande garde donc un circuit sans validation
+        finale — et se validerait avec une approbation quand bien même la
+        valeur a depuis largement dépassé le seuil. C'est exactement le
+        contournement que la règle N3 vise.
         """
         self._wms_check_n3_tier_present()
         return super().button_validate()
@@ -343,8 +341,8 @@ class StockPicking(models.Model):
                     "La réception %(picking)s exige désormais la validation du "
                     "responsable logistique, mais son circuit a été demandé "
                     "avant que ce soit le cas. Relancez la validation pour "
-                    "recomposer les paliers, puis faites approuver les trois "
-                    "niveaux.",
+                    "recomposer les paliers, puis faites approuver la "
+                    "validation de la réception et la validation finale.",
                     picking=picking.display_name,
                 )
             )

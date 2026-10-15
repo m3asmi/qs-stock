@@ -1,14 +1,14 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 {
-    "name": "Picking Workflow — N1/N2/N3 Tier Validation",
+    "name": "Picking Workflow — Reception and Shipment Validation",
     "version": "20.0.2.1.0",
     "author": "Qamar Soft",
     "category": "Inventory/Warehouse",
     "license": "LGPL-3",
     "summary": (
-        "Hierarchical N1/N2/N3 approval workflow on reception "
-        "and shipping pickings using OCA base_tier_validation."
+        "One approval per reception or shipment, plus the final reception "
+        "validation above a threshold, using OCA base_tier_validation."
     ),
     "depends": [
         "stock",

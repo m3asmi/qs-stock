@@ -187,7 +187,7 @@ class TestBilledFromReceptionValidation(BillingFromArrivalCase):
     def setUp(self):
         super().setUp()
         if "wms.reception.control" not in self.env or not self.env.ref(
-            "wms_picking_workflow.group_n1_magasinier", raise_if_not_found=False
+            "wms_picking_workflow.group_n2_chef_entrepot", raise_if_not_found=False
         ):
             self.skipTest("wms_reception_control and wms_picking_workflow are optional")
 

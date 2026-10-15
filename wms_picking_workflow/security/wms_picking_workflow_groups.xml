@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Groupes de validation (décision de l'exploitant du 2026-10-08) : qui
-         approuve chaque étape d'une réception ou d'une expédition. Ils
-         remplacent les paliers que conférait un niveau d'Exploitation
-         (décision du 2026-10-03).
+    <!-- Groupes de validation (décisions de l'exploitant du 2026-10-08 et du
+         2026-10-15) : qui approuve une réception ou une expédition. Une
+         approbation par flux : la validation de la réception, suivie de la
+         validation finale au-delà du seuil ou de l'écart, et la validation de
+         l'expédition. Le magasinier saisit et scanne, il n'approuve pas : les
+         premiers contrôles de réception et d'expédition ont disparu le
+         2026-10-15, avec leurs paliers.
 
          Chacun a son propre privilège, rangé avec Exploitation et
          Facturation : la fiche utilisateur d'Odoo 20 montre un privilège comme
@@ -11,68 +14,47 @@
          mode développeur. Un privilège par groupe donne donc une ligne par
          groupe, que l'administrateur attribue seule, indépendamment du niveau.
          Aucun niveau ne les implique et ils ne s'impliquent pas entre eux ;
-         le porteur d'une étape approuve à la place des étapes ouvertes
-         inférieures de la même opération (stock_picking.py). Une nouvelle
-         installation ne les donne à personne.
+         le porteur de la validation finale approuve à la place de la
+         validation de la réception encore ouverte (stock_picking.py). Une
+         nouvelle installation ne les donne à personne.
 
-         Les trois groupes de réception gardent les identifiants des anciens
-         paliers N1, N2 et N3. Sur une base existante, les implications de
-         l'ancienne conception sont retirées par la migration 20.0.2.1.0, qui
-         donne d'abord à chacun les groupes de ce qu'il approuvait. -->
+         Les groupes gardent les identifiants des anciens paliers (N2 et N3 de
+         réception, deuxième contrôle de sortie) : seuls leurs libellés ont
+         changé. -->
 
     <!-- ── Réception ──────────────────────────────────────────────────── -->
 
-    <record id="privilege_reception_first_check" model="res.groups.privilege">
-        <field name="name">Reception: first check</field>
-        <field name="category_id" ref="base.module_category_supply_chain"/>
-        <field name="sequence">32</field>
-    </record>
-    <record id="group_n1_magasinier" model="res.groups">
-        <field name="name">Reception: first check</field>
-        <field name="privilege_id" ref="privilege_reception_first_check"/>
-    </record>
-
     <record id="privilege_reception_second_check" model="res.groups.privilege">
-        <field name="name">Reception: second check</field>
+        <field name="name">Reception validation</field>
         <field name="category_id" ref="base.module_category_supply_chain"/>
         <field name="sequence">33</field>
     </record>
     <record id="group_n2_chef_entrepot" model="res.groups">
-        <field name="name">Reception: second check</field>
+        <field name="name">Reception validation</field>
         <field name="privilege_id" ref="privilege_reception_second_check"/>
     </record>
 
     <!-- Requise au-dessus du seuil de valeur déclarée ou du taux d'écart de
          palettes, selon le mode de la société (stock_picking.py). -->
     <record id="privilege_reception_final_validation" model="res.groups.privilege">
-        <field name="name">Reception: final validation</field>
+        <field name="name">Reception final validation</field>
         <field name="category_id" ref="base.module_category_supply_chain"/>
         <field name="sequence">34</field>
     </record>
     <record id="group_n3_resp_logistique" model="res.groups">
-        <field name="name">Reception: final validation</field>
+        <field name="name">Reception final validation</field>
         <field name="privilege_id" ref="privilege_reception_final_validation"/>
     </record>
 
     <!-- ── Expédition ─────────────────────────────────────────────────── -->
 
-    <record id="privilege_shipping_first_check" model="res.groups.privilege">
-        <field name="name">Shipping: first check</field>
-        <field name="category_id" ref="base.module_category_supply_chain"/>
-        <field name="sequence">35</field>
-    </record>
-    <record id="group_shipping_first_check" model="res.groups">
-        <field name="name">Shipping: first check</field>
-        <field name="privilege_id" ref="privilege_shipping_first_check"/>
-    </record>
-
     <record id="privilege_shipping_second_check" model="res.groups.privilege">
-        <field name="name">Shipping: second check</field>
+        <field name="name">Shipment validation</field>
         <field name="category_id" ref="base.module_category_supply_chain"/>
         <field name="sequence">36</field>
     </record>
     <record id="group_shipping_second_check" model="res.groups">
-        <field name="name">Shipping: second check</field>
+        <field name="name">Shipment validation</field>
         <field name="privilege_id" ref="privilege_shipping_second_check"/>
     </record>
 </odoo>

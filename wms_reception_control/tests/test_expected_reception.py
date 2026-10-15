@@ -39,16 +39,15 @@ class TestExpectedReception(ReceptionListingCase):
         super().setUpClass()
         cls.reviewers = []
         if not cls.env.ref(
-            "wms_picking_workflow.group_n1_magasinier", raise_if_not_found=False
+            "wms_picking_workflow.group_n2_chef_entrepot", raise_if_not_found=False
         ):
             # Installation réduite à ce module et à ses dépendances : sans
             # `wms_picking_workflow`, aucune réception ne se valide.
             return
         (cls.product_a | cls.product_b).write({"tracking": "lot"})
-        # Le circuit N1/N2/N3 est obligatoire à la validation d'une réception :
-        # il est joué, pas neutralisé.
+        # Le circuit d'approbation est obligatoire à la validation d'une
+        # réception : il est joué, pas neutralisé.
         cls.reviewers = [
-            cls._reviewer("N1", "group_n1_magasinier", False),
             cls._reviewer("N2", "group_n2_chef_entrepot", False),
             cls._reviewer("N3", "group_n3_resp_logistique", True),
         ]

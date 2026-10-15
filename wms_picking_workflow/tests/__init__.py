@@ -4,4 +4,3 @@ from . import test_tier_order
 from . import test_n3_in_place
 from . import test_levels_tiers
 from . import test_n3_policy_apply
-from . import test_validation_migration

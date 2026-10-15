@@ -1045,6 +1045,7 @@ class TestWmsBillingLateEntryReceptionAnchor(common.TransactionCase):
         for ml in picking.move_line_ids:
             ml.quantity = quantity
             ml.result_package_id = package.id
+            ml.owner_id = self.owner
         # La validation aligne la réception sur sa fiche de contrôle : la
         # palette n'est reçue dans ce colis que si elle le porte déjà.
         pallet.package_id = package

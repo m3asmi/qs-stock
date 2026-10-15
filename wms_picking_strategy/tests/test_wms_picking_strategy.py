@@ -67,7 +67,7 @@ class TestWmsPickingStrategy(TransactionCase):
             vals["wms_zone_category_id"] = self.category.id
         return self.env["product.product"].create(vals)
 
-    def _package_with_quant(self, product, quantity, lot=None, name=None):
+    def _package_with_quant(self, product, quantity, lot=None, name=None, owner=None):
         package = self.env["stock.package"].create(
             {"name": name or "PACK-%s-%s" % (product.id, quantity)}
         )
@@ -76,6 +76,8 @@ class TestWmsPickingStrategy(TransactionCase):
             "location_id": self.stock.id,
             "quantity": quantity,
             "package_id": package.id,
+            # 3PL : le stock appartient au client de la palette.
+            "owner_id": (owner or self.owner).id,
         }
         if lot:
             quant_vals["lot_id"] = lot.id
@@ -151,6 +153,7 @@ class TestWmsPickingStrategy(TransactionCase):
             "location_id": self.stock.id,
             "location_dest_id": self.customer_loc.id,
             "partner_id": (partner or self.owner).id,
+            "owner_id": (partner or self.owner).id,
         }
         if mode is not None:
             vals["wms_picking_strategy"] = mode
@@ -355,7 +358,9 @@ class TestWmsPickingStrategy(TransactionCase):
     def test_palette_precise_of_another_owner_is_refused(self):
         """`stock_owner_restriction` reste opposable : refus explicite."""
         product = self._product("Article Palette Autre Client")
-        package = self._package_with_quant(product, 10, name="PACK-AUTRE-CLIENT")
+        package = self._package_with_quant(
+            product, 10, name="PACK-AUTRE-CLIENT", owner=self.other_owner
+        )
         pallet = self._pallet(product, package, 10, owner=self.other_owner)
 
         with self.assertRaises(ValidationError):
@@ -419,6 +424,7 @@ class TestWmsPickingStrategy(TransactionCase):
                 "product_id": product.id,
                 "location_id": self.stock.id,
                 "quantity": quantity,
+                "owner_id": self.owner.id,
             }
         )
 

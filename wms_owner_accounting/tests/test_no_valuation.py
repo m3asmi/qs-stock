@@ -76,13 +76,14 @@ class TestOwnerAccounting(TransactionCase):
                 "owner_restriction": "picking_partner",
             }
         )
-        # Type d'opération "réceptions propres" (fournitures internes) : laissé au
-        # comportement standard, comme n'importe quel type d'opération non
-        # configuré par stock_owner_restriction.
+        # Type d'opération "réceptions propres" (fournitures internes) : au
+        # comportement standard. Posé explicitement : la copie hériterait sinon
+        # du picking_partner que le module pose sur la réception de l'entrepôt.
         cls.picking_type_own_in = cls.default_picking_type_in.copy(
             {
                 "name": "Réceptions Fournitures (test)",
                 "sequence_code": "OWNRECV",
+                "owner_restriction": "standard_behavior",
             }
         )
         # Type d'opération "unassigned_owner" (F2, TASK-063 cycle 1) : signifie

@@ -101,6 +101,7 @@ class TestTypedValue(TypedValueCase):
         self._pallet(picking, 100.0)
         picking.action_confirm()
         picking.move_ids._set_quantity_done(16.0)
+        picking.move_line_ids.owner_id = self.owner
         Form.from_action(self.env, picking.button_validate()).save().process()
         backorder = picking.backorder_ids
         self.assertEqual(picking.wms_valeur_declaree, 200.0)
@@ -156,6 +157,7 @@ class TestTypedValue(TypedValueCase):
         # Un carton de chaque article reçu ; le second carton de 6 manque.
         for move in picking.move_ids:
             move._set_quantity_done(1.0)
+        picking.move_line_ids.owner_id = self.owner
         Form.from_action(self.env, picking.button_validate()).save().process()
         # Un carton sur trois : 100 ; compté en unités des articles, 6 sur 24 : 75.
         self.assertEqual(picking.backorder_ids.wms_valeur_declaree, 100.0)
@@ -165,6 +167,7 @@ class TestTypedValue(TypedValueCase):
         self._pallet(picking, 1.0)
         picking.action_confirm()
         picking.move_ids._set_quantity_done(999.0)
+        picking.move_line_ids.owner_id = self.owner
         Form.from_action(self.env, picking.button_validate()).save().process()
         self.assertEqual(picking.backorder_ids.wms_valeur_declaree, 0.01)
 
@@ -185,6 +188,7 @@ class TestTypedValue(TypedValueCase):
         done = self._reception(130.0)
         done.action_confirm()
         done.move_ids._set_quantity_done(22.0)
+        done.move_line_ids.owner_id = self.owner
         done.button_validate()
         cancelled = self._reception(140.0)
         cancelled.action_cancel()

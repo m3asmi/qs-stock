@@ -779,6 +779,7 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
                 ).id,
                 "location_dest_id": warehouse.lot_stock_id.id,
                 "wms_valeur_declaree": 1000.0,
+                "owner_id": self.owner.id,
             }
         )
         move = self.env["stock.move"].create(
@@ -794,7 +795,7 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
         picking.action_confirm()
         picking.action_assign()
         if move.move_line_ids:
-            move.move_line_ids.write({"quantity": 1.0})
+            move.move_line_ids.write({"quantity": 1.0, "owner_id": self.owner.id})
         else:
             self.env["stock.move.line"].create(
                 {
@@ -803,6 +804,7 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
                     "product_id": self.product.id,
                     "uom_id": self.product.uom_id.id,
                     "quantity": 1.0,
+                    "owner_id": self.owner.id,
                     "location_id": picking.location_id.id,
                     "location_dest_id": picking.location_dest_id.id,
                 }

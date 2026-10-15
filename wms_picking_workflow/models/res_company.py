@@ -8,8 +8,8 @@ from odoo.exceptions import ValidationError
 #: Partagé avec `res.config.settings` : deux listes divergentes finiraient par
 #: proposer à l'écran un mode que le modèle ne connaît pas.
 N3_MODE_SELECTION = [
-    ("toujours", "N3 exigé sur toute réception"),
-    ("conditionnel", "N3 exigé au-delà du seuil ou de l'écart"),
+    ("toujours", "Validation finale exigée sur toute réception"),
+    ("conditionnel", "Validation finale exigée au-delà du seuil ou de l'écart"),
 ]
 
 
@@ -30,15 +30,16 @@ class ResCompany(models.Model):
 
     wms_n3_mode = fields.Selection(
         selection=N3_MODE_SELECTION,
-        string="Troisième niveau de validation",
+        string="Validation finale des réceptions",
         default="toujours",
         required=True,
-        help="« N3 exigé sur toute réception » reproduit le comportement "
-        "historique. « N3 exigé au-delà du seuil ou de l'écart » applique la "
+        help="« Validation finale exigée sur toute réception » reproduit le "
+        "comportement historique. « Validation finale exigée au-delà du seuil "
+        "ou de l'écart » applique la "
         "règle conditionnelle, et exige un seuil renseigné.",
     )
     wms_seuil_n3 = fields.Monetary(
-        string="Seuil de valeur déclarée (N3)",
+        string="Seuil de valeur déclarée (validation finale)",
         currency_field="currency_id",
         default=0.0,
         help="Au-dessus de ce montant, la réception exige la validation du "
@@ -46,7 +47,7 @@ class ResCompany(models.Model):
         "pas être activé.",
     )
     wms_taux_ecart_n3 = fields.Float(
-        string="Écart déclenchant N3 (%)",
+        string="Écart déclenchant la validation finale (%)",
         default=5.0,
         help="Écart entre palettes annoncées et palettes reçues, en "
         "pourcentage, au-delà duquel la réception exige la validation du "
@@ -65,8 +66,8 @@ class ResCompany(models.Model):
             if not 0 < company.wms_taux_ecart_n3 <= 100:
                 raise ValidationError(
                     _(
-                        "Société %(company)s : l'écart déclenchant le troisième "
-                        "niveau de validation doit être un pourcentage compris "
+                        "Société %(company)s : l'écart déclenchant la validation "
+                        "finale doit être un pourcentage compris "
                         "entre 0 exclu et 100 inclus.",
                         company=company.display_name,
                     )
@@ -87,8 +88,9 @@ class ResCompany(models.Model):
                 raise ValidationError(
                     _(
                         "Société %(company)s : le seuil de valeur déclarée doit "
-                        "être renseigné avant d'exiger N3 uniquement au-delà du "
-                        "seuil. Sans seuil, le troisième niveau de validation ne "
+                        "être renseigné avant d'exiger la validation finale "
+                        "uniquement au-delà du seuil. Sans seuil, la validation "
+                        "finale ne "
                         "serait plus exigé de façon fiable.",
                         company=company.display_name,
                     )

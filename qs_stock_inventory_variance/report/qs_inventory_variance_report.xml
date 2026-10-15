@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+
+     The variance report of a campaign. The count sheet stays native
+     (stock.action_report_inventory): blind unless the expected quantity is
+     switched on. -->
+<odoo>
+    <record id="action_report_inventory_variance" model="ir.actions.report">
+        <field name="name">Inventory Variances</field>
+        <field name="model">stock.inventory</field>
+        <field name="report_type">qweb-pdf</field>
+        <field
+            name="report_name"
+        >qs_stock_inventory_variance.report_inventory_variance</field>
+        <field
+            name="print_report_name"
+        >'Inventory variances - %s' % (object.name)</field>
+        <field name="binding_model_id" ref="stock_inventory.model_stock_inventory" />
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_inventory_variance_document">
+        <t
+            t-set="variances"
+            t-value="o.qs_variance_line_ids.filtered(lambda v: not v.uom_id.is_zero(v.variance_qty))"
+        />
+        <t t-call="web.external_layout">
+            <div class="page">
+                <h2>Inventory variances: <span t-field="o.name" /></h2>
+                <div class="row mb-3">
+                    <div class="col-4">
+                        <strong>Date:</strong>
+                        <div t-field="o.date" />
+                    </div>
+                    <div class="col-4">
+                        <strong>Status:</strong>
+                        <div t-field="o.state" />
+                    </div>
+                    <div class="col-4">
+                        <strong>Locations:</strong>
+                        <div t-out="', '.join(o.location_ids.mapped('display_name'))" />
+                    </div>
+                </div>
+                <p t-if="not variances">No variance.</p>
+                <table
+                    t-else=""
+                    class="table table-sm table-bordered o_qs_inventory_variances"
+                >
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>Category</th>
+                            <th>Location</th>
+                            <th>Lot/Serial Number</th>
+                            <th>Counted By</th>
+                            <th class="text-end">Theoretical</th>
+                            <th class="text-end">Counted</th>
+                            <th class="text-end">Variance</th>
+                            <th class="text-end">Variance (%)</th>
+                            <th class="text-end">Value</th>
+                            <th>Reason</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="variances" t-as="variance">
+                            <td><span t-field="variance.product_id.display_name" /></td>
+                            <td><span t-field="variance.product_categ_id.display_name" /></td>
+                            <td><span t-field="variance.location_id.display_name" /></td>
+                            <td><span t-field="variance.lot_id.name" /></td>
+                            <td>
+                                <span t-field="variance.counter_id.name" />
+                                <t t-if="variance.recount_user_id">
+                                    (recounted by <span
+                                        t-field="variance.recount_user_id.name"
+                                    />)
+                                </t>
+                            </td>
+                            <td class="text-end"><span t-field="variance.theoretical_qty" /></td>
+                            <td class="text-end"><span t-field="variance.counted_qty" /></td>
+                            <td class="text-end">
+                                <span t-field="variance.variance_qty" />
+                                <span t-field="variance.uom_id.name" />
+                            </td>
+                            <td class="text-end"><span t-field="variance.variance_percent" /></td>
+                            <td class="text-end"><span t-field="variance.value" /></td>
+                            <td><span t-field="variance.reason_id.name" /></td>
+                        </tr>
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="9"><strong>Total</strong></td>
+                            <td class="text-end">
+                                <span
+                                    t-out="sum(variances.mapped('value'))"
+                                    t-options="{'widget': 'monetary', 'display_currency': o.company_id.currency_id}"
+                                />
+                            </td>
+                            <td />
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_inventory_variance">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="qs_stock_inventory_variance.report_inventory_variance_document" />
+            </t>
+        </t>
+    </template>
+</odoo>

@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="qs_stock_inventory_variance_view_list" model="ir.ui.view">
+        <field name="name">qs.stock.inventory.variance.list</field>
+        <field name="model">qs.stock.inventory.variance</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="inventory_id" optional="show" />
+                <field name="date" optional="hide" />
+                <field name="product_id" />
+                <field name="product_categ_id" optional="show" />
+                <field name="location_id" groups="stock.group_stock_multi_locations" />
+                <field name="lot_id" groups="stock.group_production_lot" optional="show" />
+                <field name="theoretical_qty" sum="Total" />
+                <field name="counted_qty" sum="Total" />
+                <field
+                    name="variance_qty"
+                    sum="Total"
+                    decoration-danger="variance_qty &lt; 0"
+                    decoration-success="variance_qty &gt; 0"
+                />
+                <field name="variance_percent" />
+                <field name="uom_id" groups="uom.group_uom" optional="show" />
+                <field name="currency_id" column_invisible="True" />
+                <field name="value" sum="Total" />
+                <field name="reason_id" />
+                <field name="counter_id" />
+                <field name="recount_user_id" optional="show" />
+                <field name="recount_required" optional="hide" />
+                <field name="applied_by_id" optional="hide" />
+                <field name="company_id" groups="base.group_multi_company" optional="hide" />
+            </list>
+        </field>
+    </record>
+
+    <record id="qs_stock_inventory_variance_view_form" model="ir.ui.view">
+        <field name="name">qs.stock.inventory.variance.form</field>
+        <field name="model">qs.stock.inventory.variance</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="inventory_id" />
+                            <field name="product_id" />
+                            <field name="product_categ_id" />
+                            <field name="location_id" />
+                            <field name="lot_id" groups="stock.group_production_lot" />
+                            <field name="reason_id" />
+                            <field name="move_id" />
+                        </group>
+                        <group>
+                            <field name="theoretical_qty" />
+                            <field name="first_count_qty" />
+                            <field name="counted_qty" />
+                            <field name="variance_qty" />
+                            <field name="variance_percent" />
+                            <field name="uom_id" groups="uom.group_uom" />
+                            <field name="currency_id" invisible="1" />
+                            <field name="value" />
+                        </group>
+                        <group>
+                            <field name="counter_id" />
+                            <field name="recount_user_id" />
+                            <field name="count_user_ids" widget="many2many_tags" />
+                            <field name="recount_required" />
+                        </group>
+                        <group>
+                            <field name="applied_by_id" />
+                            <field name="date" />
+                            <field name="company_id" groups="base.group_multi_company" />
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="qs_stock_inventory_variance_view_pivot" model="ir.ui.view">
+        <field name="name">qs.stock.inventory.variance.pivot</field>
+        <field name="model">qs.stock.inventory.variance</field>
+        <field name="arch" type="xml">
+            <pivot>
+                <field name="product_categ_id" type="row" />
+                <field name="inventory_id" type="col" />
+                <field name="value" type="measure" />
+            </pivot>
+        </field>
+    </record>
+
+    <record id="qs_stock_inventory_variance_view_search" model="ir.ui.view">
+        <field name="name">qs.stock.inventory.variance.search</field>
+        <field name="model">qs.stock.inventory.variance</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="inventory_id" />
+                <field name="product_id" />
+                <field name="product_categ_id" />
+                <field name="location_id" />
+                <field name="lot_id" />
+                <field name="counter_id" />
+                <field name="reason_id" />
+                <filter
+                    name="with_variance"
+                    string="With Variance"
+                    domain="[('variance_qty', '!=', 0)]"
+                />
+                <filter
+                    name="beyond_threshold"
+                    string="Beyond Threshold"
+                    domain="[('recount_required', '=', True)]"
+                />
+                <group>
+                    <filter
+                        name="group_inventory"
+                        string="Campaign"
+                        context="{'group_by': 'inventory_id'}"
+                    />
+                    <filter
+                        name="group_product"
+                        string="Product"
+                        context="{'group_by': 'product_id'}"
+                    />
+                    <filter
+                        name="group_category"
+                        string="Product Category"
+                        context="{'group_by': 'product_categ_id'}"
+                    />
+                    <filter
+                        name="group_location"
+                        string="Location"
+                        context="{'group_by': 'location_id'}"
+                    />
+                    <filter
+                        name="group_counter"
+                        string="Counted By"
+                        context="{'group_by': 'counter_id'}"
+                    />
+                    <filter
+                        name="group_reason"
+                        string="Reason"
+                        context="{'group_by': 'reason_id'}"
+                    />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="qs_stock_inventory_variance_action" model="ir.actions.act_window">
+        <field name="name">Inventory Variances</field>
+        <field name="res_model">qs.stock.inventory.variance</field>
+        <field name="view_mode">list,pivot,form</field>
+        <field name="context">{'search_default_with_variance': 1}</field>
+    </record>
+
+    <menuitem
+        id="qs_stock_inventory_variance_menu"
+        action="qs_stock_inventory_variance_action"
+        parent="stock.menu_stock_adjustments"
+        sequence="31"
+    />
+</odoo>

@@ -4,3 +4,4 @@ from . import test_location_engine
 from . import test_ranking
 from . import test_owner_reservation
 from . import test_move_reservation_guard
+from . import test_abc_field_on_form

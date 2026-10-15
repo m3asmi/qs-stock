@@ -12,7 +12,6 @@
     "license": "LGPL-3",
     "depends": [
         "stock",
-        "stock_picking_report_valued",
         "report_xlsx",
         "mail",
         "stock_owner_restriction",

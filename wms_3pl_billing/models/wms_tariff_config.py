@@ -292,6 +292,37 @@ class WmsTariffConfig(models.Model):
                     _("Insurance rate must be between 0 and 100 percent.")
                 )
 
+    @api.constrains("validation_state", "tariff_model", "forfait_amount", "rate_overflow")
+    def _check_wms_forfait_completeness(self):
+        """INV-106 — la version forfait validée d'un contrat Forfaitaire porte
+        le montant mensuel et le tarif de dépassement que la facturation lit
+        (``contract.line._qty_forfait``). La bascule du contrat vers
+        Forfaitaire est vérifiée côté contrat."""
+        self._wms_check_forfait_amounts()
+
+    def _wms_check_forfait_amounts(self):
+        for version in self:
+            if (
+                version.validation_state != "validated"
+                or version.tariff_model != "forfait"
+                or version.contract_id.wms_contract_type != "forfaitaire"
+            ):
+                continue
+            missing = []
+            if not version.forfait_amount:
+                missing.append(_("monthly amount"))
+            if not version.rate_overflow:
+                missing.append(_("overrun tariff"))
+            if missing:
+                raise ValidationError(
+                    _(
+                        "Contract '%(contract)s' is Forfaitaire, so its "
+                        "validated forfait tariff must carry its %(missing)s.",
+                        contract=version.contract_id.name or "",
+                        missing=", ".join(missing),
+                    )
+                )
+
     @api.constrains("contract_id")
     def _check_wms_single_billing_contract(self):
         """Un tarif fait de son contrat un contrat de facturation : au plus un

@@ -87,13 +87,7 @@ class TestWmsInvoicePrint(TestWmsInvoiceGenerationBase):
     def test_origin_keeps_the_contract_type_at_issue(self):
         """INV-110: a contract switched since does not relabel the invoice."""
         move = self._generate_invoice()
-        self.contract.write(
-            {
-                "wms_contract_type": "forfaitaire",
-                "wms_forfait_monthly_amount": 5000.0,
-                "wms_forfait_overrun_tariff": 220.0,
-            }
-        )
+        self.contract.write({"wms_contract_type": "forfaitaire"})
 
         self.assertTrue(move._wms_print_origin().startswith("Non forfaitaire"))
 

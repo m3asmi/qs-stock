@@ -35,13 +35,10 @@ class TestWmsOverrunInsuranceBase(TestWmsOverrunBillingBase):
 
     def setUp(self):
         super().setUp()
-        # Ce poste ne concerne qu'un contrat Forfaitaire ; INV-106 exige alors
-        # les deux champs du référentiel contractuel.
+        # Ce poste ne concerne qu'un contrat Forfaitaire.
         self.contract.write(
             {
                 "wms_contract_type": "forfaitaire",
-                "wms_forfait_monthly_amount": 5000.0,
-                "wms_forfait_overrun_tariff": 220.0,
                 "wms_risk_coverage_rate": RISK_RATE,
             }
         )

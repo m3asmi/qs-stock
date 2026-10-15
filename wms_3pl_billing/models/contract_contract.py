@@ -125,14 +125,6 @@ class ContractContract(models.Model):
         "libre serait inexploitable.",
     )
 
-    wms_handling_tariff = fields.Monetary(
-        string="Handling Tariff",
-        currency_field="currency_id",
-    )
-    wms_storage_tariff = fields.Monetary(
-        string="Storage Tariff",
-        currency_field="currency_id",
-    )
     wms_risk_coverage_rate = fields.Float(
         string="Risk Coverage Rate (%)",
         digits=(10, 4),
@@ -143,16 +135,6 @@ class ContractContract(models.Model):
         "de la société, et reste négociable par contrat. La valeur "
         "société n'est pas supprimée : le contrat la surcharge, il ne la "
         "remplace pas.",
-    )
-    wms_forfait_monthly_amount = fields.Monetary(
-        string="Forfait Monthly Amount",
-        currency_field="currency_id",
-        help="Montant mensuel forfaitaire — requis sur un contrat Forfaitaire.",
-    )
-    wms_forfait_overrun_tariff = fields.Monetary(
-        string="Forfait Overrun Tariff",
-        currency_field="currency_id",
-        help="Tarif de dépassement — requis sur un contrat Forfaitaire.",
     )
 
     @api.depends("company_id")
@@ -175,36 +157,33 @@ class ContractContract(models.Model):
             company = contract.company_id or self.env.company
             contract.wms_risk_coverage_rate = company.wms_insurance_rate
 
-    @api.constrains(
-        "wms_contract_type",
-        "wms_forfait_monthly_amount",
-        "wms_forfait_overrun_tariff",
-    )
+    @api.constrains("wms_contract_type")
     def _check_wms_forfait_completeness(self):
-        """INV-106 — un Forfait porte ses deux champs, sinon rien.
+        """INV-106 — un Forfaitaire facture un montant mensuel et un dépassement.
 
-        La règle est évaluée à l'état courant du contrat, ce qui la rend
-        opposable à la bascule non forfaitaire → forfaitaire sans invalider
-        un contrat déjà en base : tant que le type reste vide ou non
-        forfaitaire, aucun des deux champs n'est exigé.
+        Les deux se lisent là où la facturation les lit : la version validée
+        du modèle tarifaire « forfait » (``forfait_amount``, ``rate_overflow``).
+        Vérifié à la validation d'une version (``wms.tariff.config``) et ici, à
+        la bascule vers Forfaitaire, sur toutes ses versions validées : une
+        version remplacée reste facturée pour les mois qu'elle couvrait. Un
+        contrat Forfaitaire sans version validée reste enregistrable : ses
+        versions viennent après lui.
         """
-        for contract in self:
-            if contract.wms_contract_type != "forfaitaire":
-                continue
-            missing = []
-            if not contract.wms_forfait_monthly_amount:
-                missing.append(_("monthly amount"))
-            if not contract.wms_forfait_overrun_tariff:
-                missing.append(_("overrun tariff"))
-            if missing:
-                raise ValidationError(
-                    _(
-                        "Contract '%(contract)s' is Forfaitaire, so it "
-                        "must carry its %(missing)s.",
-                        contract=contract.name or "",
-                        missing=", ".join(missing),
-                    )
-                )
+        forfait_contracts = self.filtered(
+            lambda contract: contract.wms_contract_type == "forfaitaire"
+        )
+        if not forfait_contracts:
+            return
+        # sudo : qui modifie le contrat peut ne pas lire les tarifs ; seuls
+        # leurs montants comptent ici.
+        versions = self.env["wms.tariff.config"].sudo().search(
+            [
+                ("contract_id", "in", forfait_contracts.ids),
+                ("tariff_model", "=", "forfait"),
+                ("validation_state", "=", "validated"),
+            ]
+        )
+        versions._wms_check_forfait_amounts()
 
     @api.constrains("wms_risk_coverage_rate")
     def _check_wms_risk_coverage_rate(self):

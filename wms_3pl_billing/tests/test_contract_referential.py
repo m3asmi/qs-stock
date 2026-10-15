@@ -7,8 +7,9 @@ s'ouvre sans fiche client, contrat et tarifs. Ces tests couvrent les champs
 du référentiel et les trois invariants qui les rendent opposables.
 
 - INV-105 — le code client est unique (FLOW-071)
-- INV-106 — un contrat Forfaitaire porte montant mensuel et tarif de
-  dépassement ; un contrat non forfaitaire ne les porte pas (FLOW-072)
+- INV-106 — le tarif forfait validé d'un contrat Forfaitaire porte montant
+  mensuel et tarif de dépassement ; celui d'un contrat non forfaitaire n'y
+  est pas tenu (FLOW-072)
 - INV-107 — le taux de couverture est hérité de la société par défaut et
   reste surchargeable par contrat (la valeur 0,17 % livrée au déploiement est
   vérifiée par la recette du déploiement)
@@ -16,6 +17,7 @@ du référentiel et les trois invariants qui les rendent opposables.
 
 import datetime
 
+from freezegun import freeze_time
 from psycopg2 import IntegrityError
 
 from odoo.exceptions import ValidationError
@@ -82,11 +84,7 @@ class TestContractReferential(common.TransactionCase):
             "wms_particular_conditions",
             "wms_allowed_category_ids",
             "wms_pallet_dimension_ids",
-            "wms_handling_tariff",
-            "wms_storage_tariff",
             "wms_risk_coverage_rate",
-            "wms_forfait_monthly_amount",
-            "wms_forfait_overrun_tariff",
         ):
             self.assertIn(name, fields, "contract.contract doit porter %s" % name)
 
@@ -106,8 +104,8 @@ class TestContractReferential(common.TransactionCase):
         valides » interdit explicitement.
 
         L'obligation est donc portée là où elle n'a pas d'effet rétroactif :
-        à l'écran pour les champs de forfait, et par les contraintes Python
-        d'INV-105 et INV-106 pour ce qui est réellement opposable. Ce test
+        par les contraintes Python d'INV-105 et INV-106 pour ce qui est
+        réellement opposable. Ce test
         fige cette décision pour qu'elle ne se reperde pas en dérive
         silencieuse.
         """
@@ -124,8 +122,6 @@ class TestContractReferential(common.TransactionCase):
             "wms_date_end",
             "wms_allowed_category_ids",
             "wms_pallet_dimension_ids",
-            "wms_handling_tariff",
-            "wms_storage_tariff",
         ):
             self.assertFalse(
                 contract_fields[name].required,
@@ -198,55 +194,99 @@ class TestContractReferential(common.TransactionCase):
         self.assertFalse(first.wms_client_code)
         self.assertFalse(second.wms_client_code)
 
-    # ── INV-106 / FLOW-072 — le forfait impose ses champs ────────────────
+    # ── INV-106 / FLOW-072 — le forfait impose ses montants ──────────────
+    # Les montants se lisent là où la facturation les lit : la version
+    # validée du modèle tarifaire « forfait » (forfait_amount, rate_overflow).
 
-    def test_forfait_requires_monthly_amount_and_overrun_tariff(self):
-        """Contrat Forfaitaire sans montant mensuel → refus (INV-106)."""
-        with self.assertRaises(ValidationError):
-            self._new_contract(
-                name="Contrat Forfait incomplet",
-                wms_contract_type="forfaitaire",
-                wms_forfait_overrun_tariff=12.0,
-            )
+    def _forfait_version(self, contract, **overrides):
+        vals = {
+            "contract_id": contract.id,
+            "tariff_model": "forfait",
+            "forfait_amount": 5000.0,
+            "forfait_threshold": 900.0,
+            "rate_overflow": 12.0,
+        }
+        vals.update(overrides)
+        return self.env["wms.tariff.config"].create(vals)
 
-    def test_forfait_requires_overrun_tariff_too(self):
-        """Contrat Forfaitaire sans tarif de dépassement → refus (INV-106)."""
-        with self.assertRaises(ValidationError):
-            self._new_contract(
-                name="Contrat Forfait sans dépassement",
-                wms_contract_type="forfaitaire",
-                wms_forfait_monthly_amount=5000.0,
-            )
+    def test_contract_header_carries_no_tariff(self):
+        """Les prix ne se saisissent qu'une fois : lignes et versions tarifaires."""
+        fields = self.env["contract.contract"]._fields
+        for name in (
+            "wms_handling_tariff",
+            "wms_storage_tariff",
+            "wms_forfait_monthly_amount",
+            "wms_forfait_overrun_tariff",
+        ):
+            self.assertNotIn(name, fields)
 
-    def test_complete_forfait_is_accepted(self):
-        """Forfaitaire complet → accepté."""
+    def test_forfait_version_requires_monthly_amount(self):
+        """Contrat Forfaitaire, tarif forfait sans montant mensuel → refus."""
         contract = self._new_contract(
-            name="Contrat Forfait complet",
-            wms_contract_type="forfaitaire",
-            wms_forfait_monthly_amount=5000.0,
-            wms_forfait_overrun_tariff=12.0,
+            name="Contrat Forfait incomplet", wms_contract_type="forfaitaire"
+        )
+        version = self._forfait_version(contract, forfait_amount=0.0)
+        with self.assertRaises(ValidationError):
+            version.action_validate()
+
+    def test_forfait_version_requires_overrun_tariff_too(self):
+        """Contrat Forfaitaire, tarif forfait sans tarif de dépassement → refus."""
+        contract = self._new_contract(
+            name="Contrat Forfait sans dépassement", wms_contract_type="forfaitaire"
+        )
+        version = self._forfait_version(contract, rate_overflow=0.0)
+        with self.assertRaises(ValidationError):
+            version.action_validate()
+
+    def test_complete_forfait_version_is_accepted(self):
+        """Forfaitaire et tarif forfait complet → accepté."""
+        contract = self._new_contract(
+            name="Contrat Forfait complet", wms_contract_type="forfaitaire"
+        )
+        version = self._forfait_version(contract)
+        version.action_validate()
+        self.assertEqual(version.validation_state, "validated")
+
+    def test_forfait_contract_is_created_before_its_tariff(self):
+        """Le contrat précède ses versions tarifaires : il naît sans montant."""
+        contract = self._new_contract(
+            name="Contrat Forfait nu", wms_contract_type="forfaitaire"
         )
         self.assertEqual(contract.wms_contract_type, "forfaitaire")
 
-    def test_non_forfait_is_accepted_without_forfait_fields(self):
-        """Non forfaitaire sans ces champs → accepté (INV-106)."""
+    def test_non_forfait_version_is_accepted_without_forfait_amounts(self):
+        """Non forfaitaire : son tarif forfait n'est pas tenu aux montants."""
         contract = self._new_contract(name="Contrat au réel")
-        self.assertFalse(contract.wms_forfait_monthly_amount)
-        self.assertFalse(contract.wms_forfait_overrun_tariff)
+        version = self._forfait_version(contract, forfait_amount=0.0, rate_overflow=0.0)
+        version.action_validate()
+        self.assertEqual(version.validation_state, "validated")
 
-    def test_switching_to_forfait_requires_the_fields_at_the_switch(self):
-        """La bascule impose les champs à la bascule, pas rétroactivement."""
+    def test_switching_to_forfait_with_an_incomplete_tariff_is_refused(self):
+        """La bascule vérifie le tarif forfait validé, pas rétroactivement."""
         contract = self._new_contract(name="Contrat qui bascule")
+        self._forfait_version(contract, rate_overflow=0.0).action_validate()
         with self.assertRaises(ValidationError):
             contract.write({"wms_contract_type": "forfaitaire"})
-        contract.write(
-            {
-                "wms_contract_type": "forfaitaire",
-                "wms_forfait_monthly_amount": 4200.0,
-                "wms_forfait_overrun_tariff": 9.0,
-            }
-        )
-        self.assertEqual(contract.wms_forfait_monthly_amount, 4200.0)
+
+    def test_switching_to_forfait_checks_superseded_versions_too(self):
+        """Une version remplacée reste facturée pour ses mois passés."""
+        contract = self._new_contract(name="Contrat qui bascule, passé incomplet")
+        with freeze_time("2026-05-10 12:00:00"):
+            old = self._forfait_version(contract, rate_overflow=0.0)
+            old.action_validate()
+        action = old.action_new_version()
+        new = self.env["wms.tariff.config"].browse(action["res_id"])
+        new.write({"rate_overflow": 12.0})
+        with freeze_time("2026-05-20 12:00:00"):
+            new.action_validate()
+        with freeze_time("2026-10-15 12:00:00"), self.assertRaises(ValidationError):
+            contract.write({"wms_contract_type": "forfaitaire"})
+
+    def test_switching_to_forfait_with_a_complete_tariff_is_accepted(self):
+        contract = self._new_contract(name="Contrat qui bascule complet")
+        self._forfait_version(contract).action_validate()
+        contract.write({"wms_contract_type": "forfaitaire"})
+        self.assertEqual(contract.wms_contract_type, "forfaitaire")
 
     # ── INV-107 — le taux de couverture ──────────────────────────────────
 

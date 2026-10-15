@@ -66,13 +66,7 @@ class ServiceAccessoireMixin(TestWmsInvoiceGenerationBase):
             "company_id": self.env.company.id,
         }
         if contract_type == "forfaitaire":
-            values.update(
-                {
-                    "wms_contract_type": "forfaitaire",
-                    "wms_forfait_monthly_amount": 5000.0,
-                    "wms_forfait_overrun_tariff": 220.0,
-                }
-            )
+            values["wms_contract_type"] = "forfaitaire"
         contract = self.env["contract.contract"].create(values)
         contract.action_wms_validate()
         return contract

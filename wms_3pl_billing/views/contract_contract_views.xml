@@ -37,15 +37,7 @@
                                     invisible="not wms_tacit_renewal"/>
                         </group>
                         <group string="Facturation">
-                            <field name="wms_handling_tariff"/>
-                            <field name="wms_storage_tariff"/>
                             <field name="wms_risk_coverage_rate"/>
-                            <field name="wms_forfait_monthly_amount"
-                                   required="wms_contract_type == 'forfaitaire'"
-                                   invisible="wms_contract_type != 'forfaitaire'"/>
-                            <field name="wms_forfait_overrun_tariff"
-                                   required="wms_contract_type == 'forfaitaire'"
-                                   invisible="wms_contract_type != 'forfaitaire'"/>
                         </group>
                     </group>
                     <group>

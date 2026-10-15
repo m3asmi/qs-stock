@@ -1307,3 +1307,13 @@ msgid "This invoice line billed services: cancel its invoice before changing it.
 msgstr ""
 "Cette ligne de facture a facturé des prestations : annulez sa facture avant "
 "de la modifier."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_line.py:0
+msgid ""
+"Contract '%(contract)s' has a forfait line but no validated forfait tariff "
+"for %(month)s: validate its forfait tariff before billing."
+msgstr ""
+"Le contrat « %(contract)s » a une ligne de forfait mais aucun tarif forfait "
+"validé pour %(month)s : validez son tarif forfait avant de facturer."

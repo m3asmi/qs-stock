@@ -360,11 +360,19 @@ class TestWmsBillingQuantity(common.TransactionCase):
 
     def test_no_tariff_config_returns_zero(self):
         """When no tariff config exists, qty returns 0 gracefully."""
-        line = self._make_line("wms_forfait")
+        line = self._make_line("wms_storage")
         qty = line._get_quantity_to_invoice(
             self.period_start, self.period_end, self.period_end
         )
         self.assertEqual(qty, 0.0)
+
+    def test_forfait_without_tariff_is_refused(self):
+        """A forfait billed at zero would lose the contract's main amount."""
+        line = self._make_line("wms_forfait")
+        with self.assertRaises(UserError):
+            line._get_quantity_to_invoice(
+                self.period_start, self.period_end, self.period_end
+            )
 
     def test_draft_tariff_is_ignored_until_validated(self):
         tariff = self._make_tariff(

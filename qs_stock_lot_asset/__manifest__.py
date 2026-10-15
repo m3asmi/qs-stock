@@ -1,0 +1,20 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+{
+    "name": "QS Stock Lot Asset",
+    "summary": "Link a fixed asset to the serial number of its machine, and list the assets "
+    "whose serial number was delivered to a customer, to be disposed of.",
+    "version": "20.0.1.0.0",
+    "category": "Accounting/Accounting",
+    "author": "Qamar Soft",
+    "website": "https://github.com/m3asmi/qs-socle",
+    "license": "LGPL-3",
+    "application": False,
+    "installable": True,
+    "depends": ["stock", "account_asset_management"],
+    "data": [
+        "security/ir.access.csv",
+        "views/account_asset_views.xml",
+        "views/stock_lot_views.xml",
+    ],
+}

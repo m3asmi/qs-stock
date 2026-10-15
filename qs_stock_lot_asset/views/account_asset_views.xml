@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="account_asset_view_form" model="ir.ui.view">
+        <field name="name">account.asset.form.qs.stock.lot.asset</field>
+        <field name="model">account.asset</field>
+        <field name="inherit_id" ref="account_asset_management.account_asset_view_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//group[@id='header_left_group']/field[@name='code']" position="after">
+                <field name="qs_lot_id" />
+                <field name="qs_lot_sold" invisible="not qs_lot_id" />
+            </xpath>
+        </field>
+    </record>
+
+    <record id="account_asset_view_tree" model="ir.ui.view">
+        <field name="name">account.asset.list.qs.stock.lot.asset</field>
+        <field name="model">account.asset</field>
+        <field name="inherit_id" ref="account_asset_management.account_asset_view_tree" />
+        <field name="arch" type="xml">
+            <field name="code" position="after">
+                <field name="qs_lot_id" optional="show" />
+            </field>
+        </field>
+    </record>
+
+    <record id="account_asset_view_search" model="ir.ui.view">
+        <field name="name">account.asset.search.qs.stock.lot.asset</field>
+        <field name="model">account.asset</field>
+        <field name="inherit_id" ref="account_asset_management.account_asset_view_search" />
+        <field name="arch" type="xml">
+            <filter name="inactive" position="before">
+                <filter
+                    string="Serial Number Sold"
+                    name="qs_lot_sold"
+                    domain="[('qs_lot_sold', '=', True), ('state', '!=', 'removed')]"
+                    help="Assets whose serial number was delivered to a customer and that are not removed yet: dispose of them with the Remove wizard."
+                />
+                <separator />
+            </filter>
+            <field name="code" position="after">
+                <field name="qs_lot_id" />
+            </field>
+        </field>
+    </record>
+</odoo>

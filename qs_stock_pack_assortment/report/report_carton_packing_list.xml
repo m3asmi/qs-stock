@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <!-- One packing list per transfer, a block of rows per carton; the values come from
+         stock.picking._qs_packing_list(). -->
+    <template id="report_carton_packing_list_document">
+        <div class="page qs_carton_packing_list">
+            <h3>
+                <span>Packing List</span>
+                <span t-out="o.name"/>
+            </h3>
+            <div class="row mb-3">
+                <div class="col-6">
+                    <div t-if="o.partner_id"><strong>Customer:</strong>
+                        <span t-out="o.partner_id.display_name"/></div>
+                    <div t-if="o.origin"><strong>Order:</strong>
+                        <span t-out="o.origin"/></div>
+                </div>
+                <div class="col-6 text-end">
+                    <div><strong>Cartons:</strong>
+                        <span t-out="packing['carton_count']" class="qs_carton_count"/></div>
+                    <div><strong>Pieces:</strong>
+                        <span t-out="packing['quantity_text']" class="qs_piece_count"/></div>
+                    <div><strong>Net Weight:</strong>
+                        <span t-out="packing['net_weight']"
+                              t-options="{'widget': 'float', 'precision': 2}"
+                              class="qs_net_weight"/>
+                        <span t-out="weight_uom"/></div>
+                    <div><strong>Gross Weight:</strong>
+                        <span t-out="packing['gross_weight']"
+                              t-options="{'widget': 'float', 'precision': 2}"
+                              class="qs_gross_weight"/>
+                        <span t-out="weight_uom"/></div>
+                </div>
+            </div>
+            <table class="table table-sm o_main_table">
+                <thead>
+                    <tr>
+                        <th>No.</th>
+                        <th>Carton</th>
+                        <th>Assortment</th>
+                        <th>Product</th>
+                        <th>Lots</th>
+                        <th class="text-end">Quantity</th>
+                        <th class="text-end">Net Weight</th>
+                        <th class="text-end">Gross Weight</th>
+                        <th>Dimensions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <t t-foreach="packing['cartons']" t-as="carton">
+                        <tr t-foreach="carton['rows']" t-as="row" class="qs_carton_row">
+                            <td><t t-if="row_first"><t t-out="carton['number']"/> /
+                                <t t-out="carton['total']"/></t></td>
+                            <td>
+                                <t t-if="row_first">
+                                    <span t-out="carton['carton'].name" class="qs_carton_name"/>
+                                    <span t-if="not carton['complete']"
+                                          class="badge text-bg-warning qs_carton_incomplete">
+                                        Incomplete</span>
+                                </t>
+                            </td>
+                            <td><span t-if="row_first" t-out="carton['assortment'].code"/></td>
+                            <td><span t-out="row['product'].display_name"/></td>
+                            <td><span t-out="row['lots']"/></td>
+                            <td class="text-end"><span t-out="row['quantity_text']"/>
+                                <span t-out="row['product'].uom_id.name"/></td>
+                            <td class="text-end">
+                                <span t-if="row_first" t-out="carton['net_weight']"
+                                      t-options="{'widget': 'float', 'precision': 2}"/></td>
+                            <td class="text-end">
+                                <span t-if="row_first" t-out="carton['gross_weight']"
+                                      t-options="{'widget': 'float', 'precision': 2}"/></td>
+                            <td><span t-if="row_first" t-out="carton['dimensions']"/></td>
+                        </tr>
+                    </t>
+                </tbody>
+                <tfoot>
+                    <tr class="fw-bold">
+                        <td colspan="2">
+                            <span>Total:</span>
+                            <span t-out="packing['carton_count']"/>
+                            <span>cartons</span>
+                        </td>
+                        <td colspan="3"/>
+                        <td class="text-end"><span t-out="packing['quantity_text']"/></td>
+                        <td class="text-end">
+                            <span t-out="packing['net_weight']"
+                                  t-options="{'widget': 'float', 'precision': 2}"/></td>
+                        <td class="text-end">
+                            <span t-out="packing['gross_weight']"
+                                  t-options="{'widget': 'float', 'precision': 2}"/></td>
+                        <td><span t-out="weight_uom"/></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </template>
+
+    <template id="report_carton_packing_list">
+        <t t-call="web.html_container">
+            <t t-set="weight_uom"
+               t-value="env['product.template']._get_weight_uom_name_from_ir_config_parameter()"/>
+            <t t-foreach="docs" t-as="o">
+                <t t-set="packing" t-value="o._qs_packing_list()"/>
+                <t t-call="web.external_layout">
+                    <t t-call="qs_stock_pack_assortment.report_carton_packing_list_document"/>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

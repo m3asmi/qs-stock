@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="view_picking_form" model="ir.ui.view">
+        <field name="name">stock.picking.form.qs.assortment</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='do_print_picking']" position="before">
+                <button name="action_qs_pack_assortment" string="Assortment Cartons"
+                        type="object" invisible="state in ('draft', 'done', 'cancel')"
+                        groups="stock.group_tracking_lot"/>
+            </xpath>
+            <xpath expr="//div[field[@name='picking_warning_text']]" position="after">
+                <div class="alert alert-warning" role="alert" invisible="not qs_carton_warning">
+                    <field name="qs_carton_warning"/>
+                </div>
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_qs_view_cartons" type="object" class="oe_stat_button"
+                        icon="package_2" invisible="not qs_carton_count"
+                        groups="stock.group_tracking_lot">
+                    <field name="qs_carton_count" string="Cartons" widget="statinfo"/>
+                </button>
+            </xpath>
+        </field>
+    </record>
+</odoo>

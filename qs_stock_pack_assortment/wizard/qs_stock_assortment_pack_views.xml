@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="qs_stock_assortment_pack_view_form" model="ir.ui.view">
+        <field name="name">qs.stock.assortment.pack.form</field>
+        <field name="model">qs.stock.assortment.pack</field>
+        <field name="arch" type="xml">
+            <form string="Put in Assortment Cartons">
+                <group>
+                    <group>
+                        <field name="picking_id" readonly="1"/>
+                        <field name="company_id" invisible="1"/>
+                        <field name="product_tmpl_ids" invisible="1"/>
+                        <field name="assortment_id" options="{'no_create': True}"/>
+                    </group>
+                </group>
+                <p class="text-muted">
+                    The unpacked quantities of the assortment's product go into full cartons,
+                    as many as the rarest variant allows, then the rest into one incomplete
+                    carton. Run it again after a change: the full cartons stay, the incomplete
+                    one is formed again.
+                </p>
+                <footer>
+                    <button name="action_pack" string="Put in Cartons" type="object"
+                            class="btn-primary" data-hotkey="q"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"
+                            data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="qs_stock_assortment_pack_action" model="ir.actions.act_window">
+        <field name="name">Put in Assortment Cartons</field>
+        <field name="res_model">qs.stock.assortment.pack</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

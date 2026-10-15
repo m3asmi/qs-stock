@@ -103,8 +103,6 @@ class TestWmsBillingLineTraceability(TestWmsInvoiceGenerationBase):
                 "partner_id": owner.id,
                 "company_id": self.env.company.id,
                 "wms_contract_type": "forfaitaire",
-                "wms_forfait_monthly_amount": 5000.0,
-                "wms_forfait_overrun_tariff": 220.0,
             }
         )
         contract.action_wms_validate()
@@ -186,8 +184,6 @@ class TestWmsBillingRubric(TestWmsInvoiceGenerationBase):
                 "partner_id": forfait_owner.id,
                 "company_id": self.env.company.id,
                 "wms_contract_type": "forfaitaire",
-                "wms_forfait_monthly_amount": 5000.0,
-                "wms_forfait_overrun_tariff": 220.0,
             }
         )
         self.forfait_line = self.env["contract.line"].create(
@@ -396,15 +392,8 @@ class TestWmsBillingRubricEdgeCases(TestWmsInvoiceGenerationBase):
         self.assertFalse(may_line.wms_invoice_rubric)
 
         # Bascule : le MÊME contrat devient forfaitaire, un nouveau poste
-        # Forfait apparaît pour le mois suivant (INV-106 : les deux champs
-        # du référentiel contractuel accompagnent toujours le changement de régime).
-        self.contract.write(
-            {
-                "wms_contract_type": "forfaitaire",
-                "wms_forfait_monthly_amount": 5000.0,
-                "wms_forfait_overrun_tariff": 220.0,
-            }
-        )
+        # Forfait apparaît pour le mois suivant.
+        self.contract.write({"wms_contract_type": "forfaitaire"})
         forfait_line = self.env["contract.line"].create(
             {
                 "contract_id": self.contract.id,

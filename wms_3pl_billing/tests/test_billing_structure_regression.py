@@ -111,8 +111,6 @@ class TestWmsBillingAmountsUnchanged(TestWmsInvoiceGenerationBase):
                 "partner_id": overrun_owner.id,
                 "company_id": self.env.company.id,
                 "wms_contract_type": "forfaitaire",
-                "wms_forfait_monthly_amount": 5000.0,
-                "wms_forfait_overrun_tariff": 220.0,
             }
         )
         self.env["wms.tariff.config"].create(

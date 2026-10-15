@@ -290,9 +290,9 @@ msgstr "Le contrat « %(contract)s » a une durée de renouvellement non positiv
 
 #. module: wms_3pl_billing
 #. odoo-python
-#: code:addons/wms_3pl_billing/models/contract_contract.py:0
-msgid "Contract '%(contract)s' is Forfaitaire, so it must carry its %(missing)s."
-msgstr "Le contrat « %(contract)s » est Forfaitaire, il doit donc porter son %(missing)s."
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "Contract '%(contract)s' is Forfaitaire, so its validated forfait tariff must carry its %(missing)s."
+msgstr "Le contrat « %(contract)s » est Forfaitaire, son tarif forfait validé doit donc porter son %(missing)s."
 
 #. module: wms_3pl_billing
 #. odoo-python
@@ -423,16 +423,6 @@ msgid "Forfait Amount (DH/month)"
 msgstr "Montant du forfait (DH/mois)"
 
 #. module: wms_3pl_billing
-#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_forfait_monthly_amount
-msgid "Forfait Monthly Amount"
-msgstr "Montant mensuel du forfait"
-
-#. module: wms_3pl_billing
-#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_forfait_overrun_tariff
-msgid "Forfait Overrun Tariff"
-msgstr "Tarif de dépassement du forfait"
-
-#. module: wms_3pl_billing
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__forfait_threshold
 msgid "Forfait Threshold (pallets)"
 msgstr "Seuil du forfait (palettes)"
@@ -451,11 +441,6 @@ msgstr "Conditions générales"
 #: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_tariff_config_form
 msgid "Handling"
 msgstr "Manutention"
-
-#. module: wms_3pl_billing
-#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_handling_tariff
-msgid "Handling Tariff"
-msgstr "Tarif de manutention"
 
 #. module: wms_3pl_billing
 #. odoo-python
@@ -1001,11 +986,6 @@ msgid "Storage Rate (DH/pallet/month)"
 msgstr "Tarif d'entreposage (DH/palette/mois)"
 
 #. module: wms_3pl_billing
-#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_storage_tariff
-msgid "Storage Tariff"
-msgstr "Tarif d'entreposage"
-
-#. module: wms_3pl_billing
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_tacit_renewal
 msgid "Tacit Renewal"
 msgstr "Renouvellement tacite"
@@ -1191,13 +1171,13 @@ msgstr "date de facture"
 
 #. module: wms_3pl_billing
 #. odoo-python
-#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
 msgid "monthly amount"
 msgstr "montant mensuel"
 
 #. module: wms_3pl_billing
 #. odoo-python
-#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
 msgid "overrun tariff"
 msgstr "tarif de dépassement"
 

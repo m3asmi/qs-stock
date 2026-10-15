@@ -30,6 +30,7 @@ class StockMoveLine(models.Model):
         # A line created done updates the quants at once.
         lines._qs_check_lot_hold()
         lines._qs_check_lot_hold(done=True)
+        lines._qs_hold_done_lots()
         return lines
 
     def write(self, vals):
@@ -42,6 +43,8 @@ class StockMoveLine(models.Model):
             self._qs_check_lot_hold()
         if done_change:
             self._qs_check_lot_hold(done=True)
+        if "lot_id" in vals:
+            self._qs_hold_done_lots()
         return res
 
     def _action_done(self):
@@ -55,6 +58,31 @@ class StockMoveLine(models.Model):
         )
         returns.lot_id._qs_apply_decision("block", _("Customer return."))
         return res
+
+    def _qs_hold_done_lots(self):
+        """Put back to pending the lots of the done lines whose move's own
+        operation type holds its lots. Only once the line is done: holding a lot
+        deletes its lines not done, the line that moves it included. A line with
+        no quantity moves nothing and holds nothing."""
+        held = self.filtered(
+            lambda line: line.state == "done"
+            and line.lot_id
+            and line.uom_id.compare(line.quantity, 0) > 0
+            and line.move_id.picking_type_id.qs_hold_done_lots
+        )
+        lots_by_transfer = {}
+        for line in held:
+            lots = lots_by_transfer.get(line.reference, self.env["stock.lot"])
+            lots_by_transfer[line.reference] = lots | line.lot_id
+        for reference, lots in lots_by_transfer.items():
+            lots._qs_apply_decision(
+                "hold",
+                _(
+                    "Done in %(transfer)s, an operation type that holds its lots.",
+                    transfer=reference,
+                ),
+                own_companies=True,
+            )
 
     def _qs_hold_guarded(self, done=False):
         """Lines a pending or blocked lot may not be on: not done (or done, with

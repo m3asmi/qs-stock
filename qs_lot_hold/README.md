@@ -37,6 +37,19 @@ link with stock commitments (`qs_stock_reservation`), recalls.
 - A lot created for a product with *Lot Release Required* (`qs_lot_release_required`, product
   form, Inventory tab) is born pending, by any route: receipt, production, import, entry.
 - A line done from a customer location to an internal location blocks its lot (the whole lot).
+- An operation type with *Hold Lots on Done* (`stock.picking.type.qs_hold_done_lots`, operation
+  type form, beside *Create Backorder*, shown to every inventory administrator) puts back to
+  pending the available lot of each of its lines done with a quantity (a return to inspect:
+  rental, loan, equipment back from a site), whatever the source location. The flag is read on
+  the move's own operation type; the reason names the transfer; the author is the validating
+  user, who needs no hold right. The hold comes once the moves are done (after
+  `stock.move._action_done`), so the transfer is validated and its done lines are kept; like any
+  hold, it deletes the lot's open lines elsewhere, a chained move's included, but only those of
+  the companies the validating user works in, with his rights. The open lines of another company
+  (a lot without company) stay; the guard refuses them while the lot is held. A done line
+  created later on such an operation, or a done line whose lot is changed, holds its lot too; a
+  line with no quantity holds nothing. A pending or blocked lot keeps its state; a lot also
+  returned from a customer is blocked, not held. Release as for any held lot.
 - A daily cron blocks a lot in stock whose removal date (`product_expiry`) has passed, once: a
   lot blocked after its removal date and released since is not blocked again.
 

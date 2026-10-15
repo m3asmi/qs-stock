@@ -11,7 +11,7 @@
         <field name="arch" type="xml">
             <xpath expr="//block[@name='operations_setting_container']" position="inside">
                 <setting id="wms_n3_validation"
-                         string="Troisième validation des réceptions"
+                         string="Validation finale des réceptions"
                          help="Le responsable logistique valide toute réception, ou seulement celles dont la valeur déclarée dépasse le seuil ou dont l'écart de palettes dépasse le taux.">
                     <div class="content-group">
                         <div class="mt8">

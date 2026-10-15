@@ -46,19 +46,19 @@ class StockPicking(models.Model):
     _inherit = "stock.picking"
 
     wms_n3_requis = fields.Boolean(
-        string="Troisième validation requise",
+        string="Validation finale requise",
         compute="_compute_wms_n3_requis",
         help="Indique si la réception exige la validation du responsable "
         "logistique, selon le réglage de la société et la règle du cahier "
         "des charges.",
     )
     wms_n3_verrouille = fields.Boolean(
-        string="Troisième validation verrouillée",
+        string="Validation finale verrouillée",
         default=False,
         readonly=True,
         copy=False,
-        help="Posé dès qu'un circuit a été composé alors que le troisième "
-        "niveau était exigé. Il ne retombe jamais : une exigence née une fois "
+        help="Posé dès qu'un circuit a été composé alors que la validation "
+        "finale était exigée. Il ne retombe jamais : une exigence née une fois "
         "ne se retire pas en abaissant la valeur ou le seuil.",
     )
 
@@ -92,7 +92,7 @@ class StockPicking(models.Model):
             if verrouillees:
                 raise UserError(
                     _(
-                        "Le troisième niveau de validation a été exigé sur "
+                        "La validation finale a été exigée sur "
                         "%(picking)s : cette exigence ne se retire pas. Elle a "
                         "été inscrite quand le circuit a été composé, et la "
                         "retirer reviendrait à faire entrer la marchandise avec "

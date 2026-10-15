@@ -27,13 +27,13 @@ class ResConfigSettings(models.TransientModel):
 
     wms_n3_mode = fields.Selection(
         selection=N3_MODE_SELECTION,
-        string="Troisième niveau de validation",
+        string="Validation finale des réceptions",
     )
     wms_seuil_n3 = fields.Float(
-        string="Seuil de valeur déclarée (N3)",
+        string="Seuil de valeur déclarée (validation finale)",
     )
     wms_taux_ecart_n3 = fields.Float(
-        string="Écart déclenchant N3 (%)",
+        string="Écart déclenchant la validation finale (%)",
     )
 
     @api.model

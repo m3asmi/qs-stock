@@ -258,6 +258,19 @@ class ContractLine(models.Model):
             return line._qty_services(window_first, window_last)
 
         tariff = line._get_tariff_config(period_first_date)
+        if not tariff and line.qty_type == "wms_forfait":
+            # Le forfait est la prestation principale du contrat : facturé à
+            # zéro faute de tarif, le mois partirait sans son montant. La fin
+            # de mois compte ce contrat en erreur et facture les autres.
+            raise UserError(
+                _(
+                    "Contract '%(contract)s' has a forfait line but no validated "
+                    "forfait tariff for %(month)s: validate its forfait tariff "
+                    "before billing.",
+                    contract=line.contract_id.name or "",
+                    month=period_first_date.strftime("%m/%Y"),
+                )
+            )
         if not tariff:
             _logger.warning(
                 "wms_3pl_billing: no tariff config for line %s (contract %s, type %s) — returning 0",

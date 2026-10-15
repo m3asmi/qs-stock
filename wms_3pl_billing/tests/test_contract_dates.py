@@ -14,7 +14,7 @@ le dernier contrat qui couvre le mois.
 import datetime
 from unittest.mock import patch
 
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tests import tagged
 
 from .common_invoice_generation import TestWmsInvoiceGenerationBase
@@ -138,6 +138,38 @@ class TestContractDates(TestWmsInvoiceGenerationBase):
                 contract, self.month_start, self.month_end
             )
         )
+
+    def test_forfait_line_without_tariff_is_refused_not_billed_zero(self):
+        """Sans tarif forfait validé, le contrat est en erreur, pas facturé à
+        zéro ; les autres contrats de la fin de mois sont facturés."""
+        partner = self._client("Forfait sans tarif")
+        contract = self._contract(partner, "Forfait without tariff")
+        self.env["contract.line"].create(
+            {
+                "contract_id": contract.id,
+                "product_id": self.product.id,
+                "name": "wms_forfait",
+                "qty_type": "wms_forfait",
+                "price_unit": 1.0,
+                "recurring_rule_type": "monthly",
+                "recurring_interval": 1,
+                "date_start": OCA_START,
+            }
+        )
+        other_partner = self._client("Billed client")
+        other = self._contract(other_partner, "Billed normally")
+        self._reception(partner, 5)
+        self._reception(other_partner, 5)
+
+        result = self.Contract.action_wms_billing_month_end()
+
+        self.assertFalse(self._invoice(contract))
+        self.assertEqual(len(self._invoice(other)), 1)
+        self.assertGreaterEqual(result["error_count"], 1)
+        with self.assertRaisesRegex(UserError, "no validated forfait tariff"):
+            self.Contract._generate_invoice_draft(
+                contract, self.month_start, self.month_end
+            )
 
     def test_contract_starting_after_the_month_is_not_invoiced(self):
         partner = self._client()

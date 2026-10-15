@@ -20,6 +20,39 @@ msgstr ""
 
 
 #. module: wms_location_engine
+#: model:ir.model.fields.selection,name:wms_location_engine.selection__product_template__abc_classification__a
+msgid "A — Fast-mover / High-priority"
+msgstr "A — Forte rotation / Priorité haute"
+
+#. module: wms_location_engine
+#: model:ir.model.fields,field_description:wms_location_engine.field_product_product__abc_classification
+#: model:ir.model.fields,field_description:wms_location_engine.field_product_template__abc_classification
+msgid "ABC Classification"
+msgstr "Classification ABC"
+
+#. module: wms_location_engine
+#: model:ir.model.fields,help:wms_location_engine.field_product_product__abc_classification
+#: model:ir.model.fields,help:wms_location_engine.field_product_template__abc_classification
+msgid ""
+"ABC rank for optimal-slot putaway suggestion: A = fast-movers placed at "
+"most-accessible slots, C = slow-movers placed at less-accessible slots."
+msgstr ""
+"Classe ABC pour la suggestion de rangement automatique au meilleur "
+"emplacement : A = articles à forte rotation placés aux emplacements les plus"
+" accessibles, C = articles à faible rotation placés aux emplacements moins "
+"accessibles."
+
+#. module: wms_location_engine
+#: model:ir.model.fields.selection,name:wms_location_engine.selection__product_template__abc_classification__b
+msgid "B — Medium-mover"
+msgstr "B — Rotation moyenne"
+
+#. module: wms_location_engine
+#: model:ir.model.fields.selection,name:wms_location_engine.selection__product_template__abc_classification__c
+msgid "C — Slow-mover / Low-priority"
+msgstr "C — Faible rotation / Priorité basse"
+
+#. module: wms_location_engine
 #: model_terms:ir.ui.view,arch_db:wms_location_engine.wms_pallet_dimension_view_form_location_engine
 msgid "Dimension Name"
 msgstr "Nom de la dimension"

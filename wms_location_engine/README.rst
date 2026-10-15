@@ -49,3 +49,11 @@ Politique de donnée manquante
 - Catégorie de stockage sans capacité déclarée → idem.
 - ``pallet.sanitary_category_id`` et ``product.wms_zone_category_id``
   vides → refus explicite de suggérer (pas de fail-open).
+
+Classe ABC de l'article
+-----------------------
+
+``product.template.abc_classification`` (A, B, C) est définie ici, dans le
+seul module qui la lit : le classement la compare à celle des articles déjà
+stockés dans la zone (C5, regroupement) et en ajuste la profondeur (C11 : A en
+façade, C au fond).  Saisie sur la fiche article, onglet Inventaire.

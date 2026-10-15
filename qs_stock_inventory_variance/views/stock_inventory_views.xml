@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="view_inventory_group_form" model="ir.ui.view">
+        <field name="name">stock.inventory.form.qs.inventory.variance</field>
+        <field name="model">stock.inventory</field>
+        <field name="inherit_id" ref="stock_inventory.view_inventory_group_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <notebook invisible="not qs_variance_line_ids">
+                    <page name="qs_variances" string="Variances">
+                        <field name="qs_variance_line_ids">
+                            <list>
+                                <field name="product_id" />
+                                <field name="product_categ_id" optional="hide" />
+                                <field
+                                    name="location_id"
+                                    groups="stock.group_stock_multi_locations"
+                                />
+                                <field
+                                    name="lot_id"
+                                    groups="stock.group_production_lot"
+                                    optional="show"
+                                />
+                                <field name="theoretical_qty" />
+                                <field name="counted_qty" />
+                                <field
+                                    name="variance_qty"
+                                    decoration-danger="variance_qty &lt; 0"
+                                    decoration-success="variance_qty &gt; 0"
+                                />
+                                <field name="variance_percent" />
+                                <field name="uom_id" groups="uom.group_uom" optional="show" />
+                                <field name="currency_id" column_invisible="True" />
+                                <field name="value" sum="Total" />
+                                <field name="reason_id" />
+                                <field name="counter_id" />
+                                <field name="recount_user_id" optional="show" />
+                                <field name="applied_by_id" optional="hide" />
+                            </list>
+                        </field>
+                    </page>
+                </notebook>
+            </xpath>
+        </field>
+    </record>
+</odoo>

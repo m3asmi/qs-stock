@@ -20,29 +20,20 @@ msgstr ""
 #. module: wms_picking_workflow
 #: model:res.groups,name:wms_picking_workflow.group_n3_resp_logistique
 #: model:res.groups.privilege,name:wms_picking_workflow.privilege_reception_final_validation
-msgid "Reception: final validation"
-msgstr "Réception : validation finale"
-
-#. module: wms_picking_workflow
-#: model:res.groups,name:wms_picking_workflow.group_n1_magasinier
-#: model:res.groups.privilege,name:wms_picking_workflow.privilege_reception_first_check
-msgid "Reception: first check"
-msgstr "Réception : premier contrôle"
+#: model:tier.definition,name:wms_picking_workflow.tier_def_incoming_n3
+msgid "Reception final validation"
+msgstr "Validation finale de la réception"
 
 #. module: wms_picking_workflow
 #: model:res.groups,name:wms_picking_workflow.group_n2_chef_entrepot
 #: model:res.groups.privilege,name:wms_picking_workflow.privilege_reception_second_check
-msgid "Reception: second check"
-msgstr "Réception : deuxième contrôle"
-
-#. module: wms_picking_workflow
-#: model:res.groups,name:wms_picking_workflow.group_shipping_first_check
-#: model:res.groups.privilege,name:wms_picking_workflow.privilege_shipping_first_check
-msgid "Shipping: first check"
-msgstr "Expédition : premier contrôle"
+#: model:tier.definition,name:wms_picking_workflow.tier_def_incoming_n2
+msgid "Reception validation"
+msgstr "Validation de la réception"
 
 #. module: wms_picking_workflow
 #: model:res.groups,name:wms_picking_workflow.group_shipping_second_check
 #: model:res.groups.privilege,name:wms_picking_workflow.privilege_shipping_second_check
-msgid "Shipping: second check"
-msgstr "Expédition : deuxième contrôle"
+#: model:tier.definition,name:wms_picking_workflow.tier_def_outgoing_n2
+msgid "Shipment validation"
+msgstr "Validation de l'expédition"

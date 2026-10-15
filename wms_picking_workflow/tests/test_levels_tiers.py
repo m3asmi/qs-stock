@@ -1,27 +1,50 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
-"""Qui valide se règle par des groupes de validation (décision du 2026-10-08).
+"""Qui valide se règle par des groupes de validation (décisions du 2026-10-08
+et du 2026-10-15).
 
-Trois groupes pour les réceptions — premier contrôle, deuxième contrôle,
-validation finale —, deux pour les expéditions — premier et deuxième contrôle.
-Chacun se voit sur la fiche utilisateur et s'y attribue seul, indépendamment du
-niveau d'Exploitation : aucun niveau ne l'implique. Remplace la décision du
-2026-10-03, où chaque niveau conférait son palier.
+Une approbation par flux : la validation de la réception, suivie de la
+validation finale au-delà du seuil ou de l'écart, et la validation de
+l'expédition. Chaque groupe se voit sur la fiche utilisateur et s'y attribue
+seul, indépendamment du niveau d'Exploitation : aucun niveau ne l'implique.
+Les premiers contrôles de réception et d'expédition ont disparu le 2026-10-15,
+avec leurs paliers : le magasinier saisit et scanne, il n'approuve pas.
 """
+import re
+
 from odoo.fields import Command
 from odoo.tests.common import TransactionCase
 
 from .test_n3_in_place import ValidationCase
 
 RECEPTION = (
-    "wms_picking_workflow.group_n1_magasinier",
     "wms_picking_workflow.group_n2_chef_entrepot",
     "wms_picking_workflow.group_n3_resp_logistique",
 )
-SHIPPING = (
+SHIPPING = ("wms_picking_workflow.group_shipping_second_check",)
+REMOVED = (
+    "wms_picking_workflow.group_n1_magasinier",
+    "wms_picking_workflow.privilege_reception_first_check",
+    "wms_picking_workflow.tier_def_incoming_n1",
     "wms_picking_workflow.group_shipping_first_check",
-    "wms_picking_workflow.group_shipping_second_check",
+    "wms_picking_workflow.privilege_shipping_first_check",
+    "wms_picking_workflow.tier_def_outgoing_n1",
 )
+# Le libellé de chaque groupe, de son privilège et de son palier : le métier.
+LABELS = {
+    "wms_picking_workflow.group_n2_chef_entrepot": "Reception validation",
+    "wms_picking_workflow.privilege_reception_second_check": "Reception validation",
+    "wms_picking_workflow.tier_def_incoming_n2": "Reception validation",
+    "wms_picking_workflow.group_n3_resp_logistique": "Reception final validation",
+    "wms_picking_workflow.privilege_reception_final_validation": (
+        "Reception final validation"
+    ),
+    "wms_picking_workflow.tier_def_incoming_n3": "Reception final validation",
+    "wms_picking_workflow.group_shipping_second_check": "Shipment validation",
+    "wms_picking_workflow.privilege_shipping_second_check": "Shipment validation",
+    "wms_picking_workflow.tier_def_outgoing_n2": "Shipment validation",
+}
+LEVEL_WORDS = re.compile(r"\bN[123]\b|magasinier|storekeeper", re.IGNORECASE)
 EXPLOITATION = (
     "wms_security.group_cariste",
     "wms_security.group_chef_equipe",
@@ -72,18 +95,33 @@ class TestValidationGroups(TransactionCase):
             )
 
     def test_groups_combine_freely(self):
-        """Premier contrôle et validation finale, sans le deuxième contrôle."""
+        """Validation finale et validation de l'expédition, sans la validation
+        de la réception."""
         user = _user(
             self.env,
-            "first_and_final",
+            "final_and_shipment",
             "stock.group_stock_user",
-            RECEPTION[0],
-            RECEPTION[2],
+            RECEPTION[1],
+            SHIPPING[0],
         )
         self.assertEqual(
             user.all_group_ids & self.validation,
-            self.env.ref(RECEPTION[0]) | self.env.ref(RECEPTION[2]),
+            self.env.ref(RECEPTION[1]) | self.env.ref(SHIPPING[0]),
         )
+
+    def test_the_first_checks_are_gone(self):
+        """Les premiers contrôles de réception et d'expédition, leurs privilèges
+        et leurs paliers n'existent plus (2026-10-15)."""
+        for xmlid in REMOVED:
+            self.assertFalse(self.env.ref(xmlid, raise_if_not_found=False), xmlid)
+
+    def test_labels_name_the_job(self):
+        """Groupe, privilège et palier portent le nom du métier, jamais un
+        numéro de niveau ni le magasinier."""
+        for xmlid, label in LABELS.items():
+            name = self.env.ref(xmlid).with_context(lang="en_US").name
+            self.assertEqual(name, label, xmlid)
+            self.assertFalse(LEVEL_WORDS.search(name), xmlid)
 
     def test_no_level_implies_a_validation_group(self):
         for level in EXPLOITATION:
@@ -116,15 +154,15 @@ class TestValidationGroupsApprove(ValidationCase):
     def _approved(self, picking):
         return picking.review_ids.filtered(lambda review: review.status == "approved")
 
-    def test_an_operator_given_the_first_check_approves_the_first_step(self):
+    def test_an_operator_given_the_reception_validation_approves_it(self):
         operator = _user(
-            self.env, "operator_first", "wms_security.group_cariste", RECEPTION[0]
+            self.env, "operator_reception", "wms_security.group_cariste", RECEPTION[0]
         )
         picking = self._reception()
         picking.invalidate_recordset(["can_review"])
         self.assertTrue(picking.with_user(operator).can_review)
         picking.with_user(operator).validate_tier()
-        first = self._review(picking, "tier_def_incoming_n1")
+        first = self._review(picking, "tier_def_incoming_n2")
         self.assertEqual(first.status, "approved")
         self.assertEqual(first.done_by, operator)
         self.assertFalse(first.comment, "il approuve en son nom")

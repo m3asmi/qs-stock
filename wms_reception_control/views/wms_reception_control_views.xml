@@ -29,9 +29,9 @@
         <field name="arch" type="xml">
             <form string="Reception Control Sheet">
                 <header>
-                    <button name="action_start_checking" string="Passer en contrôle"
-                            type="object" class="btn-primary"
-                            invisible="state in ['checking', 'with_reserves', 'validated']"/>
+                    <!-- Pas de bouton « Passer en contrôle » (décision du
+                         15 octobre 2026) : la première ligne saisie fait passer
+                         la fiche en contrôle (wms_reception_control_line.py). -->
                     <button name="action_print_pallet_labels" string="Print Pallet Labels"
                             type="object" icon="print"
                             groups="stock.group_stock_user"

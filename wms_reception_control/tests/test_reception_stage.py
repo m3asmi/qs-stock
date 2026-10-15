@@ -38,14 +38,13 @@ class TestReceptionStage(ReceptionListingCase):
         cls.carrier = cls.env["res.partner"].create({"name": "R2 Transporteur"})
         cls.reviewers = []
         if not cls.env.ref(
-            "wms_picking_workflow.group_n1_magasinier", raise_if_not_found=False
+            "wms_picking_workflow.group_n2_chef_entrepot", raise_if_not_found=False
         ):
             # Installation réduite à ce module et à ses dépendances : sans
             # `wms_picking_workflow`, aucune réception ne se valide.
             return
         (cls.product_a | cls.product_b).write({"tracking": "lot"})
         cls.reviewers = [
-            cls._reviewer("N1", "group_n1_magasinier", False),
             cls._reviewer("N2", "group_n2_chef_entrepot", False),
             cls._reviewer("N3", "group_n3_resp_logistique", True),
         ]

@@ -11,6 +11,7 @@ import math
 from ast import literal_eval
 
 from odoo.exceptions import UserError, ValidationError
+from odoo.fields import Command
 from odoo.tests.common import TransactionCase
 
 
@@ -214,14 +215,12 @@ class TestN3Conditionnel(TransactionCase):
         self.assertIn(("wms_n3_requis", "=", True), domain)
         self.assertIn(("picking_type_code", "=", "incoming"), domain)
 
-    def test_first_two_tiers_are_untouched(self):
-        """N1 et N2 restent obligatoires sur toute réception, sans condition."""
-        for xmlid in (
-            "wms_picking_workflow.tier_def_incoming_n1",
-            "wms_picking_workflow.tier_def_incoming_n2",
-        ):
-            domain = literal_eval(self.env.ref(xmlid).definition_domain)
-            self.assertEqual(domain, [("picking_type_code", "=", "incoming")])
+    def test_the_reception_validation_tier_is_untouched(self):
+        """La validation de la réception reste obligatoire sur toute réception,
+        sans condition."""
+        tier = self.env.ref("wms_picking_workflow.tier_def_incoming_n2")
+        domain = literal_eval(tier.definition_domain)
+        self.assertEqual(domain, [("picking_type_code", "=", "incoming")])
 
     # ------------------------------------------------------------------
     # Le pari central : le circuit compose réellement les paliers d'après
@@ -231,8 +230,8 @@ class TestN3Conditionnel(TransactionCase):
     def _tier_definitions_of(self, picking):
         return picking.review_ids.definition_id
 
-    def test_circuit_composes_three_tiers_above_the_threshold(self):
-        """Au-dessus du seuil, le circuit réel porte bien les trois paliers.
+    def test_circuit_composes_the_final_validation_above_the_threshold(self):
+        """Au-dessus du seuil, le circuit réel porte bien la validation finale.
 
         C'est la seule preuve que `filtered_domain` sait lire un champ calculé
         non stocké au moment où les paliers se composent. Sans ce test, la
@@ -247,10 +246,11 @@ class TestN3Conditionnel(TransactionCase):
             self._tier_definitions_of(picking).reviewer_group_id,
             "Au-dessus du seuil, le responsable logistique doit figurer au circuit",
         )
-        self.assertEqual(len(picking.review_ids), 3)
+        self.assertEqual(len(picking.review_ids), 2)
 
-    def test_circuit_composes_two_tiers_below_the_threshold(self):
-        """Sous le seuil et sans écart, le circuit s'arrête à N2."""
+    def test_circuit_stops_at_the_reception_validation_below_the_threshold(self):
+        """Sous le seuil et sans écart, le circuit n'a que la validation de la
+        réception."""
         self._arm_conditional(seuil=5000.0)
         self._patch_control(announced=100, received=100, gap=0)
         picking = self._make_reception(declared_value=100.0)
@@ -259,14 +259,72 @@ class TestN3Conditionnel(TransactionCase):
         self.assertNotIn(
             group, self._tier_definitions_of(picking).reviewer_group_id
         )
-        self.assertEqual(len(picking.review_ids), 2)
+        self.assertEqual(len(picking.review_ids), 1)
 
-    def test_mode_always_composes_three_tiers(self):
-        """Mode « toujours » : les trois paliers, quelle que soit la valeur."""
+    def test_mode_always_composes_the_final_validation(self):
+        """Mode « toujours » : les deux paliers, quelle que soit la valeur."""
         self.company.write({"wms_n3_mode": "toujours", "wms_seuil_n3": 0.0})
         picking = self._make_reception(declared_value=1.0)
         picking.request_validation()
-        self.assertEqual(len(picking.review_ids), 3)
+        self.assertEqual(len(picking.review_ids), 2)
+
+    # ------------------------------------------------------------------
+    # Une approbation, et la validation finale au-delà du seuil (2026-10-15)
+    # ------------------------------------------------------------------
+
+    def _approver(self, login, group):
+        return self.env["res.users"].create(
+            {
+                "name": login,
+                "login": "%s@n3.test" % login,
+                "group_ids": [
+                    Command.set(
+                        [
+                            self.env.ref("stock.group_stock_user").id,
+                            self.env.ref("wms_picking_workflow.%s" % group).id,
+                        ]
+                    )
+                ],
+            }
+        )
+
+    def test_below_the_threshold_one_approval_validates_the_reception(self):
+        self._arm_conditional(seuil=5000.0)
+        self._patch_control(announced=100, received=100, gap=0)
+        picking = self._make_reception(declared_value=100.0)
+        picking.request_validation()
+        approver = self._approver("reception_validation", "group_n2_chef_entrepot")
+        picking.with_user(approver).validate_tier()
+        picking.invalidate_recordset(["validation_status"])
+        self.assertEqual(picking.validation_status, "validated")
+        self.assertEqual(picking.review_ids.done_by, approver)
+
+    def test_above_the_threshold_the_final_validation_follows_the_approval(self):
+        self._arm_conditional(seuil=5000.0)
+        self._patch_control(announced=100, received=100, gap=0)
+        picking = self._make_reception(declared_value=9000.0)
+        picking.request_validation()
+        self.assertEqual(
+            list(picking.review_ids.sorted("sequence").definition_id),
+            [
+                self.env.ref("wms_picking_workflow.tier_def_incoming_n2"),
+                self.env.ref("wms_picking_workflow.tier_def_incoming_n3"),
+            ],
+            "la validation finale vient après l'approbation",
+        )
+        approver = self._approver("reception_validation", "group_n2_chef_entrepot")
+        final = self._approver("final_validation", "group_n3_resp_logistique")
+        picking.with_user(approver).validate_tier()
+        picking.invalidate_recordset(["validation_status"])
+        self.assertNotEqual(
+            picking.validation_status, "validated", "la validation finale manque"
+        )
+        picking.with_user(final).validate_tier()
+        picking.invalidate_recordset(["validation_status"])
+        self.assertEqual(picking.validation_status, "validated")
+        first, second = picking.review_ids.sorted("sequence")
+        self.assertEqual(first.done_by, approver)
+        self.assertEqual(second.done_by, final)
 
     # ------------------------------------------------------------------
     # Le circuit composé trop tôt ne doit pas laisser valider sans N3
@@ -278,7 +336,8 @@ class TestN3Conditionnel(TransactionCase):
         Les paliers ne se composent qu'une fois, à la demande de validation, et
         rien ne les recompose ensuite. Si la règle devient plus exigeante après
         coup — ici parce que le seuil est abaissé —, la réception garderait un
-        circuit à deux niveaux et se validerait sans le responsable logistique.
+        circuit sans validation finale et se validerait sans le responsable
+        logistique.
 
         L'autre chemin vers le même état est la valeur déclarée qui monte quand
         des palettes sont rattachées : elle est calculée et stockée, donc son
@@ -290,7 +349,7 @@ class TestN3Conditionnel(TransactionCase):
         self._patch_control(announced=100, received=100, gap=0)
         picking = self._make_reception(declared_value=100.0)
         picking.request_validation()
-        self.assertEqual(len(picking.review_ids), 2)
+        self.assertEqual(len(picking.review_ids), 1)
         self.company.wms_seuil_n3 = 50.0
         picking.invalidate_recordset(["wms_n3_requis"])
         self.assertTrue(picking.wms_n3_requis)
@@ -428,13 +487,13 @@ class TestN3Conditionnel(TransactionCase):
         recalcul d'un champ stocké ne bute pas sur le verrou d'écriture sous
         validation. Sans verrou, quiconque peut écrire sur la réception
         ramènerait la valeur sous le seuil, relancerait la validation, et
-        ferait entrer la marchandise d'un client avec deux approbations.
+        ferait entrer la marchandise d'un client avec une seule approbation.
         """
         self._arm_conditional(seuil=5000.0)
         self._patch_control(announced=100, received=100, gap=0)
         picking = self._make_reception(declared_value=9000.0)
         picking.request_validation()
-        self.assertEqual(len(picking.review_ids), 3)
+        self.assertEqual(len(picking.review_ids), 2)
         self.assertTrue(picking.wms_n3_verrouille)
 
         # La valeur retombe sous le seuil, et le circuit est relancé.
@@ -448,8 +507,8 @@ class TestN3Conditionnel(TransactionCase):
         picking.request_validation()
         self.assertEqual(
             len(picking.review_ids),
-            3,
-            "Le circuit recomposé doit encore porter les trois niveaux",
+            2,
+            "Le circuit recomposé doit encore porter la validation finale",
         )
 
     def test_button_validate_refuses_a_stale_circuit(self):
@@ -462,7 +521,7 @@ class TestN3Conditionnel(TransactionCase):
         self._patch_control(announced=100, received=100, gap=0)
         picking = self._make_reception(declared_value=100.0)
         picking.request_validation()
-        self.assertEqual(len(picking.review_ids), 2)
+        self.assertEqual(len(picking.review_ids), 1)
         self.company.wms_seuil_n3 = 50.0
         picking.invalidate_recordset(["wms_n3_requis"])
         with self.assertRaises(UserError):

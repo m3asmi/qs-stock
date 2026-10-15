@@ -15,7 +15,7 @@ def _wms_category_vals(env):
 
 
 class TestWmsPickingWorkflow(TransactionCase):
-    """Tests for wms_picking_workflow N1/N2/N3 tier validation on pickings."""
+    """Tests for wms_picking_workflow reception and shipment tier validation."""
 
     @classmethod
     def setUpClass(cls):
@@ -33,20 +33,14 @@ class TestWmsPickingWorkflow(TransactionCase):
             }
         )
 
-        # Resolve the N1/N2/N3 groups
-        cls.group_n1 = cls.env.ref(
-            "wms_picking_workflow.group_n1_magasinier"
-        )
+        # Resolve the reception validation and final validation groups
         cls.group_n2 = cls.env.ref(
             "wms_picking_workflow.group_n2_chef_entrepot"
         )
         cls.group_n3 = cls.env.ref(
             "wms_picking_workflow.group_n3_resp_logistique"
         )
-        # Shipping validation groups (2026-10-08)
-        cls.group_out_n1 = cls.env.ref(
-            "wms_picking_workflow.group_shipping_first_check"
-        )
+        # Shipment validation group (2026-10-08, alone since 2026-10-15)
         cls.group_out_n2 = cls.env.ref(
             "wms_picking_workflow.group_shipping_second_check"
         )
@@ -56,13 +50,6 @@ class TestWmsPickingWorkflow(TransactionCase):
         cls.out_type = cls.warehouse.out_type_id
 
         # Create test users
-        cls.user_n1 = cls.env["res.users"].create(
-            {
-                "name": "N1 Magasinier",
-                "login": "n1_test_wf",
-                "group_ids": [(6, 0, [cls.group_n1.id])],
-            }
-        )
         cls.user_n2 = cls.env["res.users"].create(
             {
                 "name": "N2 Chef",
@@ -127,26 +114,18 @@ class TestWmsPickingWorkflow(TransactionCase):
         picking.action_confirm()
         return picking
 
-    # ── N1/N2/N3 groups existence ────────────────────────────────────────────
+    # ── Validation groups existence ──────────────────────────────────────────
 
     def test_groups_exist(self):
-        """The three reception and two shipping groups must be present."""
-        self.assertTrue(self.group_n1)
+        """The two reception groups and the shipment group must be present."""
         self.assertTrue(self.group_n2)
         self.assertTrue(self.group_n3)
-        self.assertTrue(self.group_out_n1)
         self.assertTrue(self.group_out_n2)
 
     def test_groups_do_not_imply_each_other(self):
         """Each validation group is assigned on its own (2026-10-08): none
         implies another, so holding one never brings the others."""
-        validation = (
-            self.group_n1
-            | self.group_n2
-            | self.group_n3
-            | self.group_out_n1
-            | self.group_out_n2
-        )
+        validation = self.group_n2 | self.group_n3 | self.group_out_n2
         for group in validation:
             self.assertEqual(group.all_implied_ids & validation, group, group.name)
 

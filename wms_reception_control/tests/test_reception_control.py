@@ -197,9 +197,6 @@ class TestReceptionControl(TransactionCase):
         )
 
     def _approve_tiers(self, picking):
-        operator = self._make_tier_user(
-            "Operator", "group_n1_magasinier", "task062_tier_operator"
-        )
         supervisor = self._make_tier_user(
             "Supervisor", "group_n2_chef_entrepot", "task062_tier_supervisor"
         )
@@ -207,8 +204,8 @@ class TestReceptionControl(TransactionCase):
             "Manager", "group_n3_resp_logistique", "task062_tier_manager", True
         )
         if not picking.review_ids:
-            picking.with_user(operator).request_validation()
-        for reviewer in (operator, supervisor, manager):
+            picking.with_user(supervisor).request_validation()
+        for reviewer in (supervisor, manager):
             picking.with_user(reviewer).validate_tier()
         self.assertEqual(picking.validation_status, "validated")
         picking.invalidate_recordset(
@@ -319,6 +316,19 @@ class TestReceptionControl(TransactionCase):
             "to_complete",
             "Lot to complete and Expiry date to complete must stay open",
         )
+
+    def test_the_first_line_starts_the_control_without_a_button(self):
+        """Décision du 15 octobre 2026 : la fiche passe en contrôle à sa
+        première ligne, et le bouton « Passer en contrôle » a disparu."""
+        form_view = self.env.ref("wms_reception_control.wms_reception_control_form")
+        arch = etree.fromstring(
+            self.env["wms.reception.control"].get_view(form_view.id, "form")["arch"]
+        )
+        self.assertFalse(arch.xpath("//button[@name='action_start_checking']"))
+        control = self._make_control()
+        self.assertEqual(control.state, "to_check")
+        self._add_line(control)
+        self.assertEqual(control.state, "checking")
 
     def test_flow040_gap_observation_is_automatic_and_idempotent(self):
         pallets = (

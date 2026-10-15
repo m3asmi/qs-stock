@@ -79,8 +79,8 @@ class StockPicking(models.Model):
         """Annoncée → à quai → à approuver → reçue ; annulée à part.
 
         À quai : l'arrivée est enregistrée, donc la fiche de contrôle existe.
-        À approuver : l'approbation N1/N2/N3 est demandée ou en cours. Une
-        approbation refusée ramène la réception à quai : la fiche est à
+        À approuver : l'approbation de la réception est demandée ou en cours.
+        Une approbation refusée ramène la réception à quai : la fiche est à
         reprendre avant une nouvelle demande. Non stocké : l'étape se lit de
         l'état de la réception, de ses fiches et de son circuit, qui vient
         d'un module optionnel.

@@ -95,10 +95,9 @@ class TestReceptionReservationGuard(TransactionCase):
         return picking, line
 
     def _approve_tiers(self, picking):
-        """Le circuit N1/N2/N3 est joué, pas neutralisé."""
+        """Le circuit d'approbation est joué, pas neutralisé."""
         reviewers = []
         for level, tier_group, stock_group in (
-            ("n1", "group_n1_magasinier", "stock.group_stock_user"),
             ("n2", "group_n2_chef_entrepot", "stock.group_stock_user"),
             ("n3", "group_n3_resp_logistique", "stock.group_stock_manager"),
         ):

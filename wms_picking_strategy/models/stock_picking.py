@@ -58,17 +58,24 @@ class StockPicking(models.Model):
         "stratégie ne reste.",
     )
 
-    @api.depends("move_ids.state", "move_ids.move_line_ids.wms_native_topup")
+    @api.depends(
+        "move_ids.state",
+        "move_ids.move_line_ids.wms_native_topup",
+        "move_ids.move_line_ids.quantity",
+    )
     def _compute_wms_native_topup(self):
-        """Coché tant qu'une ligne marquée native reste, réservée ou prélevée.
+        """Coché tant qu'une ligne marquée native garde une quantité, réservée
+        ou prélevée.
 
         Les lignes d'un mouvement annulé ne comptent pas. Une ligne retirée,
         par déréservation complète ou partielle ou à la main, emporte sa
-        marque avec elle : le drapeau suit exactement les lignes restantes.
+        marque avec elle ; une ligne mise à zéro dans les opérations
+        détaillées reste en base mais ne compte plus : le drapeau suit
+        exactement les lignes qui portent encore une quantité.
         """
         for picking in self:
             picking.wms_native_topup = any(
-                line.wms_native_topup
+                line.wms_native_topup and not line.uom_id.is_zero(line.quantity)
                 for move in picking.move_ids
                 if move.state != "cancel"
                 for line in move.move_line_ids

@@ -480,6 +480,17 @@ class TestWmsPickingStrategy(TransactionCase):
         strategy_lines.unlink()
         self.assertTrue(picking.wms_native_topup, "la ligne native reste réservée")
 
+    def test_native_lines_emptied_clears_flag(self):
+        """Une ligne native mise à zéro dans les opérations détaillées reste
+        en base (``stock.move.line.write`` ne la supprime pas) : vide, elle ne
+        réserve plus rien et ne garde pas le drapeau."""
+        picking, _strategy_lines, native_lines = self._mixed_topup_picking(
+            "Article Lignes Natives Videes"
+        )
+        native_lines.write({"quantity": 0})
+        self.assertTrue(native_lines.exists(), "la ligne vidée reste en base")
+        self.assertFalse(picking.wms_native_topup, "plus aucune quantité native")
+
     def test_strategy_covering_need_does_not_flag(self):
         product = self._product("Article Couvert")
         package = self._package_with_quant(product, 40, name="PACK-COUVERT")

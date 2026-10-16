@@ -37,24 +37,6 @@ def _is_scan(vals):
     )
 
 
-def _check_scan_right(records, vals):
-    """Un scan se pose par un utilisateur du stock, ou par du code en sudo.
-
-    Odoo donne à tout utilisateur interne l'écriture des lignes de mouvement :
-    sans cette garde, un profil sans rôle de stock (ADV, qualité) marquerait
-    une ligne scannée par appel direct, et le contrôle de scan comme la date
-    du premier scan seraient faussés.
-    """
-    if (
-        _is_scan(vals)
-        and not records.env.su
-        and not records.env.user.has_group("stock.group_stock_user")
-    ):
-        raise AccessError(
-            records.env._("Only a stock user can mark a move line as scanned.")
-        )
-
-
 class StockMoveLine(models.Model):
     """Deux règles de scan sur la ligne de mouvement.
 
@@ -105,22 +87,17 @@ class StockMoveLine(models.Model):
     def create(self, vals_list):
         for vals in vals_list:
             _check_pallet_swap_guard(self, vals)
+        # Un scan ne se pose que par un utilisateur du stock : la règle
+        # générale des lignes de mouvement (``wms_security``) le garantit.
         lines = super().create(vals_list)
-        scanned = lines.filtered(
+        lines.filtered(
             lambda line: line.barcode_scanned
             or line.barcode_scan_state in _SCANNED_STATES
-        )
-        # Sur les lignes créées, pas sur les valeurs reçues : une valeur par
-        # défaut du contexte (``default_barcode_scanned``) poserait sinon un
-        # scan sans contrôle. L'erreur annule la création.
-        if scanned:
-            _check_scan_right(self, {"barcode_scanned": True})
-        scanned._wms_note_first_scan()
+        )._wms_note_first_scan()
         return lines
 
     def write(self, vals):
         _check_pallet_swap_guard(self, vals)
-        _check_scan_right(self, vals)
         result = super().write(vals)
         if _is_scan(vals):
             self._wms_note_first_scan()

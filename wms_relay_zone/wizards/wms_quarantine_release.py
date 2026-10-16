@@ -26,10 +26,4 @@ class WmsQuarantineRelease(models.TransientModel):
     def action_release(self):
         self.ensure_one()
         picking = self.pallet_id._wms_release_quarantine(self.location_dest_id)
-        return {
-            "type": "ir.actions.act_window",
-            "res_model": "stock.picking",
-            "res_id": picking.id,
-            "view_mode": "form",
-            "target": "current",
-        }
+        return self.pallet_id._wms_quarantine_picking_action(picking)

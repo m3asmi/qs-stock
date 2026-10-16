@@ -3,4 +3,6 @@ access_wms_relay_review_user,wms.relay.review user,wms.relay.review,stock.group_
 access_wms_relay_review_manager,wms.relay.review manager,wms.relay.review,stock.group_stock_manager,crud,
 access_wms_relay_review_line_user,wms.relay.review.line user,wms.relay.review.line,stock.group_stock_user,r,
 access_wms_relay_review_line_manager,wms.relay.review.line manager,wms.relay.review.line,stock.group_stock_manager,crud,
-access_wms_quarantine_release_manager,wms.quarantine.release manager,wms.quarantine.release,stock.group_stock_manager,crud,
+access_wms_quarantine_release_releaser,wms.quarantine.release releaser,wms.quarantine.release,wms_relay_zone.group_quarantine_release,crud,
+access_wms_pallet_quarantine_releaser,wms.pallet quarantine releaser,wms.pallet,wms_relay_zone.group_quarantine_release,r,
+access_wms_pallet_lot_quarantine_releaser,wms.pallet.lot quarantine releaser,wms.pallet.lot,wms_relay_zone.group_quarantine_release,r,

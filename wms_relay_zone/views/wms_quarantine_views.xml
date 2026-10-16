@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
 
-    <!-- Sortie de quarantaine (décision du 11 octobre 2026) : le responsable
-         libère la palette ou la rend à son client. Le contrôle des droits est
-         fait par le serveur ; les groupes ci-dessous ne font que masquer. -->
+    <!-- Sortie de quarantaine (décision du 11 octobre 2026) : le porteur de
+         la libération de quarantaine (le responsable de stock l'a par
+         implication) libère la palette ou la rend à son client. Le contrôle
+         des droits est fait par le serveur ; les groupes ci-dessous ne font
+         que masquer. -->
     <record id="wms_pallet_view_form_quarantine_exit" model="ir.ui.view">
         <field name="name">wms.pallet.form.quarantine.exit</field>
         <field name="model">wms.pallet</field>
@@ -15,13 +17,13 @@
                         string="Release from quarantine"
                         class="btn-primary"
                         invisible="not wms_quarantined"
-                        groups="stock.group_stock_manager"/>
+                        groups="wms_relay_zone.group_quarantine_release"/>
                 <button name="wms_action_return_quarantine"
                         type="object"
                         string="Return to client"
                         invisible="not wms_quarantined"
                         confirm="Create an outgoing transfer returning this pallet to its client?"
-                        groups="stock.group_stock_manager"/>
+                        groups="wms_relay_zone.group_quarantine_release"/>
             </xpath>
         </field>
     </record>

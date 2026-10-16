@@ -587,34 +587,20 @@ class ContractLine(models.Model):
             fields.Date.to_string(period_last_date) + " 23:59:59"
         )
 
-        # Incoming validated pickings (receipts)
+        # Validated receipts and deliveries; each picking once, whichever
+        # criterion found it.
         incoming = self.env["stock.picking"].search(
-            [
-                ("partner_id", "=", owner.id),
-                ("picking_type_code", "=", "incoming"),
-                ("state", "=", "done"),
-                ("date_done", ">=", period_dt_start),
-                ("date_done", "<=", period_dt_end),
-                ("company_id", "=", self.contract_id.company_id.id),
-            ]
+            self._get_handling_picking_domain(
+                owner, "incoming", period_dt_start, period_dt_end
+            )
         )
-        # Outgoing validated pickings (deliveries)
         outgoing = self.env["stock.picking"].search(
-            [
-                ("partner_id", "=", owner.id),
-                ("picking_type_code", "=", "outgoing"),
-                ("state", "=", "done"),
-                ("date_done", ">=", period_dt_start),
-                ("date_done", "<=", period_dt_end),
-                ("company_id", "=", self.contract_id.company_id.id),
-            ]
+            self._get_handling_picking_domain(
+                owner, "outgoing", period_dt_start, period_dt_end
+            )
         )
 
-        evidence = (incoming | outgoing).move_line_ids.filtered(
-            lambda move_line: move_line.state == "done" and move_line.quantity
-        )
-        if evidence.filtered(lambda move_line: move_line.owner_id != owner):
-            raise self._wms_handling_owner_error()
+        evidence = self._wms_handling_evidence(incoming | outgoing, owner)
 
         # A received pallet is the package the line puts the goods in; a shipped
         # pallet is the package the line takes them from.
@@ -646,6 +632,50 @@ class ContractLine(models.Model):
             total,
         )
         return total
+
+    def _get_handling_picking_domain(self, owner, picking_code, dt_start, dt_end):
+        """Done pickings of the period holding the client's goods.
+
+        The goods' owner decides, as for storage and risk coverage: a picking
+        with a line owned by the client counts whatever partner it names (a
+        contact of the client, a supplier, no listing). A picking naming the
+        client or one of its contacts is read too, so that its missing or
+        foreign owner evidence is reported, never silently skipped.
+        """
+        return [
+            "|",
+            ("partner_id.commercial_partner_id", "=", owner.commercial_partner_id.id),
+            ("move_line_ids.owner_id", "=", owner.id),
+            ("picking_type_code", "=", picking_code),
+            ("state", "=", "done"),
+            ("date_done", ">=", dt_start),
+            ("date_done", "<=", dt_end),
+            ("company_id", "=", self.contract_id.company_id.id),
+        ]
+
+    def _wms_handling_evidence(self, pickings, owner):
+        """Done lines of ``pickings`` that hold the client's own goods.
+
+        Billed on the exact owner, as storage and coverage are: a line of
+        another partner of the client's commercial entity (a contact holding
+        its own contract) is that partner's, and a line of an outside partner
+        on a picking found by its lines (a supplier's reception for several
+        clients) is that client's. A line without owner, or a line of an
+        outside partner on a picking naming the client's entity, is missing
+        or inconsistent evidence.
+        """
+        commercial = owner.commercial_partner_id
+        done = pickings.move_line_ids.filtered(
+            lambda move_line: move_line.state == "done" and move_line.quantity
+        )
+        for move_line in done:
+            line_owner = move_line.owner_id
+            if not line_owner or (
+                line_owner.commercial_partner_id != commercial
+                and move_line.picking_id.partner_id.commercial_partner_id == commercial
+            ):
+                raise self._wms_handling_owner_error()
+        return done.filtered(lambda move_line: move_line.owner_id == owner)
 
     def _wms_handling_owner_error(self):
         return UserError(
@@ -730,6 +760,7 @@ class ContractLine(models.Model):
         for pallet in pallets:
             pallet._wms_check_ready_for_risk_coverage()
 
+        pallets._wms_refresh_risk_coverage_amount()
         total = sum(pallets.mapped("risk_coverage_amount"))
         # TASK-055 fix cycle 1 (F-1, INV-029) : NE PAS marquer
         # ``risk_coverage_invoiced`` ici. À ce stade, l'appelant
@@ -1311,9 +1342,10 @@ class ContractLine(models.Model):
         Seuls les éléments datés du début du contrat à la veille de la
         période comptent. Rend ``[(premier jour du mois, quantité)]`` et
         mémorise les éléments comptés, rattachés après la création de la
-        facture. Une palette se facture au montant figé à sa réception, au
-        taux de la version en vigueur ce mois-là, et seulement si un tarif de
-        couverture y était en vigueur.
+        facture. Une palette se facture au taux de la version en vigueur le
+        jour de sa réception, relu à la facturation (la première version vaut
+        depuis toujours), et seulement si un tarif de couverture y était en
+        vigueur ; le montant n'est figé qu'une fois facturé.
         """
         self.ensure_one()
         if self.qty_type in ("wms_forfait", "wms_overrun_insurance"):
@@ -1340,6 +1372,7 @@ class ContractLine(models.Model):
                 continue
             for pallet in month_items:
                 pallet._wms_check_ready_for_risk_coverage()
+            month_items._wms_refresh_risk_coverage_amount()
             line._wms_stash_pending_risk_coverage(month_items, month)
             months.append((month, sum(month_items.mapped("risk_coverage_amount"))))
         return months

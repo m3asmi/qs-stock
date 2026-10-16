@@ -23,3 +23,4 @@ from . import test_late_entries  # noqa: F401
 from . import test_overrun_gap_deferral  # noqa: F401
 from . import test_invoice_print  # noqa: F401
 from . import test_dg_approval  # noqa: F401
+from . import test_oca_invoice_path  # noqa: F401

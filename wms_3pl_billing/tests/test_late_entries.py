@@ -15,6 +15,7 @@ from freezegun import freeze_time
 
 from odoo.exceptions import UserError
 from odoo.tests import tagged
+from odoo.tests.common import new_test_user
 
 from .common_received_pallets import create_received_pallets
 from .test_service_accessoire import ServiceAccessoireMixin
@@ -200,9 +201,9 @@ class TestLateServiceEvents(LateEntriesCase):
             september.write({"state": "draft"})
         self.assertEqual(september.state, "cancel")
 
-    def _oca_september_invoice(self):
-        """Septembre facturé par le bouton « Créer les factures » d'OCA :
-        une ligne post-payée qui ne porte aucune identité de période 3PL."""
+    def _oca_service_due_in_october(self):
+        """Une ligne post-payée qu'OCA tient pour due en octobre, et sa
+        prestation de septembre."""
         catalog = self._catalog("QA_LATE_OCA", "Étiquetage")
         self.env["contract.line"].create(
             {
@@ -224,17 +225,29 @@ class TestLateServiceEvents(LateEntriesCase):
             self.contract, catalog, date=datetime.date(2026, 9, 5), quantity=3.0
         )
         self.assertEqual(self.contract.recurring_next_date, OCT[0])
-        moves = self.contract.recurring_create_invoice()
+        return event
+
+    def _oca_september_invoice(self):
+        """Septembre facturé par OCA avant que son bouton ne refuse un contrat
+        3PL : une facture qui ne porte aucune identité de période 3PL."""
+        event = self._oca_service_due_in_october()
+        moves = self.env["account.move"].create(
+            self.contract._prepare_recurring_invoices_values()
+        )
         self.assertFalse(moves.x_wms_period_start)
         self.assertEqual(moves.invoice_line_ids.quantity, 3.0)
         return event, moves
 
-    def test_oca_create_invoices_links_the_services_it_bills(self):
-        """Le bouton « Créer les factures » d'OCA facture les prestations de
-        septembre : octobre ne les refacture pas."""
-        event, moves = self._oca_september_invoice()
-        self.assertEqual(event.invoice_line_id, moves.invoice_line_ids)
-        self.assertFalse(self._generate(self.contract, OCT))
+    def test_oca_create_invoices_refuses_the_services_of_a_3pl_contract(self):
+        """Le bouton « Créer les factures » d'OCA refuse le contrat : ses
+        prestations de septembre restent à la fin de mois de septembre."""
+        event = self._oca_service_due_in_october()
+        with self.assertRaisesRegex(UserError, "month-end billing"):
+            self.contract.recurring_create_invoice()
+        self.assertFalse(event.invoice_line_id)
+        self.assertEqual(self.contract.recurring_next_date, OCT[0])
+        september = self._generate(self.contract, SEP)
+        self.assertEqual(event.invoice_line_id.move_id, september)
 
     def test_history_of_oca_invoices_is_linked_at_upgrade(self):
         """Une facture OCA d'avant le lien : la mise à jour retrouve sa
@@ -248,6 +261,105 @@ class TestLateServiceEvents(LateEntriesCase):
         self.assertEqual(linked, event)
         self.assertEqual(event.invoice_line_id, moves.invoice_line_ids)
         self.assertFalse(self._generate(self.contract, OCT))
+
+    def _billing_users(self):
+        """Comptable, Resp. Admin et DG : tous administrateurs comptables."""
+        return tuple(
+            new_test_user(
+                self.env,
+                login="old_oca_%s" % name,
+                groups="base.group_user,account.group_account_manager" + extra,
+                company_id=self.env.company.id,
+            )
+            for name, extra in (
+                ("accountant", ""),
+                ("finance", ",wms_security.group_finance"),
+                ("dg", ",wms_3pl_billing.group_dg"),
+            )
+        )
+
+    def test_an_old_oca_invoice_is_posted_only_through_the_approval(self):
+        """Une facture OCA d'avant le refus n'a pas d'identité 3PL : elle passe
+        quand même par la vérification du Resp. Admin et la confirmation DG."""
+        _event, move = self._oca_september_invoice()
+        accountant, finance, dg = self._billing_users()
+        line = move.invoice_line_ids.with_user(accountant)
+        with self.assertRaisesRegex(UserError, "approval"):
+            line.write({"contract_line_id": False})
+        self.assertTrue(move.invoice_line_ids.contract_line_id)
+        # Se donner pour une régularisation la sortirait de l'approbation.
+        with self.assertRaisesRegex(UserError, "regularisation"):
+            line.write({"wms_regularisation_origin_id": line.id})
+        self.assertFalse(move.invoice_line_ids.wms_regularisation_origin_id)
+        self.assertTrue(move.x_wms_needs_approval, "the approval buttons show")
+        for post in (
+            lambda m: m.action_post(),
+            lambda m: m._post(soft=False),
+            lambda m: m.write({"state": "posted"}),
+        ):
+            with self.assertRaisesRegex(UserError, "cannot be posted"):
+                post(move.with_user(accountant))
+        self.assertEqual(move.state, "draft")
+
+        move.with_user(finance).action_wms_invoice_validate()
+        move.with_user(dg).action_wms_invoice_confirm()
+        self.assertEqual((move.state, move.x_wms_validation_state), ("posted", "invoiced"))
+
+    def _assert_gated(self, move, accountant):
+        self.assertTrue(move.x_wms_needs_approval)
+        with self.assertRaisesRegex(UserError, "cannot be posted"):
+            move.with_user(accountant).action_post()
+        self.assertEqual(move.state, "draft")
+
+    def test_an_old_oca_invoice_stays_gated_once_retyped_by_hand(self):
+        """Sa ligne 3PL supprimée et ressaisie à la main, la facture attend
+        toujours l'approbation ; la facture brouillon entière se supprime
+        comme avant."""
+        _event, move = self._oca_september_invoice()
+        accountant = self._billing_users()[0]
+        move.invoice_line_ids.with_user(accountant).unlink()
+        self.env["account.move.line"].with_user(accountant).create(
+            {"move_id": move.id, "name": "Typed by hand", "quantity": 3.0, "price_unit": 5.0}
+        )
+        self.assertFalse(move.invoice_line_ids.contract_line_id)
+        self._assert_gated(move, accountant)
+
+        move.with_user(accountant).unlink()
+        self.assertFalse(move.exists())
+
+    def test_an_old_oca_invoice_stays_gated_when_its_contract_line_changes_type(self):
+        _event, move = self._oca_september_invoice()
+        accountant = self._billing_users()[0]
+        move.invoice_line_ids.contract_line_id.write(
+            {"qty_type": "fixed", "wms_service_catalog_id": False}
+        )
+        self._assert_gated(move, accountant)
+        with self.assertRaisesRegex(UserError, "cannot be lifted"):
+            move.with_user(accountant).write({"x_wms_needs_approval": False})
+        self.assertTrue(move.x_wms_needs_approval)
+
+    def test_a_regularisation_origin_is_never_forged_on_a_line(self):
+        _event, move = self._oca_september_invoice()
+        accountant = self._billing_users()[0]
+        line = move.invoice_line_ids
+        Line = self.env["account.move.line"].with_user(accountant)
+        vals = {"move_id": move.id, "name": "Forged", "quantity": 1.0, "price_unit": 1.0}
+        with self.assertRaisesRegex(UserError, "regularisation action only"):
+            Line.create(dict(vals, wms_regularisation_origin_id=line.id))
+        with self.assertRaisesRegex(UserError, "regularisation action only"):
+            Line.with_context(default_wms_regularisation_origin_id=line.id).create(vals)
+        self.assertEqual(move.invoice_line_ids, line)
+
+    def test_a_cancelled_old_oca_invoice_keeps_its_contract_line_link(self):
+        """Annulée, la facture garde son lien : remise en brouillon, elle
+        attend toujours l'approbation."""
+        _event, move = self._oca_september_invoice()
+        accountant = self._billing_users()[0]
+        move.with_user(accountant).button_cancel()
+        self.assertEqual(move.state, "cancel")
+        with self.assertRaisesRegex(UserError, "approval"):
+            move.invoice_line_ids.with_user(accountant).write({"contract_line_id": False})
+        self.assertTrue(move.invoice_line_ids.contract_line_id)
 
     def test_a_billed_line_cannot_be_edited_while_its_invoice_stands(self):
         self._service_event(self.contract, self.film, date=datetime.date(2026, 9, 5))

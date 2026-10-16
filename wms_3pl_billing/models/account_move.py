@@ -10,6 +10,7 @@ from ._evidence_capability import (
     has_evidence_write_capability,
     with_evidence_write_capability,
 )
+from .contract_line import WMS_QTY_TYPE_KEYS
 
 _logger = logging.getLogger(__name__)
 
@@ -170,12 +171,53 @@ class AccountMove(models.Model):
         string="Billing Period End",
         copy=False,
     )
+    # Stored and sticky: computed once (install, upgrade, creation), then only
+    # ever raised by _wms_mark_needs_approval, never lowered but by the
+    # superuser. Recomputed from the lines, it would fall back to False as soon
+    # as a line, its contract line or its type changed.
+    x_wms_needs_approval = fields.Boolean(
+        string="Needs 3PL Approval",
+        compute="_compute_wms_needs_approval",
+        store=True,
+        copy=False,
+        help="A 3PL invoice: posted only by the DG confirmation.",
+    )
     x_wms_active_contract_period_key = fields.Char(
         compute="_compute_wms_active_contract_period_key",
         store=True,
         index=True,
         copy=False,
     )
+
+    # No @api.depends, deliberately: see the field.
+    def _compute_wms_needs_approval(self):
+        for move in self:
+            move.x_wms_needs_approval = move._wms_has_approval_marker()
+
+    def _wms_has_approval_marker(self):
+        """The 3PL identity, an approval under way, or a line billing a
+        ``wms_*`` contract line: the contract's own invoicing (OCA) produced
+        such moves without identity before it refused 3PL contracts. A surplus
+        regularisation is left out: it never waited for the DG confirmation."""
+        self.ensure_one()
+        # sudo: who posts does not necessarily read the contracts.
+        lines = self.sudo().invoice_line_ids.filtered(
+            lambda line: not line.wms_regularisation_origin_id
+        )
+        return bool(
+            self.x_wms_contract_id
+            or self.x_wms_validation_state != "draft"
+            or set(lines.contract_line_id.mapped("qty_type")) & WMS_QTY_TYPE_KEYS
+        )
+
+    def _wms_mark_needs_approval(self):
+        """Raise the flag of the moves that now carry a 3PL marker."""
+        to_mark = self.sudo().filtered(
+            lambda move: not move.x_wms_needs_approval
+            and move._wms_has_approval_marker()
+        )
+        if to_mark:
+            to_mark.write({"x_wms_needs_approval": True})
 
     @api.depends(
         "move_type",
@@ -248,7 +290,9 @@ class AccountMove(models.Model):
                         "contract and period."
                     )
                 )
-        return super().create(vals_list)
+        moves = super().create(vals_list)
+        moves._wms_mark_needs_approval()
+        return moves
 
     @api.model
     def _wms_billing_identity_contract(self, vals):
@@ -462,10 +506,7 @@ class AccountMove(models.Model):
         posting path reaches: the list and wizard posting, the autopost cron
         (``_post``) and a direct write.
         """
-        wms_invoices = self.filtered(
-            lambda m: m.x_wms_contract_id or m.x_wms_validation_state != "draft"
-        )
-        for move in wms_invoices:
+        for move in self.filtered("x_wms_needs_approval"):
             if move.x_wms_validation_state != "invoiced":
                 raise UserError(
                     _(
@@ -575,11 +616,22 @@ class AccountMove(models.Model):
             and not has_evidence_write_capability(self)
         ):
             raise UserError(_("3PL invoice identity cannot be changed directly."))
+        if "x_wms_needs_approval" in vals and not self.env.su:
+            raise UserError(
+                _("The 3PL approval requirement of an invoice cannot be lifted.")
+            )
         res = super().write(vals)
         if reset_approved:
             with_evidence_write_capability(reset_approved).write(
                 {"x_wms_validation_state": "draft"}
             )
+        if {
+            "x_wms_contract_id",
+            "x_wms_validation_state",
+            "invoice_line_ids",
+            "line_ids",
+        }.intersection(vals):
+            self._wms_mark_needs_approval()
         return res
 
     def button_cancel(self):
@@ -933,8 +985,26 @@ class AccountMoveLine(models.Model):
                         "financial evidence."
                     )
                 )
+        if (
+            (
+                any(vals.get("wms_regularisation_origin_id") for vals in vals_list)
+                or self.env.context.get("default_wms_regularisation_origin_id")
+            )
+            and not self.env.su
+            and not has_evidence_write_capability(self)
+        ):
+            # Une régularisation se passe de l'approbation 3PL : seule
+            # l'action de régularisation pose ce lien.
+            raise UserError(
+                _(
+                    "The regularisation origin of an invoice line is set by "
+                    "the regularisation action only."
+                )
+            )
         self._wms_freeze_contract_type(vals_list)
-        return super().create(vals_list)
+        lines = super().create(vals_list)
+        lines.move_id._wms_mark_needs_approval()
+        return lines
 
     @api.model
     def _wms_freeze_contract_type(self, vals_list):
@@ -1167,7 +1237,11 @@ class AccountMoveLine(models.Model):
                 )
             ],
         }
-        return self.env["account.move"].create(move_vals)
+        # The capability lets its line carry the regularisation origin.
+        move = with_evidence_write_capability(self.env["account.move"]).create(
+            move_vals
+        )
+        return move.with_env(self.env)
 
     def _wms_financial_evidence_moves(self, vals=None):
         if has_evidence_write_capability(self):
@@ -1201,7 +1275,54 @@ class AccountMoveLine(models.Model):
                     "before changing it."
                 )
             )
-        return super().write(vals)
+        if (
+            "wms_regularisation_origin_id" in vals
+            and not self.env.su
+            and not has_evidence_write_capability(self)
+        ):
+            # Une régularisation se passe de l'approbation 3PL : seule
+            # l'action de régularisation, à la création, pose ce lien.
+            raise UserError(
+                _(
+                    "The regularisation origin of an invoice line is set by "
+                    "the regularisation action only."
+                )
+            )
+        if "contract_line_id" in vals and self._wms_unlinks_unapproved_billing(
+            vals["contract_line_id"]
+        ):
+            raise UserError(
+                _(
+                    "This invoice line bills a 3PL contract line: its link "
+                    "cannot change before the Resp. Admin and DG approval of "
+                    "its invoice."
+                )
+            )
+        res = super().write(vals)
+        if {"contract_line_id", "move_id"}.intersection(vals):
+            self.move_id._wms_mark_needs_approval()
+        return res
+
+    def _wms_unapproved_billing_lines(self):
+        """The lines billing a ``wms_*`` contract line on an invoice not yet
+        approved."""
+        if self.env.su or has_evidence_write_capability(self):
+            return self.browse()
+        # sudo: who edits the line does not necessarily read the contracts.
+        return self.sudo().filtered(
+            lambda line: line.contract_line_id.qty_type in WMS_QTY_TYPE_KEYS
+            # Annulée aussi : remise en brouillon, elle se comptabiliserait.
+            and line.parent_state != "posted"
+            and line.move_id.x_wms_validation_state != "invoiced"
+        )
+
+    def _wms_unlinks_unapproved_billing(self, contract_line_id):
+        """Would the write move a line off its ``wms_*`` contract line before
+        its invoice is approved?"""
+        return any(
+            line.contract_line_id.id != contract_line_id
+            for line in self._wms_unapproved_billing_lines()
+        )
 
     def _wms_bills_services(self):
         """Une de ces lignes, d'une facture non annulée, porte-t-elle des
@@ -1234,4 +1355,6 @@ class AccountMoveLine(models.Model):
                     "before deleting it."
                 )
             )
+        # A deleted 3PL line leaves its invoice gated: x_wms_needs_approval
+        # is sticky.
         return super().unlink()

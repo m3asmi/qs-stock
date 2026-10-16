@@ -381,6 +381,42 @@ class TestExpectedReception(ReceptionListingCase):
         self.assertEqual(pallet.state, "stored")
         self.assertEqual(control.state, "validated")
 
+    def test_blind_whole_pallets_left_at_zero_stay_announced(self):
+        """À l'aveugle, la fiche s'enregistre avant le comptage. Une palette
+        jamais comptée, ou dont le comptage est ramené à zéro, n'est pas
+        reçue et reste telle qu'annoncée. Sans le circuit d'approbation
+        (wms_picking_workflow), aucune réception ne se valide : ce test vit
+        ici, les cas d'enregistrement seul dans test_derived_values."""
+        self.owner.wms_blind_reception = True
+        _listing, picking, pallets = self._confirmed_listing()
+        control = self._control(picking)
+        self.assertEqual(set(control.line_ids.mapped("carton_qty")), {0})
+        counted, untouched, reset = (
+            self._pallet(pallets, ref) for ref in ("R1-1", "R1-2", "R1-3")
+        )
+        lines = {line.pallet_id: line for line in control.line_ids}
+        lines[counted].write(
+            {
+                "carton_qty": 60,
+                "lot_id": counted.lot_line_ids.lot_id.id,
+                "expiry_date": counted.lot_line_ids.expiry_date,
+            }
+        )
+        lines[reset].write({"carton_qty": 30})
+        self.assertEqual(reset.carton_qty, 30)
+        lines[reset].write({"carton_qty": 0})
+        self.assertEqual(reset.carton_qty, 48, "set back to zero: announced again")
+        self.assertEqual(reset.lot_line_ids.carton_qty, 48)
+        self._validate(picking)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(counted.state, "stored")
+        for pallet, cartons in ((untouched, 60), (reset, 48)):
+            self.assertFalse(pallet.package_id.quant_ids, "left at zero: not received")
+            self.assertEqual(pallet.state, "draft")
+            self.assertEqual(pallet.carton_qty, cartons)
+            self.assertEqual(pallet.lot_line_ids.carton_qty, cartons)
+        self.assertTrue(control.gap_observation)
+
     def test_second_truck_is_prefilled_and_aligned(self):
         listing, picking, pallets = self._confirmed_listing()
         listing.wms_split_delivery = True

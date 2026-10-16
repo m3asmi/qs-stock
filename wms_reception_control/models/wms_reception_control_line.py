@@ -693,15 +693,17 @@ class WmsReceptionControlLine(models.Model):
         that lot only; the pallet then holds the sum of its lots, all written
         in one go so that the pallet's lot total holds at every write.
 
-        A lot counted at zero (absent, or not yet counted in blind
-        reception) leaves its lot as announced, as a pallet counted at zero
-        stays announced: a lot line carries at least one carton.
+        A lot or a whole pallet counted at zero (absent, or not yet counted
+        in blind reception) shows what its listing announced, even after an
+        earlier count (``_wms_restore_announced_cartons``): a pallet and its
+        lot lines carry at least one carton.
         """
         by_lot = self.filtered(
             lambda line: line.pallet_lot_id.pallet_id == line.pallet_id
         )
-        counted = by_lot.filtered(lambda line: line.carton_qty > 0)
-        for pallet, lines in counted.grouped("pallet_id").items():
+        counted = self.filtered(lambda line: line.carton_qty > 0)
+        (self - counted).filtered("pallet_id")._wms_restore_announced_cartons()
+        for pallet, lines in (counted & by_lot).grouped("pallet_id").items():
             cartons = {line.pallet_lot_id: line.carton_qty for line in lines}
             pallet.write(
                 {
@@ -715,7 +717,7 @@ class WmsReceptionControlLine(models.Model):
                     ],
                 }
             )
-        for line in self - by_lot:
+        for line in counted - by_lot:
             pallet = line.pallet_id
             values = line._wms_pallet_lot_values()
             if len(pallet.lot_line_ids) == 1:
@@ -736,6 +738,68 @@ class WmsReceptionControlLine(models.Model):
                 )
             elif not pallet.lot_line_ids:
                 pallet.carton_qty = line.carton_qty
+
+    def _wms_restore_announced_cartons(self):
+        """Give lines counted at zero their pallet back as the listing announced it.
+
+        Each pallet lot these lines control takes back its own announcement
+        (``announced_*``, stored by the listing confirmation): a count can
+        write a lot or a technical pending lot onto it, which a reset must
+        not leave behind. A pallet lot without an announcement (entered by
+        hand, recreated) keeps what it holds. A pallet without lot lines
+        takes back the cartons of its listing lines; with no listing line
+        (unannounced reception), it keeps what it holds.
+        """
+        for pallet, lines in self.grouped("pallet_id").items():
+            allocations = pallet.lot_line_ids
+            if not allocations:
+                listed = lines.control_id.listing_id.line_ids.filtered(
+                    lambda listing_line, pallet=pallet: (
+                        listing_line.state == "imported"
+                        and listing_line.pallet_id == pallet
+                    )
+                )
+                cartons = sum(listed.mapped("quantity"))
+                if cartons > 0 and pallet.carton_qty != cartons:
+                    pallet.carton_qty = cartons
+                continue
+            if lines.filtered(
+                lambda line, pallet=pallet: line.pallet_lot_id.pallet_id != pallet
+            ):
+                reset = allocations if len(allocations) == 1 else allocations.browse()
+            else:
+                reset = lines.pallet_lot_id
+            restored = {}
+            for allocation in reset.filtered(lambda lot: lot.announced_carton_qty > 0):
+                announced = {
+                    "lot_id": allocation.announced_lot_id.id,
+                    "expiry_date": allocation.announced_expiry_date,
+                    "carton_qty": allocation.announced_carton_qty,
+                    "residual_carton_qty": allocation.announced_carton_qty,
+                }
+                current = {
+                    "lot_id": allocation.lot_id.id,
+                    "expiry_date": allocation.expiry_date,
+                    "carton_qty": allocation.carton_qty,
+                    "residual_carton_qty": allocation.residual_carton_qty,
+                }
+                if announced != current:
+                    restored[allocation] = announced
+            if restored:
+                pallet.write(
+                    {
+                        "carton_qty": sum(
+                            restored[allocation]["carton_qty"]
+                            if allocation in restored
+                            else allocation.carton_qty
+                            for allocation in allocations
+                        ),
+                        "lot_line_ids": [
+                            (1, allocation.id, values)
+                            for allocation, values in restored.items()
+                        ],
+                    }
+                )
 
     def _suggest_location(self):
         """Contrôle Emplacement : proposition via le moteur optionnel.

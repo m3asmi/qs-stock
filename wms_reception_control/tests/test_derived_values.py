@@ -30,6 +30,18 @@ from odoo.addons.wms_reception_listing.models.security import (
 )
 
 
+def _announced_lot(lot, expiry, cartons):
+    """Une ligne de lot telle que la confirmation d'un listing la crée."""
+    return {
+        "lot_id": lot.id,
+        "expiry_date": expiry,
+        "carton_qty": cartons,
+        "announced_lot_id": lot.id,
+        "announced_expiry_date": expiry,
+        "announced_carton_qty": cartons,
+    }
+
+
 class DerivedValuesCase(TransactionCase):
     """Fixture commune, sans test : réception, client, article, palettes."""
 
@@ -128,16 +140,37 @@ class DerivedValuesCase(TransactionCase):
         second.write(
             {
                 "lot_line_ids": [
-                    Command.create(
-                        {"lot_id": lot_2.id, "expiry_date": date(2027, 2, 28), "carton_qty": 6}
-                    ),
-                    Command.create(
-                        {"lot_id": lot_3.id, "expiry_date": date(2027, 3, 31), "carton_qty": 4}
-                    ),
+                    Command.create(_announced_lot(lot_2, date(2027, 2, 28), 6)),
+                    Command.create(_announced_lot(lot_3, date(2027, 3, 31), 4)),
                 ]
             }
         )
         return picking, listing, first, second
+
+    def _confirm_lot(self, pallet):
+        """Comme une confirmation de listing : la palette entière porte son lot."""
+        lot = self.env["stock.lot"].search([("name", "=", "PF-1")])
+        pallet.write(
+            {"lot_line_ids": [Command.create(_announced_lot(lot, date(2027, 1, 31), 10))]}
+        )
+
+    def _sheet(self, picking):
+        form = Form(self.env["wms.reception.control"])
+        form.picking_id = picking
+        form.arrival_datetime = datetime(2026, 9, 23, 8, 0)
+        form.truck_plate = "12345-A-6"
+        return form
+
+    def _count(self, control, pallet, cartons, allocation=False):
+        line = control.line_ids.filtered(
+            lambda line: line.pallet_id == pallet
+            and (not allocation or line.pallet_lot_id == allocation)
+        )
+        with Form(control) as form, form.line_ids.edit(
+            list(control.line_ids).index(line)
+        ) as edit:
+            edit.carton_qty = cartons
+        return line
 
 
 @tagged("post_install", "-at_install")
@@ -353,6 +386,22 @@ class TestBlindReception(DerivedValuesCase):
         control = form.save()
         self.assertFalse(control.gap_observation)
 
+    def test_a_blind_sheet_is_saved_before_counting(self):
+        """La fiche d'un client à l'aveugle s'enregistre avant tout comptage :
+        ses palettes, entières ou multi-lots, restent telles qu'annoncées."""
+        self.env.company.wms_accept_multi_lot_pallet = True
+        picking, _listing, first, second = self._setup_listing()
+        self._confirm_lot(first)
+        self.owner.wms_blind_reception = True
+        control = self._sheet(picking).save()
+        self.assertEqual(len(control.line_ids), 3)
+        self.assertEqual(set(control.line_ids.mapped("carton_qty")), {0})
+        self.assertEqual(first.carton_qty, 10)
+        self.assertEqual(first.lot_line_ids.carton_qty, 10)
+        self.assertEqual(first.lot_line_ids.lot_id.name, "PF-1")
+        self.assertEqual(second.carton_qty, 10)
+        self.assertEqual(sorted(second.lot_line_ids.mapped("carton_qty")), [4, 6])
+
     def test_another_client_keeps_the_prefilled_sheet(self):
         picking, _first = self._blind_listing()
         self.owner.wms_blind_reception = False
@@ -361,3 +410,144 @@ class TestBlindReception(DerivedValuesCase):
         with form.line_ids.edit(0) as line:
             self.assertEqual(line.carton_qty, 10)
             self.assertEqual(line.lot_id.name, "PF-1")
+
+
+@tagged("post_install", "-at_install")
+class TestPalletCountedAtZero(DerivedValuesCase):
+    """Une palette, ou un lot, compté à zéro montre ce que le listing annonce."""
+
+    def test_a_whole_pallet_set_to_zero_stays_announced(self):
+        picking, _listing, first, _second = self._setup_listing()
+        self._confirm_lot(first)
+        control = self._sheet(picking).save()
+        line = self._count(control, first, 0)
+        self.assertEqual(line.quantity, 0, "la quantité suit les cartons")
+        self.assertEqual(first.carton_qty, 10)
+        self.assertEqual(first.lot_line_ids.carton_qty, 10)
+
+    def test_a_count_set_back_to_zero_shows_the_announcement_again(self):
+        picking, _listing, first, _second = self._setup_listing()
+        self._confirm_lot(first)
+        control = self._sheet(picking).save()
+        self._count(control, first, 7)
+        self.assertEqual(first.carton_qty, 7, "le comptage va à la palette")
+        self._count(control, first, 0)
+        self.assertEqual(first.carton_qty, 10, "remise à zéro : l'annonce")
+        self.assertEqual(first.residual_carton_qty, 10)
+        self.assertEqual(first.lot_line_ids.carton_qty, 10)
+        self.assertEqual(first.lot_line_ids.residual_carton_qty, 10)
+
+    def test_a_pallet_without_lot_line_shows_the_announcement_again(self):
+        picking, _listing, first, _second = self._setup_listing()
+        form = self._sheet(picking)
+        with form.line_ids.edit(0) as line:
+            line.carton_qty = 7
+            line.lot_id = self.env["stock.lot"]
+            line.expiry_date = False
+        control = form.save()
+        self.assertEqual(first.carton_qty, 7)
+        self.assertFalse(first.lot_line_ids)
+        self._count(control, first, 0)
+        self.assertEqual(first.carton_qty, 10)
+        self.assertEqual(first.residual_carton_qty, 10)
+
+    def test_a_lot_count_set_back_to_zero_shows_its_announcement_again(self):
+        self.env.company.wms_accept_multi_lot_pallet = True
+        picking, _listing, _first, second = self._setup_listing()
+        control = self._sheet(picking).save()
+        lot_2 = second.lot_line_ids.filtered(lambda lot: lot.lot_id.name == "PF-2")
+        self._count(control, second, 5, lot_2)
+        self.assertEqual((lot_2.carton_qty, second.carton_qty), (5, 9))
+        self._count(control, second, 0, lot_2)
+        self.assertEqual((lot_2.carton_qty, second.carton_qty), (6, 10))
+        self.assertEqual(second.residual_carton_qty, 10)
+
+    def test_a_blind_lot_reset_gets_back_its_announced_lot(self):
+        """Compté sans lot, le lot de palette prend le lot d'attente ; remis à
+        zéro, il retrouve le lot, la DLC et les cartons annoncés."""
+        self.env.company.wms_accept_multi_lot_pallet = True
+        self.product.tracking = "lot"
+        picking, _listing, _first, second = self._setup_listing()
+        self.owner.wms_blind_reception = True
+        control = self._sheet(picking).save()
+        lot_2 = second.lot_line_ids.filtered(lambda lot: lot.lot_id.name == "PF-2")
+        self._count(control, second, 5, lot_2)
+        self.assertTrue(lot_2.lot_id.name.startswith("PENDING-"))
+        self.assertEqual(second.carton_qty, 9)
+        self._count(control, second, 0, lot_2)
+        self.assertEqual(
+            (lot_2.lot_id.name, lot_2.expiry_date, lot_2.carton_qty),
+            ("PF-2", date(2027, 2, 28), 6),
+        )
+        self.assertEqual(second.carton_qty, 10)
+        self.assertEqual(
+            sorted(second.lot_line_ids.lot_id.mapped("name")), ["PF-2", "PF-3"]
+        )
+
+    def test_a_recreated_lot_keeps_its_values_at_a_blind_zero_save(self):
+        """Une ligne de lot recréée n'a pas d'annonce : une fiche à l'aveugle
+        enregistrée à zéro ne lui prête pas celle d'un autre lot."""
+        self.env.company.wms_accept_multi_lot_pallet = True
+        picking, _listing, _first, second = self._setup_listing()
+        lot_2 = second.lot_line_ids.filtered(lambda lot: lot.lot_id.name == "PF-2")
+        second.write(
+            {
+                "lot_line_ids": [
+                    Command.delete(lot_2.id),
+                    Command.create(
+                        {
+                            "lot_id": lot_2.lot_id.id,
+                            "expiry_date": date(2027, 2, 15),
+                            "carton_qty": 6,
+                        }
+                    ),
+                ]
+            }
+        )
+        before = {
+            lot.id: (lot.lot_id.name, lot.expiry_date, lot.carton_qty)
+            for lot in second.lot_line_ids
+        }
+        self.owner.wms_blind_reception = True
+        self._sheet(picking).save()
+        self.assertEqual(
+            {
+                lot.id: (lot.lot_id.name, lot.expiry_date, lot.carton_qty)
+                for lot in second.lot_line_ids
+            },
+            before,
+        )
+        self.assertEqual(second.carton_qty, 10)
+
+    def test_a_blind_whole_pallet_reset_gets_back_its_announced_lot(self):
+        self.product.tracking = "lot"
+        picking, _listing, first, _second = self._setup_listing()
+        self._confirm_lot(first)
+        self.owner.wms_blind_reception = True
+        control = self._sheet(picking).save()
+        self._count(control, first, 7)
+        self.assertTrue(first.lot_line_ids.lot_id.name.startswith("PENDING-"))
+        self._count(control, first, 0)
+        self.assertEqual(
+            (
+                first.lot_line_ids.lot_id.name,
+                first.lot_line_ids.expiry_date,
+                first.lot_line_ids.carton_qty,
+                first.carton_qty,
+            ),
+            ("PF-1", date(2027, 1, 31), 10, 10),
+        )
+
+    def test_an_unannounced_pallet_keeps_its_last_count(self):
+        """Sans listing, rien n'est annoncé : la palette garde son dernier
+        comptage."""
+        pallet = self._make_pallet()
+        form = self._sheet(self._make_picking())
+        with form.line_ids.new() as line:
+            line.pallet_id = pallet
+            line.uom_id = self.product.uom_id
+            line.carton_qty = 7
+        control = form.save()
+        self.assertEqual(pallet.carton_qty, 7)
+        self._count(control, pallet, 0)
+        self.assertEqual(pallet.carton_qty, 7)

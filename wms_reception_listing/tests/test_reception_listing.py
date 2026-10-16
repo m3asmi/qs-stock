@@ -412,6 +412,36 @@ class TestReceptionListing(ReceptionListingCase):
         self.assertEqual(pallets.carton_qty, 10)
         self.assertEqual(len(pallets.lot_line_ids), 2)
         self.assertEqual(sum(pallets.lot_line_ids.mapped("carton_qty")), 10)
+        # Chaque ligne de lot garde son annonce, que le comptage ne réécrit pas.
+        self.assertEqual(
+            sorted(
+                (lot.announced_lot_id.name, lot.announced_expiry_date, lot.announced_carton_qty)
+                for lot in pallets.lot_line_ids
+            ),
+            [("LOT-1", date(2027, 1, 1), 5), ("LOT-2", date(2027, 2, 1), 5)],
+        )
+        for lot in pallets.lot_line_ids:
+            self.assertEqual(lot.announced_lot_id, lot.lot_id)
+        # Seul le serveur l'écrit : un magasinier ne la forge pas par RPC.
+        stock_user = self.env["res.users"].create(
+            {
+                "name": "Magasinier annonce",
+                "login": "listing_announcement_stock_user",
+                "group_ids": [(6, 0, self.env.ref("stock.group_stock_user").ids)],
+            }
+        )
+        allocation = pallets.lot_line_ids[0]
+        with self.assertRaisesRegex(AccessError, "server-managed"):
+            allocation.with_user(stock_user).write({"announced_carton_qty": 99})
+        with self.assertRaisesRegex(AccessError, "server-managed"):
+            self.env["wms.pallet.lot"].with_user(stock_user).create(
+                {"pallet_id": pallets.id, "carton_qty": 1, "announced_carton_qty": 1}
+            )
+        with self.assertRaisesRegex(AccessError, "server-managed"):
+            self.env["wms.pallet.lot"].with_user(stock_user).with_context(
+                default_announced_carton_qty=1
+            ).create({"pallet_id": pallets.id, "carton_qty": 1})
+        self.assertEqual(allocation.announced_carton_qty, 5)
 
     def test_same_pallet_same_lot_with_different_client_refs_is_aggregated(self):
         rows = [

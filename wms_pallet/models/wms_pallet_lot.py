@@ -4,9 +4,12 @@
 """Audit Lot to complete / Expiry date to complete on Pallet reference data."""
 
 from odoo import _, api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import AccessError, ValidationError
 
 _TRACEABILITY_AUDIT_TOKEN = object()
+_ANNOUNCED_FIELDS = frozenset(
+    {"announced_lot_id", "announced_expiry_date", "announced_carton_qty"}
+)
 
 
 class WmsPalletLot(models.Model):
@@ -37,6 +40,18 @@ class WmsPalletLot(models.Model):
         copy=False,
         help="Cartons encore présents pour ce lot, après imputation FEFO des sorties.",
     )
+    # L'annonce du listing, gardée telle quelle : le comptage réécrit lot,
+    # DLC et cartons, et une remise à zéro rend à la ligne sa propre annonce.
+    # Vide pour une ligne saisie à la main ou née hors listing.
+    announced_lot_id = fields.Many2one(
+        comodel_name="stock.lot", string="Announced Lot", readonly=True, copy=False
+    )
+    announced_expiry_date = fields.Date(
+        string="Announced Expiry Date", readonly=True, copy=False
+    )
+    announced_carton_qty = fields.Integer(
+        string="Announced Cartons", readonly=True, copy=False
+    )
 
     _carton_qty_positive = models.Constraint(
         "CHECK(carton_qty > 0)",
@@ -49,6 +64,13 @@ class WmsPalletLot(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        # Un défaut de contexte remplit le champ hors des valeurs : il compte.
+        context_defaults = {
+            key[len("default_"):]
+            for key in self.env.context
+            if key.startswith("default_")
+        }
+        self._check_announcement_write(set().union(context_defaults, *vals_list))
         for vals in vals_list:
             # Une ligne naît pleine, comme la palette qui la porte.
             if not vals.get("residual_carton_qty"):
@@ -57,6 +79,12 @@ class WmsPalletLot(models.Model):
         lines.pallet_id._wms_schedule_lot_sum_check()
         lines._post_traceability_line_changes({})
         return lines
+
+    def _check_announcement_write(self, field_names):
+        """L'annonce ne s'écrit que par le serveur (confirmation du listing) :
+        une remise à zéro au contrôle la rend telle quelle à la ligne."""
+        if not self.env.su and _ANNOUNCED_FIELDS & set(field_names):
+            raise AccessError(_("The announcement of a pallet lot is server-managed."))
 
     def _traceability_line_values(self):
         return {
@@ -149,6 +177,7 @@ class WmsPalletLot(models.Model):
         contrôle est enregistré dans `cr.precommit` et joué une fois, au flush,
         quand l'imputation est complète (cf. `wms.pallet._wms_schedule_lot_sum_check`).
         """
+        self._check_announcement_write(vals.keys())
         pallets = self.pallet_id
         traceability_changed = bool(
             {"lot_id", "expiry_date", "pallet_id"} & vals.keys()

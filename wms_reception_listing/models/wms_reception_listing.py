@@ -660,7 +660,19 @@ class WmsReceptionListing(models.Model):
             line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
                 {"state": "imported", "pallet_id": pallet.id}
             )
-        lot_model.create(list(lot_quantities.values()))
+        vals_list = list(lot_quantities.values())
+        allocations = lot_model.create(vals_list)
+        # Chaque ligne de lot garde son annonce : une remise à zéro au
+        # contrôle la lui rend, même après qu'un comptage l'a réécrite.
+        # Réservée au serveur (wms.pallet.lot), d'où sudo.
+        for allocation, vals in zip(allocations, vals_list):
+            allocation.sudo().write(
+                {
+                    "announced_lot_id": vals["lot_id"],
+                    "announced_expiry_date": vals["expiry_date"],
+                    "announced_carton_qty": vals["carton_qty"],
+                }
+            )
 
     def _finalize_materialization(self):
         """Create the forecast receipt, transfer the source file, and confirm."""

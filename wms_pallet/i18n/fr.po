@@ -583,6 +583,12 @@ msgstr "Les entrées d'audit de traçabilité palette sont immuables."
 
 #. module: wms_pallet
 #. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet_lot.py:0
+msgid "The announcement of a pallet lot is server-managed."
+msgstr "L'annonce d'un lot de palette est gérée par le serveur."
+
+#. module: wms_pallet
+#. odoo-python
 #: code:addons/wms_pallet/models/mail_activity.py:0
 msgid "Pallet traceability audit entries cannot be created manually."
 msgstr "Les entrées d'audit de traçabilité palette ne peuvent pas être créées manuellement."

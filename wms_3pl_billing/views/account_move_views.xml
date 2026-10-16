@@ -7,25 +7,26 @@
         <field name="inherit_id" ref="account.view_move_form"/>
         <field name="arch" type="xml">
             <xpath expr="//header" position="inside">
+                <field name="x_wms_needs_approval" invisible="1"/>
                 <field name="x_wms_validation_state" widget="statusbar"
                        statusbar_visible="draft,validated,invoiced"
-                       invisible="not x_wms_contract_id"/>
+                       invisible="not x_wms_needs_approval"/>
                 <button name="action_wms_invoice_validate" type="object"
                         string="Validate Invoice (Resp. Admin)"
-                        invisible="not x_wms_contract_id or x_wms_validation_state != 'draft'"
+                        invisible="not x_wms_needs_approval or x_wms_validation_state != 'draft'"
                         groups="wms_3pl_billing.group_resp_admin"
                         class="oe_highlight"/>
                 <button name="action_wms_invoice_confirm" type="object"
                         string="Confirm and Post (DG)"
                         confirm="Confirm this invoice and post it?"
-                        invisible="not x_wms_contract_id or x_wms_validation_state != 'validated'"
+                        invisible="not x_wms_needs_approval or x_wms_validation_state != 'validated'"
                         groups="wms_3pl_billing.group_dg"
                         class="oe_highlight"/>
             </xpath>
             <!-- Native "Confirm" is refused by action_post until DG confirmation:
                  hide it until then, so each 3PL state shows one primary button. -->
             <xpath expr="//header/button[@name='action_post'][contains(@invisible, &quot;move_type == 'entry' or&quot;)]" position="attributes">
-                <attribute name="invisible" add="(x_wms_contract_id and x_wms_validation_state != 'invoiced') or x_wms_validation_state == 'validated'" separator=" or "/>
+                <attribute name="invisible" add="(x_wms_needs_approval and x_wms_validation_state != 'invoiced') or x_wms_validation_state == 'validated'" separator=" or "/>
             </xpath>
 
             <!-- 3PL billing info before invoice lines -->

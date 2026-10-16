@@ -1061,16 +1061,42 @@ class ContractContract(models.Model):
                     }
                 )
 
+    @api.model
+    def _get_contracts_to_invoice_domain(self, date_ref=None):
+        """Le planificateur d'OCA, s'il est réactivé, ne choisit aucun contrat
+        que la fin de mois facture : il passe sans erreur, et facture encore
+        les autres contrats de la société."""
+        domain = super()._get_contracts_to_invoice_domain(date_ref)
+        domain.append(
+            (
+                "contract_line_ids",
+                "not any",
+                [
+                    ("qty_type", "in", list(WMS_QTY_TYPE_KEYS)),
+                    ("is_canceled", "=", False),
+                ],
+            )
+        )
+        return domain
+
     def _recurring_create_invoice(self, date_ref=False):
-        """Le bouton « Créer les factures » d'OCA facture lui aussi les
-        prestations et la couverture du risque : il les relie à ses lignes
-        comme la fin de mois, sinon elles reviendraient en retard le mois
-        suivant et seraient facturées deux fois."""
-        moves = super()._recurring_create_invoice(date_ref)
-        for move in moves:
-            self._wms_link_risk_coverage_invoice_lines(move)
-            self._wms_link_service_event_invoice_lines(move)
-        return moves
+        """La fin de mois est le seul générateur d'un contrat qui a des lignes
+        3PL (``data/wms_disarm_oca_invoice_cron.xml``).
+
+        La facture d'OCA n'a ni contrat ni période 3PL : la fin de mois ne la
+        voit pas et refacture le mois, et le contrôle Resp. Admin / DG ne
+        s'applique pas à elle. Le bouton « Créer les factures » la refuse."""
+        for contract in self:
+            if self._wms_billable_contract_lines(contract):
+                raise UserError(
+                    _(
+                        "Contract '%(contract)s' has 3PL billing lines: only the "
+                        "month-end billing invoices it, for its period and "
+                        "through the Resp. Admin and DG approval.",
+                        contract=contract.name or "",
+                    )
+                )
+        return super()._recurring_create_invoice(date_ref)
 
     def _wms_link_service_event_invoice_lines(self, move):
         """Relier chaque prestation facturée à sa ligne de facture.

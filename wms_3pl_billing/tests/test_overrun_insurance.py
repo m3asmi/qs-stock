@@ -18,6 +18,7 @@ import datetime
 
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests import tagged
+from odoo.tests.common import new_test_user
 
 from .common_overrun_billing import TestWmsOverrunBillingBase
 
@@ -355,6 +356,25 @@ class TestWmsOverrunInsuranceRegularisation(TestWmsOverrunInsuranceBase):
         self.assertAlmostEqual(line.price_subtotal, 170.00, places=2)
         self.assertAlmostEqual(line.wms_regularisation_delta, 170.00, places=2)
         self.assertAlmostEqual(self.origin.wms_surplus_total_billed, 1020.00, places=2)
+
+    def test_a_regularisation_posts_without_the_3pl_approval_as_before(self):
+        """La pièce de régularisation, émise par le Resp. Admin, n'a jamais
+        attendu la confirmation DG : elle se valide comme avant."""
+        resp_admin = new_test_user(
+            self.env,
+            login="wms_regularisation_resp_admin",
+            groups="base.group_user,account.group_account_manager,"
+            "wms_security.group_finance",
+            company_id=self.env.company.id,
+        )
+        origin = self.origin.with_user(resp_admin)
+        origin.write({"wms_surplus_real_value": 600000.0})
+        action = origin.action_wms_regularise_overrun_insurance()
+        move = self.env["account.move"].with_user(resp_admin).browse(action["res_id"])
+        self.assertEqual(move.invoice_line_ids.wms_regularisation_origin_id, self.origin)
+        move.action_post()
+        self.assertEqual(move.state, "posted")
+        self.assertFalse(move.x_wms_needs_approval)
 
     def test_successive_regularisations_never_re_emit_the_full_amount(self):
         """Le second écart part du cumul, pas du montant d'origine."""

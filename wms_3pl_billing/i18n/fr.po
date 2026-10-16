@@ -285,6 +285,12 @@ msgstr "Le contrat « %(contract)s » se termine avant de commencer."
 #. module: wms_3pl_billing
 #. odoo-python
 #: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Contract '%(contract)s' has 3PL billing lines: only the month-end billing invoices it, for its period and through the Resp. Admin and DG approval."
+msgstr "Le contrat « %(contract)s » a des lignes de facturation 3PL : seule la facturation de fin de mois le facture, pour sa période et après l'approbation du Resp. Admin et de la DG."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
 msgid "Contract '%(contract)s' has a non-positive renewal term; a tacit renewal can only move the end date forward."
 msgstr "Le contrat « %(contract)s » a une durée de renouvellement non positive : un renouvellement tacite ne peut que reporter la date de fin en avant."
 
@@ -1080,6 +1086,36 @@ msgstr "Cette facture est une preuve comptable immuable : %(fields)s."
 #: code:addons/wms_3pl_billing/models/account_move.py:0
 msgid "This invoice line belongs to immutable financial evidence: %(fields)s."
 msgstr "Cette ligne de facture appartient à une preuve comptable immuable : %(fields)s."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "This invoice line bills a 3PL contract line: its link cannot change before the Resp. Admin and DG approval of its invoice."
+msgstr "Cette ligne de facture facture une ligne de contrat 3PL : son lien ne peut pas changer avant l'approbation de sa facture par le Resp. Admin et la DG."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "The 3PL approval requirement of an invoice cannot be lifted."
+msgstr "L'exigence d'approbation 3PL d'une facture ne peut pas être levée."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "The regularisation origin of an invoice line is set by the regularisation action only."
+msgstr "L'origine de régularisation d'une ligne de facture n'est posée que par l'action de régularisation."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_bank_statement_line__x_wms_needs_approval
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move__x_wms_needs_approval
+msgid "Needs 3PL Approval"
+msgstr "Approbation 3PL requise"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_account_bank_statement_line__x_wms_needs_approval
+#: model:ir.model.fields,help:wms_3pl_billing.field_account_move__x_wms_needs_approval
+msgid "A 3PL invoice: posted only by the DG confirmation."
+msgstr "Une facture 3PL : seule la confirmation de la DG la comptabilise."
 
 #. module: wms_3pl_billing
 #. odoo-python

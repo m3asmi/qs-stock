@@ -46,17 +46,27 @@ class TestLevelScan(TransactionCase):
             "wms_depth_position"
         )
         cls.owner = cls.env["res.partner"].create({"name": "Client niveau"})
-        cls.product = cls.env["product.product"].create(
-            {"name": "Article niveau", "is_storable": True}
+        # Une catégorie sanitaire : une couche client (ONSSA) l'exige sur tout
+        # article stockable.
+        category = cls.env["wms.zone.category"].create(
+            {"name": "Niveau catégorie", "code": "LEVEL_SCAN_CAT"}
         )
-        cls.other_product = cls.env["product.product"].create(
-            {"name": "Autre article niveau", "is_storable": True}
+        cls.product, cls.other_product = cls.env["product.product"].create(
+            [
+                {
+                    "name": name,
+                    "is_storable": True,
+                    "wms_zone_category_id": category.id,
+                }
+                for name in ("Article niveau", "Autre article niveau")
+            ]
         )
         cls.package = cls.env["stock.package"].create({"name": "PAL-NIVEAU-1"})
         cls.env["wms.pallet"].create(
             {
                 "owner_id": cls.owner.id,
                 "product_id": cls.product.id,
+                "sanitary_category_id": category.id,
                 "carton_qty": 10,
                 "dimension_id": cls.env.ref("wms_pallet.pallet_dimension_euro").id,
                 "package_id": cls.package.id,

@@ -18,12 +18,24 @@ class TestPalletFormReaders(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # Une catégorie sanitaire : une couche client (ONSSA) l'exige sur tout
+        # article stockable.
+        category = cls.env["wms.zone.category"].create(
+            {"name": "Reader category", "code": "READER_CAT"}
+        )
         cls.pallet = cls.env["wms.pallet"].create(
             {
                 "owner_id": cls.env["res.partner"].create({"name": "Reader owner"}).id,
                 "product_id": cls.env["product.product"]
-                .create({"name": "Reader article", "is_storable": True})
+                .create(
+                    {
+                        "name": "Reader article",
+                        "is_storable": True,
+                        "wms_zone_category_id": category.id,
+                    }
+                )
                 .id,
+                "sanitary_category_id": category.id,
                 "carton_qty": 10,
                 "dimension_id": cls.env.ref("wms_pallet.pallet_dimension_euro").id,
             }

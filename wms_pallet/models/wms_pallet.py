@@ -488,9 +488,13 @@ class WmsPallet(models.Model):
         une quantité résiduelle périmée. C'est aussi le chemin de remédiation
         d'une palette dont l'état aurait déjà été corrompu en base : il doit
         donc converger sans jamais lever, d'où `strict=False`.
+
+        Une palette annulée n'a jamais été reçue : elle garde son colis sans
+        stock, et son état ne change plus. Le recalcul la laisse telle quelle,
+        sans quoi il l'écrirait « épuisée » et la sélection entière échouerait.
         """
         for pallet in self:
-            if not pallet.package_id:
+            if not pallet.package_id or pallet.state == "cancelled":
                 continue
             pallet._wms_sync_from_quants(strict=False)
 

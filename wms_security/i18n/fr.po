@@ -64,3 +64,9 @@ msgstr "Expédition"
 #: model:ir.ui.menu,name:wms_security.menu_wms_ops_storage
 msgid "Storage"
 msgstr "Stockage"
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/stock_move_line.py:0
+msgid "Only a stock user can create, change or delete a move line."
+msgstr "Seul un utilisateur du stock peut créer, modifier ou supprimer une ligne de mouvement."

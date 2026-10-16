@@ -1120,7 +1120,11 @@ class TestLocationEngine(TransactionCase):
             {"name": "Meme article seulement", "allow_new_product": "same"}
         )
         other_product = self.env["product.product"].create(
-            {"name": "Autre article", "is_storable": True}
+            {
+                "name": "Autre article",
+                "is_storable": True,
+                "wms_zone_category_id": category.id,
+            }
         )
         zone = self.Location.create(
             {

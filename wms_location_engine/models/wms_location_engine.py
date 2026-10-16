@@ -169,8 +169,9 @@ class WmsLocationEngine(models.AbstractModel):
 
         Décision du 11 octobre 2026 : dépasser la capacité d'un emplacement
         avertit et reste possible. Les règles sont celles du post-filtre du
-        moteur — ``_check_can_be_used`` (poids, quantité, nombre de colis) et
-        le format de palette accepté par la catégorie de stockage. Renvoie le
+        moteur — ``_check_can_be_used`` (règle « nouveau produit », poids,
+        quantité, nombre de colis) et le format de palette accepté par la
+        catégorie de stockage. Renvoie le
         dictionnaire ``warning`` d'un onchange, ou ``False``.
         """
         if not (location and product):
@@ -199,11 +200,14 @@ class WmsLocationEngine(models.AbstractModel):
         )._check_can_be_used(
             product, quantity=quantity, package=package, location_qty=location_qty
         ):
-            reasons.append(_("weight, quantity or package capacity exceeded"))
+            reasons.append(
+                self._wms_product_rule_reason(location, product)
+                or _("weight, quantity or package capacity exceeded")
+            )
         if not reasons:
             return False
         return {
-            "title": _("Location over capacity"),
+            "title": _("Destination location warning"),
             "message": _(
                 "%(location)s cannot hold %(item)s: %(reasons)s. "
                 "The move remains possible.",
@@ -212,6 +216,36 @@ class WmsLocationEngine(models.AbstractModel):
                 reasons="; ".join(reasons),
             ),
         }
+
+    @api.model
+    def _wms_product_rule_reason(self, location, product):
+        """Raison du refus quand la règle « nouveau produit » de la catégorie joue.
+
+        Reprend les seules conditions ``allow_new_product`` de
+        ``stock.location._check_can_be_used``, appelé avant : celui-ci rend
+        ``False`` sans distinguer cette règle d'un dépassement de capacité.
+        Chaîne vide quand la règle n'explique pas le refus.
+        """
+        rule = location.storage_category_id.allow_new_product
+        if rule not in ("empty", "same"):
+            return ""
+        stocked = location.quant_ids.filtered(
+            lambda q: q.product_id.uom_id.compare(q.quantity, 0) > 0
+        )
+        if rule == "empty":
+            if stocked:
+                return _("the storage category accepts only an empty location")
+            return ""
+        if stocked.product_id - product or self.env["stock.move.line"].search_count(
+            [
+                ("product_id", "!=", product.id),
+                ("state", "not in", ("done", "cancel")),
+                ("location_dest_id", "=", location.id),
+            ],
+            limit=1,
+        ):
+            return _("the storage category accepts only the same product")
+        return ""
 
     @api.model
     def _wms_free_slots(self, pallet, location):

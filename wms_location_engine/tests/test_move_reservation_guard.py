@@ -254,6 +254,40 @@ class TestMoveReservationGuard(TransactionCase):
 
         self.assertIn("warning", result or {})
         self.assertIn(bin_full.display_name, result["warning"]["message"])
+        self.assertIn(
+            "weight, quantity or package capacity exceeded",
+            result["warning"]["message"],
+        )
         move._action_done()
         self.assertEqual(move.state, "done")
         self.assertEqual(line.location_dest_id, bin_full)
+
+    def test_same_product_rule_names_the_rule_not_capacity(self):
+        """Un autre produit présent : la règle de la catégorie est nommée."""
+        storage = self.env["stock.storage.category"].create(
+            {
+                "name": "Mono-produit",
+                "max_weight": 100000.0,
+                "allow_new_product": "same",
+            }
+        )
+        bin_mono = self._make_location(
+            "MUT-P06", self.zone_shared, storage_category_id=storage.id
+        )
+        other = self.env["product.product"].create(
+            {
+                "name": "Calamars congelés",
+                "is_storable": True,
+                "wms_zone_category_id": self.cat_frozen.id,
+            }
+        )
+        self.env["stock.quant"]._update_available_quantity(other, bin_mono, 1.0)
+        move = self._move(self.bin_shared, owner=self.alpha)
+        line = move.move_line_ids
+
+        line.location_dest_id = bin_mono
+        result = line._onchange_wms_capacity_warning()
+
+        message = (result or {}).get("warning", {}).get("message", "")
+        self.assertIn("only the same product", message)
+        self.assertNotIn("capacity exceeded", message)

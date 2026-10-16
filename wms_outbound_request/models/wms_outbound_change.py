@@ -210,6 +210,9 @@ class WmsOutboundChange(models.Model):
         self._wms_check_can_request()
         guarded = has_server_guard(self)
         now = fields.Datetime.now()
+        # Les demandes déjà servies dans ce lot : deux modifications d'une même
+        # demande créées d'un seul appel seraient toutes deux en attente.
+        in_batch = set()
         for vals in vals_list:
             if not guarded and _SERVER_FIELDS.intersection(vals):
                 raise AccessError(
@@ -224,7 +227,8 @@ class WmsOutboundChange(models.Model):
                 raise UserError(_("An urgent change belongs to one outbound request."))
             request._wms_lock_for_edit()
             request._wms_check_urgent_change_allowed()
-            self._wms_check_no_pending(request)
+            self._wms_check_no_pending(request, pending_in_batch=request.id in in_batch)
+            in_batch.add(request.id)
             vals.update(
                 {
                     "state": "requested",
@@ -276,10 +280,12 @@ class WmsOutboundChange(models.Model):
             )
 
     @api.model
-    def _wms_check_no_pending(self, request):
+    def _wms_check_no_pending(self, request, pending_in_batch=False):
         """Une décision à la fois : les anciennes valeurs d'une seconde
-        modification seraient périmées dès l'approbation de la première."""
-        if request.urgent_change_ids.filtered(
+        modification seraient périmées dès l'approbation de la première.
+        ``pending_in_batch`` : une autre modification de la même demande est
+        créée par le même appel, pas encore en base."""
+        if pending_in_batch or request.urgent_change_ids.filtered(
             lambda change: change.state == "requested"
         ):
             raise UserError(

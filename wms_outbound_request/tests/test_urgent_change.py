@@ -186,6 +186,22 @@ class TestUrgentChange(OutboundRequestCase):
         with self.assertRaises(UserError):
             self._propose(request, new_requested_date=date(2026, 9, 9))
 
+    def test_two_changes_of_one_request_in_one_call_are_refused(self):
+        """Créées d'un seul appel, deux modifications passeraient chacune la
+        garde avant que l'autre n'existe : la seconde est refusée de même."""
+        request = self._generated_request()
+        reason = "Le client a rappelé"
+        with self.assertRaisesRegex(UserError, "already has an urgent change"):
+            self.env["wms.outbound.change"].with_user(self.requester).create(
+                [
+                    {"request_id": request.id, "reason": reason,
+                     "new_requested_date": date(2026, 9, 8)},
+                    {"request_id": request.id, "reason": reason,
+                     "new_requested_date": date(2026, 9, 9)},
+                ]
+            )
+        self.assertFalse(request.urgent_change_ids)
+
     def test_a_change_that_changes_nothing_is_refused(self):
         request = self._generated_request()
         with self.assertRaises(UserError):

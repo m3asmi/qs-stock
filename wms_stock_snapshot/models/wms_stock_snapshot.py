@@ -3,7 +3,9 @@
 import json
 import logging
 from collections import Counter
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+
+import pytz
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
@@ -401,14 +403,42 @@ class WmsStockSnapshot(models.Model):
     def _wms_snapshot_cutoff(self, snapshot_date):
         """Dernier instant (datetime naïf UTC) inclus dans le snapshot du jour.
 
-        Point d'extension de la frontière de jour (INV-135, TASK-085) : ce module
-        ne connaît pas le fuseau de clôture de l'entrepôt. Sans `wms_audit_config`,
-        le jour se termine à 23:59:59 UTC ; `wms_audit_config` remplace cette
-        méthode par la fin du jour métier dans le fuseau de clôture de la société.
+        Frontière de jour (INV-135, TASK-085) : la fin du jour dans le fuseau
+        ``_wms_snapshot_tz``, celui qui date le relevé, ramenée en UTC naïf comme
+        Odoo stocke ses horodatages. Date et borne suivent ainsi un seul fuseau :
+        un mouvement des premières minutes locales du lendemain n'entre pas.
+        Sans fuseau nulle part, le jour se termine à 23:59:59 UTC.
+        ``wms_audit_config`` remplace le fuseau, pas cette méthode.
         """
-        return fields.Datetime.from_string(
-            fields.Date.to_string(snapshot_date) + " 23:59:59"
+        day_tz = pytz.timezone(self._wms_snapshot_tz())
+        start_of_next_day = day_tz.localize(
+            datetime.combine(snapshot_date + timedelta(days=1), time.min)
         )
+        last_second = start_of_next_day - timedelta(seconds=1)
+        return last_second.astimezone(pytz.utc).replace(tzinfo=None)
+
+    @api.model
+    def _wms_snapshot_tz(self):
+        """Fuseau du jour métier des relevés et alertes.
+
+        Les tâches tournent sous OdooBot, souvent sans fuseau : celui du
+        partenaire de la société, puis celui de l'utilisateur, puis UTC.
+        Il date le relevé (``_wms_snapshot_today``) et en fixe la borne
+        (``_wms_snapshot_cutoff``). Point d'extension : ``wms_audit_config`` le
+        remplace par le fuseau de clôture de la société.
+        """
+        return self.env.company.partner_id.tz or self.env.user.tz or "UTC"
+
+    @api.model
+    def _wms_snapshot_today(self):
+        """Jour local de la société : la date métier des relevés et alertes.
+
+        ``fields.Date.today()`` rend le jour du serveur (UTC en production) :
+        une tâche lancée juste après minuit dans un fuseau en avance sur UTC
+        datait son travail de la veille.
+        """
+        tz = self._wms_snapshot_tz()
+        return fields.Date.context_today(self.with_context(tz=tz))
 
     @api.model
     def _compute_qty_at_date(self, snapshot_date, owner_id=None):
@@ -566,7 +596,7 @@ class WmsStockSnapshot(models.Model):
         ``post-paid`` : la période qui vient de se clore. Cette borne le dit
         enfin dans le code.
         """
-        today = today or fields.Date.today()
+        today = today or self._wms_snapshot_today()
         return today.replace(day=1) - timedelta(days=1)
 
     @api.model
@@ -590,7 +620,7 @@ class WmsStockSnapshot(models.Model):
                 "mensuel : il produit une pièce de facturation."
             )
         )
-        today = fields.Date.today()
+        today = self._wms_snapshot_today()
         last_day = self._wms_monthly_snapshot_date(today)
 
         _logger.info("wms_stock_snapshot: monthly cron running for %s", last_day)
@@ -609,7 +639,7 @@ class WmsStockSnapshot(models.Model):
                 "il écrit des lignes de relevé et purge les plus anciennes."
             )
         )
-        today = fields.Date.today()
+        today = self._wms_snapshot_today()
         created = self._create_snapshot(today, snapshot_type="daily")
         pruned = self._prune_daily_snapshots()
         _logger.info(
@@ -632,7 +662,7 @@ class WmsStockSnapshot(models.Model):
         """
         if retention_days is None:
             retention_days = self.DAILY_RETENTION_DAYS
-        limit = fields.Date.today() - timedelta(days=retention_days)
+        limit = self._wms_snapshot_today() - timedelta(days=retention_days)
         stale = self.search(
             [("snapshot_type", "=", "daily"), ("date", "<", limit)]
         )
@@ -754,7 +784,7 @@ class WmsStockSnapshot(models.Model):
         La tâche planifiée et le rapport du tableau de bord la partagent ;
         ``domain`` restreint la sélection (le rapport la limite à un client).
         """
-        horizon = fields.Date.today() + timedelta(days=self._dlc_alert_days())
+        horizon = self._wms_snapshot_today() + timedelta(days=self._dlc_alert_days())
         return self.env["wms.pallet.lot"].search(
             [
                 ("expiry_date", "!=", False),
@@ -902,7 +932,7 @@ class WmsStockSnapshot(models.Model):
                 "wms.tariff.config is not in the registry"
             )
             return {}
-        today = fields.Date.today()
+        today = self._wms_snapshot_today()
         # The version in force today: a draft, or a version validated for a
         # later month, is not the contract's threshold yet.
         configs = self.env["wms.tariff.config"]._wms_in_force(
@@ -947,7 +977,9 @@ class WmsStockSnapshot(models.Model):
                     ("state", "=", "stored"),
                 ]
             )
-        qty_map = self._compute_qty_at_date(fields.Date.today(), owner_id=owner.id)
+        qty_map = self._compute_qty_at_date(
+            self._wms_snapshot_today(), owner_id=owner.id
+        )
         return sum(qty_map.values())
 
     @api.model
@@ -971,7 +1003,7 @@ class WmsStockSnapshot(models.Model):
         thresholds = self._forfait_thresholds()
         if not thresholds:
             return 0
-        today = fields.Date.to_string(fields.Date.today())
+        today = fields.Date.to_string(self._wms_snapshot_today())
         params = self.env["ir.config_parameter"].sudo()
         try:
             log = json.loads(params.get_str(self.THRESHOLD_ALERT_LOG_PARAM, "{}") or "{}")

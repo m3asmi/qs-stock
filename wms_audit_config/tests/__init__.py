@@ -4,3 +4,4 @@ from . import test_business_day
 from . import test_business_day_wiring
 from . import test_audit_rules
 from . import test_audit_visibility
+from . import test_snapshot_closing_day

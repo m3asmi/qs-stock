@@ -109,8 +109,20 @@ msgstr "capacité dépassée en poids, en quantité ou en nombre de colis"
 #. module: wms_location_engine
 #. odoo-python
 #: code:addons/wms_location_engine/models/wms_location_engine.py:0
-msgid "Location over capacity"
-msgstr "Emplacement au-delà de sa capacité"
+msgid "Destination location warning"
+msgstr "Avertissement sur l'emplacement de destination"
+
+#. module: wms_location_engine
+#. odoo-python
+#: code:addons/wms_location_engine/models/wms_location_engine.py:0
+msgid "the storage category accepts only an empty location"
+msgstr "la catégorie de stockage n'accepte qu'un emplacement vide"
+
+#. module: wms_location_engine
+#. odoo-python
+#: code:addons/wms_location_engine/models/wms_location_engine.py:0
+msgid "the storage category accepts only the same product"
+msgstr "la catégorie de stockage n'accepte que le même produit"
 
 #. module: wms_location_engine
 #. odoo-python

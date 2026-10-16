@@ -431,6 +431,45 @@ class TestWmsPalletValuationCalc(TestWmsPalletValuationBase):
         self.assertAlmostEqual(may.risk_coverage_amount, 50.0, places=2)
         self.assertAlmostEqual(june.risk_coverage_amount, 100.0, places=2)
 
+    def test_rate_is_the_contract_covering_the_reception_date(self):
+        """Deux contrats successifs du client : la palette reçue sous le
+        second prend le taux du second, pas celui du contrat échu."""
+
+        def dated_contract(name, start, end, rate):
+            contract = self.env["contract.contract"].create(
+                {
+                    "name": name,
+                    "partner_id": self.owner.id,
+                    "company_id": self.env.company.id,
+                    "wms_date_start": start,
+                    "wms_date_end": end,
+                }
+            )
+            contract.action_wms_validate()
+            tariff = self.env["wms.tariff.config"].create(
+                {
+                    "contract_id": contract.id,
+                    "tariff_model": "insurance",
+                    "rate_insurance": rate,
+                }
+            )
+            tariff.action_validate()
+            return contract
+
+        dated_contract(
+            "Contrat 2026",
+            datetime.date(2026, 1, 1),
+            datetime.date(2026, 12, 31),
+            0.17,
+        )
+        dated_contract("Contrat 2027", datetime.date(2027, 1, 1), False, 0.20)
+        pallet = self._pallet(
+            valuation_mode="declared_value",
+            declared_value=100000.0,
+            reception_datetime=datetime.datetime(2027, 2, 10, 8, 0, 0),
+        )
+        self.assertAlmostEqual(pallet.risk_coverage_amount, 200.0, places=2)
+
     def test_draft_insurance_tariff_is_ignored_until_validated(self):
         self.env.company.wms_taux_assurance = 1.0
         tariff = self.env["wms.tariff.config"].create(

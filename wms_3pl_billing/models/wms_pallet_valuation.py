@@ -149,19 +149,32 @@ class WmsPallet(models.Model):
         Le taux du contrat est celui de la version en vigueur le jour de la
         première entrée, dont le mois est celui où la couverture se facture
         (``contract_line._qty_insurance``) ; avant réception, celle du jour.
+        Seul compte le contrat qui couvre ce jour (ses bornes de facturation) :
+        un contrat échu du client ne donne plus son taux.
         """
         self.ensure_one()
         if self.owner_id:
-            tariff = self.env["wms.tariff.config"]._wms_in_force(
-                [
-                    ("contract_id.partner_id", "=", self.owner_id.id),
-                    ("contract_id.company_id", "=", self.company_id.id),
-                    ("tariff_model", "=", "insurance"),
-                ],
+            on_date = (
                 self.reception_datetime.date()
                 if self.reception_datetime
-                else fields.Date.context_today(self),
-            )[:1]
+                else fields.Date.context_today(self)
+            )
+            tariff = (
+                self.env["wms.tariff.config"]
+                ._wms_in_force(
+                    [
+                        ("contract_id.partner_id", "=", self.owner_id.id),
+                        ("contract_id.company_id", "=", self.company_id.id),
+                        ("tariff_model", "=", "insurance"),
+                    ],
+                    on_date,
+                )
+                .filtered(
+                    lambda version: version.contract_id._wms_billing_window(
+                        on_date, on_date
+                    )
+                )[:1]
+            )
             if tariff:
                 return tariff.rate_insurance
         if self.company_id.wms_taux_assurance:

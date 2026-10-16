@@ -21,9 +21,13 @@ Public API
 
 ``suggest_locations(pallet, limit=5)``
     Retourne jusqu'à ``limit`` emplacements candidats, dans l'ordre.
-    Post-filtre borné par ``_check_can_be_used`` sur une fenêtre de
-    ``limit × _WMS_CANDIDATE_WINDOW`` candidats (jamais un parcours
-    Python du recordset complet).
+    Post-filtre de capacité (places libres par format de palette, puis
+    ``_check_can_be_used``) par fenêtres successives de
+    ``limit × _WMS_CANDIDATE_WINDOW`` candidats : une fenêtre suivante n'est
+    lue que tant que moins de ``limit`` emplacements ont survécu (jamais un
+    parcours Python du recordset complet d'un coup). Les alvéoles réservées
+    au client de la palette sont parcourues d'abord ; les alvéoles
+    mutualisées ne complètent que s'il en manque.
 
 ``explain(pallet, location)``
     Raison d'éligibilité ou de rejet d'un emplacement.
@@ -39,7 +43,9 @@ Critères durs (filtres SQL)
 1. Sanitaire + température — ``wms_zone_category_id``
 7. Dimension — ``stock.storage.category.capacity_ids`` via
    ``wms_package_type_id``
-8. Capacité — ``allow_new_product`` + ``_check_can_be_used``
+8. Capacité — ``allow_new_product`` + ``_check_can_be_used``, puis les
+   places libres du format de la palette : seuls les colis de ce type se
+   comptent contre sa ligne de capacité
 
 Politique de donnée manquante
 ------------------------------

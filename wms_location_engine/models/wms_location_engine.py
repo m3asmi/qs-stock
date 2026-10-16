@@ -36,8 +36,9 @@ class WmsLocationEngine(models.AbstractModel):
          ce qui nécessite un appel Python sur un nombre borné de candidats.
 
     La fenêtre de récupération est bornée (``_WMS_CANDIDATE_WINDOW × limit``)
-    pour que la boucle Python ne dépende jamais de la taille de l'entrepôt
-    (TASK-059).
+    pour que la boucle Python ne dépende pas de la taille de l'entrepôt
+    (TASK-059) ; une fenêtre suivante n'est lue que si le post-filtre laisse
+    moins de ``limit`` survivants.
 
     Domain glossary: this class is the Location proposal engine ; its hard
     filters enforce the Compatibility matrix declared on ``wms.zone.category``
@@ -100,8 +101,9 @@ class WmsLocationEngine(models.AbstractModel):
 
         Le post-filtre ``_check_can_be_used`` s'applique sur une fenêtre
         bornée de candidats (``limit × _WMS_CANDIDATE_WINDOW``) pour que la
-        boucle Python ne dépende jamais du nombre total d'emplacements de
-        l'entrepôt.
+        boucle Python ne dépende pas du nombre total d'emplacements de
+        l'entrepôt ; tant qu'il reste moins de ``limit`` survivants, la
+        fenêtre suivante est examinée.
         """
         if not pallet:
             return self.env["stock.location"]
@@ -183,21 +185,22 @@ class WmsLocationEngine(models.AbstractModel):
             dimension_reason = self._wms_dimension_rejection_reason(pallet, location)
             if dimension_reason:
                 reasons.append(dimension_reason)
-        if package and package.package_type_id:
-            location_qty = len(
-                location.quant_ids.package_id.filtered(
-                    lambda p: p.package_type_id == package.package_type_id
-                )
-            )
-        else:
+        # Les places par format se comptent par ``_wms_free_slots``, comme
+        # dans le post-filtre du moteur : ``_check_can_be_used`` ne reçoit
+        # donc aucun compte de colis (zéro), seulement la quantité de produit
+        # quand aucun colis typé n'est rangé.
+        location_qty = 0
+        if not (package and package.package_type_id):
             location_qty = sum(
                 location.quant_ids.filtered(
                     lambda q: q.product_id == product and q.quantity > 0
                 ).mapped("quantity")
             )
-        if not location.with_context(
-            exclude_sml_ids=set(exclude_ids)
-        )._check_can_be_used(
+        located = location.with_context(exclude_sml_ids=set(exclude_ids))
+        free = self.with_context(exclude_sml_ids=set(exclude_ids))._wms_free_slots(
+            pallet, location, package=package
+        )
+        if (free is not None and free <= 0) or not located._check_can_be_used(
             product, quantity=quantity, package=package, location_qty=location_qty
         ):
             reasons.append(
@@ -248,13 +251,28 @@ class WmsLocationEngine(models.AbstractModel):
         return ""
 
     @api.model
-    def _wms_free_slots(self, pallet, location):
+    def _wms_free_slots(self, pallet, location, package=None):
         """Places restantes quand un plafond par type de colis est configuré.
+
+        Seule mesure d'occupation du moteur : son post-filtre, l'indication
+        de capacité et ``wms_capacity_warning`` la lisent tous.
 
         Retourne ``None`` — et non zéro — quand aucun plafond n'existe : un
         zéro se lirait « complet », ce qui est faux.
+
+        Le format est celui du colis donné s'il est typé, sinon celui de la
+        palette. Seuls les colis de ce format se comptent contre sa ligne de
+        capacité, comme dans ``_check_can_be_used`` : une palette US présente
+        n'occupe pas la place Euro d'une alvéole qui admet les deux. Se
+        comptent les colis en stock (quantité positive) et ceux qu'un
+        mouvement non fait y amène, comme le rangement natif ; chacun une
+        fois, jamais le colis qu'on range lui-même ni les lignes de
+        ``exclude_sml_ids`` du contexte.
         """
-        package_type = pallet.dimension_id.wms_package_type_id if pallet else False
+        own_package = package or (pallet.package_id if pallet else False)
+        package_type = (package and package.package_type_id) or (
+            pallet.dimension_id.wms_package_type_id if pallet else False
+        )
         if not package_type:
             return None
         capacity = location.storage_category_id.capacity_ids.filtered(
@@ -262,7 +280,39 @@ class WmsLocationEngine(models.AbstractModel):
         )
         if not capacity:
             return None
-        return int(capacity[0].quantity) - len(location.quant_ids.package_id)
+        packages = location.quant_ids.filtered(
+            lambda quant: quant.quantity > 0
+        ).package_id
+        packages |= self.env["stock.move.line"].search(
+            [
+                ("location_dest_id", "=", location.id),
+                ("result_package_id", "!=", False),
+                ("state", "not in", ("draft", "cancel", "done")),
+                ("id", "not in", list(self.env.context.get("exclude_sml_ids", ()))),
+            ]
+        ).result_package_id
+        packages -= own_package or self.env["stock.package"]
+        same_type = packages.filtered(
+            lambda p: self._wms_package_format(p) == package_type
+        )
+        return int(capacity[0].quantity) - len(same_type)
+
+    @api.model
+    def _wms_package_format(self, package):
+        """Format d'un colis : son type, sinon celui de la palette qu'il porte.
+
+        Une palette n'exige pas un colis typé : son format reste celui de sa
+        dimension.
+        """
+        if package.package_type_id:
+            return package.package_type_id
+        # F6: .sudo() conservé — seul le format sert, pour compter une place
+        # occupée ; une palette d'une autre société cachée par sa règle
+        # occupe la place tout autant.
+        pallet = self.env["wms.pallet"].sudo().search(
+            [("package_id", "=", package.id)], limit=1
+        )
+        return pallet.dimension_id.wms_package_type_id
 
     @api.model
     def _wms_fill_state_hint(self, location):
@@ -642,18 +692,18 @@ class WmsLocationEngine(models.AbstractModel):
     # ------------------------------------------------------------------
 
     @api.model
-    def _wms_reserved_candidates(self, pallet, domain, window):
-        """Alvéoles réservées au client de cette palette, dans la limite donnée.
+    def _wms_reserved_roots(self, pallet):
+        """Emplacements réservés au client de cette palette (racines).
 
-        Retourne un recordset vide — sans interroger la base — quand aucune
-        réservation ne vise ce client : le cas général ne paie ainsi aucune
+        Retourne un recordset vide — sans interroger la base — quand la
+        palette n'a pas de client : le cas général ne paie ainsi aucune
         requête supplémentaire.
         """
+        Location = self.env["stock.location"]
         owner = pallet.owner_id
         if not owner:
-            return self.env["stock.location"]
-        Location = self.env["stock.location"]
-        reserved_roots = Location.with_context(active_test=False).search(
+            return Location
+        return Location.with_context(active_test=False).search(
             [
                 (
                     "wms_reserved_owner_id.commercial_partner_id",
@@ -661,13 +711,6 @@ class WmsLocationEngine(models.AbstractModel):
                     owner.commercial_partner_id.id,
                 )
             ]
-        )
-        if not reserved_roots:
-            return Location
-        return Location.search(
-            domain + [("id", "child_of", reserved_roots.ids)],
-            order="complete_name asc",
-            limit=window,
         )
 
     @api.model
@@ -679,37 +722,86 @@ class WmsLocationEngine(models.AbstractModel):
         recordset is NOT ranked — callers must invoke
         ``_rank_candidates()`` separately.
         """
-        domain = self._wms_hard_filter_domain(pallet)
-        window = limit * self._WMS_CANDIDATE_WINDOW
         Location = self.env["stock.location"]
+        window = limit * self._WMS_CANDIDATE_WINDOW
+        if window <= 0:
+            return Location
+        domain = self._wms_hard_filter_domain(pallet)
         # F6: No sudo() — stock.location respects ir.rule.
         #
-        # Réservation contractuelle : la fenêtre est bornée et prise dans
-        # l'ordre alphabétique. Une zone réservée au client dont le nom
-        # tombe tard dans l'alphabet n'y entrerait jamais, et le palier 0 du
-        # classement n'aurait rien à classer — la moitié « remplir d'abord
-        # la zone qu'il paie » resterait décorative. Les alvéoles réservées
-        # à ce client sont donc cherchées d'abord, puis complétées par la
-        # fenêtre générale.
-        reserved = self._wms_reserved_candidates(pallet, domain, window)
-        candidates = reserved
-        if len(candidates) < window:
-            candidates |= Location.search(
-                domain,
-                order="complete_name asc",
-                limit=window - len(candidates),
+        # Réservation contractuelle : une zone réservée au client dont le
+        # nom tombe tard dans l'alphabet n'entrerait jamais dans une fenêtre
+        # prise dans l'ordre alphabétique, et le palier 0 du classement
+        # n'aurait rien à classer. Les alvéoles réservées à ce client sont
+        # donc parcourues d'abord, jusqu'à ``limit`` survivants ou jusqu'à
+        # la dernière : le classement place toujours une alvéole réservée
+        # avant une alvéole mutualisée, qui ne sert qu'à compléter.
+        roots = self._wms_reserved_roots(pallet)
+        filtered = Location
+        if roots:
+            filtered = self._wms_scan_candidates(
+                pallet, domain + [("id", "child_of", roots.ids)], limit, window
             )
-        # F1.b: Post-filtre borné par _check_can_be_used.
-        filtered = self.env["stock.location"]
-        qty = pallet.carton_qty or 1
-        for loc in candidates:
-            if loc._check_can_be_used(
-                pallet.product_id,
-                quantity=qty,
-                location_qty=self._get_location_qty(loc),
-            ):
-                filtered |= loc
-        return filtered
+            if len(filtered) >= limit:
+                return filtered
+            domain = domain + ["!", ("id", "child_of", roots.ids)]
+        return filtered | self._wms_scan_candidates(
+            pallet, domain, limit - len(filtered), window
+        )
+
+    @api.model
+    def _wms_scan_candidates(self, pallet, domain, needed, window):
+        """Survivants du post-filtre, lus par fenêtres de ``window``.
+
+        La première fenêtre est toujours lue en entier, pour que le
+        classement ait de quoi choisir ; une fenêtre suivante ne l'est que
+        tant que moins de ``needed`` emplacements ont survécu. Chaque
+        fenêtre reste bornée : la boucle ne charge jamais tout l'entrepôt
+        d'un coup, et ne s'arrête plus sur une fenêtre entièrement rejetée
+        quand une alvéole compatible suit.
+        """
+        Location = self.env["stock.location"]
+        filtered = Location
+        offset = 0
+        while True:
+            batch = Location.search(
+                # ``id`` départage les noms complets égaux : sans ordre
+                # total, deux fenêtres pourraient relire ou sauter une alvéole.
+                domain,
+                order="complete_name asc, id asc",
+                offset=offset,
+                limit=window,
+            )
+            filtered |= self._wms_post_filter(pallet, batch)
+            if len(batch) < window or len(filtered) >= needed:
+                return filtered
+            offset += window
+
+    @api.model
+    def _wms_post_filter(self, pallet, candidates):
+        """F1.b : les candidats que la capacité réelle admet."""
+        return candidates.filtered(
+            lambda loc: self._wms_capacity_allows(pallet, loc)
+        )
+
+    @api.model
+    def _wms_capacity_allows(self, pallet, location):
+        """Critère 8 complet : ``_check_can_be_used`` et plafond de format.
+
+        ``_check_can_be_used`` ne vérifie le plafond par type de colis que
+        quand on lui passe un colis, que la palette n'a pas encore à la
+        réception. Le plafond se lit donc ici en places palette, avec le
+        décompte de l'indication de capacité : une alvéole dite « complet »
+        n'est jamais proposée.
+        """
+        free = self._wms_free_slots(pallet, location)
+        if free is not None and free <= 0:
+            return False
+        return location._check_can_be_used(
+            pallet.product_id,
+            quantity=pallet.carton_qty or 1,
+            location_qty=self._get_location_qty(location),
+        )
 
     # ------------------------------------------------------------------
     # Helpers — ranking explanations (INV-050)
@@ -931,15 +1023,10 @@ class WmsLocationEngine(models.AbstractModel):
         if dimension_reason:
             reasons.append(dimension_reason)
 
-        # Critère 8 : capacité réelle via _check_can_be_used
-        qty = pallet.carton_qty or 1
-        if not location._check_can_be_used(
-            pallet.product_id,
-            quantity=qty,
-            location_qty=self._get_location_qty(location),
-        ):
+        # Critère 8 : capacité réelle, celle du post-filtre
+        if not self._wms_capacity_allows(pallet, location):
             reasons.append(self._wms_capacity_rejection_reason(
-                pallet, location, qty
+                pallet, location, pallet.carton_qty or 1
             ))
 
         return reasons
@@ -963,16 +1050,12 @@ class WmsLocationEngine(models.AbstractModel):
                         "cet emplacement n'accepte de nouveau produit "
                         "que s'il est vide (allow_new_product=empty)"
                     )
-            # Vérifier capacité par type de colis
-            pkg_type = pallet.dimension_id.wms_package_type_id
-            if pkg_type:
-                pkg_cap = sc.capacity_ids.filtered(
-                    lambda c: c.package_type_id == pkg_type
-                )
-                if pkg_cap and self._get_location_qty(location) >= pkg_cap.quantity:
-                    return _(
-                        "capacité du type de colis atteinte (%s)"
-                    ) % pkg_type.name
+            # Vérifier capacité par type de colis, en places palette
+            free = self._wms_free_slots(pallet, location)
+            if free is not None and free <= 0:
+                return _(
+                    "capacité du type de colis atteinte (%s)"
+                ) % pallet.dimension_id.wms_package_type_id.name
         return _("capacité insuffisante")
 
     @api.model
@@ -1020,7 +1103,9 @@ class WmsLocationEngine(models.AbstractModel):
         Réévalue les filtres par étapes, dans l'ordre des critères durs (sanitaire puis
         température, dimension, capacité), pour identifier celle qui vide le
         recordset. Chaque étape est un simple ``search_count`` — pas de
-        parcours Python des emplacements.
+        parcours Python des emplacements. Quand toutes passent, le
+        post-filtre de capacité est rejoué jusqu'au premier survivant : sans
+        survivant, le message nomme la capacité réelle.
 
         F3: La résolution en cascade est utilisée pour la catégorie
         sanitaire.  Si la cascade ne produit rien, le message nomme la
@@ -1046,4 +1131,16 @@ class WmsLocationEngine(models.AbstractModel):
             if not Location.search_count(domain):
                 return message
 
+        # Le post-filtre de capacité n'est pas un domaine : des alvéoles
+        # passent les étapes SQL et sont toutes rejetées ensuite. La
+        # recherche s'arrête au premier survivant.
+        if Location.search_count(
+            self._wms_hard_filter_domain(pallet), limit=1
+        ) and not self._wms_compute_candidates(pallet, limit=1):
+            return _(
+                "Aucun emplacement compatible %s : la capacité réelle (règle "
+                "de produit de la catégorie de stockage, poids, quantité ou "
+                "places par format de palette) écarte tous les emplacements "
+                "restants."
+            ) % label
         return _("Un emplacement compatible existe.")

@@ -20,7 +20,10 @@ from types import SimpleNamespace
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
 
-from odoo.addons.wms_zone_constraint.tests.common import neutral_zone_categories
+from odoo.addons.wms_zone_constraint.tests.common import (
+    create_zone_category,
+    neutral_zone_categories,
+)
 
 
 @tagged("-at_install", "post_install")
@@ -819,17 +822,28 @@ class TestLocationEngine(TransactionCase):
     # Indication de capacite portee par chaque proposition
     # ------------------------------------------------------------------
 
-    def _make_capped_location(self, slots, packages_inside=0):
-        """Emplacement compatible dont le format Euro est plafonne a ``slots``."""
+    def _make_capped_location(
+        self, slots, packages_inside=0, inside_type=None, inside_qty=1.0
+    ):
+        """Emplacement compatible dont le format Euro est plafonne a ``slots``.
+
+        Les ``packages_inside`` colis presents sont des palettes Euro, sauf
+        ``inside_type`` donne : la categorie admet alors aussi une palette de
+        ce type. Chacun porte ``inside_qty`` unites.
+        """
+        inside_type = inside_type or self.pkg_euro
         category = self.env["stock.storage.category"].create(
             {"name": "Rack plafonne %s" % slots, "allow_new_product": "mixed"}
         )
         self.env["stock.storage.category.capacity"].create(
-            {
-                "storage_category_id": category.id,
-                "package_type_id": self.pkg_euro.id,
-                "quantity": slots,
-            }
+            [
+                {
+                    "storage_category_id": category.id,
+                    "package_type_id": package_type.id,
+                    "quantity": slots,
+                }
+                for package_type in self.pkg_euro | inside_type
+            ]
         )
         location = self.Location.create(
             {
@@ -842,14 +856,17 @@ class TestLocationEngine(TransactionCase):
         )
         for index in range(packages_inside):
             package = self.env["stock.package"].create(
-                {"name": "PACK-CAP-%s-%s" % (slots, index)}
+                {
+                    "name": "PACK-CAP-%s-%s" % (slots, index),
+                    "package_type_id": inside_type.id,
+                }
             )
             self.env["stock.quant"].create(
                 {
                     "product_id": self.product.id,
                     "location_id": location.id,
                     "package_id": package.id,
-                    "quantity": 1.0,
+                    "quantity": inside_qty,
                 }
             )
         return location
@@ -906,3 +923,243 @@ class TestLocationEngine(TransactionCase):
             "",
             "Sans emplacement, l'indication est vide et ne leve pas",
         )
+
+    # ------------------------------------------------------------------
+    # Plafond par format de palette et fenetre de candidats
+    # ------------------------------------------------------------------
+
+    def test_bin_whose_pallet_format_cap_is_reached_is_not_proposed(self):
+        """Une alveole « 1 palette Euro » qui en porte deja une n'est pas proposee.
+
+        Le plafond par type de colis de la categorie de stockage est un
+        critere dur, comme l'indication « complet » qui l'accompagne : une
+        alveole vide du meme plafond reste proposee.
+        """
+        full = self._make_capped_location(slots=1, packages_inside=1)
+        empty = self._make_capped_location(slots=1, packages_inside=0)
+        self.env.flush_all()
+        suggested = self.Engine.suggest_locations(self.pallet, limit=10)
+        self.assertNotIn(full, suggested)
+        self.assertIn(empty, suggested)
+        self.assertIn(
+            "capacité du type de colis atteinte",
+            self.Engine.explain(self.pallet, full),
+        )
+
+    def test_other_pallet_format_does_not_fill_this_format_slot(self):
+        """Une palette US presente n'occupe pas la place Euro de l'alveole.
+
+        La categorie admet une palette Euro et une palette US ; l'alveole
+        porte une palette US. Chaque format se compte contre sa propre ligne
+        de capacite, comme ``_check_can_be_used`` : une palette Euro y entre
+        encore, et l'indication le dit.
+        """
+        location = self._make_capped_location(
+            slots=1, packages_inside=1, inside_type=self.pkg_us
+        )
+        self.env.flush_all()
+        self.assertIn(location, self.Engine.suggest_locations(self.pallet, limit=10))
+        self.assertEqual(
+            self.Engine.wms_capacity_hint(self.pallet, location), "1 place libre"
+        )
+
+    def test_empty_package_does_not_take_a_pallet_slot(self):
+        """Un colis reste a quantite nulle n'occupe pas de place palette."""
+        location = self._make_capped_location(
+            slots=1, packages_inside=1, inside_qty=0.0
+        )
+        self.env.flush_all()
+        self.assertIn(location, self.Engine.suggest_locations(self.pallet, limit=10))
+        self.assertEqual(
+            self.Engine.wms_capacity_hint(self.pallet, location), "1 place libre"
+        )
+        arriving = self.env["stock.package"].create(
+            {"name": "PACK-ARRIVEE", "package_type_id": self.pkg_euro.id}
+        )
+        self.assertFalse(
+            self.Engine.wms_capacity_warning(
+                location, self.product, 10, package=arriving, pallet=self.pallet
+            ),
+            "l'avertissement compte comme la proposition",
+        )
+
+    def test_untyped_package_of_a_euro_pallet_fills_the_euro_slot(self):
+        """Le colis non type d'une palette Euro rangee prend la place Euro."""
+        location = self._make_capped_location(slots=1)
+        package = self.env["stock.package"].create({"name": "PACK-SANS-TYPE"})
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": location.id,
+                "package_id": package.id,
+                "quantity": 1.0,
+            }
+        )
+        self.env["wms.pallet"].create(
+            {
+                "owner_id": self.owner.id,
+                "product_id": self.product.id,
+                "sanitary_category_id": self.cat_frozen.id,
+                "dimension_id": self.dim_euro.id,
+                "carton_qty": 1,
+                "package_id": package.id,
+            }
+        )
+        self.env.flush_all()
+        self.assertNotIn(
+            location, self.Engine.suggest_locations(self.pallet, limit=10)
+        )
+        self.assertEqual(self.Engine.wms_capacity_hint(self.pallet, location), "complet")
+
+    def test_incoming_euro_package_fills_the_euro_slot(self):
+        """Une palette Euro en route vers l'alveole y retient deja sa place."""
+        location = self._make_capped_location(slots=1)
+        self.env["stock.quant"]._update_available_quantity(
+            self.product, self.stock_loc, 5.0
+        )
+        move = self.env["stock.move"].create(
+            {
+                "product_id": self.product.id,
+                "product_uom_qty": 5.0,
+                "uom_id": self.product.uom_id.id,
+                "location_id": self.stock_loc.id,
+                "location_dest_id": location.id,
+            }
+        )
+        move._action_confirm()
+        move._action_assign()
+        self.assertEqual(move.state, "assigned")
+        move.move_line_ids.write(
+            {
+                "location_dest_id": location.id,
+                "result_package_id": self.env["stock.package"]
+                .create({"name": "PACK-EN-ROUTE", "package_type_id": self.pkg_euro.id})
+                .id,
+            }
+        )
+        self.env.flush_all()
+        self.assertNotIn(
+            location, self.Engine.suggest_locations(self.pallet, limit=10)
+        )
+        self.assertEqual(self.Engine.wms_capacity_hint(self.pallet, location), "complet")
+
+    def test_capacity_warning_reads_the_pallet_format_without_package(self):
+        """Sans colis encore, l'avertissement compte les places du format.
+
+        Le choix manuel d'une alveole « complet » pour ce format avertit,
+        comme le moteur la rejette ; une palette d'un autre format presente
+        ne declenche rien.
+        """
+        full = self._make_capped_location(slots=1, packages_inside=1)
+        other_format = self._make_capped_location(
+            slots=1, packages_inside=1, inside_type=self.pkg_us
+        )
+        self.env.flush_all()
+        warning = self.Engine.wms_capacity_warning(
+            full, self.product, 10, pallet=self.pallet
+        )
+        self.assertIn("package capacity exceeded", (warning or {}).get("message", ""))
+        self.assertFalse(
+            self.Engine.wms_capacity_warning(
+                other_format, self.product, 10, pallet=self.pallet
+            )
+        )
+
+    def test_no_candidate_message_names_capacity_post_filter(self):
+        """Toutes les alveoles ecartees par la capacite reelle : le message le dit.
+
+        Les filtres SQL laissent passer des alveoles que le post-filtre de
+        capacite rejette toutes ; « un emplacement compatible existe » serait
+        faux.
+        """
+        _bins, pallet = self._make_window_bins(rejected=5, compatible=0)
+        self.assertFalse(self.Engine.suggest_locations(pallet, limit=1))
+        message = self.Engine.explain(pallet, self.Location.browse())
+        self.assertIn("capacité réelle", message)
+        self.assertIn("TEST_WINDOW", message)
+
+    def test_search_continues_past_rejected_bins_for_one_suggestion(self):
+        """Cinq alveoles rejetees en tete de l'ordre n'eteignent pas la proposition.
+
+        Avec ``limit=1`` (formulaire de palette, scan au PDA), la premiere
+        fenetre ne couvre que quatre alveoles : si toutes echouent au
+        post-filtre, le moteur poursuit jusqu'a la premiere alveole compatible.
+        """
+        bins, pallet = self._make_window_bins(rejected=5, compatible=1)
+        self.assertEqual(self.Engine.suggest_locations(pallet, limit=1), bins[5])
+
+    def test_bins_sharing_a_name_are_all_examined_across_windows(self):
+        """Des alveoles de meme nom ne sont ni lues deux fois ni sautees.
+
+        Le nom complet seul n'ordonne pas totalement les emplacements : sans
+        departage, la fenetre suivante pourrait relire une alveole deja vue et
+        en sauter une autre, ici la seule compatible, creee la derniere.
+        """
+        bins, pallet = self._make_window_bins(
+            rejected=7, compatible=1, same_name=True
+        )
+        self.assertEqual(len(set(bins.mapped("complete_name"))), 1)
+        self.assertEqual(self.Engine.suggest_locations(pallet, limit=1), bins[7])
+
+    def _make_window_bins(self, rejected, compatible, same_name=False):
+        """Alveoles d'une categorie sanitaire propre, et une palette pour elle.
+
+        Les ``rejected`` premieres, dans l'ordre alphabetique, n'acceptent
+        que le meme article et en portent un autre : le post-filtre de
+        capacite les rejette. Les ``compatible`` suivantes sont vides.
+        ``same_name`` leur donne a toutes le meme nom, l'ordre de creation
+        tenant alors lieu d'ordre.
+        """
+        category = create_zone_category(
+            self.env,
+            "Fenetre (test)",
+            "TEST_WINDOW",
+            self.cat_frozen | self.cat_fresh | self.cat_isolated,
+        )
+        same_only = self.env["stock.storage.category"].create(
+            {"name": "Meme article seulement", "allow_new_product": "same"}
+        )
+        other_product = self.env["product.product"].create(
+            {"name": "Autre article", "is_storable": True}
+        )
+        zone = self.Location.create(
+            {
+                "name": "Zone fenetre (tests)",
+                "usage": "internal",
+                "location_id": self.stock_loc.location_id.id,
+                "is_zone": True,
+            }
+        )
+        bins = self.Location.create(
+            [
+                {
+                    "name": "Alveole" if same_name else "Alveole %s" % index,
+                    "usage": "internal",
+                    "location_id": zone.id,
+                    "wms_zone_category_id": category.id,
+                    "storage_category_id": (
+                        same_only.id if index <= rejected else False
+                    ),
+                }
+                for index in range(1, rejected + compatible + 1)
+            ]
+        )
+        for location in bins[:rejected]:
+            self.env["stock.quant"].create(
+                {
+                    "product_id": other_product.id,
+                    "location_id": location.id,
+                    "quantity": 1.0,
+                }
+            )
+        pallet = self.env["wms.pallet"].create(
+            {
+                "owner_id": self.owner.id,
+                "product_id": self.product.id,
+                "sanitary_category_id": category.id,
+                "dimension_id": self.dim_euro.id,
+                "carton_qty": 10,
+            }
+        )
+        self.env.flush_all()
+        return bins, pallet

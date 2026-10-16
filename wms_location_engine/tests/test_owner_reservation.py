@@ -280,13 +280,43 @@ class TestOwnerReservation(TransactionCase):
             "mutualisées, quel que soit son rang alphabétique",
         )
 
+    def test_reserved_bins_are_exhausted_before_shared_ones(self):
+        """Quatre alvéoles réservées rejetées ne cèdent pas la place au mutualisé.
+
+        Avec ``limit=1``, la recherche des alvéoles réservées ne s'arrête pas
+        à sa première fenêtre : la cinquième, compatible, passe avant une
+        alvéole mutualisée compatible et plus tôt dans l'alphabet.
+        """
+        same_only = self.env["stock.storage.category"].create(
+            {"name": "Même article seulement", "allow_new_product": "same"}
+        )
+        other_product = self.env["product.product"].create(
+            {"name": "Autre article", "is_storable": True}
+        )
+        late_zone = self._make_zone("ZZZ Zone tardive")
+        late_bins = self.Location
+        for index in range(1, 6):
+            late_bins |= self._make_bin("ZZZ-P0%s" % index, late_zone)
+        for rejected in late_bins[:4]:
+            rejected.storage_category_id = same_only
+            self.env["stock.quant"].create(
+                {
+                    "product_id": other_product.id,
+                    "location_id": rejected.id,
+                    "quantity": 1.0,
+                }
+            )
+        late_zone.wms_reserved_owner_id = self.alpha
+        self.env.flush_all()
+        self.assertIn(self.bin_shared, self._eligible(self.pallet_alpha))
+
+        suggested = self.Engine.suggest_locations(self.pallet_alpha, limit=1)
+
+        self.assertEqual(suggested, late_bins[4])
+
     def test_the_reserved_search_costs_nothing_without_reservation(self):
         """Le cas général ne paie aucune requête de plus."""
-        self.assertFalse(
-            self.Engine._wms_reserved_candidates(
-                self.pallet_alpha, [], 20
-            )
-        )
+        self.assertFalse(self.Engine._wms_reserved_roots(self.pallet_alpha))
 
     # ── La cohérence du paramétrage ──────────────────────────────────────
 

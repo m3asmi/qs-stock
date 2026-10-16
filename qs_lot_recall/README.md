@@ -87,6 +87,16 @@ period added to it; a lot already pending or blocked keeps its state. A business
 chain readings) calls the same method, `stock.location._qs_hold_exposed_lots(date_from,
 date_to, reason)`. A storekeeper reads the list but cannot hold.
 
+A search and its results are its author's alone, and only while he works in the company the
+search ran in: the location's, or the current one for a location without company (record
+rules in `security/ir.access.csv`: Odoo keeps transient records for every user until they are
+vacuumed). Searching again, putting all on hold and opening a lot's dossier act in that
+company, whatever company the user works in first then; it changes only with the location or
+the period, which also drops the results. The location must be readable by the author. The
+results are written by the search only, without the caller's `default_*` context keys: any
+other creation or change of a line is refused, a line's links showing the names of the records
+it points to.
+
 ## Lots with done moves (CM-15)
 
 A lot carrying a done move line is never deleted, whoever asks, the stock manager, the

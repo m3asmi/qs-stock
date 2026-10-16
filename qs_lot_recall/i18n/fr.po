@@ -89,6 +89,7 @@ msgstr "Auteur"
 
 #. module: qs_lot_recall
 #: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__company_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure__company_id
 msgid "Company"
 msgstr "Société"
 
@@ -221,6 +222,11 @@ msgstr "Aval : lots produits"
 #: model:ir.model,name:qs_lot_recall.model_qs_lot_recall_exposure_line
 msgid "Exposed Lot"
 msgstr "Lot exposé"
+
+#. module: qs_lot_recall
+#: code:addons/qs_lot_recall/wizard/qs_lot_recall_exposure.py:0
+msgid "The results of a search are written by the search only."
+msgstr "Les résultats d'une recherche ne sont écrits que par la recherche."
 
 #. module: qs_lot_recall
 #: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure__lot_count

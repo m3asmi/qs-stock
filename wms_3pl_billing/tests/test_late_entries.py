@@ -472,6 +472,71 @@ class TestLateRiskCoverage(LateEntriesCase):
 
         self.assertFalse(self._generate(self.contract, NOV))
 
+    def test_first_version_validated_after_the_reception_prices_the_late_line(self):
+        self.env.company.wms_taux_assurance = 0.3
+        contract = self._late_contract("QA Late Risk first version")
+        risk_line = self.env["contract.line"].create(
+            {
+                "contract_id": contract.id,
+                "product_id": self.product.id,
+                "name": "Couverture du risque",
+                "qty_type": "wms_insurance",
+                "price_unit": 1.0,
+                "recurring_rule_type": "monthly",
+                "recurring_interval": 1,
+                "date_start": self.period_start,
+            }
+        )
+        pallet = create_received_pallets(
+            self.env["wms.pallet"],
+            [
+                {
+                    "owner_id": contract.partner_id.id,
+                    "product_id": self.product.id,
+                    "carton_qty": 1,
+                    "dimension_id": self.env.ref("wms_pallet.pallet_dimension_euro").id,
+                    "declared_value": 1000.0,
+                    "reception_datetime": datetime.datetime(2026, 9, 10, 9, 0),
+                    "company_id": self.env.company.id,
+                }
+            ],
+        )
+        # Sans tarif de couverture, septembre ne la facture pas.
+        self.assertFalse(self._generate(contract, SEP))
+        # La première version vaut depuis toujours : septembre compris.
+        with freeze_time("2026-10-02 12:00:00"):
+            self.env["wms.tariff.config"].create(
+                {
+                    "contract_id": contract.id,
+                    "tariff_model": "insurance",
+                    "rate_insurance": 0.5,
+                }
+            ).action_validate()
+
+        late_line = self._late(self._generate(contract, OCT), SEP[0])
+        self.assertEqual(late_line.contract_line_id, risk_line)
+        self.assertAlmostEqual(late_line.price_subtotal, 5.0, places=2)
+        self.assertAlmostEqual(pallet.risk_coverage_amount, 5.0, places=2)
+        self.assertEqual(pallet.risk_coverage_invoice_line_id, late_line)
+
+    def test_an_invoiced_pallet_keeps_its_invoiced_amount(self):
+        self.env.company.wms_taux_assurance = 0.3
+        invoiced = self._received(datetime.datetime(2026, 9, 2, 9, 0))
+        september = self._generate(self.contract, SEP)
+        self.assertAlmostEqual(september.amount_untaxed, 10.0, places=2)
+        # Le contrat ne couvre plus septembre : relu, son taux serait celui de
+        # la société.
+        self.contract.wms_date_start = OCT[0]
+        current = self._received(datetime.datetime(2026, 10, 5, 9, 0))
+        (invoiced | current)._wms_refresh_risk_coverage_amount()
+        self.assertAlmostEqual(invoiced.risk_coverage_amount, 10.0, places=2)
+        october = self._generate(self.contract, OCT)
+        self.assertAlmostEqual(self._current(october).price_subtotal, 10.0, places=2)
+        self.assertAlmostEqual(invoiced.risk_coverage_amount, 10.0, places=2)
+        self.assertEqual(
+            invoiced.risk_coverage_invoice_line_id.move_id, september
+        )
+
     def test_pallet_received_before_the_contract_start_is_not_billed(self):
         before = self._received(datetime.datetime(2026, 8, 20, 9, 0))
         self.assertFalse(self._generate(self.contract, OCT))

@@ -181,6 +181,19 @@ class WmsPallet(models.Model):
             return self.company_id.wms_taux_assurance
         return self._wms_default_risk_coverage_rate()
 
+    def _wms_refresh_risk_coverage_amount(self):
+        """Recompute the coverage of the pallets not yet invoiced, at billing.
+
+        The stored amount only follows the pallet's own fields: a coverage
+        tariff validated after the reception — the first version applies
+        since always — would otherwise leave it at the rate resolved before.
+        An invoiced pallet keeps the amount its invoice carries.
+        """
+        pending = self.filtered(lambda pallet: not pallet.risk_coverage_invoiced)
+        field = self._fields["risk_coverage_amount"]
+        self.env.add_to_compute(field, pending)
+        pending._recompute_recordset([field.name])
+
     def _wms_default_risk_coverage_rate(self):
         """Taux de repli quand ni le contrat ni la société n'en fournissent un.
 

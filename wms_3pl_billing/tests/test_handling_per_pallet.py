@@ -88,7 +88,7 @@ class TestHandlingPerPallet(TestWmsInvoiceGenerationBase):
             }
         )
 
-    def _done_picking(self, code, lines, done_at, line_owner=None):
+    def _done_picking(self, code, lines, done_at, line_owner=None, partner=None):
         """Une opération faite, une ligne par ``(palette ou False, quantité)``."""
         picking_type = {
             "incoming": self.warehouse.in_type_id,
@@ -108,7 +108,7 @@ class TestHandlingPerPallet(TestWmsInvoiceGenerationBase):
             # que ces tests prouvent.
             pickings = pickings.sudo()
         picking_vals = {
-            "partner_id": self.client.id,
+            "partner_id": (partner or self.client).id,
             "picking_type_id": picking_type.id,
             "location_id": source.id,
             "location_dest_id": destination.id,
@@ -240,6 +240,87 @@ class TestHandlingPerPallet(TestWmsInvoiceGenerationBase):
                 self.handling_contract, self.period_start, self.period_end
             )
         )
+
+    # ── le propriétaire décide, pas le partenaire de la réception ───────
+
+    def _invoiced_handling(self):
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.handling_contract, self.period_start, self.period_end
+        )
+        return move.invoice_line_ids.filtered(
+            lambda line: line.contract_line_id == self.handling_line
+        )
+
+    def test_reception_naming_a_contact_of_the_client_is_billed_once(self):
+        contact = self.env["res.partner"].create(
+            {"name": "Handling client contact", "parent_id": self.client.id}
+        )
+        first, second = self._pallet(6), self._pallet(4)
+        self._done_picking(
+            "incoming", [(first, 6.0), (second, 4.0)], self.in_may, partner=contact
+        )
+        self.assertEqual(self._may_handling(), 2 * RATE_IN)
+        hand = self._invoiced_handling()
+        self.assertEqual(len(hand), 1)
+        self.assertEqual(hand.quantity, 2 * RATE_IN)
+
+    def test_contact_with_its_own_contract_never_bills_the_client_pallet(self):
+        contact = self.env["res.partner"].create(
+            {"name": "Handling contact with contract", "parent_id": self.client.id}
+        )
+        contract = self.env["contract.contract"].create(
+            {
+                "name": "Handling of the contact",
+                "partner_id": contact.id,
+                "company_id": self.env.company.id,
+                "date_start": datetime.date(2026, 1, 1),
+            }
+        )
+        self.env["wms.tariff.config"].create(
+            {
+                "contract_id": contract.id,
+                "tariff_model": "handling",
+                "rate_handling_in": RATE_IN,
+                "rate_handling_out": RATE_OUT,
+            }
+        ).action_validate()
+        contact_line = self.env["contract.line"].create(
+            {
+                "contract_id": contract.id,
+                "product_id": self.product.id,
+                "name": "Handling",
+                "qty_type": "wms_handling",
+                "price_unit": 1.0,
+                "recurring_rule_type": "monthly",
+                "recurring_interval": 1,
+                "date_start": datetime.date(2026, 1, 1),
+            }
+        )
+        contract.action_wms_validate()
+        pallet = self._pallet(5)
+        self._done_picking("incoming", [(pallet, 5.0)], self.in_may, partner=contact)
+        self.assertEqual(self._may_handling(), 1 * RATE_IN)
+        self.assertEqual(
+            contact_line._get_quantity_to_invoice(
+                self.period_start, self.period_end, self.period_end
+            ),
+            0.0,
+        )
+
+    def test_reception_without_listing_from_a_supplier_is_billed(self):
+        supplier = self.env["res.partner"].create({"name": "Handling supplier"})
+        pallet = self._pallet(3)
+        self._done_picking("incoming", [(pallet, 3.0)], self.in_may, partner=supplier)
+        self.assertEqual(self._may_handling(), 1 * RATE_IN)
+
+    def test_supplier_reception_of_another_client_is_neither_billed_nor_an_error(self):
+        other = self.env["res.partner"].create({"name": "Handling other client"})
+        supplier = self.env["res.partner"].create({"name": "Handling supplier"})
+        pallet = self._pallet(2, owner=other)
+        self._done_picking(
+            "incoming", [(pallet, 2.0)], self.in_may, line_owner=other, partner=supplier
+        )
+        self.assertEqual(self._may_handling(), 0.0)
 
     # ── la preuve manquante ─────────────────────────────────────────────
 

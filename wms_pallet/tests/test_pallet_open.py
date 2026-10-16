@@ -619,6 +619,34 @@ class TestPalletOpen(TransactionCase):
         self.assertEqual(pallet.state, "stored")
         self.assertFalse(pallet.is_open)
 
+    def test_recompute_leaves_cancelled_pallet_and_still_aligns_the_others(self):
+        """Une palette annoncée puis annulée garde son colis, sans stock : le
+        recalcul en masse la laisse annulée au lieu d'échouer sur toute la
+        sélection."""
+        product = self._product("Article Annulee Recalcul")
+        empty_package = self.env["stock.package"].create({"name": "PACK-ANNULEE"})
+        cancelled = self.env["wms.pallet"].create(
+            {
+                "owner_id": self.owner.id,
+                "product_id": product.id,
+                "sanitary_category_id": self.category.id,
+                "carton_qty": 72,
+                "dimension_id": self.dimension.id,
+                "package_id": empty_package.id,
+            }
+        )
+        cancelled._wms_cancel_announced()
+        package = self._package_with_quant(product, 72, name="PACK-RECALCUL")
+        stored = self._pallet(product, package, 72)
+        self.env["stock.quant"].search([("package_id", "=", package.id)]).quantity = 50
+
+        (cancelled | stored)._recompute_open_state()
+        (cancelled | stored).invalidate_recordset()
+
+        self.assertEqual(cancelled.state, "cancelled")
+        self.assertEqual(stored.residual_carton_qty, 50)
+        self.assertTrue(stored.is_open)
+
     # ------------------------------------------------------------------
     # B-4 — le volet interface : filtre et tri de FLOW-005
     # ------------------------------------------------------------------

@@ -39,6 +39,8 @@
                                 </p>
                                 <p class="mb-1" t-if="o.client_bl_number"><strong>Client delivery note:</strong> <span t-field="o.client_bl_number"/></p>
                                 <p class="mb-1" t-if="o.client_order_number"><strong>Order number:</strong> <span t-field="o.client_order_number"/></p>
+                                <p class="mb-1"><strong>Total cartons / pallets:</strong> <t t-out="o.total_carton_qty"/> / <t t-out="o.received_pallet_qty"/></p>
+                                <p class="mb-1"><strong>Total volume:</strong> <t t-out="o._wms_slip_total_volume()" t-options="{'widget': 'float', 'precision': 2}"/> m³</p>
                             </div>
                             <div class="col-6">
                                 <p class="mb-1"><strong>Carrier:</strong> <span t-if="o.carrier_id" t-field="o.carrier_id.display_name"/></p>
@@ -55,25 +57,31 @@
                                 <tr>
                                     <th class="text-end">Cartons</th>
                                     <th>Product</th>
-                                    <th>Pallet</th>
+                                    <th class="text-end">Pallets</th>
+                                    <th class="text-end">Cartons/pallet</th>
                                     <th>Lot</th>
                                     <th>Expiry date</th>
+                                    <th>Code</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr t-foreach="o.line_ids" t-as="line">
-                                    <td class="text-end"><span t-field="line.carton_qty"/></td>
-                                    <td><span t-field="line.product_id.display_name"/></td>
-                                    <td><span t-if="line.pallet_id" t-field="line.pallet_id.name"/></td>
-                                    <td><span t-if="line.lot_id" t-field="line.lot_id.name"/></td>
-                                    <td><span t-field="line.expiry_date"/></td>
+                                <!-- Une ligne par article, lot, DLC et cartons par palette ;
+                                     chaque palette reste sur les lignes de contrôle. -->
+                                <tr t-foreach="o._wms_slip_groups()" t-as="group">
+                                    <td class="text-end" t-out="group['carton_qty']"/>
+                                    <td t-out="group['product'].display_name"/>
+                                    <td class="text-end" t-out="group['pallet_count']"/>
+                                    <td class="text-end" t-out="group['cartons_per_pallet']"/>
+                                    <td t-out="group['lot'].name or ''"/>
+                                    <td><t t-if="group['expiry_date']" t-out="group['expiry_date']" t-options="{'widget': 'date'}"/></td>
+                                    <td t-out="group['client_product_code']"/>
                                 </tr>
                             </tbody>
                             <tfoot>
                                 <tr>
                                     <th class="text-end"><span t-field="o.total_carton_qty"/></th>
                                     <th>Total cartons</th>
-                                    <th colspan="3">Total pallets: <span t-field="o.received_pallet_qty"/></th>
+                                    <th colspan="5">Total pallets: <span t-field="o.received_pallet_qty"/></th>
                                 </tr>
                             </tfoot>
                         </table>

@@ -1,6 +1,8 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 
+from datetime import date
+
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
@@ -300,6 +302,71 @@ class WmsReceptionControl(models.Model):
         if not self.has_field_access(field, "read"):
             return False
         return self.driver_identity_number
+
+    def _wms_slip_groups(self):
+        """Les lignes regroupées du bon d'entrée, triées pour l'impression.
+
+        Une ligne par article, lot, DLC, cartons par palette et code article
+        client : une palette pleine et une palette entamée du même lot font
+        deux lignes, comme sur le papier du client ; deux codes aussi. Les
+        cartons par palette sont la somme des lignes de contrôle d'une même
+        palette pour cet article, ce lot et cette DLC : une palette dont le
+        lot est réparti sur deux lignes compte une fois, avec tous ses
+        cartons. Les palettes restent traçables sur les lignes de contrôle.
+        """
+        self.ensure_one()
+        lines_by_pallet = {}
+        for line in self.line_ids:
+            key = (line.pallet_id, line.product_id, line.lot_id, line.expiry_date)
+            lines_by_pallet[key] = lines_by_pallet.get(key, line.browse()) | line
+        lines_by_key = {}
+        for (pallet, product, lot, expiry_date), lines in lines_by_pallet.items():
+            key = (
+                product,
+                lot,
+                expiry_date,
+                sum(lines.mapped("carton_qty")),
+                pallet.client_product_code or "",
+            )
+            lines_by_key[key] = lines_by_key.get(key, lines.browse()) | lines
+        groups = []
+        for key, lines in lines_by_key.items():
+            product, lot, expiry_date, per_pallet, code = key
+            groups.append(
+                {
+                    "product": product,
+                    "lot": lot,
+                    "expiry_date": expiry_date,
+                    "cartons_per_pallet": per_pallet,
+                    "carton_qty": sum(lines.mapped("carton_qty")),
+                    "pallet_count": len(lines.pallet_id),
+                    "client_product_code": code,
+                    "lines": lines,
+                }
+            )
+        groups.sort(
+            key=lambda group: (
+                group["product"].display_name or "",
+                group["product"].id,
+                group["lot"].name or "",
+                -group["cartons_per_pallet"],
+                group["expiry_date"] or date.min,
+                group["client_product_code"],
+            )
+        )
+        return groups
+
+    def _wms_slip_total_volume(self):
+        """Le volume total en m³ : chaque palette reçue une fois, L × l × H."""
+        self.ensure_one()
+        # Par palette, pas par format : ``mapped("dimension_id")`` dédoublonne.
+        volume_mm3 = sum(
+            pallet.dimension_id.length_mm
+            * pallet.dimension_id.width_mm
+            * pallet.dimension_id.height_mm
+            for pallet in self.line_ids.pallet_id
+        )
+        return round(volume_mm3 / 1e9, 2)
 
     @api.onchange("picking_id")
     def _onchange_picking_id(self):

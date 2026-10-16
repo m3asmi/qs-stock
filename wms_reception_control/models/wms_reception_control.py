@@ -795,12 +795,17 @@ class WmsReceptionControl(models.Model):
         return self.line_ids.pallet_id._wms_action_print_labels()
 
     def _sync_gap_observation(self):
-        """Upsert the single announced/physical discrepancy observation."""
+        """Upsert the single announced/physical discrepancy observation.
+
+        Sans listing, rien n'est annoncé : seul l'écart interne à la fiche,
+        quantité reçue contre cartons comptés, est relevé.
+        """
         for control in self:
+            quantity_gap = control._quantity_off_carton_message()
             if not control.listing_id:
                 control.with_context(
                     **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
-                ).write({"gap_observation": False})
+                ).write({"gap_observation": quantity_gap or False})
                 continue
             listing_lines = control._wms_expected_listing_lines(
                 control.listing_id.line_ids.filtered(
@@ -825,6 +830,8 @@ class WmsReceptionControl(models.Model):
                 received=control.received_pallet_qty,
                 received_cartons=received_cartons,
             )
+            if quantity_gap:
+                message += " " + quantity_gap
             control.with_context(
                 **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
             ).write({"gap_observation": message})
@@ -866,8 +873,40 @@ class WmsReceptionControl(models.Model):
             or self._quantities_by_product(listing_lines, "quantity")
             != self._quantities_by_product(self.line_ids, "carton_qty")
             or self._pallet_details_differ(listing_lines)
+            or bool(self._quantity_off_carton_lines())
         )
         return has_gap, announced_cartons, received_cartons
+
+    def _quantity_off_carton_lines(self):
+        """Les lignes dans l'unité de l'article dont la quantité reçue
+        s'écarte des cartons comptés.
+
+        Dans l'unité de l'article, 1 unité = 1 carton (``_onchange_carton_qty``
+        de la ligne) : la quantité entre en stock, les cartons vont à la
+        palette. Saisie à part, une quantité qui s'en écarte est un écart.
+        Dans une autre unité, la quantité se saisit librement.
+        """
+        self.ensure_one()
+        return self.line_ids.filtered(
+            lambda line: line.product_id
+            and line.uom_id == line.product_id.uom_id
+            and line.uom_id.compare(line.quantity, line.carton_qty)
+        )
+
+    def _quantity_off_carton_message(self):
+        """Une phrase par ligne de ``_quantity_off_carton_lines``, palette
+        nommée : l'observation montre chaque écart qu'elle relève."""
+        self.ensure_one()
+        return " ".join(
+            _(
+                "Palette %(pallet)s : quantité reçue %(quantity)s pour "
+                "%(cartons)s cartons comptés, dans l'unité de l'article.",
+                pallet=line.pallet_id.display_name,
+                quantity=("%f" % line.quantity).rstrip("0").rstrip("."),
+                cartons=line.carton_qty,
+            )
+            for line in self._quantity_off_carton_lines()
+        )
 
     @staticmethod
     def _quantities_by_product(lines, quantity_field):

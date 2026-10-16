@@ -551,3 +551,71 @@ class TestPalletCountedAtZero(DerivedValuesCase):
         self.assertEqual(pallet.carton_qty, 7)
         self._count(control, pallet, 0)
         self.assertEqual(pallet.carton_qty, 7)
+
+
+@tagged("post_install", "-at_install")
+class TestQuantityAgainstCartons(DerivedValuesCase):
+    """Dans l'unité de l'article, 1 unité = 1 carton : une quantité reçue qui
+    s'écarte des cartons comptés est un écart, puisque c'est elle qui entre en
+    stock."""
+
+    def _single_pallet_sheet(self):
+        picking, listing, first, _second = self._setup_listing()
+        listing.line_ids.filtered(lambda l: l.pallet_id != first).with_context(
+            **{LISTING_SERVER_GUARD_CONTEXT_KEY: LISTING_SERVER_GUARD}
+        ).unlink()
+        return self._sheet(picking)
+
+    def test_a_quantity_beyond_the_counted_cartons_is_a_gap(self):
+        form = self._single_pallet_sheet()
+        with form.line_ids.edit(0) as line:
+            self.assertEqual(line.carton_qty, 10)
+            line.quantity = 100
+        control = form.save()
+        self.assertEqual(control.line_ids.carton_qty, 10)
+        self.assertEqual(control.line_ids.quantity, 100)
+        self.assertTrue(control.gap_observation)
+        self.assertIn("100", control.gap_observation)
+        self.assertIn(control.line_ids.pallet_id.name, control.gap_observation)
+        self.assertEqual(control.state, "with_reserves")
+
+    def test_a_quantity_matching_the_cartons_is_not_a_gap(self):
+        form = self._single_pallet_sheet()
+        with form.line_ids.edit(0) as line:
+            line.quantity = 10
+        control = form.save()
+        self.assertFalse(control.gap_observation)
+
+    def test_another_unit_keeps_its_own_quantity(self):
+        """Dans une autre unité, la quantité ne se compare pas aux cartons."""
+        form = self._single_pallet_sheet()
+        with form.line_ids.edit(0) as line:
+            line.uom_id = self.env.ref("uom.product_uom_dozen")
+            line.quantity = 100
+        control = form.save()
+        self.assertEqual(control.line_ids.quantity, 100)
+        self.assertFalse(control.gap_observation)
+
+    def _unannounced_sheet(self, quantity):
+        """Sans listing : l'écart est interne à la fiche, rien n'est annoncé."""
+        pallet = self._make_pallet()
+        form = self._sheet(self._make_picking())
+        with form.line_ids.new() as line:
+            line.pallet_id = pallet
+            line.uom_id = self.product.uom_id
+            line.carton_qty = 10
+            line.quantity = quantity
+        control = form.save()
+        self.assertFalse(control.listing_id)
+        return control, pallet
+
+    def test_an_unannounced_quantity_beyond_the_cartons_is_a_gap(self):
+        control, pallet = self._unannounced_sheet(100)
+        self.assertTrue(control.gap_observation)
+        self.assertIn("100", control.gap_observation)
+        self.assertIn(pallet.name, control.gap_observation)
+        self.assertEqual(control.state, "with_reserves")
+
+    def test_an_unannounced_matching_quantity_is_not_a_gap(self):
+        control, _pallet = self._unannounced_sheet(10)
+        self.assertFalse(control.gap_observation)

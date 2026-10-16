@@ -814,6 +814,58 @@ class TestReceptionControl(TransactionCase):
         self.assertEqual(control.state, "checking")
         self.assertEqual(pallet.carton_qty, 10)
 
+    def test_multi_lot_swapped_cartons_record_a_gap(self):
+        """Announced 4 + 6 and received 6 + 4: same pallet total, but each
+        lot differs from the listing, so the reception records a gap."""
+        self.env.company.wms_accept_multi_lot_pallet = True
+        pallet = self._make_multi_lot_pallet()
+        listing = self._make_multi_lot_listing(pallet)
+        control = self._make_control(listing=listing)
+        commands = control._wms_prefill_line_commands(listing)
+        first, second = (command[2] for command in commands)
+        first.update(carton_qty=6, quantity=6)
+        second.update(carton_qty=4, quantity=4)
+        control.write({"line_ids": commands})
+        self.assertEqual(sum(control.line_ids.mapped("carton_qty")), 10)
+        self.assertTrue(control.gap_observation, "cartons per lot differ")
+
+    def test_multi_lot_named_lots_swapped_cartons_record_a_gap(self):
+        """As imported: listing lines name their lot (``lot_name``) without
+        ``lot_id``, and confirmation creates the lots on the pallet only."""
+        self.env.company.wms_accept_multi_lot_pallet = True
+        listing = self.env["wms.reception.listing"].create(
+            {"owner_id": self.owner.id, "company_id": self.env.company.id}
+        )
+        lines = self.env["wms.reception.listing.line"].with_context(
+            **{LISTING_SERVER_GUARD_CONTEXT_KEY: LISTING_SERVER_GUARD}
+        ).create(
+            [
+                {
+                    "listing_id": listing.id,
+                    "client_ref": "NL-%s" % lot_name,
+                    "product_id": self.product.id,
+                    "quantity": cartons,
+                    "cartons_per_pallet": 10,
+                    "pallet_ref": "PAL-NL",
+                    "lot_name": lot_name,
+                    "weight": 100.0,
+                    "state": "valid",
+                }
+                for lot_name, cartons in (("NL-A", 4), ("NL-B", 6))
+            ]
+        )
+        pallet = self._make_pallet()
+        listing._materialize_pallet_lots(lines, pallet, self.env["wms.pallet.lot"])
+        self.assertFalse(lines.lot_id, "the listing keeps lot names only")
+        control = self._make_control(listing=listing)
+        commands = control._wms_prefill_line_commands(listing)
+        control.write({"line_ids": commands})
+        self.assertFalse(control.gap_observation, "everything matches")
+        for line in control.line_ids:
+            line.carton_qty = 6 if line.lot_id.name == "NL-A" else 4
+        self.assertEqual(sum(control.line_ids.mapped("carton_qty")), 10)
+        self.assertTrue(control.gap_observation, "cartons per lot differ")
+
     def test_multi_lot_blind_prefill_hides_the_announcement(self):
         self.env.company.wms_accept_multi_lot_pallet = True
         self.owner.wms_blind_reception = True

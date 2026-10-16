@@ -518,9 +518,18 @@ msgstr "Document d'origine"
 #. module: wms_reception_control
 #: model:ir.model,name:wms_reception_control.model_wms_pallet
 #: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__pallet_id
-#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
 msgid "Pallet"
 msgstr "Palette"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "Pallets"
+msgstr "Palettes"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "Cartons/pallet"
+msgstr "Colis / palette"
 
 #. module: wms_reception_control
 #: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__pending_lot_id
@@ -1038,6 +1047,16 @@ msgstr "<strong>Réception :</strong>"
 #: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
 msgid "<strong>Seal number:</strong>"
 msgstr "<strong>N° de plomb :</strong>"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "<strong>Total cartons / pallets:</strong>"
+msgstr "<strong>Nombre total colis / palettes :</strong>"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
+msgid "<strong>Total volume:</strong>"
+msgstr "<strong>Volume total :</strong>"
 
 #. module: wms_reception_control
 #: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip

@@ -196,7 +196,6 @@ class TestReceptionSlip(TransactionCase):
             "12/31/2027",
             control.chamber_location_ids[:1].name,
             "65",
-            control.line_ids[:1].pallet_id.name,
             "Vehicle condition",
             "Pallets",
             "Arrangement",

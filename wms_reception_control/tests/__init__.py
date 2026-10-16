@@ -11,3 +11,4 @@ from . import test_reception_stage  # noqa: F401
 from . import test_unannounced_reception  # noqa: F401
 from . import test_reception_reservation_guard  # noqa: F401
 from . import test_reception_slip  # noqa: F401
+from . import test_reception_slip_grouped  # noqa: F401

@@ -878,6 +878,24 @@ class WmsReceptionControl(models.Model):
             ) + line[quantity_field]
         return quantities
 
+    @staticmethod
+    def _lot_name(line):
+        # Une ligne de listing importée ne nomme son lot que par ``lot_name`` :
+        # le lot créé à la confirmation va à la palette, pas à la ligne.
+        return (
+            line.lot_id.name
+            or ("lot_name" in line._fields and line.lot_name)
+            or False
+        )
+
+    @classmethod
+    def _cartons_by_lot(cls, lines, quantity_field):
+        cartons = {}
+        for line in lines:
+            key = (line.product_id.id, cls._lot_name(line))
+            cartons[key] = cartons.get(key, 0) + line[quantity_field]
+        return cartons
+
     def _pallet_details_differ(self, listing_lines):
         self.ensure_one()
         # Palette par palette : une palette multi-lots a une ligne par lot.
@@ -887,9 +905,7 @@ class WmsReceptionControl(models.Model):
             )
             if not announced:
                 return True
-            announced_lots = set(
-                announced.filtered("lot_id").mapped("lot_id").ids
-            )
+            announced_lots = set(map(self._lot_name, announced)) - {False}
             announced_expiries = set(
                 announced.filtered("expiry_date").mapped("expiry_date")
             )
@@ -900,7 +916,12 @@ class WmsReceptionControl(models.Model):
                 != set(lines.product_id.ids)
                 or (
                     announced_lots
-                    and announced_lots != set(lines.lot_id.ids)
+                    and announced_lots != set(lines.lot_id.mapped("name"))
+                )
+                or (
+                    announced_lots
+                    and self._cartons_by_lot(announced, "quantity")
+                    != self._cartons_by_lot(lines, "carton_qty")
                 )
                 or (
                     announced_expiries

@@ -310,6 +310,25 @@ class TestExpectedReception(ReceptionListingCase):
         self.assertEqual(pallet.location_id, picking.location_dest_id)
         self.assertEqual(control.state, "validated")
 
+    def test_imported_multi_lot_swapped_cartons_record_a_gap(self):
+        """The import keeps only ``lot_name`` on listing lines: announced
+        20 + 40 and counted 40 + 20 is a gap, even with the same total."""
+        self.env.company.wms_accept_multi_lot_pallet = True
+        rows = [
+            HEADER,
+            ["SW-1", "PA-001", "Produit A", 20, "PAL-SW", 60, "L-S1", date(2027, 3, 31), 1000],
+            ["SW-2", "PA-001", "Produit A", 40, "PAL-SW", 60, "L-S2", date(2027, 4, 30), 1000],
+        ]
+        listing = self._import(make_xlsx(rows), "r1-multi-lot-swap.xlsx")
+        listing.action_confirm()
+        self.assertFalse(listing.line_ids.lot_id, "the import names lots only")
+        control = self._control(listing.picking_id)
+        self.assertFalse(control.gap_observation)
+        for line in control.line_ids:
+            line.carton_qty = 40 if line.lot_id.name == "L-S1" else 20
+        self.assertEqual(sum(control.line_ids.mapped("carton_qty")), 60)
+        self.assertTrue(control.gap_observation, "cartons per lot differ")
+
     def test_blind_multi_lot_pallet_is_counted_lot_by_lot(self):
         """À l'aveugle, la fiche d'une palette multi-lots s'enregistre avant
         le comptage ; un lot absent se compte à zéro et la réception se

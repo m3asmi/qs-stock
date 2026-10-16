@@ -64,15 +64,20 @@
     <!-- Affiche la suggestion du moteur sur la palette. Purement
          indicative : les deux champs sont en lecture seule, le rangement réel
          se fait via `location_id` sans jamais être contraint par ceux-ci
-         (INV-042). -->
+         (INV-042). Réservée aux utilisateurs du stock : le moteur lit le stock
+         et les emplacements, qu'un lecteur de la palette (libération de
+         quarantaine, finance) n'a pas à lire ; pour lui, la fiche s'ouvre
+         sans la suggestion. -->
     <record id="wms_pallet_view_form_location_engine" model="ir.ui.view">
         <field name="name">wms.pallet.form.location.engine</field>
         <field name="model">wms.pallet</field>
         <field name="inherit_id" ref="wms_pallet.wms_pallet_view_form"/>
         <field name="arch" type="xml">
             <field name="location_id" position="after">
-                <field name="wms_suggested_location_id" readonly="1"/>
-                <field name="wms_suggested_location_explanation" readonly="1"/>
+                <field name="wms_suggested_location_id" readonly="1"
+                       groups="stock.group_stock_user"/>
+                <field name="wms_suggested_location_explanation" readonly="1"
+                       groups="stock.group_stock_user"/>
             </field>
         </field>
     </record>

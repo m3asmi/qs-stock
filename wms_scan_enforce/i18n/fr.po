@@ -189,3 +189,9 @@ msgstr "Changements de palette au scan"
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_picking_form_wms_loading_control
 msgid "Pallet Taken"
 msgstr "Palette prise"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move_line.py:0
+msgid "Only a stock user can mark a move line as scanned."
+msgstr "Seul un utilisateur du stock peut marquer une ligne de mouvement comme scannée."

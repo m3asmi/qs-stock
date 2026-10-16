@@ -324,3 +324,40 @@ msgstr "La position au mur de la chambre %(chamber)s ne peut pas être négative
 #: model:ir.model.fields,field_description:wms_warehouse_plan.field_stock_location__wms_wall_position
 msgid "Wall position"
 msgstr "Position au mur"
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid "%(product)s, lot %(lot)s, owner %(owner)s"
+msgstr "%(product)s, lot %(lot)s, propriétaire %(owner)s"
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid ""
+"Level %(level)s already holds %(content)s: it takes no other owner, product "
+"or lot."
+msgstr ""
+"Le niveau %(level)s contient déjà %(content)s : il n'accepte aucun autre "
+"propriétaire, article ou lot."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid ""
+"Level %(level)s is full: no free position can be reached from the corridor."
+msgstr ""
+"Le niveau %(level)s est plein : aucune position libre n'est accessible "
+"depuis l'allée."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid "none"
+msgstr "aucun"
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid "unknown"
+msgstr "inconnu"

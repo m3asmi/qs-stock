@@ -4,7 +4,7 @@
     "name": "Scan Suggestion",
     "summary": "Proposition d'emplacement et son motif dans l'écran de scan "
     "de réception",
-    "version": "20.0.2.0.0",
+    "version": "20.0.2.1.0",
     "category": "Warehouse Management",
     "author": "Qamar Soft",
     "license": "LGPL-3",
@@ -16,6 +16,8 @@
         "wms_location_engine",
         # La palette, que le moteur prend en entrée, et son colis scanné.
         "wms_pallet",
+        # Le libellé de niveau scanné, résolu en position.
+        "wms_warehouse_plan",
     ],
     "data": [
         "views/stock_barcodes_read_picking_views.xml",

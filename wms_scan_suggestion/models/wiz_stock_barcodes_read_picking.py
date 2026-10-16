@@ -1,6 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 from odoo import _, api, fields, models
+from odoo.exceptions import UserError
 
 
 class WizStockBarcodesReadPicking(models.TransientModel):
@@ -51,6 +52,89 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             location = engine.suggest_locations(pallet, limit=1)[:1]
             wizard.wms_suggested_location_id = location
             wizard.wms_suggestion_reason = engine.explain(pallet, location)
+
+    wms_level_label = fields.Char(
+        string="Niveau scanné",
+        help="Le libellé de niveau dont la position a été choisie par Odoo ; "
+        "la position est choisie à nouveau à la confirmation.",
+    )
+
+    def _wms_level_goods(self):
+        """``(owner, product, lot)`` the line will be written with.
+
+        The owner as the wizard writes it on the line: the screen's, else the
+        picking's (``_prepare_move_line_values``). The product the screen
+        holds, else the scanned pallet's until the product is scanned.
+        """
+        self.ensure_one()
+        pallet = self._wms_scanned_pallet()
+        owner = self.owner_id or self.picking_id.owner_id
+        return owner, self.product_id or pallet.product_id, self.lot_id
+
+    def _wms_resolve_level(self, level_bins):
+        """Set the position Odoo chooses in ``level_bins``; ``False`` and the
+        refusal shown on the scan screen when the level takes no pallet."""
+        try:
+            location = self.env["stock.location"]._wms_first_free_depth(
+                level_bins, *self._wms_level_goods()
+            )
+        except UserError as error:
+            self._set_messagge_info("more_match", error.args[0])
+            return False
+        self.location_dest_id = location
+        return True
+
+    def _wms_confirm_level(self):
+        """Choose the level's position again, under the rack lock, when the
+        line is written: between the scan and the confirmation another
+        operator may have taken it (rule 5). A destination changed by hand
+        since the scan is kept. ``False`` when the level now refuses."""
+        if not self.wms_level_label:
+            return True
+        level_bins = self.env["stock.location"]._wms_level_bins(self.wms_level_label)
+        shown = self.location_dest_id
+        if shown not in level_bins:
+            return True
+        if not self._wms_resolve_level(level_bins):
+            return False
+        if self.location_dest_id != shown:
+            # Jamais en silence : la palette est peut-être déjà posée.
+            self._set_messagge_info(
+                "more_match",
+                _(
+                    "La position %(old)s a été prise entre-temps : rangez la "
+                    "palette en %(new)s, puis confirmez à nouveau.",
+                    old=shown.display_name,
+                    new=self.location_dest_id.display_name,
+                ),
+            )
+            return False
+        return True
+
+    def action_confirm(self):
+        if not self._wms_confirm_level():
+            return False
+        return super().action_confirm()
+
+    def process_barcode_location_dest_id(self):
+        """Un libellé de niveau scanné donne la position de ce niveau.
+
+        Un code qui désigne un emplacement garde le comportement d'origine ;
+        sinon, s'il désigne un niveau (``C1-R11-E4``), la position est choisie
+        par ``_wms_first_free_depth``, et son refus s'affiche comme toute
+        erreur de l'écran de scan.
+        """
+        res = super().process_barcode_location_dest_id()
+        if res:
+            # Une position scannée en clair : plus de choix par niveau. Un
+            # scan manqué, lui, garde la position et son niveau.
+            self.wms_level_label = False
+            return res
+        level_bins = self.env["stock.location"]._wms_level_bins(self.barcode)
+        if not level_bins or not self._wms_resolve_level(level_bins):
+            return res
+        self.wms_level_label = self.barcode.strip()
+        return True
 
     def action_wms_use_suggestion(self):
         """Reporter la proposition dans l'emplacement de destination."""

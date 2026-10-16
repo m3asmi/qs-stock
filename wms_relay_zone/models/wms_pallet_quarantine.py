@@ -54,6 +54,13 @@ class WmsPallet(models.Model):
         ordinaire des sorties."""
         self.ensure_one()
         self._wms_check_quarantine_manager()
+        picking = self.sudo()._wms_return_quarantine_checked()
+        return self._wms_quarantine_picking_action(picking)
+
+    def _wms_return_quarantine_checked(self):
+        """Le retour, une fois le droit contrôlé : appelé en sudo, pour qu'un
+        porteur de la libération sans droit d'écriture sur le stock le
+        crée. ``env.user`` reste l'utilisateur réel, auteur du message."""
         source = self._wms_quarantine_source()
         warehouse = source.warehouse_id
         picking_type = warehouse.out_type_id
@@ -78,22 +85,23 @@ class WmsPallet(models.Model):
                 picking=picking._get_html_link(),
             )
         )
-        return {
-            "type": "ir.actions.act_window",
-            "res_model": "stock.picking",
-            "res_id": picking.id,
-            "view_mode": "form",
-            "target": "current",
-        }
+        return picking
 
     # ------------------------------------------------------------------ #
     # Libération
     # ------------------------------------------------------------------ #
     def _wms_release_quarantine(self, location):
         """Libérer la palette vers ``location`` par un transfert interne
-        validé aussitôt ; la quarantaine est levée une fois le colis arrivé."""
+        validé aussitôt ; la quarantaine est levée une fois le colis arrivé.
+
+        Le droit est contrôlé d'abord, sous l'utilisateur ; le transfert est
+        ensuite créé et validé en sudo (décision du 15 octobre 2026)."""
         self.ensure_one()
         self._wms_check_quarantine_manager()
+        location.check_access("read")
+        return self.sudo()._wms_release_quarantine_checked(location.sudo())
+
+    def _wms_release_quarantine_checked(self, location):
         if not location:
             raise UserError(
                 _("Choose the location pallet %(pallet)s is released to.", pallet=self.name)
@@ -168,14 +176,33 @@ class WmsPallet(models.Model):
     # ------------------------------------------------------------------ #
     def _wms_check_quarantine_manager(self):
         # Contrôle serveur : le bouton n'est qu'un affichage, et ces
-        # méthodes sont appelables par RPC.
-        if not self.env.su and not self.env.user.has_group("stock.group_stock_manager"):
+        # méthodes sont appelables par RPC. Le responsable de stock a le
+        # groupe par implication.
+        if not self.env.su and not self.env.user.has_group(
+            "wms_relay_zone.group_quarantine_release"
+        ):
             raise AccessError(
                 _(
-                    "Only a stock manager can release a quarantined pallet or "
-                    "return it to its client."
+                    "Only a user allowed to release quarantine can release a "
+                    "quarantined pallet or return it to its client."
                 )
             )
+        # La suite tourne en sudo : la palette doit d'abord être lisible par
+        # l'utilisateur réel, règles de société comprises.
+        self.check_access("read")
+
+    def _wms_quarantine_picking_action(self, picking):
+        """Ouvrir le transfert créé ; un porteur de la libération qui ne lit
+        pas les transferts reste sur la palette, où le message le cite."""
+        if not self.env["stock.picking"].has_access("read"):
+            return {"type": "ir.actions.act_window_close"}
+        return {
+            "type": "ir.actions.act_window",
+            "res_model": "stock.picking",
+            "res_id": picking.id,
+            "view_mode": "form",
+            "target": "current",
+        }
 
     def _wms_quarantine_source(self):
         """Zone de quarantaine où se trouve la palette, après les refus."""

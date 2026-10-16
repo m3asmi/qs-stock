@@ -198,11 +198,17 @@ msgstr "Libérée de la quarantaine par %(user)s vers %(location)s : %(picking)s
 #. odoo-python
 #: code:addons/wms_relay_zone/models/wms_pallet_quarantine.py:0
 msgid ""
-"Only a stock manager can release a quarantined pallet or return it to its "
-"client."
+"Only a user allowed to release quarantine can release a quarantined pallet "
+"or return it to its client."
 msgstr ""
-"Seul un responsable de stock peut libérer une palette en quarantaine ou la "
-"rendre à son client."
+"Seul un utilisateur autorisé à la libération de quarantaine peut libérer une "
+"palette en quarantaine ou la rendre à son client."
+
+#. module: wms_relay_zone
+#: model:res.groups,name:wms_relay_zone.group_quarantine_release
+#: model:res.groups.privilege,name:wms_relay_zone.privilege_quarantine_release
+msgid "Quarantine release"
+msgstr "Libération de quarantaine"
 
 #. module: wms_relay_zone
 #. odoo-python

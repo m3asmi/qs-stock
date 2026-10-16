@@ -5,6 +5,7 @@
 son client par une sortie."""
 
 from odoo.exceptions import AccessError, UserError
+from odoo.tests import Form
 from odoo.tests.common import new_test_user
 
 from .test_wms_relay_zone import TestWmsRelayZoneBase
@@ -181,6 +182,94 @@ class TestQuarantineReleaseReturn(TestWmsRelayZoneBase):
             self._release(pallet, self.landing, user=self.stock_user)
         self.assertTrue(pallet.wms_quarantined)
         self.assertEqual(package.location_id, self.quarantaine)
+        self.assertFalse(
+            self.env["stock.picking"].search(
+                [("wms_quarantine_pallet_id", "=", pallet.id)]
+            )
+        )
+
+    def _releaser(self):
+        """Profil qualité : la libération de quarantaine, sans aucun droit
+        de stock (décision du 15 octobre 2026)."""
+        releaser = new_test_user(
+            self.env,
+            login="qrr_releaser",
+            groups="base.group_user,wms_relay_zone.group_quarantine_release",
+        )
+        self.assertFalse(releaser.has_group("stock.group_stock_user"))
+        return releaser
+
+    def test_stock_manager_holds_the_release_group(self):
+        self.assertTrue(self.manager.has_group("wms_relay_zone.group_quarantine_release"))
+        self.assertFalse(
+            self.stock_user.has_group("wms_relay_zone.group_quarantine_release")
+        )
+
+    def test_releaser_without_stock_rights_releases_the_pallet(self):
+        releaser = self._releaser()
+        pallet, package = self._quarantined_pallet()
+        as_releaser = pallet.with_user(releaser)
+        # The pallet form opens for them, with its release button.
+        form = Form(as_releaser)
+        self.assertTrue(form.wms_quarantined)
+        action = as_releaser.wms_action_open_quarantine_release()
+        self.assertEqual(action["res_model"], "wms.quarantine.release")
+
+        action = self._release(pallet, self.landing, user=releaser)
+        # They cannot read transfers: the wizard closes on the pallet.
+        self.assertEqual(action, {"type": "ir.actions.act_window_close"})
+        pallet.invalidate_recordset()
+        picking = self.env["stock.picking"].search(
+            [("wms_quarantine_pallet_id", "=", pallet.id)]
+        )
+        self.assertEqual(len(picking), 1)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(picking.location_id, self.quarantaine)
+        self.assertEqual(picking.location_dest_id, self.landing)
+        self.assertEqual(picking.owner_id, self.owner)
+        self.assertEqual(picking.move_line_ids.package_id, package)
+        self.assertEqual(picking.move_line_ids.result_package_id, package)
+        self.assertEqual(package.location_id, self.landing)
+        self.assertFalse(pallet.wms_quarantined)
+        message = pallet.message_ids[:1]
+        self.assertIn(releaser.name, message.body)
+        self.assertEqual(message.author_id, releaser.partner_id)
+
+    def test_releaser_without_stock_rights_returns_the_pallet(self):
+        releaser = self._releaser()
+        pallet, package = self._quarantined_pallet()
+        action = pallet.with_user(releaser).wms_action_return_quarantine()
+        self.assertEqual(action, {"type": "ir.actions.act_window_close"})
+        picking = self.env["stock.picking"].search(
+            [("wms_quarantine_pallet_id", "=", pallet.id)]
+        )
+        self.assertEqual(len(picking), 1)
+        self.assertEqual(picking.picking_type_code, "outgoing")
+        self.assertEqual(picking.state, "assigned")
+        self.assertEqual(picking.partner_id, self.owner)
+        self.assertEqual(picking.owner_id, self.owner)
+        self.assertEqual(picking.move_line_ids.package_id, package)
+        self.assertEqual(pallet.message_ids[:1].author_id, releaser.partner_id)
+
+    def test_releaser_opens_a_pallet_with_lot_lines(self):
+        releaser = self._releaser()
+        pallet, _package = self._quarantined_pallet()
+        self.env["wms.pallet.lot"].create(
+            {"pallet_id": pallet.id, "carton_qty": pallet.carton_qty}
+        )
+        form = Form(pallet.with_user(releaser))
+        self.assertEqual(len(form.lot_line_ids), 1)
+
+    def test_releaser_cannot_act_on_another_company_pallet(self):
+        releaser = self._releaser()
+        other_company = self.env["res.company"].create({"name": "QRR Other"})
+        pallet = self.env["wms.pallet"].create(
+            self._pallet_vals(company_id=other_company.id)
+        )
+        with self.assertRaises(AccessError):
+            pallet.with_user(releaser).wms_action_return_quarantine()
+        with self.assertRaises(AccessError):
+            pallet.with_user(releaser)._wms_release_quarantine(self.landing)
         self.assertFalse(
             self.env["stock.picking"].search(
                 [("wms_quarantine_pallet_id", "=", pallet.id)]

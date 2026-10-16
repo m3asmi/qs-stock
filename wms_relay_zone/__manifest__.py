@@ -11,6 +11,7 @@
         "wms_pallet",
     ],
     "data": [
+        "security/wms_relay_zone_groups.xml",
         "data/ir_cron.xml",
         "data/mail_templates.xml",
         "data/mail_activity_type.xml",

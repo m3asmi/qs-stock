@@ -384,16 +384,6 @@ msgid "Declared Value"
 msgstr "Valeur déclarée"
 
 #. module: wms_3pl_billing
-#: model:ir.model.fields,help:wms_3pl_billing.field_res_company__wms_insurance_rate
-msgid "Default 3PL insurance rate (% of declared value). Default of each contract's risk coverage rate, negotiable per contract."
-msgstr "Taux de couverture du risque 3PL par défaut (% de la valeur déclarée). Défaut du taux de couverture du risque de chaque contrat, négociable par contrat."
-
-#. module: wms_3pl_billing
-#: model:ir.model.fields,field_description:wms_3pl_billing.field_res_company__wms_insurance_rate
-msgid "Default Insurance Rate (%)"
-msgstr "Taux de couverture du risque par défaut (%)"
-
-#. module: wms_3pl_billing
 #: model:ir.model.fields.selection,name:wms_3pl_billing.selection__wms_service_event__state__discarded
 msgid "Discarded"
 msgstr "Ignoré"
@@ -505,6 +495,11 @@ msgstr "Couverture du risque (% valeur déclarée)"
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__rate_insurance
 msgid "Insurance Rate (%)"
 msgstr "Taux de couverture du risque (%)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_res_company__wms_insurance_rate
+msgid "Insurance rate applied to the declared value on incoming pickings."
+msgstr "Taux de couverture du risque appliqué à la valeur déclarée sur les réceptions entrantes."
 
 #. module: wms_3pl_billing
 #. odoo-python

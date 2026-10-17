@@ -534,6 +534,8 @@ class TestWmsRiskRateFromContract(TestWmsPalletValuationBase):
         self.assertAlmostEqual(pallet.risk_coverage_amount, 25.0, places=2)
 
     def test_contract_without_its_own_rate_bills_the_company_rate(self):
+        # Écrit par l'ancien nom, que la couche client écrit encore : il mène
+        # au taux des paramètres, la seule source.
         self.env.company.wms_insurance_rate = 0.4
         owner = self.env["res.partner"].create({"name": "Client sans taux"})
         contract = self.env["contract.contract"].create(
@@ -560,6 +562,41 @@ class TestWmsRiskRateFromContract(TestWmsPalletValuationBase):
         line = self._bill_january(contract)
 
         self.assertAlmostEqual(line.quantity * line.price_unit, 40.0, places=2)
+
+    def test_settings_rate_alone_bills_the_coverage_of_a_new_contract(self):
+        """La société n'a qu'un taux : celui des paramètres (Inventaire).
+
+        Une société qui ne règle que ``wms_taux_assurance`` donne ce taux à un
+        nouveau contrat, et la couverture est facturée, au lieu d'un taux nul
+        qui ne facturait rien, sans erreur.
+        """
+        self.env.company.wms_taux_assurance = 0.17
+        owner = self.env["res.partner"].create({"name": "Client taux réglé"})
+        contract = self.env["contract.contract"].create(
+            {
+                "name": "Contrat au taux des paramètres",
+                "partner_id": owner.id,
+                "company_id": self.env.company.id,
+            }
+        )
+        contract.action_wms_validate()
+        self.assertAlmostEqual(contract.wms_risk_coverage_rate, 0.17, places=4)
+        self.env["wms.tariff.config"].create(
+            {
+                "contract_id": contract.id,
+                "tariff_model": "insurance",
+                "rate_insurance": 0.17,
+            }
+        ).action_validate()
+        self._insurance_line(contract=contract)
+        pallet = self._received_pallet(
+            owner=owner, valuation_mode="declared_value", declared_value=10000.0
+        )
+
+        line = self._bill_january(contract)
+
+        self.assertAlmostEqual(line.quantity * line.price_unit, 17.0, places=2)
+        self.assertAlmostEqual(pallet.risk_coverage_amount, 17.0, places=2)
 
     def test_invoiced_pallet_keeps_its_amount_when_the_contract_rate_changes(self):
         self.contract.wms_risk_coverage_rate = 0.25

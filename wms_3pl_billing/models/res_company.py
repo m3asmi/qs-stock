@@ -4,16 +4,15 @@ from odoo import fields, models
 
 
 class ResCompany(models.Model):
-    """Add company-level default insurance rate for 3PL billing."""
+    """The company has a single insurance rate: ``wms_taux_assurance``."""
 
     _inherit = "res.company"
 
+    # Ancien nom du taux société, gardé pour les couches qui l'écrivent
+    # encore : il lit et écrit le taux des paramètres (wms_reception_valuation),
+    # seule source du défaut des contrats. Deux champs stockés divergeaient :
+    # le contrat lisait celui qu'aucune vue n'affiche et facturait zéro.
     wms_insurance_rate = fields.Float(
-        string="Default Insurance Rate (%)",
-        default=0.0,
-        digits=(10, 4),
-        help=(
-            "Default 3PL insurance rate (% of declared value). "
-            "Default of each contract's risk coverage rate, negotiable per contract."
-        ),
+        related="wms_taux_assurance",
+        readonly=False,
     )

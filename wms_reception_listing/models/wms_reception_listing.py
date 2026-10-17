@@ -1,5 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
+import math
+
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, LockError, UserError
 from psycopg2 import IntegrityError
@@ -618,8 +620,17 @@ class WmsReceptionListing(models.Model):
         return pallet
 
     def _get_pallet_vals(self, head, group_lines, dimension):
-        """Build materialization values from the first source line of a group."""
+        """Build materialization values from a group; totals cover all its lines."""
         self.ensure_one()
+        # Chaque ligne déclare la valeur de son propre contenu : la palette en
+        # reçoit la somme, comme ses cartons. Des valeurs finies peuvent
+        # dépasser le plus grand flottant une fois additionnées.
+        declared_value = sum(group_lines.mapped("declared_value"))
+        if not math.isfinite(declared_value):
+            raise UserError(
+                _("Pallet %s: the declared values of its lines add up to an invalid amount.")
+                % (head.pallet_ref or head.client_ref)
+            )
         return {
             "owner_id": self.owner_id.id,
             "product_id": head.product_id.id,
@@ -631,7 +642,7 @@ class WmsReceptionListing(models.Model):
             "carton_qty": sum(group_lines.mapped("quantity")),
             "dimension_id": dimension.id if dimension else False,
             "weight": head.weight,
-            "declared_value": head.declared_value or 0.0,
+            "declared_value": declared_value,
             "production_date": head.production_date,
             "company_id": self.company_id.id,
         }

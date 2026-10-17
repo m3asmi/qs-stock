@@ -1578,6 +1578,9 @@ class AccountMoveLine(models.Model):
             "company_id": origin_move.company_id.id,
             "currency_id": currency.id,
             "journal_id": origin_move.journal_id.id,
+            # Les taxes sont celles de la ligne d'origine : la pièce garde
+            # aussi sa position fiscale, comme une extourne Odoo.
+            "fiscal_position_id": origin_move.fiscal_position_id.id,
             "invoice_date": fields.Date.context_today(self),
             "ref": label,
             "invoice_line_ids": [

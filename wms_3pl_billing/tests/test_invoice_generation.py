@@ -117,7 +117,53 @@ class TestWmsInvoiceGeneration(TestWmsInvoiceGenerationBase):
             lambda t: not t.company_id or t.company_id == self.contract.company_id
         )
         self.assertTrue(expected_taxes, "Fixture product must carry sale taxes")
+        # Un client sans position fiscale garde les taxes de l'article.
+        self.assertFalse(move.fiscal_position_id)
         self.assertEqual(inv_line.tax_ids, expected_taxes)
+
+    def test_customer_fiscal_position_maps_the_line_taxes(self):
+        """Client en zone franche : sa position fiscale remplace la TVA de
+        l'article par la taxe exonérée et son compte de produits par celui
+        qu'elle désigne, comme une facture Odoo standard."""
+        exempt_tax = self.tax_sale_a.copy({"name": "Exonéré zone franche", "amount": 0.0})
+        income_account = self.env["account.account"].browse(
+            self.env["contract.contract"]._get_invoice_account(self.line)
+        )
+        self.assertTrue(income_account, "Fixture product must carry an income account")
+        free_zone_account = self.copy_account(income_account)
+        free_zone = self.env["account.fiscal.position"].create(
+            {
+                "name": "Zone franche",
+                "company_id": self.contract.company_id.id,
+                "account_ids": [
+                    Command.create(
+                        {
+                            "account_src_id": income_account.id,
+                            "account_dest_id": free_zone_account.id,
+                        }
+                    )
+                ],
+            }
+        )
+        exempt_tax.write(
+            {
+                "fiscal_position_ids": [Command.set(free_zone.ids)],
+                "original_tax_ids": [Command.set(self.tax_sale_a.ids)],
+            }
+        )
+        self.owner.with_company(
+            self.contract.company_id
+        ).property_account_position_id = free_zone
+        self._validate_and_confirm()
+
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, self.period_start, self.period_end
+        )
+
+        self.assertEqual(move.fiscal_position_id, free_zone)
+        self.assertEqual(move.invoice_line_ids.tax_ids, exempt_tax)
+        self.assertEqual(move.invoice_line_ids.account_id, free_zone_account)
+        self.assertEqual(move.amount_tax, 0.0)
 
     def test_income_account_falls_back_to_the_sale_journal(self):
         """Article et catégorie sans compte de produits : la ligne prend le

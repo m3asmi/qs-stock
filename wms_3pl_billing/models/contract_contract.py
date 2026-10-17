@@ -793,12 +793,25 @@ class ContractContract(models.Model):
         )
 
     @api.model
+    def _wms_fiscal_position(self, contract, company):
+        """La position fiscale du client, choisie comme le fait la facture
+        Odoo (``account.move._compute_fiscal_position_id``)."""
+        partner = contract.partner_id
+        delivery = partner.browse(partner.address_get(["delivery"])["delivery"])
+        return (
+            self.env["account.fiscal.position"]
+            .with_company(company)
+            ._get_fiscal_position(partner, delivery=delivery)
+        )
+
+    @api.model
     def _wms_invoice_values(self, contract, company, period_start, period_end):
         values = {
             "move_type": "out_invoice",
             "partner_id": contract.partner_id.id,
             "company_id": company.id,
             "currency_id": contract.currency_id.id,
+            "fiscal_position_id": self._wms_fiscal_position(contract, company).id,
             "invoice_payment_term_id": contract.payment_term_id.id or False,
             "invoice_date": period_end,
             "x_wms_validation_state": "draft",
@@ -828,6 +841,16 @@ class ContractContract(models.Model):
         taxes = company_line.product_id.taxes_id.filtered(
             lambda tax: not tax.company_id or tax.company_id == contract.company_id
         )
+        # Les taxes et le compte de produits de l'article, puis ceux que la
+        # position fiscale du client leur substitue (zone franche, export),
+        # comme sur une facture Odoo saisie à la main.
+        fiscal_position = self._wms_fiscal_position(contract, company)
+        taxes = fiscal_position.map_tax(taxes)
+        account_id = self.with_company(company)._get_invoice_account(company_line)
+        if account_id:
+            account_id = fiscal_position.map_account(
+                self.env["account.account"].browse(account_id)
+            ).id
         name = line.name or line.product_id.name or ""
         if forfait_portion == "overrun":
             # La ligne doit énoncer sa propre nature : le CGI marocain
@@ -851,9 +874,7 @@ class ContractContract(models.Model):
             "name": name,
             "quantity": quantity,
             "price_unit": line.price_unit,
-            "account_id": self.with_company(company)._get_invoice_account(
-                company_line
-            ),
+            "account_id": account_id,
             "tax_ids": [(6, 0, taxes.ids)],
             "contract_line_id": line.id,
             "wms_forfait_portion": forfait_portion,

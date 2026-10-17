@@ -141,8 +141,9 @@ class ContractContract(models.Model):
     def _compute_wms_risk_coverage_rate(self):
         """Le défaut descend de la société du contrat (INV-107).
 
-        Le taux est celui de ``company_id``, et non de la société active de
-        l'utilisateur : un contrat créé pour la société B pendant que
+        Le taux est celui des paramètres (``wms_taux_assurance``), seul taux
+        d'assurance de la société. C'est celui de ``company_id``, et non de
+        la société active de l'utilisateur : un contrat créé pour la société B pendant que
         l'utilisateur travaille sur la société A hériterait sinon
         silencieusement du taux de A. ``readonly=False`` avec ``store=True``
         est la forme Odoo d'un défaut négociable : la valeur est proposée par
@@ -155,7 +156,7 @@ class ContractContract(models.Model):
         """
         for contract in self:
             company = contract.company_id or self.env.company
-            contract.wms_risk_coverage_rate = company.wms_insurance_rate
+            contract.wms_risk_coverage_rate = company.wms_taux_assurance
 
     @api.constrains("wms_contract_type")
     def _check_wms_forfait_completeness(self):

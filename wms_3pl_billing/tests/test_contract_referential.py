@@ -34,7 +34,7 @@ class TestContractReferential(common.TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.env.company.wms_insurance_rate = cls.COMPANY_RISK_RATE
+        cls.env.company.wms_taux_assurance = cls.COMPANY_RISK_RATE
         cls.partner = cls.env["res.partner"].create(
             {"name": "Client 3PL Alpha", "wms_client_code": "CLI-ALPHA"}
         )
@@ -295,7 +295,7 @@ class TestContractReferential(common.TransactionCase):
         contract = self._new_contract(name="Contrat taux par défaut")
         self.assertAlmostEqual(
             contract.wms_risk_coverage_rate,
-            contract.company_id.wms_insurance_rate,
+            contract.company_id.wms_taux_assurance,
             places=4,
         )
         self.assertAlmostEqual(
@@ -310,7 +310,7 @@ class TestContractReferential(common.TransactionCase):
         )
         self.assertAlmostEqual(contract.wms_risk_coverage_rate, 0.25, places=4)
         self.assertAlmostEqual(
-            company.wms_insurance_rate, self.COMPANY_RISK_RATE, places=4
+            company.wms_taux_assurance, self.COMPANY_RISK_RATE, places=4
         )
 
     def test_risk_coverage_rate_follows_the_contract_company_not_the_active_one(self):
@@ -321,15 +321,32 @@ class TestContractReferential(common.TransactionCase):
         l'assertion sur le défaut passe tautologiquement en mono-société.
         """
         other_company = self.env["res.company"].create(
-            {"name": "Logistique Sud", "wms_insurance_rate": 0.42}
+            {"name": "Logistique Sud", "wms_taux_assurance": 0.42}
         )
         self.assertNotEqual(
-            other_company.wms_insurance_rate, self.env.company.wms_insurance_rate
+            other_company.wms_taux_assurance, self.env.company.wms_taux_assurance
         )
         contract = self._new_contract(
             name="Contrat autre société", company_id=other_company.id
         )
         self.assertAlmostEqual(contract.wms_risk_coverage_rate, 0.42, places=4)
+
+    def test_company_has_a_single_insurance_rate(self):
+        """INV-107 — la société n'a qu'un taux, celui des paramètres.
+
+        L'ancien nom ``wms_insurance_rate``, qu'une couche client écrit encore,
+        lit et écrit ce même taux : les deux ne peuvent plus diverger.
+        """
+        company = self.env["res.company"].create(
+            {"name": "Logistique Ouest", "wms_insurance_rate": 0.21}
+        )
+        self.assertAlmostEqual(company.wms_taux_assurance, 0.21, places=4)
+        company.wms_taux_assurance = 0.17
+        self.assertAlmostEqual(company.wms_insurance_rate, 0.17, places=4)
+        contract = self._new_contract(
+            name="Contrat société Ouest", company_id=company.id
+        )
+        self.assertAlmostEqual(contract.wms_risk_coverage_rate, 0.17, places=4)
 
     def test_negative_risk_coverage_rate_is_refused(self):
         """Un taux négatif n'a pas de sens métier."""
@@ -492,7 +509,7 @@ class TestContractReferential(common.TransactionCase):
         constaté plutôt que supposé.
         """
         other_company = self.env["res.company"].create(
-            {"name": "Logistique Est", "wms_insurance_rate": 0.33}
+            {"name": "Logistique Est", "wms_taux_assurance": 0.33}
         )
         contract = self._new_contract(
             name="Contrat déplacé", wms_risk_coverage_rate=0.99

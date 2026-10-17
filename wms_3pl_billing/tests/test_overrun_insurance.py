@@ -376,6 +376,21 @@ class TestWmsOverrunInsuranceRegularisation(TestWmsOverrunInsuranceBase):
         self.assertEqual(move.state, "posted")
         self.assertFalse(move.x_wms_needs_approval)
 
+    def test_regularisation_keeps_the_taxes_and_fiscal_position_of_its_origin(self):
+        """L'écart corrige la ligne d'origine : il en reprend les taxes et la
+        position fiscale, même si celle du client a changé depuis."""
+        later_position = self.env["account.fiscal.position"].create(
+            {"name": "Position postérieure", "company_id": self.origin.company_id.id}
+        )
+        self.owner.with_company(
+            self.origin.company_id
+        ).property_account_position_id = later_position
+
+        move = self._regularise(400000.0)
+
+        self.assertEqual(move.fiscal_position_id, self.origin_move.fiscal_position_id)
+        self.assertEqual(move.invoice_line_ids.tax_ids, self.origin.tax_ids)
+
     def test_successive_regularisations_never_re_emit_the_full_amount(self):
         """Le second écart part du cumul, pas du montant d'origine."""
         self._regularise(400000.0)

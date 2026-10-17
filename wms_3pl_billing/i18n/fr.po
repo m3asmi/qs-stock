@@ -755,6 +755,25 @@ msgstr "Seuls les tarifs à l'état brouillon peuvent être validés."
 #. module: wms_3pl_billing
 #. odoo-python
 #: code:addons/wms_3pl_billing/models/contract_line.py:0
+msgid ""
+"Only one active \"%(type)s\" billing line is allowed per contract: a second "
+"one would bill the same pallets twice."
+msgstr ""
+"Une seule ligne de facturation « %(type)s » active est autorisée par "
+"contrat : une seconde facturerait les mêmes palettes deux fois."
+
+#. module: wms_3pl_billing
+#: model:ir.model.constraint,message:wms_3pl_billing.constraint_contract_line_wms_unique_active_pallet_line
+msgid ""
+"Only one active storage, handling or insurance billing line of each type is "
+"allowed per contract."
+msgstr ""
+"Une seule ligne de facturation active par type (entreposage, manutention, "
+"assurance) est autorisée par contrat."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_line.py:0
 #: model:ir.model.constraint,message:wms_3pl_billing.constraint_contract_line_wms_unique_active_forfait_contract
 msgid "Only one active forfait billing line is allowed per contract."
 msgstr "Une seule ligne de facturation au forfait active est autorisée par contrat."

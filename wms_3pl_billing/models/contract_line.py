@@ -33,6 +33,10 @@ WMS_QTY_TYPES = [
 # New qty_type values introduced by this module
 WMS_QTY_TYPE_KEYS = {t[0] for t in WMS_QTY_TYPES}
 
+# Postes comptés sur toutes les palettes du client : une ligne active au plus
+# par contrat, sinon la fin de mois facture les mêmes palettes deux fois.
+WMS_SINGLE_LINE_QTY_TYPES = ("wms_storage", "wms_handling", "wms_insurance")
+
 # Stash transaction-local (cr.precommit.data) des palettes dont la couverture
 # vient d'être calculée par _qty_insurance, en attente de la création réelle
 # de la ligne de facture (TASK-055). Même patron que
@@ -94,6 +98,14 @@ class ContractLine(models.Model):
     _wms_unique_active_forfait_contract = models.Constraint(
         "UNIQUE(wms_active_forfait_contract_id)",
         "Only one active forfait billing line is allowed per contract.",
+    )
+    # Filet en base de _wms_check_single_active_pallet_line : deux transactions
+    # concurrentes passent chacune le contrôle Python sans voir l'autre.
+    _wms_unique_active_pallet_line = models.UniqueIndex(
+        "(contract_id, qty_type) WHERE qty_type IN "
+        "('wms_storage', 'wms_handling', 'wms_insurance') AND is_canceled IS NOT TRUE",
+        "Only one active storage, handling or insurance billing line of each "
+        "type is allowed per contract.",
     )
 
     # Extend the qty_type selection — selection_add preserves existing values.
@@ -196,6 +208,15 @@ class ContractLine(models.Model):
                 raise ValidationError(
                     _("Only one active forfait billing line is allowed per contract.")
                 )
+        created = set()
+        for vals in vals_list:
+            key = (vals.get("contract_id"), vals.get("qty_type"))
+            if key[1] not in WMS_SINGLE_LINE_QTY_TYPES or vals.get("is_canceled"):
+                continue
+            if key in created:
+                self._wms_raise_duplicate_pallet_line(key[1])
+            created.add(key)
+            self._wms_check_single_active_pallet_line(*key)
         return super().create(vals_list)
 
     def write(self, vals):
@@ -203,6 +224,14 @@ class ContractLine(models.Model):
             contract_id = vals.get("contract_id", line.contract_id.id)
             qty_type = vals.get("qty_type", line.qty_type)
             is_canceled = vals.get("is_canceled", line.is_canceled)
+            if (
+                qty_type in WMS_SINGLE_LINE_QTY_TYPES
+                and not is_canceled
+                and {"contract_id", "qty_type", "is_canceled"} & vals.keys()
+            ):
+                line._wms_check_single_active_pallet_line(
+                    contract_id, qty_type, exclude_id=line.id
+                )
             if qty_type == "wms_forfait" and not is_canceled and self.search_count(
                 [
                     ("id", "!=", line.id),
@@ -324,6 +353,38 @@ class ContractLine(models.Model):
         return vals
 
     # ── Private helpers ────────────────────────────────────────────────────
+
+    def _wms_check_single_active_pallet_line(self, contract_id, qty_type, exclude_id=None):
+        """Une seule ligne active d'entreposage, de manutention ou de couverture
+        du risque par contrat, comme pour le forfait.
+
+        Chacune compte les palettes du client pour le contrat entier : une
+        seconde ligne du même poste facturerait les mêmes palettes deux fois à
+        la fin du mois. Vérifié avant l'écriture, sinon l'index unique répond
+        le premier sans dire quel poste est en double. Les lignes d'un contrat
+        archivé comptent : sa réactivation ne repasse par aucun contrôle.
+        """
+        if not contract_id:
+            return
+        domain = [
+            ("contract_id", "=", contract_id),
+            ("qty_type", "=", qty_type),
+            ("is_canceled", "=", False),
+        ]
+        if exclude_id:
+            domain.append(("id", "!=", exclude_id))
+        if self.with_context(active_test=False).search_count(domain, limit=1):
+            self._wms_raise_duplicate_pallet_line(qty_type)
+
+    def _wms_raise_duplicate_pallet_line(self, qty_type):
+        labels = dict(self._fields["qty_type"]._description_selection(self.env))
+        raise ValidationError(
+            _(
+                "Only one active \"%(type)s\" billing line is allowed per "
+                "contract: a second one would bill the same pallets twice.",
+                type=labels[qty_type],
+            )
+        )
 
     def _check_contract_validated(self):
         """Raise UserError if the contract is not validated or invoiced."""

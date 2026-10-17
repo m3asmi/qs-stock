@@ -26,3 +26,4 @@ from . import test_dg_approval  # noqa: F401
 from . import test_oca_invoice_path  # noqa: F401
 from . import test_billing_guards  # noqa: F401
 from . import test_credit_note_rebill  # noqa: F401
+from . import test_contract_line_unique  # noqa: F401

@@ -288,7 +288,7 @@ class TestLateServiceEvents(LateEntriesCase):
         with self.assertRaisesRegex(UserError, "approval"):
             line.write({"contract_line_id": False})
         self.assertTrue(move.invoice_line_ids.contract_line_id)
-        # Se donner pour une régularisation la sortirait de l'approbation.
+        # Seule l'action de régularisation pose le lien d'origine.
         with self.assertRaisesRegex(UserError, "regularisation"):
             line.write({"wms_regularisation_origin_id": line.id})
         self.assertFalse(move.invoice_line_ids.wms_regularisation_origin_id)

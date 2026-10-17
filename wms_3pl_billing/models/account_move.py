@@ -233,18 +233,18 @@ class AccountMove(models.Model):
             move.x_wms_needs_approval = move._wms_has_approval_marker()
 
     def _wms_has_approval_marker(self):
-        """The 3PL identity, an approval under way, or a line billing a
-        ``wms_*`` contract line: the contract's own invoicing (OCA) produced
-        such moves without identity before it refused 3PL contracts. A surplus
-        regularisation is left out: it never waited for the DG confirmation."""
+        """The 3PL identity, an approval under way, a surplus regularisation,
+        or a line billing a ``wms_*`` contract line: the contract's own
+        invoicing (OCA) produced such moves without identity before it refused
+        3PL contracts. A regularisation invoice or credit note has no 3PL
+        identity either, and waits for the same approval."""
         self.ensure_one()
         # sudo: who posts does not necessarily read the contracts.
-        lines = self.sudo().invoice_line_ids.filtered(
-            lambda line: not line.wms_regularisation_origin_id
-        )
+        lines = self.sudo().invoice_line_ids
         return bool(
             self.x_wms_contract_id
             or self.x_wms_validation_state != "draft"
+            or lines.wms_regularisation_origin_id
             or set(lines.contract_line_id.mapped("qty_type")) & WMS_QTY_TYPE_KEYS
         )
 
@@ -1336,8 +1336,8 @@ class AccountMoveLine(models.Model):
             and not self.env.su
             and not has_evidence_write_capability(self)
         ):
-            # Une régularisation se passe de l'approbation 3PL : seule
-            # l'action de régularisation pose ce lien.
+            # Le cumul régularisé d'une ligne se lit par ce lien : seule
+            # l'action de régularisation le pose.
             raise UserError(
                 _(
                     "The regularisation origin of an invoice line is set by "
@@ -1560,6 +1560,8 @@ class AccountMoveLine(models.Model):
         avec la facture qu'il corrige. Le rattachement à la période
         d'origine passe donc par ``wms_regularisation_origin_id``, qui pointe
         la ligne facturée elle-même — un lien plus précis que la période.
+        Ce lien la soumet aussi à la vérification du Resp. Admin et à la
+        confirmation DG, qui la comptabilise (``_wms_has_approval_marker``).
         """
         self.ensure_one()
         origin_move = self.move_id
@@ -1662,8 +1664,8 @@ class AccountMoveLine(models.Model):
             and not self.env.su
             and not has_evidence_write_capability(self)
         ):
-            # Une régularisation se passe de l'approbation 3PL : seule
-            # l'action de régularisation, à la création, pose ce lien.
+            # Le cumul régularisé d'une ligne se lit par ce lien : seule
+            # l'action de régularisation, à la création, le pose.
             raise UserError(
                 _(
                     "The regularisation origin of an invoice line is set by "

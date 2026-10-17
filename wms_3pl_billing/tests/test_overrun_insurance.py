@@ -15,6 +15,8 @@ jamais la refaire.
 """
 
 import datetime
+import importlib.util
+import pathlib
 
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests import tagged
@@ -357,24 +359,116 @@ class TestWmsOverrunInsuranceRegularisation(TestWmsOverrunInsuranceBase):
         self.assertAlmostEqual(line.wms_regularisation_delta, 170.00, places=2)
         self.assertAlmostEqual(self.origin.wms_surplus_total_billed, 1020.00, places=2)
 
-    def test_a_regularisation_posts_without_the_3pl_approval_as_before(self):
-        """La pièce de régularisation, émise par le Resp. Admin, n'a jamais
-        attendu la confirmation DG : elle se valide comme avant."""
-        resp_admin = new_test_user(
-            self.env,
-            login="wms_regularisation_resp_admin",
-            groups="base.group_user,account.group_account_manager,"
-            "wms_security.group_finance",
-            company_id=self.env.company.id,
+    def _approval_users(self):
+        """Comptable, Resp. Admin et DG : tous administrateurs comptables."""
+        return tuple(
+            new_test_user(
+                self.env,
+                login="wms_regularisation_%s" % name,
+                groups="base.group_user,account.group_account_manager" + extra,
+                company_id=self.env.company.id,
+            )
+            for name, extra in (
+                ("accountant", ""),
+                ("resp_admin", ",wms_security.group_finance"),
+                ("dg", ",wms_3pl_billing.group_dg"),
+            )
         )
+
+    def _assert_regularisation_goes_through_the_approval(self, real_value, move_type):
+        """La pièce de régularisation reste un brouillon non approuvé ; aucun
+        chemin ne la comptabilise avant la vérification du Resp. Admin puis
+        la confirmation DG, qui la comptabilise comme une facture de fin de
+        mois."""
+        accountant, resp_admin, dg = self._approval_users()
         origin = self.origin.with_user(resp_admin)
-        origin.write({"wms_surplus_real_value": 600000.0})
+        origin.write({"wms_surplus_real_value": real_value})
         action = origin.action_wms_regularise_overrun_insurance()
-        move = self.env["account.move"].with_user(resp_admin).browse(action["res_id"])
+        move = self.env["account.move"].browse(action["res_id"])
+        self.assertEqual(move.move_type, move_type)
         self.assertEqual(move.invoice_line_ids.wms_regularisation_origin_id, self.origin)
-        move.action_post()
+        self.assertEqual((move.state, move.x_wms_validation_state), ("draft", "draft"))
+        self.assertTrue(move.x_wms_needs_approval, "the approval buttons show")
+        for post in (
+            lambda m: m.action_post(),
+            lambda m: m._post(soft=False),
+            lambda m: m.write({"state": "posted"}),
+        ):
+            with self.assertRaisesRegex(UserError, "cannot be posted"):
+                post(move.with_user(accountant))
+        self.assertEqual(move.state, "draft")
+
+        move.with_user(resp_admin).action_wms_invoice_validate()
+        self.assertEqual((move.state, move.x_wms_validation_state), ("draft", "validated"))
+        with self.assertRaisesRegex(UserError, "cannot be posted"):
+            move.with_user(resp_admin).action_post()
+        with self.assertRaisesRegex(UserError, "DG"):
+            move.with_user(resp_admin).action_wms_invoice_confirm()
+
+        move.with_user(dg).action_wms_invoice_confirm()
+        self.assertEqual((move.state, move.x_wms_validation_state), ("posted", "invoiced"))
+        return move
+
+    def test_a_regularisation_invoice_is_posted_only_through_the_approval(self):
+        """600 000 réels : le complément de 170 DH attend l'approbation."""
+        move = self._assert_regularisation_goes_through_the_approval(
+            600000.0, "out_invoice"
+        )
+        self.assertAlmostEqual(move.amount_untaxed, 170.00, places=2)
+
+    def test_a_regularisation_credit_note_is_posted_only_through_the_approval(self):
+        """400 000 réels : l'avoir de 170 DH attend l'approbation."""
+        move = self._assert_regularisation_goes_through_the_approval(
+            400000.0, "out_refund"
+        )
+        self.assertAlmostEqual(move.amount_untaxed, 170.00, places=2)
+        self.assertAlmostEqual(self.origin.wms_surplus_total_billed, 680.00, places=2)
+
+    def test_the_upgrade_flags_a_regularisation_draft_left_unflagged(self):
+        """Un brouillon créé avant la mise à jour attend lui aussi l'approbation."""
+        move = self._regularise(600000.0)
+        self.assertEqual(move.state, "draft")
+        # Le drapeau tel que l'écrivait le code d'avant.
+        self.env.cr.execute(
+            "UPDATE account_move SET x_wms_needs_approval = FALSE WHERE id = %s",
+            [move.id],
+        )
+        move.invalidate_recordset(["x_wms_needs_approval"])
+
+        self._run_post_migrate_3_4()
+
+        move.invalidate_recordset(["x_wms_needs_approval"])
+        self.assertTrue(move.x_wms_needs_approval)
+        with self.assertRaisesRegex(UserError, "cannot be posted"):
+            move.action_post()
+
+    def test_the_upgrade_flags_a_posted_regularisation_as_confirmed(self):
+        """Comptabilisée selon la règle d'alors : notée confirmée, sa remise
+        en brouillon la ramène sous l'approbation."""
+        move = self._assert_regularisation_goes_through_the_approval(
+            600000.0, "out_invoice"
+        )
         self.assertEqual(move.state, "posted")
-        self.assertFalse(move.x_wms_needs_approval)
+        # Comptabilisée directement, comme le permettait le code d'avant.
+        self.env.cr.execute(
+            "UPDATE account_move SET x_wms_needs_approval = FALSE, "
+            "x_wms_validation_state = 'draft' WHERE id = %s",
+            [move.id],
+        )
+        move.invalidate_recordset(["x_wms_needs_approval", "x_wms_validation_state"])
+
+        self._run_post_migrate_3_4()
+
+        move.invalidate_recordset(["x_wms_needs_approval", "x_wms_validation_state"])
+        self.assertTrue(move.x_wms_needs_approval)
+        self.assertEqual(move.x_wms_validation_state, "invoiced")
+
+    def _run_post_migrate_3_4(self):
+        path = pathlib.Path(__file__).parents[1] / "migrations/20.0.3.4.0/post-migrate.py"
+        spec = importlib.util.spec_from_file_location("wms_3pl_billing_pm_3_4", path)
+        script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(script)
+        script.migrate(self.env.cr, "20.0.3.3.0")
 
     def test_regularisation_keeps_the_taxes_and_fiscal_position_of_its_origin(self):
         """L'écart corrige la ligne d'origine : il en reprend les taxes et la

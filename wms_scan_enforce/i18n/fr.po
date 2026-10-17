@@ -189,3 +189,37 @@ msgstr "Changements de palette au scan"
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_picking_form_wms_loading_control
 msgid "Pallet Taken"
 msgstr "Palette prise"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_move_line__wms_scan_package_id
+msgid "Scanned Pallet"
+msgstr "Palette scannée"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_move_line__wms_scan_location_dest_id
+msgid "Scanned Destination"
+msgstr "Destination scannée"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move_line.py:0
+msgid "The scanned pallet and location are recorded by the scan."
+msgstr "La palette et l'emplacement scannés sont enregistrés par le scan."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Cannot validate the putaway %(picking)s: reserve, then scan the pallets of these products first: %(products)s."
+msgstr "Impossible de valider le rangement %(picking)s : réservez, puis scannez d'abord les palettes de ces articles : %(products)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "The scanned pallet and location are set by the scan."
+msgstr "La palette et l'emplacement scannés sont posés par le scan."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Cannot validate the putaway %(picking)s: scan the pallet, then its destination location, on the scan screen for these lines: %(lines)s."
+msgstr "Impossible de valider le rangement %(picking)s : scannez la palette, puis son emplacement de destination, sur l'écran de scan pour ces lignes : %(lines)s."

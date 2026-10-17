@@ -16,18 +16,22 @@ class StockPickingType(models.Model):
     _inherit = "stock.picking.type"
 
     wms_scan_required = fields.Boolean(
-        string="Scan bloquant à la sortie",
+        string="Scan bloquant",
         default=False,
         help=(
-            "Si activé, la validation de ce type d'opération est impossible "
-            "tant que toutes les lignes de mouvement n'ont pas été scannées "
-            "(barcode_scan_state != pending). "
-            "ARMÉ PAR DÉFAUT sur les types de sortie : un nouveau type "
-            "d'opération de sortie, l'installation du module et sa mise à "
-            "jour arment automatiquement le blocage. Un responsable "
-            "d'entrepôt peut décocher cette case à tout moment, depuis la "
-            "fiche du type d'opération, pour rouvrir la validation sans "
-            "scan."
+            "Sortie : si activé, la validation de ce type d'opération est "
+            "impossible tant que toutes les lignes de mouvement n'ont pas été "
+            "scannées (barcode_scan_state != pending). "
+            "Rangement (type interne) : si activé, chaque ligne doit porter "
+            "une palette, et la palette puis l'emplacement de destination "
+            "doivent avoir été scannés sur l'écran de scan ; une ligne dont "
+            "l'emplacement ou la palette a changé depuis le scan est refusée. "
+            "ARMÉ PAR DÉFAUT sur les types de sortie seulement : un nouveau "
+            "type d'opération de sortie, l'installation du module et sa mise à "
+            "jour arment automatiquement le blocage ; un type interne s'arme à "
+            "la main. Un responsable d'entrepôt peut décocher cette case à tout "
+            "moment, depuis la fiche du type d'opération, pour rouvrir la "
+            "validation sans scan."
         ),
     )
 
@@ -47,7 +51,8 @@ class StockPickingType(models.Model):
             "« Réceptionniste » exige en plus une confirmation explicite du "
             "point de sortie avant chargement. « Les deux » exige les deux "
             "confirmations, chacune horodatée et nominative. "
-            "Sans effet tant que « Scan bloquant à la sortie » est désactivé."
+            "Sans effet tant que « Scan bloquant » est désactivé, et sur "
+            "un type qui n'est pas de sortie."
         ),
     )
 
@@ -101,7 +106,7 @@ class StockPickingType(models.Model):
         if unarmed:
             unarmed.write({"wms_scan_required": True})
             _logger.info(
-                "wms_scan_enforce: armed 'Scan bloquant à la sortie' on %d "
+                "wms_scan_enforce: armed 'Scan bloquant' on %d "
                 "picking type(s): %s",
                 len(unarmed),
                 ", ".join(unarmed.mapped("display_name")),

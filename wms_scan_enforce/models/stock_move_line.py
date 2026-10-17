@@ -31,6 +31,24 @@ def _check_pallet_swap_guard(records, vals):
         )
 
 
+# La palette et l'emplacement lus au rangement sont posés par l'écran de scan
+# seul, sous la même sorte de capacité privée.
+_PUTAWAY_SCAN_GUARD = object()
+_PUTAWAY_SCAN_GUARD_KEY = "_wms_scan_enforce_putaway_scan_guard"
+_PUTAWAY_SCAN_FIELDS = frozenset(("wms_scan_package_id", "wms_scan_location_dest_id"))
+
+
+def _check_putaway_scan_guard(records, vals):
+    if (
+        _PUTAWAY_SCAN_FIELDS.intersection(vals)
+        and records.env.context.get(_PUTAWAY_SCAN_GUARD_KEY)
+        is not _PUTAWAY_SCAN_GUARD
+    ):
+        raise AccessError(
+            records.env._("The scanned pallet and location are recorded by the scan.")
+        )
+
+
 def _is_scan(vals):
     return bool(vals.get("barcode_scanned")) or (
         vals.get("barcode_scan_state") in _SCANNED_STATES
@@ -82,11 +100,26 @@ class StockMoveLine(models.Model):
     wms_swap_datetime = fields.Datetime(
         string="Pallet Changed On", readonly=True, copy=False
     )
+    # Au rangement : la palette et l'emplacement lus par l'écran de scan. La
+    # validation exige qu'ils soient encore ceux de la ligne.
+    wms_scan_package_id = fields.Many2one(
+        comodel_name="stock.package",
+        string="Scanned Pallet",
+        readonly=True,
+        copy=False,
+    )
+    wms_scan_location_dest_id = fields.Many2one(
+        comodel_name="stock.location",
+        string="Scanned Destination",
+        readonly=True,
+        copy=False,
+    )
 
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
             _check_pallet_swap_guard(self, vals)
+            _check_putaway_scan_guard(self, vals)
         # Un scan ne se pose que par un utilisateur du stock : la règle
         # générale des lignes de mouvement (``wms_security``) le garantit.
         lines = super().create(vals_list)
@@ -98,6 +131,7 @@ class StockMoveLine(models.Model):
 
     def write(self, vals):
         _check_pallet_swap_guard(self, vals)
+        _check_putaway_scan_guard(self, vals)
         result = super().write(vals)
         if _is_scan(vals):
             self._wms_note_first_scan()
@@ -124,6 +158,15 @@ class StockMoveLine(models.Model):
                 "wms_swap_replaced_package_id": replaced.id,
                 "wms_swap_user_id": self.env.user.id,
                 "wms_swap_datetime": fields.Datetime.now(),
+            }
+        )
+
+    def _wms_record_putaway_scan(self, package, location):
+        """Noter sur ces lignes la palette et l'emplacement lus au rangement."""
+        self.with_context(**{_PUTAWAY_SCAN_GUARD_KEY: _PUTAWAY_SCAN_GUARD}).write(
+            {
+                "wms_scan_package_id": package.id,
+                "wms_scan_location_dest_id": location.id,
             }
         )
 

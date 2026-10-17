@@ -1,6 +1,20 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 from odoo import _, api, fields, models
+from odoo.exceptions import AccessError
+
+# La palette et l'emplacement lus par l'écran au rangement ne s'écrivent que
+# par le scan : capacité privée, non sérialisable, qu'un appel RPC ne peut pas
+# forger.
+_SCAN_EVIDENCE_GUARD = object()
+_SCAN_EVIDENCE_GUARD_KEY = "_wms_scan_enforce_scan_evidence_guard"
+_SCAN_EVIDENCE_FIELDS = ("wms_scanned_package_id", "wms_scanned_location_dest_id")
+
+
+def _many2one_id(value):
+    if isinstance(value, models.BaseModel):
+        return value.id or False
+    return value or False
 
 
 class WizStockBarcodesReadPicking(models.TransientModel):
@@ -33,6 +47,10 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     s'applique qu'avec un motif, gardé sur la ligne qui prend la palette avec la
     palette remplacée, l'utilisateur et la date (décision du 11 octobre 2026).
     Rien n'est bloqué au-delà : le motif donné, la sortie suit son cours.
+
+    Au rangement armé, l'écran retient la palette et l'emplacement lus d'un
+    code — jamais saisis — et la confirmation les note sur les lignes qu'elle
+    prend, tant que ce sont encore la palette et la destination de l'écran.
     """
 
     _inherit = "wiz.stock.barcodes.read.picking"
@@ -49,6 +67,49 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         string="Pallet Change Reason",
         help="Why another pallet than the reserved one is taken.",
     )
+    # Au rangement, ce que l'écran a lu d'un code, jamais ce qui a été saisi :
+    # la confirmation le note sur les lignes qu'elle prend.
+    wms_scanned_package_id = fields.Many2one(
+        comodel_name="stock.package", readonly=True
+    )
+    wms_scanned_location_dest_id = fields.Many2one(
+        comodel_name="stock.location", readonly=True
+    )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not self._wms_has_scan_evidence_guard() and any(
+            _many2one_id(vals.get(name))
+            for vals in vals_list
+            for name in _SCAN_EVIDENCE_FIELDS
+        ):
+            raise AccessError(_("The scanned pallet and location are set by the scan."))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        # ``action_confirm`` réécrit tout le cache de l'écran : une valeur
+        # inchangée passe, seule une valeur nouvelle exige le scan.
+        if not self._wms_has_scan_evidence_guard():
+            for name in _SCAN_EVIDENCE_FIELDS:
+                if name in vals and any(
+                    wizard[name].id != _many2one_id(vals[name]) for wizard in self
+                ):
+                    raise AccessError(
+                        _("The scanned pallet and location are set by the scan.")
+                    )
+        return super().write(vals)
+
+    def _wms_has_scan_evidence_guard(self):
+        return self.env.context.get(_SCAN_EVIDENCE_GUARD_KEY) is _SCAN_EVIDENCE_GUARD
+
+    def _wms_set_scan_evidence(self, vals):
+        if not all(self._ids):
+            # Écran en cours d'onchange : rien n'est écrit, seul le cache change.
+            self.update(vals)
+            return
+        self.with_context(**{_SCAN_EVIDENCE_GUARD_KEY: _SCAN_EVIDENCE_GUARD}).write(
+            vals
+        )
 
     @api.depends(
         "picking_id.picking_type_id.code",
@@ -123,7 +184,47 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     def action_clean_values(self):
         res = super().action_clean_values()
         self.wms_swap_reason = False
+        self._wms_set_scan_evidence(dict.fromkeys(_SCAN_EVIDENCE_FIELDS, False))
         return res
+
+    def process_barcode_package_id(self):
+        res = super().process_barcode_package_id()
+        # En saisie manuelle, ``onchange_package_id`` passe aussi par ici avec
+        # le nom tapé : ce n'est pas un scan.
+        if res and not self.manual_entry:
+            self._wms_set_scan_evidence({"wms_scanned_package_id": self.package_id.id})
+        return res
+
+    def process_barcode_location_dest_id(self):
+        res = super().process_barcode_location_dest_id()
+        if res and not self.manual_entry:
+            self._wms_set_scan_evidence(
+                {"wms_scanned_location_dest_id": self.location_dest_id.id}
+            )
+        return res
+
+    def _wms_record_putaway_scan(self, lines):
+        """Noter la palette et l'emplacement scannés sur les lignes confirmées
+        d'un rangement armé, s'ils sont encore ceux de l'écran.
+
+        La saisie manuelle ne crée aucune preuve, mais garde celle des scans
+        faits avant elle : seule compte l'égalité avec ce qui a été lu.
+        """
+        package = self.wms_scanned_package_id
+        location = self.wms_scanned_location_dest_id
+        if (
+            not package
+            or not location
+            or package != self.package_id
+            or location != self.location_dest_id
+        ):
+            return
+        lines.filtered(
+            lambda line: line.picking_id.picking_type_id.code == "internal"
+            and line.picking_id.picking_type_id.wms_scan_required
+            and line.package_id == package
+            and line.location_dest_id == location
+        )._wms_record_putaway_scan(package, location)
 
     def _wms_drop_stored_destination(self):
         """Écarter un colis de destination qui contient du stock, à la sortie."""
@@ -178,6 +279,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         lines = self.env["stock.move.line"].browse(list(move_lines_dic or ()))
         if self.picking_type_code == "outgoing" and package and lines:
             self._wms_settle_pallet_destination(package, lines.picking_id)
+        self._wms_record_putaway_scan(lines)
         # ``check_done_conditions`` n'a laissé passer la palette qu'avec un
         # motif ; ``replaced`` se lit sur le bon, pas sur le code de l'écran.
         if replaced and reason and lines:

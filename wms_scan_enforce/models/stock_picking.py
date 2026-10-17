@@ -179,6 +179,9 @@ class StockPicking(models.Model):
         TASK-068).
         """
         self.ensure_one()
+        if self.picking_type_code == "internal":
+            self._wms_check_putaway_scan()
+            return
         if self.picking_type_code != "outgoing":
             return
         picking_type = self.picking_type_id
@@ -221,6 +224,64 @@ class StockPicking(models.Model):
                     "sur %s."
                 )
                 % self.name
+            )
+
+    def _wms_check_putaway_scan(self):
+        """Au rangement, la palette posée est celle scannée à l'emplacement scanné.
+
+        Sur un type interne armé, chaque ligne qui déplace une quantité doit
+        porter une palette, et la palette et l'emplacement que l'écran de scan
+        y a notés doivent être encore les siens ; son colis de destination est
+        cette même palette, qui se range entière. Un mouvement encore ouvert
+        sans ligne qui porte une quantité est refusé : la validation native le
+        réserverait puis le validerait sans scan. Les points de contrôle
+        manutentionnaire et réceptionniste ne concernent que la sortie.
+        """
+        if not self.picking_type_id.wms_scan_required:
+            return
+        unreserved = self.move_ids.filtered(
+            lambda move: move.state not in ("done", "cancel")
+            and not move.move_line_ids.filtered(
+                lambda line: line.quantity_product_uom > 0
+            )
+        )
+        if unreserved:
+            raise UserError(
+                self.env._(
+                    "Cannot validate the putaway %(picking)s: reserve, then scan "
+                    "the pallets of these products first: %(products)s.",
+                    picking=self.name,
+                    products=", ".join(unreserved.product_id.mapped("display_name")),
+                )
+            )
+        unscanned = self.move_line_ids.filtered(
+            lambda line: line.quantity_product_uom > 0
+            and not (
+                line.package_id
+                and line.wms_scan_package_id == line.package_id
+                # Le stock part dans le colis de destination : ce doit être la
+                # palette scannée elle-même. Vide, la palette serait dépaquetée
+                # à l'arrivée.
+                and line.result_package_id == line.package_id
+                and line.wms_scan_location_dest_id == line.location_dest_id
+            )
+        )
+        if unscanned:
+            raise UserError(
+                self.env._(
+                    "Cannot validate the putaway %(picking)s: scan the pallet, then "
+                    "its destination location, on the scan screen for these "
+                    "lines: %(lines)s.",
+                    picking=self.name,
+                    lines=", ".join(
+                        "%s → %s"
+                        % (
+                            line.package_id.name or line.product_id.display_name,
+                            line.location_dest_id.display_name,
+                        )
+                        for line in unscanned
+                    ),
+                )
             )
 
     def _wms_check_loading_discrepancies(self):

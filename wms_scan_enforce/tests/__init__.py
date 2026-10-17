@@ -9,3 +9,4 @@ from . import test_unscanned_digest
 from . import test_partial_pallet_scan
 from . import test_pallet_swap_reason
 from . import test_scan_mark_rights
+from . import test_putaway_scan

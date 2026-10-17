@@ -418,6 +418,12 @@ msgstr "Le listing %s ne contient aucune ligne rejetée à requalifier."
 #. module: wms_reception_listing
 #. odoo-python
 #: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Pallet %s: the declared values of its lines add up to an invalid amount."
+msgstr "Palette %s : la somme des valeurs déclarées de ses lignes donne un montant invalide."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
 msgid "Listing %s has no valid line to import."
 msgstr "Le listing %s ne contient aucune ligne valide à importer."
 

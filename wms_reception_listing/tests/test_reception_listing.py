@@ -462,6 +462,66 @@ class TestReceptionListing(ReceptionListingCase):
         self.assertEqual(len(pallets.lot_line_ids), 1)
         self.assertEqual(pallets.lot_line_ids.carton_qty, 10)
 
+    # ------------------------------------------------------------------
+    # Valeur déclarée d'une palette sur plusieurs lignes (décision du
+    # 17 octobre 2026) : chaque ligne porte la valeur de son contenu, la
+    # palette en reçoit la somme, comme ses cartons.
+    # ------------------------------------------------------------------
+    def test_multi_lot_pallet_declared_value_is_summed(self):
+        rows = [
+            [
+                "client_ref", "product_ref", "quantity", "pallet_ref",
+                "cartons/palette", "lot", "dlc", "declared_value",
+            ],
+            ["CLI-1", "PA-001", 5, "PAL-VAL", 10, "LOT-1", date(2027, 1, 1), 100],
+            ["CLI-2", "PA-001", 5, "PAL-VAL", 10, "LOT-2", date(2027, 2, 1), 50],
+            ["CLI-3", "PA-001", 10, "PAL-ONE", 10, "LOT-3", date(2027, 3, 1), 80],
+        ]
+        self.env.company.wms_accept_multi_lot_pallet = True
+        listing = self._import(_make_xlsx(rows), "pallet_values.xlsx")
+        listing.action_confirm()
+        pallets = listing.line_ids.pallet_id
+        merged = pallets.filtered(lambda pallet: pallet.client_ref == "CLI-1")
+        single = pallets.filtered(lambda pallet: pallet.client_ref == "CLI-3")
+
+        self.assertEqual(len(pallets), 2)
+        self.assertEqual(merged.carton_qty, 10)
+        self.assertEqual(merged.declared_value, 150.0)
+        self.assertEqual(single.declared_value, 80.0)
+
+    def test_same_lot_pallet_declared_value_is_summed(self):
+        rows = [
+            [
+                "client_ref", "product_ref", "quantity", "pallet_ref",
+                "cartons/palette", "lot", "dlc", "declared_value",
+            ],
+            ["CLI-1", "PA-001", 5, "PAL-SAME-VAL", 10, "LOT-SAME", date(2027, 1, 1), 100],
+            ["CLI-2", "PA-001", 5, "PAL-SAME-VAL", 10, "LOT-SAME", date(2027, 1, 1), 50],
+        ]
+
+        listing = self._import(_make_csv(rows), "same_lot_values.csv")
+        listing.action_confirm()
+        pallets = listing.line_ids.pallet_id
+
+        self.assertEqual(len(pallets), 1)
+        self.assertEqual(pallets.declared_value, 150.0)
+
+    def test_pallet_declared_value_overflow_is_refused(self):
+        rows = [
+            [
+                "client_ref", "product_ref", "quantity", "pallet_ref",
+                "cartons/palette", "lot", "dlc", "declared_value",
+            ],
+            ["CLI-1", "PA-001", 5, "PAL-HUGE", 10, "LOT-HUGE", date(2027, 1, 1), "1.7e308"],
+            ["CLI-2", "PA-001", 5, "PAL-HUGE", 10, "LOT-HUGE", date(2027, 1, 1), "1.7e308"],
+        ]
+
+        listing = self._import(_make_csv(rows), "huge_values.csv")
+        self.assertEqual(listing.valid_count, 2)
+
+        with self.assertRaisesRegex(UserError, "PAL-HUGE"):
+            listing.action_confirm()
+
     def test_non_finite_numeric_values_are_quarantined(self):
         rows = [
             ["client_ref", "product_ref", "quantity", "declared_value", "weight"],

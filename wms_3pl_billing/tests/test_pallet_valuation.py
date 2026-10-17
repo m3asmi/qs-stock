@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from freezegun import freeze_time
 
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
 from odoo.tests.common import new_test_user
 
@@ -110,6 +110,8 @@ class TestWmsPalletValuationBase(AccountTestInvoicingCommon):
                 "name": "Contrat valorisation",
                 "partner_id": cls.owner.id,
                 "company_id": cls.env.company.id,
+                # Le taux facturé est celui du contrat, plus celui de la grille.
+                "wms_risk_coverage_rate": 0.17,
             }
         )
         cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_resp_admin")
@@ -402,16 +404,17 @@ class TestWmsPalletValuationCalc(TestWmsPalletValuationBase):
     def test_rate_resolution_contract_priority_over_company(self):
         """INV-031 : le taux du contrat du client prime sur la société."""
         self.env.company.wms_taux_assurance = 1.0
-        self._tariff("insurance", rate_insurance=0.5)
+        self.contract.wms_risk_coverage_rate = 0.5
+        self._tariff("insurance", rate_insurance=0.17)
         pallet = self._pallet(
             valuation_mode="declared_value", declared_value=10000.0
         )
         self.assertAlmostEqual(pallet.risk_coverage_amount, 50.0, places=2)
         self.env.company.wms_taux_assurance = 0.17
 
-    def test_rate_is_the_version_in_force_at_reception(self):
-        """La couverture se facture au mois de la première entrée : au taux
-        de la version en vigueur ce mois-là, pas à celui du jour du calcul."""
+    def test_grid_versions_do_not_change_the_contract_rate(self):
+        """Décision du 17 octobre 2026 : les versions datées de la grille ne
+        sont que l'historique ; chaque palette se couvre au taux du contrat."""
         with freeze_time("2026-05-10 12:00:00"):
             first = self._tariff("insurance", rate_insurance=0.5)
         version = first.browse(first.action_new_version()["res_id"])
@@ -428,8 +431,8 @@ class TestWmsPalletValuationCalc(TestWmsPalletValuationBase):
             declared_value=10000.0,
             reception_datetime=datetime.datetime(2026, 6, 5, 8, 0, 0),
         )
-        self.assertAlmostEqual(may.risk_coverage_amount, 50.0, places=2)
-        self.assertAlmostEqual(june.risk_coverage_amount, 100.0, places=2)
+        self.assertAlmostEqual(may.risk_coverage_amount, 17.0, places=2)
+        self.assertAlmostEqual(june.risk_coverage_amount, 17.0, places=2)
 
     def test_rate_is_the_contract_covering_the_reception_date(self):
         """Deux contrats successifs du client : la palette reçue sous le
@@ -443,6 +446,7 @@ class TestWmsPalletValuationCalc(TestWmsPalletValuationBase):
                     "company_id": self.env.company.id,
                     "wms_date_start": start,
                     "wms_date_end": end,
+                    "wms_risk_coverage_rate": rate,
                 }
             )
             contract.action_wms_validate()
@@ -450,7 +454,6 @@ class TestWmsPalletValuationCalc(TestWmsPalletValuationBase):
                 {
                     "contract_id": contract.id,
                     "tariff_model": "insurance",
-                    "rate_insurance": rate,
                 }
             )
             tariff.action_validate()
@@ -472,11 +475,12 @@ class TestWmsPalletValuationCalc(TestWmsPalletValuationBase):
 
     def test_draft_insurance_tariff_is_ignored_until_validated(self):
         self.env.company.wms_taux_assurance = 1.0
+        self.contract.wms_risk_coverage_rate = 0.5
         tariff = self.env["wms.tariff.config"].create(
             {
                 "contract_id": self.contract.id,
                 "tariff_model": "insurance",
-                "rate_insurance": 0.5,
+                "rate_insurance": 0.17,
             }
         )
         pallet = self._pallet(
@@ -500,6 +504,107 @@ class TestWmsPalletValuationCalc(TestWmsPalletValuationBase):
         self.assertAlmostEqual(
             sum(pallets.mapped("risk_coverage_amount")), 1360.0, places=2
         )
+
+
+@tagged("post_install", "-at_install")
+class TestWmsRiskRateFromContract(TestWmsPalletValuationBase):
+    """Décision du 17 octobre 2026 : RISK se facture au taux négocié du
+    contrat, la société n'en donnant que le défaut ; la grille tarifaire n'est
+    plus la source du taux facturé."""
+
+    def _bill_january(self, contract):
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            contract, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31)
+        )
+        return move.invoice_line_ids.filtered(
+            lambda line: line.contract_line_id.qty_type == "wms_insurance"
+        )
+
+    def test_risk_is_billed_at_the_contract_rate_not_the_grid(self):
+        self.contract.wms_risk_coverage_rate = 0.25
+        self._tariff("insurance", rate_insurance=0.17)
+        self._insurance_line(date_start=datetime.date(2026, 1, 1))
+        pallet = self._received_pallet(
+            valuation_mode="declared_value", declared_value=10000.0
+        )
+
+        line = self._bill_january(self.contract)
+
+        self.assertAlmostEqual(line.quantity * line.price_unit, 25.0, places=2)
+        self.assertAlmostEqual(pallet.risk_coverage_amount, 25.0, places=2)
+
+    def test_contract_without_its_own_rate_bills_the_company_rate(self):
+        self.env.company.wms_insurance_rate = 0.4
+        owner = self.env["res.partner"].create({"name": "Client sans taux"})
+        contract = self.env["contract.contract"].create(
+            {
+                "name": "Contrat sans taux négocié",
+                "partner_id": owner.id,
+                "company_id": self.env.company.id,
+            }
+        )
+        contract.action_wms_validate()
+        self.assertAlmostEqual(contract.wms_risk_coverage_rate, 0.4, places=4)
+        self.env["wms.tariff.config"].create(
+            {
+                "contract_id": contract.id,
+                "tariff_model": "insurance",
+                "rate_insurance": 0.17,
+            }
+        ).action_validate()
+        self._insurance_line(contract=contract)
+        self._received_pallet(
+            owner=owner, valuation_mode="declared_value", declared_value=10000.0
+        )
+
+        line = self._bill_january(contract)
+
+        self.assertAlmostEqual(line.quantity * line.price_unit, 40.0, places=2)
+
+    def test_invoiced_pallet_keeps_its_amount_when_the_contract_rate_changes(self):
+        self.contract.wms_risk_coverage_rate = 0.25
+        pallet = self._received_pallet(
+            valuation_mode="declared_value", declared_value=10000.0
+        )
+        pallet, _move, line = self._invoice_risk_pallet(pallet)
+        self.assertAlmostEqual(line.quantity * line.price_unit, 25.0, places=2)
+
+        self.contract.wms_risk_coverage_rate = 1.0
+        pallet._wms_refresh_risk_coverage_amount()
+
+        self.assertAlmostEqual(pallet.risk_coverage_amount, 25.0, places=2)
+
+    def test_only_a_tariff_validator_changes_the_rate_of_an_approved_contract(self):
+        """Le taux facturé change comme une version tarifaire validée."""
+        accountant = new_test_user(
+            self.env, login="risk_rate_accountant", groups="account.group_account_manager"
+        )
+        validator = new_test_user(
+            self.env,
+            login="risk_rate_validator",
+            groups="account.group_account_manager,wms_security.group_tariff_validate",
+        )
+        draft = self.env["contract.contract"].create(
+            {"name": "Contrat en négociation", "partner_id": self.contract.partner_id.id}
+        )
+        draft.with_user(accountant).wms_risk_coverage_rate = 0.3
+        self.assertAlmostEqual(draft.wms_risk_coverage_rate, 0.3, places=4)
+
+        if self.contract.x_wms_validation_state == "draft":
+            self.contract.action_wms_validate()
+        with self.assertRaisesRegex(AccessError, "tariff validators"):
+            self.contract.with_user(accountant).wms_risk_coverage_rate = 0.5
+        # Le taux suit la société du contrat : en changer le recalcule.
+        with self.assertRaisesRegex(AccessError, "tariff validators"):
+            self.contract.with_user(accountant).write(
+                {"company_id": self.contract.company_id.id}
+            )
+        self.contract.with_user(validator).wms_risk_coverage_rate = 0.5
+        self.assertAlmostEqual(self.contract.wms_risk_coverage_rate, 0.5, places=4)
+
+    def test_contract_rate_cannot_exceed_100_percent(self):
+        with self.assertRaises(ValidationError):
+            self.contract.wms_risk_coverage_rate = 100.5
 
 
 @tagged("post_install", "-at_install")

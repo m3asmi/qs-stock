@@ -171,7 +171,8 @@ class WmsTariffConfig(models.Model):
         string="Insurance Rate (%)",
         default=0.0,
         digits=(10, 4),
-        help="Percentage of declared value (wms_valeur_declaree) to bill as insurance.",
+        help="History only: risk coverage is billed at the contract's "
+        "negotiated rate (Risk Coverage Rate), not at this one.",
     )
 
     # ── Forfait (flat-rate hybrid) ─────────────────────────────────────────

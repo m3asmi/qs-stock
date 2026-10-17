@@ -187,11 +187,16 @@ class ContractContract(models.Model):
 
     @api.constrains("wms_risk_coverage_rate")
     def _check_wms_risk_coverage_rate(self):
-        """Un taux de couverture négatif n'a pas de sens métier."""
+        """Un taux de couverture négatif ou au-delà de 100 % n'a pas de sens
+        métier, comme pour la grille."""
         for contract in self:
             if contract.wms_risk_coverage_rate < 0.0:
                 raise ValidationError(
                     _("The risk coverage rate cannot be negative.")
+                )
+            if contract.wms_risk_coverage_rate > 100.0:
+                raise ValidationError(
+                    _("The risk coverage rate cannot exceed 100 percent.")
                 )
 
     @api.constrains("wms_date_start", "wms_date_end")
@@ -396,6 +401,19 @@ class ContractContract(models.Model):
     def write(self, vals):
         if "x_wms_validation_state" in vals and not has_evidence_write_capability(self):
             raise UserError(_("3PL contract billing state cannot be changed directly."))
+        # Le taux du contrat facture la couverture du risque : une fois le
+        # contrat approuvé, il ne change que comme une version tarifaire
+        # validée, par un validateur des tarifs. Changer de société le
+        # recalcule aussi.
+        if (
+            {"wms_risk_coverage_rate", "company_id"}.intersection(vals)
+            and not self.env.su
+            and not self.env.user.has_group("wms_security.group_tariff_validate")
+            and self.filtered(lambda contract: contract.x_wms_validation_state != "draft")
+        ):
+            raise AccessError(
+                _("Only tariff validators may change the risk coverage rate of an approved contract.")
+            )
         result = super().write(vals)
         # Les champs de contract_termination (dépendance facultative) ne
         # peuvent pas figurer dans @api.constrains : lever une résiliation ou

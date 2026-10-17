@@ -184,6 +184,8 @@ class TestDraftInvoiceCancelRebuild(DraftInvoiceCase):
     def setUpClass(cls):
         super().setUpClass()
         env = cls.env
+        # Coverage is billed at the contract's rate, not the grid's.
+        cls.contract.wms_risk_coverage_rate = 0.5
         cls.contract.action_wms_validate()
         Tariff = env["wms.tariff.config"]
         Tariff.create(

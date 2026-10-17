@@ -798,7 +798,7 @@ class ContractLine(models.Model):
         (INV-029).
 
         ``tariff`` n'est plus utilisé ici : la résolution du taux se fait
-        désormais par palette (contrat du client → société → 0,17 % de
+        désormais par palette (taux négocié du contrat du client → société →
         repli — voir ``wms.pallet._wms_resolve_risk_coverage_rate``), le
         seul rôle de ``tariff`` étant de confirmer qu'un modèle
         « insurance » existe pour ce contrat (déjà vérifié par l'appelant).
@@ -1421,10 +1421,10 @@ class ContractLine(models.Model):
         Seuls les éléments datés du début du contrat à la veille de la
         période comptent. Rend ``[(premier jour du mois, quantité)]`` et
         mémorise les éléments comptés, rattachés après la création de la
-        facture. Une palette se facture au taux de la version en vigueur le
-        jour de sa réception, relu à la facturation (la première version vaut
-        depuis toujours), et seulement si un tarif de couverture y était en
-        vigueur ; le montant n'est figé qu'une fois facturé.
+        facture. Une palette se facture au taux négocié du contrat, relu à la
+        facturation, et seulement si un tarif de couverture était en vigueur
+        le jour de sa réception (la première version vaut depuis toujours) ;
+        le montant n'est figé qu'une fois facturé.
         """
         self.ensure_one()
         if self.qty_type in ("wms_forfait", "wms_overrun_insurance"):

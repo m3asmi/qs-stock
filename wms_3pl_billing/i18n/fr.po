@@ -385,8 +385,8 @@ msgstr "Valeur déclarée"
 
 #. module: wms_3pl_billing
 #: model:ir.model.fields,help:wms_3pl_billing.field_res_company__wms_insurance_rate
-msgid "Default 3PL insurance rate (% of declared value). Can be overridden per contract via wms.tariff.config."
-msgstr "Taux de couverture du risque 3PL par défaut (% de la valeur déclarée). Peut être surchargé par contrat via wms.tariff.config."
+msgid "Default 3PL insurance rate (% of declared value). Default of each contract's risk coverage rate, negotiable per contract."
+msgstr "Taux de couverture du risque 3PL par défaut (% de la valeur déclarée). Défaut du taux de couverture du risque de chaque contrat, négociable par contrat."
 
 #. module: wms_3pl_billing
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_res_company__wms_insurance_rate
@@ -884,8 +884,8 @@ msgstr "Tarif par palette appliqué aux palettes dépassant le seuil du forfait.
 
 #. module: wms_3pl_billing
 #: model:ir.model.fields,help:wms_3pl_billing.field_wms_tariff_config__rate_insurance
-msgid "Percentage of declared value (wms_valeur_declaree) to bill as insurance."
-msgstr "Pourcentage de la valeur déclarée (wms_valeur_declaree) facturé au titre de la couverture du risque."
+msgid "History only: risk coverage is billed at the contract's negotiated rate (Risk Coverage Rate), not at this one."
+msgstr "Historique seulement : la couverture du risque se facture au taux négocié du contrat (Taux de couverture du risque), pas à celui-ci."
 
 #. module: wms_3pl_billing
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_event__picking_id
@@ -1093,6 +1093,18 @@ msgstr "Contrat récurrent à l'origine de cette facture."
 #: code:addons/wms_3pl_billing/models/contract_contract.py:0
 msgid "The risk coverage rate cannot be negative."
 msgstr "Le taux de couverture du risque ne peut pas être négatif."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "The risk coverage rate cannot exceed 100 percent."
+msgstr "Le taux de couverture du risque ne peut pas dépasser 100 %."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Only tariff validators may change the risk coverage rate of an approved contract."
+msgstr "Seul un validateur des tarifs peut changer le taux de couverture du risque d'un contrat approuvé."
 
 #. module: wms_3pl_billing
 #. odoo-python

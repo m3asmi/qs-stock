@@ -403,6 +403,7 @@ class TestLateRiskCoverage(LateEntriesCase):
     def setUp(self):
         super().setUp()
         self.contract = self._late_contract("QA Late Risk")
+        self.contract.wms_risk_coverage_rate = 1.0
         with freeze_time("2026-08-10 12:00:00"):
             self.tariff = self.env["wms.tariff.config"].create(
                 {
@@ -441,13 +442,14 @@ class TestLateRiskCoverage(LateEntriesCase):
             ],
         )
 
-    def test_unbilled_september_pallet_is_billed_in_october_at_its_tariff(self):
+    def test_unbilled_september_pallet_is_billed_in_october_at_the_contract_rate(self):
         on_time = self._received(datetime.datetime(2026, 9, 2, 9, 0))
         september = self._generate(self.contract, SEP)
         self.assertAlmostEqual(september.amount_untaxed, 10.0, places=2)
         self.assertTrue(on_time.risk_coverage_invoiced)
 
-        # 2 % à partir d'octobre ; septembre garde 1 %.
+        # Une version de grille à 2 % à partir d'octobre n'est que l'historique :
+        # le taux facturé reste celui du contrat, 1 % (décision du 17 octobre 2026).
         version = self.env["wms.tariff.config"].browse(
             self.tariff.action_new_version()["res_id"]
         )
@@ -461,7 +463,7 @@ class TestLateRiskCoverage(LateEntriesCase):
         october = self._generate(self.contract, OCT)
 
         current_line = self._current(october)
-        self.assertAlmostEqual(current_line.price_subtotal, 20.0, places=2)
+        self.assertAlmostEqual(current_line.price_subtotal, 10.0, places=2)
         self.assertEqual(current.risk_coverage_invoice_line_id, current_line)
         late_line = self._late(october, SEP[0])
         self.assertEqual(len(late_line), 1)
@@ -476,6 +478,7 @@ class TestLateRiskCoverage(LateEntriesCase):
     def test_first_version_validated_after_the_reception_prices_the_late_line(self):
         self.env.company.wms_taux_assurance = 0.3
         contract = self._late_contract("QA Late Risk first version")
+        contract.wms_risk_coverage_rate = 0.5
         risk_line = self.env["contract.line"].create(
             {
                 "contract_id": contract.id,

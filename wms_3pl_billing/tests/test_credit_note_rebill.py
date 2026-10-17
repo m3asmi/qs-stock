@@ -38,6 +38,8 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
         su = env(su=True)
         # Untaxed, so that two half credits add up to the invoice to the cent.
         cls.product.taxes_id = [Command.clear()]
+        # Coverage is billed at the contract's rate, not the grid's.
+        cls.contract.wms_risk_coverage_rate = 0.5
         cls.contract.action_wms_validate()
         su["wms.tariff.config"].create(
             {

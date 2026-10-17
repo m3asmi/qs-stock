@@ -151,11 +151,15 @@ class WmsPallet(models.Model):
     def _wms_resolve_risk_coverage_rate(self):
         """Taux de couverture : contrat du client → société → repli (INV-031).
 
-        Le taux du contrat est celui de la version en vigueur le jour de la
-        première entrée, dont le mois est celui où la couverture se facture
-        (``contract_line._qty_insurance``) ; avant réception, celle du jour.
-        Seul compte le contrat qui couvre ce jour (ses bornes de facturation) :
-        un contrat échu du client ne donne plus son taux.
+        Le taux facturé est le taux négocié du contrat
+        (``wms_risk_coverage_rate``, dont la société donne le défaut), comme
+        pour RISK-OVR — décision du 17 octobre 2026 : la grille tarifaire ne
+        garde que l'historique daté, elle n'est plus la source du taux. Le
+        contrat est celui dont une version « insurance » est en vigueur le
+        jour de la première entrée, dont le mois est celui où la couverture se
+        facture (``contract_line._qty_insurance``) ; avant réception, celle du
+        jour. Seul compte le contrat qui couvre ce jour (ses bornes de
+        facturation) : un contrat échu du client ne donne plus son taux.
         """
         self.ensure_one()
         if self.owner_id:
@@ -181,7 +185,7 @@ class WmsPallet(models.Model):
                 )[:1]
             )
             if tariff:
-                return tariff.rate_insurance
+                return tariff.contract_id.wms_risk_coverage_rate
         if self.company_id.wms_taux_assurance:
             return self.company_id.wms_taux_assurance
         return self._wms_default_risk_coverage_rate()
@@ -191,7 +195,8 @@ class WmsPallet(models.Model):
 
         The stored amount only follows the pallet's own fields: a coverage
         tariff validated after the reception — the first version applies
-        since always — would otherwise leave it at the rate resolved before.
+        since always — or a contract rate renegotiated since would otherwise
+        leave it at the rate resolved before.
         An invoiced pallet keeps the amount its invoice carries.
         """
         pending = self.filtered(lambda pallet: not pallet.risk_coverage_invoiced)

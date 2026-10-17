@@ -20,8 +20,11 @@ class TestZoneDerogationBase(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.cat_produce = cls.env["wms.zone.category"].create({"name": "fresh_produce_d"})
-        cls.cat_fish = cls.env["wms.zone.category"].create({"name": "fish_d"})
+        # The code is required once wms_onssa_ma is installed (post_install subclass).
+        cls.cat_produce = cls.env["wms.zone.category"].create(
+            {"name": "fresh_produce_d", "code": "FRESH_D"}
+        )
+        cls.cat_fish = cls.env["wms.zone.category"].create({"name": "fish_d", "code": "FISH_D"})
         cls.cat_produce.incompatible_category_ids = cls.cat_fish
 
         warehouse = cls.env["stock.warehouse"].search([], limit=1)
@@ -752,6 +755,7 @@ class TestZoneDerogationWizard(TestZoneDerogationBase):
         )
 
 
+@tagged("post_install", "-at_install")
 class TestZoneDerogationPalletOptional(TestZoneDerogationBase):
     """wms_pallet n'est pas une dépendance de ce module (voir le docstring
     d'architecture dans models/wms_zone_derogation.py) : ces tests
@@ -801,8 +805,10 @@ class TestZoneDerogationPalletOptional(TestZoneDerogationBase):
         # The header passes provisionally (no pallet known there); the line,
         # created at reservation, has no pallet and is refused.
         move = self._make_move(self.product_fish, self.loc_zone_produce)
-        move._action_confirm()
         with self.assertRaises(ValidationError):
+            # With wms_picking_strategy installed, the confirmation itself
+            # reserves, and the line is refused there.
+            move._action_confirm()
             move._action_assign()
 
     def test_71_couple_constraint_rejects_both_pallet_and_product(self):

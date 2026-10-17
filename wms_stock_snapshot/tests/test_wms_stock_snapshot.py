@@ -471,6 +471,20 @@ class TestWmsStockSnapshotUniqueness(TransactionCase):
 
 @tagged("at_install", "-post_install")
 class TestWmsStockSnapshotTask019(SnapshotFixtureMixin, TransactionCase):
+    # Ces tests attendent wms_3pl_billing, installé après ce module : la
+    # sous-classe post_install ci-dessous les exécute. Le repli sans billing
+    # (test_threshold_alert_skipped_without_billing_module) tourne ici.
+    _NEEDS_BILLING = (
+        "test_threshold_alert_emails_once_per_owner_per_day",
+        "test_threshold_alert_silent_below_threshold",
+        "test_threshold_alert_reads_the_version_in_force_today",
+    )
+
+    def setUp(self):
+        super().setUp()
+        if type(self) is TestWmsStockSnapshotTask019 and self._testMethodName in self._NEEDS_BILLING:
+            self.skipTest("rejoué en post_install")
+
     """TASK-019 : snapshot quotidien + rétention, e-mail DLC réel, alerte de seuil."""
 
     @classmethod

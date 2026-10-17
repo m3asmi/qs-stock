@@ -35,8 +35,35 @@ from odoo.tests.common import TransactionCase, tagged
 
 # Odoo 20 place une classe sans étiquette en post_install, où les gardes des modules
 # installés après celui-ci s'appliquent ; at_install garde la position de 19.0.
+_POST_INSTALL_TESTS = {"test_regression_declared_value_billed_once_untouched"}
+
+
 @tagged("at_install", "-post_install")
 class TestOwnerAccounting(TransactionCase):
+    # The one test that needs wms_reception_valuation (installed after this
+    # module) runs in TestOwnerAccountingPostInstall; the others run here.
+    _post_install_run = False
+
+    def setUp(self):
+        super().setUp()
+        if (self._testMethodName in _POST_INSTALL_TESTS) != self._post_install_run:
+            self.skipTest(
+                "déjà exécuté en at_install"
+                if self._post_install_run
+                else "rejoué en post_install"
+            )
+
+    @classmethod
+    def _sanitary_vals(cls):
+        """The sanitary category wms_onssa_ma requires on a storable product,
+        once that module is installed (the post_install subclass)."""
+        if "wms_zone_category_id" not in cls.env["product.template"]._fields:
+            return {}
+        category = cls.env["wms.zone.category"].create(
+            {"name": "Owner accounting sanitary", "code": "OWNACC"}
+        )
+        return {"wms_zone_category_id": category.id}
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -140,6 +167,7 @@ class TestOwnerAccounting(TransactionCase):
                 "is_storable": True,
                 "categ_id": cls.categ_real_time.id,
                 "standard_price": 10.0,
+                **cls._sanitary_vals(),
             }
         )
         cls.service_product = cls.env["product.product"].create(
@@ -915,3 +943,11 @@ class TestOwnerAccounting(TransactionCase):
             "group_stock_tracking_owner doit être accordé par donnée "
             "d'installation, sans intervention manuelle post-déploiement",
         )
+
+
+@tagged("post_install", "-at_install")
+class TestOwnerAccountingPostInstall(TestOwnerAccounting):
+    """The test of TestOwnerAccounting that needs wms_reception_valuation."""
+
+    allow_inherited_tests_method = True
+    _post_install_run = True

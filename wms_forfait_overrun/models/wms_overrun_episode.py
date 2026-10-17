@@ -60,6 +60,9 @@ BILLABLE_HOURS = 48.0
 # Non-serializable capability used only by the private transition method.
 # An RPC caller cannot forge object identity through ``context``.
 _MARK_BILLED_TOKEN = object()
+# Same kind, held only by _wms_release_billing: the release of a never-posted
+# draft that is cancelled.
+_RELEASE_BILLING_TOKEN = object()
 
 # Mois ouverts recalculés pour la facture en cours, clos à sa création :
 # {(contrat, premier jour du mois facturé):
@@ -170,7 +173,8 @@ class WmsOverrunEpisode(models.Model):
         help="Drapeau à sens unique : ne passe à True que strictement après le "
         "succès réel de account.move.create — jamais avant (voir "
         "contract_line._wms_forfait_overflow_episodes dans "
-        "wms_3pl_billing).",
+        "wms_3pl_billing). N'en revient que si sa facture, encore brouillon "
+        "et jamais comptabilisée, est annulée.",
     )
     invoice_line_id = fields.Many2one(
         comodel_name="account.move.line",
@@ -306,8 +310,44 @@ class WmsOverrunEpisode(models.Model):
                 )
             )
 
+    def _check_billing_release(self, vals):
+        """À sens unique, sauf la libération d'un brouillon jamais
+        comptabilisé, que l'on annule : la fin de mois refacture l'épisode."""
+        moves = self.sudo().invoice_line_id.move_id
+        if (
+            vals != {"billed": False, "invoice_line_id": False}
+            or not all(self.mapped("invoice_line_id"))
+            or not all(move._wms_is_never_posted_draft() for move in moves)
+        ):
+            raise UserError(
+                _(
+                    "Un épisode facturé n'est rendu à la facturation que par "
+                    "l'annulation d'une facture brouillon jamais comptabilisée."
+                )
+            )
+
+    @api.model
+    def _wms_release_billing(self, invoice_lines):
+        """Rendre à la facturation les épisodes réglés par ces lignes d'un
+        brouillon jamais comptabilisé (vérifié à l'écriture). L'épisode reste
+        clos à la fin que sa facturation lui a donnée.
+
+        sudo : qui annule la facture n'écrit pas forcément les épisodes."""
+        episodes = self.sudo().search([("invoice_line_id", "in", invoice_lines.ids)])
+        episodes.with_context(_wms_release_billing_token=_RELEASE_BILLING_TOKEN).write(
+            {"billed": False, "invoice_line_id": False}
+        )
+        return episodes
+
     def _check_billing_transition_write(self, vals):
         transition_fields = {"billed", "invoice_line_id"} & vals.keys()
+        if (
+            transition_fields
+            and self.env.context.get("_wms_release_billing_token")
+            is _RELEASE_BILLING_TOKEN
+        ):
+            self._check_billing_release(vals)
+            return
         if (
             transition_fields
             and self.env.context.get("_wms_mark_billed_token") is not _MARK_BILLED_TOKEN

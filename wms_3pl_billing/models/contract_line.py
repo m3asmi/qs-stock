@@ -142,6 +142,24 @@ class ContractLine(models.Model):
                 else False
             )
 
+    def unlink(self):
+        self._wms_check_not_billed()
+        return super().unlink()
+
+    def _wms_check_not_billed(self):
+        # Deleting a billed line would empty the contract line of its invoice
+        # lines (ondelete set null), which then escape the draft billing lock.
+        # sudo: the caller may not read every invoice; only their existence counts.
+        if not self.env.su and self.env["account.move.line"].sudo().search_count(
+            [("contract_line_id", "in", self.ids)], limit=1
+        ):
+            raise UserError(
+                _(
+                    "A contract line that has billed cannot be deleted: cancel "
+                    "it instead."
+                )
+            )
+
     @api.constrains("qty_type", "wms_service_catalog_id", "is_canceled", "contract_id")
     def _check_wms_service_catalog(self):
         """Une ligne SERV nomme sa prestation, et une seule ligne par prestation.

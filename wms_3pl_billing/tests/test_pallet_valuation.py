@@ -548,10 +548,13 @@ class TestWmsRiskCoverageBilling(TestWmsPalletValuationBase):
         )
 
     def test_risk_coverage_invoiced_is_one_way(self):
-        """INV-029 : le drapeau ne revient jamais à False depuis l'ORM métier."""
+        """INV-029 : le drapeau ne revient à False que par l'annulation d'un
+        brouillon jamais comptabilisé ; jamais par une écriture, même avec
+        un contexte forgé."""
         pallet, move, linked_line = self._invoice_risk_pallet()
         replacement_line = (move.line_ids - linked_line)[:1]
         self.assertTrue(replacement_line)
+        released = {"risk_coverage_invoiced": False, "risk_coverage_invoice_line_id": False}
 
         with self.assertRaises(UserError):
             pallet.write({"risk_coverage_invoiced": False})
@@ -565,8 +568,32 @@ class TestWmsRiskCoverageBilling(TestWmsPalletValuationBase):
             pallet.with_context(_wms_risk_link_capability=True).write(
                 {"risk_coverage_invoiced": False}
             )
+        with self.assertRaises(UserError):
+            pallet.with_context(_wms_risk_coverage_release=True).write(released)
+        with self.assertRaises(UserError):
+            pallet.sudo().write(released)
 
         pallet.invalidate_recordset()
+        self.assertTrue(pallet.risk_coverage_invoiced)
+        self.assertEqual(pallet.risk_coverage_invoice_line_id, linked_line)
+
+    def test_risk_coverage_of_a_posted_invoice_is_never_released(self):
+        """Comptabilisée, la facture ne rend pas sa couverture, pas même
+        par la libération interne : elle passe par un avoir."""
+        pallet, move, linked_line = self._invoice_risk_pallet()
+        move.action_wms_invoice_validate()
+        move.action_wms_invoice_confirm()
+        self.assertEqual(move.state, "posted")
+
+        with self.assertRaises(UserError):
+            self.env["wms.pallet"]._wms_release_risk_coverage(linked_line)
+        with self.assertRaisesRegex(UserError, "immutable financial evidence"):
+            move.button_cancel()
+        with self.assertRaisesRegex(UserError, "immutable financial evidence"):
+            move.button_draft()
+
+        pallet.invalidate_recordset()
+        self.assertEqual(move.state, "posted")
         self.assertTrue(pallet.risk_coverage_invoiced)
         self.assertEqual(pallet.risk_coverage_invoice_line_id, linked_line)
 
@@ -613,7 +640,7 @@ class TestWmsRiskCoverageBilling(TestWmsPalletValuationBase):
 
         self._assert_risk_pallet_deletion_is_blocked(pallet, move, pallet.sudo())
 
-    def test_risk_linked_invoice_lifecycle_and_financial_writes_are_blocked(self):
+    def test_risk_linked_draft_writes_are_blocked_and_its_cancel_releases(self):
         self._tariff("insurance", rate_insurance=0.17)
         contract_line = self._insurance_line(date_start=datetime.date(2026, 1, 1))
         pallet = self._received_pallet(
@@ -637,8 +664,6 @@ class TestWmsRiskCoverageBilling(TestWmsPalletValuationBase):
         with self.assertRaises(UserError):
             linked_line.write({"quantity": linked_line.quantity + 1})
         with self.assertRaises(UserError):
-            move.button_cancel()
-        with self.assertRaises(UserError):
             linked_line.unlink()
         with self.assertRaises(UserError):
             move.unlink()
@@ -647,6 +672,26 @@ class TestWmsRiskCoverageBilling(TestWmsPalletValuationBase):
         self.assertTrue(pallet.risk_coverage_invoiced)
         self.assertEqual(pallet.risk_coverage_invoice_line_id, linked_line)
         self.assertTrue(move.exists())
+
+        # A draft never posted: its cancellation gives the coverage back to
+        # the month-end billing, and the cancelled invoice stays cancelled.
+        move.button_cancel()
+        pallet.invalidate_recordset()
+        self.assertEqual(move.state, "cancel")
+        self.assertFalse(pallet.risk_coverage_invoiced)
+        self.assertFalse(pallet.risk_coverage_invoice_line_id)
+        accountant = new_test_user(
+            self.env,
+            login="draft_release_accountant",
+            groups="base.group_user,account.group_account_manager",
+            company_id=self.env.company.id,
+        )
+        cancelled = move.with_user(accountant)
+        with self.assertRaisesRegex(UserError, "cannot come back"):
+            cancelled.button_draft()
+        with self.assertRaisesRegex(UserError, "cannot come back"):
+            cancelled.write({"state": "draft"})
+        self.assertEqual(move.state, "cancel")
 
     def test_risk_linked_invoice_allows_non_financial_chatter(self):
         self._tariff("insurance", rate_insurance=0.17)

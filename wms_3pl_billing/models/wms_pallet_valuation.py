@@ -40,6 +40,10 @@ _VALUATION_EVIDENCE_FIELDS = _RESTRICTED_AFTER_INVOICE_FIELDS | {
     "picking_id",
 }
 
+# Non-serializable: an RPC caller cannot forge it through the context. Held only
+# by _wms_release_risk_coverage, the release of a never-posted draft.
+_RISK_COVERAGE_RELEASE_TOKEN = object()
+
 
 class WmsPallet(models.Model):
     _inherit = "wms.pallet"
@@ -90,7 +94,8 @@ class WmsPallet(models.Model):
         copy=False,
         help="Drapeau de facturation unique (« Répétition mensuelle : Non »). "
         "Passe à True une seule fois, à la première entrée, et n'en "
-        "revient jamais.",
+        "revient que si sa facture, encore brouillon et jamais "
+        "comptabilisée, est annulée : la fin de mois la refacture alors.",
     )
     risk_coverage_invoice_line_id = fields.Many2one(
         comodel_name="account.move.line",
@@ -310,7 +315,13 @@ class WmsPallet(models.Model):
             "risk_coverage_invoice_line_id",
         }
         transition_touched = transition_fields & vals.keys()
-        if transition_touched:
+        if (
+            transition_touched
+            and self.env.context.get("_wms_risk_coverage_release")
+            is _RISK_COVERAGE_RELEASE_TOKEN
+        ):
+            self._wms_check_risk_coverage_release(vals)
+        elif transition_touched:
             if not has_risk_link_capability(self):
                 raise UserError(
                     _(
@@ -334,6 +345,36 @@ class WmsPallet(models.Model):
                         "to billed with its definitive invoice line."
                     )
                 )
+
+    def _wms_check_risk_coverage_release(self, vals):
+        """INV-029 : à sens unique, sauf la libération d'un brouillon jamais
+        comptabilisé, que l'on annule : sa couverture revient à la fin de mois."""
+        moves = self.sudo().risk_coverage_invoice_line_id.move_id
+        if (
+            vals != {"risk_coverage_invoiced": False, "risk_coverage_invoice_line_id": False}
+            or not all(self.mapped("risk_coverage_invoice_line_id"))
+            or not all(move._wms_is_never_posted_draft() for move in moves)
+        ):
+            raise UserError(
+                _(
+                    "Risk coverage can only be released by the cancellation of "
+                    "a draft invoice that was never posted."
+                )
+            )
+
+    @api.model
+    def _wms_release_risk_coverage(self, invoice_lines):
+        """Rendre à la facturation la couverture réglée par ces lignes, qui
+        appartiennent à un brouillon jamais comptabilisé (vérifié à l'écriture).
+
+        sudo : qui annule la facture n'écrit pas forcément les palettes."""
+        pallets = self.sudo().with_context(active_test=False).search(
+            [("risk_coverage_invoice_line_id", "in", invoice_lines.ids)]
+        )
+        pallets.with_context(
+            _wms_risk_coverage_release=_RISK_COVERAGE_RELEASE_TOKEN
+        ).write({"risk_coverage_invoiced": False, "risk_coverage_invoice_line_id": False})
+        return pallets
 
     def _wms_check_valuation_mode_write(self, vals):
         if "valuation_mode" in vals:

@@ -87,6 +87,12 @@ msgstr "Un contrat qui porte une version de tarif validée ne se supprime pas : 
 
 #. module: wms_3pl_billing
 #. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_line.py:0
+msgid "A contract line that has billed cannot be deleted: cancel it instead."
+msgstr "Une ligne de contrat qui a déjà facturé ne se supprime pas : annulez-la."
+
+#. module: wms_3pl_billing
+#. odoo-python
 #: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
 msgid "A validated tariff version cannot be deleted; only a draft can."
 msgstr "Une version de tarif validée ne se supprime pas ; seul un brouillon le peut."
@@ -1362,6 +1368,58 @@ msgid "This invoice line billed services: cancel its invoice before changing it.
 msgstr ""
 "Cette ligne de facture a facturé des prestations : annulez sa facture avant "
 "de la modifier."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"This 3PL invoice line is computed by the month-end billing: %(fields)s cannot "
+"be changed by hand. Cancel the invoice and bill the month again."
+msgstr ""
+"Cette ligne de facture 3PL est calculée par la facturation de fin de mois : "
+"%(fields)s ne se modifie pas à la main. Annulez la facture et facturez le mois "
+"à nouveau."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"This 3PL invoice line is computed by the month-end billing: it cannot be "
+"deleted by hand. Cancel the invoice and bill the month again."
+msgstr ""
+"Cette ligne de facture 3PL est calculée par la facturation de fin de mois : "
+"elle ne se supprime pas à la main. Annulez la facture et facturez le mois à "
+"nouveau."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"A 3PL invoice gets its 3PL lines from the month-end billing only. Cancel the "
+"invoice and bill the month again."
+msgstr ""
+"Une facture 3PL ne reçoit ses lignes 3PL que de la facturation de fin de "
+"mois. Annulez la facture et facturez le mois à nouveau."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The 3PL invoice %(move)s is cancelled and cannot come back: the month-end "
+"billing bills its period again."
+msgstr ""
+"La facture 3PL %(move)s est annulée et ne peut pas revenir : la facturation "
+"de fin de mois facture à nouveau sa période."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_pallet_valuation.py:0
+msgid ""
+"Risk coverage can only be released by the cancellation of a draft invoice "
+"that was never posted."
+msgstr ""
+"La couverture du risque n'est rendue à la facturation que par l'annulation "
+"d'une facture brouillon jamais comptabilisée."
 
 #. module: wms_3pl_billing
 #. odoo-python

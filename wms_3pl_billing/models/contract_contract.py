@@ -431,6 +431,8 @@ class ContractContract(models.Model):
         with_evidence_write_capability(self).write({"x_wms_validation_state": "draft"})
 
     def unlink(self):
+        # Its lines go by SQL cascade, without their own unlink.
+        self.with_context(active_test=False).contract_line_ids._wms_check_not_billed()
         # The tariff versions go with their contract (ondelete cascade): a
         # validated one, never deleted on its own, must not go this way either.
         # sudo: the caller may not read tariffs; only their existence counts.

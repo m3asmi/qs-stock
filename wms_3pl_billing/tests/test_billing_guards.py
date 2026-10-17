@@ -89,8 +89,12 @@ class TestStorageBillingGuards(TestWmsInvoiceGenerationBase):
 class TestRiskCoverageBillingGuards(TestWmsPalletValuationBase):
     def test_evidence_invoice_refuses_its_lifecycle_in_its_own_words(self):
         """Cancelling goes through ``write(state)``, which the field lock also
-        refuses: only the lifecycle guard's own message tells them apart."""
+        refuses: only the lifecycle guard's own message tells them apart.
+        Posted: a never-posted draft is cancelled with its evidence released."""
         _pallet, move, _line = self._invoice_risk_pallet()
+        move.action_wms_invoice_validate()
+        move.action_wms_invoice_confirm()
+        self.assertEqual(move.state, "posted")
         for operation, action in (
             ("cancelled", move.button_cancel),
             ("reset to draft", move.button_draft),
@@ -105,7 +109,7 @@ class TestRiskCoverageBillingGuards(TestWmsPalletValuationBase):
                 ),
             ):
                 action()
-        self.assertEqual(move.state, "draft")
+        self.assertEqual(move.state, "posted")
 
     def test_evidence_invoice_locks_fields_no_other_guard_covers(self):
         """``ref`` and ``payment_reference`` are neither 3PL identity nor

@@ -83,6 +83,13 @@ def with_first_scan_guard(records):
     return records.with_context(**{_FIRST_SCAN_GUARD_KEY: _FIRST_SCAN_GUARD})
 
 
+# Par bon en cours de validation, le dernier colis qui existait quand elle a
+# commencé. Gardé dans le cache du curseur, sous une clé privée : ni un
+# contexte, que l'appelant RPC écrit, ni l'action rendue au client (un contexte
+# y est recopié, et sérialisé), ne le portent.
+_PACKAGE_SNAPSHOT_KEY = object()
+
+
 class StockPicking(models.Model):
     _inherit = "stock.picking"
 
@@ -167,7 +174,25 @@ class StockPicking(models.Model):
         for picking in self:
             picking._wms_check_scan_points()
             picking._wms_check_loading_discrepancies()
-        return super().button_validate()
+        # Le rangement d'une réception exempte la palette dont le colis naît
+        # pendant la validation (``_wms_putaway_exempt_lines``) : le dernier
+        # colis existant est noté avant toute surcharge plus profonde. ``sudo``
+        # : seul l'id le plus haut est lu, sans règle de société.
+        last_package = (
+            self.env["stock.package"]
+            .sudo()
+            .with_context(active_test=False)
+            .search([], order="id desc", limit=1)
+        )
+        snapshots = self.env.cr.cache.setdefault(_PACKAGE_SNAPSHOT_KEY, {})
+        # Un appel imbriqué garde la note de l'appel qui l'englobe.
+        noted = [picking_id for picking_id in self.ids if picking_id not in snapshots]
+        snapshots.update(dict.fromkeys(noted, last_package.id))
+        try:
+            return super().button_validate()
+        finally:
+            for picking_id in noted:
+                snapshots.pop(picking_id, None)
 
     def _wms_check_scan_points(self):
         """Le scan bloquant, et les deux points de contrôle.
@@ -179,9 +204,8 @@ class StockPicking(models.Model):
         TASK-068).
         """
         self.ensure_one()
-        if self.picking_type_code == "internal":
-            self._wms_check_putaway_scan()
-            return
+        # Le rangement (interne, ou réception en une étape) est jugé plus
+        # tard, sur les lignes finales : ``_pre_action_done_hook``.
         if self.picking_type_code != "outgoing":
             return
         picking_type = self.picking_type_id
@@ -226,21 +250,76 @@ class StockPicking(models.Model):
                 % self.name
             )
 
+    def _pre_action_done_hook(self):
+        # Le rangement se juge sur les lignes que la validation va rendre
+        # définitives : ce crochet n'est appelé que par ``button_validate`` du
+        # cœur, donc après le code de toutes ses surcharges, dont celle de la
+        # fiche de contrôle (``wms_reception_control``), qui réécrit
+        # l'emplacement des lignes d'une réception. L'emplacement saisi qui
+        # fait foi est alors le sien : la palette doit y avoir été scannée.
+        for picking in self:
+            if picking.picking_type_code in ("incoming", "internal"):
+                picking._wms_check_putaway_scan()
+        return super()._pre_action_done_hook()
+
+    def _wms_putaway_exempt_lines(self):
+        """Les lignes de réception dont la palette naît pendant la validation.
+
+        Une réception sans listing n'a de colis qu'à la validation
+        (``wms_reception_control``, ``_wms_pack_pallets``) : sa palette n'a pas
+        pu être scannée avant, et ne l'est pas exigée (décision du 17 octobre
+        2026). Exemptée seulement si le colis est celui d'une palette et
+        qu'il n'existait pas quand ``button_validate`` de ce module a commencé
+        — un colis créé au scan, ou par une mise en colis automatique, n'en
+        est pas une. La note vient du cache du curseur, jamais du contexte.
+        """
+        lines = self.env["stock.move.line"]
+        last_package_id = self.env.cr.cache.get(_PACKAGE_SNAPSHOT_KEY, {}).get(
+            self.id
+        )
+        if self.picking_type_code != "incoming" or last_package_id is None:
+            return lines
+        born = self.move_line_ids.result_package_id.filtered(
+            lambda package: package.id > (last_package_id or 0)
+        )
+        if not born:
+            return lines
+        # ``sudo`` : seul le lien palette → colis est lu.
+        pallet_packages = (
+            self.env["wms.pallet"]
+            .sudo()
+            .with_context(active_test=False)
+            .search([("package_id", "in", born.ids)])
+            .package_id
+        )
+        return self.move_line_ids.filtered(
+            lambda line: line.result_package_id
+            and line.result_package_id.id in pallet_packages.ids
+        )
+
     def _wms_check_putaway_scan(self):
         """Au rangement, la palette posée est celle scannée à l'emplacement scanné.
 
-        Sur un type interne armé, chaque ligne qui déplace une quantité doit
-        porter une palette, et la palette et l'emplacement que l'écran de scan
-        y a notés doivent être encore les siens ; son colis de destination est
-        cette même palette, qui se range entière. Un mouvement encore ouvert
-        sans ligne qui porte une quantité est refusé : la validation native le
-        réserverait puis le validerait sans scan. Les points de contrôle
-        manutentionnaire et réceptionniste ne concernent que la sortie.
+        Sur un type interne ou de réception armé, chaque ligne qui déplace une
+        quantité doit porter une palette, et la palette et l'emplacement que
+        l'écran de scan y a notés doivent être encore les siens ; son colis de
+        destination est cette même palette, qui se range entière. Au rangement
+        interne, la palette est le colis pris ; à la réception, qui n'en prend
+        aucun, c'est le colis de destination. Au rangement interne, un
+        mouvement encore ouvert sans ligne qui porte une quantité est refusé.
+        À la réception, il ne reçoit rien (Odoo le reporte ou l'annule) : la
+        fiche de contrôle retire ainsi la ligne d'une palette annoncée absente.
+
+        À la réception, une ligne dont la palette n'a de colis que depuis le
+        début de la validation est exemptée (``_wms_putaway_exempt_lines``).
+        Les points de contrôle manutentionnaire et réceptionniste ne concernent
+        que la sortie.
         """
         if not self.picking_type_id.wms_scan_required:
             return
         unreserved = self.move_ids.filtered(
-            lambda move: move.state not in ("done", "cancel")
+            lambda move: self.picking_type_code == "internal"
+            and move.state not in ("done", "cancel")
             and not move.move_line_ids.filtered(
                 lambda line: line.quantity_product_uom > 0
             )
@@ -254,15 +333,17 @@ class StockPicking(models.Model):
                     products=", ".join(unreserved.product_id.mapped("display_name")),
                 )
             )
+        exempt = self._wms_putaway_exempt_lines()
         unscanned = self.move_line_ids.filtered(
             lambda line: line.quantity_product_uom > 0
+            and line not in exempt
             and not (
-                line.package_id
-                and line.wms_scan_package_id == line.package_id
+                line._wms_putaway_pallet()
+                and line.wms_scan_package_id == line._wms_putaway_pallet()
                 # Le stock part dans le colis de destination : ce doit être la
                 # palette scannée elle-même. Vide, la palette serait dépaquetée
                 # à l'arrivée.
-                and line.result_package_id == line.package_id
+                and line.result_package_id == line._wms_putaway_pallet()
                 and line.wms_scan_location_dest_id == line.location_dest_id
             )
         )
@@ -276,7 +357,8 @@ class StockPicking(models.Model):
                     lines=", ".join(
                         "%s → %s"
                         % (
-                            line.package_id.name or line.product_id.display_name,
+                            line._wms_putaway_pallet().name
+                            or line.product_id.display_name,
                             line.location_dest_id.display_name,
                         )
                         for line in unscanned

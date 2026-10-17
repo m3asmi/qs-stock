@@ -87,8 +87,31 @@ class TestEpisodeImmutability(TestWmsOverrunEpisodeBase):
             episode.sudo().write({"billed": False})
         with self.assertRaises(UserError):
             episode.sudo().write({"invoice_line_id": second_line.id})
+        with self.assertRaises(UserError):
+            episode.sudo().with_context(_wms_release_billing_token=True).write(
+                {"billed": False, "invoice_line_id": False}
+            )
         self.assertTrue(episode.billed)
         self.assertEqual(episode.invoice_line_id, first_line)
+
+    def test_only_a_never_posted_draft_releases_its_episodes(self):
+        """Sauf la libération d'un brouillon jamais comptabilisé, que l'on
+        annule : la fin de mois refacture alors l'épisode."""
+        episode = self._billable_episode("Client Libération")
+        line = self._invoice_note_line("Brouillon annulé")
+        episode._wms_mark_billed(line)
+        end = episode.end_datetime
+
+        line.move_id.posted_before = True
+        with self.assertRaises(UserError):
+            self.Episode._wms_release_billing(line)
+        self.assertTrue(episode.billed)
+
+        line.move_id.posted_before = False
+        self.assertEqual(self.Episode._wms_release_billing(line), episode)
+        self.assertFalse(episode.billed)
+        self.assertFalse(episode.invoice_line_id)
+        self.assertEqual(episode.end_datetime, end, "still closed where billed")
 
     def test_create_rejects_pre_billed_or_pre_linked_episode(self):
         owner, contract, _tariff = self._make_owner_with_forfait(

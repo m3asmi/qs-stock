@@ -19,6 +19,7 @@ from unittest.mock import patch
 
 from odoo import Command
 from odoo.exceptions import UserError, ValidationError
+from odoo.tests.common import new_test_user
 
 from .common_overrun_billing import TestWmsOverrunBillingBase
 
@@ -542,7 +543,7 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
             )
         )
 
-    def test_linked_draft_invoice_cannot_be_cancelled_deleted_or_stripped(self):
+    def test_linked_draft_invoice_cannot_be_deleted_or_stripped_but_cancels(self):
         self._tariff(
             forfait_amount=5000.0, forfait_threshold=1000.0, rate_overflow=220.0
         )
@@ -554,13 +555,55 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
         )
         # La ligne-preuve est celle du dépassement (INV-110).
         linked_line = self._forfait_overrun_line(move)
-        self.assertTrue(self.Episode.search([("invoice_line_id", "=", linked_line.id)]))
-        with self.assertRaises(UserError):
-            move.button_cancel()
+        episodes = self.Episode.search([("invoice_line_id", "=", linked_line.id)])
+        self.assertTrue(episodes)
         with self.assertRaises(UserError):
             move.unlink()
         with self.assertRaises(UserError):
             linked_line.unlink()
+
+        # Never posted: the cancellation gives the episodes back to the
+        # month-end billing; the cancelled invoice does not come back.
+        move.button_cancel()
+        self.assertEqual(move.state, "cancel")
+        self.assertEqual(episodes.mapped("billed"), [False] * len(episodes))
+        self.assertFalse(episodes.invoice_line_id)
+        accountant = new_test_user(
+            self.env,
+            login="overrun_release_accountant",
+            groups="base.group_user,account.group_account_manager",
+            company_id=self.env.company.id,
+        )
+        with self.assertRaisesRegex(UserError, "cannot come back"):
+            move.with_user(accountant).button_draft()
+        self.assertEqual(move.state, "cancel")
+
+    def test_cancelled_draft_overrun_is_rebuilt_once_with_the_same_amounts(self):
+        move, linked_line = self._evidence_linked_overrun_move()
+        episodes = self.Episode.search([("invoice_line_id", "=", linked_line.id)])
+        billed = sorted(
+            (line.wms_forfait_portion, line.quantity, line.price_unit)
+            for line in move.invoice_line_ids
+        )
+
+        move.button_cancel()
+        rebuilt = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, datetime.date(2026, 5, 1), datetime.date(2026, 5, 3)
+        )
+
+        self.assertEqual(
+            sorted(
+                (line.wms_forfait_portion, line.quantity, line.price_unit)
+                for line in rebuilt.invoice_line_ids
+            ),
+            billed,
+        )
+        self.assertEqual(episodes.invoice_line_id, self._forfait_overrun_line(rebuilt))
+        self.assertEqual(episodes.mapped("billed"), [True] * len(episodes))
+        with self.assertRaises(ValidationError):
+            self.env["contract.contract"]._generate_invoice_draft(
+                self.contract, datetime.date(2026, 5, 1), datetime.date(2026, 5, 3)
+            )
 
     def test_linked_invoice_and_line_financial_identity_cannot_be_written(self):
         move, linked_line = self._evidence_linked_overrun_move()

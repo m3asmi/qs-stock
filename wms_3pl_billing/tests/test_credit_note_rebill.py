@@ -16,7 +16,7 @@ from freezegun import freeze_time
 
 from odoo import Command
 from odoo.exceptions import UserError, ValidationError
-from odoo.tests import tagged
+from odoo.tests import new_test_user, tagged
 
 from odoo.addons.wms_3pl_billing.models._evidence_capability import (
     with_evidence_write_capability,
@@ -118,7 +118,7 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
     def _reverse_and_replace(self, invoice):
         """Odoo's "Reverse and create invoice" (wizard ``modify_moves``)."""
         wizard = (
-            self.env["account.move.reversal"]
+            invoice.env["account.move.reversal"]
             .with_context(active_model="account.move", active_ids=invoice.ids)
             .create({"reason": "Correction", "journal_id": invoice.journal_id.id})
         )
@@ -204,6 +204,26 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
         self.assertFalse(
             june.invoice_line_ids.filtered(lambda line: line.wms_origin_month == MAY)
         )
+
+    def test_general_manager_corrects_the_replacement_without_superuser(self):
+        """The draft lock of the month-end billing does not reach the
+        replacement: the correction is made on it, by an ordinary user."""
+        invoice, _expected = self._billed_may()
+        dg = new_test_user(
+            self.env,
+            login="credit_rebill_dg",
+            groups="base.group_user,account.group_account_manager,"
+            "wms_3pl_billing.group_resp_admin,wms_3pl_billing.group_dg",
+            company_id=self.env.company.id,
+        )
+        replacement = self._reverse_and_replace(invoice.with_user(dg)).with_user(dg)
+        self.assertEqual(replacement.x_wms_contract_id, self.contract)
+        storage = replacement.invoice_line_ids.filtered(
+            lambda line: line.wms_billing_code == "STO"
+        )
+        storage.quantity = storage.quantity - 1
+        self._approve(replacement)
+        self.assertEqual(self._net(), {"STO": 200.0, "RISK": 105.0, "SERV": 30.0})
 
     def test_plain_full_credit_is_an_intended_reduction(self):
         invoice, _expected = self._billed_may()

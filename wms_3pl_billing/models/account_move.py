@@ -143,6 +143,28 @@ _LOCKED_LINE_FINANCIAL_FIELDS = {
     "move_id",
 }
 
+# What sets the billed amount of a line and where it is billed: on a draft 3PL
+# invoice, the month-end billing alone writes it, from the frozen evidence.
+_DRAFT_BILLING_LINE_LOCKED_FIELDS = {
+    "move_id",
+    "quantity",
+    "price_unit",
+    "discount",
+    "product_id",
+    "product_uom_id",
+    "balance",
+    "amount_currency",
+    "debit",
+    "credit",
+    "contract_line_id",
+    # Odoo recomputes the quantity of a line whose display type changes.
+    "display_type",
+}
+
+# Non-serializable: an RPC caller cannot forge it through the context. Held
+# only by account.move.unlink, which deletes the whole invoice.
+_MOVE_UNLINK_TOKEN = object()
+
 
 class AccountMove(models.Model):
     """Extend account.move with 3PL validation state and DG gate on posting."""
@@ -789,6 +811,7 @@ class AccountMove(models.Model):
             )
         if vals.get("state", "cancel") != "cancel":
             # Même garde que button_draft, pour une écriture directe de l'état.
+            self._wms_check_cancelled_3pl_not_revived()
             self._wms_check_services_not_billed_again()
         if "reversed_entry_id" in vals:
             self._wms_check_credited_invoice_unchanged(vals["reversed_entry_id"])
@@ -863,14 +886,92 @@ class AccountMove(models.Model):
             self._wms_mark_needs_approval()
         return res
 
+    def _wms_is_never_posted_draft(self):
+        """A draft that was never posted: no number used, nothing sent, no
+        payment. Only its evidence can be released."""
+        self.ensure_one()
+        return self.state == "draft" and not self.posted_before
+
+    def _wms_is_unapproved_3pl_invoice(self):
+        """A month-end 3PL invoice not yet approved. Its identity cannot be
+        changed by hand. Cancelled too: reset to draft, it would be posted."""
+        self.ensure_one()
+        return bool(
+            self.move_type == "out_invoice"
+            and self.x_wms_contract_id
+            and self.state != "posted"
+            and self.x_wms_validation_state != "invoiced"
+        )
+
+    def _wms_is_month_end_draft(self):
+        """An unapproved 3PL invoice built by the month-end billing, whose 3PL
+        lines nobody changes by hand. Not the replacement of "Reverse and
+        create invoice": the correction is made on it, before its approval."""
+        self.ensure_one()
+        if not self._wms_is_unapproved_3pl_invoice():
+            return False
+        others = self._wms_live_period_invoices(
+            {
+                "x_wms_contract_id": self.x_wms_contract_id.id,
+                "x_wms_period_start": self.x_wms_period_start,
+                "x_wms_period_end": self.x_wms_period_end,
+            }
+        ) - self
+        return not (others and all(move._wms_is_fully_reversed() for move in others))
+
+    def _wms_release_never_posted_evidence(self):
+        """Give the evidence of these never-posted drafts back to the
+        month-end billing, which rebuilds the period once. Extension point:
+        each one-way link checks the move itself. The services and the frozen
+        storage basis of a cancelled invoice need no release: both read its
+        state."""
+        lines = self.sudo().line_ids
+        self.env["wms.pallet"]._wms_release_risk_coverage(lines)
+        # The same guard as the month-end billing: wms_forfait_overrun is optional.
+        if "wms.overrun.episode" in self.env:
+            self.env["wms.overrun.episode"]._wms_release_billing(lines)
+
     def button_cancel(self):
-        self._wms_check_financial_evidence_lifecycle(_("cancelled"))
-        return super().button_cancel()
+        """A draft that was never posted is cancelled with its evidence
+        released; a posted invoice carrying evidence goes through a credit
+        note."""
+        # Read whatever the caller's capability: the billing code cancelling a
+        # draft releases its evidence too.
+        evidence = self.filtered(lambda move: move._wms_has_financial_evidence())
+        releasable = evidence.filtered(lambda move: move._wms_is_never_posted_draft())
+        (evidence - releasable)._wms_check_financial_evidence_lifecycle(_("cancelled"))
+        if not evidence:
+            return super().button_cancel()
+        with self.env.cr.savepoint():
+            releasable._wms_release_never_posted_evidence()
+            return super(
+                AccountMove, with_evidence_write_capability(self)
+            ).button_cancel()
 
     def button_draft(self):
         self._wms_check_financial_evidence_lifecycle(_("reset to draft"))
+        self._wms_check_cancelled_3pl_not_revived()
         self._wms_check_services_not_billed_again()
         return super().button_draft()
+
+    def _wms_check_cancelled_3pl_not_revived(self):
+        """A cancelled 3PL invoice never comes back: its cancellation gave its
+        evidence to the month-end billing, which bills the period again. The
+        rule reads the invoice's 3PL identity, which nobody changes by hand."""
+        if self.env.su or has_evidence_write_capability(self):
+            return
+        cancelled = self.filtered(
+            lambda move: move.state == "cancel" and move.x_wms_contract_id
+        )
+        if cancelled:
+            raise UserError(
+                _(
+                    "The 3PL invoice %(move)s is cancelled and cannot come back: "
+                    "the month-end billing bills its period again.",
+                    move=cancelled[:1].display_name
+                    or cancelled[:1].x_wms_contract_id.display_name,
+                )
+            )
 
     def _wms_check_services_not_billed_again(self):
         """Une facture annulée rend ses prestations à la facturation suivante.
@@ -898,7 +999,11 @@ class AccountMove(models.Model):
 
     def unlink(self):
         self._wms_check_financial_evidence_lifecycle(_("deleted"))
-        return super().unlink()
+        # Deleting the whole invoice deletes its lines: the draft line lock
+        # guards removing one of them, not this.
+        return super(
+            AccountMove, self.with_context(_wms_move_unlink=_MOVE_UNLINK_TOKEN)
+        ).unlink()
 
     def _wms_print_period(self):
         """Billing period of a 3PL invoice, in the language of the print."""
@@ -1222,6 +1327,7 @@ class AccountMoveLine(models.Model):
                         "financial evidence."
                     )
                 )
+        self._wms_check_no_billing_line_added(vals_list)
         if (
             (
                 any(vals.get("wms_regularisation_origin_id") for vals in vals_list)
@@ -1242,6 +1348,30 @@ class AccountMoveLine(models.Model):
         lines = super().create(vals_list)
         lines.move_id._wms_mark_needs_approval()
         return lines
+
+    @api.model
+    def _wms_check_no_billing_line_added(self, vals_list):
+        """A draft 3PL invoice bills what the month-end billing measured: a
+        line added by hand on a ``wms_*`` contract line would bill it again."""
+        if self.env.su or has_evidence_write_capability(self):
+            return
+        # sudo: who edits the invoice does not necessarily read its identity.
+        Move = self.env["account.move"].sudo()
+        # Odoo applies the context default when the values do not set it.
+        default_line = self.env.context.get("default_contract_line_id")
+        for vals in vals_list:
+            if not (
+                vals.get("contract_line_id", default_line) and vals.get("move_id")
+            ):
+                continue
+            if Move.browse(vals["move_id"])._wms_is_month_end_draft():
+                raise UserError(
+                    _(
+                        "A 3PL invoice gets its 3PL lines from the month-end "
+                        "billing only. Cancel the invoice and bill the month "
+                        "again."
+                    )
+                )
 
     @api.model
     def _wms_freeze_contract_type(self, vals_list):
@@ -1513,6 +1643,17 @@ class AccountMoveLine(models.Model):
                 )
             )
         self._wms_check_posted_amounts_unchanged(vals)
+        locked_touched = _DRAFT_BILLING_LINE_LOCKED_FIELDS & vals.keys()
+        if locked_touched and self._wms_draft_invoice_billing_lines():
+            raise UserError(
+                _(
+                    "This 3PL invoice line is computed by the month-end billing: "
+                    "%(fields)s cannot be changed by hand. Cancel the invoice "
+                    "and bill the month again.",
+                    fields=", ".join(sorted(locked_touched)),
+                )
+            )
+        self._wms_check_no_billing_line_attached(vals)
         if (
             "wms_regularisation_origin_id" in vals
             and not self.env.su
@@ -1583,6 +1724,46 @@ class AccountMoveLine(models.Model):
             and line.move_id.x_wms_validation_state != "invoiced"
         )
 
+    def _wms_check_no_billing_line_attached(self, vals):
+        """The write twin of ``_wms_check_no_billing_line_added``: a line of a
+        3PL invoice not yet approved does not get a contract line by hand, and
+        no line is moved into such an invoice."""
+        if self.env.su or has_evidence_write_capability(self):
+            return
+        # sudo: who edits the line does not necessarily read its invoice.
+        # A value written again unchanged, as the form may do, moves nothing.
+        lines = self.sudo()
+        attached = "contract_line_id" in vals and lines.filtered(
+            lambda line: line.contract_line_id.id != (vals["contract_line_id"] or False)
+            and line.move_id._wms_is_month_end_draft()
+        )
+        moved_in = (
+            vals.get("move_id")
+            and lines.filtered(lambda line: line.move_id.id != vals["move_id"])
+            and lines.env["account.move"].browse(vals["move_id"])._wms_is_month_end_draft()
+        )
+        if attached or moved_in:
+            raise UserError(
+                _(
+                    "A 3PL invoice gets its 3PL lines from the month-end "
+                    "billing only. Cancel the invoice and bill the month "
+                    "again."
+                )
+            )
+
+    def _wms_draft_invoice_billing_lines(self):
+        """The contract-generated lines of a 3PL invoice not yet approved.
+
+        Decided by what nobody changes by hand: the invoice's 3PL identity and
+        the line's contract line, never the contract line's current type,
+        which retyping would unlock. A credit note or a regularisation has no
+        3PL identity: it is not one of them."""
+        if self.env.su or has_evidence_write_capability(self):
+            return self.browse()
+        return self.sudo().filtered(
+            lambda line: line.contract_line_id and line.move_id._wms_is_month_end_draft()
+        )
+
     def _wms_unlinks_unapproved_billing(self, contract_line_id):
         """Would the write move a line off its ``wms_*`` contract line before
         its invoice is approved?"""
@@ -1620,6 +1801,17 @@ class AccountMoveLine(models.Model):
                 _(
                     "This invoice line billed services: cancel its invoice "
                     "before deleting it."
+                )
+            )
+        if (
+            self.env.context.get("_wms_move_unlink") is not _MOVE_UNLINK_TOKEN
+            and self._wms_draft_invoice_billing_lines()
+        ):
+            raise UserError(
+                _(
+                    "This 3PL invoice line is computed by the month-end billing: "
+                    "it cannot be deleted by hand. Cancel the invoice and bill "
+                    "the month again."
                 )
             )
         # A deleted 3PL line leaves its invoice gated: x_wms_needs_approval

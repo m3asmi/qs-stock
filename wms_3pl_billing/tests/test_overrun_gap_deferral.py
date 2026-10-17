@@ -381,11 +381,13 @@ class TestOverrunGapDeferral(TestWmsOverrunInsuranceBase):
         deferral = self.Deferral.search([("contract_id", "=", self.contract.id)])
         self.assertIn(feb_line, deferral.invoice_line_ids)
         with self.assertRaises(UserError):
-            move.button_cancel()
-        with self.assertRaises(UserError):
             feb_line.write({"quantity": 1.0})
+        with self.assertRaises(UserError):
+            move.unlink()
 
-        with_evidence_write_capability(move).button_cancel()
+        # A draft never posted cancels like any other: its evidence goes back
+        # to the month-end billing.
+        move.button_cancel()
 
         self.assertEqual(deferral.state, "open")
         self._month_series(APR, APR_END, 0, 0)

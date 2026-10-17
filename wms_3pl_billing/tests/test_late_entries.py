@@ -177,15 +177,16 @@ class TestLateServiceEvents(LateEntriesCase):
         self.assertEqual(event.invoice_line_id, september.invoice_line_ids)
 
     def test_a_cancelled_invoice_billed_again_cannot_come_back(self):
-        """Annulée, la facture de septembre rend ses prestations ; une fois
-        celles-ci facturées en octobre, elle ne revient plus en brouillon."""
+        """Annulée, la facture de septembre rend ses prestations, que la
+        facture d'octobre reprend ; elle ne revient jamais en brouillon, même
+        avant cette refacturation : la correction passe par la fin de mois."""
         self._service_event(self.contract, self.film, date=datetime.date(2026, 9, 5))
         september = self._generate(self.contract, SEP)
         september.button_cancel()
-        september.button_draft()
-        self.assertEqual(september.state, "draft", "rien n'a été refacturé")
+        with self.assertRaisesRegex(UserError, "cannot come back"):
+            september.button_draft()
+        self.assertEqual(september.state, "cancel")
 
-        september.button_cancel()
         october = self._generate(self.contract, OCT)
         self.assertTrue(self._late(october, SEP[0]))
         with self.assertRaises(UserError):

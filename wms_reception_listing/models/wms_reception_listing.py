@@ -622,13 +622,20 @@ class WmsReceptionListing(models.Model):
     def _get_pallet_vals(self, head, group_lines, dimension):
         """Build materialization values from a group; totals cover all its lines."""
         self.ensure_one()
-        # Chaque ligne déclare la valeur de son propre contenu : la palette en
-        # reçoit la somme, comme ses cartons. Des valeurs finies peuvent
+        # Chaque ligne déclare la valeur et le poids de son propre contenu :
+        # la palette en reçoit la somme, comme ses cartons et comme le poids
+        # attendu par la fiche de contrôle. Des valeurs finies peuvent
         # dépasser le plus grand flottant une fois additionnées.
         declared_value = sum(group_lines.mapped("declared_value"))
         if not math.isfinite(declared_value):
             raise UserError(
                 _("Pallet %s: the declared values of its lines add up to an invalid amount.")
+                % (head.pallet_ref or head.client_ref)
+            )
+        weight = sum(group_lines.mapped("weight"))
+        if not math.isfinite(weight):
+            raise UserError(
+                _("Pallet %s: the weights of its lines add up to an invalid weight.")
                 % (head.pallet_ref or head.client_ref)
             )
         return {
@@ -641,7 +648,7 @@ class WmsReceptionListing(models.Model):
             "client_product_code": head.product_ref,
             "carton_qty": sum(group_lines.mapped("quantity")),
             "dimension_id": dimension.id if dimension else False,
-            "weight": head.weight,
+            "weight": weight,
             "declared_value": declared_value,
             "production_date": head.production_date,
             "company_id": self.company_id.id,

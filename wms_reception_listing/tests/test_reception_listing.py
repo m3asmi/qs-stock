@@ -522,6 +522,66 @@ class TestReceptionListing(ReceptionListingCase):
         with self.assertRaisesRegex(UserError, "PAL-HUGE"):
             listing.action_confirm()
 
+    # ------------------------------------------------------------------
+    # Poids d'une palette sur plusieurs lignes : chaque ligne porte le
+    # poids de son contenu, la palette en reçoit la somme, comme ses
+    # cartons, sa valeur déclarée et le poids attendu par la fiche de
+    # contrôle.
+    # ------------------------------------------------------------------
+    def test_multi_lot_pallet_weight_is_summed(self):
+        rows = [
+            [
+                "client_ref", "product_ref", "quantity", "pallet_ref",
+                "cartons/palette", "lot", "dlc", "weight",
+            ],
+            ["CLI-1", "PA-001", 5, "PAL-KG", 10, "LOT-1", date(2027, 1, 1), 120.5],
+            ["CLI-2", "PA-001", 5, "PAL-KG", 10, "LOT-2", date(2027, 2, 1), 80],
+            ["CLI-3", "PA-001", 10, "PAL-ONE-KG", 10, "LOT-3", date(2027, 3, 1), 300],
+        ]
+        self.env.company.wms_accept_multi_lot_pallet = True
+        listing = self._import(_make_xlsx(rows), "pallet_weights.xlsx")
+        listing.action_confirm()
+        pallets = listing.line_ids.pallet_id
+        merged = pallets.filtered(lambda pallet: pallet.client_ref == "CLI-1")
+        single = pallets.filtered(lambda pallet: pallet.client_ref == "CLI-3")
+
+        self.assertEqual(len(pallets), 2)
+        self.assertAlmostEqual(merged.weight, 200.5)
+        self.assertEqual(single.weight, 300.0)
+
+    def test_same_lot_pallet_weight_is_summed(self):
+        rows = [
+            [
+                "client_ref", "product_ref", "quantity", "pallet_ref",
+                "cartons/palette", "lot", "dlc", "weight",
+            ],
+            ["CLI-1", "PA-001", 5, "PAL-SAME-KG", 10, "LOT-SAME", date(2027, 1, 1), 100],
+            ["CLI-2", "PA-001", 5, "PAL-SAME-KG", 10, "LOT-SAME", date(2027, 1, 1), 50],
+        ]
+
+        listing = self._import(_make_csv(rows), "same_lot_weights.csv")
+        listing.action_confirm()
+        pallets = listing.line_ids.pallet_id
+
+        self.assertEqual(len(pallets), 1)
+        self.assertEqual(pallets.weight, 150.0)
+
+    def test_pallet_weight_overflow_is_refused(self):
+        rows = [
+            [
+                "client_ref", "product_ref", "quantity", "pallet_ref",
+                "cartons/palette", "lot", "dlc", "weight",
+            ],
+            ["CLI-1", "PA-001", 5, "PAL-HEAVY", 10, "LOT-HEAVY", date(2027, 1, 1), "1.7e308"],
+            ["CLI-2", "PA-001", 5, "PAL-HEAVY", 10, "LOT-HEAVY", date(2027, 1, 1), "1.7e308"],
+        ]
+
+        listing = self._import(_make_csv(rows), "heavy_weights.csv")
+        self.assertEqual(listing.valid_count, 2)
+
+        with self.assertRaisesRegex(UserError, "PAL-HEAVY"):
+            listing.action_confirm()
+
     def test_non_finite_numeric_values_are_quarantined(self):
         rows = [
             ["client_ref", "product_ref", "quantity", "declared_value", "weight"],

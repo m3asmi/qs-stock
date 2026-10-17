@@ -73,6 +73,22 @@ _LOCKED_MOVE_FINANCIAL_FIELDS = {
     "line_ids",
 }
 
+# What makes the amount of a line: frozen once its 3PL entry is posted.
+_POSTED_AMOUNT_FIELDS = {
+    "quantity",
+    "price_unit",
+    "discount",
+    "tax_ids",
+    "balance",
+    "amount_currency",
+    "debit",
+    "credit",
+    "currency_id",
+    "price_subtotal",
+    "price_total",
+    "move_id",
+}
+
 _WMS_IDENTITY_FIELDS = {
     "x_wms_contract_id",
     "x_wms_period_start",
@@ -225,8 +241,12 @@ class AccountMove(models.Model):
         "x_wms_contract_id",
         "x_wms_period_start",
         "x_wms_period_end",
+        "amount_total",
+        "reversal_move_ids.state",
+        "reversal_move_ids.amount_total",
     )
     def _compute_wms_active_contract_period_key(self):
+        # A fully reversed invoice leaves its period to one replacement.
         for move in self:
             if (
                 move.move_type == "out_invoice"
@@ -234,6 +254,7 @@ class AccountMove(models.Model):
                 and move.x_wms_contract_id
                 and move.x_wms_period_start
                 and move.x_wms_period_end
+                and not move._wms_is_fully_reversed()
             ):
                 move.x_wms_active_contract_period_key = "%s:%s:%s" % (
                     move.x_wms_contract_id.id,
@@ -243,46 +264,94 @@ class AccountMove(models.Model):
             else:
                 move.x_wms_active_contract_period_key = False
 
+    def _wms_is_fully_reversed(self):
+        """Posted credit notes reverse this invoice for its whole total."""
+        self.ensure_one()
+        # sudo: a credit note hidden from the reader still reverses.
+        refunds = self.sudo().reversal_move_ids.filtered(
+            lambda move: move.move_type == "out_refund" and move.state == "posted"
+        )
+        if not refunds or not self.id:
+            return False
+        currency = self.currency_id
+        credited = sum(
+            refund.currency_id._convert(
+                refund.amount_total,
+                currency,
+                self.company_id,
+                refund.invoice_date or refund.date,
+            )
+            for refund in refunds
+        )
+        return currency.compare_amounts(credited, self.amount_total) >= 0
+
+    @api.model
+    def _wms_live_period_invoices(self, vals):
+        """The non-cancelled 3PL invoices of the identity in ``vals``."""
+        return self.sudo().search(
+            [
+                ("move_type", "=", "out_invoice"),
+                ("state", "!=", "cancel"),
+                ("x_wms_contract_id", "=", vals["x_wms_contract_id"]),
+                ("x_wms_period_start", "=", vals["x_wms_period_start"]),
+                ("x_wms_period_end", "=", vals["x_wms_period_end"]),
+            ]
+        )
+
+    @api.model
+    def _wms_is_replacement_values(self, vals):
+        """A draft invoice for a 3PL period whose every live invoice is fully
+        reversed: the replacement of "Reverse and create invoice"."""
+        if not (
+            vals.get("move_type") == "out_invoice"
+            and vals.get("x_wms_contract_id")
+            and vals.get("x_wms_period_start")
+            and vals.get("x_wms_period_end")
+            and vals.get("x_wms_validation_state", "draft") == "draft"
+        ):
+            return False
+        existing = self._wms_live_period_invoices(vals)
+        return bool(existing) and all(
+            move._wms_is_fully_reversed() for move in existing
+        )
+
     @api.model_create_multi
     def create(self, vals_list):
+        identity_fields = ("x_wms_contract_id", "x_wms_period_start", "x_wms_period_end")
+        replacements = [
+            index
+            for index, vals in enumerate(vals_list)
+            if self._wms_is_replacement_values(vals)
+        ]
         forged = any(
-            any(
-                vals.get(field_name)
-                for field_name in (
-                    "x_wms_contract_id",
-                    "x_wms_period_start",
-                    "x_wms_period_end",
-                )
+            index not in replacements
+            and (
+                any(vals.get(field_name) for field_name in identity_fields)
+                or vals.get("x_wms_validation_state", "draft") != "draft"
             )
-            or vals.get("x_wms_validation_state", "draft") != "draft"
-            for vals in vals_list
+            for index, vals in enumerate(vals_list)
         )
         if forged and not has_evidence_write_capability(self):
             raise UserError(_("3PL invoice identity cannot be forged directly."))
-        for vals in vals_list:
-            if any(
-                vals.get(field_name)
-                for field_name in (
-                    "x_wms_contract_id",
-                    "x_wms_period_start",
-                    "x_wms_period_end",
+        for index, vals in enumerate(vals_list):
+            if any(vals.get(field_name) for field_name in identity_fields):
+                # A replacement is copied from its invoice: its lines are
+                # checked once created.
+                self._wms_validate_billing_identity_values(
+                    vals, require_line_values=index not in replacements
                 )
-            ):
-                self._wms_validate_billing_identity_values(vals)
-            if (
+            if index in replacements:
+                # The reversed invoice leaves its period key before the
+                # replacement takes it, even if that key predates the rule.
+                existing = self._wms_live_period_invoices(vals)
+                self.env.add_to_compute(
+                    self._fields["x_wms_active_contract_period_key"], existing
+                )
+                existing.flush_recordset(["x_wms_active_contract_period_key"])
+            elif (
                 vals.get("move_type") == "out_invoice"
-                and vals.get("x_wms_contract_id")
-                and vals.get("x_wms_period_start")
-                and vals.get("x_wms_period_end")
-                and self.search_count(
-                    [
-                        ("move_type", "=", "out_invoice"),
-                        ("state", "!=", "cancel"),
-                        ("x_wms_contract_id", "=", vals["x_wms_contract_id"]),
-                        ("x_wms_period_start", "=", vals["x_wms_period_start"]),
-                        ("x_wms_period_end", "=", vals["x_wms_period_end"]),
-                    ]
-                )
+                and all(vals.get(field_name) for field_name in identity_fields)
+                and self._wms_live_period_invoices(vals)
             ):
                 raise ValidationError(
                     _(
@@ -291,8 +360,70 @@ class AccountMove(models.Model):
                     )
                 )
         moves = super().create(vals_list)
+        for index in replacements:
+            move = moves[index]
+            move._wms_validate_canonical_billing_move(
+                move.x_wms_contract_id,
+                move.x_wms_period_start,
+                move.x_wms_period_end,
+            )
         moves._wms_mark_needs_approval()
         return moves
+
+    def copy_data(self, default=None):
+        """"Reverse and create invoice" copies a 3PL invoice with its identity.
+
+        The copy is the replacement of a fully reversed invoice: it keeps its
+        contract and period, so it stays one 3PL invoice of that period, gated
+        by the Resp. Admin and DG approval. The evidence (frozen basis, risk
+        coverage, services) stays linked to the reversed invoice, which the
+        replacement shares its period with. A plain duplicate, or the credit
+        note itself, gets no identity.
+        """
+        vals_list = super().copy_data(default)
+        if not self.env.context.get("include_business_fields") or (
+            default or {}
+        ).get("reversed_entry_id"):
+            return vals_list
+        for move, vals in zip(self, vals_list):
+            if move.move_type == "out_invoice" and move.x_wms_contract_id:
+                vals.update(
+                    {
+                        "x_wms_contract_id": move.x_wms_contract_id.id,
+                        "x_wms_period_start": move.x_wms_period_start,
+                        "x_wms_period_end": move.x_wms_period_end,
+                        "invoice_date": move.invoice_date,
+                        "invoice_payment_term_id": move.invoice_payment_term_id.id,
+                    }
+                )
+        return vals_list
+
+    def _reverse_moves(self, default_values_list=None, cancel=False):
+        """"Reverse and create invoice" on an approved 3PL invoice.
+
+        Its full credit note is posted at once by Odoo: it carries the DG
+        approval of the invoice it cancels, so only the DG may do it. A plain
+        credit note (``cancel`` false) stays a draft that goes through the
+        approval, and nothing bills it again.
+        """
+        gated = self.filtered(
+            lambda move: move.move_type == "out_invoice" and move.x_wms_needs_approval
+        )
+        if not cancel or not gated:
+            return super()._reverse_moves(default_values_list, cancel=cancel)
+        if not self.env.su and not self.env.user.has_group("wms_3pl_billing.group_dg"):
+            raise UserError(
+                _("Only users in the Billing DG group can reverse and replace a 3PL invoice.")
+            )
+        default_values_list = default_values_list or [{} for _move in self]
+        for move, default_values in zip(self, default_values_list):
+            if move in gated:
+                default_values["x_wms_validation_state"] = "invoiced"
+        reverse_moves = super(
+            AccountMove, with_evidence_write_capability(self)
+        )._reverse_moves(default_values_list, cancel=cancel)
+        # Never leak the non-serializable capability on the returned recordset.
+        return reverse_moves.with_env(self.env)
 
     @api.model
     def _wms_billing_identity_contract(self, vals):
@@ -517,6 +648,97 @@ class AccountMove(models.Model):
                     % (move.name, move.x_wms_validation_state or "draft")
                 )
 
+    def _wms_credits_a_3pl_invoice(self):
+        """A credit note of a 3PL invoice, whether or not it carries the 3PL
+        approval itself: what the credit note cap counts."""
+        self.ensure_one()
+        # sudo: the credited invoice counts whoever may read it.
+        return bool(
+            self.move_type == "out_refund"
+            and self.sudo().reversed_entry_id.x_wms_needs_approval
+        )
+
+    def _wms_check_credit_within_invoice(self):
+        """The credit notes of a 3PL invoice never exceed its total.
+
+        Called by write() on ``state = posted``, which every posting path
+        reaches, on the moves it has just posted: after the write, so that a
+        link or an amount written in the same call counts, and the raise rolls
+        the posting back. Compared in the invoice's currency: the credit notes
+        posted before plus those just posted, against the invoice total.
+        """
+        refunds = self.filtered(lambda move: move._wms_credits_a_3pl_invoice())
+        if not refunds:
+            return
+        invoices = refunds.reversed_entry_id
+        # Raw SQL for concurrency: a row lock alone does not show, under
+        # REPEATABLE READ, a credit note committed after this transaction
+        # began; a write on the invoice row does, by making the later of two
+        # simultaneous credits fail to serialize, and retry.
+        self.env.cr.execute(
+            "UPDATE account_move SET write_date = write_date WHERE id IN %s",
+            (tuple(invoices.ids),),
+        )
+        # sudo: a credit note hidden from the poster still counts.
+        Move = self.sudo()
+        for invoice in invoices:
+            new = refunds.filtered(lambda refund: refund.reversed_entry_id == invoice)
+            posted = Move.search(
+                [
+                    ("reversed_entry_id", "=", invoice.id),
+                    ("move_type", "=", "out_refund"),
+                    ("state", "=", "posted"),
+                    ("id", "not in", new.ids),
+                ]
+            )
+            currency = invoice.currency_id
+            credited = sum(
+                refund.currency_id._convert(
+                    refund.amount_total,
+                    currency,
+                    invoice.company_id,
+                    refund.invoice_date or refund.date,
+                )
+                for refund in posted | new
+            )
+            if currency.compare_amounts(credited, invoice.amount_total) > 0:
+                raise UserError(
+                    _(
+                        "The credit notes of invoice %(invoice)s would total "
+                        "%(credited)s, more than its %(total)s.",
+                        invoice=invoice.display_name,
+                        credited=currency.format(credited),
+                        total=currency.format(invoice.amount_total),
+                    )
+                )
+
+    def _wms_check_credited_invoice_unchanged(self, invoice_id):
+        """A credit note of a 3PL invoice keeps the invoice it credits.
+
+        The cap sums the posted credit notes of an invoice by this link:
+        moving one to another invoice would free room under the first cap, and
+        linking a posted credit note to a 3PL invoice would skip the cap. Odoo
+        itself only sets the link at creation, or from empty on a draft credit
+        note (``_set_reversed_entry``), which stays allowed.
+        """
+        if self.env.su or has_evidence_write_capability(self):
+            return
+        # sudo: the link counts whoever may read the invoices.
+        invoice = self.sudo().browse(invoice_id)
+        for move in self.sudo():
+            if move.reversed_entry_id == invoice:
+                continue
+            if move.reversed_entry_id.x_wms_needs_approval or (
+                move.state == "posted" and invoice.x_wms_needs_approval
+            ):
+                raise UserError(
+                    _(
+                        "The invoice credited by %(move)s cannot change: the "
+                        "credit notes of a 3PL invoice are capped on its total.",
+                        move=move.display_name,
+                    )
+                )
+
     def action_post(self):
         """Override to block posting of 3PL invoices that are not DG-confirmed."""
         self._wms_check_posting_approved()
@@ -568,8 +790,12 @@ class AccountMove(models.Model):
         if vals.get("state", "cancel") != "cancel":
             # Même garde que button_draft, pour une écriture directe de l'état.
             self._wms_check_services_not_billed_again()
+        if "reversed_entry_id" in vals:
+            self._wms_check_credited_invoice_unchanged(vals["reversed_entry_id"])
+        posting = self.browse()
         if vals.get("state") == "posted":
             self._wms_check_posting_approved()
+            posting = self.filtered(lambda move: move.state != "posted")
         # A reset invoice can be changed: only the DG resets an approved 3PL
         # invoice, and it goes back through the check and the DG approval.
         reset_approved = self.browse()
@@ -621,6 +847,9 @@ class AccountMove(models.Model):
                 _("The 3PL approval requirement of an invoice cannot be lifted.")
             )
         res = super().write(vals)
+        # After the write: the credited invoice and the amounts are the ones
+        # this call wrote (a link and the posting can come together).
+        posting._wms_check_credit_within_invoice()
         if reset_approved:
             with_evidence_write_capability(reset_approved).write(
                 {"x_wms_validation_state": "draft"}
@@ -967,6 +1196,14 @@ class AccountMoveLine(models.Model):
             # sur un contrat Forfaitaire.
             line.wms_invoice_rubric = "A"
 
+    def _copy_data_extend_business_fields(self, values):
+        """A credit note and the replacement invoice of "Reverse and create
+        invoice" keep the month of origin of a late line."""
+        res = super()._copy_data_extend_business_fields(values)
+        if self.wms_origin_month:
+            values["wms_origin_month"] = self.wms_origin_month
+        return res
+
     @api.model_create_multi
     def create(self, vals_list):
         if not has_evidence_write_capability(self):
@@ -1275,6 +1512,7 @@ class AccountMoveLine(models.Model):
                     "before changing it."
                 )
             )
+        self._wms_check_posted_amounts_unchanged(vals)
         if (
             "wms_regularisation_origin_id" in vals
             and not self.env.su
@@ -1302,6 +1540,35 @@ class AccountMoveLine(models.Model):
         if {"contract_line_id", "move_id"}.intersection(vals):
             self.move_id._wms_mark_needs_approval()
         return res
+
+    def _wms_check_posted_amounts_unchanged(self, vals):
+        """The amounts of a posted 3PL invoice, or of a posted credit note of
+        one, do not change.
+
+        Odoo refuses a change of the lines through the posted move, but not a
+        write on a line itself: the credit note cap reads these totals. A
+        credit note counts by the invoice it credits, as in the cap, even
+        without the 3PL approval flag of its own.
+        """
+        touched = _POSTED_AMOUNT_FIELDS & vals.keys()
+        if not touched or self.env.su or has_evidence_write_capability(self):
+            return
+        posted = self.sudo().filtered(
+            lambda line: line.parent_state == "posted"
+            and (
+                line.move_id.x_wms_needs_approval
+                or line.move_id._wms_credits_a_3pl_invoice()
+            )
+        )
+        if posted:
+            raise UserError(
+                _(
+                    "The amounts of the posted 3PL entry %(move)s cannot change: "
+                    "%(fields)s.",
+                    move=posted.move_id[:1].display_name,
+                    fields=", ".join(sorted(touched)),
+                )
+            )
 
     def _wms_unapproved_billing_lines(self):
         """The lines billing a ``wms_*`` contract line on an invoice not yet

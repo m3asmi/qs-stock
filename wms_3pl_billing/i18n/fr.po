@@ -1353,3 +1353,38 @@ msgid ""
 msgstr ""
 "Le contrat « %(contract)s » a une ligne de forfait mais aucun tarif forfait "
 "validé pour %(month)s : validez son tarif forfait avant de facturer."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "Only users in the Billing DG group can reverse and replace a 3PL invoice."
+msgstr "Seuls les utilisateurs du groupe DG de facturation peuvent annuler et remplacer une facture 3PL."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The amounts of the posted 3PL entry %(move)s cannot change: %(fields)s."
+msgstr ""
+"Les montants de la pièce 3PL comptabilisée %(move)s ne peuvent pas changer : "
+"%(fields)s."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The invoice credited by %(move)s cannot change: the credit notes of a 3PL "
+"invoice are capped on its total."
+msgstr ""
+"La facture que crédite %(move)s ne peut pas changer : les avoirs d'une "
+"facture 3PL sont plafonnés à son total."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The credit notes of invoice %(invoice)s would total %(credited)s, more than "
+"its %(total)s."
+msgstr ""
+"Les avoirs de la facture %(invoice)s atteindraient %(credited)s, plus que "
+"son total de %(total)s."

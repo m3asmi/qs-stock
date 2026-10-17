@@ -64,7 +64,12 @@ class BillingFromArrivalCase(common.TransactionCase):
         )
         cls.dimension = cls.env.ref("wms_pallet.pallet_dimension_euro")
         cls.contract = cls.env["contract.contract"].create(
-            {"name": "Contrat facturé à l'arrivée", "partner_id": cls.owner.id}
+            {
+                "name": "Contrat facturé à l'arrivée",
+                "partner_id": cls.owner.id,
+                # Le taux facturé est celui du contrat, plus celui de la grille.
+                "wms_risk_coverage_rate": 0.17,
+            }
         )
         cls.contract.action_wms_validate()
         for tariff_model, values in (

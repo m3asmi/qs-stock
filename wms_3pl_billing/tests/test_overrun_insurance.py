@@ -125,6 +125,27 @@ class TestWmsOverrunInsuranceCalculation(TestWmsOverrunInsuranceBase):
         self.assertAlmostEqual(line.wms_surplus_overrun_pallets, 500.0, places=2)
         self.assertAlmostEqual(line.wms_surplus_rate, RISK_RATE, places=4)
 
+    def test_risk_ovr_is_billed_at_the_contract_rate_not_the_grid(self):
+        """Décision du 17 octobre 2026 : un taux de la grille différent du
+        taux négocié du contrat ne change pas RISK-OVR."""
+        self.contract.wms_risk_coverage_rate = 0.25
+        self._forfait_tariff()
+        self.env["wms.tariff.config"].create(
+            {
+                "contract_id": self.contract.id,
+                "tariff_model": "insurance",
+                "rate_insurance": RISK_RATE,
+            }
+        ).action_validate()
+        self._overrun_insurance_line()
+        self._reference_series()
+
+        line = self._coverage_line(self._generate())
+
+        # (500 / 1 000) × 1 000 000 DH × 0,25 % = 1 250,00 DH.
+        self.assertAlmostEqual(line.quantity, 1250.00, places=2)
+        self.assertAlmostEqual(line.wms_surplus_rate, 0.25, places=4)
+
     def test_real_value_declared_upfront_replaces_the_estimate(self):
         """INV-114 — réelle XOR estimée, jamais les deux."""
         self._forfait_tariff()

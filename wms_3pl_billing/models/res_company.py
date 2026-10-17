@@ -14,6 +14,6 @@ class ResCompany(models.Model):
         digits=(10, 4),
         help=(
             "Default 3PL insurance rate (% of declared value). "
-            "Can be overridden per contract via wms.tariff.config."
+            "Default of each contract's risk coverage rate, negotiable per contract."
         ),
     )

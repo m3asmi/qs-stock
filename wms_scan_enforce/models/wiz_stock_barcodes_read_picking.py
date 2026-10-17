@@ -48,9 +48,10 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     palette remplacée, l'utilisateur et la date (décision du 11 octobre 2026).
     Rien n'est bloqué au-delà : le motif donné, la sortie suit son cours.
 
-    Au rangement armé, l'écran retient la palette et l'emplacement lus d'un
-    code — jamais saisis — et la confirmation les note sur les lignes qu'elle
-    prend, tant que ce sont encore la palette et la destination de l'écran.
+    Au rangement armé, interne ou sur la réception, l'écran retient la palette
+    et l'emplacement lus d'un code — jamais saisis — et la confirmation les
+    note sur les lignes qu'elle prend, tant que ce sont encore la palette et la
+    destination de l'écran.
     """
 
     _inherit = "wiz.stock.barcodes.read.picking"
@@ -195,6 +196,17 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             self._wms_set_scan_evidence({"wms_scanned_package_id": self.package_id.id})
         return res
 
+    def process_barcode_result_package_id(self):
+        res = super().process_barcode_result_package_id()
+        # À la réception, la palette rangée est le colis de destination : elle
+        # n'a pas encore de stock, ``process_barcode_package_id`` ne la lit pas.
+        # Ailleurs, la palette rangée reste le colis pris.
+        if res and not self.manual_entry and self.picking_type_code == "incoming":
+            self._wms_set_scan_evidence(
+                {"wms_scanned_package_id": self.result_package_id.id}
+            )
+        return res
+
     def process_barcode_location_dest_id(self):
         res = super().process_barcode_location_dest_id()
         if res and not self.manual_entry:
@@ -208,23 +220,30 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         d'un rangement armé, s'ils sont encore ceux de l'écran.
 
         La saisie manuelle ne crée aucune preuve, mais garde celle des scans
-        faits avant elle : seule compte l'égalité avec ce qui a été lu.
+        faits avant elle : seule compte l'égalité avec ce qui a été lu. La
+        palette est le colis pris au rangement interne, le colis de
+        destination à la réception (``_wms_putaway_pallet`` de la ligne) ; le
+        type de la ligne en décide, jamais le code de l'écran.
         """
         package = self.wms_scanned_package_id
         location = self.wms_scanned_location_dest_id
-        if (
-            not package
-            or not location
-            or package != self.package_id
-            or location != self.location_dest_id
-        ):
+        if not package or not location or location != self.location_dest_id:
             return
         lines.filtered(
-            lambda line: line.picking_id.picking_type_id.code == "internal"
+            lambda line: line.picking_id.picking_type_id.code
+            in ("incoming", "internal")
             and line.picking_id.picking_type_id.wms_scan_required
-            and line.package_id == package
+            and line._wms_putaway_pallet() == package
+            and self._wms_putaway_pallet(line) == package
             and line.location_dest_id == location
         )._wms_record_putaway_scan(package, location)
+
+    def _wms_putaway_pallet(self, line):
+        """La palette que l'écran range sur ``line`` : son colis de
+        destination à la réception, son colis pris ailleurs."""
+        if line.picking_id.picking_type_id.code == "incoming":
+            return self.result_package_id
+        return self.package_id
 
     def _wms_drop_stored_destination(self):
         """Écarter un colis de destination qui contient du stock, à la sortie."""

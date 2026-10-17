@@ -161,6 +161,15 @@ class StockMoveLine(models.Model):
             }
         )
 
+    def _wms_putaway_pallet(self):
+        """La palette que la ligne range : à la réception, son colis de
+        destination, qui n'a pas encore de stock ; au rangement interne, la
+        palette qu'elle prend."""
+        self.ensure_one()
+        if self.picking_id.picking_type_id.code == "incoming":
+            return self.result_package_id
+        return self.package_id
+
     def _wms_record_putaway_scan(self, package, location):
         """Noter sur ces lignes la palette et l'emplacement lus au rangement."""
         self.with_context(**{_PUTAWAY_SCAN_GUARD_KEY: _PUTAWAY_SCAN_GUARD}).write(

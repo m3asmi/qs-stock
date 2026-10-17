@@ -1,0 +1,281 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+"""Le scan bloquant au rangement, sur une réception contrôlée.
+
+Avec ``wms_reception_control``, la validation aligne la réception sur sa
+fiche de contrôle : la ligne de chaque palette prend l'emplacement validé au
+contrôle. L'emplacement saisi qui fait foi est donc celui de la fiche ; la
+palette doit y avoir été scannée (décision du 17 octobre 2026). La garde juge
+les lignes finales, après cet alignement.
+
+Réception annoncée par un listing : sa confirmation donne à chaque palette son
+colis, que l'écran de scan lit comme palette de destination.
+"""
+
+from datetime import date, datetime
+
+from odoo.exceptions import UserError
+from odoo.tests import Form, tagged
+
+from odoo.addons.wms_reception_listing.tests.common import (
+    ReceptionListingCase,
+    make_xlsx,
+)
+
+_REFUSAL = "Cannot validate the putaway|Impossible de valider le rangement"
+RECEPTION_PUTAWAY_GROUP = (
+    "wms_scan_enforce.stock_barcodes_option_group_reception_putaway"
+)
+HEADER = [
+    "client_ref", "product_ref", "designation", "quantity", "pallet_ref",
+    "cartons/palette", "lot", "dlc", "valeur declaree",
+]
+
+
+@tagged("post_install", "-at_install", "wms_scan_enforce")
+class TestReceptionControlPutawayScan(ReceptionListingCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.reviewers = []
+        if "wms.reception.control" not in cls.env or not cls.env.ref(
+            "wms_picking_workflow.group_n2_chef_entrepot", raise_if_not_found=False
+        ):
+            return
+        cls.product_a.write({"tracking": "lot", "barcode": "EAN-PUT-PA-001"})
+        # Le circuit d'approbation est obligatoire à la validation d'une
+        # réception : il est joué, pas neutralisé.
+        cls.reviewers = [
+            cls._reviewer("N2", "group_n2_chef_entrepot", False),
+            cls._reviewer("N3", "group_n3_resp_logistique", True),
+        ]
+        cls.picker = cls.env["res.users"].create(
+            {
+                "name": "Magasinier réception contrôlée",
+                "login": "magasinier.reception.controlee",
+                "group_ids": [
+                    (
+                        6,
+                        0,
+                        [
+                            cls.env.ref("stock.group_stock_user").id,
+                            cls.env.ref("stock.group_tracking_lot").id,
+                            cls.env.ref("stock.group_production_lot").id,
+                        ],
+                    )
+                ],
+            }
+        )
+        stock = cls.env.ref("stock.stock_location_stock")
+        cls.bin, cls.other_bin = cls.env["stock.location"].create(
+            [
+                {
+                    "name": name,
+                    "usage": "internal",
+                    "location_id": stock.id,
+                    "barcode": barcode,
+                }
+                for name, barcode in (
+                    ("Alvéole C1", "LOC-CTL-C1"),
+                    ("Alvéole C2", "LOC-CTL-C2"),
+                )
+            ]
+        )
+
+    def setUp(self):
+        super().setUp()
+        if "wms.reception.control" not in self.env:
+            self.skipTest("wms_reception_control n'est pas installé")
+        if not self.reviewers:
+            self.skipTest("wms_picking_workflow n'est pas installé")
+
+    @classmethod
+    def _reviewer(cls, name, group_name, manager):
+        stock_group = cls.env.ref(
+            "stock.group_stock_manager" if manager else "stock.group_stock_user"
+        )
+        tier_group = cls.env.ref("wms_picking_workflow.%s" % group_name)
+        return cls.env["res.users"].create(
+            {
+                "name": "Rangement %s" % name,
+                "login": "putaway_reviewer_%s" % name.lower(),
+                "group_ids": [(6, 0, (stock_group | tier_group).ids)],
+            }
+        )
+
+    # ------------------------------------------------------------------
+    # Le circuit
+    # ------------------------------------------------------------------
+    def _announced_reception(self):
+        rows = [
+            HEADER,
+            [
+                "PUT-1", "PA-001", "Produit A", 60, "PAL-PUT-1", 60, "L-PUT-1",
+                date(2027, 3, 31), 1000,
+            ],
+        ]
+        listing = self._import(make_xlsx(rows), "rangement.xlsx")
+        listing.action_confirm()
+        picking = listing.picking_id
+        picking.picking_type_id.write(
+            {
+                "wms_scan_required": True,
+                "barcode_option_group_id": self.env.ref(RECEPTION_PUTAWAY_GROUP).id,
+            }
+        )
+        picking.action_confirm()
+        pallet = listing.line_ids.pallet_id
+        self.assertEqual(len(pallet), 1)
+        self.assertTrue(pallet.package_id, "le listing donne son colis à la palette")
+        return picking, pallet
+
+    def _control(self, picking, location):
+        action = picking.action_wms_control_reception()
+        form = Form(
+            self.env["wms.reception.control"].with_context(**action["context"])
+        )
+        form.truck_plate = "12345-A-6"
+        form.arrival_datetime = datetime(2026, 9, 23, 8, 0)
+        control = form.save()
+        self.assertEqual(len(control.line_ids), 1)
+        control.line_ids.write({"validated_location_id": location.id})
+        return control
+
+    def _read(self, screen, barcode):
+        """Lire un code, comme le fait le client web."""
+        screen._barcode_scanned = barcode
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+
+    def _scan(self, picking, pallet, location):
+        action = picking.with_user(self.picker).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+        for barcode in (
+            pallet.package_id.name,
+            self.product_a.barcode,
+            "L-PUT-1",
+            location.barcode,
+        ):
+            self._read(screen, barcode)
+        self.assertEqual(
+            (screen.result_package_id, screen.product_id, screen.location_dest_id),
+            (pallet.package_id, self.product_a, location),
+            screen.message,
+        )
+        screen.product_qty = 60
+        self.assertTrue(screen.action_confirm(), screen.message)
+        scanned = picking.move_line_ids.filtered("wms_scan_location_dest_id")
+        self.assertEqual(
+            (scanned.wms_scan_package_id, scanned.wms_scan_location_dest_id),
+            (pallet.package_id, location),
+        )
+
+    def _validate(self, picking):
+        if not picking.review_ids:
+            picking.with_user(self.reviewers[0]).request_validation()
+        for reviewer in self.reviewers:
+            picking.with_user(reviewer).validate_tier()
+        picking.invalidate_recordset(["validation_status", "validated"])
+        return picking.button_validate()
+
+    # ------------------------------------------------------------------
+    # Les cas
+    # ------------------------------------------------------------------
+    def test_pallet_scanned_at_the_controlled_location_passes(self):
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        self._scan(picking, pallet, self.bin)
+        self.assertIs(self._validate(picking), True)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(pallet.package_id.location_id, self.bin)
+        self.assertEqual(pallet.package_id.quant_ids.location_id, self.bin)
+
+    def test_pallet_scanned_elsewhere_than_the_controlled_location_is_refused(self):
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        self._scan(picking, pallet, self.other_bin)
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            self._validate(picking)
+        self.assertNotEqual(picking.state, "done")
+
+    def test_controlled_reception_without_scan_is_refused(self):
+        """Annoncée, la palette a son colis avant la validation : le scan
+        reste exigé."""
+        picking, _pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            self._validate(picking)
+        self.assertNotEqual(picking.state, "done")
+
+    def test_forged_context_does_not_exempt(self):
+        """La note des colis existants ne vient jamais du contexte."""
+        picking, _pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        forged = picking.with_context(_wms_scan_enforce_package_snapshot=0)
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            self._validate(forged)
+        self.assertNotEqual(picking.state, "done")
+
+    # ------------------------------------------------------------------
+    # Réception sans listing : la palette n'a de colis qu'à la validation
+    # ------------------------------------------------------------------
+    def _unannounced_reception(self, cartons=10):
+        in_type = self.env.ref("stock.warehouse0").in_type_id
+        in_type.write(
+            {
+                "wms_scan_required": True,
+                "barcode_option_group_id": self.env.ref(RECEPTION_PUTAWAY_GROUP).id,
+            }
+        )
+        stock = self.env.ref("stock.stock_location_stock")
+        vals = {
+            "picking_type_id": in_type.id,
+            "location_id": self.env.ref("stock.stock_location_suppliers").id,
+            "location_dest_id": stock.id,
+            "owner_id": self.owner.id,
+        }
+        if "wms_valeur_declaree" in self.env["stock.picking"]._fields:
+            vals["wms_valeur_declaree"] = 200
+        picking = self.env["stock.picking"].create(vals)
+        control = self.env["wms.reception.control"].create(
+            {"picking_id": picking.id, "owner_id": self.owner.id}
+        )
+        pallet = self.env["wms.pallet"].create(
+            {
+                "owner_id": self.owner.id,
+                "product_id": self.product_a.id,
+                "sanitary_category_id": self.category.id,
+                "dimension_id": self.env.ref("wms_pallet.pallet_dimension_euro").id,
+                "carton_qty": cartons,
+                "declared_value": 100,
+            }
+        )
+        lot = self.env["stock.lot"].create(
+            {"name": "L-SANS-LISTING", "product_id": self.product_a.id}
+        )
+        self.env["wms.reception.control.line"].create(
+            {
+                "control_id": control.id,
+                "pallet_id": pallet.id,
+                "product_id": self.product_a.id,
+                "quantity": cartons,
+                "uom_id": self.product_a.uom_id.id,
+                "carton_qty": cartons,
+                "lot_id": lot.id,
+                "expiry_date": date(2027, 12, 31),
+                "validated_location_id": self.bin.id,
+            }
+        )
+        self.assertFalse(pallet.package_id, "sans listing, pas de colis avant")
+        return picking, pallet
+
+    def test_unannounced_reception_validates_without_scan(self):
+        picking, pallet = self._unannounced_reception()
+        self.assertIs(self._validate(picking), True)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(pallet.package_id.location_id, self.bin)
+        self.assertEqual(pallet.package_id.quant_ids.quantity, 10)

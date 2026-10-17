@@ -140,6 +140,19 @@ class TestZoneChamber(ZoneChamberCommon):
             str(caught.exception), self._expected_refusal(self.chamber_later)
         )
 
+    def test_forged_defer_key_does_not_skip_the_line_check(self):
+        """La clé de report n'est honorée que portée par la sentinelle du
+        module : envoyée par un client (valeur ordinaire), elle ne saute rien."""
+        move = self._reserved_move(self.bin_later)
+        self.chamber_later.wms_zone_category_id = self.cat_produce
+        line = move.move_line_ids.with_context(wms_zone_defer_line_check=True)
+        with self.assertRaises(ValidationError) as caught:
+            line.write({"location_dest_id": self.bin_later.id})
+            line.flush_recordset()
+        self.assertEqual(
+            str(caught.exception), self._expected_refusal(self.chamber_later)
+        )
+
     def test_validation_into_bin_of_forbidden_chamber_refused(self):
         move = self._reserved_move(self.bin_later)
         move.picked = True
@@ -171,6 +184,22 @@ class TestZoneChamber(ZoneChamberCommon):
         move.picked = True
         move._action_done()
         self.assertEqual(move.state, "done")
+
+    def test_own_category_of_a_bin_that_is_not_a_zone_is_enforced(self):
+        """Une position qui porte sa propre catégorie la fait respecter, comme
+        la catégorie effective du moteur, même sans ``is_zone``."""
+        bin_own = self.env["stock.location"].create(
+            {
+                "name": "Chamber Compatible - Own category bin",
+                "location_id": self.chamber_compatible.id,
+                "usage": "internal",
+                "wms_zone_category_id": self.cat_produce.id,
+            }
+        )
+        self.assertFalse(bin_own.is_zone)
+        with self.assertRaises(ValidationError) as caught:
+            self._make_move(bin_own)
+        self.assertEqual(str(caught.exception), self._expected_refusal(bin_own))
 
     def test_ignore_derogation_still_refuses_a_bin_of_a_forbidden_chamber(self):
         self._derogation(self.bin_forbidden, product_id=self.fish.id)
@@ -225,15 +254,31 @@ class TestZoneChamberPallet(ZoneChamberCommon):
         )
         return pallet, package
 
-    def test_new_transfer_of_the_derogated_pallet_into_a_bin_is_done(self):
-        _pallet, package = self._pallet_derogation_on_forbidden_chamber()
+    def _whole_pallet_move(self, package, dest):
+        """Un transfert interne de toute la palette : la réservation du
+        transfert la garde entière (``result_package_id`` = son colis)."""
         self.env["stock.quant"]._update_available_quantity(
             self.fish, self.stock, 1.0, package_id=package
         )
-        move = self._make_move(self.bin_forbidden)
-        move._action_confirm()
-        move._action_assign()
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.stock.warehouse_id.int_type_id.id,
+                "location_id": self.stock.id,
+                "location_dest_id": dest.id,
+            }
+        )
+        move = self._make_move(dest)
+        move.picking_id = picking
+        # Pas de confirmation ici : un transfert interne réserve dès sa
+        # confirmation, que ``action_assign`` fait lui-même.
+        return picking, move
+
+    def test_new_transfer_of_the_derogated_pallet_into_a_bin_is_done(self):
+        _pallet, package = self._pallet_derogation_on_forbidden_chamber()
+        picking, move = self._whole_pallet_move(package, self.bin_forbidden)
+        picking.action_assign()
         self.assertEqual(move.move_line_ids.package_id, package)
+        self.assertEqual(move.move_line_ids.result_package_id, package)
         move.picked = True
         move._action_done()
         self.assertEqual(move.state, "done")
@@ -241,13 +286,9 @@ class TestZoneChamberPallet(ZoneChamberCommon):
     def test_another_pallet_of_the_product_is_refused_and_recorded(self):
         self._pallet_derogation_on_forbidden_chamber()
         other, package = self._pallet("PAL-CHAMBER-OTHER")
-        self.env["stock.quant"]._update_available_quantity(
-            self.fish, self.stock, 1.0, package_id=package
-        )
-        move = self._make_move(self.bin_forbidden)
-        move._action_confirm()
+        picking, _move = self._whole_pallet_move(package, self.bin_forbidden)
         with self.assertRaises(ValidationError) as caught:
-            move._action_assign()
+            picking.action_assign()
         self.assertEqual(
             str(caught.exception), self._expected_refusal(self.chamber_forbidden)
         )
@@ -262,6 +303,138 @@ class TestZoneChamberPallet(ZoneChamberCommon):
         move._action_confirm()
         with self.assertRaises(ValidationError):
             move._action_assign()
+
+    def _assign_pallet_into(self, pallet_category, dest):
+        """Une palette entière de catégorie ``pallet_category`` vers ``dest``."""
+        pallet, package = self._pallet("PAL-CHAMBER-SANITARY")
+        pallet.sanitary_category_id = pallet_category
+        picking, move = self._whole_pallet_move(package, dest)
+        return pallet, picking, move
+
+    def _expected_pallet_refusal(self, pallet, zone):
+        return (
+            f"Cannot move product '{self.fish.display_name}' (storage category: "
+            f"{pallet.sanitary_category_id.name}) into zone '{zone.display_name}' "
+            f"(zone category: {zone.wms_zone_category_id.name}). "
+            "These storage categories are incompatible."
+        )
+
+    def test_pallet_category_prevails_over_the_product_category(self):
+        """La palette porte une catégorie autre que celle de son article : la
+        palette décide, comme pour le moteur de proposition."""
+        pallet, picking, _move = self._assign_pallet_into(
+            self.cat_produce, self.bin_compatible
+        )
+        with self.assertRaises(ValidationError) as caught:
+            picking.action_assign()
+        self.assertEqual(
+            str(caught.exception),
+            self._expected_pallet_refusal(pallet, self.chamber_compatible),
+        )
+        [refusal] = self._committed_refusals()
+        self.assertEqual(refusal["pallet_name"], pallet.display_name)
+
+    def test_pallet_category_applies_when_the_product_has_none(self):
+        self.fish.product_tmpl_id.wms_zone_category_id = False
+        pallet, picking, _move = self._assign_pallet_into(
+            self.cat_produce, self.bin_compatible
+        )
+        with self.assertRaises(ValidationError) as caught:
+            picking.action_assign()
+        self.assertEqual(
+            str(caught.exception),
+            self._expected_pallet_refusal(pallet, self.chamber_compatible),
+        )
+
+    def test_compatible_pallet_category_passes(self):
+        self.fish.product_tmpl_id.wms_zone_category_id = False
+        _pallet, picking, move = self._assign_pallet_into(
+            self.cat_fish, self.bin_compatible
+        )
+        picking.action_assign()
+        move.picked = True
+        move._action_done()
+        self.assertEqual(move.state, "done")
+
+    def _repack_line(
+        self, receiving_name, source_category=None, receiving_category=None
+    ):
+        """Une palette réservée vers une alvéole de chambre Fish, versée dans
+        une autre palette : la ligne de reconditionnement (Fish → Produce par
+        défaut)."""
+        moved, source = self._pallet("PAL-CHAMBER-REPACK-SRC")
+        moved.sanitary_category_id = source_category or self.cat_fish
+        receiving, receiving_package = self._pallet(receiving_name)
+        receiving.sanitary_category_id = receiving_category or self.cat_produce
+        self.env["stock.quant"]._update_available_quantity(
+            self.fish, self.stock, 1.0, package_id=source
+        )
+        move = self._make_move(self.bin_compatible)
+        move._action_confirm()
+        move._action_assign()
+        self.assertEqual(move.move_line_ids.package_id, source)
+        return move, receiving, receiving_package
+
+    def test_repack_into_an_incompatible_receiving_pallet_is_refused(self):
+        move, receiving, receiving_package = self._repack_line("PAL-REPACK-KO")
+        with self.assertRaises(ValidationError) as caught:
+            move.move_line_ids.result_package_id = receiving_package
+            move.move_line_ids.flush_recordset()
+        self.assertEqual(
+            str(caught.exception),
+            self._expected_pallet_refusal(receiving, self.chamber_compatible),
+        )
+        [refusal] = self._committed_refusals()
+        self.assertEqual(refusal["pallet_name"], receiving.display_name)
+
+    def test_repack_into_a_derogated_receiving_pallet_is_accepted(self):
+        move, receiving, receiving_package = self._repack_line("PAL-REPACK-DEROG")
+        self._derogation(
+            self.chamber_compatible, pallet_ref=f"wms.pallet,{receiving.id}"
+        )
+        move.move_line_ids.result_package_id = receiving_package
+        move.picked = True
+        move._action_done()
+        self.assertEqual(move.state, "done")
+
+    def test_repack_from_an_incompatible_source_into_a_compatible_pallet(self):
+        """La palette source n'entre pas dans la chambre : seule compte celle
+        qui reçoit la marchandise."""
+        move, _receiving, receiving_package = self._repack_line(
+            "PAL-REPACK-OK", self.cat_produce, self.cat_fish
+        )
+        move.move_line_ids.result_package_id = receiving_package
+        move.picked = True
+        move._action_done()
+        self.assertEqual(move.state, "done")
+
+    def test_unpack_of_an_incompatible_product_from_a_compatible_pallet(self):
+        """Déballée, la marchandise arrive en vrac : sa propre catégorie compte,
+        pas celle de la palette dont elle sort."""
+        pallet, package = self._pallet("PAL-CHAMBER-UNPACK")
+        pallet.sanitary_category_id = self.cat_fish
+        self.env["stock.quant"]._update_available_quantity(
+            self.fish, self.stock, 1.0, package_id=package
+        )
+        move = self._make_move(self.bin_compatible)
+        move._action_confirm()
+        move._action_assign()
+        line = move.move_line_ids
+        self.assertEqual(line.package_id, package)
+        self.assertFalse(line.result_package_id)
+        # L'article est reclassé Produce après la réservation : l'en-tête ne
+        # le revoit pas, la validation de la ligne déballée doit le voir.
+        self.fish.product_tmpl_id.wms_zone_category_id = self.cat_produce
+        move.picked = True
+        with self.assertRaises(ValidationError) as caught:
+            move._action_done()
+        self.assertEqual(
+            str(caught.exception),
+            f"Cannot move product '{self.fish.display_name}' (storage category: "
+            f"{self.cat_produce.name}) into zone "
+            f"'{self.chamber_compatible.display_name}' (zone category: "
+            f"{self.cat_fish.name}). These storage categories are incompatible.",
+        )
 
     def test_pallet_derogation_on_chamber_lets_that_pallet_into_a_bin(self):
         pallet, package = self._pallet("PAL-CHAMBER-1")

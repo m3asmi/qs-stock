@@ -5,6 +5,8 @@ import logging
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
 
+from .stock_move_line import DEFER_LINE_CHECK
+
 _logger = logging.getLogger(__name__)
 
 
@@ -28,7 +30,7 @@ class StockMove(models.Model):
         exceptionnelle.
 
         Returns early (no error) when neither the destination nor its chamber
-        is a zone, or when either category is missing/inactive. Uses the symmetric
+        carries a category, or when either category is missing/inactive. Uses the symmetric
         ``is_incompatible_with`` helper so a single-sided declaration blocks both
         directions without requiring double-entry.
 
@@ -58,14 +60,16 @@ class StockMove(models.Model):
         refus ; le message nomme la zone qui refuse.
 
         ``any_pallet=True`` : voir ``_wms_has_active_derogation`` (en-tête).
+
+        Comme le moteur de proposition : la catégorie de la palette, quand
+        elle en porte une, prime celle de l'article
+        (``_wms_sanitary_category``), et une destination qui porte sa propre
+        catégorie la fait respecter même sans être une zone.
         """
-        product_cat = product.product_tmpl_id.wms_zone_category_id
+        product_cat = self._wms_sanitary_category(product, pallet_ref)
         if not product_cat or not product_cat.active:
             return
-        zones = (dest_location | dest_location.zone_location_id).filtered(
-            lambda location: location.is_zone
-            and location.wms_zone_category_id.active
-        )
+        zones = self._wms_destination_zones(dest_location)
         for zone in zones:
             zone_cat = zone.wms_zone_category_id
             if not zone_cat.is_incompatible_with(product_cat):
@@ -88,6 +92,37 @@ class StockMove(models.Model):
                     zone_cat=zone_cat.name,
                 )
             )
+
+    def _wms_destination_zones(self, dest_location):
+        """Les emplacements dont la catégorie active s'impose à ``dest_location``.
+
+        Ici : la destination et sa zone (``zone_location_id``). Point
+        d'extension : ``wms_warehouse_plan`` y ajoute la chambre, d'où le
+        moteur tire la catégorie effective.
+        """
+        return (dest_location | dest_location.zone_location_id).filtered(
+            lambda location: location.wms_zone_category_id.active
+        )
+
+    def _wms_sanitary_category(self, product, pallet_ref=False):
+        """La catégorie contrôlée : celle de la palette, sinon celle de l'article.
+
+        Même cascade que ``wms.location.engine._wms_resolve_sanitary_category``.
+        ``pallet_ref`` n'existe que si ``wms_pallet``, qui déclare
+        ``sanitary_category_id``, est installé : la chaîne
+        ``"wms.pallet,<id>"`` de ``_wms_resolve_pallet_ref``, ou la palette
+        elle-même (champ ``pallet_ref`` d'une dérogation, transfert correctif).
+        """
+        pallet = pallet_ref
+        if isinstance(pallet_ref, str):
+            model_name, res_id = pallet_ref.split(",")
+            pallet = self.env[model_name].browse(int(res_id))
+        if pallet:
+            # sudo : la palette se lit comme dans _wms_resolve_pallet_ref.
+            pallet = pallet.sudo()
+            if pallet.sanitary_category_id:
+                return pallet.sanitary_category_id
+        return product.product_tmpl_id.wms_zone_category_id
 
     def _wms_has_active_derogation(
         self, product, location, pallet_ref=False, any_pallet=False
@@ -123,15 +158,22 @@ class StockMove(models.Model):
         )
 
     def _wms_resolve_pallet_ref(self, line):
-        """Best-effort: identify the ``wms.pallet`` a move line concerns via
-        its package, without depending on ``wms_pallet`` (see
+        """Best-effort: identify the ``wms.pallet`` that lands in the
+        destination, without depending on ``wms_pallet`` (see
         ``models/wms_zone_derogation.py`` docstring). Returns
         ``"wms.pallet,<id>"`` or ``False`` — including when ``wms_pallet``
         simply isn't installed in this database (Test Requirement 7).
+
+        Ce qui arrive à destination est le colis de destination
+        (``result_package_id``) : palette entière (même colis des deux côtés)
+        ou palette qui reçoit un reconditionnement. Sans lui, la marchandise
+        arrive en vrac (déballage) : ``False``, l'article répond pour
+        lui-même. La palette source n'entre pas en chambre et n'est pas
+        contrôlée.
         """
         if "wms.pallet" not in self.env:
             return False
-        package = line.result_package_id or line.package_id
+        package = line.result_package_id
         if not package:
             return False
         pallet = self.env["wms.pallet"].sudo().search(
@@ -240,8 +282,17 @@ class StockMove(models.Model):
         The header constraint on ``stock.move.location_dest_id`` never sees this
         resolved location, so we iterate move lines after super() and re-run the
         pair check against each line's actual landing zone.
+
+        Pendant la réservation, une ligne naît sans colis de destination, que
+        le contrôle des palettes entières (``_check_entire_pack``) pose
+        ensuite : la contrainte de ligne attend donc la fin de ``super()``
+        (``wms_zone_defer_line_check``), sans quoi une palette entière serait
+        jugée en vrac.
         """
-        res = super()._action_assign()
+        res = super(
+            StockMove,
+            self.with_context(wms_zone_defer_line_check=DEFER_LINE_CHECK),
+        )._action_assign()
         for line in self.mapped("move_line_ids"):
             line.move_id._wms_check_zone_line(line)
         return res

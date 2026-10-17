@@ -5,3 +5,4 @@ from . import test_warehouse_plan
 from . import test_location_generator
 from . import test_inactive_position_guard
 from . import test_level_first_free_depth
+from . import test_zone_effective_category

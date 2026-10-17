@@ -16,6 +16,50 @@ from odoo.tests.common import TransactionCase, tagged
 from odoo.tools.safe_eval import safe_eval
 
 
+def _sanitary_vals(env, key):
+    """Product values for the sanitary category wms_onssa_ma requires on every
+    storable product, once that module is installed (post_install classes)."""
+    if "wms_zone_category_id" not in env["product.template"]._fields:
+        return {}
+    category = env["wms.zone.category"].create(
+        {"name": "TASK-079 sanitary %s" % key, "code": "TASK079-%s" % key}
+    )
+    return {"wms_zone_category_id": category.id}
+
+
+_POST_INSTALL_TESTS = {
+    # Tests that need a module installed after this one (a dependent): they run in
+    # the post_install subclass of their class, and skip in the at_install one.
+    "TestWmsPackageLabelPrintOrder": {
+        "test_flow_067_sorts_by_reception_destination_before_putaway",
+        "test_task_071_chambers_separate_positions_with_a_shared_parent",
+        "test_task_071_direction_conflict_raises_validation_error",
+    },
+    "TestWmsLabelTemplateResolution": {"test_onssa_category_priority_below_client"},
+    "TestWmsPackageLabelInstitutionalBlock": {
+        "test_dlc_comes_from_the_pallet_never_from_stock_lot"
+    },
+}
+
+
+class _InstallSplit:
+    """Runs each test of ``_POST_INSTALL_TESTS`` in the post_install subclass of
+    its class, and every other test in the at_install class, once each."""
+
+    _post_install_run = False
+    _split_key = None
+
+    def setUp(self):
+        super().setUp()
+        key = self._split_key if self._post_install_run else type(self).__name__
+        if (self._testMethodName in _POST_INSTALL_TESTS.get(key, ())) != self._post_install_run:
+            self.skipTest(
+                "déjà exécuté en at_install"
+                if self._post_install_run
+                else "rejoué en post_install"
+            )
+
+
 class TestWmsPackageLabel(TransactionCase):
     """Tests for wms_package_label.
 
@@ -138,7 +182,7 @@ class TestWmsPackageLabel(TransactionCase):
 # Odoo 20 place une classe sans étiquette en post_install, où les gardes des modules
 # installés après celui-ci s'appliquent ; at_install garde la position de 19.0.
 @tagged("at_install", "-post_install")
-class TestWmsPackageLabelPrintOrder(TransactionCase):
+class TestWmsPackageLabelPrintOrder(_InstallSplit, TransactionCase):
     """FLOW-067 (INV-101, UAT-25) -- the batch pallet label print order
     follows the declared racking direction, defaulting to wall-to-corridor
     (TASK-072, G-15).
@@ -167,7 +211,11 @@ class TestWmsPackageLabelPrintOrder(TransactionCase):
         cls.Wizard = cls.env["wms.package.label.print.wizard"]
         cls.stock_loc = cls.env.ref("stock.stock_location_stock")
         cls.product = cls.env["product.product"].create(
-            {"name": "TASK-072 print-order test product", "is_storable": True}
+            {
+                "name": "TASK-072 print-order test product",
+                "is_storable": True,
+                **_sanitary_vals(cls.env, "PO"),
+            }
         )
         cls.rack_a = cls.Location.create(
             {"name": "Rack A", "usage": "internal", "location_id": cls.stock_loc.id}
@@ -404,7 +452,7 @@ class TestWmsPackageLabelPrintOrder(TransactionCase):
             self.skipTest("wms_warehouse_plan is not installed in this registry")
 
         category = self.env["wms.zone.category"].create(
-            {"name": "TASK-072 chamber integration category"}
+            {"name": "TASK-072 chamber integration category", "code": "TASK072-CAT"}
         )
         # Une chambre est un emplacement-zone : les positions naissent dessous
         # et leur appartenance se lit dans l'arbre (tâche 004).
@@ -703,7 +751,7 @@ class TestWmsPackageLabelNoLocation(TransactionCase):
 
 
 @tagged("at_install", "-post_install")
-class TestWmsLabelTemplateResolution(TransactionCase):
+class TestWmsLabelTemplateResolution(_InstallSplit, TransactionCase):
     """TASK-079 -- INV-121, FLOW-083, Decisions 28-30: the applicable
     wms.label.template always resolves, following flux > client > catégorie
     > défaut, ties broken by `sequence`."""
@@ -719,7 +767,11 @@ class TestWmsLabelTemplateResolution(TransactionCase):
             "wms_package_label.wms_label_template_default"
         )
         cls.product = cls.env["product.product"].create(
-            {"name": "TASK-079 template-resolution test product", "is_storable": True}
+            {
+                "name": "TASK-079 template-resolution test product",
+                "is_storable": True,
+                **_sanitary_vals(cls.env, "TR"),
+            }
         )
 
     def _package_for(self, owner=None):
@@ -856,7 +908,7 @@ class TestWmsLabelTemplateResolution(TransactionCase):
 
 
 @tagged("at_install", "-post_install")
-class TestWmsPackageLabelInstitutionalBlock(TransactionCase):
+class TestWmsPackageLabelInstitutionalBlock(_InstallSplit, TransactionCase):
     """TASK-079 -- FLOW-082 (INV-120): the logistics block stays complete
     and scannable no matter the institutional zone's content, and the
     institutional zone itself degrades gracefully on missing data."""
@@ -875,6 +927,7 @@ class TestWmsPackageLabelInstitutionalBlock(TransactionCase):
                 "name": "TASK-079 institutional-block test article",
                 "is_storable": True,
                 "tracking": "lot",
+                **_sanitary_vals(cls.env, "IB"),
             }
         )
 
@@ -1011,10 +1064,17 @@ class TestWmsPackageLabelInstitutionalBlock(TransactionCase):
                 "lot_id": lot.id,
             }
         )
+        dimension = self.env["wms.pallet.dimension"].search([], limit=1) or self.env[
+            "wms.pallet.dimension"
+        ].create(
+            {"name": "TASK-079 dim", "length_mm": 1200, "width_mm": 800, "height_mm": 1500}
+        )
         pallet = self.env["wms.pallet"].create(
             {
                 "product_id": self.product.id,
                 "carton_qty": 4,
+                "dimension_id": dimension.id,
+                "owner_id": self.partner.id,
                 "package_id": pkg.id,
             }
         )
@@ -1132,3 +1192,30 @@ class TestWmsPackageLabelInstitutionalBlock(TransactionCase):
         self.assertIn(pkg._wms_label_qr_src(), rendered)
         self.assertNotIn("wms-logistic.example", rendered)
         self.assertNotIn("wms-logistic.example", pkg._wms_label_qr_payload())
+
+
+@tagged("post_install", "-at_install")
+class TestWmsPackageLabelPrintOrderPostInstall(TestWmsPackageLabelPrintOrder):
+    """The tests of TestWmsPackageLabelPrintOrder that need a module installed after wms_package_label."""
+
+    allow_inherited_tests_method = True
+    _post_install_run = True
+    _split_key = "TestWmsPackageLabelPrintOrder"
+
+
+@tagged("post_install", "-at_install")
+class TestWmsLabelTemplateResolutionPostInstall(TestWmsLabelTemplateResolution):
+    """The tests of TestWmsLabelTemplateResolution that need a module installed after wms_package_label."""
+
+    allow_inherited_tests_method = True
+    _post_install_run = True
+    _split_key = "TestWmsLabelTemplateResolution"
+
+
+@tagged("post_install", "-at_install")
+class TestWmsPackageLabelInstitutionalBlockPostInstall(TestWmsPackageLabelInstitutionalBlock):
+    """The tests of TestWmsPackageLabelInstitutionalBlock that need a module installed after wms_package_label."""
+
+    allow_inherited_tests_method = True
+    _post_install_run = True
+    _split_key = "TestWmsPackageLabelInstitutionalBlock"

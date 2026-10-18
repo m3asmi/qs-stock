@@ -190,3 +190,23 @@ class TestReceptionLinkGuard(TransactionCase):
         )
         with self.assertRaises(AccessError):
             operator_pallets.write({"picking_id": self.picking.id})
+
+    # Supprimer une réception vide le lien de ses palettes par la clé étrangère
+    # (ON DELETE SET NULL), hors de la garde d'écriture : la suppression d'une
+    # réception qui porte des palettes suit donc la même règle que le lien.
+    def test_operator_cannot_delete_a_reception_with_pallets(self):
+        with self.assertRaises(AccessError):
+            self.picking.with_user(self.operator).unlink()
+        self.assertTrue(self.picking.exists())
+        self.assertEqual(self.linked.picking_id, self.picking)
+
+    def test_operator_may_delete_a_reception_without_pallets(self):
+        self.other_picking.with_user(self.operator).unlink()
+        self.assertFalse(self.other_picking.exists())
+        self.assertEqual(self.linked.picking_id, self.picking)
+
+    def test_manager_may_delete_a_reception_with_pallets(self):
+        self.picking.with_user(self.manager).unlink()
+        self.assertFalse(self.picking.exists())
+        self.assertFalse(self.linked.exists().picking_id)
+        self.assertEqual(len(self.linked.exists()), 2)

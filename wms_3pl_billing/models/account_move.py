@@ -15,19 +15,62 @@ from .contract_line import WMS_QTY_TYPE_KEYS
 
 _logger = logging.getLogger(__name__)
 
-# Writes in progress on invoices or their lines, in this cursor: the lines
-# Odoo rewrites inside them (taxes, payment terms) are not written by hand.
-_INVOICE_WRITE_DEPTH_KEY = "wms_3pl_billing.invoice_write_depth"
+# The lines of a month-end draft are written by the superuser and the billing
+# (evidence capability) only, and by Odoo's synchronisation (taxes, payment
+# terms, rounding) after a change allowed by hand: an added line or a label.
+# Non-serializable: an RPC caller cannot forge the grant through the context.
+_DRAFT_SYNC_GRANT_KEY = "_wms_draft_sync_grant"
+_DRAFT_SYNC_GRANT = object()
+# The month-end drafts whose synchronisation is running, in this cursor: set
+# while Odoo prepares and finalizes it, never while the change itself runs.
+_DRAFT_SYNC_SCOPE_KEY = "wms_3pl_billing.draft_sync_scope"
+
+
+def _with_draft_sync_grant(records, moves):
+    return records.with_context(
+        **{_DRAFT_SYNC_GRANT_KEY: (_DRAFT_SYNC_GRANT, frozenset(moves.ids))}
+    )
+
+
+def _draft_sync_grant(env):
+    grant = env.context.get(_DRAFT_SYNC_GRANT_KEY)
+    if isinstance(grant, tuple) and grant and grant[0] is _DRAFT_SYNC_GRANT:
+        return grant[1]
+    return frozenset()
 
 
 @contextmanager
-def _invoice_write_in_progress(env):
+def _draft_sync_scope(env, move_ids):
     cache = env.cr.cache
-    cache[_INVOICE_WRITE_DEPTH_KEY] = cache.get(_INVOICE_WRITE_DEPTH_KEY, 0) + 1
+    previous = cache.get(_DRAFT_SYNC_SCOPE_KEY, frozenset())
+    cache[_DRAFT_SYNC_SCOPE_KEY] = move_ids
     try:
         yield
     finally:
-        cache[_INVOICE_WRITE_DEPTH_KEY] -= 1
+        cache[_DRAFT_SYNC_SCOPE_KEY] = previous
+
+
+@contextmanager
+def _granted_sync(env, sync):
+    """Run Odoo's synchronisation context manager ``sync`` with the granted
+    month-end drafts open while it prepares and finalizes, not while the
+    change it wraps runs."""
+    move_ids = _draft_sync_grant(env)
+    if not move_ids:
+        with sync:
+            yield
+        return
+    with _draft_sync_scope(env, move_ids):
+        sync.__enter__()
+    try:
+        yield
+    except BaseException as error:
+        with _draft_sync_scope(env, move_ids):
+            if not sync.__exit__(type(error), error, error.__traceback__):
+                raise
+    else:
+        with _draft_sync_scope(env, move_ids):
+            sync.__exit__(None, None, None)
 
 # TASK-075 — les cinq codes d'articles de la facturation 3PL. Backés par les
 # product.product de data/wms_billing_products.xml (Resolved Decisions :
@@ -161,32 +204,50 @@ _LOCKED_LINE_FINANCIAL_FIELDS = {
     "move_id",
 }
 
-# What sets the billed amount of a line and where it is billed: on a draft 3PL
-# invoice, the month-end billing alone writes it, from the frozen evidence.
-_DRAFT_BILLING_LINE_LOCKED_FIELDS = {
-    "move_id",
-    "quantity",
-    "price_unit",
-    "discount",
-    "product_id",
-    "product_uom_id",
-    "balance",
-    "amount_currency",
-    "debit",
-    "credit",
-    "contract_line_id",
-    "tax_ids",
-    # Odoo recomputes the quantity of a line whose display type changes.
-    "display_type",
-}
-
-# The same, for what sets the billed total from the invoice itself.
+# What sets the billed total of a month-end draft from the invoice itself.
 _DRAFT_BILLING_MOVE_LOCKED_FIELDS = {
     "fiscal_position_id",
     "invoice_cash_rounding_id",
     # Its inverse rewrites the tax lines, which carry no contract line.
     "tax_totals",
 }
+
+# The lines a user may add by hand to a month-end draft, through the invoice
+# as directly: they bill something else, they do not rewrite its amounts.
+_HAND_ADDED_LINE_TYPES = {"product", "line_section", "line_subsection", "line_note"}
+
+# What a line added by hand never carries, nor gets from a context default:
+# Odoo computes its amounts and its taxes. The ``wms_*`` fields (contract
+# links, regularisation, evidence) are refused as well.
+_HAND_ADDED_LINE_FORBIDDEN_FIELDS = {
+    "contract_line_id",
+    "tax_line_id",
+    "tax_repartition_line_id",
+    "tax_base_amount",
+    "tax_tag_ids",
+    "tax_tag_invert",
+    "group_tax_id",
+    "extra_tax_data",
+    "balance",
+    "amount_currency",
+    "debit",
+    "credit",
+    "amount_residual",
+    "amount_residual_currency",
+    "price_subtotal",
+    "price_total",
+    "is_storno",
+    "date_maturity",
+    "discount_date",
+    "discount_amount_currency",
+    "discount_balance",
+}
+
+# What a user may still change by hand on a line of a month-end draft: its
+# label, and the real surplus value the customer declares (restricted to the
+# Resp. Admin, it changes no amount: only the regularisation action bills it).
+# Neither needs Odoo to resynchronise the invoice.
+_DRAFT_LINE_EDITABLE_FIELDS = {"name", "wms_surplus_real_value"}
 
 # Non-serializable: an RPC caller cannot forge it through the context. Held
 # only by account.move.unlink, which deletes the whole invoice.
@@ -1175,8 +1236,19 @@ class AccountMove(models.Model):
             raise UserError(
                 _("The 3PL approval requirement of an invoice cannot be lifted.")
             )
-        with _invoice_write_in_progress(self.env):
-            res = super().write(vals)
+        # Checked before anything is written: the lines of a month-end draft
+        # refuse any other change themselves, whichever invoice's write
+        # reaches them; this one only lets Odoo resynchronise the taxes of
+        # lines added by hand.
+        granted = self
+        drafts = self._wms_locked_month_end_drafts()
+        if (
+            drafts
+            and (vals.get("line_ids") or vals.get("invoice_line_ids"))
+            and drafts._wms_check_hand_line_commands(vals)
+        ):
+            granted = _with_draft_sync_grant(self, drafts)
+        res = super(AccountMove, granted).write(vals)
         # After the write: the credited invoice and the amounts are the ones
         # this call wrote (a link and the posting can come together).
         posting._wms_check_credit_within_invoice()
@@ -1242,6 +1314,44 @@ class AccountMove(models.Model):
                     fields=", ".join(sorted(fields)),
                 )
             )
+
+    def _wms_locked_month_end_drafts(self):
+        """The month-end drafts among these invoices whose lines the caller
+        may not change at will: everyone but the superuser, the billing
+        (evidence capability) and Odoo's synchronisation after a change
+        allowed by hand (``_granted_sync``)."""
+        if self.env.su or has_evidence_write_capability(self):
+            return self.browse()
+        scope = self.env.cr.cache.get(_DRAFT_SYNC_SCOPE_KEY) or frozenset()
+        # sudo: who edits the invoice does not necessarily read its period.
+        return (
+            self.sudo()
+            .filtered(lambda move: move.id not in scope and move._wms_is_month_end_draft())
+            .with_env(self.env)
+        )
+
+    def _wms_check_hand_line_commands(self, vals):
+        """The line commands written on these month-end drafts either only
+        edit what stays editable on existing lines (header fields may come
+        along, under their own guards), or only add lines a user may add by
+        hand, with nothing else in the same write. Returns whether lines are
+        added: only then does Odoo resynchronise the taxes."""
+        commands = [*vals.get("line_ids", ()), *vals.get("invoice_line_ids", ())]
+        Line = self.env["account.move.line"]
+        if all(
+            command[0] == Command.UPDATE
+            and set(command[2]) <= _DRAFT_LINE_EDITABLE_FIELDS
+            for command in commands
+        ):
+            return False
+        added = all(
+            command[0] == Command.CREATE
+            and all(Line._wms_is_hand_added_line(command[2], move) for move in self)
+            for command in commands
+        )
+        if not added or set(vals) - {"line_ids", "invoice_line_ids"}:
+            Line._wms_raise_hand_change_refused()
+        return True
 
     def action_update_fpos_values(self):
         # The button recomputes the taxes of every line from the fiscal position.
@@ -1325,6 +1435,11 @@ class AccountMove(models.Model):
                         move=line.move_id.display_name,
                     )
                 )
+
+    @contextmanager
+    def _sync_dynamic_lines(self, container):
+        with _granted_sync(self.env, super()._sync_dynamic_lines(container)):
+            yield
 
     def unlink(self):
         self._wms_check_financial_evidence_lifecycle(_("deleted"))
@@ -1656,7 +1771,6 @@ class AccountMoveLine(models.Model):
                         "financial evidence."
                     )
                 )
-        self._wms_check_no_billing_line_added(vals_list)
         if (
             (
                 any(vals.get("wms_regularisation_origin_id") for vals in vals_list)
@@ -1674,33 +1788,95 @@ class AccountMoveLine(models.Model):
                 )
             )
         self._wms_freeze_contract_type(vals_list)
-        lines = super().create(vals_list)
+        # Checked before anything is created: a month-end draft only takes
+        # lines a user may add by hand, then Odoo resynchronises its taxes.
+        granted = self
+        drafts = (
+            self.env["account.move"]
+            .browse({vals["move_id"] for vals in vals_list if vals.get("move_id")})
+            ._wms_locked_month_end_drafts()
+        )
+        if drafts:
+            if not all(
+                self._wms_is_hand_added_line(vals, drafts.browse(vals["move_id"]))
+                for vals in vals_list
+                if vals.get("move_id") in drafts.ids
+            ):
+                self._wms_raise_hand_change_refused()
+            granted = _with_draft_sync_grant(self, drafts)
+        lines = super(AccountMoveLine, granted).create(vals_list).with_env(self.env)
         lines.move_id._wms_mark_needs_approval()
         return lines
 
     @api.model
-    def _wms_check_no_billing_line_added(self, vals_list):
-        """A draft 3PL invoice bills what the month-end billing measured: a
-        line added by hand on a ``wms_*`` contract line would bill it again."""
-        if self.env.su or has_evidence_write_capability(self):
-            return
-        # sudo: who edits the invoice does not necessarily read its identity.
-        Move = self.env["account.move"].sudo()
-        # Odoo applies the context default when the values do not set it.
-        default_line = self.env.context.get("default_contract_line_id")
-        for vals in vals_list:
-            if not (
-                vals.get("contract_line_id", default_line) and vals.get("move_id")
-            ):
-                continue
-            if Move.browse(vals["move_id"])._wms_is_month_end_draft():
-                raise UserError(
-                    _(
-                        "A 3PL invoice gets its 3PL lines from the month-end "
-                        "billing only. Cancel the invoice and bill the month "
-                        "again."
-                    )
-                )
+    def _wms_is_hand_added_line(self, vals, move):
+        """A line a user may add by hand to the month-end draft ``move``: a
+        product, section or note line whose amounts and taxes Odoo computes,
+        with no 3PL link, judged on its values and the context defaults Odoo
+        will apply to it. No command on other records but its taxes: it could
+        reach the existing lines."""
+        values = {
+            name[len("default_") :]: value
+            for name, value in self.env.context.items()
+            if name.startswith("default_") and name[len("default_") :] in self._fields
+        }
+        values.update(vals)
+        display_type = values.get("display_type")
+        if not display_type:
+            # As Odoo types a line given none (_compute_display_type).
+            account = self.env["account.account"].sudo().browse(values.get("account_id"))
+            display_type = (
+                "payment_term"
+                if account.account_type in ("asset_receivable", "liability_payable")
+                else "product"
+            )
+        return (
+            display_type in _HAND_ADDED_LINE_TYPES
+            and not any(
+                name in _HAND_ADDED_LINE_FORBIDDEN_FIELDS
+                or name.startswith("wms_")
+                # Odoo's synchronisation state (``*_needed``, ``*_dirty``):
+                # a value given here would drive the resynchronisation.
+                or not self._wms_is_stored_write(name)
+                for name in values
+            )
+            and not any(
+                isinstance(value, (list, tuple))
+                for name, value in values.items()
+                if name != "tax_ids"
+            )
+            # Existing taxes only: a nested update could rewrite a tax's
+            # account before the resynchronisation reads it.
+            and self._wms_only_picks_taxes(values.get("tax_ids") or [])
+            and (values.get("currency_id") or move.currency_id.id) == move.currency_id.id
+        )
+
+    @staticmethod
+    def _wms_only_picks_taxes(commands):
+        """Whether these ``tax_ids`` commands only choose existing taxes:
+        ``set``, ``link``, ``unlink`` or ``clear``, or a plain list of ids."""
+        allowed = (Command.SET, Command.LINK, Command.UNLINK, Command.CLEAR)
+        return all(
+            isinstance(command, int)
+            or (isinstance(command, (list, tuple)) and command and command[0] in allowed)
+            for command in commands
+        )
+
+    @api.model
+    def _wms_raise_hand_change_refused(self):
+        raise UserError(
+            _(
+                "A 3PL invoice computed by the month-end billing only takes, by "
+                "hand, new product, section or note lines without amounts, tax "
+                "data or 3PL links of their own, or a new label on a line, one "
+                "change at a time. Cancel the invoice and bill the month again."
+            )
+        )
+
+    @contextmanager
+    def _sync_invoice(self, container):
+        with _granted_sync(self.env, super()._sync_invoice(container)):
+            yield
 
     @api.model
     def _wms_freeze_contract_type(self, vals_list):
@@ -1977,17 +2153,6 @@ class AccountMoveLine(models.Model):
                 )
             )
         self._wms_check_posted_amounts_unchanged(vals)
-        locked_touched = _DRAFT_BILLING_LINE_LOCKED_FIELDS & vals.keys()
-        if locked_touched and self._wms_draft_invoice_billing_lines():
-            raise UserError(
-                _(
-                    "This 3PL invoice line is computed by the month-end billing: "
-                    "%(fields)s cannot be changed by hand. Cancel the invoice "
-                    "and bill the month again.",
-                    fields=", ".join(sorted(locked_touched)),
-                )
-            )
-        self._wms_check_no_billing_line_attached(vals)
         if (
             "wms_regularisation_origin_id" in vals
             and not self.env.su
@@ -2011,46 +2176,42 @@ class AccountMoveLine(models.Model):
                     "its invoice."
                 )
             )
-        totals = self._wms_month_end_draft_totals()
-        with _invoice_write_in_progress(self.env):
-            res = super().write(vals)
-        self._wms_check_month_end_draft_totals(totals)
+        # Checked before anything is written, on the invoice the lines leave
+        # and on the one they join (a link or a set from another invoice).
+        # Never a grant: an edited label needs no resynchronisation.
+        Move = self.env["account.move"]
+        # sudo: who edits the line does not necessarily read its invoice.
+        source = self.sudo().move_id.with_env(self.env)
+        destination = Move.browse(vals.get("move_id") or [])
+        if (source | destination)._wms_locked_month_end_drafts():
+            locked = {
+                name
+                for name, value in vals.items()
+                if name not in _DRAFT_LINE_EDITABLE_FIELDS
+                # Odoo's synchronisation resets its dirty flags by a write.
+                and (value or self._wms_is_stored_write(name))
+            }
+            if locked:
+                raise UserError(
+                    _(
+                        "This 3PL invoice line is computed by the month-end billing: "
+                        "%(fields)s cannot be changed by hand. Cancel the invoice "
+                        "and bill the month again.",
+                        fields=", ".join(sorted(locked)),
+                    )
+                )
+        res = super().write(vals)
         if {"contract_line_id", "move_id"}.intersection(vals):
             self.move_id._wms_mark_needs_approval()
         return res
 
-    def _wms_month_end_draft_totals(self):
-        """The billed totals of the month-end drafts these lines belong to,
-        before a write by hand. Any line counts, contract-generated or not:
-        a tax or rounding line has no contract line, yet sets the total.
-        Not the lines Odoo rewrites inside a write already in progress: what
-        that write may change is judged by its own guards."""
-        if (
-            self.env.su
-            or has_evidence_write_capability(self)
-            or self.env.cr.cache.get(_INVOICE_WRITE_DEPTH_KEY)
-        ):
-            return {}
-        # sudo: who edits the line does not necessarily read its invoice.
-        drafts = self.sudo().move_id.filtered(lambda move: move._wms_is_month_end_draft())
-        return {move: move.amount_total for move in drafts}
-
-    def _wms_check_month_end_draft_totals(self, totals):
-        """No write by hand changes the billed total of a month-end draft."""
-        changed = [
-            move
-            for move, total in totals.items()
-            if move.currency_id.compare_amounts(move.amount_total, total)
-        ]
-        if changed:
-            raise UserError(
-                _(
-                    "This 3PL invoice is computed by the month-end billing: "
-                    "%(fields)s cannot be changed by hand. Cancel the invoice "
-                    "and bill the month again.",
-                    fields=changed[0].display_name,
-                )
-            )
+    @api.model
+    def _wms_is_stored_write(self, name):
+        """Whether writing field ``name`` changes the database. Odoo's
+        synchronisation state (``*_dirty``, ``*_needed``) is computed, neither
+        stored nor inverted: it only lives in the cache."""
+        field = self._fields.get(name)
+        return not field or field.store or bool(field.inverse)
 
     def _wms_check_posted_amounts_unchanged(self, vals):
         """The amounts of a posted 3PL invoice, or of a posted credit note of
@@ -2094,46 +2255,6 @@ class AccountMoveLine(models.Model):
             and line.move_id.x_wms_validation_state != "invoiced"
         )
 
-    def _wms_check_no_billing_line_attached(self, vals):
-        """The write twin of ``_wms_check_no_billing_line_added``: a line of a
-        3PL invoice not yet approved does not get a contract line by hand, and
-        no line is moved into such an invoice."""
-        if self.env.su or has_evidence_write_capability(self):
-            return
-        # sudo: who edits the line does not necessarily read its invoice.
-        # A value written again unchanged, as the form may do, moves nothing.
-        lines = self.sudo()
-        attached = "contract_line_id" in vals and lines.filtered(
-            lambda line: line.contract_line_id.id != (vals["contract_line_id"] or False)
-            and line.move_id._wms_is_month_end_draft()
-        )
-        moved_in = (
-            vals.get("move_id")
-            and lines.filtered(lambda line: line.move_id.id != vals["move_id"])
-            and lines.env["account.move"].browse(vals["move_id"])._wms_is_month_end_draft()
-        )
-        if attached or moved_in:
-            raise UserError(
-                _(
-                    "A 3PL invoice gets its 3PL lines from the month-end "
-                    "billing only. Cancel the invoice and bill the month "
-                    "again."
-                )
-            )
-
-    def _wms_draft_invoice_billing_lines(self):
-        """The contract-generated lines of a 3PL invoice not yet approved.
-
-        Decided by what nobody changes by hand: the invoice's 3PL identity and
-        the line's contract line, never the contract line's current type,
-        which retyping would unlock. A credit note or a regularisation has no
-        3PL identity: it is not one of them."""
-        if self.env.su or has_evidence_write_capability(self):
-            return self.browse()
-        return self.sudo().filtered(
-            lambda line: line.contract_line_id and line.move_id._wms_is_month_end_draft()
-        )
-
     def _wms_unlinks_unapproved_billing(self, contract_line_id):
         """Would the write move a line off its ``wms_*`` contract line before
         its invoice is approved?"""
@@ -2175,7 +2296,8 @@ class AccountMoveLine(models.Model):
             )
         if (
             self.env.context.get("_wms_move_unlink") is not _MOVE_UNLINK_TOKEN
-            and self._wms_draft_invoice_billing_lines()
+            # sudo: who deletes the line does not necessarily read its invoice.
+            and self.sudo().move_id.with_env(self.env)._wms_locked_month_end_drafts()
         ):
             raise UserError(
                 _(

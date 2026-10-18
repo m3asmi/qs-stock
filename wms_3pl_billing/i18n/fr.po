@@ -1401,6 +1401,17 @@ msgstr ""
 #. odoo-python
 #: code:addons/wms_3pl_billing/models/account_move.py:0
 msgid ""
+"This 3PL invoice is computed by the month-end billing: %(fields)s cannot be "
+"changed by hand. Cancel the invoice and bill the month again."
+msgstr ""
+"Cette facture 3PL est calculée par la facturation de fin de mois : "
+"%(fields)s ne se modifie pas à la main. Annulez la facture et facturez le mois "
+"à nouveau."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
 "This 3PL invoice line is computed by the month-end billing: it cannot be "
 "deleted by hand. Cancel the invoice and bill the month again."
 msgstr ""
@@ -1412,11 +1423,16 @@ msgstr ""
 #. odoo-python
 #: code:addons/wms_3pl_billing/models/account_move.py:0
 msgid ""
-"A 3PL invoice gets its 3PL lines from the month-end billing only. Cancel the "
-"invoice and bill the month again."
+"A 3PL invoice computed by the month-end billing only takes, by hand, new "
+"product, section or note lines without amounts, tax data or 3PL links of "
+"their own, or a new label on a line, one change at a time. Cancel the invoice "
+"and bill the month again."
 msgstr ""
-"Une facture 3PL ne reçoit ses lignes 3PL que de la facturation de fin de "
-"mois. Annulez la facture et facturez le mois à nouveau."
+"Une facture 3PL calculée par la facturation de fin de mois ne reçoit à la "
+"main que de nouvelles lignes d'article, de section ou de note, sans montants, "
+"données de taxe ni liens 3PL qui leur soient propres, ou un nouveau libellé "
+"sur une ligne, une modification à la fois. Annulez la facture et facturez le "
+"mois à nouveau."
 
 #. module: wms_3pl_billing
 #. odoo-python

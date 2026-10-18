@@ -99,6 +99,9 @@ _POSTED_AMOUNT_FIELDS = {
     "debit",
     "credit",
     "currency_id",
+    # The per-tax-account cap reads the tax lines and their accounts.
+    "account_id",
+    "tax_repartition_line_id",
     "price_subtotal",
     "price_total",
     "move_id",
@@ -490,7 +493,8 @@ class AccountMove(models.Model):
         quantity: with them, the credit notes of the invoice add up to its
         total, line by line, and the cap holds. A line of another currency or
         tax mode comes back at its amount. What rounding leaves between the
-        reversal and what remains goes on an untaxed rounding line; beyond it,
+        reversal and what remains is settled apart for the untaxed base and
+        for the tax of each tax account (``_wms_settle_rounding``); beyond it,
         the reversal is refused.
         """
         reversals = self.filtered(
@@ -506,7 +510,7 @@ class AccountMove(models.Model):
                 lambda line: line.display_type == "product"
             )
             commands = []
-            converted = 0
+            converted = []
             for line in lines:
                 vals = line.with_context(include_business_fields=True).copy_data(
                     {"quantity": -line.quantity}
@@ -535,9 +539,11 @@ class AccountMove(models.Model):
                             round=False,
                         ),
                     )
-                    converted += 1
+                    converted.append(len(commands))
                 commands.append(Command.create(vals))
+            before = reversal.invoice_line_ids
             reversal.write({"invoice_line_ids": commands})
+            created = (reversal.invoice_line_ids - before).sorted("id")
             # What remains, as the cap counts the credit notes.
             remaining = invoice.amount_total - sum(
                 refund.currency_id._convert(
@@ -560,45 +566,151 @@ class AccountMove(models.Model):
             # up to one unit per tax and document; and one per converted line.
             taxes = (reversal | prior).invoice_line_ids.tax_ids
             tolerance = currency.rounding * (
-                max(len(taxes), 1) * (len(prior) + 1) + converted
+                max(len(taxes), 1) * (len(prior) + 1) + len(converted)
             )
-            reversal._wms_settle_rounding(remaining, lines[:1].account_id, tolerance)
+            converted_lines = created.browse(
+                [created[index].id for index in converted]
+                if len(created) == len(commands)
+                else []
+            )
+            reversal._wms_settle_rounding(
+                invoice._wms_credit_parts_left(prior, currency),
+                converted_lines,
+                tolerance,
+            )
 
-    def _wms_settle_rounding(self, remaining, account, tolerance):
-        """Bring the reversal to ``remaining`` when only rounding, within
-        ``tolerance``, parts them; refuse it if it still does not credit it."""
+    def _wms_credit_parts(self, currency):
+        """What this invoice charges, or this credit note credits, in
+        ``currency``: its untaxed amount under the key ``False``, and its tax
+        by tax account."""
+        self.ensure_one()
+        parts = {False: self.amount_untaxed}
+        for line in self.line_ids.filtered("tax_repartition_line_id"):
+            parts[line.account_id] = parts.get(line.account_id, 0.0) + (
+                self.direction_sign * line.amount_currency
+            )
+        return {
+            key: self.currency_id._convert(
+                amount, currency, self.company_id, self.invoice_date or self.date
+            )
+            for key, amount in parts.items()
+        }
+
+    def _wms_credit_parts_left(self, refunds, currency):
+        """What the credit notes ``refunds`` leave of this invoice, by part
+        (``_wms_credit_parts``), in ``currency``."""
+        self.ensure_one()
+        left = self._wms_credit_parts(currency)
+        for refund in refunds:
+            for key, amount in refund._wms_credit_parts(currency).items():
+                left[key] = left.get(key, 0.0) - amount
+        return {key: currency.round(amount) for key, amount in left.items()}
+
+    @api.model
+    def _wms_credit_part_label(self, key):
+        return key.display_name if key else _("the untaxed amount")
+
+    def _wms_settle_rounding(self, remaining, converted_lines, tolerance):
+        """Bring the reversal to ``remaining``, part by part, when only
+        rounding, within ``tolerance``, parts them.
+
+        The base is settled on the last line converted from another currency,
+        the only base line whose amount is itself a rounding (quantity -1, in
+        tax-excluded mode). The tax of an account is settled on its single tax
+        line: its amount written alone, Odoo keeps it (``_sync_tax_lines``
+        recomputes the taxes only when a base line changes), so this comes
+        after every base line change. Anything else refuses the reversal.
+        """
         self.ensure_one()
         currency = self.currency_id
-        difference = currency.round(remaining - self.amount_total)
-        if currency.is_zero(difference):
-            return
-        if account and abs(difference) <= tolerance:
+        invoice = self.reversed_entry_id
+        negative = [
+            key
+            for key, amount in remaining.items()
+            if currency.compare_amounts(amount, 0.0) < 0
+        ]
+        if negative:
+            raise UserError(
+                _(
+                    "The credit notes of invoice %(invoice)s already credit more "
+                    "than it charged on %(part)s: it cannot be reversed.",
+                    invoice=invoice.display_name,
+                    part=self._wms_credit_part_label(negative[0]),
+                )
+            )
+        base_gap = currency.round(remaining[False] - self.amount_untaxed)
+        if not currency.is_zero(base_gap) and abs(base_gap) <= tolerance:
+            line = converted_lines[-1:]
+            if not line or self.document_tax_mode != "tax_excluded":
+                self._wms_raise_unsettled_rounding(False)
+            # Quantity -1: the line credits minus its unit price.
+            price_unit = line.price_unit - base_gap
             self.write(
                 {
                     "invoice_line_ids": [
-                        Command.create(
-                            {
-                                "name": _("Rounding difference"),
-                                "account_id": account.id,
-                                "quantity": 1.0,
-                                "price_unit": difference,
-                                "tax_ids": [Command.clear()],
-                            }
-                        )
+                        Command.update(line.id, {"price_unit": price_unit})
                     ]
                 }
             )
-        # A cash rounding recomputed on the lines can move the total again.
-        if currency.compare_amounts(self.amount_total, remaining):
-            raise UserError(
-                _(
-                    "The reversal of invoice %(invoice)s would credit %(credited)s, "
-                    "not the %(remaining)s that its credit notes leave.",
-                    invoice=self.reversed_entry_id.display_name,
-                    credited=currency.format(self.amount_total),
-                    remaining=currency.format(remaining),
+        self._wms_settle_tax_rounding(remaining, tolerance)
+        credited = self._wms_credit_parts(currency)
+        for key in set(remaining) | set(credited):
+            amount, left = credited.get(key, 0.0), remaining.get(key, 0.0)
+            if currency.compare_amounts(amount, left):
+                raise UserError(
+                    _(
+                        "The reversal of invoice %(invoice)s would credit "
+                        "%(credited)s on %(part)s, not the %(remaining)s that its "
+                        "credit notes leave.",
+                        invoice=invoice.display_name,
+                        part=self._wms_credit_part_label(key),
+                        credited=currency.format(amount),
+                        remaining=currency.format(left),
+                    )
+                )
+
+    def _wms_settle_tax_rounding(self, remaining, tolerance):
+        """Write on the tax line of each account what rounding keeps it from
+        the tax that remains there; the company amount follows at the rate of
+        the reversal."""
+        currency = self.currency_id
+        credited = self._wms_credit_parts(currency)
+        commands = []
+        for key in (set(remaining) | set(credited)) - {False}:
+            gap = currency.round(remaining.get(key, 0.0) - credited.get(key, 0.0))
+            if currency.is_zero(gap) or abs(gap) > tolerance:
+                # Beyond the tolerance, the final comparison refuses it.
+                continue
+            line = self.line_ids.filtered(
+                lambda tax_line, account=key: tax_line.tax_repartition_line_id
+                and tax_line.account_id == account
+            )
+            if len(line) != 1:
+                self._wms_raise_unsettled_rounding(key)
+            amount_currency = line.amount_currency + self.direction_sign * gap
+            if line.currency_id == line.company_currency_id:
+                balance = amount_currency
+            else:
+                balance = line.company_currency_id.round(
+                    amount_currency / self.invoice_currency_rate
+                )
+            commands.append(
+                Command.update(
+                    line.id, {"amount_currency": amount_currency, "balance": balance}
                 )
             )
+        if commands:
+            self.write({"line_ids": commands})
+
+    def _wms_raise_unsettled_rounding(self, key):
+        raise UserError(
+            _(
+                "The rounding left by the reversal of invoice %(invoice)s on "
+                "%(part)s does not fall on a single line: it cannot be reversed.",
+                invoice=self.reversed_entry_id.display_name,
+                part=self._wms_credit_part_label(key),
+            )
+        )
 
     def _wms_reconcile_prior_credits(self):
         """Settle the reversed invoice with its earlier credit notes too.
@@ -864,13 +976,16 @@ class AccountMove(models.Model):
         )
 
     def _wms_check_credit_within_invoice(self):
-        """The credit notes of a 3PL invoice never exceed its total.
+        """The credit notes of a 3PL invoice never exceed its total, nor its
+        untaxed amount, nor the tax of any of its tax accounts.
 
         Called by write() on ``state = posted``, which every posting path
         reaches, on the moves it has just posted: after the write, so that a
         link or an amount written in the same call counts, and the raise rolls
         the posting back. Compared in the invoice's currency: the credit notes
-        posted before plus those just posted, against the invoice total.
+        posted before plus those just posted, against the invoice total, then
+        part by part (``_wms_credit_parts_left``), with no compensation
+        between the parts.
         """
         refunds = self.filtered(lambda move: move._wms_credits_a_3pl_invoice())
         if not refunds:
@@ -907,6 +1022,20 @@ class AccountMove(models.Model):
                         total=currency.format(invoice.amount_total),
                     )
                 )
+            charged = invoice._wms_credit_parts(currency)
+            left = invoice._wms_credit_parts_left(posted | new, currency)
+            for key, amount in left.items():
+                if currency.compare_amounts(amount, 0.0) < 0:
+                    raise UserError(
+                        _(
+                            "The credit notes of invoice %(invoice)s would credit "
+                            "%(credited)s on %(part)s, more than its %(total)s.",
+                            invoice=invoice.display_name,
+                            part=self._wms_credit_part_label(key),
+                            credited=currency.format(charged.get(key, 0.0) - amount),
+                            total=currency.format(charged.get(key, 0.0)),
+                        )
+                    )
 
     def _wms_check_credited_invoice_unchanged(self, invoice_id):
         """A credit note of a 3PL invoice keeps the invoice it credits.

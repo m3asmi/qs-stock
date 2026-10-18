@@ -569,6 +569,47 @@ class TestWmsOverrunInsuranceRegularisation(TestWmsOverrunInsuranceBase):
         with self.assertRaises(UserError):
             self.origin.action_wms_regularise_overrun_insurance()
 
+    def _finance_user(self):
+        return new_test_user(
+            self.env,
+            login="wms_overrun_finance",
+            groups="base.group_user,account.group_account_manager,"
+            "wms_security.group_finance",
+            company_id=self.env.company.id,
+        )
+
+    def test_negative_real_value_is_refused(self):
+        """-400 000 declared gave a credit note of 1 530 and a net RISK-OVR
+        of -680: a negative insured value is never accepted."""
+        origin = self.origin.with_user(self._finance_user())
+        with self.assertRaisesRegex(ValidationError, "cannot be negative"):
+            origin.write({"wms_surplus_real_value": -400000.0})
+        self.assertEqual(self.origin.wms_surplus_real_value, 0.0)
+        self.assertFalse(self.origin.wms_regularisation_line_ids)
+
+    def test_negative_real_value_stored_before_the_check_is_not_regularised(self):
+        self.env.cr.execute(
+            "UPDATE account_move_line SET wms_surplus_real_value = -400000 "
+            "WHERE id = %s",
+            (self.origin.id,),
+        )
+        self.origin.invalidate_recordset(["wms_surplus_real_value"])
+        with self.assertRaisesRegex(UserError, "cannot be negative"):
+            self.origin.action_wms_regularise_overrun_insurance()
+        self.assertFalse(self.origin.wms_regularisation_line_ids)
+
+    def test_zero_and_positive_real_values_work_as_before(self):
+        origin = self.origin.with_user(self._finance_user())
+        origin.write({"wms_surplus_real_value": 0.0})
+        with self.assertRaisesRegex(UserError, "rien à régulariser"):
+            origin.action_wms_regularise_overrun_insurance()
+        origin.write({"wms_surplus_real_value": 400000.0})
+        action = origin.action_wms_regularise_overrun_insurance()
+        move = self.env["account.move"].browse(action["res_id"])
+        self.assertEqual(move.move_type, "out_refund")
+        self.assertAlmostEqual(move.amount_untaxed, 170.00, places=2)
+        self.assertAlmostEqual(self.origin.wms_surplus_total_billed, 680.00, places=2)
+
     def test_regularisation_on_a_closed_fiscal_year_is_refused(self):
         self.origin.company_id.sudo().write(
             {"fiscalyear_lock_date": datetime.date(2026, 12, 31)}

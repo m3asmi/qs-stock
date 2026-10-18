@@ -1720,6 +1720,18 @@ class AccountMoveLine(models.Model):
                 line.wms_regularisation_line_ids.mapped("wms_regularisation_delta")
             )
 
+    @api.constrains("wms_surplus_real_value")
+    def _check_wms_surplus_real_value(self):
+        # A negative value would bill a negative insured value: the
+        # regularisation would credit more than was ever billed.
+        if any(line.wms_surplus_real_value < 0 for line in self):
+            raise ValidationError(
+                _(
+                    "The real surplus value declared by the customer cannot "
+                    "be negative."
+                )
+            )
+
     @api.depends("contract_line_id.qty_type")
     def _compute_wms_billing_code(self):
         for line in self:
@@ -2025,6 +2037,14 @@ class AccountMoveLine(models.Model):
 
         currency = self.currency_id or self.company_id.currency_id
         real_value = self.wms_surplus_real_value
+        # Stored before the constraint: refused here too, never billed.
+        if real_value < 0:
+            raise UserError(
+                _(
+                    "The real surplus value declared by the customer cannot "
+                    "be negative."
+                )
+            )
         if not real_value:
             raise UserError(
                 _(

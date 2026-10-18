@@ -335,6 +335,57 @@ class StockPicking(models.Model):
             and line.result_package_id.id in pallet_packages.ids
         )
 
+    def _wms_short_announced_pallets(self, products):
+        """Les palettes annoncées de ``products`` comptées en deçà du listing.
+
+        Décision du 18 octobre 2026 (« Dispense limitée ») : sur une réception
+        avec listing, une palette en plus perd sa dispense de scan quand une
+        palette annoncée du même article est comptée en deçà de son annonce,
+        à zéro compris ; ses marchandises ont pu passer sur la palette en plus.
+        Seul un responsable de stock valide alors sans la scanner : pour lui,
+        comme sans listing ou sans ``wms_reception_control``, rien n'est relevé.
+
+        Annonce et comptage se lisent comme l'écart de la fiche de contrôle
+        (``_get_listing_gap_metrics``) : cartons du listing (``quantity``)
+        contre cartons comptés (``carton_qty``), sur les lignes de listing que
+        cette réception attend (``_wms_expected_listing_lines``). Une palette
+        annoncée sans ligne de contrôle est comptée à zéro.
+
+        Renvoie ``{article: palettes annoncées comptées en deçà}``.
+        """
+        self.ensure_one()
+        if (
+            not products
+            or self.env.su
+            or self.env.user.has_group("stock.group_stock_manager")
+            or "wms_reception_control_ids" not in self._fields
+        ):
+            return {}
+        shortages = {}
+        # ``sudo`` : seuls les cartons annoncés et comptés sont lus.
+        for control in self.sudo().wms_reception_control_ids.filtered("listing_id"):
+            listed = control._wms_expected_listing_lines(
+                control.listing_id.line_ids.filtered(
+                    lambda line: line.state in ("valid", "imported")
+                    and line.pallet_id
+                    and line.product_id.id in products.ids
+                )
+            )
+            announced = listed.grouped(
+                lambda line: (line.pallet_id, line.product_id)
+            )
+            for (pallet, product), lines in announced.items():
+                counted = sum(
+                    control.line_ids.filtered(
+                        lambda line, p=pallet, a=product: line.pallet_id == p
+                        and line.product_id == a
+                    ).mapped("carton_qty")
+                )
+                if counted < sum(lines.mapped("quantity")):
+                    known = shortages.get(product, pallet.browse())
+                    shortages[product] = known | pallet
+        return shortages
+
     def _wms_check_putaway_scan(self):
         """Au rangement, la palette posée est celle scannée à l'emplacement scanné.
 
@@ -349,8 +400,11 @@ class StockPicking(models.Model):
         fiche de contrôle retire ainsi la ligne d'une palette annoncée absente.
 
         À la réception, une ligne dont la palette, non annoncée, n'a de colis
-        que depuis le début de la validation est exemptée (``_wms_putaway_exempt_lines``).
-        Les points de contrôle manutentionnaire et réceptionniste ne concernent
+        que depuis le début de la validation est exemptée (``_wms_putaway_exempt_lines``),
+        sauf, pour qui n'est pas responsable de stock, quand une palette annoncée
+        du même article est comptée en deçà du listing
+        (``_wms_short_announced_pallets``) : la validation sans son scan est
+        alors refusée en nommant l'article et la palette annoncée. Les points de contrôle manutentionnaire et réceptionniste ne concernent
         que la sortie.
         """
         if not self.picking_type_id.wms_scan_required:
@@ -372,6 +426,9 @@ class StockPicking(models.Model):
                 )
             )
         exempt = self._wms_putaway_exempt_lines()
+        shortages = self._wms_short_announced_pallets(exempt.product_id)
+        withheld = exempt.filtered(lambda line: line.product_id in shortages)
+        exempt -= withheld
         unscanned = self.move_line_ids.filtered(
             lambda line: line.quantity_product_uom > 0
             and line not in exempt
@@ -385,6 +442,25 @@ class StockPicking(models.Model):
                 and line.wms_scan_location_dest_id == line.location_dest_id
             )
         )
+        held = unscanned & withheld
+        if held:
+            raise AccessError(
+                self.env._(
+                    "Cannot validate the putaway %(picking)s without scanning its "
+                    "extra pallets: an announced pallet of the same product is "
+                    "counted short of the listing (%(shortages)s). Scan the extra "
+                    "pallets, or have a stock manager validate.",
+                    picking=self.name,
+                    shortages="; ".join(
+                        "%s: %s"
+                        % (
+                            product.display_name,
+                            ", ".join(shortages[product].mapped("name")),
+                        )
+                        for product in held.product_id
+                    ),
+                )
+            )
         if unscanned:
             raise UserError(
                 self.env._(

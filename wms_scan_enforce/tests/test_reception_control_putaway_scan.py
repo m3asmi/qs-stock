@@ -14,7 +14,7 @@ colis, que l'écran de scan lit comme palette de destination.
 
 from datetime import date, datetime
 
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests import Form, tagged
 
 from odoo.addons.wms_reception_listing.tests.common import (
@@ -174,12 +174,14 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
             (pallet.package_id, location),
         )
 
-    def _validate(self, picking):
+    def _validate(self, picking, user=None):
         if not picking.review_ids:
             picking.with_user(self.reviewers[0]).request_validation()
         for reviewer in self.reviewers:
             picking.with_user(reviewer).validate_tier()
         picking.invalidate_recordset(["validation_status", "validated"])
+        if user:
+            picking = picking.with_user(user)
         return picking.button_validate()
 
     # ------------------------------------------------------------------
@@ -236,6 +238,158 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
             self._validate(forged)
         self.assertNotEqual(picking.state, "done")
 
+    def _fresh_pallet(self, announced, user, product=None):
+        return (
+            self.env["wms.pallet"]
+            .with_user(user)
+            .create(
+                {
+                    "owner_id": announced.owner_id.id,
+                    "product_id": (product or announced.product_id).id,
+                    "carton_qty": 60,
+                    "dimension_id": announced.dimension_id.id,
+                    "company_id": announced.company_id.id,
+                    "sanitary_category_id": announced.sanitary_category_id.id,
+                }
+            )
+        )
+
+    def test_announced_goods_cannot_move_to_a_fresh_pallet(self):
+        """Le magasinier ne contourne pas le scan en mettant les marchandises
+        annoncées sur une palette neuve, dont le colis naîtrait à la validation."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        fresh = self._fresh_pallet(pallet, self.picker)
+        with self.assertRaisesRegex(AccessError, "announced on the listing"):
+            control.line_ids.with_user(self.picker).write({"pallet_id": fresh.id})
+        self.assertEqual(control.line_ids.pallet_id, pallet)
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            self._validate(picking)
+        self.assertNotEqual(picking.state, "done")
+
+    def test_stock_manager_can_still_replace_an_announced_pallet(self):
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        manager = self.reviewers[1]
+        fresh = self._fresh_pallet(pallet, manager)
+        control.line_ids.with_user(manager).write({"pallet_id": fresh.id})
+        self.assertEqual(control.line_ids.pallet_id, fresh)
+
+    def _extra_pallet(self, control, announced, cartons, product=None):
+        """Une palette en plus du listing, saisie par le magasinier."""
+        product = product or announced.product_id
+        extra = self._fresh_pallet(announced, self.picker, product)
+        lot = control.line_ids.filtered(
+            lambda line: line.pallet_id == announced
+        ).lot_id
+        self.env["wms.reception.control.line"].with_user(self.picker).create(
+            {
+                "control_id": control.id,
+                "pallet_id": extra.id,
+                "product_id": product.id,
+                "uom_id": product.uom_id.id,
+                "quantity": cartons,
+                "carton_qty": cartons,
+                "lot_id": lot.id if product == announced.product_id else False,
+                "expiry_date": date(2027, 3, 31),
+                "validated_location_id": self.bin.id,
+            }
+        )
+        return extra
+
+    def _count_announced_at_zero(self, control, announced):
+        control.line_ids.filtered(
+            lambda line: line.pallet_id == announced
+        ).with_user(self.picker).write({"carton_qty": 0, "quantity": 0})
+
+    def test_extra_unannounced_pallet_stays_exempt(self):
+        """Une palette en plus du listing n'a de colis qu'à la validation : la
+        palette annoncée, comptée entière, est scannée ; la palette en plus ne
+        l'est pas exigée, même du magasinier (décision du 17 octobre 2026)."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        extra = self._extra_pallet(control, pallet, 10)
+        self._scan(picking, pallet, self.bin)
+        self.assertIs(self._validate(picking, self.picker), True)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(extra.package_id.location_id, self.bin)
+
+    def test_extra_pallet_of_a_short_product_is_refused_to_a_picker(self):
+        """Décision du 18 octobre 2026 (« Dispense limitée ») : la palette
+        annoncée comptée à zéro, ses marchandises arrivées sur une palette en
+        plus, du même article et du même lot. La palette en plus perd sa
+        dispense : le magasinier ne valide pas sans l'avoir scannée."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        self._count_announced_at_zero(control, pallet)
+        self._extra_pallet(control, pallet, 60)
+        with self.assertRaises(AccessError) as caught:
+            self._validate(picking, self.picker)
+        self.assertIn(self.product_a.display_name, str(caught.exception))
+        self.assertIn(pallet.name, str(caught.exception))
+        self.assertNotEqual(picking.state, "done")
+
+    def test_control_of_an_announced_reception_always_reads_its_listing(self):
+        """Créée par RPC, sans l'onchange, la fiche reprend le listing de sa
+        réception ; elle ne peut pas le perdre : sans lui, le manque de la
+        palette annoncée ne retirerait plus la dispense de la palette en plus."""
+        picking, _pallet = self._announced_reception()
+        control = (
+            self.env["wms.reception.control"]
+            .with_user(self.picker)
+            .create(
+                {
+                    "picking_id": picking.id,
+                    "owner_id": (picking.owner_id or picking.partner_id).id,
+                    "truck_plate": "12345-A-6",
+                    "arrival_datetime": datetime(2026, 9, 23, 8, 0),
+                }
+            )
+        )
+        self.assertEqual(control.listing_id, picking.wms_reception_listing_id)
+        with self.assertRaises(AccessError):
+            control.with_user(self.picker).write({"listing_id": False})
+        self.assertEqual(control.listing_id, picking.wms_reception_listing_id)
+
+    def test_control_created_from_a_context_default_reads_its_listing(self):
+        """La réception passée en défaut du contexte, comme le fait le bouton :
+        Odoo ne l'applique qu'au fond de ``create``, la fiche lit pourtant le
+        listing de sa réception."""
+        picking, _pallet = self._announced_reception()
+        control = (
+            self.env["wms.reception.control"]
+            .with_user(self.picker)
+            .with_context(default_picking_id=picking.id)
+            .create(
+                {
+                    "owner_id": (picking.owner_id or picking.partner_id).id,
+                    "truck_plate": "12345-A-8",
+                    "arrival_datetime": datetime(2026, 9, 23, 10, 0),
+                }
+            )
+        )
+        self.assertEqual(control.listing_id, picking.wms_reception_listing_id)
+
+    def test_extra_pallet_of_a_short_product_validated_by_a_stock_manager(self):
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        self._count_announced_at_zero(control, pallet)
+        extra = self._extra_pallet(control, pallet, 60)
+        self.assertIs(self._validate(picking, self.reviewers[1]), True)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(extra.package_id.location_id, self.bin)
+
+    def test_extra_pallet_of_another_product_stays_exempt(self):
+        """La palette annoncée comptée à zéro ne retire la dispense qu'aux
+        palettes en plus de son article."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        self._count_announced_at_zero(control, pallet)
+        extra = self._extra_pallet(control, pallet, 10, self.product_b)
+        self.assertIs(self._validate(picking, self.picker), True)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(extra.package_id.location_id, self.bin)
+
     # ------------------------------------------------------------------
     # Réception sans listing : la palette n'a de colis qu'à la validation
     # ------------------------------------------------------------------
@@ -291,7 +445,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
 
     def test_unannounced_reception_validates_without_scan(self):
         picking, pallet = self._unannounced_reception()
-        self.assertIs(self._validate(picking), True)
+        self.assertIs(self._validate(picking, self.picker), True)
         self.assertEqual(picking.state, "done")
         self.assertEqual(pallet.package_id.location_id, self.bin)
         self.assertEqual(pallet.package_id.quant_ids.quantity, 10)

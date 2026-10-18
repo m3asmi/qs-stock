@@ -37,6 +37,19 @@ serveur, jamais lue dans le contexte. Une réception annoncée, dont les palette
 ont leur colis dès la confirmation du listing, reste soumise au scan. À la
 réception, un mouvement sans ligne ne reçoit rien et n'est pas refusé.
 
+Sur une réception avec listing, une palette annoncée n'est jamais exemptée.
+Une palette en plus du listing, dont le colis naît à la validation, l'est aussi
+(décision du 17 octobre 2026), mais seulement si aucune palette annoncée du
+même article n'est comptée en deçà de son annonce, à zéro compris (décision du
+18 octobre 2026, « Dispense limitée ») : ses marchandises ont pu passer sur la
+palette en plus. Annonce et comptage se lisent comme l'écart de la fiche de
+contrôle : cartons du listing contre cartons comptés, palette par palette.
+Sinon, la validation sans le scan de la palette en plus est refusée au
+magasinier, en nommant l'article et la palette annoncée comptée en deçà ; un
+responsable de stock valide comme avant. Le même jour, seul un responsable de
+stock peut mettre les marchandises d'une palette annoncée sur une autre palette
+(``wms_reception_control``). Une réception sans listing est inchangée.
+
 Une réception sans listing comptée en moins se valide en deux temps (assistant de
 reliquat) : au second, le colis de la palette existe déjà et n'est plus exempté.
 L'opérateur scanne alors la palette à l'emplacement de la fiche, puis valide.

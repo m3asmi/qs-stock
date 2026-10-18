@@ -531,7 +531,11 @@ class WmsReceptionControl(models.Model):
         for vals in vals_list:
             self._check_bl_attachment_commands(vals.get("bl_attachment_ids"))
             vals["receptionist_id"] = self.env.user.id
-            picking = self.env["stock.picking"].browse(vals.get("picking_id"))
+            # La réception peut venir d'un défaut du contexte (bouton, RPC) :
+            # Odoo ne l'applique qu'au fond de ``create``, après ce qui suit.
+            picking = self.env["stock.picking"].browse(
+                vals.get("picking_id") or self.env.context.get("default_picking_id")
+            )
             picking.lock_for_update()
             picking.invalidate_recordset()
             owner = self.env["res.partner"].browse(vals.get("owner_id"))
@@ -559,6 +563,13 @@ class WmsReceptionControl(models.Model):
                     and picking[picking_field]
                 ):
                     vals[control_field] = picking[picking_field]
+            # Comme l'onchange : la fiche d'une réception annoncée lit son
+            # listing, même créée par RPC, où l'onchange ne joue pas. Sans lui,
+            # ou avec un autre, elle cacherait les palettes annoncées comptées
+            # en deçà, et la dispense de scan qu'elles retirent.
+            # ``_check_reception_identity`` refuse tout autre listing.
+            if not vals.get("listing_id") and picking.wms_reception_listing_id:
+                vals["listing_id"] = picking.wms_reception_listing_id.id
         controls = super().create(vals_list)
         controls._bind_bl_attachment_uploads()
         controls._sync_gap_observation()
@@ -760,6 +771,14 @@ class WmsReceptionControl(models.Model):
                     _("The control owner must match the picking owner.")
                 )
             listing = control.listing_id
+            announced = control.picking_id.wms_reception_listing_id
+            if announced and listing != announced:
+                raise ValidationError(
+                    _(
+                        "The control of a reception announced by a listing "
+                        "must reference that listing."
+                    )
+                )
             if not listing:
                 continue
             if listing.company_id != control.company_id:

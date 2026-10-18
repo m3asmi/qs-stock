@@ -211,6 +211,22 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
             self._validate(picking)
         self.assertNotEqual(picking.state, "done")
 
+    def test_announced_pallet_with_cleared_package_is_not_exempt(self):
+        """Une palette annoncée reste à scanner, même privée de son colis.
+
+        Le magasinier peut vider le colis de la palette : la validation lui en
+        donne alors un nouveau, né pendant elle. La palette n'en reste pas
+        moins annoncée, et a pu être scannée avant.
+        """
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        old_package = pallet.package_id
+        pallet.with_user(self.picker).write({"package_id": False})
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            self._validate(picking)
+        self.assertNotEqual(picking.state, "done")
+        self.assertFalse(old_package.quant_ids)
+
     def test_forged_context_does_not_exempt(self):
         """La note des colis existants ne vient jamais du contexte."""
         picking, _pallet = self._announced_reception()

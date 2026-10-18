@@ -82,3 +82,9 @@ msgstr "Seul un responsable du stock peut corriger le stock d'un mouvement fait.
 #: code:addons/wms_security/models/stock_move.py:0
 msgid "Only a stock manager can move a done stock move to another transfer."
 msgstr "Seul un responsable du stock peut déplacer un mouvement fait vers un autre transfert."
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/stock_move_line.py:0
+msgid "Only a stock manager can move a done move line to another transfer."
+msgstr "Seul un responsable du stock peut déplacer une ligne de mouvement faite vers un autre transfert."

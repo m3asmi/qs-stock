@@ -356,6 +356,102 @@ class TestZoneChamberPallet(ZoneChamberCommon):
         move._action_done()
         self.assertEqual(move.state, "done")
 
+    def test_pallet_with_a_nested_package_is_checked(self):
+        """Les cartons sont dans un colis rangé dans celui de la palette : la
+        palette entière entre en chambre, sa catégorie compte."""
+        self.fish.product_tmpl_id.wms_zone_category_id = False
+        pallet, outer = self._pallet("PAL-CHAMBER-OUTER")
+        pallet.sanitary_category_id = self.cat_produce
+        inner = self.env["stock.package"].create({"name": "PAL-CHAMBER-INNER"})
+        inner.parent_package_id = outer
+        self.env["stock.quant"]._update_available_quantity(
+            self.fish, self.stock, 1.0, package_id=inner
+        )
+        quants = self.env["stock.quant"].search([("package_id", "=", inner.id)])
+        with self.assertRaises(ValidationError) as caught:
+            quants.move_quants(location_dest_id=self.bin_compatible)
+        self.assertEqual(
+            str(caught.exception),
+            self._expected_pallet_refusal(pallet, self.chamber_compatible),
+        )
+
+    def test_every_pallet_of_a_nested_chain_is_checked(self):
+        """Une palette rangée dans une autre : les deux entrent en chambre,
+        l'extérieure incompatible refuse le mouvement même si l'intérieure
+        est compatible."""
+        self.fish.product_tmpl_id.wms_zone_category_id = False
+        outer_pallet, outer = self._pallet("PAL-CHAMBER-OUTER-KO")
+        outer_pallet.sanitary_category_id = self.cat_produce
+        inner_pallet, inner = self._pallet("PAL-CHAMBER-INNER-OK")
+        inner_pallet.sanitary_category_id = self.cat_fish
+        inner.parent_package_id = outer
+        self.env["stock.quant"]._update_available_quantity(
+            self.fish, self.stock, 1.0, package_id=inner
+        )
+        quants = self.env["stock.quant"].search([("package_id", "=", inner.id)])
+        with self.assertRaises(ValidationError) as caught:
+            quants.move_quants(location_dest_id=self.bin_compatible)
+        self.assertEqual(
+            str(caught.exception),
+            self._expected_pallet_refusal(outer_pallet, self.chamber_compatible),
+        )
+
+    def test_inner_package_leaving_its_pallet_is_judged_alone(self):
+        """Seul le colis intérieur part, la palette qui le contenait reste :
+        elle n'entre pas en chambre et sa catégorie ne compte pas."""
+        self.fish.product_tmpl_id.wms_zone_category_id = False
+        pallet, outer = self._pallet("PAL-CHAMBER-STAYS")
+        pallet.sanitary_category_id = self.cat_produce
+        inner = self.env["stock.package"].create({"name": "PAL-CHAMBER-LEAVES"})
+        inner.parent_package_id = outer
+        Quant = self.env["stock.quant"]
+        Quant._update_available_quantity(self.fish, self.stock, 1.0, package_id=inner)
+        Quant._update_available_quantity(self.fish, self.stock, 1.0, package_id=outer)
+        leaving = Quant.search([("package_id", "=", inner.id)])
+        leaving.move_quants(location_dest_id=self.bin_compatible)
+        # Le quant d'origine est remplacé à l'arrivée : le stock se relit
+        # par son colis.
+        self.assertEqual(inner.location_id, self.bin_compatible)
+        self.assertFalse(inner.parent_package_id)
+        self.assertEqual(
+            Quant.search([("package_id", "=", outer.id)]).location_id, self.stock
+        )
+
+    def test_container_assigned_after_the_line_check_is_checked_at_done(self):
+        """Le colis de la ligne est rangé après coup dans une palette
+        incompatible : la validation la voit, une fois le colis rangé."""
+        self.fish.product_tmpl_id.wms_zone_category_id = False
+        pallet, outer = self._pallet("PAL-CHAMBER-LATE-CONTAINER")
+        pallet.sanitary_category_id = self.cat_produce
+        inner = self.env["stock.package"].create({"name": "PAL-CHAMBER-LATE-INNER"})
+        self.env["stock.quant"]._update_available_quantity(self.fish, self.stock, 1.0)
+        move = self._make_move(self.bin_compatible)
+        move._action_confirm()
+        move._action_assign()
+        move.move_line_ids.result_package_id = inner
+        inner.package_dest_id = outer
+        move.picked = True
+        with self.assertRaises(ValidationError) as caught:
+            move._action_done()
+        self.assertEqual(
+            str(caught.exception),
+            self._expected_pallet_refusal(pallet, self.chamber_compatible),
+        )
+
+    def test_compatible_nested_pallet_passes(self):
+        self.fish.product_tmpl_id.wms_zone_category_id = False
+        pallet, outer = self._pallet("PAL-CHAMBER-OUTER-OK")
+        pallet.sanitary_category_id = self.cat_fish
+        inner = self.env["stock.package"].create({"name": "PAL-CHAMBER-INNER-2"})
+        inner.parent_package_id = outer
+        self.env["stock.quant"]._update_available_quantity(
+            self.fish, self.stock, 1.0, package_id=inner
+        )
+        quants = self.env["stock.quant"].search([("package_id", "=", inner.id)])
+        quants.move_quants(location_dest_id=self.bin_compatible)
+        self.assertEqual(inner.location_id, self.bin_compatible)
+        self.assertEqual(outer.location_id, self.bin_compatible)
+
     def _repack_line(
         self, receiving_name, source_category=None, receiving_category=None
     ):

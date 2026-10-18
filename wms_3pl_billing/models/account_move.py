@@ -3,7 +3,7 @@
 import logging
 from contextlib import contextmanager
 
-from odoo import _, api, fields, models
+from odoo import Command, _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools import float_compare, format_date
 
@@ -450,7 +450,8 @@ class AccountMove(models.Model):
         Its full credit note is posted at once by Odoo: it carries the DG
         approval of the invoice it cancels, so only the DG may do it. A plain
         credit note (``cancel`` false) stays a draft that goes through the
-        approval, and nothing bills it again.
+        approval, and nothing bills it again. After a partial credit note, the
+        full credit note credits only what remains (``_wms_net_prior_credits``).
         """
         gated = self.filtered(
             lambda move: move.move_type == "out_invoice" and move.x_wms_needs_approval
@@ -466,10 +467,168 @@ class AccountMove(models.Model):
             if move in gated:
                 default_values["x_wms_validation_state"] = "invoiced"
         reverse_moves = super(
-            AccountMove, with_evidence_write_capability(self)
+            AccountMove,
+            with_evidence_write_capability(self).with_context(
+                wms_3pl_billing_net_prior_credits=True
+            ),
         )._reverse_moves(default_values_list, cancel=cancel)
         # Never leak the non-serializable capability on the returned recordset.
-        return reverse_moves.with_env(self.env)
+        reverse_moves = reverse_moves.with_env(self.env)
+        reverse_moves._wms_reconcile_prior_credits()
+        return reverse_moves
+
+    def _post(self, soft=True):
+        if self.env.context.get("wms_3pl_billing_net_prior_credits"):
+            self._wms_net_prior_credits()
+        return super()._post(soft)
+
+    def _wms_net_prior_credits(self):
+        """The full credit note of "Reverse and create invoice" credits only
+        what the posted credit notes of its invoice left.
+
+        Each line of those credit notes comes back on it with the opposite
+        quantity: with them, the credit notes of the invoice add up to its
+        total, line by line, and the cap holds. A line of another currency or
+        tax mode comes back at its amount. What rounding leaves between the
+        reversal and what remains goes on an untaxed rounding line; beyond it,
+        the reversal is refused.
+        """
+        reversals = self.filtered(
+            lambda move: move.state == "draft" and move._wms_credits_a_3pl_invoice()
+        )
+        for reversal in reversals:
+            invoice = reversal.reversed_entry_id
+            prior = invoice._wms_posted_credit_notes() - reversal
+            if not prior:
+                continue
+            currency = reversal.currency_id
+            lines = prior.invoice_line_ids.filtered(
+                lambda line: line.display_type == "product"
+            )
+            commands = []
+            converted = 0
+            for line in lines:
+                vals = line.with_context(include_business_fields=True).copy_data(
+                    {"quantity": -line.quantity}
+                )[0]
+                for field_name in ("move_id", "balance", "amount_currency"):
+                    vals.pop(field_name, None)
+                if (
+                    line.currency_id != currency
+                    or line.move_id.document_tax_mode != reversal.document_tax_mode
+                ):
+                    # Its unit price would not read the same on the reversal:
+                    # the line comes back at its amount in the reversal's mode.
+                    amount = (
+                        line.price_total
+                        if reversal.document_tax_mode == "tax_included"
+                        else line.price_subtotal
+                    )
+                    vals.update(
+                        quantity=-1.0,
+                        discount=0.0,
+                        price_unit=line.currency_id._convert(
+                            amount,
+                            currency,
+                            reversal.company_id,
+                            line.move_id.invoice_date or line.move_id.date,
+                            round=False,
+                        ),
+                    )
+                    converted += 1
+                commands.append(Command.create(vals))
+            reversal.write({"invoice_line_ids": commands})
+            # What remains, as the cap counts the credit notes.
+            remaining = invoice.amount_total - sum(
+                refund.currency_id._convert(
+                    refund.amount_total,
+                    currency,
+                    invoice.company_id,
+                    refund.invoice_date or refund.date,
+                )
+                for refund in prior
+            )
+            if currency.compare_amounts(remaining, 0.0) <= 0:
+                raise UserError(
+                    _(
+                        "Invoice %(invoice)s is already fully credited: there is "
+                        "nothing left to reverse.",
+                        invoice=invoice.display_name,
+                    )
+                )
+            # Each document rounds its taxes on its own, globally rounded:
+            # up to one unit per tax and document; and one per converted line.
+            taxes = (reversal | prior).invoice_line_ids.tax_ids
+            tolerance = currency.rounding * (
+                max(len(taxes), 1) * (len(prior) + 1) + converted
+            )
+            reversal._wms_settle_rounding(remaining, lines[:1].account_id, tolerance)
+
+    def _wms_settle_rounding(self, remaining, account, tolerance):
+        """Bring the reversal to ``remaining`` when only rounding, within
+        ``tolerance``, parts them; refuse it if it still does not credit it."""
+        self.ensure_one()
+        currency = self.currency_id
+        difference = currency.round(remaining - self.amount_total)
+        if currency.is_zero(difference):
+            return
+        if account and abs(difference) <= tolerance:
+            self.write(
+                {
+                    "invoice_line_ids": [
+                        Command.create(
+                            {
+                                "name": _("Rounding difference"),
+                                "account_id": account.id,
+                                "quantity": 1.0,
+                                "price_unit": difference,
+                                "tax_ids": [Command.clear()],
+                            }
+                        )
+                    ]
+                }
+            )
+        # A cash rounding recomputed on the lines can move the total again.
+        if currency.compare_amounts(self.amount_total, remaining):
+            raise UserError(
+                _(
+                    "The reversal of invoice %(invoice)s would credit %(credited)s, "
+                    "not the %(remaining)s that its credit notes leave.",
+                    invoice=self.reversed_entry_id.display_name,
+                    credited=currency.format(self.amount_total),
+                    remaining=currency.format(remaining),
+                )
+            )
+
+    def _wms_reconcile_prior_credits(self):
+        """Settle the reversed invoice with its earlier credit notes too.
+
+        Posting the reversal unreconciles the invoice before matching it with
+        the reversal alone (``_post``, ``move_reverse_cancel``): the earlier
+        credit notes would stay open, and the invoice with them.
+        """
+        for reversal in self.filtered(lambda move: move._wms_credits_a_3pl_invoice()):
+            invoice = reversal.reversed_entry_id
+            prior = invoice._wms_posted_credit_notes() - reversal
+            lines = (invoice | prior.with_env(self.env)).line_ids.filtered(
+                lambda line: line.account_id.account_type == "asset_receivable"
+                and not line.reconciled
+            )
+            for group in lines.grouped("account_id").values():
+                if len(group.move_id) > 1:
+                    group.reconcile()
+
+    def _wms_posted_credit_notes(self):
+        """The posted credit notes of this invoice, readable or not."""
+        self.ensure_one()
+        # sudo: a credit note hidden from the reader still credits.
+        return self.sudo().search(
+            [
+                ("reversed_entry_id", "=", self.id),
+                ("move_type", "=", "out_refund"),
+                ("state", "=", "posted"),
+            ]
+        )
 
     @api.model
     def _wms_billing_identity_contract(self, vals):
@@ -725,18 +884,9 @@ class AccountMove(models.Model):
             "UPDATE account_move SET write_date = write_date WHERE id IN %s",
             (tuple(invoices.ids),),
         )
-        # sudo: a credit note hidden from the poster still counts.
-        Move = self.sudo()
         for invoice in invoices:
             new = refunds.filtered(lambda refund: refund.reversed_entry_id == invoice)
-            posted = Move.search(
-                [
-                    ("reversed_entry_id", "=", invoice.id),
-                    ("move_type", "=", "out_refund"),
-                    ("state", "=", "posted"),
-                    ("id", "not in", new.ids),
-                ]
-            )
+            posted = invoice._wms_posted_credit_notes() - new
             currency = invoice.currency_id
             credited = sum(
                 refund.currency_id._convert(

@@ -514,6 +514,16 @@ msgid "Invoice '%s' cannot be posted. It must first be validated by Resp. Admin 
 msgstr "La facture « %s » ne peut pas être comptabilisée. Elle doit d'abord être validée par le Resp. Admin puis confirmée par la DG. État de facturation actuel : %s"
 
 #. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"Invoice %(invoice)s is already fully credited: there is nothing left to "
+"reverse."
+msgstr ""
+"La facture %(invoice)s est déjà entièrement couverte par ses avoirs : il ne "
+"reste rien à extourner."
+
+#. module: wms_3pl_billing
 #: model:ir.ui.menu,name:wms_3pl_billing.menu_wms_billing_invoice_lines
 msgid "Invoice Lines (A/B)"
 msgstr "Lignes de facturation 3PL (A/B)"
@@ -1472,3 +1482,19 @@ msgid ""
 msgstr ""
 "Les avoirs de la facture %(invoice)s atteindraient %(credited)s, plus que "
 "son total de %(total)s."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The reversal of invoice %(invoice)s would credit %(credited)s, not the "
+"%(remaining)s that its credit notes leave."
+msgstr ""
+"L'extourne de la facture %(invoice)s créditerait %(credited)s, et non les "
+"%(remaining)s que laissent ses avoirs."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "Rounding difference"
+msgstr "Écart d'arrondi"

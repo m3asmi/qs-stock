@@ -704,7 +704,7 @@ class WmsReceptionListing(models.Model):
         # à wms_reception_valuation, dont ce module ne dépend pas.
         pallets = self.line_ids.pallet_id
         if "picking_id" in pallets._fields:
-            pallets.write({"picking_id": picking.id})
+            pallets._wms_link_reception(picking)
         self._create_expected_moves(picking, pallets)
         # Attache le fichier d'origine (règle : « le document d'origine
         # est attaché à la réception »).

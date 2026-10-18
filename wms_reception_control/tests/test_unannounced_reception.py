@@ -239,6 +239,38 @@ class TestUnannouncedReception(TransactionCase):
         self.assertEqual(action["res_model"], "stock.backorder.confirmation")
         return Form.from_action(self.env, action).save()
 
+    def test_operator_validation_links_the_pallets(self):
+        """Un magasinier valide : le serveur rattache les palettes contrôlées à
+        la réception et la palette manquante au reliquat, bien que lui-même ne
+        puisse pas changer la réception d'une palette."""
+        if "picking_id" not in self.env["wms.pallet"]._fields:
+            self.skipTest("wms_reception_valuation n'est pas installé")
+        picking, lines = self._reception(typed=22.0)
+        if not picking._has_reception_tier_process():
+            self.skipTest("Validating a reception requires the tier workflow")
+        missing = self.env["wms.pallet"].create(
+            {
+                "owner_id": self.owner.id,
+                "product_id": self.product.id,
+                "sanitary_category_id": self.category.id,
+                "dimension_id": self.dimension.id,
+                "carton_qty": 6,
+                "declared_value": 100.0,
+                "picking_id": picking.id,
+            }
+        )
+        self.assertFalse(lines.pallet_id.picking_id, "palettes saisies sans réception")
+        self._approve_tiers(picking)
+        operator = self.env["res.users"].search(
+            [("login", "=", "unannounced_reviewer_n2")]
+        )
+        self.assertFalse(operator.has_group("stock.group_stock_manager"))
+        action = picking.with_user(operator).button_validate()
+        Form.from_action(self.env(user=operator), action).save().process()
+        self.assertEqual(lines.pallet_id.picking_id, picking)
+        self.assertTrue(picking.backorder_ids)
+        self.assertEqual(missing.picking_id, picking.backorder_ids)
+
     def _short_without_pallet(self, pallet_value=100.0):
         """Tapée pour 22 cartons et 300 ; 10 + 6 comptés ; 6 manquent, sans palette."""
         picking, _lines = self._reception(

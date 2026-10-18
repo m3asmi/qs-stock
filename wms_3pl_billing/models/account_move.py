@@ -72,6 +72,85 @@ def _granted_sync(env, sync):
         with _draft_sync_scope(env, move_ids):
             sync.__exit__(None, None, None)
 
+
+# The 3PL invoices whose credit cap the operation running in this cursor may
+# change, and the moves it touches: gathered by every guarded operation,
+# checked once by the outermost one (``_credit_cap_guard``).
+_CREDIT_CAP_SCOPE_KEY = "wms_3pl_billing.credit_cap_scope"
+
+
+@contextmanager
+def _credit_cap_guard(moves, structural=False):
+    """Check the credit cap of every 3PL invoice the operation on ``moves``
+    may change (``_wms_check_credit_within_invoice``): those above the moves
+    before it runs, and those above them once it is done.
+
+    Every path that changes what the cap reads goes through here: posting,
+    reversal, reset, type switch, a move's write, create and deletion, and
+    the creation, write and deletion of a line. A nested operation (a line
+    written by its invoice, a posting within a reversal) only gathers its
+    moves: the outermost checks them all when it ends, once Odoo's
+    synchronisation of the lines is done, so that a base line changed before
+    its tax line is never judged half way. In a savepoint when a 3PL invoice
+    is involved from the start, or when the operation can bring one in
+    (``structural``): a caller that catches the refusal, such as the batch
+    reset to draft, keeps nothing of it."""
+    env = moves.env
+    cache = env.cr.cache
+    before = moves._wms_capping_invoices()
+    scope = cache.get(_CREDIT_CAP_SCOPE_KEY)
+    if scope is not None:
+        scope["invoices"].update(before.ids)
+        scope["moves"].update(moves.ids)
+        yield
+        return
+    scope = cache[_CREDIT_CAP_SCOPE_KEY] = {
+        "invoices": set(before.ids),
+        "moves": set(moves.ids),
+    }
+    try:
+        # A customer invoice or credit note can become 3PL within the
+        # operation (a contract line written on one of its lines): its
+        # refusal must undo that too.
+        customer = any(
+            move.move_type in ("out_invoice", "out_refund") for move in moves.sudo()
+        )
+        if before or structural or customer:
+            try:
+                with env.cr.savepoint():
+                    yield
+                    _check_credit_cap_scope(env, scope)
+            except Exception:
+                # The cache still holds what the savepoint undid.
+                env.invalidate_all()
+                raise
+        else:
+            yield
+            _check_credit_cap_scope(env, scope)
+    finally:
+        cache.pop(_CREDIT_CAP_SCOPE_KEY, None)
+
+
+def _credit_cap_note(moves):
+    """Add moves created by a guarded operation to what it checks."""
+    scope = moves.env.cr.cache.get(_CREDIT_CAP_SCOPE_KEY)
+    if scope is not None:
+        scope["moves"].update(moves.ids)
+
+
+def _check_credit_cap_scope(env, scope):
+    # sudo: a credit note hidden from the caller still credits.
+    Move = env["account.move"].sudo()
+    moves = Move.browse(scope["moves"]).exists()
+    invoices = Move.browse(scope["invoices"]).exists() | moves._wms_capping_invoices()
+    invoices._wms_check_credit_within_invoice()
+    # Whether an invoice is fully reversed reads its whole reversal tree
+    # (``_wms_is_fully_reversed``), deeper than the key's depends reach:
+    # recomputed here, in the savepoint, so that a period taken twice is
+    # refused with the operation.
+    env.add_to_compute(Move._fields["x_wms_active_contract_period_key"], invoices)
+    invoices.flush_recordset(["x_wms_active_contract_period_key"])
+
 # TASK-075 — les cinq codes d'articles de la facturation 3PL. Backés par les
 # product.product de data/wms_billing_products.xml (Resolved Decisions :
 # « les codes sont des produits, pas des chaînes de caractères ») ; cette
@@ -131,7 +210,8 @@ _LOCKED_MOVE_FINANCIAL_FIELDS = {
     "line_ids",
 }
 
-# What makes the amount of a line: frozen once its 3PL entry is posted.
+# What the credit cap reads of a line, or what Odoo computes it from: frozen
+# once its move of a 3PL reversal tree is posted (``_wms_in_3pl_tree``).
 _POSTED_AMOUNT_FIELDS = {
     "quantity",
     "price_unit",
@@ -142,13 +222,47 @@ _POSTED_AMOUNT_FIELDS = {
     "debit",
     "credit",
     "currency_id",
+    "company_id",
+    "company_currency_id",
+    # The type of a line decides whether its invoice counts it as base, as
+    # tax or not at all (``_compute_amount``, ``_wms_counted_tax_lines``).
+    "display_type",
+    "is_storno",
     # What the entry books, and the repartition lines the per-tax-part cap
     # reads its tax lines by.
     "account_id",
     "tax_repartition_line_id",
+    "tax_line_id",
+    "group_tax_id",
+    "tax_base_amount",
+    "extra_tax_data",
     "price_subtotal",
     "price_total",
     "move_id",
+    # Odoo recomputes the price from the product and its unit, posted or not.
+    "product_id",
+    "product_uom_id",
+}
+
+# What the credit cap reads of a move itself: its type, its place in the
+# reversal tree, and what converts its amounts. Frozen once a move of a 3PL
+# reversal tree is posted; ``state`` is guarded on its own.
+_POSTED_TREE_MOVE_FIELDS = {
+    "move_type",
+    "reversed_entry_id",
+    "currency_id",
+    "company_id",
+    "date",
+    "invoice_date",
+    # Stored totals the cap reads: an ORM write stores them as given.
+    "amount_untaxed",
+    "amount_tax",
+    "amount_total",
+    "amount_untaxed_signed",
+    "amount_tax_signed",
+    "amount_total_signed",
+    # Lifting it would take the tree out of the cap, for the superuser too.
+    "x_wms_needs_approval",
 }
 
 _WMS_IDENTITY_FIELDS = {
@@ -356,6 +470,9 @@ class AccountMove(models.Model):
         "amount_total",
         "reversal_move_ids.state",
         "reversal_move_ids.amount_total",
+        # The reversal of a credit note gives the period back to the invoice.
+        "reversal_move_ids.reversal_move_ids.state",
+        "reversal_move_ids.reversal_move_ids.amount_total",
     )
     def _compute_wms_active_contract_period_key(self):
         # A fully reversed invoice leaves its period to one replacement.
@@ -377,17 +494,18 @@ class AccountMove(models.Model):
                 move.x_wms_active_contract_period_key = False
 
     def _wms_is_fully_reversed(self):
-        """Posted credit notes reverse this invoice for its whole total."""
+        """Posted credit notes reverse this invoice for its whole total, net
+        of their own reversals (``_wms_posted_credits``)."""
         self.ensure_one()
-        # sudo: a credit note hidden from the reader still reverses.
-        refunds = self.sudo().reversal_move_ids.filtered(
-            lambda move: move.move_type == "out_refund" and move.state == "posted"
-        )
-        if not refunds or not self.id:
+        if not self.id:
+            return False
+        refunds = self._wms_posted_credits()
+        if not refunds:
             return False
         currency = self.currency_id
         credited = sum(
-            refund.currency_id._convert(
+            (1 if refund.move_type == "out_refund" else -1)
+            * refund.currency_id._convert(
                 refund.amount_total,
                 currency,
                 self.company_id,
@@ -471,15 +589,20 @@ class AccountMove(models.Model):
                         "contract and period."
                     )
                 )
-        moves = super().create(vals_list)
-        for index in replacements:
-            move = moves[index]
-            move._wms_validate_canonical_billing_move(
-                move.x_wms_contract_id,
-                move.x_wms_period_start,
-                move.x_wms_period_end,
-            )
-        moves._wms_mark_needs_approval()
+        # A move created under another one, or a 3PL invoice, enters the
+        # credit cap of the 3PL invoices above it.
+        linked = any(vals.get("reversed_entry_id") for vals in vals_list)
+        with _credit_cap_guard(self.browse(), structural=linked):
+            moves = super().create(vals_list)
+            _credit_cap_note(moves)
+            for index in replacements:
+                move = moves[index]
+                move._wms_validate_canonical_billing_move(
+                    move.x_wms_contract_id,
+                    move.x_wms_period_start,
+                    move.x_wms_period_end,
+                )
+            moves._wms_mark_needs_approval()
         return moves
 
     def copy_data(self, default=None):
@@ -518,7 +641,16 @@ class AccountMove(models.Model):
         credit note (``cancel`` false) stays a draft that goes through the
         approval, and nothing bills it again. After a partial credit note, the
         full credit note credits only what remains (``_wms_net_prior_credits``).
+        The credit cap is checked once the reversal is complete, its lines
+        settled and, for a full credit note, posted (``_credit_cap_guard``).
         """
+        with _credit_cap_guard(self, structural=True):
+            reverse_moves = self._wms_reverse_moves(default_values_list, cancel)
+            _credit_cap_note(reverse_moves)
+            return reverse_moves
+
+    def _wms_reverse_moves(self, default_values_list, cancel):
+        """The reversal itself, which ``_reverse_moves`` runs in the cap's guard."""
         gated = self.filtered(
             lambda move: move.move_type == "out_invoice" and move.x_wms_needs_approval
         )
@@ -544,17 +676,21 @@ class AccountMove(models.Model):
         return reverse_moves
 
     def _post(self, soft=True):
-        if self.env.context.get("wms_3pl_billing_net_prior_credits"):
-            self._wms_net_prior_credits()
-        return super()._post(soft)
+        # The whole posting, its write of the state and what Odoo does after.
+        with _credit_cap_guard(self, structural=True):
+            if self.env.context.get("wms_3pl_billing_net_prior_credits"):
+                self._wms_net_prior_credits()
+            return super()._post(soft)
 
     def _wms_net_prior_credits(self):
         """The full credit note of "Reverse and create invoice" credits only
-        what the posted credit notes of its invoice left.
+        what the posted credit notes of its invoice left, net of their own
+        reversals (``_wms_posted_credits``).
 
         Each line of those credit notes comes back on it with the opposite
-        quantity: with them, the credit notes of the invoice add up to its
-        total, line by line, and the cap holds. A line of another currency or
+        quantity, each line of their reversals with its own: with them, the
+        credit notes of the invoice add up to its total, line by line, and the
+        cap holds. A line of another currency or
         tax mode comes back at its amount. What rounding leaves between the
         reversal and what remains is settled apart for the untaxed base and
         for each tax part (``_wms_settle_rounding``); beyond it, the reversal
@@ -565,7 +701,7 @@ class AccountMove(models.Model):
         )
         for reversal in reversals:
             invoice = reversal.reversed_entry_id
-            prior = invoice._wms_posted_credit_notes() - reversal
+            prior = invoice._wms_posted_credits() - reversal
             if not prior:
                 continue
             currency = reversal.currency_id
@@ -575,8 +711,11 @@ class AccountMove(models.Model):
             commands = []
             converted = []
             for line in lines:
+                # A credit note's line comes back with the opposite quantity;
+                # a line of the reversal of a credit note, with its own.
+                sign = -1 if line.move_id.move_type == "out_refund" else 1
                 vals = line.with_context(include_business_fields=True).copy_data(
-                    {"quantity": -line.quantity}
+                    {"quantity": sign * line.quantity}
                 )[0]
                 # The line takes the reversal's currency: copied, a line of
                 # another currency would keep it, its tax on a line apart.
@@ -602,7 +741,7 @@ class AccountMove(models.Model):
                         quantity=-1.0,
                         discount=0.0,
                         price_unit=line.currency_id._convert(
-                            amount,
+                            -sign * amount,
                             currency,
                             reversal.company_id,
                             line.move_id.invoice_date or line.move_id.date,
@@ -688,12 +827,14 @@ class AccountMove(models.Model):
 
     def _wms_credit_parts_left(self, refunds, currency):
         """What the credit notes ``refunds`` leave of this invoice, by part
-        (``_wms_credit_parts``), in ``currency``."""
+        (``_wms_credit_parts``), in ``currency``. An invoice among them, the
+        reversal of one of those credit notes, gives back what it charges."""
         self.ensure_one()
         left = self._wms_credit_parts(currency)
         for refund in refunds:
+            sign = -1 if refund.move_type == "out_refund" else 1
             for key, amount in refund._wms_credit_parts(currency).items():
-                left[key] = left.get(key, 0.0) - amount
+                left[key] = left.get(key, 0.0) + sign * amount
         return {key: currency.round(amount) for key, amount in left.items()}
 
     @api.model
@@ -852,7 +993,7 @@ class AccountMove(models.Model):
         """
         for reversal in self.filtered(lambda move: move._wms_credits_a_3pl_invoice()):
             invoice = reversal.reversed_entry_id
-            prior = invoice._wms_posted_credit_notes() - reversal
+            prior = invoice._wms_posted_credits() - reversal
             lines = (invoice | prior.with_env(self.env)).line_ids.filtered(
                 lambda line: line.account_id.account_type == "asset_receivable"
                 and not line.reconciled
@@ -861,16 +1002,31 @@ class AccountMove(models.Model):
                 if len(group.move_id) > 1:
                     group.reconcile()
 
-    def _wms_posted_credit_notes(self):
-        """The posted credit notes of this invoice, readable or not."""
+    def _wms_posted_credits(self):
+        """The posted credit notes of this invoice, readable or not, with the
+        posted reversals of those credit notes, and so on: a credit note
+        cancelled by its own reversal credits nothing
+        (``_wms_credit_parts_left``). The reversals are followed whatever
+        their state: a posted credit note still credits under a reversal
+        reset to draft. Every move linked under the invoice is followed,
+        whatever its type at whatever depth: a credit note linked to a credit
+        note, or to a debit of the invoice, credits it too; only an invoice
+        reversing a credit note gives back."""
         self.ensure_one()
         # sudo: a credit note hidden from the reader still credits.
-        return self.sudo().search(
-            [
-                ("reversed_entry_id", "=", self.id),
-                ("move_type", "=", "out_refund"),
-                ("state", "=", "posted"),
-            ]
+        tree = level = self.sudo()
+        while level:
+            level = self.sudo().search([("reversed_entry_id", "in", level.ids)]) - tree
+            tree |= level
+        return (tree - self.sudo()).filtered(
+            lambda move: move.state == "posted"
+            and (
+                move.move_type == "out_refund"
+                or (
+                    move.move_type == "out_invoice"
+                    and move.reversed_entry_id.move_type == "out_refund"
+                )
+            )
         )
 
     @api.model
@@ -1100,44 +1256,85 @@ class AccountMove(models.Model):
         """A credit note of a 3PL invoice, whether or not it carries the 3PL
         approval itself: what the credit note cap counts."""
         self.ensure_one()
-        # sudo: the credited invoice counts whoever may read it.
         return bool(
-            self.move_type == "out_refund"
-            and self.sudo().reversed_entry_id.x_wms_needs_approval
+            self.move_type == "out_refund" and self._wms_3pl_invoices_above()
         )
 
-    def _wms_check_credit_within_invoice(self):
-        """The credit notes of a 3PL invoice never exceed its total, nor its
-        untaxed amount, nor any tax part (``_wms_tax_part``) it charged, on
-        the sign it charged it (``_wms_part_overcredited``); nor credit a tax
-        part it never charged.
+    def _wms_3pl_invoices_above(self):
+        """The 3PL invoices among the moves this one reverses, at any depth,
+        readable or not: each caps the credits of its own reversals
+        (``_wms_posted_credits``), whatever the root above it. Links that
+        loop back, which Odoo does not prevent, are followed once."""
+        # sudo: the credited invoice counts whoever may read it.
+        seen = self.sudo()
+        move = seen.reversed_entry_id
+        found = self.sudo().browse()
+        while move and move not in seen:
+            if move.move_type == "out_invoice" and move.x_wms_needs_approval:
+                found |= move
+            seen |= move
+            move = move.reversed_entry_id
+        return found
 
-        Called by write() on ``state = posted``, which every posting path
-        reaches, on the moves it has just posted: after the write, so that a
-        link or an amount written in the same call counts, and the raise rolls
-        the posting back. Compared in the invoice's currency: the credit notes
-        posted before plus those just posted, against the invoice total, then
-        part by part (``_wms_credit_parts_left``), with no compensation
-        between the parts.
+    def _wms_in_3pl_tree(self):
+        """A 3PL invoice, or a move among the reversals of one."""
+        return bool(
+            (self.move_type == "out_invoice" and self.x_wms_needs_approval)
+            or self._wms_3pl_invoices_above()
+        )
+
+    def _wms_is_3pl_invoice(self):
+        self.ensure_one()
+        return self.move_type == "out_invoice" and self.x_wms_needs_approval
+
+    def _wms_capping_invoices(self):
+        """The 3PL invoices whose credit cap counts these moves: each that is
+        one, against the credits it already has, and every 3PL invoice above
+        them (``_wms_3pl_invoices_above``)."""
+        # sudo: the credited invoice counts whoever may read it.
+        moves = self.sudo()
+        own = moves.filtered(lambda move: move._wms_is_3pl_invoice())
+        return own.union(*(move._wms_3pl_invoices_above() for move in moves))
+
+    def _wms_check_credit_within_invoice(self):
+        """The credit notes of each of these 3PL invoices never exceed its
+        total, nor its untaxed amount, nor any tax part (``_wms_tax_part``) it
+        charged, on the sign it charged it (``_wms_part_overcredited``); nor
+        credit a tax part it never charged. The reversal of a credit note
+        gives back what that credit note took.
+
+        The one evaluation of the cap, run by ``_credit_cap_guard`` after any
+        operation that may change what it reads, on the invoices above the
+        moves touched before and after it: the raise rolls the operation
+        back. Compared in the invoice's currency: every posted credit note
+        under it, net of the posted reversals of credit notes
+        (``_wms_posted_credits``), against the invoice total, then part by
+        part (``_wms_credit_parts_left``), with no compensation between the
+        parts. Whoever runs it, the superuser included: an exceptional repair
+        still leaves the cap satisfied.
         """
-        refunds = self.filtered(lambda move: move._wms_credits_a_3pl_invoice())
-        if not refunds:
+        invoices = self.sudo().filtered(lambda move: move._wms_is_3pl_invoice())
+        if not invoices:
             return
-        invoices = refunds.reversed_entry_id
+        invoices = invoices.sorted("id")
         # Raw SQL for concurrency: a row lock alone does not show, under
         # REPEATABLE READ, a credit note committed after this transaction
         # began; a write on the invoice row does, by making the later of two
-        # simultaneous credits fail to serialize, and retry.
+        # simultaneous credits fail to serialize, and retry. Locked in the
+        # order of their ids, so that two such checks never deadlock.
         self.env.cr.execute(
-            "UPDATE account_move SET write_date = write_date WHERE id IN %s",
+            """
+            UPDATE account_move SET write_date = write_date
+             WHERE id IN (
+                SELECT id FROM account_move WHERE id IN %s ORDER BY id FOR UPDATE
+             )
+            """,
             (tuple(invoices.ids),),
         )
         for invoice in invoices:
-            new = refunds.filtered(lambda refund: refund.reversed_entry_id == invoice)
-            posted = invoice._wms_posted_credit_notes() - new
             currency = invoice.currency_id
             charged = invoice._wms_credit_parts(currency)
-            left = invoice._wms_credit_parts_left(posted | new, currency)
+            left = invoice._wms_credit_parts_left(invoice._wms_posted_credits(), currency)
             # The total credited is the sum of the converted parts, the
             # figure the parts are checked on (``_wms_credit_parts``).
             credited = sum(charged.values()) - sum(left.values())
@@ -1164,32 +1361,163 @@ class AccountMove(models.Model):
                         )
                     )
 
-    def _wms_check_credited_invoice_unchanged(self, invoice_id):
-        """A credit note of a 3PL invoice keeps the invoice it credits.
+    def _wms_posted_3pl_tree_moves(self):
+        """The posted moves among these of a 3PL reversal tree
+        (``_wms_in_3pl_tree``): what the credit cap reads, frozen."""
+        # sudo: a move hidden from the reader still counts.
+        return self.sudo().filtered(
+            lambda move: move.state == "posted" and move._wms_in_3pl_tree()
+        )
 
-        The cap sums the posted credit notes of an invoice by this link:
-        moving one to another invoice would free room under the first cap, and
-        linking a posted credit note to a 3PL invoice would skip the cap. Odoo
-        itself only sets the link at creation, or from empty on a draft credit
-        note (``_set_reversed_entry``), which stays allowed.
+    def _wms_check_3pl_tree_kept(self, operation, parent_id=False):
+        """The life and the place of a move in a 3PL reversal tree, which the
+        credit cap reads, change only by a new entry.
+
+        A posted move of the tree, the 3PL invoice itself included, is never
+        reset to draft, cancelled, deleted, retyped, relinked, nor changed in
+        what converts its amounts (``_POSTED_TREE_MOVE_FIELDS``), whoever asks,
+        the DG and the superuser included: it is corrected by a reversal, as
+        "Reverse and create invoice" does. A posted move never joins a tree
+        either. A move of the tree with reversals of its own is never deleted:
+        the database would clear their link (``reversed_entry_id``, ON DELETE
+        SET NULL), and their credits would leave the cap. A move of the tree
+        keeps its link, and a move with reversals never joins one, but for the
+        superuser and the billing: Odoo itself sets the link at creation, or
+        from empty on a fresh credit note (``_set_reversed_entry``). What a
+        draft may still change is checked by the cap itself.
+
+        ``operation``: ``reset``, ``cancel``, ``delete``, ``retype``,
+        ``change`` or ``relink`` (to ``parent_id``). Called before anything is
+        done: Odoo's reset deletes the analytic entries first, and its batch
+        reset catches the refusal without rolling it back.
         """
-        if self.env.su or has_evidence_write_capability(self):
-            return
-        # sudo: the link counts whoever may read the invoices.
-        invoice = self.sudo().browse(invoice_id)
-        for move in self.sudo():
-            if move.reversed_entry_id == invoice:
-                continue
-            if move.reversed_entry_id.x_wms_needs_approval or (
-                move.state == "posted" and invoice.x_wms_needs_approval
-            ):
+        labels = {
+            "reset": _("reset to draft"),
+            "cancel": _("cancelled"),
+            "delete": _("deleted"),
+            "retype": _("switched to another type"),
+            "change": _("changed"),
+        }
+        # sudo: the tree counts whoever may read its moves.
+        moves = self.sudo()
+        parent = moves.browse(parent_id or [])
+        joins_tree = False
+        if operation == "relink":
+            moves = moves.filtered(lambda move: move.reversed_entry_id != parent)
+            joins_tree = bool(parent) and parent._wms_in_3pl_tree()
+        posted = moves.filtered(
+            lambda move: move.state == "posted"
+            and (joins_tree or move._wms_in_3pl_tree())
+            and not (operation == "reset" and move._wms_may_reset_posted_3pl_entry())
+        )
+        if posted and operation == "relink":
+            posted[:1]._wms_raise_credited_invoice_changed()
+        if posted:
+            raise UserError(
+                _(
+                    "%(move)s cannot be %(operation)s: it is a posted entry of a "
+                    "3PL invoice or of its credit notes, which is corrected by a "
+                    "reversal only.",
+                    move=posted[:1].display_name,
+                    operation=labels[operation],
+                )
+            )
+        if operation == "delete":
+            reversed_moves = moves.filtered(
+                lambda move: move.reversal_move_ids and move._wms_in_3pl_tree()
+            )
+            if reversed_moves:
+                move = reversed_moves[:1]
                 raise UserError(
                     _(
-                        "The invoice credited by %(move)s cannot change: the "
-                        "credit notes of a 3PL invoice are capped on its total.",
+                        "%(move)s cannot be deleted: it is reversed by "
+                        "%(reversals)s, which count against a 3PL invoice.",
                         move=move.display_name,
+                        reversals=", ".join(move.reversal_move_ids.mapped("display_name")),
                     )
                 )
+        if operation == "relink" and joins_tree:
+            # Posted entries never join a 3PL tree, not even through a draft
+            # above them, whoever relinks it.
+            for move in moves.filtered(lambda move: move._wms_posted_credits()):
+                move._wms_raise_credited_invoice_changed()
+        if operation != "relink" or self.env.su or has_evidence_write_capability(self):
+            return
+        for move in moves:
+            # A move with reversals of its own would bring them under a 3PL
+            # invoice.
+            if move._wms_in_3pl_tree() or (move.reversal_move_ids and joins_tree):
+                move._wms_raise_credited_invoice_changed()
+
+    def _wms_may_reset_posted_3pl_entry(self):
+        """Whether this posted move of a 3PL reversal tree may be reset to
+        draft (``_wms_check_3pl_tree_kept``).
+
+        Decision of 2026-10-18 (Rachid, « A »): never, by anyone, the DG and
+        the superuser included; a posted 3PL invoice is corrected by
+        "Reverse and create invoice". Should the DG ever get back the reset of a
+        posted 3PL invoice, only this changes, to
+        ``self._wms_is_3pl_invoice() and self.env.user.has_group(
+        "wms_3pl_billing.group_dg")``: the cap then judges the draft left
+        under its credit notes (``_credit_cap_guard``)."""
+        self.ensure_one()
+        return False
+
+    def _wms_check_posted_3pl_lines_kept(self, operation):
+        """No line is added to, nor deleted from, a posted move of a 3PL
+        reversal tree, by anyone, the superuser included, ``force_delete``
+        or not: the credit cap reads them (``_wms_check_3pl_tree_kept``)."""
+        posted = self._wms_posted_3pl_tree_moves()
+        if posted:
+            raise UserError(
+                _(
+                    "The lines of the posted entry %(move)s cannot be "
+                    "%(operation)s: it counts under the credit cap of a 3PL "
+                    "invoice.",
+                    move=posted[:1].display_name,
+                    operation=operation,
+                )
+            )
+
+    def _wms_raise_credited_invoice_changed(self):
+        raise UserError(
+            _(
+                "The invoice credited by %(move)s cannot change: the "
+                "credit notes of a 3PL invoice are capped on its total.",
+                move=self.display_name,
+            )
+        )
+
+    def _wms_moves_changing(self, vals, field_names):
+        """The moves among these whose value of one of ``field_names`` the
+        write of ``vals`` changes."""
+
+        def changes(move):
+            for name in field_names:
+                field = move._fields[name]
+                value = field.convert_to_record(field.convert_to_cache(vals[name], move), move)
+                if value != move[name]:
+                    return True
+            return False
+
+        return self.filtered(changes)
+
+    def _wms_check_3pl_tree_written(self, vals):
+        """A write keeps the life and the place of a posted move of a 3PL
+        reversal tree (``_wms_check_3pl_tree_kept``)."""
+        if vals.get("state", "posted") != "posted":
+            self.filtered(lambda move: move.state == "posted")._wms_check_3pl_tree_kept(
+                "reset" if vals["state"] == "draft" else "cancel"
+            )
+        if "reversed_entry_id" in vals:
+            self._wms_check_3pl_tree_kept("relink", vals["reversed_entry_id"])
+        if "move_type" in vals:
+            self._wms_moves_changing(vals, ["move_type"])._wms_check_3pl_tree_kept("retype")
+        others = _POSTED_TREE_MOVE_FIELDS - {"move_type", "reversed_entry_id"}
+        if others & vals.keys():
+            self._wms_moves_changing(vals, others & vals.keys())._wms_check_3pl_tree_kept(
+                "change"
+            )
 
     def action_post(self):
         """Override to block posting of 3PL invoices that are not DG-confirmed."""
@@ -1246,12 +1574,9 @@ class AccountMove(models.Model):
             # Même garde que button_draft, pour une écriture directe de l'état.
             self._wms_check_cancelled_3pl_not_revived()
             self._wms_check_services_not_billed_again()
-        if "reversed_entry_id" in vals:
-            self._wms_check_credited_invoice_unchanged(vals["reversed_entry_id"])
-        posting = self.browse()
+        self._wms_check_3pl_tree_written(vals)
         if vals.get("state") == "posted":
             self._wms_check_posting_approved()
-            posting = self.filtered(lambda move: move.state != "posted")
         # A reset invoice can be changed: only the DG resets an approved 3PL
         # invoice, and it goes back through the check and the DG approval.
         reset_approved = self.browse()
@@ -1314,21 +1639,27 @@ class AccountMove(models.Model):
             and drafts._wms_check_hand_line_commands(vals)
         ):
             granted = _with_draft_sync_grant(self, drafts)
-        res = super(AccountMove, granted).write(vals)
-        # After the write: the credited invoice and the amounts are the ones
-        # this call wrote (a link and the posting can come together).
-        posting._wms_check_credit_within_invoice()
-        if reset_approved:
-            with_evidence_write_capability(reset_approved).write(
-                {"x_wms_validation_state": "draft"}
-            )
-        if {
-            "x_wms_contract_id",
-            "x_wms_validation_state",
-            "invoice_line_ids",
-            "line_ids",
-        }.intersection(vals):
-            self._wms_mark_needs_approval()
+        # The state, type and link of a move decide whether it credits a 3PL
+        # invoice or gives back (``_wms_posted_credits``), the approval flag
+        # whether it caps credits: the cap reads them after the write, a link
+        # and the posting written together.
+        structural = bool(
+            {"state", "move_type", "reversed_entry_id", "x_wms_needs_approval"}
+            & vals.keys()
+        )
+        with _credit_cap_guard(self, structural=structural):
+            res = super(AccountMove, granted).write(vals)
+            if reset_approved:
+                with_evidence_write_capability(reset_approved).write(
+                    {"x_wms_validation_state": "draft"}
+                )
+            if {
+                "x_wms_contract_id",
+                "x_wms_validation_state",
+                "invoice_line_ids",
+                "line_ids",
+            }.intersection(vals):
+                self._wms_mark_needs_approval()
         return res
 
     def _wms_is_never_posted_draft(self):
@@ -1445,6 +1776,8 @@ class AccountMove(models.Model):
         evidence = self.filtered(lambda move: move._wms_has_financial_evidence())
         releasable = evidence.filtered(lambda move: move._wms_is_never_posted_draft())
         (evidence - releasable)._wms_check_financial_evidence_lifecycle(_("cancelled"))
+        # Before Odoo resets a posted move to cancel it.
+        self._wms_check_3pl_tree_kept("cancel")
         if not evidence:
             return super().button_cancel()
         with self.env.cr.savepoint():
@@ -1455,9 +1788,22 @@ class AccountMove(models.Model):
 
     def button_draft(self):
         self._wms_check_financial_evidence_lifecycle(_("reset to draft"))
+        # Before Odoo deletes the analytic entries: the batch reset catches
+        # the refusal without rolling them back.
+        self._wms_check_3pl_tree_kept("reset")
         self._wms_check_cancelled_3pl_not_revived()
         self._wms_check_services_not_billed_again()
-        return super().button_draft()
+        # The whole reset in the cap's savepoint (``_credit_cap_guard``).
+        with _credit_cap_guard(self, structural=True):
+            return super().button_draft()
+
+    def action_switch_move_type(self):
+        """Odoo clears the number before it writes the type: the whole switch
+        runs in the cap's savepoint (``_credit_cap_guard``). A posted move of
+        a 3PL reversal tree never switches (``_wms_check_3pl_tree_kept``)."""
+        self._wms_check_3pl_tree_kept("retype")
+        with _credit_cap_guard(self, structural=True):
+            return super().action_switch_move_type()
 
     def _wms_check_cancelled_3pl_not_revived(self):
         """A cancelled 3PL invoice never comes back: its cancellation gave its
@@ -1509,11 +1855,13 @@ class AccountMove(models.Model):
 
     def unlink(self):
         self._wms_check_financial_evidence_lifecycle(_("deleted"))
+        self._wms_check_3pl_tree_kept("delete")
         # Deleting the whole invoice deletes its lines: the draft line lock
         # guards removing one of them, not this.
-        return super(
-            AccountMove, self.with_context(_wms_move_unlink=_MOVE_UNLINK_TOKEN)
-        ).unlink()
+        with _credit_cap_guard(self):
+            return super(
+                AccountMove, self.with_context(_wms_move_unlink=_MOVE_UNLINK_TOKEN)
+            ).unlink()
 
     def _wms_print_period(self):
         """Billing period of a 3PL invoice, in the language of the print."""
@@ -1866,14 +2214,23 @@ class AccountMoveLine(models.Model):
                 )
             )
         self._wms_freeze_contract_type(vals_list)
+        moves = self.env["account.move"].browse(
+            {vals["move_id"] for vals in vals_list if vals.get("move_id")}
+        )
+        # Odoo adds the cost of goods sold lines once the move is posted
+        # (``_post``, ``_create_cogs_lines``); they stay out of its untaxed
+        # and tax totals, which the credit cap reads.
+        moves.browse(
+            {
+                vals["move_id"]
+                for vals in vals_list
+                if vals.get("move_id") and vals.get("display_type") != "cogs"
+            }
+        )._wms_check_posted_3pl_lines_kept(_("added"))
         # Checked before anything is created: a month-end draft only takes
         # lines a user may add by hand, then Odoo resynchronises its taxes.
         granted = self
-        drafts = (
-            self.env["account.move"]
-            .browse({vals["move_id"] for vals in vals_list if vals.get("move_id")})
-            ._wms_locked_month_end_drafts()
-        )
+        drafts = moves._wms_locked_month_end_drafts()
         if drafts:
             if not all(
                 self._wms_is_hand_added_line(vals, drafts.browse(vals["move_id"]))
@@ -1882,8 +2239,11 @@ class AccountMoveLine(models.Model):
             ):
                 self._wms_raise_hand_change_refused()
             granted = _with_draft_sync_grant(self, drafts)
-        lines = super(AccountMoveLine, granted).create(vals_list).with_env(self.env)
-        lines.move_id._wms_mark_needs_approval()
+        with _credit_cap_guard(moves):
+            lines = super(AccountMoveLine, granted).create(vals_list).with_env(self.env)
+            # sudo: who adds the line does not necessarily read its invoice.
+            _credit_cap_note(lines.sudo().move_id)
+            lines.move_id._wms_mark_needs_approval()
         return lines
 
     @api.model
@@ -2286,9 +2646,10 @@ class AccountMoveLine(models.Model):
                         fields=", ".join(sorted(locked)),
                     )
                 )
-        res = super().write(vals)
-        if {"contract_line_id", "move_id"}.intersection(vals):
-            self.move_id._wms_mark_needs_approval()
+        with _credit_cap_guard(source | destination.sudo()):
+            res = super().write(vals)
+            if {"contract_line_id", "move_id"}.intersection(vals):
+                self.move_id._wms_mark_needs_approval()
         return res
 
     @api.model
@@ -2300,39 +2661,49 @@ class AccountMoveLine(models.Model):
         return not field or field.store or bool(field.inverse)
 
     def _wms_check_posted_amounts_unchanged(self, vals):
-        """The amounts of a posted 3PL invoice, or of a posted credit note of
-        one, do not change.
+        """What the credit cap reads of a line (``_POSTED_AMOUNT_FIELDS``)
+        does not change on a posted move of a 3PL reversal tree, nor does a
+        line join one.
 
         Odoo refuses a change of the lines through the posted move, but not a
-        write on a line itself: the credit note cap reads these totals. A
-        credit note counts by the invoice it credits, as in the cap, even
-        without the 3PL approval flag of its own.
+        write on a line itself, nor one with ``skip_readonly_check``. Refused
+        for everyone, the superuser and the billing included
+        (``_wms_check_3pl_tree_kept``); a value written unchanged passes, as
+        Odoo writes some of them again when it posts.
         """
         touched = _POSTED_AMOUNT_FIELDS & vals.keys()
-        # A line's type decides whether the totals and the tax parts count it
-        # (``_wms_counted_tax_lines``); compared, as Odoo may write it again.
-        retyped = "display_type" in vals and any(
-            line.display_type != vals["display_type"] for line in self
-        )
-        if retyped:
-            touched = touched | {"display_type"}
-        if not touched or self.env.su or has_evidence_write_capability(self):
+        if not touched:
             return
-        posted = self.sudo().filtered(
-            lambda line: line.parent_state == "posted"
-            and (
-                line.move_id.x_wms_needs_approval
-                or line.move_id._wms_credits_a_3pl_invoice()
+        Move = self.env["account.move"]
+        # sudo: the credited invoice counts whoever may read it.
+        lines = self.sudo()
+        posted = lines.move_id._wms_posted_3pl_tree_moves()
+        # A cost of goods sold line that stays one, on its move, is outside
+        # the totals the cap reads; Odoo synchronises its amounts once it
+        # adds it. Leaving a posted entry is a change of that entry.
+        stays_cogs = vals.get("display_type", "cogs") == "cogs" and "move_id" not in vals
+        changed = {
+            name
+            for line in lines.filtered(
+                lambda line: line.move_id in posted
+                and not (stays_cogs and line.display_type == "cogs")
             )
-            and (touched != {"display_type"} or line.display_type != vals["display_type"])
-        )
-        if posted:
+            for name in touched
+            if Move._field_will_change(line, vals, name)
+        }
+        destination = Move.sudo().browse(vals.get("move_id") or [])
+        if destination._wms_posted_3pl_tree_moves() and any(
+            line.move_id != destination for line in lines
+        ):
+            posted = destination | posted
+            changed.add("move_id")
+        if changed:
             raise UserError(
                 _(
                     "The amounts of the posted 3PL entry %(move)s cannot change: "
                     "%(fields)s.",
-                    move=posted.move_id[:1].display_name,
-                    fields=", ".join(sorted(touched)),
+                    move=posted[:1].display_name,
+                    fields=", ".join(sorted(changed)),
                 )
             )
 
@@ -2388,6 +2759,9 @@ class AccountMoveLine(models.Model):
                     "before deleting it."
                 )
             )
+        # sudo: who deletes the line does not necessarily read its invoice.
+        moves = self.sudo().move_id
+        moves._wms_check_posted_3pl_lines_kept(_("deleted"))
         if (
             self.env.context.get("_wms_move_unlink") is not _MOVE_UNLINK_TOKEN
             # sudo: who deletes the line does not necessarily read its invoice.
@@ -2402,4 +2776,5 @@ class AccountMoveLine(models.Model):
             )
         # A deleted 3PL line leaves its invoice gated: x_wms_needs_approval
         # is sticky.
-        return super().unlink()
+        with _credit_cap_guard(moves):
+            return super().unlink()

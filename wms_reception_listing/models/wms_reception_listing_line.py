@@ -1,7 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 from odoo import _, api, fields, models
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 from .security import has_server_guard
 
@@ -138,6 +138,39 @@ class WmsReceptionListingLine(models.Model):
         "A line cannot declare a negative quantity.",
     )
 
+    @api.constrains("declared_value", "weight", "cartons_per_pallet", "state")
+    def _check_non_negative_values(self):
+        """The declared value insures the pallet, the weight values it and the
+        cartons count it: none of them can be negative. Zero stays allowed.
+
+        A rejected line is the quarantine: the import creates it with the value
+        of the file, as the import report shows it, and it cannot leave the
+        quarantine with it (_get_requalification_missing_reason). Any other
+        line, created or moved out of quarantine, is refused here, and a write
+        of a negative is refused on every line (write). A Python check rather
+        than a column CHECK: rows already stored are left as they are.
+        """
+        for line in self.filtered(lambda line: line.state != "rejected"):
+            for field in self._negative_value_labels():
+                if line[field] < 0:
+                    line._raise_negative_value(field)
+
+    def _negative_value_labels(self):
+        return {
+            "declared_value": _("declared value"),
+            "weight": _("weight"),
+            "cartons_per_pallet": _("cartons per pallet"),
+        }
+
+    def _raise_negative_value(self, field):
+        raise ValidationError(
+            _("Listing line %(line)s: the %(field)s cannot be negative.")
+            % {
+                "line": self[:1].display_name or "",
+                "field": self._negative_value_labels()[field],
+            }
+        )
+
     def init(self):
         """Database backstop for races on the INV-053 duplicate key."""
         self.env.cr.execute(
@@ -176,6 +209,10 @@ class WmsReceptionListingLine(models.Model):
                     "Only rejected lines may be corrected and requalified."
                 )
             )
+        # Corriger une ligne en quarantaine ne peut pas y écrire un négatif.
+        for field in self._negative_value_labels():
+            if (vals.get(field) or 0) < 0:
+                self._raise_negative_value(field)
         return super().write(vals)
 
     def unlink(self):
@@ -305,6 +342,15 @@ class WmsReceptionListingLine(models.Model):
             return "missing: " + _("product reference is required.")
         if line.quantity <= 0:
             return "missing: " + _("quantity must be positive.")
+        # Une ligne en quarantaine garde le négatif du fichier (ou d'une
+        # saisie) : elle n'en sort qu'une fois corrigée, même refus que l'import.
+        negative = [
+            field
+            for field in ("cartons_per_pallet", "declared_value", "weight")
+            if line[field] < 0
+        ]
+        if negative:
+            return "missing: " + _("value cannot be negative for: %s.") % ", ".join(negative)
         return False
 
     def _find_requalification_product(self, line):

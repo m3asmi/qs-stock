@@ -8,6 +8,7 @@ profil de lecture (ADV, qualité) changerait sinon une quantité faite, un scan
 ou un lot par appel direct.
 """
 
+from odoo import Command
 from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import TransactionCase, new_test_user
 
@@ -266,6 +267,49 @@ class TestDoneMoveLineCorrection(TransactionCase):
         target = self._other_picking()
         self.move.with_user(self.manager).write({"picking_id": target.id})
         self.assertEqual(self.move.picking_id, target)
+
+    def test_stock_user_cannot_move_a_done_line_to_another_transfer(self):
+        """La ligne faite quitterait le bon de son mouvement : par la ligne,
+        ou par le bon qui la rattache."""
+        other = self._other_picking().with_user(self.storekeeper)
+        line = self.line.with_user(self.storekeeper)
+        for attempt in (
+            lambda: line.write({"picking_id": other.id}),
+            lambda: line.write({"picking_id": False}),
+            lambda: other.write({"move_line_ids": [Command.link(line.id)]}),
+        ):
+            with self.assertRaisesRegex(AccessError, "Only a stock manager can move"):
+                attempt()
+        self.assertEqual(self.line.picking_id, self.picking)
+        self.assertEqual(self.move.picking_id, self.picking)
+
+    def test_stock_user_rewrites_the_same_transfer_of_a_done_line(self):
+        self.line.with_user(self.storekeeper).write({"picking_id": self.picking.id})
+        self.assertEqual(self.line.picking_id, self.picking)
+
+    def test_stock_user_moves_an_open_line_to_another_transfer(self):
+        move = self.env["stock.move"].create(
+            {
+                "picking_id": self._other_picking().id,
+                "product_id": self.product.id,
+                "uom_id": self.product.uom_id.id,
+                "product_uom_qty": 1.0,
+                "location_id": self.stock.id,
+                "location_dest_id": self.bin.id,
+            }
+        )
+        move._action_confirm()
+        move._action_assign()
+        line = move.move_line_ids
+        line.ensure_one()
+        target = self._other_picking()
+        line.with_user(self.storekeeper).write({"picking_id": target.id})
+        self.assertEqual(line.picking_id, target)
+
+    def test_stock_manager_moves_a_done_line_to_another_transfer(self):
+        target = self._other_picking()
+        self.line.with_user(self.manager).write({"picking_id": target.id})
+        self.assertEqual(self.line.picking_id, target)
 
     def test_stock_manager_may_change_a_done_move_state(self):
         self.move.with_user(self.manager).write({"state": "assigned"})

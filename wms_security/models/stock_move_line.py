@@ -79,6 +79,19 @@ class StockMoveLine(models.Model):
             )
         ):
             raise self._wms_done_correction_error()
+        # Elle garde aussi son bon, comme son mouvement : déplacée, elle
+        # quitterait l'historique du bon de son mouvement (décision du
+        # 18 octobre 2026). Le cœur ne change le bon que de lignes pas encore
+        # faites (reliquat, rattachement à un mouvement).
+        if "picking_id" in vals and any(
+            line.picking_id.id != (vals["picking_id"] or False) for line in done
+        ):
+            raise AccessError(
+                self.env._(
+                    "Only a stock manager can move a done move line to "
+                    "another transfer."
+                )
+            )
 
     @api.model_create_multi
     def create(self, vals_list):

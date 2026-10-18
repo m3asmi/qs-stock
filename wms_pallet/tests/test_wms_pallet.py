@@ -97,6 +97,18 @@ class TestWmsPallet(TransactionCase):
         self.assertEqual(pallet.state, "draft")
         self.assertEqual(pallet.product_name, self.product.name)
 
+    def test_negative_declared_value_or_weight_is_refused(self):
+        """The declared value insures the pallet: a negative one, or a
+        negative weight, is refused at creation and at write; zero is kept."""
+        for field in ("declared_value", "weight"):
+            with self.subTest(field=field):
+                with self.assertRaises(ValidationError), self.env.cr.savepoint():
+                    self._create(**{field: -1.0})
+                pallet = self._create(**{field: 0.0})
+                with self.assertRaises(ValidationError), self.env.cr.savepoint():
+                    pallet.write({field: -0.01})
+                self.assertEqual(pallet[field], 0.0)
+
     def test_sequence_is_monotonic_across_pallets(self):
         first = self._create()
         second = self._create()

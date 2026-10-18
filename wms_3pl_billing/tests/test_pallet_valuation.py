@@ -367,6 +367,40 @@ class TestWmsPalletValuationCalc(TestWmsPalletValuationBase):
         )
         self.assertEqual(pallet.valuation_mode, "weight")
 
+    def test_negative_valuation_inputs_are_refused(self):
+        """No input can make the insured value negative: neither the price per
+        kilogram of the weight mode nor the value entered in declared-value
+        mode, at creation or at write. Zero is kept."""
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            self._pallet(valuation_mode="weight", weight=800.0, unit_price_kg=-70.0)
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            self._pallet(valuation_mode="declared_value", declared_value=-8000.0)
+        pallet = self._pallet(valuation_mode="weight", weight=800.0, unit_price_kg=0.0)
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            pallet.write({"unit_price_kg": -70.0})
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            pallet.write({"valuation_mode": "declared_value", "declared_value": -1.0})
+        self.assertEqual(pallet.declared_value, 0.0)
+        self.assertEqual(pallet.risk_coverage_amount, 0.0)
+
+    def test_stored_negative_declared_value_is_never_billed(self):
+        """A pallet stored negative before the check is refused at billing,
+        never billed a negative coverage."""
+        self._tariff("insurance", rate_insurance=0.17)
+        self._insurance_line(date_start=datetime.date(2026, 1, 1))
+        pallet = self._received_pallet(declared_value=8000.0)
+        # A row written before the constraint existed: only SQL can make one.
+        self.env.cr.execute(
+            "UPDATE wms_pallet SET declared_value = -8000 WHERE id = %s", [pallet.id]
+        )
+        pallet.invalidate_recordset(["declared_value"])
+        with self.assertRaisesRegex(UserError, "negative declared value"):
+            self.env["contract.contract"]._generate_invoice_draft(
+                self.contract,
+                datetime.date(2026, 1, 1),
+                datetime.date(2026, 1, 31),
+            )
+
     def test_switch_mode_before_invoicing_recomputes(self):
         """FLOW-021 : bascule de mode avant facturation, toujours possible."""
         self._tariff("insurance", rate_insurance=0.17)

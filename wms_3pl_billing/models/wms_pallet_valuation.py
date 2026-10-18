@@ -17,7 +17,7 @@ ligne de facture explicite produite par ``contract.line._qty_insurance``
 """
 
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 
 from ._evidence_capability import (
     has_prior_risk_coverage_capability,
@@ -140,6 +140,19 @@ class WmsPallet(models.Model):
         """
         return
 
+    @api.constrains("unit_price_kg")
+    def _check_unit_price_kg_non_negative(self):
+        """En mode « Poids », la valeur déclarée est poids × P.U./kg : un prix
+        négatif rendrait négative la valeur assurée, que ``wms_pallet`` refuse
+        en saisie directe. Zéro reste permis (voir
+        _wms_check_ready_for_risk_coverage)."""
+        for pallet in self:
+            if pallet.unit_price_kg < 0:
+                raise ValidationError(
+                    _("Pallet %s: the price per kilogram cannot be negative.")
+                    % pallet.name
+                )
+
     @api.depends("declared_value", "owner_id", "company_id", "reception_datetime")
     def _compute_risk_coverage_amount(self):
         for pallet in self:
@@ -219,6 +232,16 @@ class WmsPallet(models.Model):
         rester incomplète sans bloquer sa sauvegarde.
         """
         self.ensure_one()
+        # Une palette stockée avant le contrôle de wms_pallet peut porter une
+        # valeur négative : sa couverture serait facturée en négatif.
+        if self.declared_value < 0:
+            raise UserError(
+                _(
+                    "Pallet %(name)s has a negative declared value: its risk "
+                    "coverage cannot be billed. Correct the declared value.",
+                    name=self.name,
+                )
+            )
         if self.valuation_mode == "weight" and (
             not self.weight or not self.unit_price_kg
         ):

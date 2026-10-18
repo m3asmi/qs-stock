@@ -556,7 +556,18 @@ class WmsReceptionListingImport(models.TransientModel):
         ]
         for field in invalid_numeric_fields:
             parsed[field] = numeric_defaults[field]
+        # Une valeur négative met la ligne en quarantaine. La ligne rejetée
+        # garde la valeur du fichier, pour que la requalification la refuse
+        # tant qu'elle n'est pas corrigée (remise à zéro, elle passerait sans
+        # correction). Seule la quantité perd la sienne, son plancher étant en
+        # base (_qty_non_negative) ; à zéro, la requalification la refuse aussi.
+        negative_numeric_fields = [
+            field for field in numeric_defaults if parsed[field] < 0
+        ]
+        if "quantity" in negative_numeric_fields:
+            parsed["quantity"] = numeric_defaults["quantity"]
         parsed["invalid_numeric_fields"] = invalid_numeric_fields
+        parsed["negative_numeric_fields"] = negative_numeric_fields
         return parsed
 
     def _coerce(self, value, field, default):
@@ -574,7 +585,9 @@ class WmsReceptionListingImport(models.TransientModel):
         if field in ("quantity", "cartons_per_pallet"):
             try:
                 number = float(value)
-                return int(number) if math.isfinite(number) else _INVALID_NUMERIC
+                # Arrondi vers le bas, non vers zéro : -0,5 carton reste
+                # négatif et passe en quarantaine (même entier pour un positif).
+                return math.floor(number) if math.isfinite(number) else _INVALID_NUMERIC
             except (TypeError, ValueError, OverflowError):
                 return _INVALID_NUMERIC
         if field in ("declared_value", "weight"):
@@ -659,6 +672,10 @@ class WmsReceptionListingImport(models.TransientModel):
         if parsed["invalid_numeric_fields"]:
             return _REASON_MISSING + _("numeric value is invalid for: %s.") % ", ".join(
                 parsed["invalid_numeric_fields"]
+            )
+        if parsed["negative_numeric_fields"]:
+            return _REASON_MISSING + _("value cannot be negative for: %s.") % ", ".join(
+                parsed["negative_numeric_fields"]
             )
         if not parsed["client_ref"]:
             return _REASON_MISSING + _("client reference is required.")

@@ -3,7 +3,7 @@
 import math
 from datetime import date
 
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests.common import tagged
 
 from ..models.security import SERVER_GUARD, SERVER_GUARD_CONTEXT_KEY
@@ -605,6 +605,103 @@ class TestReceptionListing(ReceptionListingCase):
                 for line in listing.line_ids
             )
         )
+
+    def test_negative_numeric_values_are_quarantined(self):
+        """A negative declared value, weight or carton count is refused: the
+        line is quarantined with the field named and keeps the file value, the
+        quantity excepted (its column floor keeps it at zero). Zero stays an
+        accepted value."""
+        rows = [
+            [
+                "client_ref", "product_ref", "quantity", "cartons_per_pallet",
+                "declared_value", "weight",
+            ],
+            ["C-VALUE", "PA-001", 1, 1, -100, 1],
+            ["C-WEIGHT", "PA-001", 1, 1, 1, -5],
+            ["C-CARTONS", "PA-001", 1, -1, 1, 1],
+            ["C-QTY", "PA-001", -3, 1, 1, 1],
+            ["C-FRACTION", "PA-001", 1, -0.5, 1, 1],
+            ["C-ZERO", "PA-001", 1, 0, 0, 0],
+        ]
+
+        listing = self._import(_make_csv(rows), "negative.csv")
+
+        lines = {line.client_ref: line for line in listing.line_ids}
+        self.assertEqual(lines["C-ZERO"].state, "valid")
+        for client_ref, field, kept in (
+            ("C-VALUE", "declared_value", -100),
+            ("C-WEIGHT", "weight", -5),
+            ("C-CARTONS", "cartons_per_pallet", -1),
+            ("C-QTY", "quantity", 0),
+            ("C-FRACTION", "cartons_per_pallet", -1),
+        ):
+            line = lines[client_ref]
+            self.assertEqual(line.state, "rejected", client_ref)
+            self.assertIn("cannot be negative", line.rejection_reason)
+            self.assertIn(field, line.rejection_reason)
+            self.assertEqual(line[field], kept, client_ref)
+
+    def test_negative_value_leaves_quarantine_only_corrected(self):
+        """Requalifying a quarantined negative without correcting it keeps the
+        line rejected, typing another negative is refused, zero lets it pass."""
+        rows = [
+            [
+                "client_ref", "product_ref", "quantity", "cartons_per_pallet",
+                "declared_value", "weight",
+            ],
+            ["C-VALUE", "PA-001", 1, 1, -100, 1],
+            ["C-WEIGHT", "PA-001", 1, 1, 1, -5],
+            ["C-CARTONS", "PA-001", 1, -1, 1, 1],
+        ]
+        listing = self._import(_make_csv(rows), "requalify.csv")
+        lines = {line.client_ref: line for line in listing.line_ids}
+
+        listing.action_requalify_rejected_lines()
+
+        for client_ref, field in (
+            ("C-VALUE", "declared_value"),
+            ("C-WEIGHT", "weight"),
+            ("C-CARTONS", "cartons_per_pallet"),
+        ):
+            line = lines[client_ref]
+            self.assertEqual(line.state, "rejected", client_ref)
+            self.assertIn(field, line.rejection_reason)
+            with self.assertRaises(ValidationError), self.env.cr.savepoint():
+                line.write({field: -2})
+            line.write({field: 0})
+        listing.action_requalify_rejected_lines()
+        self.assertEqual(set(listing.line_ids.mapped("state")), {"valid"})
+
+    def test_negative_value_is_refused_outside_quarantine(self):
+        """No line but a rejected one stores a negative: neither a direct
+        server-side creation nor a move out of quarantine."""
+        rows = [
+            ["client_ref", "product_ref", "quantity", "declared_value"],
+            ["C-1", "PA-001", 1, -10],
+        ]
+        listing = self._import(_make_csv(rows), "outside.csv")
+        line = listing.line_ids.with_context(
+            **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+        )
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            line.write({"state": "valid", "rejection_reason": False})
+        for field in ("declared_value", "weight", "cartons_per_pallet"):
+            with (
+                self.subTest(field=field),
+                self.assertRaises(ValidationError),
+                self.env.cr.savepoint(),
+            ):
+                line.create(
+                    {
+                        "listing_id": listing.id,
+                        "client_ref": "C-2",
+                        "product_ref": "PA-001",
+                        "product_id": self.product_a.id,
+                        "quantity": 1,
+                        field: -1,
+                        "state": "valid",
+                    }
+                )
 
     def test_multi_lot_pallet_keeps_unknown_lot_and_dlc_line(self):
         """INV-052 unknown data remains represented in a multi-lot pallet."""

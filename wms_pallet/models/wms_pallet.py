@@ -320,6 +320,22 @@ class WmsPallet(models.Model):
                     )
                 )
 
+    @api.constrains("declared_value", "weight")
+    def _check_non_negative_value_and_weight(self):
+        """La valeur déclarée assure la palette (couverture du risque) et le
+        poids la valorise : ni l'une ni l'autre ne peut être négative ; zéro
+        reste permis. Contrôle Python plutôt qu'un CHECK en base, pour ne pas
+        bloquer la mise à jour d'une base qui en porterait déjà."""
+        for pallet in self:
+            if pallet.declared_value < 0:
+                raise ValidationError(
+                    _("Pallet %s: the declared value cannot be negative.") % pallet.name
+                )
+            if pallet.weight < 0:
+                raise ValidationError(
+                    _("Pallet %s: the weight cannot be negative.") % pallet.name
+                )
+
     # Pas de chemin pointé ici : Odoo 19 rejette `lot_line_ids.residual_carton_qty`
     # dans @api.constrains (odoo/orm/models.py) et le journalise en WARNING à
     # chaque chargement. La couverture des écritures **enfant** (create / write /

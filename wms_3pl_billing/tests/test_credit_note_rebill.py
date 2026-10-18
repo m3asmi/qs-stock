@@ -247,28 +247,183 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
         refund.action_post()
         return refund
 
+    def _vat(self, amount, account=None, group=None):
+        """A sale tax of ``amount`` %, booked on ``account`` if given."""
+        values = {"name": "VAT %s" % amount, "amount": amount, "type_tax_use": "sale"}
+        if group:
+            values["tax_group_id"] = group.id
+        tax = self.env["account.tax"].create(values)
+        if account:
+            (tax.invoice_repartition_line_ids | tax.refund_repartition_line_ids).filtered(
+                lambda line: line.repartition_type == "tax"
+            ).account_id = account
+        return tax
+
+    @staticmethod
+    def _tax_by_account(moves):
+        """The tax each account carries over ``moves``, in document terms."""
+        amounts = {}
+        for line in moves.line_ids.filtered("tax_repartition_line_id"):
+            amounts[line.account_id] = round(
+                amounts.get(line.account_id, 0.0)
+                + line.move_id.direction_sign * line.amount_currency,
+                2,
+            )
+        return amounts
+
+    def _assert_credits_settle(self, invoice, credits):
+        """The credit notes credit exactly the invoice's base and the tax of
+        each of its accounts, with no untaxed rounding line."""
+        self.assertAlmostEqual(
+            sum(credits.mapped("amount_untaxed")), invoice.amount_untaxed, places=2
+        )
+        self.assertEqual(self._tax_by_account(credits), self._tax_by_account(invoice))
+        for move in credits:
+            self.assertFalse(
+                move.invoice_line_ids.filtered(lambda line: not line.tax_ids),
+                "no untaxed line settles the rounding",
+            )
+            self.assertTrue(move.company_currency_id.is_zero(sum(move.line_ids.mapped("balance"))))
+            self.assertTrue(move.currency_id.is_zero(sum(move.line_ids.mapped("amount_currency"))))
+        self.assertTrue(invoice.currency_id.is_zero(invoice.amount_residual))
+
+    def _rounded_globally_partials(self, invoice, taxes, count=4):
+        partials = self.env["account.move"]
+        for _index in range(count):
+            partials |= self._plain_credit(
+                invoice, 0.03, taxes=taxes, currency_id=invoice.currency_id.id
+            )
+        return partials
+
     def test_reverse_and_replace_after_a_partial_credit_rounded_globally(self):
         """Taxes rounded on the whole document: the reversal recomputed on its
-        lines would credit a cent more than what remains."""
+        lines would credit two cents of tax more than what remains."""
         self.env.company.tax_calculation_rounding_method = "round_globally"
-        tax = self.env["account.tax"].create(
-            {"name": "VAT 20.001", "amount": 20.001, "type_tax_use": "sale"}
-        )
+        tax = self._vat(20.001)
         self.product.taxes_id = tax
         invoice = self._bill()
         self._approve(invoice)
         # 345 x 20.001 % = 69.00345 -> 69.00; 0.03 x 20.001 % -> 0.01 four
         # times; the 344.88 left would get 68.97945 -> 68.98 of tax, 0.02 more.
         self.assertAlmostEqual(invoice.amount_total, 414.0, places=2)
-        partials = self.env["account.move"]
-        for _index in range(4):
-            partials |= self._plain_credit(invoice, 0.03, taxes=tax)
+        partials = self._rounded_globally_partials(invoice, tax)
         self.assertAlmostEqual(sum(partials.mapped("amount_total")), 0.16, places=2)
         replacement = self._reverse_and_replace(invoice)
         self.assertEqual(len(replacement), 1)
         reversal = invoice.reversal_move_ids - partials
+        self.assertAlmostEqual(reversal.amount_untaxed, 344.88, places=2)
+        self.assertAlmostEqual(reversal.amount_tax, 68.96, places=2)
         self.assertAlmostEqual(reversal.amount_total, 413.84, places=2)
-        self.assertTrue(invoice.currency_id.is_zero(invoice.amount_residual))
+        credits = partials | reversal
+        self.assertAlmostEqual(sum(credits.mapped("amount_untaxed")), 345.0, places=2)
+        self.assertAlmostEqual(sum(credits.mapped("amount_tax")), 69.0, places=2)
+        self._assert_credits_settle(invoice, credits)
+
+    def test_each_tax_account_is_settled_on_its_own(self):
+        """Two taxes of one group on two accounts: one would be over-credited
+        by two cents, the other under-credited by one; neither offsets the
+        other."""
+        self.env.company.tax_calculation_rounding_method = "round_globally"
+        group = self.env["account.tax.group"].create({"name": "VAT split"})
+        account_x, account_y = (
+            self.env["account.account"].create(
+                {"name": name, "code": code, "account_type": "liability_current"}
+            )
+            for name, code in (("VAT X", "445711"), ("VAT Y", "445712"))
+        )
+        tax_x = self._vat(20.001, account_x, group)
+        tax_y = self._vat(10.001, account_y, group)
+        self.product.taxes_id = tax_x | tax_y
+        invoice = self._bill()
+        self._approve(invoice)
+        # X: 69.00 charged, 0.04 credited, 344.88 -> 68.98 (0.02 too much).
+        # Y: 34.50 charged, 0.00 credited, 344.88 -> 34.49 (0.01 too little).
+        self.assertEqual(self._tax_by_account(invoice), {account_x: 69.0, account_y: 34.5})
+        partials = self._rounded_globally_partials(invoice, tax_x | tax_y)
+        self.assertEqual(self._tax_by_account(partials), {account_x: 0.04})
+        self._reverse_and_replace(invoice)
+        reversal = invoice.reversal_move_ids - partials
+        self.assertEqual(
+            self._tax_by_account(reversal), {account_x: 68.96, account_y: 34.5}
+        )
+        self._assert_credits_settle(invoice, partials | reversal)
+
+    def test_a_credit_note_cannot_over_credit_one_tax_account(self):
+        """Within the invoice total, a credit note still cannot credit more
+        tax on one account than the invoice charged there."""
+        group = self.env["account.tax.group"].create({"name": "VAT split"})
+        account_x, account_y = (
+            self.env["account.account"].create(
+                {"name": name, "code": code, "account_type": "liability_current"}
+            )
+            for name, code in (("VAT X", "445721"), ("VAT Y", "445722"))
+        )
+        self.product.taxes_id = self._vat(20.0, account_x, group) | self._vat(
+            10.0, account_y, group
+        )
+        invoice = self._bill()
+        self._approve(invoice)
+        self.assertEqual(self._tax_by_account(invoice), {account_x: 69.0, account_y: 34.5})
+        heavy = self._vat(50.0, account_y, group)
+        # 100 untaxed and 50 of tax on Y: far below the 448.50 total, but
+        # 15.50 more than the 34.50 of tax the invoice charged on Y.
+        with self.assertRaisesRegex(UserError, "more than"):
+            self._plain_credit(invoice, 100.0, taxes=heavy)
+        self.assertFalse(invoice.reversal_move_ids.filtered(lambda m: m.state == "posted"))
+
+    def test_reverse_and_replace_rounded_globally_in_a_foreign_currency(self):
+        """The tax corrected in the invoice's currency keeps its company
+        amount at the invoice's rate: the entry stays balanced in both."""
+        self.env.company.tax_calculation_rounding_method = "round_globally"
+        foreign = self.setup_other_currency("EUR", rates=[("2016-01-01", 2.0)])
+        if foreign == self.env.company.currency_id:
+            foreign = self.setup_other_currency("CHF", rates=[("2016-01-01", 2.0)])
+        self.contract.currency_id = foreign
+        tax = self._vat(20.001)
+        self.product.taxes_id = tax
+        invoice = self._bill()
+        self._approve(invoice)
+        self.assertEqual(invoice.currency_id, foreign)
+        self.assertAlmostEqual(invoice.amount_total, 414.0, places=2)
+        partials = self._rounded_globally_partials(invoice, tax)
+        self._reverse_and_replace(invoice)
+        reversal = invoice.reversal_move_ids - partials
+        self.assertEqual(reversal.currency_id, foreign)
+        self.assertAlmostEqual(reversal.amount_tax, 68.96, places=2)
+        self.assertAlmostEqual(reversal.amount_total, 413.84, places=2)
+        company_currency = reversal.company_currency_id
+        for line in reversal.line_ids.filtered("tax_repartition_line_id"):
+            self.assertAlmostEqual(
+                line.balance,
+                company_currency.round(line.amount_currency / reversal.invoice_currency_rate),
+                places=2,
+            )
+        self._assert_credits_settle(invoice, partials | reversal)
+
+    def test_reverse_and_replace_after_credits_converted_one_by_one(self):
+        """Credits in another currency, converted one by one, leave the
+        reversal a cent of base off what remains: the cent goes on a
+        converted line, not on a rounding line."""
+        invoice, _expected = self._billed_may()
+        other = self.env.ref("base.EUR")
+        if other == invoice.currency_id:
+            other = self.env.ref("base.USD")
+        other.active = True
+        self.env["res.currency.rate"].create(
+            {"currency_id": other.id, "rate": 3.0, "name": "2026-01-01"}
+        )
+        # Two credits of 0.10 at 3: 0.03 each, 0.06 credited. Odoo rounds the
+        # reversal's base on the whole document: 345 - 0.0667 = 344.93, a
+        # cent short of the 344.94 left.
+        partials = self.env["account.move"]
+        for _index in range(2):
+            partials |= self._plain_credit(invoice, 0.1, currency_id=other.id)
+        self.assertEqual(partials.mapped("currency_id"), other)
+        self._reverse_and_replace(invoice)
+        reversal = invoice.reversal_move_ids - partials
+        self.assertAlmostEqual(reversal.amount_untaxed, 344.94, places=2)
+        self.assertAlmostEqual(reversal.amount_total, 344.94, places=2)
+        self.assertEqual(len(reversal.invoice_line_ids), len(invoice.invoice_line_ids) + 2)
 
     def test_reverse_and_replace_after_a_credit_in_another_currency(self):
         invoice, _expected = self._billed_may()
@@ -436,6 +591,27 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
         with self.assertRaises(UserError):
             line.write({"quantity": 99.0})
         self.assertAlmostEqual(refund.amount_untaxed, 172.5, places=2)
+
+    def test_a_posted_credit_note_keeps_its_tax_accounts(self):
+        """Moved to another tax account, or no longer marked as tax, its tax
+        would escape that account's cap."""
+        self.product.taxes_id = self._vat(20.0)
+        invoice = self._bill()
+        self._approve(invoice)
+        refund = self._credit(invoice, ratio=0.5)
+        self._approve(refund)
+        tax_line = refund.line_ids.filtered("tax_repartition_line_id")[:1]
+        self.assertTrue(tax_line)
+        other = self.env["account.account"].create(
+            {"name": "VAT elsewhere", "code": "445729", "account_type": "liability_current"}
+        )
+        account = tax_line.account_id
+        with self.assertRaisesRegex(UserError, "cannot change"):
+            tax_line.write({"account_id": other.id})
+        with self.assertRaisesRegex(UserError, "cannot change"):
+            tax_line.write({"tax_repartition_line_id": False})
+        self.assertEqual(tax_line.account_id, account)
+        self.assertTrue(tax_line.tax_repartition_line_id)
 
     def test_a_plain_credit_note_of_a_3pl_invoice_keeps_its_amount(self):
         """Without a 3PL line, a credit note lacks the approval flag; it still

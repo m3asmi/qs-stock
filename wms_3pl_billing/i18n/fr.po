@@ -1487,14 +1487,44 @@ msgstr ""
 #. odoo-python
 #: code:addons/wms_3pl_billing/models/account_move.py:0
 msgid ""
-"The reversal of invoice %(invoice)s would credit %(credited)s, not the "
-"%(remaining)s that its credit notes leave."
+"The credit notes of invoice %(invoice)s would credit %(credited)s on "
+"%(part)s, more than its %(total)s."
 msgstr ""
-"L'extourne de la facture %(invoice)s créditerait %(credited)s, et non les "
-"%(remaining)s que laissent ses avoirs."
+"Les avoirs de la facture %(invoice)s créditeraient %(credited)s sur "
+"%(part)s, plus que ses %(total)s."
 
 #. module: wms_3pl_billing
 #. odoo-python
 #: code:addons/wms_3pl_billing/models/account_move.py:0
-msgid "Rounding difference"
-msgstr "Écart d'arrondi"
+msgid ""
+"The credit notes of invoice %(invoice)s already credit more than it charged "
+"on %(part)s: it cannot be reversed."
+msgstr ""
+"Les avoirs de la facture %(invoice)s créditent déjà plus qu'elle n'a facturé "
+"sur %(part)s : elle ne peut pas être extournée."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The reversal of invoice %(invoice)s would credit %(credited)s on %(part)s, "
+"not the %(remaining)s that its credit notes leave."
+msgstr ""
+"L'extourne de la facture %(invoice)s créditerait %(credited)s sur %(part)s, "
+"et non les %(remaining)s que laissent ses avoirs."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The rounding left by the reversal of invoice %(invoice)s on %(part)s does "
+"not fall on a single line: it cannot be reversed."
+msgstr ""
+"L'arrondi que laisse l'extourne de la facture %(invoice)s sur %(part)s ne "
+"tombe pas sur une seule ligne : elle ne peut pas être extournée."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "the untaxed amount"
+msgstr "le montant hors taxes"

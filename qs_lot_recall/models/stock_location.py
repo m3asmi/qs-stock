@@ -89,7 +89,11 @@ class StockLocation(models.Model):
                 start=format_datetime(self.env, date_from, dt_format="short"),
                 end=format_datetime(self.env, date_to, dt_format="short"),
             )
-        lots.filtered(lambda lot: lot.qs_hold_state == "available")._qs_decide("hold", reason)
+        # A lot shared by all companies is decided in the location's company, as the
+        # exposure was read there, not in the company the user happens to be active in.
+        lots.with_company(self.company_id or self.env.company).filtered(
+            lambda lot: lot.qs_hold_state == "available"
+        )._qs_decide("hold", reason)
         return lots
 
     def _qs_recall_present_lots(self, date_from, date_to):

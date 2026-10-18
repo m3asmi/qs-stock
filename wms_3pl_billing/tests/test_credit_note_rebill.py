@@ -228,6 +228,51 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
         self._approve(replacement)
         self.assertEqual(self._net(), {"STO": 210.0, "RISK": 105.0, "SERV": 30.0})
 
+    def test_reverse_and_replace_after_a_credit_note_itself_reversed(self):
+        """A partial credit note cancelled by its own reversal credits
+        nothing: the reversal of the invoice credits it in full, not only
+        what the cancelled credit note seemed to leave."""
+        invoice, _expected = self._billed_may()
+        partial = self._credit(invoice, ratio=0.5)
+        self._approve(partial)
+        debit = partial._reverse_moves()
+        self.assertEqual(debit.move_type, "out_invoice")
+        self._approve(debit)
+        self.assertAlmostEqual(debit.amount_total, 172.5, places=2)
+        self._reverse_and_replace(invoice)
+        reversal = invoice.reversal_move_ids - partial
+        self.assertEqual(reversal.state, "posted")
+        self.assertAlmostEqual(reversal.amount_total, invoice.amount_total, places=2)
+        left = invoice._wms_credit_parts_left(partial | debit | reversal, invoice.currency_id)
+        self.assertTrue(all(invoice.currency_id.is_zero(amount) for amount in left.values()), left)
+        self.assertTrue(invoice.currency_id.is_zero(invoice.amount_residual))
+
+    def test_a_full_credit_note_reversed_gives_the_period_back_to_its_invoice(self):
+        """A full credit note cancelled by its own reversal leaves the invoice
+        billed: its period is taken again, and billing it twice is refused."""
+        invoice, _expected = self._billed_may()
+        full = self._credit(invoice)
+        self._approve(full)
+        self.assertFalse(invoice.x_wms_active_contract_period_key)
+        debit = full._reverse_moves()
+        self._approve(debit)
+        self.assertTrue(invoice.x_wms_active_contract_period_key)
+        with self.assertRaisesRegex(ValidationError, "Only one non-cancelled"):
+            self._bill()
+
+    def test_the_period_follows_reversals_at_any_depth(self):
+        """Each reversal down the chain of a full credit note takes the
+        invoice's period back or gives it back, below the depth its key's
+        dependencies reach."""
+        invoice, _expected = self._billed_may()
+        move = invoice
+        for depth, billed in enumerate([False, True, False, True], start=1):
+            move = move._reverse_moves()
+            self._approve(move)
+            self.assertEqual(
+                bool(invoice.x_wms_active_contract_period_key), billed, f"depth {depth}"
+            )
+
     def _plain_credit(self, invoice, price, taxes=None, **values):
         line = {"name": "Goodwill", "quantity": 1.0, "price_unit": price}
         if taxes:
@@ -461,6 +506,243 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
         with self.assertRaisesRegex(UserError, "cannot change"):
             tax_line.with_context(skip_invoice_sync=True).write({"display_type": "cogs"})
         self.assertNotEqual(tax_line.display_type, "cogs")
+
+    def test_a_credit_note_of_a_reversed_credit_note_counts_against_the_invoice(self):
+        """Crediting the reversal of a credit note credits the invoice again:
+        once the invoice is credited in full, it is refused."""
+        invoice, _expected = self._billed_may()
+        partial = self._credit(invoice, ratio=0.5)
+        self._approve(partial)
+        debit = partial._reverse_moves()
+        self._approve(debit)
+        full = self._credit(invoice)
+        self._approve(full)
+        again = debit._reverse_moves()
+        with self.assertRaisesRegex(UserError, "more than"):
+            self._approve(again)
+
+    def test_a_posted_reversal_of_a_credit_note_is_never_reset(self):
+        """Resetting the reversal of a credit note would take back what it
+        gave under the invoice's cap: a posted move of a 3PL reversal tree is
+        corrected by a reversal only, by the superuser too."""
+        invoice, _expected = self._billed_may()
+        partial = self._credit(invoice, ratio=0.5)
+        self._approve(partial)
+        debit = partial._reverse_moves()
+        self._approve(debit)
+        self._approve(self._credit(invoice))
+        with self.assertRaisesRegex(UserError, "cannot be reset to draft"):
+            debit.sudo().button_draft()
+        with self.assertRaisesRegex(UserError, "cannot be cancelled"):
+            debit.sudo().button_cancel()
+        with self.assertRaisesRegex(UserError, "cannot be reset to draft"):
+            debit.sudo().write({"state": "draft"})
+        self.assertEqual(debit.state, "posted")
+        # The batch reset catches the refusal and resets the others: the
+        # reversal stays posted, refused before Odoo deletes its analytic
+        # entries.
+        other = self.env["account.move"].create(
+            {
+                "move_type": "out_invoice",
+                "partner_id": self.owner.id,
+                "invoice_date": self.period_end,
+                "invoice_line_ids": [
+                    Command.create({"name": "Other", "quantity": 1.0, "price_unit": 1.0})
+                ],
+            }
+        )
+        other.action_post()
+        project_plan, _other_plans = self.env["account.analytic.plan"]._get_all_plans()
+        analytic = self.env["account.analytic.line"].create(
+            {
+                "name": "Kept",
+                "amount": 1.0,
+                "account_id": self.env["account.analytic.account"]
+                .create({"name": "Kept", "plan_id": project_plan.id})
+                .id,
+                "move_line_id": debit.invoice_line_ids[:1].id,
+            }
+        )
+        (debit | other).sudo().action_reset_selected_to_draft()
+        self.assertEqual(other.state, "draft")
+        self.env.invalidate_all()
+        self.assertEqual(debit.state, "posted")
+        self.assertTrue(analytic.exists(), "the refused reset keeps its analytic entries")
+
+    def test_a_credit_note_under_a_draft_reversal_still_counts(self):
+        """A posted credit note of a reversal left in draft still credits
+        the invoice: a later credit note cannot use its room."""
+        invoice, _expected = self._billed_may()
+        partial = self._credit(invoice, ratio=0.25)
+        self._approve(partial)
+        debit = partial._reverse_moves()
+        self._approve(debit._reverse_moves())
+        self.assertEqual(debit.state, "draft")
+        rest = self._credit(invoice, ratio=0.75)
+        with self.assertRaisesRegex(UserError, "more than"):
+            self._approve(rest)
+        # Nor can the draft reversal be deleted, which would unlink it.
+        with self.assertRaisesRegex(UserError, "cannot be deleted"):
+            debit.sudo().unlink()
+
+    def test_a_posted_debit_reversal_is_never_deleted(self):
+        """Deleting the posted reversal of a credit note would take back what
+        it gave under the invoice's cap, with no posting to check it."""
+        invoice, _expected = self._billed_may()
+        refund = self._plain_credit(invoice, 50.0)
+        debit = refund._reverse_moves()
+        debit.action_post()
+        self._plain_credit(invoice, invoice.amount_total)
+        with self.assertRaisesRegex(UserError, "cannot be deleted"):
+            debit.sudo().with_context(force_delete=True).unlink()
+
+    def _plain_move(self, price, move_type="out_invoice", reversed_entry=None):
+        move = self.env["account.move"].create(
+            {
+                "move_type": move_type,
+                "partner_id": self.owner.id,
+                "reversed_entry_id": reversed_entry.id if reversed_entry else False,
+                "invoice_date": self.period_end,
+                "invoice_line_ids": [
+                    Command.create({"name": "Other", "quantity": 1.0, "price_unit": price})
+                ],
+            }
+        )
+        move.action_post()
+        return move
+
+    def test_a_3pl_invoice_never_moves_under_another_move(self):
+        """Linked under another move, a 3PL invoice would leave the root of
+        its own credit notes, and with it their cap."""
+        invoice, _expected = self._billed_may()
+        other = self._plain_move(10.0, move_type="out_refund")
+        with self.assertRaisesRegex(UserError, "cannot change"):
+            invoice.write({"reversed_entry_id": other.id})
+        self._plain_credit(invoice, invoice.amount_total)
+        with self.assertRaisesRegex(UserError, "more than"):
+            self._plain_credit(invoice, invoice.amount_total)
+
+    def test_a_credit_note_of_a_credit_note_counts_against_the_invoice(self):
+        """A credit note linked to a credit note, or to a debit, of a 3PL
+        invoice credits that invoice: counted when posted, and after."""
+        invoice, _expected = self._billed_may()
+        first = self._plain_credit(invoice, 100.0)
+        self._plain_move(invoice.amount_total - 100.0, "out_refund", first)
+        debit = self._plain_move(10.0, "out_invoice", invoice)
+        with self.assertRaisesRegex(UserError, "more than"):
+            self._plain_move(10.0, "out_refund", debit)
+        with self.assertRaisesRegex(UserError, "more than"):
+            self._plain_credit(invoice, 10.0)
+
+    def test_a_reversed_move_never_joins_a_3pl_invoice_with_its_reversals(self):
+        """A credit note reset to draft keeps its reversals: linked under a
+        3PL invoice, they would credit it without the cap."""
+        invoice, _expected = self._billed_may()
+        other = self._plain_move(10.0)
+        refund = self._plain_move(10.0, "out_refund", other)
+        debit = refund._reverse_moves()
+        debit.action_post()
+        big = debit._reverse_moves()
+        big.invoice_line_ids.quantity = 100.0
+        big.action_post()
+        refund.button_draft()
+        with self.assertRaisesRegex(UserError, "cannot change"):
+            refund.write({"reversed_entry_id": invoice.id})
+        # Not through the superuser either.
+        with self.assertRaisesRegex(UserError, "cannot change"):
+            refund.sudo().write({"reversed_entry_id": invoice.id})
+
+    def test_a_posted_replacement_is_never_reset_under_its_credit_notes(self):
+        """Reset and lowered, a 3PL invoice would stay under the credit notes
+        it already has: a posted 3PL invoice is never reset, by the DG or the
+        superuser either."""
+        invoice, _expected = self._billed_may()
+        replacement = self._reverse_and_replace(invoice)
+        self._approve(replacement)
+        self._approve(self._credit(replacement))
+        with self.assertRaisesRegex(UserError, "cannot be reset to draft"):
+            replacement.sudo().button_draft()
+        with self.assertRaisesRegex(UserError, "cannot change"):
+            replacement.sudo().invoice_line_ids.write({"quantity": 0.5})
+        self.assertEqual(replacement.state, "posted")
+
+    def test_an_invoice_made_3pl_after_its_credit_notes_is_capped(self):
+        """A plain invoice credited beyond its total cannot be given a 3PL
+        line: it would become a 3PL invoice over its cap."""
+        other = self._plain_move(10.0)
+        self._plain_move(500.0, "out_refund", other)
+        other.button_draft()
+        # No savepoint of the test around the write: a caller that catches
+        # the refusal keeps nothing of it.
+        try:
+            other.invoice_line_ids.write({"contract_line_id": self.line.id})
+        except UserError as error:
+            self.assertIn("more than", str(error))
+        else:
+            self.fail("the 3PL line was accepted")
+        self.env.invalidate_all()
+        self.assertFalse(other.x_wms_needs_approval)
+        self.assertFalse(other.invoice_line_ids.contract_line_id)
+
+    def test_reversal_links_that_loop_end_the_root_search(self):
+        """Odoo lets two drafts reverse each other: the root search ends."""
+        first = self.env["account.move"].create(
+            {"move_type": "out_refund", "partner_id": self.owner.id}
+        )
+        second = self.env["account.move"].create(
+            {"move_type": "out_refund", "partner_id": self.owner.id, "reversed_entry_id": first.id}
+        )
+        first.reversed_entry_id = second
+        self.assertFalse(first._wms_3pl_invoices_above())
+        self.assertFalse(second._wms_credits_a_3pl_invoice())
+
+    def test_switching_the_type_of_a_reversed_credit_note_is_capped(self):
+        """A draft credit note turned into an invoice makes its posted
+        reversal stop giving back: refused when the invoice's credit notes
+        then exceed it, its number kept."""
+        invoice, _expected = self._billed_may()
+        refund = self.env["account.move"].create(
+            {
+                "move_type": "out_refund",
+                "partner_id": self.owner.id,
+                "reversed_entry_id": invoice.id,
+                "invoice_date": self.period_end,
+                "invoice_line_ids": [
+                    Command.create({"name": "Goodwill", "quantity": 1.0, "price_unit": 40.0})
+                ],
+            }
+        )
+        refund._reverse_moves().action_post()
+        self._plain_credit(invoice, invoice.amount_total + 40.0)
+        name = refund.name
+        with self.assertRaisesRegex(UserError, "more than"):
+            refund.action_switch_move_type()
+        self.assertEqual(refund.move_type, "out_refund")
+        self.assertEqual(refund.name, name)
+        # Posted, a move of the tree never switches.
+        with self.assertRaisesRegex(UserError, "cannot be switched"):
+            invoice.sudo().action_switch_move_type()
+
+    def test_a_3pl_invoice_under_a_plain_root_still_caps_its_credits(self):
+        """A 3PL invoice that itself reverses a plain credit note caps its own
+        credit notes, whatever the plain root above it."""
+        other = self._plain_move(10.0)
+        refund = self._plain_move(10.0, "out_refund", other)
+        middle = refund._reverse_moves()
+        middle.invoice_line_ids.write({"contract_line_id": self.line.id})
+        self.assertTrue(middle.x_wms_needs_approval)
+        self._approve(middle)
+        with self.assertRaisesRegex(UserError, "more than"):
+            self._plain_move(middle.amount_total + 50.0, "out_refund", middle)
+
+    def test_the_lines_of_a_posted_debit_reversal_are_never_deleted(self):
+        """Deleting the lines of a posted reversal of a credit note would
+        empty what it gives back under the cap."""
+        invoice, _expected = self._billed_may()
+        debit = self._plain_credit(invoice, 50.0)._reverse_moves()
+        debit.action_post()
+        with self.assertRaisesRegex(UserError, "cannot be deleted"):
+            debit.line_ids.with_context(force_delete=True, dynamic_unlink=True).unlink()
 
     def test_reverse_and_replace_rounded_globally_in_a_foreign_currency(self):
         """The tax corrected in the invoice's currency keeps its company
@@ -826,3 +1108,122 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
         with self.assertRaisesRegex(UserError, "cannot change"):
             refund.invoice_line_ids.write({"quantity": 99.0})
         self.assertAlmostEqual(refund.amount_untaxed, 10.0, places=2)
+        # Its reversal gives back under the same cap: its amount holds too.
+        debit = refund._reverse_moves()
+        debit.action_post()
+        self.assertEqual(debit.state, "posted")
+        with self.assertRaisesRegex(UserError, "cannot change"):
+            debit.invoice_line_ids.write({"quantity": 0.0})
+        self.assertAlmostEqual(debit.amount_untaxed, 10.0, places=2)
+
+    # ── a posted move of a 3PL reversal tree is corrected by reversal only ──
+
+    def test_a_posted_debit_reversal_keeps_the_type_of_its_lines(self):
+        """Typed as a cost of goods, a line leaves both the base and the tax
+        of its move (``_compute_amount``): the give-back would vanish."""
+        invoice, _expected = self._billed_may()
+        debit = self._plain_credit(invoice, 50.0)._reverse_moves()
+        debit.action_post()
+        with self.assertRaisesRegex(UserError, "cannot change: display_type"):
+            debit.sudo().invoice_line_ids.with_context(skip_invoice_sync=True).write(
+                {"display_type": "cogs"}
+            )
+        self.assertAlmostEqual(debit.amount_untaxed, 50.0, places=2)
+
+    def test_a_posted_3pl_tree_keeps_its_totals_and_its_approval_flag(self):
+        """The stored totals the cap reads, and the flag that makes a tree
+        3PL, do not change on a posted entry, for the superuser either."""
+        invoice, _expected = self._billed_may()
+        refund = self._plain_credit(invoice, 50.0)
+        with self.assertRaisesRegex(UserError, "cannot be"):
+            refund.sudo().with_context(skip_invoice_sync=True).write({"amount_untaxed": 0.0})
+        self.assertAlmostEqual(refund.amount_untaxed, 50.0, places=2)
+        with self.assertRaisesRegex(UserError, "cannot be"):
+            invoice.sudo().write({"x_wms_needs_approval": False})
+        self.assertTrue(invoice.x_wms_needs_approval)
+        # Nor the unit of a line, from which Odoo would recompute its price.
+        line = refund.invoice_line_ids[:1]
+        with self.assertRaisesRegex(UserError, "cannot change"):
+            line.with_context(skip_invoice_sync=True).write(
+                {"product_uom_id": self.env.ref("uom.product_uom_dozen").id}
+            )
+
+    def test_a_posted_3pl_entry_takes_no_new_line_nor_new_date(self):
+        invoice, _expected = self._billed_may()
+        refund = self._plain_credit(invoice, 50.0)
+        receivable = refund.line_ids.filtered(
+            lambda line: line.display_type == "payment_term"
+        )[:1].account_id
+        with self.assertRaisesRegex(UserError, "cannot be added"):
+            self.env["account.move.line"].sudo().with_context(
+                skip_invoice_sync=True, check_move_validity=False
+            ).create(
+                [
+                    {
+                        "move_id": refund.id,
+                        "name": "More",
+                        "balance": -10.0,
+                        "account_id": refund.invoice_line_ids[:1].account_id.id,
+                    },
+                    {
+                        "move_id": refund.id,
+                        "name": "More",
+                        "balance": 10.0,
+                        "account_id": receivable.id,
+                    },
+                ]
+            )
+        # The cost of goods sold lines Odoo adds once posted stay out of the
+        # totals the cap reads: they are added.
+        cogs_account = refund.invoice_line_ids[:1].account_id
+        cogs = self.env["account.move.line"].sudo().with_context(
+            skip_invoice_sync=True, check_move_validity=False
+        ).create(
+            [
+                {"move_id": refund.id, "name": "COGS", "balance": 5.0,
+                 "account_id": cogs_account.id, "display_type": "cogs"},
+                {"move_id": refund.id, "name": "COGS", "balance": -5.0,
+                 "account_id": cogs_account.id, "display_type": "cogs"},
+            ]
+        )
+        self.assertAlmostEqual(refund.amount_untaxed, 50.0, places=2)
+        # Once there, they do not leave the posted entry.
+        plain = self.env["account.move"].create({"move_type": "entry"})
+        with self.assertRaisesRegex(UserError, "cannot change"):
+            cogs.with_context(skip_invoice_sync=True).write({"move_id": plain.id})
+        # Dated elsewhere, it would convert at another rate.
+        with self.assertRaisesRegex(UserError, "cannot be changed"):
+            refund.sudo().with_context(skip_readonly_check=True).write(
+                {"invoice_date": datetime.date(2020, 1, 1)}
+            )
+        self.assertEqual(refund.invoice_date, self.period_end)
+
+    def test_the_dg_never_resets_a_posted_3pl_invoice(self):
+        """A posted 3PL invoice is corrected by "Reverse and create invoice",
+        which stays the DG's path."""
+        invoice, _expected = self._billed_may()
+        dg = new_test_user(
+            self.env,
+            login="credit_rebill_dg_reset",
+            groups="base.group_user,account.group_account_manager,"
+            "wms_3pl_billing.group_resp_admin,wms_3pl_billing.group_dg",
+            company_id=self.env.company.id,
+        )
+        with self.assertRaisesRegex(UserError, "cannot be reset to draft"):
+            invoice.with_user(dg).button_draft()
+        with self.assertRaisesRegex(UserError, "cannot be deleted"):
+            invoice.sudo().with_context(force_delete=True).unlink()
+        replacement = self._reverse_and_replace(invoice.with_user(dg))
+        self.assertEqual(replacement.state, "draft")
+
+    def test_a_never_posted_credit_note_stays_free(self):
+        """A draft credit note of a 3PL invoice, never posted, is changed or
+        deleted at will: it credits nothing yet."""
+        invoice, _expected = self._billed_may()
+        draft = self._credit(invoice, ratio=0.5)
+        storage = draft.invoice_line_ids.filtered(
+            lambda line: line.wms_billing_code == "STO"
+        )
+        storage.quantity = 0.25
+        draft.unlink()
+        self.assertFalse(draft.exists())

@@ -1550,3 +1550,51 @@ msgstr ""
 #: code:addons/wms_3pl_billing/models/account_move.py:0
 msgid "the untaxed amount"
 msgstr "le montant hors taxes"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"%(move)s cannot be %(operation)s: it is a posted entry of a 3PL invoice or "
+"of its credit notes, which is corrected by a reversal only."
+msgstr ""
+"%(move)s ne peut pas être %(operation)s : c'est une pièce comptabilisée "
+"d'une facture 3PL ou de ses avoirs, qui ne se corrige que par une extourne."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"%(move)s cannot be deleted: it is reversed by %(reversals)s, which count "
+"against a 3PL invoice."
+msgstr ""
+"%(move)s ne peut pas être supprimée : elle est extournée par %(reversals)s, "
+"qui comptent sous le plafond d'une facture 3PL."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The lines of the posted entry %(move)s cannot be %(operation)s: it counts "
+"under the credit cap of a 3PL invoice."
+msgstr ""
+"Les lignes de la pièce comptabilisée %(move)s ne peuvent pas être "
+"%(operation)s : elle compte sous le plafond des avoirs d'une facture 3PL."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "added"
+msgstr "ajoutées"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "changed"
+msgstr "modifiée"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "switched to another type"
+msgstr "changée de type"

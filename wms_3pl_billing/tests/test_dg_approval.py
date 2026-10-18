@@ -233,31 +233,29 @@ class TestDgApproval(TestWmsInvoiceGenerationBase):
             "a failed posting records no approval",
         )
 
-    def test_a_reset_invoice_needs_a_new_check_and_dg_approval(self):
+    def test_a_posted_3pl_invoice_is_never_reset_even_by_the_dg(self):
+        """A posted 3PL invoice is corrected by "Reverse and create invoice":
+        its replacement goes through the check and the DG approval again."""
         move = self._checked_invoice()
         move.with_user(self.dg).action_wms_invoice_confirm()
         self.assertEqual(_states(move), ("posted", "invoiced"))
 
         with self.assertRaises(UserError):
             move.with_user(self.finance).button_draft()
+        with self.assertRaisesRegex(UserError, "cannot be reset to draft"):
+            move.with_user(self.dg).button_draft()
+
         self.assertEqual(_states(move), ("posted", "invoiced"))
 
-        move.with_user(self.dg).button_draft()
-
-        self.assertEqual(_states(move), ("draft", "draft"))
-        self._assert_no_path_posts(move)
-        self.assertEqual(move.x_wms_validation_state, "draft")
-
-    def test_a_direct_reset_write_also_clears_the_approval(self):
+    def test_a_direct_reset_write_is_refused_too(self):
         move = self._checked_invoice()
         move.with_user(self.dg).action_wms_invoice_confirm()
         with self.assertRaises(UserError):
             move.with_user(self.finance).write({"state": "draft"})
+        with self.assertRaisesRegex(UserError, "cannot be reset to draft"):
+            move.with_user(self.dg).write({"state": "draft"})
 
-        move.with_user(self.dg).write({"state": "draft"})
-
-        self.assertEqual(_states(move), ("draft", "draft"))
-        self._assert_no_path_posts(move)
+        self.assertEqual(_states(move), ("posted", "invoiced"))
 
     def test_a_plain_invoice_is_not_gated(self):
         """Only 3PL invoices wait for the DG: an ordinary invoice posts as usual."""

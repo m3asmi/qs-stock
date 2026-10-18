@@ -192,6 +192,12 @@ class TestDraftInvoiceAmountLock(DraftInvoiceCase):
             groups="base.group_user,account.group_account_manager",
             company_id=cls.env.company.id,
         )
+        cls.invoicer = new_test_user(
+            cls.env,
+            login="draft_lock_invoicer",
+            groups="base.group_user,account.group_account_invoice",
+            company_id=cls.env.company.id,
+        )
         cls.fiscal_position = cls.env["account.fiscal.position"].create(
             {"name": "Draft lock exempt"}
         )
@@ -271,6 +277,386 @@ class TestDraftInvoiceAmountLock(DraftInvoiceCase):
         self._approve(self.move)
         self.assertAlmostEqual(self.move.amount_total, self.total, places=2)
 
+    def test_tax_lines_cannot_be_changed_through_the_invoice(self):
+        """Through the invoice's own write too, its tax lines keep their
+        amount and their account: an invoicing user raised the total of a
+        draft by 10 and an accountant moved its VAT to an income account, and
+        the approval posted both (probe P199)."""
+        invoicer = self.invoicer
+        tax_line = self.move.line_ids.filtered(lambda line: line.display_type == "tax")[:1]
+        self.assertTrue(tax_line)
+        tax_account = tax_line.account_id
+        income = self.company_data["default_account_revenue"]
+        amount = {"amount_currency": tax_line.amount_currency - 10.0}
+        for user in (invoicer, self.accountant):
+            for field_name in ("line_ids", "invoice_line_ids"):
+                with self.subTest(user=user.login, field=field_name):
+                    with self.assertRaisesRegex(UserError, "month-end billing"):
+                        self.move.with_user(user).write(
+                            {field_name: [Command.update(tax_line.id, amount)]}
+                        )
+        with self.assertRaisesRegex(UserError, "month-end billing"):
+            tax_line.with_user(self.accountant).write({"account_id": income.id})
+        with self.assertRaisesRegex(UserError, "month-end billing"):
+            self.move.with_user(self.accountant).write(
+                {"line_ids": [Command.update(tax_line.id, {"account_id": income.id})]}
+            )
+        # Through another invoice's write: Odoo runs the command on the line
+        # id it gets, whichever invoice holds it.
+        other = self.env["account.move"].create(
+            {"move_type": "out_invoice", "partner_id": self.move.partner_id.id}
+        )
+        with self.assertRaisesRegex(UserError, "month-end billing"):
+            other.with_user(self.accountant).write(
+                {"line_ids": [Command.update(tax_line.id, {"account_id": income.id})]}
+            )
+        # Taking the tax line out of the draft by a link, synchronisation off.
+        unsynced = other.with_user(self.accountant).with_context(
+            check_move_validity=False, skip_invoice_sync=True
+        )
+        with self.assertRaisesRegex(UserError, "month-end billing"):
+            unsynced.write({"line_ids": [Command.link(tax_line.id)]})
+        # Adding a line that the context makes a tax line.
+        with self.assertRaisesRegex(UserError, "month-end billing"):
+            self.move.with_user(self.accountant).with_context(
+                default_display_type="tax",
+                check_move_validity=False,
+                skip_invoice_sync=True,
+            ).write(
+                {
+                    "line_ids": [
+                        Command.create(
+                            {
+                                "name": "Hand tax",
+                                "account_id": income.id,
+                                "tax_repartition_line_id": tax_line.tax_repartition_line_id.id,
+                                "balance": -5.0,
+                                "amount_currency": -5.0,
+                            }
+                        )
+                    ]
+                }
+            )
+        # A command nested in a new note line, reaching the tax line: refused,
+        # by whichever guard meets it first.
+        with self.assertRaises(UserError):
+            self.move.with_user(self.accountant).with_context(
+                skip_invoice_sync=True
+            ).write(
+                {
+                    "invoice_line_ids": [
+                        Command.create(
+                            {
+                                "display_type": "line_note",
+                                "name": "Note",
+                                "wms_regularisation_line_ids": [
+                                    Command.update(tax_line.id, {"account_id": income.id})
+                                ],
+                            }
+                        )
+                    ]
+                }
+            )
+        # The same, moving the tax amount and the receivable together.
+        receivable = self.move.line_ids.filtered(
+            lambda line: line.display_type == "payment_term"
+        )[:1]
+        with self.assertRaises(UserError):
+            self.move.with_user(self.accountant).with_context(
+                skip_invoice_sync=True, check_move_validity=False
+            ).write(
+                {
+                    "invoice_line_ids": [
+                        Command.create(
+                            {
+                                "display_type": "line_note",
+                                "name": "Note",
+                                "wms_regularisation_line_ids": [
+                                    Command.update(
+                                        tax_line.id,
+                                        {
+                                            "amount_currency": tax_line.amount_currency - 10.0,
+                                            "balance": tax_line.balance - 10.0,
+                                        },
+                                    ),
+                                    Command.update(
+                                        receivable.id,
+                                        {
+                                            "amount_currency": receivable.amount_currency + 10.0,
+                                            "balance": receivable.balance + 10.0,
+                                        },
+                                    ),
+                                ],
+                            }
+                        )
+                    ]
+                }
+            )
+        # The same, nested in another invoice's write.
+        with self.assertRaises(UserError):
+            other.with_user(self.accountant).with_context(
+                skip_invoice_sync=True, check_move_validity=False
+            ).write(
+                {
+                    "invoice_line_ids": [
+                        Command.create(
+                            {
+                                "display_type": "line_note",
+                                "name": "Note",
+                                "wms_regularisation_line_ids": [
+                                    Command.update(
+                                        tax_line.id,
+                                        {
+                                            "amount_currency": tax_line.amount_currency - 10.0,
+                                            "balance": tax_line.balance - 10.0,
+                                        },
+                                    ),
+                                    Command.update(
+                                        receivable.id,
+                                        {
+                                            "amount_currency": receivable.amount_currency + 10.0,
+                                            "balance": receivable.balance + 10.0,
+                                        },
+                                    ),
+                                ],
+                            }
+                        )
+                    ]
+                }
+            )
+        self.assertEqual(tax_line.move_id, self.move)
+        self.assertEqual(tax_line.account_id, tax_account)
+        self.assertAlmostEqual(self.move.amount_total, self.total, places=2)
+        self._approve(self.move)
+        self.assertAlmostEqual(self.move.amount_total, self.total, places=2)
+        self.assertEqual(
+            self.move.line_ids.filtered(lambda line: line.display_type == "tax").account_id,
+            tax_account,
+        )
+
+    def test_tax_lines_cannot_be_changed_line_by_line(self):
+        """The lock sits on the lines themselves: written, created or deleted
+        directly, or taken by another invoice's set, whatever the context."""
+        tax_line = self.move.line_ids.filtered(lambda line: line.display_type == "tax")[:1]
+        income = self.company_data["default_account_revenue"]
+        other = self.env["account.move"].create(
+            {"move_type": "out_invoice", "partner_id": self.move.partner_id.id}
+        )
+        unsynced = {
+            "check_move_validity": False,
+            "skip_invoice_sync": True,
+            "dynamic_unlink": True,
+        }
+        hand_tax = {
+            "move_id": self.move.id,
+            "name": "Hand tax",
+            "account_id": income.id,
+            "tax_repartition_line_id": tax_line.tax_repartition_line_id.id,
+            "balance": -5.0,
+            "amount_currency": -5.0,
+        }
+        for user in (self.invoicer, self.accountant):
+            Line = self.env["account.move.line"].with_user(user).with_context(**unsynced)
+            line = tax_line.with_user(user).with_context(**unsynced)
+            for vals in (
+                {"amount_currency": tax_line.amount_currency - 10.0},
+                {"account_id": income.id},
+                {"move_id": other.id},
+            ):
+                with self.subTest(user=user.login, vals=vals):
+                    with self.assertRaisesRegex(UserError, "month-end billing"):
+                        line.write(vals)
+            for vals in (dict(hand_tax, display_type="tax"), hand_tax):
+                with self.subTest(user=user.login, create=vals):
+                    with self.assertRaisesRegex(UserError, "month-end billing"):
+                        Line.create([vals])
+            with self.subTest(user=user.login, unlink=True):
+                with self.assertRaisesRegex(UserError, "month-end billing"):
+                    line.unlink()
+            with self.subTest(user=user.login, set=True):
+                with self.assertRaisesRegex(UserError, "month-end billing"):
+                    other.with_user(user).with_context(**unsynced).write(
+                        {"line_ids": [Command.set(tax_line.ids)]}
+                    )
+        self.assertEqual(tax_line.move_id, self.move)
+        self.assertAlmostEqual(self.move.amount_total, self.total, places=2)
+
+    def test_taxed_line_added_by_hand_resyncs_the_taxes(self):
+        """A product line added by hand, through the invoice or directly, is
+        billed with its taxes: Odoo rewrites the tax lines for it."""
+        taxes = self.storage.tax_ids
+        self.assertTrue(taxes)
+        untaxed, tax = self.move.amount_untaxed, self.move.amount_tax
+        self.move.with_user(self.invoicer).write(
+            {
+                "invoice_line_ids": [
+                    Command.create(
+                        {
+                            "product_id": self.product.id,
+                            "name": "Palette reconditionnée",
+                            "quantity": 2.0,
+                            "price_unit": 50.0,
+                            "tax_ids": [Command.set(taxes.ids)],
+                        }
+                    )
+                ]
+            }
+        )
+        self.env["account.move.line"].with_user(self.accountant).create(
+            [
+                {
+                    "move_id": self.move.id,
+                    "product_id": self.product.id,
+                    "quantity": 1.0,
+                    "price_unit": 20.0,
+                    "tax_ids": [Command.set(taxes.ids)],
+                }
+            ]
+        )
+        added = self.move.invoice_line_ids - self.storage
+        self.assertEqual(len(added), 2)
+        self.assertAlmostEqual(self.move.amount_untaxed, untaxed + 120.0, places=2)
+        self.assertAlmostEqual(
+            self.move.amount_tax,
+            tax + sum(added.mapped("price_total")) - sum(added.mapped("price_subtotal")),
+            places=2,
+        )
+        self.assertGreater(self.move.amount_tax, tax)
+        tax_lines = self.move.line_ids.filtered(lambda line: line.display_type == "tax")
+        self.assertAlmostEqual(
+            -sum(tax_lines.mapped("amount_currency")), self.move.amount_tax, places=2
+        )
+        total = self.move.amount_total
+        self._approve(self.move)
+        self.assertAlmostEqual(self.move.amount_total, total, places=2)
+
+    def test_label_and_header_stay_editable(self):
+        """A label, through the invoice or not, and the reference, in one
+        write or apart: nothing that sets the billed total."""
+        self.move.with_user(self.invoicer).write(
+            {"invoice_line_ids": [Command.update(self.storage.id, {"name": "Mai"})]}
+        )
+        self.assertEqual(self.storage.name, "Mai")
+        self.move.with_user(self.accountant).write({"ref": "PO 42", "narration": "Merci"})
+        self.assertEqual(self.move.ref, "PO 42")
+        self.move.with_user(self.invoicer).write(
+            {
+                "ref": "PO 43",
+                "invoice_line_ids": [Command.update(self.storage.id, {"name": "Juin"})],
+            }
+        )
+        self.assertEqual((self.move.ref, self.storage.name), ("PO 43", "Juin"))
+        self.assertAlmostEqual(self.move.amount_total, self.total, places=2)
+
+    def test_a_line_added_by_hand_only_picks_existing_taxes(self):
+        """A nested update of a tax, carried by a line added by hand, would
+        move the tax's account before the resynchronisation reads it."""
+        tax = self.storage.tax_ids[:1]
+        repartition = tax.invoice_repartition_line_ids.filtered(
+            lambda line: line.repartition_type == "tax"
+        )[:1]
+        account = repartition.account_id
+        income = self.company_data["default_account_revenue"]
+        with self.assertRaises(UserError):
+            self.move.with_user(self.accountant).write(
+                {
+                    "invoice_line_ids": [
+                        Command.create(
+                            {
+                                "product_id": self.product.id,
+                                "name": "Zero",
+                                "quantity": 1.0,
+                                "price_unit": 0.0,
+                                "tax_ids": [
+                                    Command.update(
+                                        tax.id,
+                                        {
+                                            "invoice_repartition_line_ids": [
+                                                Command.update(
+                                                    repartition.id,
+                                                    {"account_id": income.id},
+                                                )
+                                            ]
+                                        },
+                                    ),
+                                    Command.set(tax.ids),
+                                ],
+                            }
+                        )
+                    ]
+                }
+            )
+        self.assertEqual(repartition.account_id, account)
+
+    def test_synchronisation_state_cannot_be_given_by_hand(self):
+        """Odoo's resynchronisation reads what its dirty flags and needed
+        values hold: given by hand with a label, or on a line added by hand,
+        they would make it create a line whose nested command moves the tax
+        to an income account (review of 2026-10-18)."""
+        tax_line = self.move.line_ids.filtered(lambda line: line.display_type == "tax")[:1]
+        tax_account = tax_line.account_id
+        income = self.company_data["default_account_revenue"]
+        crafted = {
+            "discount_allocation_dirty": True,
+            "discount_allocation_needed": [
+                (
+                    {
+                        "move_id": self.move.id,
+                        "account_id": income.id,
+                        "currency_rate": self.storage.currency_rate,
+                    },
+                    {
+                        "display_type": "discount",
+                        "name": "Discount",
+                        "amount_currency": 0.0,
+                        "balance": 0.0,
+                        "wms_regularisation_line_ids": [
+                            Command.update(tax_line.id, {"account_id": income.id})
+                        ],
+                    },
+                )
+            ],
+        }
+        storage = self.storage.with_user(self.accountant)
+        with self.assertRaisesRegex(UserError, "month-end billing"):
+            storage.write(dict(crafted, name="Mai"))
+        with self.assertRaisesRegex(UserError, "month-end billing"):
+            self.move.with_user(self.accountant).write(
+                {"invoice_line_ids": [Command.update(self.storage.id, dict(crafted, name="Mai"))]}
+            )
+        added = dict(
+            crafted, product_id=self.product.id, quantity=1.0, price_unit=5.0
+        )
+        with self.assertRaisesRegex(UserError, "month-end billing"):
+            self.move.with_user(self.accountant).write(
+                {"invoice_line_ids": [Command.create(added)]}
+            )
+        with self.assertRaisesRegex(UserError, "month-end billing"):
+            self.env["account.move.line"].with_user(self.accountant).create(
+                [dict(added, move_id=self.move.id)]
+            )
+        self.assertEqual(tax_line.account_id, tax_account)
+        self.assertEqual(self.move.invoice_line_ids, self.storage)
+        self.assertAlmostEqual(self.move.amount_total, self.total, places=2)
+
+    def test_addition_mixed_with_another_change_is_refused(self):
+        """An addition goes alone: with an update, a label or a header change
+        in the same write, the whole write is refused."""
+        added = Command.create(
+            {"product_id": self.product.id, "quantity": 1.0, "price_unit": 5.0}
+        )
+        for vals in (
+            {"invoice_line_ids": [added, Command.update(self.storage.id, {"quantity": 42.0})]},
+            {"invoice_line_ids": [added, Command.update(self.storage.id, {"name": "Mai"})]},
+            {"invoice_line_ids": [added], "ref": "PO 42"},
+        ):
+            with self.subTest(vals=vals):
+                with self.assertRaisesRegex(UserError, "month-end billing"):
+                    self.move.with_user(self.invoicer).write(vals)
+        self.assertEqual(self.move.invoice_line_ids, self.storage)
+        self.assertEqual(self.storage.quantity, 21.0)
+        self.assertAlmostEqual(self.move.amount_total, self.total, places=2)
+
     def test_replacement_draft_stays_editable(self):
         """The replacement of "Reverse and create invoice" is where the
         correction is made, before its approval."""
@@ -289,6 +675,12 @@ class TestDraftInvoiceAmountLock(DraftInvoiceCase):
             lambda line: line.contract_line_id == self.line
         )
         self.assertEqual(storage.tax_ids, self.storage.tax_ids)
+        # Its tax lines too, through the invoice.
+        tax_line = replacement.line_ids.filtered(lambda line: line.display_type == "tax")[:1]
+        self.assertTrue(tax_line)
+        income = self.company_data["default_account_revenue"]
+        replacement.write({"line_ids": [Command.update(tax_line.id, {"account_id": income.id})]})
+        self.assertEqual(tax_line.account_id, income)
         replacement.write(
             {
                 "fiscal_position_id": self.fiscal_position.id,

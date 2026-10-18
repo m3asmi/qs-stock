@@ -586,7 +586,8 @@ class TestWmsOverrunInsuranceRegularisation(TestWmsOverrunInsuranceBase):
             reg_line.action_wms_regularise_overrun_insurance()
 
     def test_a_line_without_a_frozen_basis_is_not_regularisable(self):
-        self.origin.write({"wms_surplus_basis": False})
+        # The basis is frozen evidence: only a privileged write removes it.
+        self.origin.sudo().write({"wms_surplus_basis": False})
 
         with self.assertRaises(UserError):
             self.origin._wms_assert_regularisable_surplus_line()

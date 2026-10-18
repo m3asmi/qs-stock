@@ -148,7 +148,33 @@ class StockPicking(models.Model):
     def write(self, vals):
         if "wms_first_scan_datetime" in vals and not has_first_scan_guard(self):
             raise AccessError(_("The first scan of a delivery is set by the scan."))
+        if vals.get("picking_type_id"):
+            self._wms_check_type_keeps_scan(vals["picking_type_id"])
         return super().write(vals)
+
+    def _wms_check_type_keeps_scan(self, picking_type_id):
+        """Un bon dont le type exige le scan ne passe pas sur un type qui ne
+        l'exige pas, sauf par un responsable du stock ou sous sudo.
+
+        Odoo laisse changer le type d'un bon jusqu'à sa validation : passé sur
+        un type non armé, un rangement ou une sortie se validerait sans scan.
+        Le responsable, qui peut déjà décocher « Scan bloquant » sur le type,
+        garde ce geste (décision du 18 octobre 2026).
+        """
+        if self.env.su or self.env.user.has_group("stock.group_stock_manager"):
+            return
+        new_type = self.env["stock.picking.type"].browse(picking_type_id)
+        if new_type.wms_scan_required:
+            return
+        armed = self.filtered(lambda picking: picking.picking_type_id.wms_scan_required)
+        if armed:
+            raise AccessError(
+                self.env._(
+                    "Only a stock manager can move %(pickings)s to an operation type "
+                    "that does not require the scan.",
+                    pickings=", ".join(armed.mapped("name")),
+                )
+            )
 
     @api.depends("move_line_ids.wms_swap_reason")
     def _compute_wms_pallet_swap_line_ids(self):

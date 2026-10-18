@@ -221,6 +221,52 @@ class TestDoneMoveLineCorrection(TransactionCase):
         self.assertEqual(self.move.state, "done")
         self.assertEqual(self._qty(self.bin), 4.0)
 
+    def _other_picking(self):
+        return self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.picking.picking_type_id.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.bin.id,
+            }
+        )
+
+    def test_stock_user_cannot_move_a_done_move_to_another_transfer(self):
+        """Déplacé, le mouvement fait réécrirait l'historique de son bon."""
+        for picking in (self._other_picking(), self.env["stock.picking"]):
+            with self.assertRaisesRegex(AccessError, "Only a stock manager can move"):
+                self.move.with_user(self.storekeeper).write({"picking_id": picking.id})
+        self.assertEqual(self.move.picking_id, self.picking)
+
+    def test_stock_user_rewrites_the_same_transfer_of_a_done_move(self):
+        self.move.with_user(self.storekeeper).write({"picking_id": self.picking.id})
+        self.assertEqual(self.move.picking_id, self.picking)
+
+    def test_stock_user_moves_an_open_move_to_another_transfer(self):
+        move = self.env["stock.move"].create(
+            {
+                "picking_id": self._other_picking().id,
+                "product_id": self.product.id,
+                "uom_id": self.product.uom_id.id,
+                "product_uom_qty": 1.0,
+                "location_id": self.stock.id,
+                "location_dest_id": self.bin.id,
+            }
+        )
+        target = self._other_picking()
+        move.with_user(self.storekeeper).write({"picking_id": target.id})
+        self.assertEqual(move.picking_id, target)
+        move._action_confirm()
+        move._action_assign()
+        self.assertEqual(move.state, "assigned")
+        target = self._other_picking()
+        move.with_user(self.storekeeper).write({"picking_id": target.id})
+        self.assertEqual(move.picking_id, target)
+
+    def test_stock_manager_moves_a_done_move_to_another_transfer(self):
+        target = self._other_picking()
+        self.move.with_user(self.manager).write({"picking_id": target.id})
+        self.assertEqual(self.move.picking_id, target)
+
     def test_stock_manager_may_change_a_done_move_state(self):
         self.move.with_user(self.manager).write({"state": "assigned"})
         self.assertEqual(self.move.state, "assigned")

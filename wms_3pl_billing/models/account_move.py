@@ -142,7 +142,8 @@ _POSTED_AMOUNT_FIELDS = {
     "debit",
     "credit",
     "currency_id",
-    # The per-tax-account cap reads the tax lines and their accounts.
+    # What the entry books, and the repartition lines the per-tax-part cap
+    # reads its tax lines by.
     "account_id",
     "tax_repartition_line_id",
     "price_subtotal",
@@ -556,8 +557,8 @@ class AccountMove(models.Model):
         total, line by line, and the cap holds. A line of another currency or
         tax mode comes back at its amount. What rounding leaves between the
         reversal and what remains is settled apart for the untaxed base and
-        for the tax of each tax account (``_wms_settle_rounding``); beyond it,
-        the reversal is refused.
+        for each tax part (``_wms_settle_rounding``); beyond it, the reversal
+        is refused.
         """
         reversals = self.filtered(
             lambda move: move.state == "draft" and move._wms_credits_a_3pl_invoice()
@@ -638,7 +639,9 @@ class AccountMove(models.Model):
     def _wms_credit_parts(self, currency):
         """What this invoice charges, or this credit note credits, in
         ``currency``: its untaxed amount under the key ``False``, and its tax
-        by tax account.
+        by invoice repartition line (``_wms_tax_part``). Only the tax lines
+        that count in the document's totals: Odoo leaves a cost of goods sold
+        line out of them (``_compute_amount``), whatever it carries.
 
         Each part is converted and rounded on its own, as Odoo converts each
         line of the move: the parts add up to the document's total in its own
@@ -649,16 +652,39 @@ class AccountMove(models.Model):
         invoice is never refused for that difference."""
         self.ensure_one()
         parts = {False: self.amount_untaxed}
-        for line in self.line_ids.filtered("tax_repartition_line_id"):
-            parts[line.account_id] = parts.get(line.account_id, 0.0) + (
-                self.direction_sign * line.amount_currency
-            )
+        for line in self._wms_counted_tax_lines():
+            key = self._wms_tax_part(line)
+            parts[key] = parts.get(key, 0.0) + self.direction_sign * line.amount_currency
         return {
             key: self.currency_id._convert(
                 amount, currency, self.company_id, self.invoice_date or self.date
             )
             for key, amount in parts.items()
         }
+
+    def _wms_counted_tax_lines(self):
+        """The tax lines of this move that its totals count."""
+        return self.line_ids.filtered(
+            lambda line: line.tax_repartition_line_id and line.display_type != "cogs"
+        )
+
+    @api.model
+    def _wms_tax_part(self, line):
+        """The part a tax line counts under: the invoice repartition line of
+        its tax at the place of its own. Odoo pairs a tax's invoice and refund
+        distributions by order (``_validate_repartition_lines``), and a tax
+        may book its refunds on another account than its invoices: the tax of
+        a credit note counts against the tax its invoice charged there."""
+        repartition = line.tax_repartition_line_id
+        if repartition.document_type == "invoice":
+            return repartition
+        tax = repartition.tax_id
+
+        def order(rep):
+            return (rep.sequence, rep.id)
+
+        position = tax.refund_repartition_line_ids.sorted(order).ids.index(repartition.id)
+        return tax.invoice_repartition_line_ids.sorted(order)[position]
 
     def _wms_credit_parts_left(self, refunds, currency):
         """What the credit notes ``refunds`` leave of this invoice, by part
@@ -671,8 +697,20 @@ class AccountMove(models.Model):
         return {key: currency.round(amount) for key, amount in left.items()}
 
     @api.model
+    def _wms_part_overcredited(self, charged, left, currency):
+        """Whether credit notes leaving ``left`` of a part that charged
+        ``charged`` credit more than it: past zero, on the sign of what it
+        charged, as a tax distributed at minus 100 percent charges a negative
+        part (``_validate_repartition_lines``); any credit at all on a part it
+        never charged, such as a tax it did not apply."""
+        sign = currency.compare_amounts(charged, 0.0)
+        if not sign:
+            return not currency.is_zero(left)
+        return sign * currency.compare_amounts(left, 0.0) < 0
+
+    @api.model
     def _wms_credit_part_label(self, key):
-        return key.display_name if key else _("the untaxed amount")
+        return key.tax_id.display_name if key else _("the untaxed amount")
 
     def _wms_settle_rounding(self, remaining, converted_lines, tolerance):
         """Bring the reversal to ``remaining``, part by part, when only
@@ -688,7 +726,7 @@ class AccountMove(models.Model):
         a tax line cannot hold
         it, as a base cent would then be booked as tax. The tax of that line
         moves with its price, by a fraction of a cent, and is settled with the
-        other tax just after. The tax of an account is settled on its single tax
+        other tax just after. The tax of a part is settled on its single tax
         line: its amount written alone, Odoo keeps it (``_sync_tax_lines``
         recomputes the taxes only when a base line changes), so this comes
         after every base line change. Anything else refuses the reversal.
@@ -696,10 +734,11 @@ class AccountMove(models.Model):
         self.ensure_one()
         currency = self.currency_id
         invoice = self.reversed_entry_id
+        charged = invoice._wms_credit_parts(currency)
         negative = [
             key
             for key, amount in remaining.items()
-            if currency.compare_amounts(amount, 0.0) < 0
+            if self._wms_part_overcredited(charged.get(key, 0.0), amount, currency)
         ]
         if negative:
             raise UserError(
@@ -763,9 +802,9 @@ class AccountMove(models.Model):
             gap = currency.round(base - self.amount_untaxed)
 
     def _wms_settle_tax_rounding(self, remaining, tolerance):
-        """Write on the tax line of each account what rounding keeps it from
-        the tax that remains there; the company amount follows at the rate of
-        the reversal."""
+        """Write on the tax line of each part what rounding keeps it from the
+        tax that remains there; the company amount follows at the rate of the
+        reversal."""
         currency = self.currency_id
         credited = self._wms_credit_parts(currency)
         commands = []
@@ -774,9 +813,8 @@ class AccountMove(models.Model):
             if currency.is_zero(gap) or abs(gap) > tolerance:
                 # Beyond the tolerance, the final comparison refuses it.
                 continue
-            line = self.line_ids.filtered(
-                lambda tax_line, account=key: tax_line.tax_repartition_line_id
-                and tax_line.account_id == account
+            line = self._wms_counted_tax_lines().filtered(
+                lambda tax_line, part=key: self._wms_tax_part(tax_line) == part
             )
             if len(line) != 1:
                 self._wms_raise_unsettled_rounding(key)
@@ -1070,7 +1108,9 @@ class AccountMove(models.Model):
 
     def _wms_check_credit_within_invoice(self):
         """The credit notes of a 3PL invoice never exceed its total, nor its
-        untaxed amount, nor the tax of any of its tax accounts.
+        untaxed amount, nor any tax part (``_wms_tax_part``) it charged, on
+        the sign it charged it (``_wms_part_overcredited``); nor credit a tax
+        part it never charged.
 
         Called by write() on ``state = posted``, which every posting path
         reaches, on the moves it has just posted: after the write, so that a
@@ -1112,7 +1152,7 @@ class AccountMove(models.Model):
                     )
                 )
             for key, amount in left.items():
-                if currency.compare_amounts(amount, 0.0) < 0:
+                if self._wms_part_overcredited(charged.get(key, 0.0), amount, currency):
                     raise UserError(
                         _(
                             "The credit notes of invoice %(invoice)s would credit "
@@ -2269,6 +2309,13 @@ class AccountMoveLine(models.Model):
         without the 3PL approval flag of its own.
         """
         touched = _POSTED_AMOUNT_FIELDS & vals.keys()
+        # A line's type decides whether the totals and the tax parts count it
+        # (``_wms_counted_tax_lines``); compared, as Odoo may write it again.
+        retyped = "display_type" in vals and any(
+            line.display_type != vals["display_type"] for line in self
+        )
+        if retyped:
+            touched = touched | {"display_type"}
         if not touched or self.env.su or has_evidence_write_capability(self):
             return
         posted = self.sudo().filtered(
@@ -2277,6 +2324,7 @@ class AccountMoveLine(models.Model):
                 line.move_id.x_wms_needs_approval
                 or line.move_id._wms_credits_a_3pl_invoice()
             )
+            and (touched != {"display_type"} or line.display_type != vals["display_type"])
         )
         if posted:
             raise UserError(

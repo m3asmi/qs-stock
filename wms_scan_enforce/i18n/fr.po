@@ -209,6 +209,12 @@ msgstr "La palette et l'emplacement scannés sont enregistrés par le scan."
 #. module: wms_scan_enforce
 #. odoo-python
 #: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Only a stock manager can move %(pickings)s to an operation type that does not require the scan."
+msgstr "Seul un responsable du stock peut passer %(pickings)s sur un type d'opération qui n'exige pas le scan."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
 msgid "Cannot validate the putaway %(picking)s: reserve, then scan the pallets of these products first: %(products)s."
 msgstr "Impossible de valider le rangement %(picking)s : réservez, puis scannez d'abord les palettes de ces articles : %(products)s."
 

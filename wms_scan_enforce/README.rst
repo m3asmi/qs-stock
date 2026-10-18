@@ -41,6 +41,11 @@ Une réception sans listing comptée en moins se valide en deux temps (assistant
 reliquat) : au second, le colis de la palette existe déjà et n'est plus exempté.
 L'opérateur scanne alors la palette à l'emplacement de la fiche, puis valide.
 
+Un bon dont le type exige le scan (sortie, rangement ou réception) ne passe pas
+sur un type d'opération qui ne l'exige pas : seul un responsable du stock, qui
+peut déjà décocher « Scan bloquant » sur le type, le peut. Entre deux types
+armés, ou vers un type armé, le changement reste libre.
+
 Configuration
 -------------
 

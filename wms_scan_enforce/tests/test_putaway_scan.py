@@ -307,6 +307,67 @@ class TestPutawayScan(OutboundRequestCase):
         picking.button_validate()
         self.assertEqual(picking.state, "done")
 
+    # ------------------------------------------------------------------
+    # Le type d'opération d'un bon armé
+    # ------------------------------------------------------------------
+    def _internal_type(self, name, code, armed):
+        return self.env["stock.picking.type"].create(
+            {
+                "name": name,
+                "code": "internal",
+                "sequence_code": code,
+                "warehouse_id": self.stock.warehouse_id.id,
+                "default_location_src_id": self.shelf.id,
+                "default_location_dest_id": self.stock.id,
+                "wms_scan_required": armed,
+            }
+        )
+
+    def test_operator_cannot_move_armed_putaway_to_unarmed_type(self):
+        """Passé sur un type interne non armé, le rangement se validerait
+        sans scan : refusé au magasinier, quel que soit l'état du bon."""
+        unarmed = self._internal_type("Transfert interne", "INT-FREE", False)
+        picking = self._putaway()
+        with self.assertRaises(AccessError):
+            picking.with_user(self.picker).write({"picking_type_id": unarmed.id})
+        self.assertEqual(picking.picking_type_id, self.putaway_type)
+        draft = picking.copy()
+        self.assertEqual(draft.state, "draft")
+        with self.assertRaises(AccessError):
+            draft.with_user(self.picker).picking_type_id = unarmed
+
+    def test_operator_can_move_armed_putaway_to_another_armed_type(self):
+        armed = self._internal_type("Rangement bis", "PUT-BIS", True)
+        picking = self._putaway()
+        picking.with_user(self.picker).write({"picking_type_id": armed.id})
+        self.assertEqual(picking.picking_type_id, armed)
+        self._pick_by_hand(picking)
+        with self.assertRaises(UserError):
+            picking.button_validate()
+
+    def test_operator_can_arm_an_unarmed_transfer(self):
+        unarmed = self._internal_type("Transfert interne", "INT-FREE", False)
+        picking = self._putaway()
+        picking.write({"picking_type_id": unarmed.id})
+        picking.with_user(self.picker).write({"picking_type_id": self.putaway_type.id})
+        self.assertEqual(picking.picking_type_id, self.putaway_type)
+
+    def test_stock_manager_can_move_armed_putaway_to_unarmed_type(self):
+        """Le responsable, qui peut déjà désarmer le type, peut changer le bon."""
+        manager = self.env["res.users"].create(
+            {
+                "name": "Responsable rangement",
+                "login": "responsable.rangement",
+                "group_ids": [
+                    Command.set([self.env.ref("stock.group_stock_manager").id])
+                ],
+            }
+        )
+        unarmed = self._internal_type("Transfert interne", "INT-FREE", False)
+        picking = self._putaway()
+        picking.with_user(manager).write({"picking_type_id": unarmed.id})
+        self.assertEqual(picking.picking_type_id, unarmed)
+
     def test_putaway_refusal_holds_under_superuser(self):
         """Comme à la sortie, la garde de la validation vaut aussi sous sudo."""
         picking = self._putaway()

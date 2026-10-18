@@ -1,7 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 from odoo import api, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 
 
 class StockMove(models.Model):
@@ -16,15 +16,26 @@ class StockMove(models.Model):
         à « fait » (décision du 18 octobre 2026). Ses chemins publics ne le
         rouvrent pas : l'annulation et la déréservation refusent un mouvement
         fait.
+
+        Il garde aussi son bon : déplacé vers un autre, il réécrirait
+        l'historique du bon d'origine (décision du 18 octobre 2026). Le cœur ne
+        change le bon que de mouvements pas encore faits (reliquat, rattachement
+        à un bon).
         """
         lines = self.env["stock.move.line"]
-        if (
-            "state" in vals
-            and vals["state"] != "done"
-            and not lines._wms_may_correct_done()
-            and any(move.state == "done" for move in self)
-        ):
-            raise lines._wms_done_correction_error()
+        if not lines._wms_may_correct_done():
+            done = self.filtered(lambda move: move.state == "done")
+            if done and "state" in vals and vals["state"] != "done":
+                raise lines._wms_done_correction_error()
+            if "picking_id" in vals and any(
+                move.picking_id.id != (vals["picking_id"] or False) for move in done
+            ):
+                raise AccessError(
+                    self.env._(
+                        "Only a stock manager can move a done stock move to "
+                        "another transfer."
+                    )
+                )
         return super().write(vals)
 
     @api.ondelete(at_uninstall=False)

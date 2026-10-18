@@ -1,6 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 import logging
+from contextlib import contextmanager
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
@@ -13,6 +14,20 @@ from ._evidence_capability import (
 from .contract_line import WMS_QTY_TYPE_KEYS
 
 _logger = logging.getLogger(__name__)
+
+# Writes in progress on invoices or their lines, in this cursor: the lines
+# Odoo rewrites inside them (taxes, payment terms) are not written by hand.
+_INVOICE_WRITE_DEPTH_KEY = "wms_3pl_billing.invoice_write_depth"
+
+
+@contextmanager
+def _invoice_write_in_progress(env):
+    cache = env.cr.cache
+    cache[_INVOICE_WRITE_DEPTH_KEY] = cache.get(_INVOICE_WRITE_DEPTH_KEY, 0) + 1
+    try:
+        yield
+    finally:
+        cache[_INVOICE_WRITE_DEPTH_KEY] -= 1
 
 # TASK-075 — les cinq codes d'articles de la facturation 3PL. Backés par les
 # product.product de data/wms_billing_products.xml (Resolved Decisions :
@@ -157,8 +172,17 @@ _DRAFT_BILLING_LINE_LOCKED_FIELDS = {
     "debit",
     "credit",
     "contract_line_id",
+    "tax_ids",
     # Odoo recomputes the quantity of a line whose display type changes.
     "display_type",
+}
+
+# The same, for what sets the billed total from the invoice itself.
+_DRAFT_BILLING_MOVE_LOCKED_FIELDS = {
+    "fiscal_position_id",
+    "invoice_cash_rounding_id",
+    # Its inverse rewrites the tax lines, which carry no contract line.
+    "tax_totals",
 }
 
 # Non-serializable: an RPC caller cannot forge it through the context. Held
@@ -809,6 +833,9 @@ class AccountMove(models.Model):
                     fields=", ".join(sorted(touched)),
                 )
             )
+        self._wms_check_month_end_draft_unchanged(
+            _DRAFT_BILLING_MOVE_LOCKED_FIELDS & vals.keys()
+        )
         if vals.get("state", "cancel") != "cancel":
             # Même garde que button_draft, pour une écriture directe de l'état.
             self._wms_check_cancelled_3pl_not_revived()
@@ -869,7 +896,8 @@ class AccountMove(models.Model):
             raise UserError(
                 _("The 3PL approval requirement of an invoice cannot be lifted.")
             )
-        res = super().write(vals)
+        with _invoice_write_in_progress(self.env):
+            res = super().write(vals)
         # After the write: the credited invoice and the amounts are the ones
         # this call wrote (a link and the posting can come together).
         posting._wms_check_credit_within_invoice()
@@ -918,6 +946,28 @@ class AccountMove(models.Model):
             }
         ) - self
         return not (others and all(move._wms_is_fully_reversed() for move in others))
+
+    def _wms_check_month_end_draft_unchanged(self, fields):
+        """The taxes, fiscal position and cash rounding of a month-end draft
+        set its billed total, as its lines do: the month-end billing alone
+        writes them."""
+        if not fields or self.env.su or has_evidence_write_capability(self):
+            return
+        # sudo: who edits the invoice does not necessarily read its period.
+        if any(move._wms_is_month_end_draft() for move in self.sudo()):
+            raise UserError(
+                _(
+                    "This 3PL invoice is computed by the month-end billing: "
+                    "%(fields)s cannot be changed by hand. Cancel the invoice "
+                    "and bill the month again.",
+                    fields=", ".join(sorted(fields)),
+                )
+            )
+
+    def action_update_fpos_values(self):
+        # The button recomputes the taxes of every line from the fiscal position.
+        self._wms_check_month_end_draft_unchanged({"tax_ids"})
+        return super().action_update_fpos_values()
 
     def _wms_release_never_posted_evidence(self):
         """Give the evidence of these never-posted drafts back to the
@@ -1682,10 +1732,46 @@ class AccountMoveLine(models.Model):
                     "its invoice."
                 )
             )
-        res = super().write(vals)
+        totals = self._wms_month_end_draft_totals()
+        with _invoice_write_in_progress(self.env):
+            res = super().write(vals)
+        self._wms_check_month_end_draft_totals(totals)
         if {"contract_line_id", "move_id"}.intersection(vals):
             self.move_id._wms_mark_needs_approval()
         return res
+
+    def _wms_month_end_draft_totals(self):
+        """The billed totals of the month-end drafts these lines belong to,
+        before a write by hand. Any line counts, contract-generated or not:
+        a tax or rounding line has no contract line, yet sets the total.
+        Not the lines Odoo rewrites inside a write already in progress: what
+        that write may change is judged by its own guards."""
+        if (
+            self.env.su
+            or has_evidence_write_capability(self)
+            or self.env.cr.cache.get(_INVOICE_WRITE_DEPTH_KEY)
+        ):
+            return {}
+        # sudo: who edits the line does not necessarily read its invoice.
+        drafts = self.sudo().move_id.filtered(lambda move: move._wms_is_month_end_draft())
+        return {move: move.amount_total for move in drafts}
+
+    def _wms_check_month_end_draft_totals(self, totals):
+        """No write by hand changes the billed total of a month-end draft."""
+        changed = [
+            move
+            for move, total in totals.items()
+            if move.currency_id.compare_amounts(move.amount_total, total)
+        ]
+        if changed:
+            raise UserError(
+                _(
+                    "This 3PL invoice is computed by the month-end billing: "
+                    "%(fields)s cannot be changed by hand. Cancel the invoice "
+                    "and bill the month again.",
+                    fields=changed[0].display_name,
+                )
+            )
 
     def _wms_check_posted_amounts_unchanged(self, vals):
         """The amounts of a posted 3PL invoice, or of a posted credit note of

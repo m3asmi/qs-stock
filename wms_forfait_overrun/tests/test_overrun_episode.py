@@ -272,6 +272,30 @@ class TestComputeEpisodeMetrics(TestWmsOverrunEpisodeBase):
             metrics = self.Episode._compute_episode_metrics(records)
         self.assertAlmostEqual(metrics["surplus_avg_declared_value"], 100.0)
 
+    def test_legacy_negative_reading_counts_as_zero_in_the_average(self):
+        """Un relevé figé avant le plancher avec une valeur négative ne fait
+        jamais baisser la moyenne des autres heures ; il n'est pas réécrit."""
+        owner, contract, _t = self._make_owner_with_forfait("Client Négatif", 1000.0)
+        start = datetime(2026, 6, 1, 0, 0, 0)
+        r1 = self._record(owner, contract, start, 1, value=1000.0)
+        r2 = self._record(owner, contract, start + timedelta(hours=1), 1)
+        self.env.cr.execute(
+            "UPDATE wms_occupancy_record SET surplus_declared_value = -500 "
+            "WHERE id = %s",
+            (r2.id,),
+        )
+        self.env.invalidate_all()
+        records = r1 + r2
+
+        metrics = self.Episode._compute_episode_metrics(records)
+
+        self.assertAlmostEqual(metrics["surplus_avg_declared_value"], 500.0)
+        self.assertEqual(metrics["peak_overrun"], 1)
+        self.assertEqual(metrics["sustained_overrun"], 1)
+        self.assertAlmostEqual(metrics["duration_hours"], 1.0)
+        self.assertEqual(r2.surplus_declared_value, -500.0, "Relevé jamais réécrit")
+        self.assertEqual(r1.surplus_declared_value, 1000.0)
+
     def test_no_rotation_sanity_check(self):
         """Cas simple : occupation constante, pas de rotation.
 

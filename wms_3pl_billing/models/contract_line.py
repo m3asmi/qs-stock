@@ -1274,8 +1274,19 @@ class ContractLine(models.Model):
         contractual_pallets = tariff.forfait_threshold
         contractual_value = tariff.forfait_declared_value
         real_value = self._wms_declared_surplus_value(overrun_pallets, episodes)
+        if real_value < 0:
+            # Épisode figé avant le plancher des relevés : une valeur négative
+            # n'est pas une valeur communiquée, la couverture l'estime.
+            _logger.warning(
+                "wms_3pl_billing: épisode de dépassement à valeur déclarée "
+                "négative sur le contrat %s (période %s→%s) : couverture "
+                "estimée au prorata contractuel.",
+                contract.name,
+                period_first_date,
+                period_last_date,
+            )
 
-        if real_value:
+        if real_value > 0:
             basis = "real"
             surplus_value = real_value
         else:

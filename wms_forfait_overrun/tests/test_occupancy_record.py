@@ -1133,3 +1133,43 @@ class TestOccupancyPurge(TestWmsOccupancyRecordBase):
             recent_reading.exists(),
             "Dans la période de conservation : jamais supprimé",
         )
+
+
+class TestOverrunSurplusNegativeDeclaredValue(TestWmsOccupancyRecordBase):
+    """Une palette stockée avant le contrôle de wms_pallet peut porter une
+    valeur déclarée négative. Le relevé garde le dépassement et ses palettes,
+    mais la valeur assurée du surplus compte cette palette pour zéro."""
+
+    def _force_declared_value(self, pallet, value):
+        # Ligne héritée : le contrôle de wms_pallet refuse ce que l'ORM écrit.
+        self.env.cr.execute(
+            "UPDATE wms_pallet SET declared_value = %s WHERE id = %s",
+            (value, pallet.id),
+        )
+        self.env.invalidate_all()
+
+    def test_negative_surplus_pallet_is_floored_per_pallet(self):
+        owner, contract, _tariff = self._make_owner_with_forfait("Client héritage", 1.0)
+        pallets = self._create_stored_pallets(
+            owner, 4, datetime(2026, 5, 1, 8, 0, 0), declared_value=1000.0
+        )
+        surplus = pallets[1:]
+        legacy = pallets[2]
+        self._force_declared_value(legacy, -500.0)
+        self._force_declared_value(pallets[3], 0.0)
+
+        with self.assertLogs(
+            "odoo.addons.wms_forfait_overrun.models.wms_occupancy_record",
+            level="WARNING",
+        ) as logs:
+            reading = self.Occupancy._ensure_reading(
+                owner, contract, datetime(2026, 5, 2, 10, 0)
+            )
+        self.assertEqual(reading.pallet_count, 4)
+        self.assertEqual(reading.overrun_count, 3)
+        self.assertEqual(set(reading.overrun_pallet_ids.ids), set(surplus.ids))
+        # 1000 + 0 + 0, jamais max(1000 - 500 + 0, 0) = 500.
+        self.assertEqual(reading.surplus_declared_value, 1000.0)
+        output = "\n".join(logs.output)
+        self.assertIn(legacy.name, output)
+        self.assertNotIn("-500", output, "Aucun montant dans le journal")

@@ -334,6 +334,48 @@ class TestWmsOverrunInsuranceEdgeCases(TestWmsOverrunInsuranceBase):
         with self.assertRaises(ValidationError):
             self._forfait_tariff(declared_value=-1.0)
 
+    def _amount_for_frozen_episode(self, surplus_value):
+        """RISK-OVR d'un épisode figé portant ``surplus_value``, et sa base."""
+        tariff = self._forfait_tariff()
+        line = self._overrun_insurance_line()
+        episode = self.Episode.new(
+            {
+                "sustained_overrun": OVERRUN_PALLETS,
+                "surplus_declared_value": surplus_value,
+                "currency_id": self.contract.currency_id.id,
+            }
+        )
+        amount = line._wms_overrun_insurance_amount(
+            tariff,
+            OVERRUN_PALLETS,
+            episode,
+            datetime.date(2026, 5, 1),
+            datetime.date(2026, 5, 31),
+        )
+        return amount, line._wms_pop_overrun_insurance_basis()
+
+    def test_frozen_negative_episode_uses_the_contractual_estimate(self):
+        """Un épisode figé avant le plancher avec une valeur négative n'est
+        pas une valeur communiquée : la couverture estime, comme pour zéro."""
+        with self.assertLogs(
+            "odoo.addons.wms_3pl_billing.models.contract_line", level="WARNING"
+        ):
+            amount, basis = self._amount_for_frozen_episode(-4000.0)
+        self.assertAlmostEqual(amount, EXPECTED_COVERAGE, places=2)
+        self.assertEqual(basis["wms_surplus_basis"], "estimated")
+        self.assertAlmostEqual(basis["wms_surplus_value"], 500000.0, places=2)
+
+    def test_zero_frozen_episode_still_uses_the_estimate(self):
+        amount, basis = self._amount_for_frozen_episode(0.0)
+        self.assertAlmostEqual(amount, EXPECTED_COVERAGE, places=2)
+        self.assertEqual(basis["wms_surplus_basis"], "estimated")
+
+    def test_positive_frozen_episode_keeps_the_real_value(self):
+        amount, basis = self._amount_for_frozen_episode(400000.0)
+        self.assertAlmostEqual(amount, 680.00, places=2)
+        self.assertEqual(basis["wms_surplus_basis"], "real")
+        self.assertAlmostEqual(basis["wms_surplus_value"], 400000.0, places=2)
+
 
 @tagged("post_install", "-at_install")
 class TestWmsOverrunInsuranceRegularisation(TestWmsOverrunInsuranceBase):

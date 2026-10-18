@@ -443,7 +443,11 @@ class WmsOverrunEpisode(models.Model):
         for reading in records:
             pallets |= reading.overrun_pallet_ids
             if reading.overrun_count > 0:
-                ratios.append(reading.surplus_declared_value / reading.overrun_count)
+                # Un relevé figé avant le plancher peut être négatif : il
+                # compte pour zéro, sans être réécrit.
+                ratios.append(
+                    max(reading.surplus_declared_value, 0.0) / reading.overrun_count
+                )
                 continue
             _logger.warning(
                 "wms_forfait_overrun: relevé %s (owner_id=%s, "

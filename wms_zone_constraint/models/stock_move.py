@@ -41,7 +41,7 @@ class StockMove(models.Model):
         it never changes the raised message or widens any other condition.
 
         ``pallet_ref`` is a ``"wms.pallet,<id>"`` reference string (or
-        ``False``), resolved by the caller via ``_wms_resolve_pallet_ref``.
+        ``False``), resolved by the caller via ``_wms_resolve_pallet_refs``.
         This method never imports or depends on ``wms_pallet`` itself — see
         ``models/wms_zone_derogation.py`` for why.
 
@@ -110,7 +110,7 @@ class StockMove(models.Model):
         Même cascade que ``wms.location.engine._wms_resolve_sanitary_category``.
         ``pallet_ref`` n'existe que si ``wms_pallet``, qui déclare
         ``sanitary_category_id``, est installé : la chaîne
-        ``"wms.pallet,<id>"`` de ``_wms_resolve_pallet_ref``, ou la palette
+        ``"wms.pallet,<id>"`` de ``_wms_resolve_pallet_refs``, ou la palette
         elle-même (champ ``pallet_ref`` d'une dérogation, transfert correctif).
         """
         pallet = pallet_ref
@@ -118,7 +118,7 @@ class StockMove(models.Model):
             model_name, res_id = pallet_ref.split(",")
             pallet = self.env[model_name].browse(int(res_id))
         if pallet:
-            # sudo : la palette se lit comme dans _wms_resolve_pallet_ref.
+            # sudo : la palette se lit comme dans _wms_resolve_pallet_refs.
             pallet = pallet.sudo()
             if pallet.sanitary_category_id:
                 return pallet.sanitary_category_id
@@ -157,11 +157,11 @@ class StockMove(models.Model):
             for derogation in pallet_derogations
         )
 
-    def _wms_resolve_pallet_ref(self, line):
-        """Best-effort: identify the ``wms.pallet`` that lands in the
+    def _wms_resolve_pallet_refs(self, line, landed=False):
+        """Best-effort: identify the ``wms.pallet`` records that land in the
         destination, without depending on ``wms_pallet`` (see
-        ``models/wms_zone_derogation.py`` docstring). Returns
-        ``"wms.pallet,<id>"`` or ``False`` — including when ``wms_pallet``
+        ``models/wms_zone_derogation.py`` docstring). Returns a list of
+        ``"wms.pallet,<id>"``, or ``[False]`` — including when ``wms_pallet``
         simply isn't installed in this database (Test Requirement 7).
 
         Ce qui arrive à destination est le colis de destination
@@ -170,32 +170,56 @@ class StockMove(models.Model):
         arrive en vrac (déballage) : ``False``, l'article répond pour
         lui-même. La palette source n'entre pas en chambre et n'est pas
         contrôlée.
+
+        Un colis peut être rangé dans un autre (« Container ») : arrivent le
+        colis de destination et ses conteneurs de destination
+        (``package_dest_id``), que le cœur pose quand tout le conteneur part
+        et détache sinon (``stock.package._apply_dest_to_package``). Une fois
+        le mouvement fait (``landed``), le cœur a rangé chaque colis dans ce
+        conteneur et vidé ``package_dest_id`` : la chaîne arrivée est alors
+        celle des conteneurs (``parent_package_id``). Chaque palette qu'ils
+        portent est rendue, de la plus proche de la marchandise à la plus
+        extérieure. Aucune : ``[False]``.
         """
+        container = "parent_package_id" if landed else "package_dest_id"
         if "wms.pallet" not in self.env:
-            return False
+            return [False]
         package = line.result_package_id
         if not package:
-            return False
-        pallet = self.env["wms.pallet"].sudo().search(
-            [("package_id", "=", package.id)], limit=1
+            return [False]
+        chain = []
+        while package and package.id not in chain:
+            chain.append(package.id)
+            package = package[container]
+        pallets = self.env["wms.pallet"].sudo().search(
+            [("package_id", "in", chain)]
         )
-        return f"wms.pallet,{pallet.id}" if pallet else False
+        refs = [
+            f"wms.pallet,{pallet.id}"
+            for package_id in chain
+            for pallet in pallets
+            if pallet.package_id.id == package_id
+        ]
+        return refs or [False]
 
-    def _wms_check_zone_line(self, line):
+    def _wms_check_zone_line(self, line, landed=False):
         """Contrôle d'une ligne à sa destination résolue ; un refus est consigné.
 
         Appelé sur ``line.move_id`` — vide pour une ligne sans mouvement — par
-        ``_action_assign``, ``_action_done`` et la contrainte de la ligne. Le
-        refus remonte tel quel : même exception, même message.
+        ``_action_assign``, ``_action_done`` (``landed``, après le mouvement)
+        et la contrainte de la ligne. Le refus remonte tel quel : même
+        exception, même message.
         """
-        pallet_ref = self._wms_resolve_pallet_ref(line)
-        try:
-            self._wms_check_zone_pair(
-                line.product_id, line.location_dest_id, pallet_ref=pallet_ref
-            )
-        except ValidationError as refusal:
-            self._wms_record_zone_refusal(refusal, line=line, pallet_ref=pallet_ref)
-            raise
+        for pallet_ref in self._wms_resolve_pallet_refs(line, landed=landed):
+            try:
+                self._wms_check_zone_pair(
+                    line.product_id, line.location_dest_id, pallet_ref=pallet_ref
+                )
+            except ValidationError as refusal:
+                self._wms_record_zone_refusal(
+                    refusal, line=line, pallet_ref=pallet_ref
+                )
+                raise
 
     def _wms_record_zone_refusal(self, refusal, line=None, pallet_ref=False):
         """Consigne un refus de zone sans jamais masquer le refus lui-même.
@@ -229,7 +253,7 @@ class StockMove(models.Model):
             pallet_name = (line.result_package_id or line.package_id).name
             if pallet_ref:
                 model_name, res_id = pallet_ref.split(",")
-                # sudo : la palette se lit comme dans _wms_resolve_pallet_ref.
+                # sudo : la palette se lit comme dans _wms_resolve_pallet_refs.
                 pallet = self.env[model_name].sudo().browse(int(res_id))
                 pallet_name = pallet.display_name
         else:
@@ -301,5 +325,5 @@ class StockMove(models.Model):
         """Defensive pass at done time to catch any late destination rewrites."""
         res = super()._action_done(cancel_backorder=cancel_backorder)
         for line in self.mapped("move_line_ids"):
-            line.move_id._wms_check_zone_line(line)
+            line.move_id._wms_check_zone_line(line, landed=True)
         return res

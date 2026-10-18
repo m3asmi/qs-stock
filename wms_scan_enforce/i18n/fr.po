@@ -233,5 +233,5 @@ msgstr "Impossible de valider le rangement %(picking)s : scannez la palette, pui
 #. module: wms_scan_enforce
 #. odoo-python
 #: code:addons/wms_scan_enforce/models/stock_picking.py:0
-msgid "Cannot validate the putaway %(picking)s without scanning its extra pallets: an announced pallet of the same product is counted short of the listing (%(shortages)s). Scan the extra pallets, or have a stock manager validate."
-msgstr "Impossible de valider le rangement %(picking)s sans scanner ses palettes en plus : une palette annoncée du même article est comptée en deçà du listing (%(shortages)s). Scannez les palettes en plus, ou faites valider par un responsable de stock."
+msgid "Cannot validate the putaway %(picking)s: an announced pallet of the same product as its extra pallets is counted short of the listing (%(shortages)s). The extra pallets have no package to scan before validation: have a stock manager validate."
+msgstr "Impossible de valider le rangement %(picking)s : une palette annoncée du même article que ses palettes en plus est comptée en deçà du listing (%(shortages)s). Les palettes en plus n'ont pas de colis à scanner avant la validation : faites valider par un responsable de stock."

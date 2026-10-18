@@ -298,6 +298,11 @@ class StockPicking(models.Model):
         qu'il n'existait pas quand ``button_validate`` de ce module a commencé
         — un colis créé au scan, ou par une mise en colis automatique, n'en
         est pas une. La note vient du cache du curseur, jamais du contexte.
+
+        Une palette annoncée par un listing ne l'est jamais : elle a son colis
+        dès la confirmation du listing, et un colis vidé à la main puis recréé
+        à la validation n'y change rien. L'annonce se lit sur la ligne de
+        listing, dont le lien à la palette n'est écrit que par le serveur.
         """
         lines = self.env["stock.move.line"]
         last_package_id = self.env.cr.cache.get(_PACKAGE_SNAPSHOT_KEY, {}).get(
@@ -310,14 +315,21 @@ class StockPicking(models.Model):
         )
         if not born:
             return lines
-        # ``sudo`` : seul le lien palette → colis est lu.
-        pallet_packages = (
+        # ``sudo`` : seuls les liens palette → colis et listing → palette sont lus.
+        pallets = (
             self.env["wms.pallet"]
             .sudo()
             .with_context(active_test=False)
             .search([("package_id", "in", born.ids)])
-            .package_id
         )
+        announced = (
+            self.env["wms.reception.listing.line"]
+            .sudo()
+            .with_context(active_test=False)
+            .search([("pallet_id", "in", pallets.ids)])
+            .pallet_id
+        )
+        pallet_packages = (pallets - announced).package_id
         return self.move_line_ids.filtered(
             lambda line: line.result_package_id
             and line.result_package_id.id in pallet_packages.ids
@@ -336,8 +348,8 @@ class StockPicking(models.Model):
         À la réception, il ne reçoit rien (Odoo le reporte ou l'annule) : la
         fiche de contrôle retire ainsi la ligne d'une palette annoncée absente.
 
-        À la réception, une ligne dont la palette n'a de colis que depuis le
-        début de la validation est exemptée (``_wms_putaway_exempt_lines``).
+        À la réception, une ligne dont la palette, non annoncée, n'a de colis
+        que depuis le début de la validation est exemptée (``_wms_putaway_exempt_lines``).
         Les points de contrôle manutentionnaire et réceptionniste ne concernent
         que la sortie.
         """

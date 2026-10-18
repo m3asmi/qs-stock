@@ -746,7 +746,9 @@ class TestWmsStockSnapshotTask019PostInstall(TestWmsStockSnapshotTask019):
     les tests de l'alerte de seuil s'y sautent. Rejoués ici, ils s'exécutent.
     Les autres restent en at_install : en post_install, les gardes des modules
     installés après celui-ci (fiche de contrôle de réception) s'appliqueraient
-    à leurs fixtures.
+    à leurs fixtures. Le repli sans ``wms_3pl_billing`` y reste aussi : il veut
+    le module absent, ce qu'il est toujours à l'installation de ce module, dont
+    ``wms_3pl_billing`` dépend.
     """
 
     # Le chargeur d'Odoo ne collecte que les méthodes de la classe elle-même.
@@ -754,7 +756,11 @@ class TestWmsStockSnapshotTask019PostInstall(TestWmsStockSnapshotTask019):
 
     def setUp(self):
         super().setUp()
-        if not self._testMethodName.startswith("test_threshold_alert_"):
+        name = self._testMethodName
+        if (
+            not name.startswith("test_threshold_alert_")
+            or name == "test_threshold_alert_skipped_without_billing_module"
+        ):
             self.skipTest("déjà exécuté en at_install")
 
 

@@ -229,3 +229,9 @@ msgstr "La palette et l'emplacement scannés sont posés par le scan."
 #: code:addons/wms_scan_enforce/models/stock_picking.py:0
 msgid "Cannot validate the putaway %(picking)s: scan the pallet, then its destination location, on the scan screen for these lines: %(lines)s."
 msgstr "Impossible de valider le rangement %(picking)s : scannez la palette, puis son emplacement de destination, sur l'écran de scan pour ces lignes : %(lines)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Cannot validate the putaway %(picking)s without scanning its extra pallets: an announced pallet of the same product is counted short of the listing (%(shortages)s). Scan the extra pallets, or have a stock manager validate."
+msgstr "Impossible de valider le rangement %(picking)s sans scanner ses palettes en plus : une palette annoncée du même article est comptée en deçà du listing (%(shortages)s). Scannez les palettes en plus, ou faites valider par un responsable de stock."

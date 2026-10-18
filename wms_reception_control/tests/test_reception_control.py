@@ -2011,3 +2011,70 @@ class TestReceptionControl(TransactionCase):
             candidates,
         )
         self.assertIn("This line previously held pallet %s." % second.display_name, body)
+
+    # ------------------------------------------------------------------
+    # Les marchandises annoncées gardent leur palette
+    # ------------------------------------------------------------------
+    def _announced_line(self):
+        """Une fiche liée à son listing, et la ligne de sa palette annoncée."""
+        announced = self._make_pallet()
+        listing = self._make_listing(announced)
+        control = self._make_control(listing=listing)
+        return control, self._add_line(control, pallet=announced)
+
+    def _stock_user(self, login, manager=False):
+        group = "stock.group_stock_manager" if manager else "stock.group_stock_user"
+        return self.env["res.users"].create(
+            {
+                "name": login,
+                "login": login,
+                "group_ids": [(6, 0, self.env.ref(group).ids)],
+            }
+        )
+
+    def test_announced_pallet_cannot_be_swapped_by_a_storekeeper(self):
+        """Mettre une autre palette sur la ligne d'une palette annoncée ferait
+        passer ses marchandises sur une palette inconnue du listing."""
+        control, line = self._announced_line()
+        announced, fresh = line.pallet_id, self._make_pallet()
+        storekeeper = self._stock_user("announced_swap_storekeeper")
+        with self.assertRaisesRegex(AccessError, "announced on the listing"):
+            line.with_user(storekeeper).write({"pallet_id": fresh.id})
+        self.assertEqual(line.pallet_id, announced)
+        # Réécrire la même palette, ou corriger le reste de la ligne, reste permis.
+        line.with_user(storekeeper).write(
+            {"pallet_id": announced.id, "carton_qty": 8}
+        )
+        self.assertEqual(line.carton_qty, 8)
+        self.assertEqual(control.line_ids, line)
+
+    def test_announced_pallet_swap_stays_open_to_a_stock_manager(self):
+        _control, line = self._announced_line()
+        fresh = self._make_pallet()
+        manager = self._stock_user("announced_swap_manager", manager=True)
+        line.with_user(manager).write({"pallet_id": fresh.id})
+        self.assertEqual(line.pallet_id, fresh)
+
+    def test_unannounced_pallet_swap_and_extra_pallet_stay_open(self):
+        """Hors annonce, le magasinier change la palette d'une ligne ; sur une
+        réception annoncée, il ajoute une palette en plus du listing."""
+        control, _line = self._announced_line()
+        storekeeper = self._stock_user("announced_extra_storekeeper")
+        extra = (
+            self.env["wms.reception.control.line"]
+            .with_user(storekeeper)
+            .create(
+                {
+                    "control_id": control.id,
+                    "pallet_id": self._make_pallet().id,
+                    "product_id": self.product.id,
+                    "uom_id": self.product.uom_id.id,
+                    "carton_qty": 5,
+                    "quantity": 5,
+                }
+            )
+        )
+        other = self._make_pallet()
+        extra.with_user(storekeeper).write({"pallet_id": other.id})
+        self.assertEqual(extra.pallet_id, other)
+        self.assertEqual(len(control.line_ids), 2)

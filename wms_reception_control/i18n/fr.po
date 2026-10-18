@@ -649,6 +649,16 @@ msgstr "La société de la fiche de contrôle doit correspondre à la société 
 #. module: wms_reception_control
 #. odoo-python
 #: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid ""
+"The control of a reception announced by a listing must reference that "
+"listing."
+msgstr ""
+"La fiche de contrôle d'une réception annoncée par un listing doit porter ce "
+"listing."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
 msgid "The control company must match the picking company."
 msgstr "La société de la fiche de contrôle doit correspondre à la société de la réception."
 
@@ -717,6 +727,16 @@ msgstr "L'identité du lot en attente est gérée par le serveur."
 #: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
 msgid "The pallet lot identity is server-managed."
 msgstr "L'identité du lot de palette est gérée par le serveur."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid ""
+"The pallet of this line is announced on the listing: only a stock manager "
+"can put the goods on another pallet."
+msgstr ""
+"La palette de cette ligne est annoncée par le listing : seul un responsable "
+"de stock peut mettre ses marchandises sur une autre palette."
 
 #. module: wms_reception_control
 #: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__pallet_lot_key

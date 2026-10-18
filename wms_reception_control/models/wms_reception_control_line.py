@@ -514,6 +514,8 @@ class WmsReceptionControlLine(models.Model):
             raise AccessError(_("The pending lot identity is server-managed."))
         if "pallet_lot_key" in vals:
             raise AccessError(_("The pallet lot identity is server-managed."))
+        if "pallet_id" in vals:
+            self._wms_check_announced_pallet_kept(vals["pallet_id"])
         if "pallet_lot_id" in vals:
             vals = dict(vals, pallet_lot_key=vals["pallet_lot_id"] or False)
         traced_before = (
@@ -545,6 +547,41 @@ class WmsReceptionControlLine(models.Model):
         if traced_before:
             self._wms_trace_location_changes(traced_before)
         return res
+
+    def _wms_check_announced_pallet_kept(self, pallet_id):
+        """Les marchandises annoncées restent sur leur palette annoncée.
+
+        Mettre une autre palette sur la ligne d'une palette annoncée par un
+        listing ferait passer ses marchandises sur une palette que le listing
+        ne connaît pas : son colis ne naîtrait qu'à la validation, et le scan
+        au rangement (``wms_scan_enforce``) l'en exempterait. Seul un
+        responsable de stock la remplace. Une palette ajoutée en plus du
+        listing reste permise au magasinier (décision du 17 octobre 2026).
+        """
+        if self.env.su or self.env.user.has_group("stock.group_stock_manager"):
+            return
+        leaving = self.filtered(lambda line: line.pallet_id.id != pallet_id).pallet_id
+        if leaving & self._wms_announced_pallets(leaving):
+            raise AccessError(
+                _(
+                    "The pallet of this line is announced on the listing: only "
+                    "a stock manager can put the goods on another pallet."
+                )
+            )
+
+    @api.model
+    def _wms_announced_pallets(self, pallets):
+        """Celles de ``pallets`` qu'une ligne de listing annonce.
+
+        ``sudo`` : seul le lien listing → palette, écrit par le serveur, est lu.
+        """
+        return (
+            self.env["wms.reception.listing.line"]
+            .sudo()
+            .with_context(active_test=False)
+            .search([("pallet_id", "in", pallets.ids)])
+            .pallet_id
+        )
 
     def unlink(self):
         self.lock_for_update()

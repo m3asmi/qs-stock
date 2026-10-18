@@ -6,7 +6,7 @@ import logging
 from markupsafe import Markup
 
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools import float_round
 
 _logger = logging.getLogger(__name__)
@@ -227,6 +227,32 @@ class StockPicking(models.Model):
     def write(self, vals):
         self._wms_check_valeur_declaree_write_allowed(vals)
         return super().write(vals)
+
+    @api.ondelete(at_uninstall=False)
+    def _unlink_except_reception_with_pallets(self):
+        """Supprimer une réception vide le lien de ses palettes.
+
+        La clé étrangère (ON DELETE SET NULL) le fait en SQL, hors de la garde
+        d'écriture de ``wms.pallet.picking_id`` : les palettes libérées
+        pourraient ensuite rejoindre une autre réception. La suppression d'une
+        réception qui porte des palettes demande donc le même droit que le
+        changement du lien.
+
+        Décision du 18 octobre 2026 : seul un responsable du stock peut
+        supprimer une réception qui porte des palettes ; une réception sans
+        palette reste supprimable par un magasinier. Les palettes sont cherchées en superutilisateur :
+        une palette que l'utilisateur ne voit pas perd son lien tout autant.
+        """
+        Pallet = self.env["wms.pallet"]
+        if Pallet._wms_may_change_reception_link():
+            return
+        pallets = Pallet.sudo().with_context(active_test=False)
+        if pallets.search_count([("picking_id", "in", self.ids)], limit=1):
+            raise AccessError(
+                self.env._(
+                    "Only a stock manager can delete a reception that carries pallets."
+                )
+            )
 
     # ── Reliquat d'une réception comptée court (8 octobre 2026) ──────────
     # ── et scission avant validation, « Séparer » (9 octobre 2026) ───────

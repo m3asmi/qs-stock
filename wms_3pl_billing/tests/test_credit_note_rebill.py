@@ -207,6 +207,92 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
             june.invoice_line_ids.filtered(lambda line: line.wms_origin_month == MAY)
         )
 
+    def test_reverse_and_replace_after_a_partial_credit(self):
+        """The reversal credits what remains: with the partial credit note,
+        the credit notes add up to the invoice, never more."""
+        invoice, _expected = self._billed_may()
+        partial = self._credit(invoice, ratio=0.5)
+        self._approve(partial)
+        replacement = self._reverse_and_replace(invoice)
+        self.assertEqual(len(replacement), 1)
+        reversal = invoice.reversal_move_ids - partial
+        self.assertEqual(reversal.state, "posted")
+        self.assertAlmostEqual(
+            partial.amount_total + reversal.amount_total, invoice.amount_total, places=2
+        )
+        self.assertEqual(self._net(), {"STO": 0.0, "RISK": 0.0, "SERV": 0.0})
+        # The invoice is settled by its two credit notes.
+        self.assertTrue(invoice.currency_id.is_zero(invoice.amount_residual))
+        self.assertEqual(replacement.x_wms_contract_id, self.contract)
+        self.assertTrue(replacement.x_wms_needs_approval)
+        self._approve(replacement)
+        self.assertEqual(self._net(), {"STO": 210.0, "RISK": 105.0, "SERV": 30.0})
+
+    def _plain_credit(self, invoice, price, taxes=None, **values):
+        line = {"name": "Goodwill", "quantity": 1.0, "price_unit": price}
+        if taxes:
+            line["tax_ids"] = [Command.set(taxes.ids)]
+        refund = self.env["account.move"].create(
+            dict(
+                {
+                    "move_type": "out_refund",
+                    "partner_id": self.owner.id,
+                    "reversed_entry_id": invoice.id,
+                    "invoice_date": self.period_end,
+                    "invoice_line_ids": [Command.create(line)],
+                },
+                **values,
+            )
+        )
+        refund.action_post()
+        return refund
+
+    def test_reverse_and_replace_after_a_partial_credit_rounded_globally(self):
+        """Taxes rounded on the whole document: the reversal recomputed on its
+        lines would credit a cent more than what remains."""
+        self.env.company.tax_calculation_rounding_method = "round_globally"
+        tax = self.env["account.tax"].create(
+            {"name": "VAT 20.001", "amount": 20.001, "type_tax_use": "sale"}
+        )
+        self.product.taxes_id = tax
+        invoice = self._bill()
+        self._approve(invoice)
+        # 345 x 20.001 % = 69.00345 -> 69.00; 0.03 x 20.001 % -> 0.01 four
+        # times; the 344.88 left would get 68.97945 -> 68.98 of tax, 0.02 more.
+        self.assertAlmostEqual(invoice.amount_total, 414.0, places=2)
+        partials = self.env["account.move"]
+        for _index in range(4):
+            partials |= self._plain_credit(invoice, 0.03, taxes=tax)
+        self.assertAlmostEqual(sum(partials.mapped("amount_total")), 0.16, places=2)
+        replacement = self._reverse_and_replace(invoice)
+        self.assertEqual(len(replacement), 1)
+        reversal = invoice.reversal_move_ids - partials
+        self.assertAlmostEqual(reversal.amount_total, 413.84, places=2)
+        self.assertTrue(invoice.currency_id.is_zero(invoice.amount_residual))
+
+    def test_reverse_and_replace_after_a_credit_in_another_currency(self):
+        invoice, _expected = self._billed_may()
+        other = self.env.ref("base.EUR")
+        if other == invoice.currency_id:
+            other = self.env.ref("base.USD")
+        other.active = True
+        self.env["res.currency.rate"].create(
+            {"currency_id": other.id, "rate": 0.5, "name": "2026-01-01"}
+        )
+        # 10 at 0.5 to the invoice's currency: 20 credited.
+        partial = self._plain_credit(invoice, 10.0, currency_id=other.id)
+        replacement = self._reverse_and_replace(invoice)
+        self.assertEqual(len(replacement), 1)
+        reversal = invoice.reversal_move_ids - partial
+        self.assertAlmostEqual(reversal.amount_total, invoice.amount_total - 20.0, places=2)
+
+    def test_reverse_and_replace_of_a_fully_credited_invoice_is_refused(self):
+        invoice, _expected = self._billed_may()
+        self._approve(self._credit(invoice))
+        with self.assertRaises(UserError):
+            self._reverse_and_replace(invoice)
+        self.assertEqual(len(invoice.reversal_move_ids), 1)
+
     def test_general_manager_corrects_the_replacement_without_superuser(self):
         """The draft lock of the month-end billing does not reach the
         replacement: the correction is made on it, by an ordinary user."""

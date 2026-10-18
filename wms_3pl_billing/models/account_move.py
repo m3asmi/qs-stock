@@ -576,14 +576,21 @@ class AccountMove(models.Model):
                 vals = line.with_context(include_business_fields=True).copy_data(
                     {"quantity": -line.quantity}
                 )[0]
-                for field_name in ("move_id", "balance", "amount_currency"):
+                # The line takes the reversal's currency: copied, a line of
+                # another currency would keep it, its tax on a line apart.
+                for field_name in ("move_id", "balance", "amount_currency", "currency_id"):
                     vals.pop(field_name, None)
                 if (
                     line.currency_id != currency
                     or line.move_id.document_tax_mode != reversal.document_tax_mode
                 ):
                     # Its unit price would not read the same on the reversal:
-                    # the line comes back at its amount in the reversal's mode.
+                    # the line comes back at its amount in the reversal's
+                    # mode, rounded to the cent. A fraction of a cent would be
+                    # re-rounded by Odoo with the other lines of its sign
+                    # (``_round_tax_details_base_lines``, base and tax
+                    # together when its tax rounds to zero), moving a cent
+                    # between base and tax that no settlement could follow.
                     amount = (
                         line.price_total
                         if reversal.document_tax_mode == "tax_included"
@@ -597,7 +604,6 @@ class AccountMove(models.Model):
                             currency,
                             reversal.company_id,
                             line.move_id.invoice_date or line.move_id.date,
-                            round=False,
                         ),
                     )
                     converted.append(len(commands))
@@ -605,17 +611,9 @@ class AccountMove(models.Model):
             before = reversal.invoice_line_ids
             reversal.write({"invoice_line_ids": commands})
             created = (reversal.invoice_line_ids - before).sorted("id")
-            # What remains, as the cap counts the credit notes.
-            remaining = invoice.amount_total - sum(
-                refund.currency_id._convert(
-                    refund.amount_total,
-                    currency,
-                    invoice.company_id,
-                    refund.invoice_date or refund.date,
-                )
-                for refund in prior
-            )
-            if currency.compare_amounts(remaining, 0.0) <= 0:
+            # What remains, part by part and in total, as the cap counts it.
+            left = invoice._wms_credit_parts_left(prior, currency)
+            if currency.compare_amounts(sum(left.values()), 0.0) <= 0:
                 raise UserError(
                     _(
                         "Invoice %(invoice)s is already fully credited: there is "
@@ -634,16 +632,20 @@ class AccountMove(models.Model):
                 if len(created) == len(commands)
                 else []
             )
-            reversal._wms_settle_rounding(
-                invoice._wms_credit_parts_left(prior, currency),
-                converted_lines,
-                tolerance,
-            )
+            reversal._wms_settle_rounding(left, converted_lines, tolerance)
 
     def _wms_credit_parts(self, currency):
         """What this invoice charges, or this credit note credits, in
         ``currency``: its untaxed amount under the key ``False``, and its tax
-        by tax account."""
+        by tax account.
+
+        Each part is converted and rounded on its own, as Odoo converts each
+        line of the move: the parts add up to the document's total in its own
+        currency, and the cap counts a credit note in another currency as the
+        sum of its converted parts. That sum may differ by a rounding unit per
+        part from its total converted at once; the per-part and total checks
+        read the same figure, so the closing reversal of a partly credited
+        invoice is never refused for that difference."""
         self.ensure_one()
         parts = {False: self.amount_untaxed}
         for line in self.line_ids.filtered("tax_repartition_line_id"):
@@ -675,9 +677,17 @@ class AccountMove(models.Model):
         """Bring the reversal to ``remaining``, part by part, when only
         rounding, within ``tolerance``, parts them.
 
-        The base is settled on the last line converted from another currency,
-        the only base line whose amount is itself a rounding (quantity -1, in
-        tax-excluded mode). The tax of an account is settled on its single tax
+        A base gap only comes from a conversion: a line copied in the same
+        currency and tax mode credits back exactly what its credit note
+        credited, rounded the same way, while a converted line comes back at
+        its own amount rounded to the cent, and its credit note counts at its
+        base converted as a whole. So the base is settled, in whole cents, on
+        the last converted line, the only base line whose amount is itself a
+        rounding, tax excluded or included (``_wms_settle_base_rounding``);
+        a tax line cannot hold
+        it, as a base cent would then be booked as tax. The tax of that line
+        moves with its price, by a fraction of a cent, and is settled with the
+        other tax just after. The tax of an account is settled on its single tax
         line: its amount written alone, Odoo keeps it (``_sync_tax_lines``
         recomputes the taxes only when a base line changes), so this comes
         after every base line change. Anything else refuses the reversal.
@@ -699,20 +709,7 @@ class AccountMove(models.Model):
                     part=self._wms_credit_part_label(negative[0]),
                 )
             )
-        base_gap = currency.round(remaining[False] - self.amount_untaxed)
-        if not currency.is_zero(base_gap) and abs(base_gap) <= tolerance:
-            line = converted_lines[-1:]
-            if not line or self.document_tax_mode != "tax_excluded":
-                self._wms_raise_unsettled_rounding(False)
-            # Quantity -1: the line credits minus its unit price.
-            price_unit = line.price_unit - base_gap
-            self.write(
-                {
-                    "invoice_line_ids": [
-                        Command.update(line.id, {"price_unit": price_unit})
-                    ]
-                }
-            )
+        self._wms_settle_base_rounding(remaining[False], converted_lines, tolerance)
         self._wms_settle_tax_rounding(remaining, tolerance)
         credited = self._wms_credit_parts(currency)
         for key in set(remaining) | set(credited):
@@ -729,6 +726,40 @@ class AccountMove(models.Model):
                         remaining=currency.format(left),
                     )
                 )
+
+    def _wms_settle_base_rounding(self, base, converted_lines, tolerance):
+        """Move the unit price of the last converted line until the reversal's
+        untaxed amount is ``base``, within ``tolerance``.
+
+        Quantity -1: the line credits minus its unit price. Tax excluded, its
+        price is its base, so one move settles it. Tax included, its price
+        also carries its tax: a cent of price moves the base by one cent or
+        none, never more, so the base reaches ``base`` in a few moves, never
+        past it. Whatever is still off is refused by the final comparison.
+        The moves are bounded in count and in total, whatever their sign: a
+        tax whose base does not follow the price (negative percentage) could
+        otherwise swing the base back and forth for ever.
+        """
+        currency = self.currency_id
+        gap = currency.round(base - self.amount_untaxed)
+        if currency.is_zero(gap) or abs(gap) > tolerance:
+            return
+        line = converted_lines[-1:]
+        if not line:
+            self._wms_raise_unsettled_rounding(False)
+        moved = 0.0
+        for _attempt in range(4):
+            if currency.is_zero(gap) or moved + abs(gap) > tolerance * 2:
+                break
+            moved += abs(gap)
+            self.write(
+                {
+                    "invoice_line_ids": [
+                        Command.update(line.id, {"price_unit": line.price_unit - gap})
+                    ]
+                }
+            )
+            gap = currency.round(base - self.amount_untaxed)
 
     def _wms_settle_tax_rounding(self, remaining, tolerance):
         """Write on the tax line of each account what rounding keeps it from
@@ -1064,15 +1095,11 @@ class AccountMove(models.Model):
             new = refunds.filtered(lambda refund: refund.reversed_entry_id == invoice)
             posted = invoice._wms_posted_credit_notes() - new
             currency = invoice.currency_id
-            credited = sum(
-                refund.currency_id._convert(
-                    refund.amount_total,
-                    currency,
-                    invoice.company_id,
-                    refund.invoice_date or refund.date,
-                )
-                for refund in posted | new
-            )
+            charged = invoice._wms_credit_parts(currency)
+            left = invoice._wms_credit_parts_left(posted | new, currency)
+            # The total credited is the sum of the converted parts, the
+            # figure the parts are checked on (``_wms_credit_parts``).
+            credited = sum(charged.values()) - sum(left.values())
             if currency.compare_amounts(credited, invoice.amount_total) > 0:
                 raise UserError(
                     _(
@@ -1083,8 +1110,6 @@ class AccountMove(models.Model):
                         total=currency.format(invoice.amount_total),
                     )
                 )
-            charged = invoice._wms_credit_parts(currency)
-            left = invoice._wms_credit_parts_left(posted | new, currency)
             for key, amount in left.items():
                 if currency.compare_amounts(amount, 0.0) < 0:
                     raise UserError(

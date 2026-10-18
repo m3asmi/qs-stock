@@ -401,9 +401,8 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
         self._assert_credits_settle(invoice, partials | reversal)
 
     def test_reverse_and_replace_after_credits_converted_one_by_one(self):
-        """Credits in another currency, converted one by one, leave the
-        reversal a cent of base off what remains: the cent goes on a
-        converted line, not on a rounding line."""
+        """Credits in another currency come back one by one, each at its
+        amount rounded to the cent, with no rounding line."""
         invoice, _expected = self._billed_may()
         other = self.env.ref("base.EUR")
         if other == invoice.currency_id:
@@ -412,9 +411,9 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
         self.env["res.currency.rate"].create(
             {"currency_id": other.id, "rate": 3.0, "name": "2026-01-01"}
         )
-        # Two credits of 0.10 at 3: 0.03 each, 0.06 credited. Odoo rounds the
-        # reversal's base on the whole document: 345 - 0.0667 = 344.93, a
-        # cent short of the 344.94 left.
+        # Two credits of 0.10 at 3: 0.03 each, 0.06 credited. Converted
+        # unrounded, Odoo would round their base together on the reversal,
+        # 345 - 0.0667 = 344.93, a cent short of the 344.94 left.
         partials = self.env["account.move"]
         for _index in range(2):
             partials |= self._plain_credit(invoice, 0.1, currency_id=other.id)
@@ -424,6 +423,7 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
         self.assertAlmostEqual(reversal.amount_untaxed, 344.94, places=2)
         self.assertAlmostEqual(reversal.amount_total, 344.94, places=2)
         self.assertEqual(len(reversal.invoice_line_ids), len(invoice.invoice_line_ids) + 2)
+        self.assertEqual(reversal.line_ids.currency_id, invoice.currency_id)
 
     def test_reverse_and_replace_after_a_credit_in_another_currency(self):
         invoice, _expected = self._billed_may()
@@ -440,6 +440,107 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
         self.assertEqual(len(replacement), 1)
         reversal = invoice.reversal_move_ids - partial
         self.assertAlmostEqual(reversal.amount_total, invoice.amount_total - 20.0, places=2)
+
+    def _other_currency_at_three(self, invoice):
+        other = self.env.ref("base.EUR")
+        if other == invoice.currency_id:
+            other = self.env.ref("base.USD")
+        other.active = True
+        self.env["res.currency.rate"].create(
+            {"currency_id": other.id, "rate": 3.0, "name": "2026-01-01"}
+        )
+        return other
+
+    def _assert_closed_part_by_part(self, invoice, credits):
+        """Every part of the invoice is credited exactly, as the cap counts
+        it, and the invoice is settled by its credit notes."""
+        currency = invoice.currency_id
+        self.assertEqual(set(credits.mapped("state")), {"posted"})
+        left = invoice._wms_credit_parts_left(credits, currency)
+        self.assertTrue(all(currency.is_zero(amount) for amount in left.values()), left)
+        for move in credits:
+            self.assertTrue(move.company_currency_id.is_zero(sum(move.line_ids.mapped("balance"))))
+            self.assertTrue(move.currency_id.is_zero(sum(move.line_ids.mapped("amount_currency"))))
+        self.assertTrue(currency.is_zero(invoice.amount_residual))
+
+    def test_reverse_and_replace_after_a_taxed_credit_in_another_currency(self):
+        """A taxed credit in another currency converts to 0.01 of base and
+        0.00 of tax, 0.02 at once: the cap counts it by its parts, so the
+        reversal of the 413.99 left is posted, not refused at 414.01."""
+        self.product.taxes_id = self._vat(20.0)
+        invoice = self._bill()
+        self._approve(invoice)
+        self.assertAlmostEqual(invoice.amount_total, 414.0, places=2)
+        other = self._other_currency_at_three(invoice)
+        partial = self._plain_credit(
+            invoice, 0.04, taxes=self.product.taxes_id, currency_id=other.id
+        )
+        self.assertAlmostEqual(partial.amount_untaxed, 0.04, places=2)
+        self.assertAlmostEqual(partial.amount_tax, 0.01, places=2)
+        replacement = self._reverse_and_replace(invoice)
+        self.assertEqual(len(replacement), 1)
+        reversal = invoice.reversal_move_ids - partial
+        self.assertAlmostEqual(reversal.amount_untaxed, 344.99, places=2)
+        self.assertAlmostEqual(reversal.amount_tax, 69.0, places=2)
+        self._assert_closed_part_by_part(invoice, partial | reversal)
+
+    def test_reverse_and_replace_tax_included_after_a_credit_in_another_currency(self):
+        """Tax included: a credit of 0.04 + 0.01 in another currency counts
+        0.01 of base and 0.00 of tax, but comes back at its 0.02 total, all
+        base. The cent of base is settled on that line, tax included."""
+        self.env.company.account_price_include = "tax_included"
+        self.product.taxes_id = self._vat(20.0)
+        invoice = self._bill()
+        self._approve(invoice)
+        self.assertEqual(invoice.document_tax_mode, "tax_included")
+        self.assertAlmostEqual(invoice.amount_untaxed, 287.5, places=2)
+        self.assertAlmostEqual(invoice.amount_tax, 57.5, places=2)
+        other = self._other_currency_at_three(invoice)
+        partial = self._plain_credit(
+            invoice, 0.05, taxes=self.product.taxes_id, currency_id=other.id
+        )
+        self.assertAlmostEqual(partial.amount_untaxed, 0.04, places=2)
+        self.assertAlmostEqual(partial.amount_tax, 0.01, places=2)
+        self._reverse_and_replace(invoice)
+        reversal = invoice.reversal_move_ids - partial
+        self.assertEqual(reversal.document_tax_mode, "tax_included")
+        self.assertAlmostEqual(reversal.amount_untaxed, 287.49, places=2)
+        self.assertAlmostEqual(reversal.amount_tax, 57.5, places=2)
+        self._assert_closed_part_by_part(invoice, partial | reversal)
+
+    def test_converted_base_cent_keeps_the_tax_settled(self):
+        """A taxed credit of two lines in another currency: its lines come
+        back at 0.01 each, its base counts 0.01 as a whole. The cent of base
+        goes on the last converted line, in the invoice's currency, and the
+        tax stays settled on its single tax line."""
+        self.product.taxes_id = self._vat(20.0)
+        invoice = self._bill()
+        self._approve(invoice)
+        other = self._other_currency_at_three(invoice)
+        line = {"name": "Goodwill", "quantity": 1.0, "price_unit": 0.02}
+        line["tax_ids"] = [Command.set(self.product.taxes_id.ids)]
+        partial = self.env["account.move"].create(
+            {
+                "move_type": "out_refund",
+                "partner_id": self.owner.id,
+                "reversed_entry_id": invoice.id,
+                "invoice_date": self.period_end,
+                "currency_id": other.id,
+                "invoice_line_ids": [Command.create(line), Command.create(line)],
+            }
+        )
+        partial.action_post()
+        self._reverse_and_replace(invoice)
+        reversal = invoice.reversal_move_ids - partial
+        # 0.02 at 3 is 0.01 a line, 0.02 back; 0.04 at 3 is 0.01 credited.
+        self.assertAlmostEqual(reversal.amount_untaxed, 344.99, places=2)
+        self.assertAlmostEqual(reversal.amount_tax, 69.0, places=2)
+        converted = reversal.invoice_line_ids.filtered(lambda move_line: move_line.quantity == -1)
+        self.assertEqual(len(converted), 2)
+        self.assertEqual(converted.currency_id, invoice.currency_id)
+        self.assertEqual(sorted(converted.mapped("price_unit")), [0.0, 0.01])
+        self.assertEqual(len(reversal.line_ids.filtered("tax_repartition_line_id")), 1)
+        self._assert_closed_part_by_part(invoice, partial | reversal)
 
     def test_reverse_and_replace_of_a_fully_credited_invoice_is_refused(self):
         invoice, _expected = self._billed_may()

@@ -446,10 +446,10 @@ class StockPicking(models.Model):
         if held:
             raise AccessError(
                 self.env._(
-                    "Cannot validate the putaway %(picking)s without scanning its "
-                    "extra pallets: an announced pallet of the same product is "
-                    "counted short of the listing (%(shortages)s). Scan the extra "
-                    "pallets, or have a stock manager validate.",
+                    "Cannot validate the putaway %(picking)s: an announced pallet of "
+                    "the same product as its extra pallets is counted short of the "
+                    "listing (%(shortages)s). The extra pallets have no package to "
+                    "scan before validation: have a stock manager validate.",
                     picking=self.name,
                     shortages="; ".join(
                         "%s: %s"

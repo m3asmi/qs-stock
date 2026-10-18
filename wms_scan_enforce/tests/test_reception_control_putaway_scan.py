@@ -327,6 +327,9 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
             self._validate(picking, self.picker)
         self.assertIn(self.product_a.display_name, str(caught.exception))
         self.assertIn(pallet.name, str(caught.exception))
+        # The extra pallet has no package yet: the only way out is a manager.
+        self.assertIn("have a stock manager validate", str(caught.exception))
+        self.assertNotIn("Scan the extra", str(caught.exception))
         self.assertNotEqual(picking.state, "done")
 
     def test_control_of_an_announced_reception_always_reads_its_listing(self):

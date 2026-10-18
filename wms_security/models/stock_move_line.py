@@ -3,6 +3,27 @@
 from odoo import api, models
 from odoo.exceptions import AccessError
 
+# Les champs d'une ligne faite dont le changement fait réécrire les quants par
+# le ``write`` du cœur (``triggers`` de ``stock.move.line.write``), ``quant_id``
+# compris : il en recopie l'emplacement, le lot, le colis et le propriétaire.
+# ``move_id`` et ``state`` aussi : l'état de la ligne est celui de son
+# mouvement, stocké ; une ligne détachée ou remise en brouillon, qui n'est plus
+# faite, se supprimerait.
+_DONE_STOCK_FIELDS = frozenset(
+    (
+        "move_id",
+        "state",
+        "location_id",
+        "location_dest_id",
+        "lot_id",
+        "package_id",
+        "result_package_id",
+        "owner_id",
+        "uom_id",
+        "quant_id",
+    )
+)
+
 
 class StockMoveLine(models.Model):
     """Une ligne de mouvement ne s'écrit que par un utilisateur du stock.
@@ -13,6 +34,13 @@ class StockMoveLine(models.Model):
     ligne faite (les quants suivent), un scan ou un lot (décision du 16 octobre
     2026). Les flux d'Odoo qui en créent pour d'autres utilisateurs tournent en
     sudo et ne sont pas touchés.
+
+    Une ligne faite ne se corrige que par un responsable du stock (décision du
+    18 octobre 2026). Odoo n'en ouvre la correction à l'écran qu'après
+    « Déverrouiller », bouton du seul responsable, mais l'ORM ne vérifie ni le
+    groupe ni le verrou : un opérateur y déplacerait du stock fait, sans scan
+    ni contrôle de zone. La garde suit le cœur : le mouvement est fait, et le
+    changement est l'un de ceux qui réécrivent les quants.
     """
 
     _inherit = "stock.move.line"
@@ -23,13 +51,52 @@ class StockMoveLine(models.Model):
                 self.env._("Only a stock user can create, change or delete a move line.")
             )
 
+    def _wms_may_correct_done(self):
+        return self.env.su or self.env.user.has_group("stock.group_stock_manager")
+
+    def _wms_done_correction_error(self):
+        return AccessError(
+            self.env._("Only a stock manager can correct the stock of a done move.")
+        )
+
+    def _wms_check_done_correction(self, vals):
+        if self._wms_may_correct_done():
+            return
+        # Rattachée à un mouvement fait, une ligne entrerait dans l'historique
+        # sans que le stock bouge : ``move_id`` ne réécrit pas les quants.
+        if vals.get("move_id") and (
+            self.env["stock.move"].browse(vals["move_id"]).state == "done"
+        ):
+            raise self._wms_done_correction_error()
+        done = self.filtered(lambda line: line.move_id.state == "done")
+        if not done:
+            return
+        if _DONE_STOCK_FIELDS.intersection(vals) or (
+            "quantity" in vals
+            and any(
+                not line.uom_id.is_zero(line.quantity - vals["quantity"])
+                for line in done
+            )
+        ):
+            raise self._wms_done_correction_error()
+
     @api.model_create_multi
     def create(self, vals_list):
         self._wms_check_stock_user()
-        return super().create(vals_list)
+        lines = super().create(vals_list)
+        # Jugé sur les lignes créées : le mouvement fait peut venir de
+        # ``vals``, d'un ``default_move_id`` du contexte, ou être créé par le
+        # cœur pour une ligne posée sur un bon fait. L'erreur annule la
+        # transaction, quants compris.
+        if not self._wms_may_correct_done() and lines.filtered(
+            lambda line: line.move_id.state == "done"
+        ):
+            raise self._wms_done_correction_error()
+        return lines
 
     def write(self, vals):
         self._wms_check_stock_user()
+        self._wms_check_done_correction(vals)
         return super().write(vals)
 
     def unlink(self):

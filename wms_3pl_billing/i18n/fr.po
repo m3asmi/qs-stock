@@ -1144,6 +1144,12 @@ msgstr "L'exigence d'approbation 3PL d'une facture ne peut pas être levée."
 #. module: wms_3pl_billing
 #. odoo-python
 #: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "The real surplus value declared by the customer cannot be negative."
+msgstr "La valeur réelle du surplus déclarée par le client ne peut pas être négative."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
 msgid "The regularisation origin of an invoice line is set by the regularisation action only."
 msgstr "L'origine de régularisation d'une ligne de facture n'est posée que par l'action de régularisation."
 

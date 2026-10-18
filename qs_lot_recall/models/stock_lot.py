@@ -178,8 +178,16 @@ class StockLot(models.Model):
                 by_customer[line.lot_id, address.commercial_partner_id].append(key)
             result[key][0] += line.quantity_product_uom
             result[key][1] = max(result[key][1], line.date)
+        # (move, lot) of each delivery kept: a move may carry several lots, each kept
+        # from its own start.
+        delivered = {(line.move_id, line.lot_id) for line in lines}
         for line in lines:
             if line.location_id.usage != "customer" or line.location_dest_id.usage == "customer":
+                continue
+            # The return of a delivery left out (before the start of its lot) nets nothing:
+            # that delivery is not counted either.
+            origin = line.move_id.origin_returned_move_id
+            if origin and (origin, line.lot_id) not in delivered:
                 continue
             key = self._qs_recall_returned_key(line, result, by_customer)
             if key:

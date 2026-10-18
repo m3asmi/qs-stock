@@ -117,3 +117,15 @@ class TestLotRecallExposureRights(LotRecallCommon):
         action = line.action_lot_dossier()
         dossier = self.env["qs.lot.recall.dossier"].browse(action["res_id"])
         self.assertEqual(dossier.company_id, self.company_b)
+
+    def test_hold_from_a_business_module_decides_in_the_locations_company(self):
+        """A business module (a cold chain alarm) holds the lots exposed in the stock of
+        company B for a user active in A first: S1, shared by the companies, is held by a
+        decision of B, the company the exposure was read in."""
+        location = self.stock_b.with_user(self.both).with_context(
+            allowed_company_ids=(self.company_a | self.company_b).ids
+        )
+        with freeze_time(at(8)):
+            lots = location._qs_hold_exposed_lots(at(2), at(4), "Cold chain alarm")
+        self.assertIn(self.lot_s1, lots)
+        self.assertEqual(self.lot_s1.qs_hold_decision_ids.company_id, self.company_b)

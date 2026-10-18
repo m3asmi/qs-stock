@@ -11,6 +11,9 @@ from odoo.addons.qs_lot_hold.models.stock_lot import cursor_marker
 # Marker set on the cursor while a dossier is assembled: a dossier and its lines
 # are created only then, never from a caller's values or context.
 ASSEMBLY_KEY = "qs_lot_recall.assembly"
+# Context keys of a caller that would narrow the dossier's stock quantity to one location
+# or warehouse (stock product._get_domain_locations, Odoo 20.0).
+CALLER_STOCK_KEYS = ("location", "search_location", "warehouse_id", "search_warehouse", "strict")
 
 
 class QsLotRecallDossier(models.Model):
@@ -170,9 +173,14 @@ class QsLotRecallDossier(models.Model):
         dossier."""
         lot.ensure_one()
         company = lot.company_id or self.env.company
-        dossiers = self.with_context(
-            clean_context(self.env.context), allowed_company_ids=company.ids
-        )
+        # Nor the location or warehouse of the caller, which narrow the stock quantity to
+        # it (stock/models/product.py:375, :378, :412).
+        context = {
+            key: value
+            for key, value in clean_context(self.env.context).items()
+            if key not in CALLER_STOCK_KEYS
+        }
+        dossiers = self.with_context(context, allowed_company_ids=company.ids)
         lot = lot.with_env(dossiers.env)
         date = fields.Datetime.now()
         produced, downstream_vals = dossiers._qs_downstream_line_vals(lot, date)
@@ -249,10 +257,18 @@ class QsLotRecallDossier(models.Model):
         """The lots consumed to produce the lot, step by step down to the materials.
         Each consumed lot has a line of its own, without transfer: the quantity
         consumed and the date of its first consumption; and one line per receipt of
-        it from a supplier: the supplier, the receipt, its date and the quantity
-        received (ST-2.1.3.b)."""
+        it from a supplier up to its last consumption: the supplier, the receipt, its date
+        and the quantity received (ST-2.1.3.b); a later receipt went into nothing of the
+        lot."""
         consumed_lines = lot._qs_recall_walk(upstream=True, date_to=cutoff)[1]
         materials = consumed_lines.lot_id
+        quantities = defaultdict(float)
+        dates = {}
+        last_used = {}
+        for line in consumed_lines.sorted("date"):
+            quantities[line.lot_id] += line.quantity_product_uom
+            dates.setdefault(line.lot_id, line.date)
+            last_used[line.lot_id] = line.date
         receipts = self.env["stock.move.line"].search(
             [
                 ("lot_id", "in", materials.ids),
@@ -264,6 +280,8 @@ class QsLotRecallDossier(models.Model):
         )
         received = {}
         for line in receipts:
+            if line.date > last_used[line.lot_id]:
+                continue
             entry = received.setdefault((line.lot_id, line.picking_id), [0.0, line.date, line])
             entry[0] += line.quantity_product_uom
         vals_list = [
@@ -279,11 +297,6 @@ class QsLotRecallDossier(models.Model):
             )
             for (material, picking), (quantity, date, line) in received.items()
         ]
-        quantities = defaultdict(float)
-        dates = {}
-        for line in consumed_lines.sorted("date"):
-            quantities[line.lot_id] += line.quantity_product_uom
-            dates.setdefault(line.lot_id, line.date)
         vals_list += [
             self._qs_line_vals("upstream", material, quantities[material], date=dates[material])
             for material in materials

@@ -569,7 +569,7 @@ class StockPicking(models.Model):
         for picking in self:
             pallets = picking.wms_reception_control_ids.line_ids.pallet_id
             if "picking_id" in pallets._fields:
-                pallets.write({"picking_id": picking.id})
+                pallets._wms_link_reception(picking)
             active_moves = picking.move_ids.filtered(
                 lambda move: move.state != "cancel"
             )
@@ -658,7 +658,9 @@ class StockPicking(models.Model):
         un brouillon, avant qu'Odoo n'y range les mouvements restants.
         """
         backorder = super()._create_backorder_picking()
-        self._wms_pending_pallets().write({"picking_id": backorder.id})
+        pending = self._wms_pending_pallets()
+        if "picking_id" in pending._fields:
+            pending._wms_link_reception(backorder)
         return backorder
 
     def _wms_align_expected_moves_on_control(self):

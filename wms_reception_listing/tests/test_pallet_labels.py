@@ -285,8 +285,10 @@ class TestPalletLabelsAtReception(ReceptionListingCase):
                 "partner_id": self.owner.id,
             }
         )
-        without_reception.write({"picking_id": False})
-        in_backorder.write({"picking_id": backorder.id})
+        # Le listing est lu par le magasinier, qui ne change pas la réception
+        # d'une palette : l'état hérité se pose en superutilisateur.
+        without_reception.sudo().write({"picking_id": False})
+        in_backorder.sudo().write({"picking_id": backorder.id})
         action = picking.with_user(self.operator).action_wms_print_pallet_labels()
         labelled = self.env["stock.package"].browse(action["context"]["active_ids"])
         self.assertIn(without_reception.package_id, labelled)

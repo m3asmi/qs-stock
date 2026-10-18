@@ -371,6 +371,97 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
             self._plain_credit(invoice, 100.0, taxes=heavy)
         self.assertFalse(invoice.reversal_move_ids.filtered(lambda m: m.state == "posted"))
 
+    def test_a_tax_booking_refunds_elsewhere_counts_against_the_invoice_tax(self):
+        """A tax may book its refunds on another account than its invoices:
+        a credit note's tax counts against the tax the invoice charged at the
+        same place of that tax's distribution, not against its raw account."""
+        invoice_account, refund_account = (
+            self.env["account.account"].create(
+                {"name": name, "code": code, "account_type": "liability_current"}
+            )
+            for name, code in (("VAT invoiced", "445731"), ("VAT refunded", "445732"))
+        )
+        tax = self._vat(20.0, invoice_account)
+        tax.refund_repartition_line_ids.filtered(
+            lambda line: line.repartition_type == "tax"
+        ).account_id = refund_account
+        self.product.taxes_id = tax
+        invoice = self._bill()
+        self._approve(invoice)
+        partial = self._credit(invoice, ratio=0.5)
+        self._approve(partial)
+        self.assertEqual(self._tax_by_account(partial), {refund_account: 34.5})
+        self._reverse_and_replace(invoice)
+        reversal = invoice.reversal_move_ids - partial
+        self.assertEqual(self._tax_by_account(reversal), {refund_account: 34.5})
+        self._assert_closed_part_by_part(invoice, partial | reversal)
+        # The cap still holds on that tax: nothing is left to credit.
+        with self.assertRaisesRegex(UserError, "more than"):
+            self._plain_credit(invoice, 10.0, taxes=tax)
+
+    def test_a_credit_note_of_a_tax_never_charged_is_refused_by_name(self):
+        """A rate correction goes through Reverse and create, which credits
+        the invoice's own taxes: a credit note of another tax is refused, even
+        on the same account, and the refusal names that tax."""
+        account = self.env["account.account"].create(
+            {"name": "VAT shared", "code": "445741", "account_type": "liability_current"}
+        )
+        self.product.taxes_id = self._vat(20.0, account)
+        invoice = self._bill()
+        self._approve(invoice)
+        other = self._vat(10.0, account)
+        other.name = "VAT never charged"
+        with self.assertRaisesRegex(UserError, "on VAT never charged.*more than"):
+            self._plain_credit(invoice, 10.0, taxes=other)
+
+    def test_a_negative_tax_never_charged_is_refused_too(self):
+        """A credit note of a negative tax the invoice never charged lowers
+        its total, yet credits a tax the invoice did not apply: refused."""
+        invoice, _expected = self._billed_may()
+        other = self._vat(-10.0)
+        other.name = "Withholding never charged"
+        with self.assertRaisesRegex(UserError, "on Withholding never charged.*more than"):
+            self._plain_credit(invoice, 100.0, taxes=other)
+
+    def test_a_tax_distributed_at_minus_100_percent_is_credited_partly(self):
+        """A tax distributed at plus and minus 100 percent on one account
+        charges a negative part: half of it credited leaves the other half,
+        not an excess, and the reversal of the invoice closes both."""
+        account = self.env["account.account"].create(
+            {"name": "VAT self-assessed", "code": "445751", "account_type": "liability_current"}
+        )
+        tax = self._vat(20.0, account)
+        minus = {"repartition_type": "tax", "factor_percent": -100.0, "account_id": account.id}
+        # One write: Odoo checks that both distributions match per write.
+        tax.write(
+            {
+                "invoice_repartition_line_ids": [Command.create(dict(minus))],
+                "refund_repartition_line_ids": [Command.create(dict(minus))],
+            }
+        )
+        self.product.taxes_id = tax
+        invoice = self._bill()
+        self._approve(invoice)
+        self.assertAlmostEqual(invoice.amount_total, invoice.amount_untaxed, places=2)
+        partial = self._credit(invoice, ratio=0.5)
+        self._approve(partial)
+        self._reverse_and_replace(invoice)
+        reversal = invoice.reversal_move_ids - partial
+        self._assert_closed_part_by_part(invoice, partial | reversal)
+
+    def test_a_posted_credit_tax_line_never_becomes_cost_of_goods_sold(self):
+        """A cost of goods sold line stays out of the tax parts: a posted
+        credit note's tax line retyped so would credit tax unseen."""
+        self.product.taxes_id = self._vat(20.0)
+        invoice = self._bill()
+        self._approve(invoice)
+        partial = self._credit(invoice, ratio=0.5)
+        self._approve(partial)
+        tax_line = partial.line_ids.filtered("tax_repartition_line_id")[:1]
+        with self.assertRaisesRegex(UserError, "cannot change"):
+            tax_line.with_context(skip_invoice_sync=True).write({"display_type": "cogs"})
+        self.assertNotEqual(tax_line.display_type, "cogs")
+
     def test_reverse_and_replace_rounded_globally_in_a_foreign_currency(self):
         """The tax corrected in the invoice's currency keeps its company
         amount at the invoice's rate: the entry stays balanced in both."""

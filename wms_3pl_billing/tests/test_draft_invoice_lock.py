@@ -5,6 +5,7 @@ month-end billing and its frozen evidence: nobody changes them by hand before
 the approval. A correction goes through cancelling the invoice, which gives its
 evidence back, and billing the month again (probe scenarios G04, G05, D03, D11).
 """
+import copy
 import datetime
 
 from odoo import Command
@@ -173,6 +174,130 @@ class TestDraftInvoiceLock(DraftInvoiceCase):
         self.assertFalse(typed.contract_line_id)
         self.assertEqual(self.storage.move_id, self.move)
         self.assertEqual(stranger.move_id, other)
+
+
+@tagged("post_install", "-at_install")
+class TestDraftInvoiceAmountLock(DraftInvoiceCase):
+    """The taxes, the fiscal position and the cash rounding of a month-end
+    draft make its billed total as much as its quantities and prices: an
+    accountant without any 3PL group changed them, and the approval posted the
+    edited total (probe L11 to L13, L21 to L23)."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.accountant = new_test_user(
+            cls.env,
+            login="draft_lock_accountant",
+            groups="base.group_user,account.group_account_manager",
+            company_id=cls.env.company.id,
+        )
+        cls.fiscal_position = cls.env["account.fiscal.position"].create(
+            {"name": "Draft lock exempt"}
+        )
+        cls.zero_tax = cls.tax_sale_a.copy({"name": "Draft lock 0 %", "amount": 0.0})
+        cls.zero_tax.write(
+            {
+                "fiscal_position_ids": [Command.set(cls.fiscal_position.ids)],
+                "original_tax_ids": [Command.set(cls.tax_sale_a.ids)],
+            }
+        )
+        cls.cash_rounding = cls.env["account.cash.rounding"].create(
+            {
+                "name": "Draft lock 100",
+                "rounding": 100.0,
+                "strategy": "add_invoice_line",
+                "profit_account_id": cls.company_data["default_account_revenue"].id,
+                "loss_account_id": cls.company_data["default_account_expense"].id,
+                "rounding_method": "UP",
+            }
+        )
+
+    def setUp(self):
+        super().setUp()
+        self._validate_and_confirm()
+        self.move = self._generate()
+        self.storage = self.move.invoice_line_ids.filtered(
+            lambda line: line.contract_line_id == self.line
+        )
+        self.total = self.move.amount_total
+        self.assertGreater(self.total, self.move.amount_untaxed)
+
+    def _approve(self, move):
+        move.with_user(self.billing_user).action_wms_invoice_validate()
+        move.with_user(self.billing_user).action_wms_invoice_confirm()
+        self.assertEqual(move.state, "posted")
+
+    def test_taxes_cannot_be_changed_by_hand(self):
+        taxes = self.storage.tax_ids
+        vals = {"tax_ids": [Command.set(self.zero_tax.ids)]}
+        with self.assertRaisesRegex(UserError, "month-end billing"):
+            self.storage.with_user(self.accountant).write(vals)
+        with self.assertRaisesRegex(UserError, "month-end billing"):
+            self.move.with_user(self.accountant).write(
+                {"invoice_line_ids": [Command.update(self.storage.id, vals)]}
+            )
+        self.assertEqual(self.storage.tax_ids, taxes)
+        self._approve(self.move)
+        self.assertAlmostEqual(self.move.amount_total, self.total, places=2)
+
+    def test_fiscal_position_and_cash_rounding_cannot_be_changed_by_hand(self):
+        fiscal_position = self.move.fiscal_position_id
+        for vals in (
+            {"fiscal_position_id": self.fiscal_position.id},
+            {"invoice_cash_rounding_id": self.cash_rounding.id},
+        ):
+            with self.subTest(vals=vals):
+                with self.assertRaisesRegex(UserError, "month-end billing"):
+                    self.move.with_user(self.accountant).write(vals)
+        # Nor is a tax amount adjusted by hand, which rewrites the tax lines.
+        tax_totals = copy.deepcopy(self.move.tax_totals)
+        tax_group = tax_totals["subtotals"][0]["tax_groups"][0]
+        tax_group["tax_amount_currency"] += 10.0
+        with self.assertRaisesRegex(UserError, "month-end billing"):
+            self.move.with_user(self.accountant).write({"tax_totals": tax_totals})
+        # Nor is the tax journal line itself, which has no contract line.
+        tax_line = self.move.line_ids.filtered(lambda line: line.display_type == "tax")
+        self.assertTrue(tax_line)
+        with self.assertRaisesRegex(UserError, "month-end billing"):
+            tax_line[0].with_user(self.accountant).write(
+                {"amount_currency": tax_line[0].amount_currency - 10.0}
+            )
+        # Nor are the taxes recomputed from the fiscal position by its button.
+        with self.assertRaisesRegex(UserError, "month-end billing"):
+            self.move.with_user(self.billing_user).action_update_fpos_values()
+        self.assertEqual(self.move.fiscal_position_id, fiscal_position)
+        self.assertFalse(self.move.invoice_cash_rounding_id)
+        self._approve(self.move)
+        self.assertAlmostEqual(self.move.amount_total, self.total, places=2)
+
+    def test_replacement_draft_stays_editable(self):
+        """The replacement of "Reverse and create invoice" is where the
+        correction is made, before its approval."""
+        self._approve(self.move)
+        wizard = (
+            self.env["account.move.reversal"]
+            .with_user(self.billing_user)
+            .with_context(active_model="account.move", active_ids=self.move.ids)
+            .create({"reason": "Correction", "journal_id": self.move.journal_id.id})
+        )
+        wizard.modify_moves()
+        replacement = wizard.new_move_ids.with_user(self.billing_user)
+        self.assertEqual(replacement.x_wms_contract_id, self.contract)
+        self.assertEqual(replacement.fiscal_position_id, self.move.fiscal_position_id)
+        storage = replacement.invoice_line_ids.filtered(
+            lambda line: line.contract_line_id == self.line
+        )
+        self.assertEqual(storage.tax_ids, self.storage.tax_ids)
+        replacement.write(
+            {
+                "fiscal_position_id": self.fiscal_position.id,
+                "invoice_cash_rounding_id": self.cash_rounding.id,
+            }
+        )
+        storage.write({"tax_ids": [Command.set(self.zero_tax.ids)]})
+        replacement.action_update_fpos_values()
+        self.assertEqual(storage.tax_ids, self.zero_tax)
 
 
 @tagged("post_install", "-at_install")

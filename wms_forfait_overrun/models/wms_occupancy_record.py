@@ -120,8 +120,9 @@ class WmsOccupancyRecord(models.Model):
         currency_field="currency_id",
         readonly=True,
         help="Somme des declared_value des palettes en dépassement, figée au "
-        "relevé : une correction ultérieure de la valeur déclarée d'une "
-        "palette ne modifie jamais un relevé passé.",
+        "relevé ; une valeur négative compte pour zéro. Une correction "
+        "ultérieure de la valeur déclarée d'une palette ne modifie jamais "
+        "un relevé passé.",
     )
     currency_id = fields.Many2one(
         comodel_name="res.currency",
@@ -196,9 +197,32 @@ class WmsOccupancyRecord(models.Model):
             )
             overrun_pallets = pallets[:overrun_count]
             vals["overrun_pallet_ids"] = [(6, 0, overrun_pallets.ids)]
-            vals["surplus_declared_value"] = sum(
-                overrun_pallets.mapped("declared_value")
+            vals["surplus_declared_value"] = self._surplus_insured_value(
+                overrun_pallets, vals
             )
+
+    @api.model
+    def _surplus_insured_value(self, overrun_pallets, vals):
+        """Somme des valeurs déclarées du surplus, chacune planchée à zéro.
+
+        Une palette stockée avant le contrôle de wms_pallet peut porter une
+        valeur négative : elle reste dans le dépassement (compte, identité,
+        heures), mais n'est jamais assurée en négatif ni ne réduit la valeur
+        des autres palettes. Plancher par palette, jamais après la somme.
+        """
+        negative = overrun_pallets.filtered(lambda pallet: pallet.declared_value < 0)
+        if negative:
+            _logger.warning(
+                "wms_forfait_overrun: relevé du client id=%s à %s — palettes "
+                "à valeur déclarée négative comptées pour zéro dans la valeur "
+                "du surplus : %s",
+                vals.get("owner_id"),
+                vals.get("record_datetime"),
+                ", ".join(negative.mapped("name")),
+            )
+        return sum(
+            max(pallet.declared_value, 0.0) for pallet in overrun_pallets
+        )
 
     @api.model_create_multi
     def create(self, vals_list):

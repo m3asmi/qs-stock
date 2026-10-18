@@ -548,6 +548,22 @@ class TestDraftInvoiceAmountLock(DraftInvoiceCase):
         self.assertEqual((self.move.ref, self.storage.name), ("PO 43", "Juin"))
         self.assertAlmostEqual(self.move.amount_total, self.total, places=2)
 
+    def test_label_edited_from_the_invoice_form_stays_editable(self):
+        """Odoo 20's invoice form edits a description through ``label``, whose
+        inverse writes ``name``: through the invoice or on the line, it changes
+        no amount."""
+        amounts = (self.storage.price_subtotal, self.move.amount_untaxed, self.total)
+        self.move.with_user(self.invoicer).write(
+            {"invoice_line_ids": [Command.update(self.storage.id, {"label": "Mai"})]}
+        )
+        self.assertEqual(self.storage.name, "Mai")
+        self.storage.with_user(self.invoicer).write({"label": "Juin"})
+        self.assertEqual(self.storage.name, "Juin")
+        self.assertEqual(
+            (self.storage.price_subtotal, self.move.amount_untaxed, self.move.amount_total),
+            amounts,
+        )
+
     def test_a_line_added_by_hand_only_picks_existing_taxes(self):
         """A nested update of a tax, carried by a line added by hand, would
         move the tax's account before the resynchronisation reads it."""

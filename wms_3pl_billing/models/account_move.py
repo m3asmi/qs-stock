@@ -244,10 +244,11 @@ _HAND_ADDED_LINE_FORBIDDEN_FIELDS = {
 }
 
 # What a user may still change by hand on a line of a month-end draft: its
-# label, and the real surplus value the customer declares (restricted to the
-# Resp. Admin, it changes no amount: only the regularisation action bills it).
-# Neither needs Odoo to resynchronise the invoice.
-_DRAFT_LINE_EDITABLE_FIELDS = {"name", "wms_surplus_real_value"}
+# label (``label`` is what the invoice form edits; its inverse writes
+# ``name``), and the real surplus value the customer declares (restricted to
+# the Resp. Admin, it changes no amount: only the regularisation action bills
+# it). None needs Odoo to resynchronise the invoice.
+_DRAFT_LINE_EDITABLE_FIELDS = {"name", "label", "wms_surplus_real_value"}
 
 # Non-serializable: an RPC caller cannot forge it through the context. Held
 # only by account.move.unlink, which deletes the whole invoice.

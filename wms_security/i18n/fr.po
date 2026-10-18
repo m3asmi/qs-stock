@@ -70,3 +70,9 @@ msgstr "Stockage"
 #: code:addons/wms_security/models/stock_move_line.py:0
 msgid "Only a stock user can create, change or delete a move line."
 msgstr "Seul un utilisateur du stock peut créer, modifier ou supprimer une ligne de mouvement."
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/stock_move_line.py:0
+msgid "Only a stock manager can correct the stock of a done move."
+msgstr "Seul un responsable du stock peut corriger le stock d'un mouvement fait."

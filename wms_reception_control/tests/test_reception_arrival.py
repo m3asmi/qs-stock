@@ -103,6 +103,29 @@ class TestReceptionArrival(ReceptionListingCase):
         self.assertEqual(action["tag"], "display_notification")
         self.assertIn("has no quantity", action["params"]["message"])
 
+    def test_reception_without_line_asks_for_its_lines(self):
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.env.ref("stock.picking_type_in").id,
+                "partner_id": self.owner.id,
+            }
+        )
+        self.assertFalse(picking.move_ids)
+
+        def refuse(pickings):
+            raise ValidationError("Saisissez la valeur déclarée de la réception.")
+
+        # Un refus d'un module optionnel (wms_reception_valuation) ne doit pas
+        # masquer le manque de lignes.
+        self.patch(type(picking), "action_confirm", refuse)
+        action = self._register_arrival(picking)
+
+        self.assertEqual(picking.state, "draft")
+        self.assertEqual(len(picking.wms_reception_control_ids), 1)
+        message = action["params"]["message"]
+        self.assertIn("has no line yet", message)
+        self.assertNotIn("has no quantity", message)
+
     def test_arrival_does_not_hide_other_errors(self):
         picking = self._announced()
 

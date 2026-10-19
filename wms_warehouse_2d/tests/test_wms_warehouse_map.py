@@ -634,6 +634,92 @@ class TestWmsWarehouseMap(TransactionCase):
         self.assertEqual(bucket, "unknown")
 
     # ------------------------------------------------------------------
+    # Case du plan : un rayonnage, plusieurs positions
+    # ------------------------------------------------------------------
+
+    def _rack_positions(self, rack, count):
+        """Positions d'un même rayonnage, sans plafond déclaré (cas de la démo)."""
+        return self.env["stock.location"].create(
+            [
+                {
+                    "name": "%s-P%02d" % (rack, index),
+                    "usage": "internal",
+                    "location_id": self.parent_loc.id,
+                    "corridor": "T",
+                    "rack": rack,
+                }
+                for index in range(1, count + 1)
+            ]
+        )
+
+    def _put_pallet(self, location):
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": location.id,
+                "package_id": self.env["stock.package"]
+                .create({"name": "PACK-%s" % location.name})
+                .id,
+                "quantity": 1.0,
+                "owner_id": self.owner.id,
+            }
+        )
+
+    def _tile(self, rack):
+        result = self.MapService.get_map_data()
+        tiles = [tile for tile in result["tiles"] if tile["key"] == "T__%s" % rack]
+        self.assertEqual(len(tiles), 1, "une seule case par allée × rayonnage")
+        return tiles[0]
+
+    def test_tile_with_one_pallet_among_free_positions_is_not_full(self):
+        """Une palette sur une position ne remplit pas tout le rayonnage.
+
+        Le plan montrait la position la plus pleine de la case : une palette
+        posée sur une des quatre positions affichait « Complet 100 % ».
+        """
+        positions = self._rack_positions("R90", 4)
+        self._put_pallet(positions[0])
+        self.assertEqual(
+            self._map_entry(positions[0])["fill_state"],
+            "full",
+            "la position occupée reste pleine pour elle-même",
+        )
+        tile = self._tile("R90")
+        self.assertEqual(tile["fill_state"], "partial")
+        self.assertEqual(tile["fill_percent"], 25)
+        self.assertEqual(tile["position_count"], 4)
+        self.assertEqual(tile["full_count"], 1)
+        self.assertEqual(sorted(tile["location_ids"]), sorted(positions.ids))
+
+    def test_tile_is_full_when_every_position_is_full(self):
+        positions = self._rack_positions("R91", 2)
+        for position in positions:
+            self._put_pallet(position)
+        tile = self._tile("R91")
+        self.assertEqual(tile["fill_state"], "full")
+        self.assertEqual(tile["fill_percent"], 100)
+
+    def test_tile_bucket_over_its_positions(self):
+        """Couleur de la case selon le mélange des états de ses positions."""
+        bucket = self.MapService._wms_tile_fill_bucket
+        self.assertEqual(bucket(["full", "full"]), "full")
+        self.assertEqual(bucket(["full", "blocked"]), "full")
+        self.assertEqual(bucket(["empty", "empty"]), "empty")
+        self.assertEqual(bucket(["full", "empty"]), "partial")
+        self.assertEqual(bucket(["partial", "unknown"]), "partial")
+        self.assertEqual(bucket(["blocked", "blocked"]), "blocked")
+        self.assertEqual(
+            bucket(["full", "unknown"]),
+            "unknown",
+            "une position inconnue empêche d'annoncer le rayonnage complet",
+        )
+        self.assertEqual(
+            bucket(["empty", "unknown"]),
+            "unknown",
+            "une position inconnue empêche d'annoncer le rayonnage vide",
+        )
+
+    # ------------------------------------------------------------------
     # TASK-032 -- distinguer grille vide "rien de configure" de
     # grille vide "rien ne correspond au filtre"
     # ------------------------------------------------------------------

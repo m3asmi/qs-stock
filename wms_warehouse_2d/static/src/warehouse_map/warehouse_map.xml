@@ -169,22 +169,22 @@
                                 <!-- Cells for this corridor × each rack -->
                                 <t t-foreach="this.state.racks" t-as="rack" t-key="rack">
                                     <t t-set="cellKey" t-value="corridor + '__' + rack"/>
-                                    <t t-set="loc" t-value="this.locationGrid[cellKey]"/>
-                                    <t t-if="loc">
+                                    <t t-set="tile" t-value="this.tileGrid[cellKey]"/>
+                                    <t t-if="tile">
                                         <div
-                                            t-att-class="this.cellClass(loc)"
-                                            t-on-click="(ev) => this.onCellClick(loc, ev)"
-                                            t-on-keydown="(ev) => this.onCellKeydown(loc, ev)"
-                                            t-att-title="loc.display_name"
+                                            t-att-class="this.cellClass(tile)"
+                                            t-on-click="(ev) => this.onCellClick(tile, ev)"
+                                            t-on-keydown="(ev) => this.onCellKeydown(tile, ev)"
+                                            t-att-title="tile.name"
                                             tabindex="0"
                                             role="button"
-                                            t-att-aria-label="this.cellAriaLabel(loc)"
+                                            t-att-aria-label="this.cellAriaLabel(tile)"
                                         >
                                             <span class="wms-cell-name">
-                                                <t t-out="loc.name ? loc.name.substring(0, 8) : ''"/>
+                                                <t t-out="tile.name ? tile.name.substring(0, 8) : ''"/>
                                             </span>
                                             <span class="wms-cell-fill">
-                                                <t t-out="loc.fill_percent"/>%
+                                                <t t-out="tile.fill_percent"/>%
                                             </span>
                                         </div>
                                     </t>
@@ -213,10 +213,10 @@
             </div>
 
             <!-- Popover overlay (closes on click) -->
-            <t t-if="this.state.popoverLocation">
+            <t t-if="this.state.popoverTile">
                 <div class="wms-popover-overlay" t-on-click="this.onOverlayClick"/>
                 <LocationPopover
-                    location="this.state.popoverLocation"
+                    tile="this.state.popoverTile"
                     anchor="this.state.popoverAnchor"
                     onClose.bind="this.onPopoverClose"
                     onPrint.bind="this.onPrintLocationSheet"
@@ -229,78 +229,95 @@
     <t t-name="wms_warehouse_2d.LocationPopover">
         <div class="wms-popover" t-ref="this.rootRef" t-att-style="this.state.style" t-on-click.stop="">
             <div class="wms-popover-header">
-                <span t-out="this.props.location.display_name"/>
+                <span t-out="this.props.tile.name"/>
                 <span class="wms-popover-close" t-on-click="this.props.onClose"
                       t-on-keydown="this.onCloseKeydown"
                       role="button" tabindex="0" title="Close" aria-label="Close">✕</span>
             </div>
 
-            <div t-attf-class="wms-popover-fill-badge fill-{{ this.props.location.fill_state }}">
-                <t t-out="this.props.location.fill_state_label"/>
-                (<t t-out="this.props.location.fill_percent"/>%)
+            <div t-attf-class="wms-popover-fill-badge fill-{{ this.props.tile.fill_state }}">
+                <t t-out="this.props.tile.fill_state_label"/>
+                (<t t-out="this.props.tile.fill_percent"/>%)
             </div>
-            <div t-if="this.props.location.blocked_reason" class="wms-popover-empty-note">
-                <t t-out="this.props.location.blocked_reason"/>
+            <div class="wms-popover-empty-note">
+                Full positions: <t t-out="this.props.tile.full_count"/>/<t t-out="this.props.tile.position_count"/>
             </div>
 
-            <!-- Products -->
-            <div class="wms-popover-section-title">Products</div>
-            <t t-if="this.props.location.top_products.length > 0">
-                <t t-foreach="this.props.location.top_products" t-as="product" t-key="product.id">
-                    <div class="wms-popover-product-row">
-                        <span class="wms-popover-product-name" t-out="product.name"/>
-                        <span class="wms-popover-product-qty">
-                            <t t-out="product.qty"/>
-                        </span>
+            <!-- Une case porte toutes les positions de son rayonnage : chacune
+                 garde son état, son contenu et sa fiche imprimable. -->
+            <t t-foreach="this.props.tile.locations" t-as="location" t-key="location.id">
+                <div class="wms-popover-position">
+                    <div class="wms-popover-section-title">
+                        <t t-out="location.name"/>
                     </div>
-                    <div
-                        class="wms-popover-empty-note"
-                        t-if="product.expiry or product.in_date"
+                    <div t-attf-class="wms-popover-fill-badge fill-{{ location.fill_state }}">
+                        <t t-out="location.fill_state_label"/>
+                        (<t t-out="location.fill_percent"/>%)
+                    </div>
+                    <div t-if="location.blocked_reason" class="wms-popover-empty-note">
+                        <t t-out="location.blocked_reason"/>
+                    </div>
+
+                    <t t-if="location.top_products.length > 0">
+                        <!-- Products -->
+                        <div class="wms-popover-section-title">Products</div>
+                        <t t-foreach="location.top_products" t-as="product" t-key="product.id">
+                            <div class="wms-popover-product-row">
+                                <span class="wms-popover-product-name" t-out="product.name"/>
+                                <span class="wms-popover-product-qty">
+                                    <t t-out="product.qty"/>
+                                </span>
+                            </div>
+                            <div
+                                class="wms-popover-empty-note"
+                                t-if="product.expiry or product.in_date"
+                            >
+                                <t t-if="product.in_date">
+                                    Entered: <t t-out="product.in_date"/>
+                                </t>
+                                <t t-if="product.expiry">
+                                    · Expiry: <t t-out="product.expiry"/>
+                                </t>
+                            </div>
+                        </t>
+
+                        <!-- Owners -->
+                        <div class="wms-popover-section-title">Owners</div>
+                        <t t-if="location.owner_breakdown.length > 0">
+                            <t t-foreach="location.owner_breakdown" t-as="owner" t-key="owner.id">
+                                <div class="wms-popover-owner-row">
+                                    <span class="wms-popover-owner-name" t-out="owner.name"/>
+                                    <span class="wms-popover-owner-qty">
+                                        <t t-out="owner.qty"/>
+                                    </span>
+                                </div>
+                            </t>
+                        </t>
+                        <t t-else="">
+                            <div class="wms-popover-empty-note">No owner-tagged stock.</div>
+                        </t>
+
+                        <!-- Palettes présentes : ce que l'opérateur lit sur l'étiquette -->
+                        <t t-if="location.pallet_refs and location.pallet_refs.length > 0">
+                            <div class="wms-popover-section-title">Pallets</div>
+                            <div class="wms-popover-empty-note">
+                                <t t-out="location.pallet_refs.join(' · ')"/>
+                            </div>
+                        </t>
+                    </t>
+                    <t t-else="">
+                        <div class="wms-popover-empty-note">No stock in this location.</div>
+                    </t>
+
+                    <!-- Export PDF de la fiche de localisation -->
+                    <button
+                        class="btn btn-sm btn-outline-secondary mt-2"
+                        t-on-click="() => this.props.onPrint(location)"
                     >
-                        <t t-if="product.in_date">
-                            Entered: <t t-out="product.in_date"/>
-                        </t>
-                        <t t-if="product.expiry">
-                            · Expiry: <t t-out="product.expiry"/>
-                        </t>
-                    </div>
-                </t>
-            </t>
-            <t t-else="">
-                <div class="wms-popover-empty-note">No stock in this location.</div>
-            </t>
-
-            <!-- Owners -->
-            <div class="wms-popover-section-title">Owners</div>
-            <t t-if="this.props.location.owner_breakdown.length > 0">
-                <t t-foreach="this.props.location.owner_breakdown" t-as="owner" t-key="owner.id">
-                    <div class="wms-popover-owner-row">
-                        <span class="wms-popover-owner-name" t-out="owner.name"/>
-                        <span class="wms-popover-owner-qty">
-                            <t t-out="owner.qty"/>
-                        </span>
-                    </div>
-                </t>
-            </t>
-            <t t-else="">
-                <div class="wms-popover-empty-note">No owner-tagged stock.</div>
-            </t>
-
-            <!-- Palettes présentes : ce que l'opérateur lit sur l'étiquette -->
-            <t t-if="this.props.location.pallet_refs and this.props.location.pallet_refs.length > 0">
-                <div class="wms-popover-section-title">Pallets</div>
-                <div class="wms-popover-empty-note">
-                    <t t-out="this.props.location.pallet_refs.join(' · ')"/>
+                        Print location sheet
+                    </button>
                 </div>
             </t>
-
-            <!-- Export PDF de la fiche de localisation -->
-            <button
-                class="btn btn-sm btn-outline-secondary mt-2"
-                t-on-click="() => this.props.onPrint(this.props.location)"
-            >
-                Print location sheet
-            </button>
         </div>
     </t>
 

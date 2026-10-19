@@ -14,6 +14,9 @@ import {
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { _t } from "@web/core/l10n/translation";
+import { localization } from "@web/core/l10n/localization";
+
+const { DateTime } = luxon;
 
 // Règle métier : « Rafraîchissement automatique toutes les 5 minutes
 // (paramétrable) ». La valeur reste modifiable à l'écran ; c'est le défaut
@@ -21,8 +24,9 @@ import { _t } from "@web/core/l10n/translation";
 const DEFAULT_REFRESH_INTERVAL = 300; // seconds
 
 /**
- * LocationPopover — shows location details on cell click.
- * Rendered at fixed position relative to viewport.
+ * LocationPopover — shows the positions of the clicked cell (a corridor ×
+ * rack tile) with their details. Rendered at fixed position relative to
+ * viewport.
  *
  * Position clamping happens here, after mount, against the popover's own
  * measured size (`offsetWidth`/`offsetHeight`) — not a guessed constant.
@@ -33,7 +37,7 @@ const DEFAULT_REFRESH_INTERVAL = 300; // seconds
 class LocationPopover extends Component {
     static template = "wms_warehouse_2d.LocationPopover";
     props = useProps({
-        location: t.object(),
+        tile: t.object(),
         anchor: t.object(),
         onClose: t.function(),
         onPrint: t.function(),
@@ -107,6 +111,7 @@ class WarehouseMap extends Component {
 
         this.state = proxy({
             locations: [],
+            tiles: [],
             corridors: [],
             racks: [],
             total: 0,
@@ -119,7 +124,7 @@ class WarehouseMap extends Component {
             chambers: [],
             zones: [],
             productCategories: [],
-            popoverLocation: null,
+            popoverTile: null,
             popoverAnchor: null,
             refreshInterval: DEFAULT_REFRESH_INTERVAL,
             loading: true,
@@ -215,11 +220,15 @@ class WarehouseMap extends Component {
                 return;
             }
             this.state.locations = data.locations || [];
+            this.state.tiles = data.tiles || [];
             this.state.corridors = data.meta ? data.meta.corridors : [];
             this.state.racks = data.meta ? data.meta.racks : [];
             this.state.total = data.meta ? data.meta.total : 0;
             this.state.emptyReason = data.meta ? data.meta.empty_reason || null : null;
-            this.state.lastRefreshed = new Date().toLocaleTimeString();
+            // Format horaire de la langue de l'utilisateur, pas celui du
+            // navigateur : un poste en anglais affichait « 8:19:21 AM » dans
+            // une interface en français.
+            this.state.lastRefreshed = DateTime.now().toFormat(localization.timeFormat);
         } catch (err) {
             if (!this._isUnmounted) {
                 this.state.errorMessage =
@@ -317,12 +326,12 @@ class WarehouseMap extends Component {
         this._loadMapData();
     }
 
-    onCellClick(location, ev) {
+    onCellClick(tile, ev) {
         // The real clamp against viewport bounds happens in LocationPopover
         // itself, once its actual size is known (see _clampToViewport).
         // Here we only capture the anchor: where the clicked cell sits.
         const rect = ev.currentTarget.getBoundingClientRect();
-        this.state.popoverLocation = location;
+        this.state.popoverTile = tile;
         this.state.popoverAnchor = {
             left: rect.left,
             right: rect.right,
@@ -335,15 +344,15 @@ class WarehouseMap extends Component {
      * Clavier : Entrée ou Espace activent la cellule comme le ferait un
      * clic, pour l'opérateur qui navigue au clavier plutôt qu'au doigt.
      */
-    onCellKeydown(location, ev) {
+    onCellKeydown(tile, ev) {
         if (ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar") {
             ev.preventDefault();
-            this.onCellClick(location, ev);
+            this.onCellClick(tile, ev);
         }
     }
 
     onPopoverClose() {
-        this.state.popoverLocation = null;
+        this.state.popoverTile = null;
         this.state.popoverAnchor = null;
     }
 
@@ -354,24 +363,27 @@ class WarehouseMap extends Component {
     // ─── Derived state helpers ────────────────────────────────────────
 
     /**
-     * Returns a map: `${corridor}__${rack}` → location object.
+     * Returns a map: `${corridor}__${rack}` → tile, carrying its positions.
      * Used by the template to render the grid.
+     *
+     * A cell stands for every position of its rack. Its colour and rate are
+     * the tile's, computed by the server over all those positions: showing
+     * the fullest position alone painted a rack « Full 100 % » while nine of
+     * its ten positions were empty.
      */
-    get locationGrid() {
-        const grid = {};
+    get tileGrid() {
+        const byId = {};
         for (const loc of this.state.locations) {
-            const key = `${loc.corridor}__${loc.rack}`;
-            // If multiple locations share the same corridor/rack, keep highest fill
-            if (!grid[key] || this._fillRank(loc.fill_state) > this._fillRank(grid[key].fill_state)) {
-                grid[key] = loc;
-            }
+            byId[loc.id] = loc;
+        }
+        const grid = {};
+        for (const tile of this.state.tiles) {
+            grid[tile.key] = {
+                ...tile,
+                locations: tile.location_ids.map((id) => byId[id]).filter(Boolean),
+            };
         }
         return grid;
-    }
-
-    _fillRank(state) {
-        const ranks = { full: 3, partial: 2, empty: 1, unknown: 0 };
-        return ranks[state] || 0;
     }
 
     /**
@@ -421,21 +433,31 @@ class WarehouseMap extends Component {
         return grayed;
     }
 
-    cellClass(location) {
-        const classes = ["wms-location-cell", `fill-${location.fill_state}`];
-        if (this.highlightedIds.has(location.id)) classes.push("highlighted");
-        if (this.grayedIds.has(location.id)) classes.push("grayed-out");
+    /**
+     * Une case est surlignée dès qu'une de ses positions porte ce qui est
+     * cherché, et grisée seulement quand aucune ne porte le stock filtré.
+     */
+    cellClass(tile) {
+        const classes = ["wms-location-cell", `fill-${tile.fill_state}`];
+        const highlighted = this.highlightedIds;
+        const grayed = this.grayedIds;
+        if (tile.location_ids.some((id) => highlighted.has(id))) {
+            classes.push("highlighted");
+        }
+        if (grayed.size && tile.location_ids.every((id) => grayed.has(id))) {
+            classes.push("grayed-out");
+        }
         return classes.join(" ");
     }
 
     /**
-     * Libellé porté par la cellule pour un lecteur d'écran : la position et
+     * Libellé porté par la cellule pour un lecteur d'écran : le rayonnage et
      * son taux de remplissage, ce que le badge de couleur seul ne dit pas.
      */
-    cellAriaLabel(location) {
+    cellAriaLabel(tile) {
         return _t("%(name)s, %(fill)s%%", {
-            name: location.display_name,
-            fill: location.fill_percent,
+            name: tile.name,
+            fill: tile.fill_percent,
         });
     }
 }

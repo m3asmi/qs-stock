@@ -9,6 +9,7 @@
             <list editable="bottom">
                 <field name="sequence" widget="handle" />
                 <field name="name" />
+                <field name="justifies_shortage" />
                 <field name="company_id" groups="base.group_multi_company" />
                 <field name="active" column_invisible="True" />
             </list>

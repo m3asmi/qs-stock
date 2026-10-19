@@ -57,6 +57,9 @@ class StockPackage(models.Model):
         )
         pallet_type_ids = set(package_types.filtered("qs_is_pallet").ids)
         for vals in vals_list:
+            # The SSCC company is set by the server alone, as in write(): a value given by the
+            # caller (or a context default) is replaced, and is empty unless an SSCC is set below.
+            vals["qs_sscc_company_id"] = False
             if vals.get("package_type_id") not in pallet_type_ids:
                 continue
             package_type = self.env["stock.package.type"].browse(vals["package_type_id"])

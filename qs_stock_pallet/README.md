@@ -17,7 +17,9 @@ Depends on `stock` only. A client's own label layout goes into its `biz-*` modul
   native create.
 - Without a GS1 company prefix the pallet keeps the native name; the package form and the
   palletisation wizard show a warning.
-- An SSCC is unique per company (`qs_sscc_company_id`, the company that numbered it).
+- An SSCC is unique per company (`qs_sscc_company_id`, the company that numbered it). The server
+  alone sets that field, at creation as on write: only a pallet whose name is a valid SSCC
+  carries it; a value given by the caller is ignored, and every other package has none.
 - *Inventory > Configuration > SSCC Settings* (inventory administrators) sets the prefix and the
   extension digit of a company of the user.
 
@@ -32,7 +34,10 @@ selection.
 - *Product quantity per pallet*: the selected unpacked quantities are split onto new pallets by
   the native capacity of the pallet type, the unit of measure (packaging) linked to it
   (`uom.uom.package_type_id`), the product's packaging first; native split
-  (`stock.move.line._split_in_chunk`).
+  (`stock.move.line._split_in_chunk`). No pallet holds more than its capacity in the product's
+  unit: what a pallet takes from a line in another unit is rounded down to that unit's precision
+  (*Product Unit*), and the next pallet starts once less than one step of it is left. A pallet
+  holding less than one step of the line's unit is refused.
 - No stock move is added: only native packing.
 
 ## Pallet label (WMS-3.3, CM-5)

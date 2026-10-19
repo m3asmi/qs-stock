@@ -201,6 +201,15 @@ $wms-grayed-opacity: 0.35;
         min-width: 240px;
         max-width: 340px;
         font-size: 0.88rem;
+        // Une case porte toutes les positions de son rayonnage : la liste
+        // peut dépasser l'écran, elle défile dans le popover.
+        max-height: calc(100vh - 16px);
+        overflow-y: auto;
+
+        .wms-popover-position {
+            border-top: 1px solid #eee;
+            margin-top: 6px;
+        }
 
         .wms-popover-header {
             font-weight: 700;

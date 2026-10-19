@@ -75,6 +75,7 @@ class WmsWarehouseMap(models.AbstractModel):
         :param product_category_id: optional int (product.category id), content filter
         :returns: dict with keys:
             - locations: list of location dicts
+            - tiles: one dict per corridor × rack cell, aggregating its positions
             - meta: grid dimensions for CSS grid layout
         """
         Location = self.env["stock.location"]
@@ -185,8 +186,76 @@ class WmsWarehouseMap(models.AbstractModel):
 
         return {
             "locations": result_locations,
+            "tiles": self._wms_build_tiles(result_locations),
             "meta": meta,
         }
+
+    # ------------------------------------------------------------------
+    # Cases du plan
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _wms_build_tiles(self, locations):
+        """Cases du plan : une par couple allée × rayonnage.
+
+        Le plan dessine une case par rayonnage, et un rayonnage porte
+        plusieurs positions (niveaux, profondeurs). La case dit l'état du
+        rayonnage entier : n'en montrer que la position la plus pleine
+        annonçait « Complet 100 % » sur un rayonnage dont une palette
+        occupait une seule des dix positions.
+        """
+        grouped = {}
+        for entry in locations:
+            key = "%s__%s" % (entry["corridor"], entry["rack"])
+            grouped.setdefault(key, []).append(entry)
+        tiles = []
+        for key, entries in grouped.items():
+            bucket = self._wms_tile_fill_bucket([e["fill_state"] for e in entries])
+            # Une position bloquée n'est pas une place libre : elle ne fait
+            # pas baisser le taux de la case.
+            counted = [e for e in entries if e["fill_state"] != "blocked"] or entries
+            corridor, rack = entries[0]["corridor"], entries[0]["rack"]
+            tiles.append(
+                {
+                    "key": key,
+                    "corridor": corridor,
+                    "rack": rack,
+                    "name": "-".join(part for part in (corridor, rack) if part),
+                    "location_ids": [e["id"] for e in entries],
+                    "position_count": len(entries),
+                    "full_count": sum(1 for e in entries if e["fill_state"] == "full"),
+                    "fill_percent": int(
+                        round(sum(e["fill_percent"] for e in counted) / len(counted))
+                    ),
+                    "fill_state": bucket,
+                    "fill_state_label": fill_state_label(bucket),
+                }
+            )
+        return tiles
+
+    @api.model
+    def _wms_tile_fill_bucket(self, states):
+        """Couleur d'une case qui regroupe plusieurs positions.
+
+        Une case n'est pleine que si toutes ses positions disponibles le sont :
+        une seule place libre suffit à y envoyer une palette. Elle est
+        partielle quand elle porte du stock et qu'une place y est connue
+        libre. Les positions bloquées ne comptent pas ; une case entièrement
+        bloquée reste grise. Tout autre mélange (une position inconnue avec
+        des positions seulement vides, ou seulement pleines) reste inconnu :
+        la case ne peut annoncer ni une place libre ni un rayonnage complet
+        que personne n'a vérifiés.
+        """
+        available = {state for state in states if state != "blocked"}
+        if not available:
+            return "blocked"
+        if len(available) == 1:
+            return next(iter(available))
+        has_stock = available & {"full", "partial"}
+        has_room = available & {"empty", "partial"}
+        if has_stock and has_room:
+            return "partial"
+        return "unknown"
 
     # ------------------------------------------------------------------
     # Filtres

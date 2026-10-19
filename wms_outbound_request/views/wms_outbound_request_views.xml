@@ -93,8 +93,9 @@
                         </group>
                     </group>
                     <group string="Source document">
-                        <field name="filename" readonly="1"/>
-                        <field name="raw_file" filename="filename" readonly="1"/>
+                        <field name="filename" readonly="1" invisible="not raw_file"/>
+                        <field name="raw_file" filename="filename" readonly="1"
+                               invisible="not raw_file"/>
                         <field name="import_datetime" readonly="1"/>
                         <field name="user_id" readonly="1"/>
                     </group>

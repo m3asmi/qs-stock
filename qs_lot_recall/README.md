@@ -43,7 +43,8 @@ the dossier as it is. The *Dossiers* smart button of the lot lists those already
 The links followed are `consume_line_ids` / `produce_line_ids` of the done move lines (stock
 fields, filled by `mrp` only): without `mrp` the dossier has receipts, transfers and deliveries
 only. The walk reads them level by level, two searches per level whatever the number of lots,
-each lot followed once, so that a cycle in the links ends it.
+each lot followed once, so that a cycle in the links ends it; from the exposed lots, a lot met
+again through an earlier production is followed again from that earlier date.
 
 Everything is read with the rights of the user who assembles, limited to the company of the
 dossier (the lot's, or the current company for a lot shared by all companies): a record he

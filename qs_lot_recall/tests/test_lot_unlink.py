@@ -1,5 +1,6 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+from odoo import Command
 from odoo.exceptions import UserError
 from odoo.tests import freeze_time, tagged
 
@@ -57,3 +58,25 @@ class TestLotRecallUnlink(LotRecallCommon):
         lot.with_user(self.clerk).unlink()
         self.assertFalse(lot.exists())
         self.assertFalse(dossier.exists())
+
+    def test_lot_with_done_line_in_hidden_company_kept(self):
+        """CM-15: a lot shared by all companies, received then returned in company B, no
+        quant left, is not deleted by the stock manager of company A, who cannot read
+        the done lines of B."""
+        company_b = self.env["res.company"].create({"name": "Company B"})
+        self.env.user.company_ids = [Command.link(company_b.id)]
+        env_b = self.env(context=dict(self.env.context, allowed_company_ids=company_b.ids))
+        lot = self._lot("FLOUR-SHARED", self.flour)
+        receipt = self._receive(lot, 4, self.supplier_1, at(8), env=env_b)
+        self._return(receipt, [(lot, 4)], at(9))
+        self.env.flush_all()
+        self.env["stock.quant"]._unlink_zero_quants()
+        self.assertFalse(self.env["stock.quant"].search([("lot_id", "=", lot.id)]))
+        manager = self.stock_manager
+        self.assertNotIn(company_b, manager.company_ids)
+        self.assertFalse(
+            self.env["stock.move.line"].with_user(manager).search([("lot_id", "=", lot.id)])
+        )
+        with self.assertRaisesRegex(UserError, "carries done stock moves"):
+            lot.with_user(manager).unlink()
+        self.assertTrue(lot.exists())

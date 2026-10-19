@@ -45,8 +45,11 @@ class StockLocation(models.Model):
         )
         consumed_lines, produced_lines = present._qs_recall_walk(starts=starts)
         produced = produced_lines.lot_id
-        for line in produced_lines.sorted("date"):
-            starts.setdefault(line.lot_id.id, line.date)
+        # A lot made from exposed material counts from its earliest such production,
+        # even when it was present in the location only later.
+        for line in produced_lines:
+            if line.lot_id.id not in starts or line.date < starts[line.lot_id.id]:
+                starts[line.lot_id.id] = line.date
         vals_list += [
             self._qs_recall_exposure_vals("moved", line, line.location_dest_id)
             for line in moved

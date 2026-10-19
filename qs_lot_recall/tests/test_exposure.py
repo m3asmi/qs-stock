@@ -185,3 +185,47 @@ class TestLotRecallExposure(LotRecallCommon):
         with self.assertRaises(UserError):
             location._qs_recall_exposure(self.end, self.start)
         self.assertEqual(self.lots["A"].qs_hold_state, "available")
+
+    def test_move_within_the_location_counted_once(self):
+        """CM-14: a lot moved from the shelf to the room during the period stays in the
+        location: its quantity there is not counted a second time."""
+        lot = self._lot("S", self.milk)
+        self._receive(lot, 10, self.supplier_1, at(10, days=-1), self.shelf)
+        self._transfer(
+            self.warehouse.int_type_id, self.shelf, self.room_1, [(lot, 10)], when=at(6)
+        )
+        vals_list = self.room_1.with_user(self.clerk)._qs_recall_exposure(
+            self.start, self.end
+        )[1]
+        self.assertEqual(
+            [
+                (vals["kind"], vals["quantity"], vals["date"])
+                for vals in vals_list
+                if vals["lot_id"] == lot.id
+            ],
+            [("present", 10, self.start)],
+        )
+
+    def test_lot_made_from_exposed_lot_followed_from_its_production(self):
+        """CM-14 (spec inv. 6): exposed Q makes P at 5:00; 2 of P are delivered at 6:00,
+        then P enters the room at 7:00 (present from then). P held exposed material
+        from 5:00: its delivery at 6:00 is listed."""
+        lot_q = self._lot("Q", self.milk)
+        lot_p = self._lot("P", self.yogurt)
+        self._receive(lot_q, 10, self.supplier_1, at(10, days=-1), self.room_1)
+        self._produce([(lot_q, 2)], (lot_p, 10), at(5), self.room_1)
+        self._deliver([(lot_p, 2)], self.address_1, at(6))
+        self._transfer(
+            self.warehouse.int_type_id, self.stock_loc, self.room_1, [(lot_p, 8)], when=at(7)
+        )
+        vals_list = self.room_1.with_user(self.clerk)._qs_recall_exposure(
+            self.start, self.end
+        )[1]
+        self.assertIn(
+            ("delivered", self.customer_1.id, 2, at(6)),
+            [
+                (vals["kind"], vals.get("partner_id"), vals["quantity"], vals["date"])
+                for vals in vals_list
+                if vals["lot_id"] == lot_p.id
+            ],
+        )

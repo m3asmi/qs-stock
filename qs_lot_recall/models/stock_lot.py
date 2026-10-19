@@ -90,15 +90,17 @@ class StockLot(models.Model):
     def _qs_recall_walk(self, upstream=False, starts=None, date_to=False):
         """Follow the consumed-produced links of the done move lines of these lots
         (stock fields, filled by mrp), level by level: two searches per level, whatever
-        the number of lots, and each lot followed once, so that a cycle in the links
-        ends the walk.
+        the number of lots. Without `starts`, each lot is followed once, so that a cycle
+        in the links ends the walk.
 
         Downstream (default): returns the lines where the lots were consumed and the
         lines produced from them, down to the last produced lot. Upstream: the lines
         that produced the lots and the lines they consumed, up to the materials.
         `starts` ({lot id: datetime}, one for each lot of self): each lot is followed
         only through its lines done from its start, a lot met on the way from the date
-        of the line that brought it. `date_to`: only the lines done up to that date."""
+        of the earliest line that brought it: a lot met again through an earlier line
+        is followed again from it. Starts only decrease, over a finite set of lines, so
+        a cycle still ends the walk. `date_to`: only the lines done up to that date."""
         MoveLine = self.env["stock.move.line"]
         link, back = ("consume_line_ids", "produce_line_ids")
         if not upstream:
@@ -135,11 +137,18 @@ class StockLot(models.Model):
             )
             sources |= lines
             linked |= found
-            frontier = found.lot_id.filtered(lambda lot: lot.id not in seen)
-            seen.update(frontier.ids)
-            if starts is not None:
-                for line in found.sorted("date"):
-                    starts.setdefault(line.lot_id.id, line.date)
+            if starts is None:
+                frontier = found.lot_id.filtered(lambda lot: lot.id not in seen)
+                seen.update(frontier.ids)
+                continue
+            # A lot met again through an earlier line is walked again from that line:
+            # what was made from it in between holds the material too.
+            lowered = set()
+            for line in found:
+                if line.lot_id.id not in starts or line.date < starts[line.lot_id.id]:
+                    starts[line.lot_id.id] = line.date
+                    lowered.add(line.lot_id.id)
+            frontier = found.lot_id.filtered(lambda lot: lot.id in lowered)
         return sources, linked
 
     def _qs_recall_customer_quantities(self, starts=None, date_to=False):

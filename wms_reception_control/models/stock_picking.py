@@ -2,7 +2,14 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 
 from odoo import _, api, fields, models
-from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.exceptions import (
+    AccessDenied,
+    AccessError,
+    LockError,
+    MissingError,
+    UserError,
+    ValidationError,
+)
 
 from odoo.addons.wms_pallet.models.stock_quant import QUARANTINE_PACKAGES_KEY
 
@@ -187,6 +194,33 @@ class StockPicking(models.Model):
             "target": "new",
             "context": {"default_picking_id": self.id},
         }
+
+    def _wms_confirm_at_arrival(self):
+        """Rendre la réception prête au scan à l'arrivée du camion.
+
+        Une réception annoncée par listing reste en brouillon, et le scan
+        (stock_barcodes) ne s'ouvre que sur une réception confirmée. Une
+        confirmation refusée (la valeur déclarée de
+        ``wms_reception_valuation``) n'annule pas l'arrivée : rien de la
+        confirmation n'est gardé, et la raison est rendue pour être dite.
+        Accès, enregistrement disparu et verrou ne sont pas des refus
+        métier : ils remontent.
+        """
+        self.ensure_one()
+        if self.state != "draft":
+            return False
+        try:
+            with self.env.cr.savepoint():
+                self.action_confirm()
+        except (AccessDenied, AccessError, LockError, MissingError):
+            raise
+        except UserError as refusal:
+            return str(refusal.args[0])
+        if self.state == "draft":
+            # Odoo rend l'assistant « demande nulle » sans confirmer quand une
+            # ligne est à quantité zéro : la réception reste en brouillon.
+            return _("A line of the reception has no quantity.")
+        return False
 
     def action_wms_open_reception_controls(self):
         self.ensure_one()

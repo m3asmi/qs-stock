@@ -1,0 +1,145 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+"""L'arrivée du camion laisse la réception annoncée prête au scan.
+
+Le bouton de scan (stock_barcodes) ne paraît que sur une réception
+confirmée : l'arrivée confirme donc la réception quand elle le peut. Une
+confirmation refusée (la valeur déclarée de ``wms_reception_valuation``, par
+exemple) n'annule pas l'arrivée : la fiche de contrôle reste, la réception
+reste en brouillon et l'opérateur lit ce qu'il doit compléter.
+"""
+
+from datetime import date, datetime
+
+from lxml import etree
+
+from odoo.exceptions import ValidationError
+from odoo.tests import Form, tagged
+
+from odoo.addons.wms_reception_listing.tests.common import (
+    ReceptionListingCase,
+    make_xlsx,
+)
+
+HEADER = [
+    "client_ref", "product_ref", "designation", "quantity", "pallet_ref",
+    "cartons/palette", "lot", "dlc", "valeur declaree",
+]
+
+
+@tagged("post_install", "-at_install")
+class TestReceptionArrival(ReceptionListingCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.carrier = cls.env["res.partner"].create({"name": "Arrivée Transporteur"})
+
+    def _announced(self):
+        rows = [
+            HEADER,
+            ["AR-1", "PA-001", "Produit A", 60, "PAL-AR-1", 60, "L-AR1", date(2027, 3, 31), 1000],
+            ["AR-2", "PB-002", "Produit B", 48, "PAL-AR-2", 48, "L-AR2", date(2027, 2, 28), 800],
+        ]
+        listing = self._import(make_xlsx(rows), "arrival.xlsx")
+        listing.action_confirm()
+        picking = listing.picking_id
+        self.assertEqual(picking.state, "draft", "annoncée, pas encore à faire")
+        return picking
+
+    def _register_arrival(self, picking):
+        action = picking.action_wms_register_arrival()
+        form = Form(self.env["wms.reception.arrival"].with_context(**action["context"]))
+        form.truck_plate = "12345-A-6"
+        form.carrier_id = self.carrier
+        form.arrival_datetime = datetime(2026, 10, 19, 8, 0)
+        return form.save().action_register()
+
+    def test_arrival_makes_the_reception_ready_to_scan(self):
+        picking = self._announced()
+        action = self._register_arrival(picking)
+        self.assertIn(picking.state, ("confirmed", "assigned"))
+        control = picking.wms_reception_control_ids
+        self.assertEqual(len(control), 1)
+        self.assertEqual(action["res_model"], "wms.reception.control")
+        self.assertEqual(action["res_id"], control.id, "la fiche s'ouvre")
+
+    def test_refused_confirmation_keeps_the_arrival(self):
+        picking = self._announced()
+
+        def refuse(pickings):
+            raise ValidationError("Saisissez la valeur déclarée de la réception.")
+
+        # Le refus réel vient d'un module optionnel (wms_reception_valuation) ;
+        # sa garde est remplacée ici par un refus de même nature.
+        self.patch(type(picking), "action_confirm", refuse)
+        action = self._register_arrival(picking)
+
+        self.assertEqual(picking.state, "draft")
+        control = picking.wms_reception_control_ids
+        self.assertEqual(len(control), 1, "l'arrivée reste enregistrée")
+        self.assertEqual(control.truck_plate, "12345-A-6")
+        self.assertEqual(action["tag"], "display_notification")
+        params = action["params"]
+        self.assertEqual(params["type"], "warning")
+        self.assertTrue(params["sticky"])
+        self.assertIn("Saisissez la valeur déclarée de la réception.", params["message"])
+        self.assertIn("Mark as To Do", params["message"])
+        self.assertEqual(params["next"]["res_model"], "wms.reception.control")
+        self.assertEqual(params["next"]["res_id"], control.id)
+
+    def test_zero_demand_wizard_keeps_the_arrival_and_says_why(self):
+        picking = self._announced()
+
+        def zero_demand(pickings):
+            # Hors test, Odoo rend cet assistant sans confirmer quand une ligne
+            # est à quantité zéro (contrôle sauté pendant les tests).
+            return {"type": "ir.actions.act_window", "res_model": "stock.picking"}
+
+        self.patch(type(picking), "action_confirm", zero_demand)
+        action = self._register_arrival(picking)
+
+        self.assertEqual(picking.state, "draft")
+        self.assertEqual(len(picking.wms_reception_control_ids), 1)
+        self.assertEqual(action["tag"], "display_notification")
+        self.assertIn("has no quantity", action["params"]["message"])
+
+    def test_arrival_does_not_hide_other_errors(self):
+        picking = self._announced()
+
+        def crash(pickings):
+            raise RuntimeError("panne")
+
+        self.patch(type(picking), "action_confirm", crash)
+        with self.assertRaises(RuntimeError):
+            self._register_arrival(picking)
+
+    def test_arrival_wizard_in_french(self):
+        self.env["res.lang"]._activate_lang("fr_FR")
+        self.env["ir.module.module"]._load_module_terms(
+            ["wms_reception_control"], ["fr_FR"], overwrite=True
+        )
+        wizard = self.env["wms.reception.arrival"].with_context(lang="fr_FR")
+        labels = {
+            name: description["string"]
+            for name, description in wizard.fields_get(
+                ["picking_id", "truck_plate", "arrival_datetime", "carrier_id"],
+                ["string"],
+            ).items()
+        }
+        self.assertEqual(
+            labels,
+            {
+                "picking_id": "Réception",
+                "truck_plate": "Matriculation camion",
+                "arrival_datetime": "Arrivée",
+                "carrier_id": "Transporteur",
+            },
+        )
+        arch = etree.fromstring(wizard.get_view(view_type="form")["arch"])
+        self.assertEqual(
+            arch.xpath("//footer/button[@special='cancel']/@string"), ["Annuler"]
+        )
+        self.assertEqual(
+            arch.xpath("//footer/button[@name='action_register']/@string"),
+            ["Enregistrer l'arrivée"],
+        )

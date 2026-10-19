@@ -84,6 +84,41 @@ class TestStorageBillingGuards(TestWmsInvoiceGenerationBase):
                 rows, storage_line
             )
 
+    def test_posting_refusal_names_a_draft_invoice(self):
+        """A draft has no number yet: the refusal names it by its display
+        name, never ``False``."""
+        move = self._generate()
+        self.assertTrue(move.x_wms_needs_approval)
+        with self.assertRaises(UserError) as caught:
+            move.action_post()
+        message = str(caught.exception)
+        self.assertIn("cannot be posted", message)
+        self.assertIn(move.display_name, message)
+        self.assertNotIn("False", message)
+
+    def test_reset_to_draft_button_hidden_where_the_server_refuses_it(self):
+        """A posted 3PL invoice and its posted credit note hide the button the
+        server would refuse; an ordinary posted invoice keeps it."""
+        invoice = self._generate()
+        invoice.action_wms_invoice_validate()
+        invoice.action_wms_invoice_confirm()
+        refund = invoice._reverse_moves()
+        # Its lines bill 3PL contract lines: the credit note is approved too.
+        refund.action_wms_invoice_validate()
+        refund.action_wms_invoice_confirm()
+        ordinary = self.init_invoice(
+            "out_invoice", partner=self.partner_a, products=self.product_a, post=True
+        )
+        self.assertEqual(
+            (invoice.state, refund.state, ordinary.state), ("posted",) * 3
+        )
+        self.assertFalse(invoice.show_reset_to_draft_button)
+        self.assertFalse(refund.show_reset_to_draft_button)
+        self.assertTrue(ordinary.show_reset_to_draft_button)
+        # Hidden is not the guard: the server still refuses.
+        with self.assertRaisesRegex(UserError, "cannot be reset to draft"):
+            invoice.button_draft()
+
 
 @tagged("post_install", "-at_install")
 class TestRiskCoverageBillingGuards(TestWmsPalletValuationBase):

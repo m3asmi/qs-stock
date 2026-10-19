@@ -112,12 +112,13 @@ class TestContractDates(TestWmsInvoiceGenerationBase):
             ]
         )
 
-    def _billed(self, move, kind):
-        """Quantité facturée par ``move`` pour ses lignes de type ``kind``."""
+    def _billed(self, move, kind, field_name="quantity"):
+        """Quantité facturée par ``move`` pour ses lignes de type ``kind``
+        (``field_name="price_subtotal"`` : son montant hors taxes)."""
         return sum(
             move.invoice_line_ids.filtered(
                 lambda line: line.contract_line_id.qty_type == kind
-            ).mapped("quantity")
+            ).mapped(field_name)
         )
 
     # ── critère 1 : contrat terminé avant le mois ────────────────────────
@@ -327,10 +328,14 @@ class TestContractDates(TestWmsInvoiceGenerationBase):
             }
         self.assertEqual(self._billed(moves[first], "wms_handling"), RATE_IN)
         self.assertEqual(self._billed(moves[first], "wms_storage"), 0.0)
-        self.assertEqual(self._billed(moves[first], "wms_forfait"), 0.0)
+        self.assertEqual(
+            self._billed(moves[first], "wms_forfait", "price_subtotal"), 0.0
+        )
         self.assertEqual(self._billed(moves[later], "wms_handling"), RATE_IN)
         self.assertEqual(self._billed(moves[later], "wms_storage"), 3.0)
-        self.assertEqual(self._billed(moves[later], "wms_forfait"), FORFAIT)
+        self.assertEqual(
+            self._billed(moves[later], "wms_forfait", "price_subtotal"), FORFAIT
+        )
         self.assertEqual(
             sum(move.amount_untaxed for move in moves.values()),
             2 * RATE_IN + 3 * RATE_STORAGE + FORFAIT,

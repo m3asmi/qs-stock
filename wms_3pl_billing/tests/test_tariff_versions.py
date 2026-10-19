@@ -49,7 +49,7 @@ class TestTariffVersions(TestWmsOverrunBillingBase):
         )
         return move.invoice_line_ids.filtered(
             lambda line: line.contract_line_id.qty_type == "wms_forfait"
-        ).quantity
+        ).price_subtotal
 
     def test_validated_version_applies_from_the_next_billing_month(self):
         first, second = self._two_versions()

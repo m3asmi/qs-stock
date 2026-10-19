@@ -97,7 +97,7 @@ class TestOverrunGapDeferral(TestWmsOverrunInsuranceBase):
         self.assertEqual(episode.end_datetime, datetime.datetime(2026, 4, 1))
         self.assertEqual((episode.duration_hours, episode.state), (24.0, "watched"))
         self.assertFalse(episode.billed)
-        self.assertEqual(self._lines(april, portion="forfait").mapped("quantity"), [5000.0])
+        self.assertEqual(self._lines(april, portion="forfait").mapped("price_unit"), [5000.0])
         self.assertFalse(self._lines(april, portion="overrun"))
 
     def test_gap_month_goes_out_with_forfait_and_without_overrun(self):
@@ -106,7 +106,8 @@ class TestOverrunGapDeferral(TestWmsOverrunInsuranceBase):
 
         self.assertTrue(move, "le trou ne bloque plus la facture")
         forfait = self._lines(move, portion="forfait")
-        self.assertEqual(forfait.mapped("quantity"), [5000.0])
+        self.assertEqual(forfait.mapped("quantity"), [1.0])
+        self.assertEqual(forfait.mapped("price_unit"), [5000.0])
         self.assertFalse(self._lines(move, portion="overrun"))
         self.assertFalse(self._coverage_line(move), "pas de RISK-OVR")
         self.assertFalse(
@@ -136,7 +137,7 @@ class TestOverrunGapDeferral(TestWmsOverrunInsuranceBase):
         self.assertIn("February 2026", feb_overrun.name)
         own_overrun = self._lines(move, portion="overrun")
         self.assertEqual(own_overrun.mapped("quantity"), [300 * 220.0])
-        self.assertEqual(self._lines(move, portion="forfait").mapped("quantity"), [5000.0])
+        self.assertEqual(self._lines(move, portion="forfait").mapped("price_unit"), [5000.0])
         feb_risk = self._lines(move, origin=FEB, code="RISK-OVR")
         self.assertAlmostEqual(feb_risk.quantity, 850.0, places=2)
         self.assertEqual(feb_risk.wms_surplus_overrun_pallets, 500)

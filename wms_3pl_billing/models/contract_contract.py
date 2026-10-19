@@ -899,6 +899,22 @@ class ContractContract(models.Model):
             "wms_forfait_portion": forfait_portion,
             "wms_origin_month": origin_month,
         }
+        if forfait_portion == "forfait" and all(
+            tax.amount_type in ("percent", "division")
+            for tax in taxes.flatten_taxes_hierarchy()
+        ):
+            # Le forfait se lit « 1 × son montant » : la quantité en dirhams
+            # devient le prix de l'unité. Arrondie comme Odoo arrondit la
+            # quantité, le prix n'étant pas arrondi : le sous-total reste le
+            # produit d'avant, au centime. Le dépassement garde ses dirhams en
+            # quantité : le report d'un mois les compte (wms_forfait_overrun).
+            # Seulement sous des taxes en pourcentage : une taxe fixe (ou de
+            # tout autre calcul) se compte par unité, et changerait.
+            digits = self.env["decimal.precision"].precision_get("Product Unit")
+            line_vals["quantity"] = 1.0
+            line_vals["price_unit"] = (
+                fields.Float.round(quantity, precision_digits=digits) * line.price_unit
+            )
         if not line_vals["account_id"]:
             # Ni l'article ni sa catégorie n'ont de compte de produits :
             # écrire un compte vide serait refusé par la base. Sans la clé,

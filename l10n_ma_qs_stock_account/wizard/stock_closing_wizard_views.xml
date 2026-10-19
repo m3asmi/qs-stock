@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_l10n_ma_stock_closing_wizard_form" model="ir.ui.view">
+        <field name="name">l10n_ma.stock.closing.wizard.form</field>
+        <field name="model">l10n_ma.stock.closing.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Inventaire détaillé du stock">
+                <group>
+                    <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"/>
+                    <field name="date"/>
+                </group>
+                <p class="text-muted">
+                    Inventaire détaillé (CGI, article 145-II) des stocks valorisés de la société à la
+                    fin du jour choisi, reconstitué depuis les mouvements, par compte puis par article.
+                    Une fois la clôture de stock de ce jour comptabilisée, l'inventaire est définitif :
+                    son PDF est joint à l'écriture de clôture au premier tirage, puis réimprimé tel
+                    quel. Avant, il est imprimé comme provisoire.
+                </p>
+                <footer>
+                    <button name="action_print_inventory" type="object" string="Imprimer l'inventaire"
+                            class="btn-primary" data-hotkey="q"/>
+                    <button name="action_print_candidates" type="object" string="Candidats à dépréciation"
+                            class="btn-secondary" data-hotkey="w"/>
+                    <button special="cancel" string="Annuler" class="btn-secondary" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_l10n_ma_stock_closing_wizard" model="ir.actions.act_window">
+        <field name="name">Inventaire détaillé du stock</field>
+        <field name="res_model">l10n_ma.stock.closing.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem id="menu_l10n_ma_stock_closing_wizard"
+              name="Inventaire détaillé du stock"
+              parent="account.account_reports_legal_statements_menu"
+              action="action_l10n_ma_stock_closing_wizard"
+              groups="account.group_account_user,account.group_account_manager"
+              sequence="90"/>
+</odoo>

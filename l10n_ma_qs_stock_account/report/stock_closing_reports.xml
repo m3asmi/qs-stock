@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_closing_inventory" model="ir.actions.report">
+        <field name="name">Inventaire détaillé du stock</field>
+        <field name="model">l10n_ma.stock.closing.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">l10n_ma_qs_stock_account.report_closing_inventory</field>
+        <field name="print_report_name">'inventaire_detaille_%s' % object.date</field>
+    </record>
+
+    <record id="action_report_depreciation_candidates" model="ir.actions.report">
+        <field name="name">Candidats à dépréciation du stock</field>
+        <field name="model">l10n_ma.stock.closing.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">l10n_ma_qs_stock_account.report_depreciation_candidates</field>
+        <field name="print_report_name">'candidats_depreciation_%s' % object.date</field>
+    </record>
+
+    <template id="report_closing_inventory">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-set="data" t-value="o._l10n_ma_inventory_data()"/>
+                <t t-set="money" t-value="{'widget': 'monetary', 'display_currency': data['company'].currency_id}"/>
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h3>
+                            Inventaire détaillé du stock au <span t-out="data['date']" t-options="{'widget': 'date'}"/>
+                            <t t-if="not data['final']"> (provisoire)</t>
+                        </h3>
+                        <p>
+                            <span t-out="data['company'].name"/> - CGI, article 145-II.
+                            <t t-if="data['final']">
+                                Clôture de stock <span t-out="data['closing'].name"/> comptabilisée :
+                                inventaire définitif, joint à cette écriture.
+                            </t>
+                            <t t-elif="data['closing']">
+                                Provisoire : la clôture de stock <span t-out="data['closing'].name"/> est
+                                comptabilisée, mais l'inventaire s'écarte du solde comptable de
+                                <span t-out="data['gap']" t-options="money"/>.
+                            </t>
+                            <t t-else="">
+                                Provisoire : la clôture de stock de ce jour n'est pas comptabilisée.
+                            </t>
+                        </p>
+                        <table class="table table-sm small">
+                            <thead>
+                                <tr>
+                                    <th>Article</th>
+                                    <th>Lot</th>
+                                    <th>Emplacement</th>
+                                    <th>Unité</th>
+                                    <th class="text-end">Quantité</th>
+                                    <th class="text-end">Coût unitaire</th>
+                                    <th class="text-end">Valeur</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <t t-foreach="data['groups']" t-as="group">
+                                    <tr class="table-active">
+                                        <td colspan="7"><strong t-out="group['account'].display_name"/></td>
+                                    </tr>
+                                    <tr t-foreach="group['lines']" t-as="line">
+                                        <td t-out="line['product'].display_name"/>
+                                        <td t-out="line['lot'].name or ''"/>
+                                        <td t-out="line['location'].complete_name"/>
+                                        <td t-out="line['uom'].name"/>
+                                        <td class="text-end" t-out="line['quantity']" t-options="{'widget': 'float', 'precision': 3}"/>
+                                        <td class="text-end" t-out="line['unit_cost']" t-options="money"/>
+                                        <td class="text-end" t-out="line['value']" t-options="money"/>
+                                    </tr>
+                                    <tr class="fw-bold">
+                                        <td colspan="6">Total du compte</td>
+                                        <td class="text-end" t-out="group['value']" t-options="money"/>
+                                    </tr>
+                                    <tr t-if="data['closing']">
+                                        <td colspan="6">Solde comptable à la date, écart</td>
+                                        <td class="text-end">
+                                            <span t-out="group['ledger']" t-options="money"/> /
+                                            <span t-out="group['gap']" t-options="money"/>
+                                        </td>
+                                    </tr>
+                                </t>
+                                <tr class="fw-bold">
+                                    <td colspan="6">Total de l'inventaire</td>
+                                    <td class="text-end" t-out="data['value']" t-options="money"/>
+                                </tr>
+                                <tr t-if="data['closing']" class="fw-bold">
+                                    <td colspan="6">Solde comptable des comptes de stock, écart</td>
+                                    <td class="text-end">
+                                        <span t-out="data['ledger']" t-options="money"/> /
+                                        <span t-out="data['gap']" t-options="money"/>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <template id="report_depreciation_candidates">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-set="data" t-value="o._l10n_ma_candidates_data()"/>
+                <t t-set="money" t-value="{'widget': 'monetary', 'display_currency': data['company'].currency_id}"/>
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h3>
+                            Candidats à dépréciation du stock au <span t-out="data['date']" t-options="{'widget': 'date'}"/>
+                        </h3>
+                        <p>
+                            <span t-out="data['company'].name"/> - lots périmés, lots bloqués à la date,
+                            articles sans entrée ni sortie depuis
+                            <span t-out="data['dormant_days']"/> jours (0 : critère désactivé).
+                            Valeur au coût ; la valeur actuelle et la provision sont à chiffrer par le
+                            comptable (loi 9-88, articles 14 à 16 ; CGI, article 10-I-F-2°).
+                        </p>
+                        <table class="table table-sm small">
+                            <thead>
+                                <tr>
+                                    <th>Article</th>
+                                    <th>Lot</th>
+                                    <th>Motif</th>
+                                    <th>Unité</th>
+                                    <th class="text-end">Quantité</th>
+                                    <th class="text-end">Valeur au coût</th>
+                                    <th class="text-end">Valeur actuelle</th>
+                                    <th class="text-end">Provision</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="data['lines']" t-as="line">
+                                    <td t-out="line['product'].display_name"/>
+                                    <td t-out="line['lot'].name or ''"/>
+                                    <td t-out="line['reasons']"/>
+                                    <td t-out="line['uom'].name"/>
+                                    <td class="text-end" t-out="line['quantity']" t-options="{'widget': 'float', 'precision': 3}"/>
+                                    <td class="text-end" t-out="line['value']" t-options="money"/>
+                                    <td/>
+                                    <td/>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

@@ -611,6 +611,11 @@ msgid "Picking generated"
 msgstr "Bon de sortie généré"
 
 #. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__picking_state
+msgid "Picking Status"
+msgstr "État du bon de sortie"
+
+#. module: wms_outbound_request
 #: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
 msgid "Preparation"
 msgstr "Préparation"
@@ -694,8 +699,8 @@ msgstr "La demande %s a déjà produit un bon de sortie et ne peut plus être an
 #. module: wms_outbound_request
 #. odoo-python
 #: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
-msgid "Request %s can no longer be proposed: it is %s."
-msgstr "La demande %s ne peut plus être proposée : elle est %s."
+msgid "Request %(name)s can no longer be proposed: its state is %(state)s."
+msgstr "La demande %(name)s ne peut plus être proposée : son état est « %(state)s »."
 
 #. module: wms_outbound_request
 #. odoo-python

@@ -144,6 +144,12 @@ class WmsOutboundRequest(models.Model):
         index=True,
         check_company=True,
     )
+    # Pour la vue seule : le bouton de modification urgente se cache quand le
+    # bon est clos, comme _wms_check_urgent_change_allowed le refuse.
+    picking_state = fields.Selection(
+        related="picking_id.state",
+        string="Picking Status",
+    )
     company_id = fields.Many2one(
         comodel_name="res.company",
         default=lambda self: self.env.company,
@@ -479,6 +485,12 @@ class WmsOutboundRequest(models.Model):
         allowed = self._wms_owner_pallets(product, lot)
         return candidates.filtered(lambda pallet: pallet in allowed)
 
+    def _wms_state_label(self):
+        """L'état tel que l'utilisateur le lit, dans sa langue, pour un message."""
+        self.ensure_one()
+        labels = dict(self._fields["state"]._description_selection(self.env))
+        return labels[self.state]
+
     def action_propose_pallets(self):
         for request in self:
             request._propose_pallets()
@@ -488,8 +500,11 @@ class WmsOutboundRequest(models.Model):
         self.ensure_one()
         if self.state not in ("draft", "proposed"):
             raise UserError(
-                _("Request %s can no longer be proposed: it is %s.")
-                % (self.name, self.state)
+                _(
+                    "Request %(name)s can no longer be proposed: "
+                    "its state is %(state)s."
+                )
+                % {"name": self.name, "state": self._wms_state_label()}
             )
         for line in self.line_ids.filtered(lambda line: line.state == "accepted"):
             chosen = self.env["wms.pallet"]
@@ -563,7 +578,8 @@ class WmsOutboundRequest(models.Model):
         self._wms_lock_for_edit()
         if self.state in ("done", "cancel"):
             raise UserError(
-                _("Request %s has already been closed (%s).") % (self.name, self.state)
+                _("Request %s has already been closed (%s).")
+                % (self.name, self._wms_state_label())
             )
         if self.picking_id:
             raise UserError(

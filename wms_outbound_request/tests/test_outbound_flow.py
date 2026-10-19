@@ -235,6 +235,28 @@ class TestOutboundFlow(OutboundRequestCase):
         with self.assertRaises(UserError):
             request.action_generate_picking()
 
+    def test_refusals_name_the_state_by_its_label(self):
+        """« Annulé », dans la langue de l'utilisateur, jamais le code."""
+        self.env["res.lang"]._activate_lang("fr_FR")
+        self.env["ir.module.module"]._load_module_terms(
+            ["wms_outbound_request"], ["fr_FR"], overwrite=True
+        )
+        request = self._shared_request()
+        request.action_cancel()
+        request = request.with_context(lang="fr_FR")
+        refusals = {
+            request.action_propose_pallets: "son état est « Annulé »",
+            request.action_generate_picking: "est déjà close (Annulé)",
+        }
+        for action, expected in refusals.items():
+            with (
+                self.subTest(action=action.__name__),
+                self.assertRaises(UserError) as caught,
+            ):
+                action()
+            self.assertIn(expected, str(caught.exception))
+            self.assertNotIn("cancel", str(caught.exception))
+
     def test_reserved_pallet_belongs_to_the_owner(self):
         """Régression : ``stock_owner_restriction`` reste opposable.
 

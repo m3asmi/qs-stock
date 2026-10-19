@@ -60,11 +60,12 @@
                     <button name="action_open_import_report" type="object"
                             string="Import report"/>
                     <!-- Le client rappelle après la génération du bon : motif,
-                         anciennes et nouvelles valeurs, puis approbation. -->
+                         anciennes et nouvelles valeurs, puis approbation. Caché
+                         une fois le bon clos, comme le serveur le refuse. -->
                     <button name="action_urgent_change" type="object"
                             string="Urgent Change"
                             groups="wms_outbound_request.group_outbound_line_entry"
-                            invisible="state != 'done'"/>
+                            invisible="state != 'done' or not picking_id or picking_state in ('done', 'cancel')"/>
                     <button name="action_cancel" type="object" string="Cancel"
                             confirm="Annuler cette demande de sortie ? Le client devra en émettre une nouvelle."
                             invisible="state in ('done', 'cancel')"/>

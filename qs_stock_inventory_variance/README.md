@@ -126,6 +126,10 @@ transfer keeps its reason. The approval by the warehouse manager stays with OCA
   nothing here and is read by country modules.
 - Variances: read by inventory users. A company rule limits reasons and variances to the
   user's companies.
+- With the manufacturing cost analysis (`qs_mrp_cost_analysis`), the link module
+  `qs_stock_inventory_variance_cost`, installed automatically, puts the variance value under
+  its cost protection contract: a member of its marker group reads the variances and their
+  quantities, not their value, on screen, through the API, the export or the variance report.
 
 ## Limits
 

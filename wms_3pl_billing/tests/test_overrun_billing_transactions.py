@@ -420,7 +420,9 @@ class TestOverrunBillingTransactionSafety(TestWmsOverrunBillingBase):
         self.assertTrue(valid_move)
         # Total facturé, parts confondues : depuis INV-110 une ligne de contrat
         # « Forfait » produit deux lignes de facture les mois de dépassement.
-        self.assertEqual(sum(valid_move.invoice_line_ids.mapped("quantity")), 7000.0)
+        self.assertEqual(
+            sum(valid_move.invoice_line_ids.mapped("price_subtotal")), 7000.0
+        )
 
     def test_positive_handling_line_without_owner_fails_closed(self):
         self._configure_handling_line(

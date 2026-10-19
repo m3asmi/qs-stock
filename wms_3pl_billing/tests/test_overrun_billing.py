@@ -135,7 +135,7 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
 
     def _forfait_total(self, move):
         """Montant total facturé au titre du forfait, parts confondues."""
-        return sum(self._forfait_invoice_line(move).mapped("quantity"))
+        return sum(self._forfait_invoice_line(move).mapped("price_subtotal"))
 
     def _historical_billable_episode(self):
         return self.Episode.sudo().create(
@@ -229,7 +229,7 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
         overrun_line = forfait_lines.filtered(
             lambda line: line.wms_forfait_portion == "overrun"
         )
-        self.assertAlmostEqual(forfait_line.quantity, 5000.0, places=2)
+        self.assertEqual((forfait_line.quantity, forfait_line.price_unit), (1.0, 5000.0))
         self.assertAlmostEqual(overrun_line.quantity, 200 * 220.0, places=2)
         # La rubrique A/B n'est PAS asserée ici : le contrat de cette suite
         # n'est pas de type « forfaitaire », et _compute_wms_invoice_rubric
@@ -237,7 +237,9 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
         # couverte par test_billing_structure.py, dont la fixture l'est.
         # Le total facturé ne bouge pas : seule sa présentation change.
         expected_total = 5000.0 + 200 * 220.0
-        self.assertAlmostEqual(sum(forfait_lines.mapped("quantity")), expected_total, 2)
+        self.assertAlmostEqual(
+            sum(forfait_lines.mapped("price_subtotal")), expected_total, 2
+        )
 
         episode = self.Episode.search(
             [("owner_id", "=", self.owner.id), ("contract_id", "=", self.contract.id)]
@@ -322,7 +324,7 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
         forfait_lines = move.invoice_line_ids.filtered(
             lambda line: line.contract_line_id.qty_type == "wms_forfait"
         )
-        self.assertAlmostEqual(forfait_lines.quantity, 5000.0, places=2)
+        self.assertAlmostEqual(forfait_lines.price_subtotal, 5000.0, places=2)
 
     def test_rate_overflow_not_configured_returns_forfait_amount_only(self):
         """A zero overflow rate leaves billable episodes reusable."""
@@ -353,7 +355,7 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
         forfait_lines = move.invoice_line_ids.filtered(
             lambda line: line.contract_line_id.qty_type == "wms_forfait"
         )
-        self.assertAlmostEqual(forfait_lines.quantity, 5000.0, places=2)
+        self.assertAlmostEqual(forfait_lines.price_subtotal, 5000.0, places=2)
         episodes = self.Episode.search(
             [("owner_id", "=", self.owner.id)], order="start_datetime"
         )
@@ -513,7 +515,9 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
         self.assertEqual(invoice_lines.mapped("currency_id"), usd)
         self.assertEqual(episode.surplus_avg_declared_value, 100.0)
         self.assertEqual(episode.surplus_declared_value, 20000.0)
-        self.assertEqual(sum(invoice_lines.mapped("quantity")) - 5000.0, 200 * 220.0)
+        self.assertEqual(
+            sum(invoice_lines.mapped("price_subtotal")) - 5000.0, 200 * 220.0
+        )
 
     def test_gap_in_series_defers_the_overrun_instead_of_wrong_invoice(self):
         """FLOW-023, chemin d'erreur : un trou dans la série ne facture jamais

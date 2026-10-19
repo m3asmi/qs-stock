@@ -704,7 +704,9 @@ class TestWmsOverrunInsuranceNonRegression(TestWmsOverrunInsuranceBase):
         portion = {line.wms_forfait_portion: line for line in forfait_lines}
 
         self.assertEqual(set(portion), {"forfait", "overrun"})
-        self.assertAlmostEqual(portion["forfait"].quantity, 5000.0, places=2)
+        self.assertEqual(
+            (portion["forfait"].quantity, portion["forfait"].price_unit), (1.0, 5000.0)
+        )
         # 500 palettes × 220 DH — RISK-OVR ne touche pas au dépassement.
         self.assertAlmostEqual(portion["overrun"].quantity, 110000.0, places=2)
         self.assertEqual(portion["forfait"].wms_invoice_rubric, "A")

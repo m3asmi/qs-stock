@@ -493,6 +493,19 @@ class AccountMove(models.Model):
             else:
                 move.x_wms_active_contract_period_key = False
 
+    @api.depends("move_type", "x_wms_needs_approval", "reversed_entry_id")
+    def _compute_show_reset_to_draft_button(self):
+        """Hidden on a posted move of a 3PL reversal tree that the server
+        refuses to reset (``_wms_check_3pl_tree_kept``), invoice or credit
+        note: the button would only raise. The refusal stays the guard."""
+        super()._compute_show_reset_to_draft_button()
+        refused = self._wms_posted_3pl_tree_moves().filtered(
+            lambda move: not move._wms_may_reset_posted_3pl_entry()
+        )
+        for move in self:
+            if move in refused:
+                move.show_reset_to_draft_button = False
+
     def _wms_is_fully_reversed(self):
         """Posted credit notes reverse this invoice for its whole total, net
         of their own reversals (``_wms_posted_credits``)."""
@@ -1249,7 +1262,9 @@ class AccountMove(models.Model):
                         "It must first be validated by Resp. Admin and confirmed by DG. "
                         "Current billing state: %s"
                     )
-                    % (move.name, move.x_wms_validation_state or "draft")
+                    # A draft has no number yet: its display name still
+                    # reads, "Draft Invoice" or "Draft Credit Note".
+                    % (move.display_name, move.x_wms_validation_state or "draft")
                 )
 
     def _wms_credits_a_3pl_invoice(self):

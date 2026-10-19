@@ -897,7 +897,9 @@ class ContractLine(models.Model):
 
         Returns forfait_amount + the dépassement forfaitaire charge
         (TASK-057). ``price_unit`` on the contract line should be
-        1 DH so that quantity = total DH. ``bill_amount`` false: the monthly
+        1 DH so that quantity = total DH; the invoice line of the forfait
+        itself reads 1 × that amount (``_wms_invoice_line_command``).
+        ``bill_amount`` false: the monthly
         amount is billed by a later contract of the month, only the overflow
         of these days is.
         """

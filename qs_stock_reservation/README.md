@@ -47,6 +47,11 @@ or by direct write.
   short of stock" activity for its author (its own type, not scheduled again while one is open).
   The lines show the quantity their reservation holds now ("Reserved", red below the committed
   quantity). Releasing it, or committing again, stays the author's decision.
+- When an incoming or internal transfer, an inventory count or a manufacturing order is validated
+  later, Odoo reserves the waiting moves again (`stock.move._trigger_assign`), whoever validates
+  it: a commitment's reservation is one of them and gets back what it can, never more than its
+  committed quantity. Only these paths of Odoo and its freeing pass the guard; the marker that
+  lets them through lives on the database cursor, out of reach of a caller's context.
 - The alert date defaults, at commit, to today plus the company's delay (Inventory settings,
   "Stock Commitment Alert", 90 days by default). A daily cron gives the author of every committed
   commitment past its alert date one "Commitment to review" activity (its own type, so another
@@ -77,7 +82,9 @@ cancelled commitment can be deleted.
   User): creates, reads and modifies commitments, commits them, and releases or cancels those it
   is the author of.
 - Inventory User: reads commitments and the availability view.
-- Inventory Administrator: reads, releases and cancels any commitment.
+- Inventory Administrator: reads, releases and cancels any commitment. Without the Stock
+  Commitments privilege, the server refuses any other change he writes on a commitment or a line
+  (a draft's quantity, origin or alert date included); the chatter stays open to him.
 - A company rule limits commitments, their lines and the availability view to the user's
   companies.
 

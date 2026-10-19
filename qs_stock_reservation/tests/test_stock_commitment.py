@@ -220,6 +220,30 @@ class TestStockCommitment(BaseCommon):
         self.assertEqual(cancelled.state, "cancelled")
         self.assertEqual(set(cancelled.line_ids.mapped("state")), {"cancelled"})
 
+    def test_stock_manager_does_not_modify(self):
+        # Creating and modifying belong to the Stock Commitments privilege:
+        # the administrator only releases and cancels, even another's draft.
+        draft = self._commitment(env=self.env(user=self.committer))
+        line = draft.line_ids[0]
+        as_manager = draft.with_user(self.stock_manager)
+        for record, vals in (
+            (line, {"quantity": 3}),
+            (line, {"location_id": self.stock_loc.id}),
+            (draft, {"origin": "CHANGED"}),
+            (draft, {"alert_date": "2026-12-31"}),
+        ):
+            with self.subTest(model=record._name, vals=vals):
+                with self.assertRaisesRegex(AccessError, "Stock Commitments privilege"):
+                    record.with_user(self.stock_manager).write(vals)
+        self.assertEqual(line.quantity, 10)
+        self.assertEqual(draft.origin, "SO-TEST")
+        self.assertFalse(draft.alert_date)
+        # The chatter stays open to him.
+        as_manager.message_post(body="Seen by the warehouse")
+        as_manager.action_cancel()
+        self.assertEqual(draft.state, "cancelled")
+        self.assertEqual(set(draft.line_ids.mapped("state")), {"cancelled"})
+
     def test_no_handover_by_hand(self):
         commitment = self._commitment()
         commitment.action_commit()

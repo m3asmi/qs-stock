@@ -1,5 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+from contextlib import contextmanager
+
 from odoo import _, api, models
 from odoo.exceptions import UserError
 
@@ -25,7 +27,20 @@ _HELD_LINE_FIELDS = {
     "quantity",
     "uom_id",
 }
+# Marks Odoo's own paths on the cursor: its freeing of a reservation the stock
+# no longer covers, and its re-reservation of waiting moves afterwards.
 _FREEING_KEY = "qs_stock_reservation.freeing"
+
+
+@contextmanager
+def _odoo_own_path(cr):
+    # On the cursor, out of reach of a caller's context.
+    outer = cr.cache.get(_FREEING_KEY)
+    cr.cache[_FREEING_KEY] = True
+    try:
+        yield
+    finally:
+        cr.cache[_FREEING_KEY] = outer
 
 
 class StockReservation(models.Model):
@@ -85,6 +100,13 @@ class StockMove(models.Model):
         self.env["stock.reservation"]._qs_check_not_committed(self)
         return super().unlink()
 
+    def _trigger_assign(self):
+        # After a receipt, a count or a production, Odoo reserves the waiting
+        # moves again as the current user: a commitment short of stock gets
+        # back what it can, never more than its move's quantity.
+        with _odoo_own_path(self.env.cr):
+            return super()._trigger_assign()
+
 
 class StockMoveLine(models.Model):
     _inherit = "stock.move.line"
@@ -108,20 +130,15 @@ class StockMoveLine(models.Model):
         return super().unlink()
 
     def _qs_check_not_committed(self):
-        # Odoo itself frees a reservation the stock no longer covers. The
-        # marker lives on the cursor, out of reach of a caller's context.
+        # Odoo itself frees a reservation the stock no longer covers, and
+        # reserves the waiting moves again (_odoo_own_path).
         if self.env.cr.cache.get(_FREEING_KEY):
             return
         self.env["stock.reservation"]._qs_check_not_committed(self.move_id)
 
     def _free_reservation(self, *args, **kwargs):
-        cache = self.env.cr.cache
-        outer = cache.get(_FREEING_KEY)
-        cache[_FREEING_KEY] = True
-        try:
+        with _odoo_own_path(self.env.cr):
             moves = super()._free_reservation(*args, **kwargs)
-        finally:
-            cache[_FREEING_KEY] = outer
         # Odoo reserved the freed moves again where it could: a commitment
         # still short of its quantity says so instead of staying silent.
         lines = (

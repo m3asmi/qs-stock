@@ -5,7 +5,11 @@ from markupsafe import Markup
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
-from .qs_stock_commitment import COMMITMENT_STATES, check_commitment_state_change
+from .qs_stock_commitment import (
+    COMMITMENT_STATES,
+    check_commitment_state_change,
+    check_commitment_write_rights,
+)
 
 # What a commitment reserves: frozen once it leaves draft (to change it,
 # release the commitment and commit again).
@@ -172,6 +176,7 @@ class QsStockCommitmentLine(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
+        check_commitment_write_rights(self, vals)
         self._check_system_fields(vals)
         if _LOCKED_FIELDS.intersection(vals):
             self.commitment_id._check_lines_editable()

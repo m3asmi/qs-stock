@@ -1,7 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 
 COMMITMENT_STATES = [
     ("draft", "Draft"),
@@ -59,6 +59,29 @@ def check_commitment_state_change(records, new_state):
     elif new_state == "handed_over":
         # Set by the handover to a stock move (next task), never by hand.
         raise UserError(env._("A commitment is handed over only by its stock move."))
+
+
+def check_commitment_write_rights(records, vals):
+    """Refuse a change of commitments or commitment lines by a user outside
+    the Stock Commitments privilege (an inventory administrator), except the
+    state, which check_commitment_state_change() limits to a release or a
+    cancel for him, and the chatter."""
+    env = records.env
+    if env.su or not records:
+        return
+    changed = [
+        fname
+        for fname in vals
+        if fname != "state"
+        and not fname.startswith(("message_", "activity_", "website_message_"))
+    ]
+    if changed and not env.user.has_group("qs_stock_reservation.group_stock_commitment"):
+        raise AccessError(
+            env._(
+                "Changing a stock commitment needs the Stock Commitments privilege: an "
+                "inventory administrator only releases or cancels it."
+            )
+        )
 
 
 class QsStockCommitment(models.Model):
@@ -134,6 +157,7 @@ class QsStockCommitment(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
+        check_commitment_write_rights(self, vals)
         # The company is fixed at creation: another company means another commitment.
         if (
             "company_id" in vals

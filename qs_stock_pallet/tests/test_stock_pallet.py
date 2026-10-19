@@ -104,6 +104,25 @@ class TestStockPallet(BaseCommon):
         picking.move_line_ids._split_in_chunk(1, package_type_id=self.carton_type.id)
         return picking
 
+    def _receipt_in_unit(self, unit, quantity):
+        """A receipt of `quantity` `unit` of the product, on one move line in that unit."""
+        picking = self._receipt(self.product, unit._compute_quantity(quantity, self.unit))
+        move = picking.move_ids
+        move.move_line_ids.unlink()
+        move.write({"uom_id": unit.id, "product_uom_qty": quantity})
+        self.env["stock.move.line"].create(
+            {
+                "move_id": move.id,
+                "picking_id": picking.id,
+                "product_id": self.product.id,
+                "location_id": move.location_id.id,
+                "location_dest_id": move.location_dest_id.id,
+                "uom_id": unit.id,
+                "quantity": quantity,
+            }
+        )
+        return picking
+
     def _palletize(self, picking, user=None, **vals):
         wizard = (
             self.env["qs.stock.palletize"]
@@ -168,6 +187,31 @@ class TestStockPallet(BaseCommon):
                 {"name": sscc, "package_type_id": self.pallet_type.id}
             ).flush_recordset()
 
+    def test_sscc_company_given_on_create_dropped(self):
+        """An SSCC company given by a user of another company is not kept: the company whose
+        next SSCC the package is named with can still number its pallet."""
+        company_b = self.env["res.company"].create(
+            {"name": "Pallet Co B", "qs_gs1_company_prefix": PREFIX_B}
+        )
+        body = "0%s%s" % (PREFIX_B, "1".zfill(16 - len(PREFIX_B)))
+        next_sscc_b = body + str(sscc_check_digit(body))
+        packages = self.env["stock.package"].with_user(self.stock_user)
+        for vals in (
+            {"name": "NOT-AN-SSCC", "package_type_id": self.pallet_type.id},
+            {"name": next_sscc_b, "package_type_id": self.carton_type.id},
+        ):
+            with self.subTest(**vals):
+                package = packages.create({**vals, "qs_sscc_company_id": company_b.id})
+                self.assertFalse(package.sudo().qs_sscc_company_id)
+        pallet_b = (
+            self.env["stock.package"]
+            .with_company(company_b)
+            .create({"package_type_id": self.pallet_type.id})
+        )
+        pallet_b.flush_recordset()
+        self.assertEqual(pallet_b.name, next_sscc_b)
+        self.assertEqual(pallet_b.qs_sscc_company_id, company_b)
+
     def test_no_prefix_keeps_native_name_with_message(self):
         self.company.qs_gs1_company_prefix = False
         pallet = self.env["stock.package"].create({"package_type_id": self.pallet_type.id})
@@ -227,6 +271,100 @@ class TestStockPallet(BaseCommon):
         pallets = self._palletize(picking, mode="quantity")
         self.assertEqual(len(pallets), 1)
         self.assertEqual(picking.move_line_ids.result_package_id, pallets)
+
+    def test_quantity_line_in_another_unit_within_capacity(self):
+        """13 dozen against a pallet of 50 units: what a pallet takes is rounded down in
+        dozens, so no pallet holds more than 50 units, and the 156 units are all placed."""
+        dozen = self.env.ref("uom.product_uom_dozen")
+        self.env["uom.uom"].create(
+            {
+                "name": "Pallet of 50",
+                "relative_factor": 50,
+                "relative_uom_id": self.unit.id,
+                "package_type_id": self.pallet_type.id,
+            }
+        )
+        picking = self._receipt_in_unit(dozen, 13)
+        pallets = self._palletize(picking, mode="quantity")
+        per_pallet = sorted(
+            sum(
+                picking.move_line_ids.filtered(lambda ml, p=p: ml.result_package_id == p)
+                .mapped("quantity_product_uom")
+            )
+            for p in pallets
+        )
+        for quantity in per_pallet:
+            self.assertLessEqual(self.unit.compare(quantity, 50), 0, per_pallet)
+        self.assertEqual(self.unit.compare(sum(per_pallet), 156), 0, per_pallet)
+        self.assertEqual(len(pallets), 4, per_pallet)
+        self.assertFalse(picking.move_line_ids.filtered(lambda ml: not ml.result_package_id))
+
+    def test_quantity_room_follows_stored_and_exact_quantity(self):
+        """A product in dozens received on lines in units: a line of 2 units is stored as 0.17
+        dozen (rounded up), a line of 1 unit as 0.08 (rounded down). Either way no pallet of 1
+        dozen holds more than 1 dozen as stored, nor more than 12 units."""
+        dozen = self.env.ref("uom.product_uom_dozen")
+        self.env["uom.uom"].create(
+            {
+                "name": "Pallet of 1 dozen",
+                "relative_factor": 12,
+                "relative_uom_id": self.unit.id,
+                "package_type_id": self.pallet_type.id,
+            }
+        )
+        for line_qty, line_count in ((2, 6), (1, 13)):
+            with self.subTest(line_qty=line_qty):
+                product = self.env["product.product"].create(
+                    {"name": "Socks %s" % line_qty, "is_storable": True, "uom_id": dozen.id}
+                )
+                picking = self._receipt(product, line_qty * line_count)
+                move = picking.move_ids
+                move.move_line_ids.unlink()
+                self.env["stock.move.line"].create(
+                    [
+                        {
+                            "move_id": move.id,
+                            "picking_id": picking.id,
+                            "product_id": product.id,
+                            "location_id": move.location_id.id,
+                            "location_dest_id": move.location_dest_id.id,
+                            "uom_id": self.unit.id,
+                            "quantity": line_qty,
+                        }
+                        for _i in range(line_count)
+                    ]
+                )
+                pallets = self._palletize(picking, mode="quantity")
+                for pallet in pallets:
+                    lines = picking.move_line_ids.filtered(
+                        lambda ml, p=pallet: ml.result_package_id == p
+                    )
+                    stored = sum(lines.mapped("quantity_product_uom"))
+                    units = sum(lines.mapped("quantity"))
+                    self.assertLessEqual(dozen.compare(stored, 1), 0, (line_qty, stored))
+                    self.assertLessEqual(self.unit.compare(units, 12), 0, (line_qty, units))
+                self.assertFalse(
+                    picking.move_line_ids.filtered(lambda ml: not ml.result_package_id)
+                )
+
+    def test_quantity_capacity_below_line_unit_step_refused(self):
+        """A pallet holding less than one rounding step of the line's unit is refused, rather
+        than a split of zero or an endless loop."""
+        self.env["uom.uom"].create(
+            {
+                "name": "Pallet of 1",
+                "relative_factor": 1,
+                "relative_uom_id": self.unit.id,
+                "package_type_id": self.pallet_type.id,
+            }
+        )
+        thousand = self.env["uom.uom"].create(
+            {"name": "Box of 1000", "relative_factor": 1000, "relative_uom_id": self.unit.id}
+        )
+        picking = self._receipt_in_unit(thousand, 1)
+        with self.assertRaisesRegex(UserError, "smallest quantity"):
+            self._palletize(picking, mode="quantity")
+        self.assertFalse(picking.move_line_ids.result_package_id)
 
     def test_package_of_another_open_transfer_refused(self):
         first, second = self._receipt(self.product, 1), self._receipt(self.product, 1)

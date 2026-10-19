@@ -153,16 +153,39 @@ class QsStockPalletize(models.TransientModel):
             pallet, room = self.env["stock.package"], 0.0
             for line in lines.filtered(lambda ml, p=product: ml.product_id == p):
                 while line:
-                    if product.uom_id.compare(room, 0.0) <= 0:
+                    room_line = self._qs_room_in_line_unit(room, line)
+                    if line.uom_id.compare(room_line, 0.0) <= 0:
+                        # Less room than one rounding step of the line's unit: next pallet.
+                        room = capacity
+                        room_line = self._qs_room_in_line_unit(room, line)
+                        if line.uom_id.compare(room_line, 0.0) <= 0:
+                            raise UserError(
+                                self.env._(
+                                    "A pallet of type %(type)s holds less than the smallest "
+                                    "quantity of %(product)s in %(unit)s: enter the quantity "
+                                    "in a smaller unit.",
+                                    type=self.package_type_id.name,
+                                    product=product.display_name,
+                                    unit=line.uom_id.name,
+                                )
+                            )
                         pallet = self.env["stock.package"].create(
                             {"package_type_id": self.package_type_id.id}
                         )
                         pallets |= pallet
-                        room = capacity
-                    room_line = product.uom_id._compute_quantity(
-                        room, line.uom_id, round=False
+                    packed = line
+                    line = line._split(min(line.quantity, room_line), pallet.id)
+                    line = line or self.env["stock.move.line"]
+                    # The room left drops by the larger of what the packed line stores in the
+                    # product unit (rounded) and what it holds exactly: neither the stored nor
+                    # the physical content of a pallet exceeds its capacity.
+                    exact = packed.uom_id._compute_quantity(
+                        packed.quantity, product.uom_id, round=False
                     )
-                    take = min(line.quantity, room_line)
-                    room -= line.uom_id._compute_quantity(take, product.uom_id, round=False)
-                    line = line._split(take, pallet.id) or self.env["stock.move.line"]
+                    room -= max(packed.quantity_product_uom, exact)
         return pallets
+
+    def _qs_room_in_line_unit(self, room, line):
+        """The room left on a pallet (product unit) in the line's unit, rounded down."""
+        room_line = line.product_id.uom_id._compute_quantity(room, line.uom_id, round=False)
+        return line.uom_id.round(room_line, rounding_method="DOWN")

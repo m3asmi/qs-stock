@@ -90,6 +90,16 @@ msgstr "Un transfert fait ou annulé ne peut pas être palettisé."
 #. module: qs_stock_pallet
 #. odoo-python
 #: code:addons/qs_stock_pallet/wizard/qs_stock_palletize.py:0
+msgid ""
+"A pallet of type %(type)s holds less than the smallest quantity of "
+"%(product)s in %(unit)s: enter the quantity in a smaller unit."
+msgstr ""
+"Une palette de type %(type)s contient moins que la plus petite quantité de "
+"%(product)s en %(unit)s : saisissez la quantité dans une unité plus petite."
+
+#. module: qs_stock_pallet
+#. odoo-python
+#: code:addons/qs_stock_pallet/wizard/qs_stock_palletize.py:0
 msgid "Choose a pallet type of the transfer's company, or a shared one."
 msgstr "Choisissez un type de palette de la société du transfert, ou un type partagé."
 

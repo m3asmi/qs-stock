@@ -129,6 +129,22 @@ class TestVarianceReason(InventoryVarianceCommon):
             self.reason.unlink()
         self.assertEqual(campaign.qs_variance_line_ids.reason_id, self.reason)
 
+    def test_reason_justifying_a_shortage(self):
+        """A reason justifies no shortage by default; inventory administrators mark it,
+        storekeepers read the mark and cannot change it."""
+        self.assertFalse(self.reason.justifies_shortage)
+        destruction = (
+            self.env["qs.stock.variance.reason"]
+            .with_user(self.manager)
+            .create({"name": "Destruction report", "justifies_shortage": True})
+        )
+        self.assertTrue(destruction.justifies_shortage)
+        self.reason.with_user(self.manager).justifies_shortage = True
+        self.assertTrue(self.reason.with_user(self.storekeeper).justifies_shortage)
+        with self.assertRaises(AccessError):
+            self.reason.with_user(self.storekeeper).justifies_shortage = False
+        self.assertTrue(self.reason.justifies_shortage)
+
     def test_reasons_per_company(self):
         """Inventory administrators set the reasons of their company; storekeepers
         read them and see no other company's."""

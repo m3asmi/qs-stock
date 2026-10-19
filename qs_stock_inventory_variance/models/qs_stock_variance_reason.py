@@ -11,6 +11,10 @@ class QsStockVarianceReason(models.Model):
     name = fields.Char(required=True, translate=True)
     sequence = fields.Integer(default=10)
     active = fields.Boolean(default=True)
+    justifies_shortage = fields.Boolean(
+        help="A shortage recorded with this reason is backed by a document (for example a "
+        "destruction report). Read by country modules, for instance for tax regularisations.",
+    )
     company_id = fields.Many2one(
         "res.company",
         string="Company",

@@ -479,6 +479,22 @@ msgid "Stock Move"
 msgstr "Mouvement de stock"
 
 #. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_variance_reason__justifies_shortage
+msgid "Justifies Shortage"
+msgstr "Justifie le manquant"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,help:qs_stock_inventory_variance.field_qs_stock_variance_reason__justifies_shortage
+msgid ""
+"A shortage recorded with this reason is backed by a document (for example a "
+"destruction report). Read by country modules, for instance for tax "
+"regularisations."
+msgstr ""
+"Un manquant enregistré avec ce motif est appuyé par une pièce (par exemple un "
+"procès-verbal de destruction). Lu par les modules de pays, par exemple pour "
+"les régularisations fiscales."
+
+#. module: qs_stock_inventory_variance
 #: model:ir.model,name:qs_stock_inventory_variance.model_qs_stock_variance_reason
 msgid "Stock Variance Reason"
 msgstr "Motif d'écart de stock"

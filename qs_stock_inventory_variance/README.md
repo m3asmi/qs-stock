@@ -121,7 +121,9 @@ transfer keeps its reason. The approval by the warehouse manager stays with OCA
   count. The inventory administrator does not get it by default.
 - Variance reasons (*Inventory > Configuration > Stock Variance Reasons*): one list per
   company, read by inventory users, set by inventory administrators. A reason used by a
-  variance or a transfer cannot be deleted, only archived.
+  variance or a transfer cannot be deleted, only archived. *Justifies Shortage* marks a
+  reason backed by a document (a destruction report, for instance); off by default, it changes
+  nothing here and is read by country modules.
 - Variances: read by inventory users. A company rule limits reasons and variances to the
   user's companies.
 

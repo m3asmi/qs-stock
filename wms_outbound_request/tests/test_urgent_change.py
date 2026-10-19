@@ -17,6 +17,7 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Command
 from odoo.tests import Form, tagged
 from odoo.tests.common import TransactionCase
+from odoo.tools.safe_eval import safe_eval
 
 from ..models.security import with_server_guard
 from .common import HEADER, OutboundRequestCase
@@ -177,6 +178,36 @@ class TestUrgentChange(OutboundRequestCase):
         request.picking_id.action_cancel()
         with self.assertRaises(UserError):
             self._propose(request, new_requested_date=date(2026, 9, 8))
+
+    def test_the_button_hides_once_the_delivery_is_closed(self):
+        """Le bouton suit la garde du serveur : visible tant que le bon est ouvert."""
+        arch = etree.fromstring(
+            self.env["wms.outbound.request"]
+            .with_user(self.requester)
+            .get_view(view_type="form")["arch"]
+        )
+        [button] = arch.xpath("//header/button[@name='action_urgent_change']")
+
+        def hidden(request):
+            values = {
+                "state": request.state,
+                "picking_id": request.picking_id.id,
+                "picking_state": request.picking_state,
+            }
+            return bool(safe_eval(button.get("invisible"), values))
+
+        self.assertTrue(hidden(self._make_request()))
+        cancelled = self._generated_request()
+        self.assertFalse(hidden(cancelled))
+        cancelled.picking_id.action_cancel()
+        self.assertTrue(hidden(cancelled))
+        delivered = self._generated_request()
+        picking = delivered.picking_id
+        picking.action_assign()
+        picking.move_ids.picked = True
+        picking.with_context(skip_backorder=True).button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertTrue(hidden(delivered))
 
     def test_a_second_pending_change_is_refused(self):
         request = self._generated_request()

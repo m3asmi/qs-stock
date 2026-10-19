@@ -1208,7 +1208,8 @@ class AccountMove(models.Model):
                 )
             if move.x_wms_validation_state != "draft":
                 raise UserError(
-                    _("Invoice is already in state '%s'.") % move.x_wms_validation_state
+                    _("Invoice is already in state '%s'.")
+                    % move._wms_validation_state_label()
                 )
             with_evidence_write_capability(move).write(
                 {"x_wms_validation_state": "validated"}
@@ -1232,7 +1233,7 @@ class AccountMove(models.Model):
                         "Invoice must be validated by Resp. Admin before DG can confirm. "
                         "Current state: %s"
                     )
-                    % move.x_wms_validation_state
+                    % move._wms_validation_state_label()
                 )
         with self.env.cr.savepoint():
             with_evidence_write_capability(self).write(
@@ -1244,6 +1245,15 @@ class AccountMove(models.Model):
             self.with_context(
                 validate_analytic=True, disable_abnormal_invoice_detection=True
             ).action_post()
+
+    def _wms_validation_state_label(self):
+        """The 3PL billing state as the user reads it, in their language; an
+        entry without one reads as a billing draft, as the posting gate
+        treats it."""
+        self.ensure_one()
+        field = self._fields["x_wms_validation_state"]
+        labels = dict(field._description_selection(self.env))
+        return labels[self.x_wms_validation_state or "draft"]
 
     # ── DG gate on posting ─────────────────────────────────────────────────
 
@@ -1264,7 +1274,7 @@ class AccountMove(models.Model):
                     )
                     # A draft has no number yet: its display name still
                     # reads, "Draft Invoice" or "Draft Credit Note".
-                    % (move.display_name, move.x_wms_validation_state or "draft")
+                    % (move.display_name, move._wms_validation_state_label())
                 )
 
     def _wms_credits_a_3pl_invoice(self):

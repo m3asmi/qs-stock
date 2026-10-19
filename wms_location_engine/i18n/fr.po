@@ -121,6 +121,16 @@ msgstr "la catégorie de stockage n'accepte qu'un emplacement vide"
 #. module: wms_location_engine
 #. odoo-python
 #: code:addons/wms_location_engine/models/wms_location_engine.py:0
+msgid ""
+"the storage category accepts only an empty location, and another pallet is "
+"on its way to it"
+msgstr ""
+"la catégorie de stockage n'accepte qu'un emplacement vide, et une autre "
+"palette y est en route"
+
+#. module: wms_location_engine
+#. odoo-python
+#: code:addons/wms_location_engine/models/wms_location_engine.py:0
 msgid "the storage category accepts only the same product"
 msgstr "la catégorie de stockage n'accepte que le même produit"
 

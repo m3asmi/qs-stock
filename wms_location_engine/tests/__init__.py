@@ -6,3 +6,4 @@ from . import test_owner_reservation
 from . import test_move_reservation_guard
 from . import test_abc_field_on_form
 from . import test_pallet_form_readers
+from . import test_empty_location_awaited

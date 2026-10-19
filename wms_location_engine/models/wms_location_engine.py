@@ -197,15 +197,22 @@ class WmsLocationEngine(models.AbstractModel):
                 ).mapped("quantity")
             )
         located = location.with_context(exclude_sml_ids=set(exclude_ids))
-        free = self.with_context(exclude_sml_ids=set(exclude_ids))._wms_free_slots(
-            pallet, location, package=package
-        )
-        if (free is not None and free <= 0) or not located._check_can_be_used(
+        engine = self.with_context(exclude_sml_ids=set(exclude_ids))
+        free = engine._wms_free_slots(pallet, location, package=package)
+        blocked = (free is not None and free <= 0) or not located._check_can_be_used(
             product, quantity=quantity, package=package, location_qty=location_qty
-        ):
+        )
+        reason = blocked and self._wms_product_rule_reason(location, product)
+        # « Vide seulement » : une autre palette en route occupe déjà la
+        # position, ce que ``_check_can_be_used`` ne voit pas.
+        own_packages = (package or self.env["stock.package"]) | (
+            pallet.package_id if pallet else self.env["stock.package"]
+        )
+        if not reason and engine._wms_empty_location_awaited(location, own_packages):
+            reason = self._wms_awaited_reason()
+        if blocked or reason:
             reasons.append(
-                self._wms_product_rule_reason(location, product)
-                or _("weight, quantity or package capacity exceeded")
+                reason or _("weight, quantity or package capacity exceeded")
             )
         if not reasons:
             return False
@@ -284,12 +291,8 @@ class WmsLocationEngine(models.AbstractModel):
             lambda quant: quant.quantity > 0
         ).package_id
         packages |= self.env["stock.move.line"].search(
-            [
-                ("location_dest_id", "=", location.id),
-                ("result_package_id", "!=", False),
-                ("state", "not in", ("draft", "cancel", "done")),
-                ("id", "not in", list(self.env.context.get("exclude_sml_ids", ()))),
-            ]
+            self._wms_awaited_line_domain(location)
+            + [("result_package_id", "!=", False)]
         ).result_package_id
         packages -= own_package or self.env["stock.package"]
         same_type = packages.filtered(
@@ -313,6 +316,54 @@ class WmsLocationEngine(models.AbstractModel):
             [("package_id", "=", package.id)], limit=1
         )
         return pallet.dimension_id.wms_package_type_id
+
+    @api.model
+    def _wms_awaited_line_domain(self, location):
+        """Lignes de mouvement encore ouvertes qui amènent un colis ou un
+        produit vers ``location``, hors lignes ``exclude_sml_ids`` du contexte
+        (celle qu'on saisit)."""
+        return [
+            ("location_dest_id", "=", location.id),
+            ("state", "not in", ("draft", "cancel", "done")),
+            ("id", "not in", list(self.env.context.get("exclude_sml_ids", ()))),
+        ]
+
+    @api.model
+    def _wms_empty_location_awaited(self, location, own_packages=None):
+        """Une position « vide seulement » attend-elle une autre palette ?
+
+        ``_check_can_be_used`` n'y voit que le stock en place. Comme une tâche
+        de rangement ouverte dans les autres WMS, toute ligne de mouvement
+        ouverte vers la position l'occupe : colis typé, colis sans type ou
+        aucun colis (palette annoncée par un listing). Seules ne comptent pas
+        les lignes qui portent l'un des ``own_packages``, ceux de la palette
+        qu'on range elle-même.
+        """
+        if location.storage_category_id.allow_new_product != "empty":
+            return False
+        # F6: .sudo() — une position partagée est occupée aussi par la palette
+        # d'une autre société, dont les lignes sont cachées à l'utilisateur.
+        # Seule l'existence d'une ligne sert ; rien n'en est rendu.
+        lines = (
+            self.env["stock.move.line"]
+            .sudo()
+            .search(self._wms_awaited_line_domain(location))
+        )
+        if own_packages:
+            # Le colis d'arrivée dit quelle palette entre ; le colis source ne
+            # compte que si rien n'est reconditionné (palette déballée).
+            lines = lines.filtered(
+                lambda line: not (line.result_package_id or line.package_id)
+                & own_packages
+            )
+        return bool(lines)
+
+    @api.model
+    def _wms_awaited_reason(self):
+        return _(
+            "the storage category accepts only an empty location, "
+            "and another pallet is on its way to it"
+        )
 
     @api.model
     def _wms_fill_state_hint(self, location):
@@ -793,6 +844,12 @@ class WmsLocationEngine(models.AbstractModel):
         réception. Le plafond se lit donc ici en places palette, avec le
         décompte de l'indication de capacité : une alvéole dite « complet »
         n'est jamais proposée.
+
+        Une position « vide seulement » qu'une autre palette doit rejoindre
+        est occupée. Le préfiltre SQL l'écarte déjà de la proposition :
+        ``fill_state`` n'y vaut plus « vide » dès qu'un mouvement arrive. Ce
+        contrôle donne la même réponse à ``explain``, qui ne passe pas par
+        le préfiltre.
         """
         free = self._wms_free_slots(pallet, location)
         if free is not None and free <= 0:
@@ -801,7 +858,7 @@ class WmsLocationEngine(models.AbstractModel):
             pallet.product_id,
             quantity=pallet.carton_qty or 1,
             location_qty=self._get_location_qty(location),
-        )
+        ) and not self._wms_empty_location_awaited(location, pallet.package_id)
 
     # ------------------------------------------------------------------
     # Helpers — ranking explanations (INV-050)
@@ -1050,6 +1107,8 @@ class WmsLocationEngine(models.AbstractModel):
                         "cet emplacement n'accepte de nouveau produit "
                         "que s'il est vide (allow_new_product=empty)"
                     )
+                if self._wms_empty_location_awaited(location, pallet.package_id):
+                    return self._wms_awaited_reason()
             # Vérifier capacité par type de colis, en places palette
             free = self._wms_free_slots(pallet, location)
             if free is not None and free <= 0:

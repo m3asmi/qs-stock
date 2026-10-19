@@ -85,7 +85,27 @@ class WmsReceptionArrival(models.TransientModel):
             raise UserError(_("Only an incoming reception has an arrival."))
         if not picking.wms_reception_control_ids:
             self.env["wms.reception.control"].create(self._control_vals())
-        return picking.action_wms_control_reception()
+        refusal = picking._wms_confirm_at_arrival()
+        action = picking.action_wms_control_reception()
+        if not refusal:
+            return action
+        # L'arrivée reste enregistrée ; l'opérateur lit ce qu'il doit
+        # compléter avant que la réception ne s'ouvre au scan.
+        return {
+            "type": "ir.actions.client",
+            "tag": "display_notification",
+            "params": {
+                "title": _("Arrival recorded"),
+                "message": _(
+                    "The reception is not ready to scan yet: %(reason)s "
+                    'Complete it, then click "Mark as To Do".',
+                    reason=refusal,
+                ),
+                "type": "warning",
+                "sticky": True,
+                "next": action,
+            },
+        }
 
     def _control_vals(self):
         picking = self.picking_id

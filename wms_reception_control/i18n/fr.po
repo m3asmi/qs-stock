@@ -257,6 +257,7 @@ msgid "Announced Pallets"
 msgstr "Palettes annoncées"
 
 #. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_arrival__arrival_datetime
 #: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__arrival_datetime
 msgid "Arrival"
 msgstr "Arrivée"
@@ -566,6 +567,7 @@ msgid "Reception Controls"
 msgstr "Contrôles de réception"
 
 #. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_arrival__picking_id
 #: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__picking_id
 msgid "Reception Picking"
 msgstr "Réception"
@@ -778,6 +780,7 @@ msgid "Transfer"
 msgstr "Transfert"
 
 #. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_arrival__truck_plate
 #: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__truck_plate
 msgid "Truck Plate"
 msgstr "Matriculation camion"
@@ -919,6 +922,33 @@ msgstr "Enregistrer l'arrivée"
 #: code:addons/wms_reception_control/wizards/wms_reception_arrival.py:0
 msgid "Only an incoming reception has an arrival."
 msgstr "Seule une réception entrante a une arrivée."
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_arrival_view_form
+msgid "Cancel"
+msgstr "Annuler"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/wizards/wms_reception_arrival.py:0
+msgid "Arrival recorded"
+msgstr "Arrivée enregistrée"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/stock_picking.py:0
+msgid "A line of the reception has no quantity."
+msgstr "Une ligne de la réception n'a pas de quantité."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/wizards/wms_reception_arrival.py:0
+msgid ""
+"The reception is not ready to scan yet: %(reason)s Complete it, then click "
+"\"Mark as To Do\"."
+msgstr ""
+"La réception n'est pas encore prête au scan : %(reason)s Complétez-la, puis "
+"cliquez sur « Marquer comme à faire »."
 
 #. module: wms_reception_control
 #: model_terms:ir.ui.view,arch_db:wms_reception_control.view_picking_form_wms_reception_guidance

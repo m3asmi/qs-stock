@@ -942,6 +942,12 @@ msgstr "Une ligne de la réception n'a pas de quantité."
 
 #. module: wms_reception_control
 #. odoo-python
+#: code:addons/wms_reception_control/models/stock_picking.py:0
+msgid "The reception has no line yet: add its lines."
+msgstr "La réception n'a encore aucune ligne : ajoutez ses lignes."
+
+#. module: wms_reception_control
+#. odoo-python
 #: code:addons/wms_reception_control/wizards/wms_reception_arrival.py:0
 msgid ""
 "The reception is not ready to scan yet: %(reason)s Complete it, then click "

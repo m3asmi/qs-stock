@@ -209,6 +209,10 @@ class StockPicking(models.Model):
         self.ensure_one()
         if self.state != "draft":
             return False
+        if not self.move_ids:
+            # Une réception non annoncée sans ligne : rien à confirmer, et ce
+            # manque passe avant tout autre refus (valeur déclarée…).
+            return _("The reception has no line yet: add its lines.")
         try:
             with self.env.cr.savepoint():
                 self.action_confirm()

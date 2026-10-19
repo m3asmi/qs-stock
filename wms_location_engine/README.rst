@@ -45,7 +45,11 @@ Critères durs (filtres SQL)
    ``wms_package_type_id``
 8. Capacité — ``allow_new_product`` + ``_check_can_be_used``, puis les
    places libres du format de la palette : seuls les colis de ce type se
-   comptent contre sa ligne de capacité
+   comptent contre sa ligne de capacité. Une catégorie « vide seulement »
+   (``allow_new_product = 'empty'``) est occupée dès qu'une ligne de
+   mouvement ouverte y amène une autre palette, colis typé, sans type ou
+   sans colis : ni proposée ni choisie sans avertissement, sauf pour la
+   palette en route elle-même
 
 Politique de donnée manquante
 ------------------------------

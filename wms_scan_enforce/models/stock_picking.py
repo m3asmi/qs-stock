@@ -386,6 +386,46 @@ class StockPicking(models.Model):
                     shortages[product] = known | pallet
         return shortages
 
+    def _wms_align_expected_moves_on_control(self):
+        """Un scan ne se perd pas dans l'alignement sur la fiche de contrôle.
+
+        La fiche garde une ligne par palette (``wms_reception_control``) : les
+        autres lignes d'une palette rangée en plusieurs fois sont supprimées
+        avant que la garde du rangement ne juge les lignes finales. Chaque scan
+        doit donc avoir posé sa palette à l'emplacement que la fiche lui donne,
+        vérifié ici, avant que l'alignement n'en efface la trace.
+        """
+        if self.picking_type_id.wms_scan_required:
+            destinations = {
+                line.pallet_id.package_id: self._wms_control_destination(line)
+                for line in self.wms_reception_control_ids.line_ids
+                if line.pallet_id.package_id
+            }
+            astray = self.move_line_ids.filtered(
+                lambda line: line.wms_scan_location_dest_id
+                and line.wms_scan_package_id in destinations
+                and line.wms_scan_location_dest_id
+                != destinations[line.wms_scan_package_id]
+            )
+            if astray:
+                raise UserError(
+                    self.env._(
+                        "Cannot validate the putaway %(picking)s: scan the pallet, then "
+                        "its destination location, on the scan screen for these "
+                        "lines: %(lines)s.",
+                        picking=self.name,
+                        lines=", ".join(
+                            "%s → %s"
+                            % (
+                                line.wms_scan_package_id.name,
+                                destinations[line.wms_scan_package_id].display_name,
+                            )
+                            for line in astray
+                        ),
+                    )
+                )
+        return super()._wms_align_expected_moves_on_control()
+
     def _wms_check_putaway_scan(self):
         """Au rangement, la palette posée est celle scannée à l'emplacement scanné.
 

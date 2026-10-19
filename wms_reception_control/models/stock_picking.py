@@ -705,7 +705,13 @@ class StockPicking(models.Model):
                     lambda move_line, lot=lot: move_line.lot_id == lot
                 )
             else:
-                (target[1:]).unlink()
+                # Une palette rangée en plusieurs scans a une ligne par scan :
+                # la première reçoit la quantité constatée, les autres sont
+                # supprimées et quittent aussi la liste parcourue, qui les
+                # relirait sinon pour la palette suivante.
+                extra = target[1:]
+                announced -= extra
+                extra.unlink()
             target = target[:1] or self._wms_new_control_move_line(line)
             values = {
                 "quantity": line.uom_id._compute_quantity(

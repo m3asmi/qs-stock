@@ -189,6 +189,16 @@ msgid "Cancelled"
 msgstr "Annulé"
 
 #. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
+msgid ""
+"Changing a stock commitment needs the Stock Commitments privilege: an "
+"inventory administrator only releases or cancels it."
+msgstr ""
+"Modifier un engagement de stock demande le privilège Engagements de stock : "
+"un administrateur de l'inventaire ne fait que le libérer ou l'annuler."
+
+#. module: qs_stock_reservation
 #: model_terms:ir.ui.view,arch_db:qs_stock_reservation.qs_stock_commitment_view_form
 msgid "Commit"
 msgstr "Engager"

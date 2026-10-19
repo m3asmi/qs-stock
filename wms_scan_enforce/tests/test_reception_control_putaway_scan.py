@@ -147,7 +147,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         screen._on_barcode_scanned()
         screen.dummy_on_barcode_scanned()
 
-    def _scan(self, picking, pallet, location):
+    def _scan(self, picking, pallet, location, qty=60):
         action = picking.with_user(self.picker).action_barcode_scan()
         screen = (
             self.env["wiz.stock.barcodes.read.picking"]
@@ -166,13 +166,13 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
             (pallet.package_id, self.product_a, location),
             screen.message,
         )
-        screen.product_qty = 60
+        screen.product_qty = qty
         self.assertTrue(screen.action_confirm(), screen.message)
-        scanned = picking.move_line_ids.filtered("wms_scan_location_dest_id")
-        self.assertEqual(
-            (scanned.wms_scan_package_id, scanned.wms_scan_location_dest_id),
-            (pallet.package_id, location),
+        scanned = picking.move_line_ids.filtered(
+            lambda line: line.wms_scan_location_dest_id == location
         )
+        self.assertTrue(scanned)
+        self.assertEqual(scanned.wms_scan_package_id, pallet.package_id)
 
     def _validate(self, picking, user=None):
         if not picking.review_ids:
@@ -301,6 +301,43 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         control.line_ids.filtered(
             lambda line: line.pallet_id == announced
         ).with_user(self.picker).write({"carton_qty": 0, "quantity": 0})
+
+    def _pallet_lines(self, picking, pallet):
+        return picking.move_line_ids.filtered(
+            lambda line: line.result_package_id == pallet.package_id
+        )
+
+    def test_pallet_with_a_second_line_validates(self):
+        """Une palette scannée puis complétée par le bouton « + N » de l'écran
+        de scan a deux lignes de réception, la seconde sans scan, à
+        l'emplacement par défaut : la validation garde la ligne scannée, à la
+        quantité constatée, puis aligne la palette suivante sans relire la
+        ligne supprimée."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        extra = self._extra_pallet(control, pallet, 10)
+        self._scan(picking, pallet, self.bin, qty=20)
+        self._pallet_lines(picking, pallet).with_user(self.picker).copy(
+            {"quantity": 40, "location_dest_id": picking.location_dest_id.id}
+        )
+        self.assertEqual(len(self._pallet_lines(picking, pallet)), 2)
+        self.assertIs(self._validate(picking, self.picker), True)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(sum(pallet.package_id.quant_ids.mapped("quantity")), 60)
+        self.assertEqual(pallet.package_id.location_id, self.bin)
+        self.assertEqual(sum(extra.package_id.quant_ids.mapped("quantity")), 10)
+
+    def test_pallet_scanned_again_elsewhere_is_refused(self):
+        """Un second scan de la palette ailleurs qu'à l'emplacement de la fiche
+        est refusé, même si l'alignement sur la fiche supprimerait sa ligne."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        self._scan(picking, pallet, self.bin, qty=20)
+        self._scan(picking, pallet, self.other_bin, qty=40)
+        self.assertEqual(len(self._pallet_lines(picking, pallet)), 2)
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            self._validate(picking)
+        self.assertNotEqual(picking.state, "done")
 
     def test_extra_unannounced_pallet_stays_exempt(self):
         """Une palette en plus du listing n'a de colis qu'à la validation : la

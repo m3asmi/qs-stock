@@ -53,10 +53,10 @@ class TestMissingValueDigest(TransactionCase):
             {"state": "cancel"}
         )
 
-    def _receipt(self, days_ago, value=0.0):
+    def _receipt(self, days_ago, value=0.0, picking_type=None):
         return self.env["stock.picking"].create(
             {
-                "picking_type_id": self.picking_type_in.id,
+                "picking_type_id": (picking_type or self.picking_type_in).id,
                 "partner_id": self.partner.id,
                 "scheduled_date": fields.Datetime.now() - timedelta(days=days_ago),
                 "wms_valeur_declaree": value,
@@ -105,10 +105,10 @@ class TestMissingValueDigest(TransactionCase):
     def _managers_with_email(self):
         """Les destinataires d'avant le réglage, recalculés ici à part."""
         group = self.env.ref("wms_security.group_responsable_logistique")
-        partners = group.sudo().user_ids.filtered("active").partner_id.filtered(
-            "email"
+        users = group.sudo().user_ids.filtered(
+            lambda user: user.active and self.env.company in user.company_ids
         )
-        return partners or self.env.company.partner_id
+        return users.partner_id.filtered("email") or self.env.company.partner_id
 
     def _internal_contact(self, login):
         return new_test_user(
@@ -178,6 +178,66 @@ class TestMissingValueDigest(TransactionCase):
         with self.assertLogs(LOGGER, "WARNING"):
             mail = self.env["stock.picking"]._cron_wms_missing_value_digest()
         self.assertEqual(mail.recipient_ids, self._managers_with_email())
+
+    # ── Un relevé par société ────────────────────────────────────────────
+
+    def _company_b(self):
+        """Une société B, son type de réception et son responsable."""
+        company_b = self.env["res.company"].create({"name": "Société B Relevé Valeur"})
+        picking_type_b = self.env["stock.warehouse"].search(
+            [("company_id", "=", company_b.id)], limit=1
+        ).in_type_id
+        manager_b = new_test_user(
+            self.env,
+            login="responsable_digest_b",
+            email="responsable.digest.b@example.com",
+            company_id=company_b.id,
+            groups="stock.group_stock_manager,"
+            "wms_security.group_responsable_logistique",
+        )
+        return company_b, picking_type_b, manager_b
+
+    def _digest_naming(self, mails, receipt):
+        return mails.filtered(lambda mail: receipt.name in mail.body_html)
+
+    def test_each_company_receives_only_its_receptions(self):
+        """Une tâche planifiée voit toutes les sociétés : le relevé de A ne
+        nomme aucune réception de B, ni ne part à un responsable de B seul, et
+        inversement."""
+        company_b, picking_type_b, manager_b = self._company_b()
+        receipt_a = self._receipt(days_ago=2)
+        receipt_b = self._receipt(days_ago=2, picking_type=picking_type_b)
+        self.assertEqual(receipt_b.company_id, company_b)
+        self.assertNotEqual(receipt_a.name, receipt_b.name)
+
+        mails = self.env["stock.picking"]._cron_wms_missing_value_digest()
+
+        mail_a = self._digest_naming(mails, receipt_a)
+        mail_b = self._digest_naming(mails, receipt_b)
+        self.assertEqual(len(mail_a), 1)
+        self.assertEqual(len(mail_b), 1)
+        self.assertNotEqual(mail_a, mail_b, "un relevé par société")
+        self.assertIn(self.manager.partner_id, mail_a.recipient_ids)
+        self.assertNotIn(manager_b.partner_id, mail_a.recipient_ids)
+        self.assertIn(manager_b.partner_id, mail_b.recipient_ids)
+        self.assertNotIn(self.manager.partner_id, mail_b.recipient_ids)
+
+    def test_a_configured_recipient_receives_only_his_companies(self):
+        """Un destinataire réglé autorisé sur A seule ne reçoit pas le relevé
+        de B : celui-ci part aux responsables de B."""
+        _company_b, picking_type_b, manager_b = self._company_b()
+        planner = self._internal_contact("planificateur_valeur_societe_a")
+        self._set_recipients(planner)
+        receipt_a = self._receipt(days_ago=2)
+        receipt_b = self._receipt(days_ago=2, picking_type=picking_type_b)
+
+        mails = self.env["stock.picking"]._cron_wms_missing_value_digest()
+
+        self.assertEqual(self._digest_naming(mails, receipt_a).recipient_ids, planner)
+        mail_b = self._digest_naming(mails, receipt_b)
+        self.assertEqual(len(mail_b), 1)
+        self.assertNotIn(planner, mail_b.recipient_ids)
+        self.assertIn(manager_b.partner_id, mail_b.recipient_ids)
 
     def test_the_inventory_settings_show_the_recipients(self):
         arch = etree.fromstring(

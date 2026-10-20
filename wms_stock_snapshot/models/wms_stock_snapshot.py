@@ -703,12 +703,17 @@ class WmsStockSnapshot(models.Model):
 
     @api.model
     def _dlc_responsible_partner(self):
-        """Warehouse responsible partner, falling back to the company partner."""
+        """Warehouse responsible partner, falling back to the company partner.
+
+        Un contact d'entrepôt partagé peut appartenir à un utilisateur d'une
+        autre société : avec des utilisateurs, il ne compte que si l'un d'eux
+        est autorisé sur la société courante."""
         warehouse = self.env["stock.warehouse"].search(
             [("company_id", "=", self.env.company.id)], limit=1
         )
-        if warehouse and warehouse.partner_id:
-            return warehouse.partner_id
+        partner = warehouse.partner_id
+        if partner and (not partner.user_ids or self._dlc_company_partners(partner)):
+            return partner
         return self.env.company.partner_id
 
     @api.model
@@ -761,6 +766,27 @@ class WmsStockSnapshot(models.Model):
         return internal
 
     @api.model
+    def _dlc_company_partners(self, partners):
+        """Ceux des contacts dont tous les utilisateurs actifs sont autorisés
+        sur la société courante (``env.company``) : seuls à lire l'alerte de
+        ses lots ; un contact partagé avec un utilisateur d'une autre société
+        en est exclu. Les autres sont journalisés."""
+        company = self.env.company
+        allowed = partners.sudo().with_context(active_test=True).filtered(
+            lambda partner: partner.user_ids
+            and all(company in user.company_ids for user in partner.user_ids)
+        )
+        allowed = partners.browse(allowed.ids)
+        if partners - allowed:
+            _logger.info(
+                "wms_stock_snapshot: expiry alert of %s not sent to %s, who are "
+                "not allowed on this company",
+                company.name,
+                ", ".join((partners - allowed).sudo().mapped("display_name")),
+            )
+        return allowed
+
+    @api.model
     def _dlc_alert_days(self):
         """Seuil de l'alerte DLC en jours ; illisible, nul ou au-delà de dix ans,
         le seuil livré."""
@@ -809,6 +835,10 @@ class WmsStockSnapshot(models.Model):
         ``mail_template_dlc_alert`` template (TASK-019): the email leaves only
         with a new activity. Then runs the missing traceability check of
         ``wms_pallet``, whose own cron is switched off.
+
+        A cron sees the lots of every company: each company alerts its own
+        lots, to its own warehouse responsible and to the configured
+        recipients allowed on it.
         """
         self._wms_check_snapshot_manager(
             _(
@@ -816,28 +846,43 @@ class WmsStockSnapshot(models.Model):
                 "de péremption : elle écrit à des tiers et crée des activités."
             )
         )
+        lines = self._dlc_alert_lines().filtered("lot_id")
+        for company, company_lines in lines.grouped(
+            lambda line: line.pallet_id.company_id
+        ).items():
+            self.with_company(company)._wms_run_company_dlc_alert(company_lines)
+        self.env["wms.pallet"]._cron_missing_traceability_alert()
+
+    @api.model
+    def _wms_run_company_dlc_alert(self, lines):
+        """L'alerte DLC des lignes ``lines``, toutes de la société courante."""
         # La DLC d'un lot est la plus proche de ses lignes alertées.
         expiry_by_lot = {}
-        for line in self._dlc_alert_lines().filtered("lot_id"):
+        for line in lines:
             expiry_by_lot.setdefault(line.lot_id, line.expiry_date)
-        lots = self.env["stock.lot"].union(expiry_by_lot)
         alert_type = self._dlc_alert_type()
         open_ids = set(
             self.env["mail.activity"]
             .search(
                 [
                     ("res_model", "=", "stock.lot"),
-                    ("res_id", "in", lots.ids),
+                    ("res_id", "in", lines.lot_id.ids),
                     ("activity_type_id", "=", alert_type.id),
                 ]
             )
             .mapped("res_id")
         )
         responsible_partner = self._dlc_responsible_partner()
-        responsible_user = responsible_partner.user_ids[:1]
-        # Le courriel part aux destinataires réglés ; sans réglage valable, au
-        # responsable d'entrepôt comme avant. L'activité garde ce responsable.
-        recipients = self._dlc_configured_recipients() or responsible_partner
+        responsible_user = responsible_partner.user_ids.filtered(
+            lambda user: self.env.company in user.company_ids
+        )[:1]
+        # Le courriel part aux destinataires réglés autorisés sur la société ;
+        # sans réglage valable, au responsable d'entrepôt comme avant.
+        # L'activité garde ce responsable.
+        recipients = (
+            self._dlc_company_partners(self._dlc_configured_recipients())
+            or responsible_partner
+        )
         template = self.env.ref("wms_stock_snapshot.mail_template_dlc_alert")
         days = self._dlc_alert_days()
 
@@ -877,11 +922,12 @@ class WmsStockSnapshot(models.Model):
             created += 1
 
         _logger.info(
-            "wms_stock_snapshot: DLC cron created=%d skipped=%d (already alerted)",
+            "wms_stock_snapshot: DLC cron of %s created=%d skipped=%d "
+            "(already alerted)",
+            self.env.company.name,
             created,
             skipped,
         )
-        self.env["wms.pallet"]._cron_missing_traceability_alert()
 
     @api.model
     def _wms_disable_pallet_traceability_cron(self):

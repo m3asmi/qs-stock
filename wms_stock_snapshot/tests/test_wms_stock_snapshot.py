@@ -132,18 +132,22 @@ class SnapshotFixtureMixin:
         picking.button_validate()
         return picking
 
-    def _wms_dlc_lot(self, product, name, days, *, owner=None, state=None):
+    def _wms_dlc_lot(
+        self, product, name, days, *, owner=None, state=None, company=None
+    ):
         """Un lot dont la ligne de palette porte la DLC à J+``days``.
 
         L'alerte DLC lit ``wms.pallet.lot.expiry_date`` des palettes en stock :
         le lot seul, sans palette, n'est plus alerté. ``state`` pose l'état de
-        la palette (``shipped``, ``depleted``) quand le test en a besoin.
+        la palette (``shipped``, ``depleted``) quand le test en a besoin ;
+        ``company``, la société du lot et de sa palette (la courante à défaut).
         """
+        company = company or self.env.company
         lot = self.env["stock.lot"].create(
             {
                 "name": name,
                 "product_id": product.id,
-                "company_id": self.env.company.id,
+                "company_id": company.id,
                 "expiration_date": fields.Datetime.now() + timedelta(days=days),
             }
         )
@@ -153,6 +157,7 @@ class SnapshotFixtureMixin:
                 "product_id": product.id,
                 "carton_qty": 10,
                 "dimension_id": self.env.ref("wms_pallet.pallet_dimension_euro").id,
+                "company_id": company.id,
                 "lot_line_ids": [
                     (
                         0,

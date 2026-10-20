@@ -97,7 +97,9 @@ class WmsClientReportMailer(models.AbstractModel):
         internal = partners.filtered(
             lambda partner: (
                 not any(user.share for user in partner.user_ids)
-                and any(company in user.company_ids for user in partner.user_ids)
+                # Tous : un contact partagé avec un utilisateur d'une autre
+                # société lirait les rapports de celle-ci.
+                and all(company in user.company_ids for user in partner.user_ids)
             )
             if partner.user_ids
             else not partner.company_id or partner.company_id == company
@@ -174,7 +176,10 @@ class WmsClientReportMailer(models.AbstractModel):
         chez un seul client annulerait l'envoi de tous les autres, y compris
         ceux déjà mis en file dans la même transaction.
 
-        L'envoi vaut pour la société courante (``env.company``) seule.
+        L'envoi vaut pour la société courante (``env.company``) seule, et
+        n'en lit que le stock : une tâche planifiée tourne sans sociétés
+        activées, donc avec toutes, et l'édition d'un client stocké chez deux
+        sociétés montrerait sinon le stock de l'autre.
 
         :return: nombre de courriels mis en file
         """
@@ -189,7 +194,10 @@ class WmsClientReportMailer(models.AbstractModel):
                 "aucun envoi."
             )
             return 0
-        return self._wms_send_company_reports(template, report_date)
+        mailer = self.with_context(allowed_company_ids=self.env.company.ids)
+        return mailer._wms_send_company_reports(
+            template.with_env(mailer.env), report_date
+        )
 
     def _wms_send_company_reports(self, template, report_date):
         """Les courriels de la société courante (``env.company``) à ses

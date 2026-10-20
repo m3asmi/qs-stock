@@ -243,8 +243,8 @@ class TestClientReportMailDisplay(TransactionCase):
             {"name": "Entrepôt Société B", "email": "societe-b@example.com"}
         )
 
-    def _owner_with_stock(self, name, company):
-        owner = self.env["res.partner"].create(
+    def _owner_with_stock(self, name, company, owner=None):
+        owner = owner or self.env["res.partner"].create(
             {"name": name, "email": f"{name.lower().replace(' ', '.')}@example.com",
              "lang": "fr_FR"}
         )
@@ -314,6 +314,19 @@ class TestClientReportMailDisplay(TransactionCase):
         only_a = internal_user("copie_societe_a", main)
         only_b = internal_user("copie_societe_b", self.company_b)
         a_and_b = internal_user("copie_deux_societes", both)
+        # Un contact partagé par un utilisateur de A et un de B seule.
+        shared_ab = internal_user("copie_partage_a", main)
+        shared_ab.company_id = False
+        self.env["res.users"].create(
+            {
+                "name": "copie_partage_b",
+                "login": "copie_partage_b",
+                "partner_id": shared_ab.id,
+                "company_id": self.company_b.id,
+                "company_ids": [(6, 0, self.company_b.ids)],
+                "group_ids": [(6, 0, [self.env.ref("base.group_user").id])],
+            }
+        )
         # Des contacts sans utilisateur : une boîte partagée sans société la
         # reçoit ; un contact rattaché à B, non.
         shared = self.env["res.partner"].create(
@@ -329,7 +342,7 @@ class TestClientReportMailDisplay(TransactionCase):
         self.env["ir.config_parameter"].sudo().set_str(
             self.Mailer.COPY_RECIPIENTS_PARAM,
             ",".join(
-                str(p.id) for p in (only_a, only_b, a_and_b, shared, contact_b)
+                str(p.id) for p in (only_a, only_b, a_and_b, shared, contact_b, shared_ab)
             ),
         )
         owner_a = self._owner_with_stock("Client Copie A", main)
@@ -342,5 +355,34 @@ class TestClientReportMailDisplay(TransactionCase):
         self.assertFalse(self._mail(owner_b), "seule la société courante envoie")
         for partner in (only_a, a_and_b, shared):
             self.assertIn(partner, mail_a.recipient_ids, partner.name)
-        for partner in (only_b, contact_b):
+        for partner in (only_b, contact_b, shared_ab):
             self.assertNotIn(partner, mail_a.recipient_ids, partner.name)
+
+    def test_the_report_of_a_company_shows_only_its_stock(self):
+        """Un client stocké chez A et chez B : la tâche planifiée voit toutes
+        les sociétés, mais le rapport que A lui envoie ne montre que le stock
+        de A."""
+        main = self.env.company
+        owner = self._owner_with_stock("Client Deux Sociétés", main)
+        self._owner_with_stock("Client Deux Sociétés", self.company_b, owner=owner)
+        stock_a, stock_b = (
+            self.env["stock.warehouse"]
+            .search([("company_id", "=", company.id)], limit=1)
+            .lot_stock_id
+            for company in (main, self.company_b)
+        )
+        stock_b.name = "Stock reserve societe B"
+        self.assertEqual(
+            self.env["stock.quant"]
+            .search([("owner_id", "=", owner.id)])
+            .location_id,
+            stock_a | stock_b,
+        )
+
+        self.Mailer.action_send_monthly_client_reports()
+
+        mail = self._mail(owner)
+        self.assertEqual(len(mail), 1)
+        content = mail.attachment_ids.raw.decode()
+        self.assertIn(stock_a.complete_name, content)
+        self.assertNotIn(stock_b.name, content)

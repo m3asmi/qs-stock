@@ -72,13 +72,19 @@ class TestUnscannedDigest(TransactionCase):
             {"state": "cancel"}
         )
 
-    def _ready_delivery(self, days_ago):
+    def _ready_delivery(self, days_ago, warehouse=None):
         # Créée en superutilisateur : une sortie ne naît que d'une demande
         # (wms_outbound_request), ce que ce test ne prouve pas.
-        picking = self.env["stock.picking"].create(
+        picking_type = warehouse.out_type_id if warehouse else self.picking_type_out
+        stock_location = (
+            warehouse.lot_stock_id if warehouse else self.stock_location
+        )
+        # Les mouvements prennent la société de l'environnement : celle du type.
+        pickings = self.env["stock.picking"].with_company(picking_type.company_id)
+        picking = pickings.create(
             {
-                "picking_type_id": self.picking_type_out.id,
-                "location_id": self.stock_location.id,
+                "picking_type_id": picking_type.id,
+                "location_id": stock_location.id,
                 "location_dest_id": self.customer_location.id,
                 "partner_id": self.client.id,
                 "owner_id": self.client.id,
@@ -91,7 +97,7 @@ class TestUnscannedDigest(TransactionCase):
                             "product_id": self.product.id,
                             "product_uom_qty": 1.0,
                             "uom_id": self.product.uom_id.id,
-                            "location_id": self.stock_location.id,
+                            "location_id": stock_location.id,
                             "location_dest_id": self.customer_location.id,
                         },
                     )
@@ -142,10 +148,10 @@ class TestUnscannedDigest(TransactionCase):
     def _coordinators_with_email(self):
         """Les destinataires d'avant le réglage, recalculés ici à part."""
         group = self.env.ref("wms_security.group_coordinateur_logistique")
-        partners = group.sudo().user_ids.filtered("active").partner_id.filtered(
-            "email"
+        users = group.sudo().user_ids.filtered(
+            lambda user: user.active and self.env.company in user.company_ids
         )
-        return partners or self.env.company.partner_id
+        return users.partner_id.filtered("email") or self.env.company.partner_id
 
     def _internal_contact(self, login):
         return new_test_user(
@@ -223,6 +229,70 @@ class TestUnscannedDigest(TransactionCase):
         with self.assertLogs(LOGGER, "WARNING"):
             mail = self.env["stock.picking"]._cron_wms_unscanned_digest()
         self.assertEqual(mail.recipient_ids, self._coordinators_with_email())
+
+    # ── Un relevé par société ────────────────────────────────────────────
+
+    def _company_b(self):
+        """Une société B, son entrepôt prêt à expédier et son coordinateur."""
+        company_b = self.env["res.company"].create({"name": "Société B Relevé Scan"})
+        warehouse_b = self.env["stock.warehouse"].search(
+            [("company_id", "=", company_b.id)], limit=1
+        )
+        warehouse_b.out_type_id.wms_scan_required = True
+        self.env["stock.quant"]._update_available_quantity(
+            self.product, warehouse_b.lot_stock_id, 10.0, owner_id=self.client
+        )
+        coordinator_b = new_test_user(
+            self.env,
+            login="coordinateur_digest_b",
+            email="coordinateur.digest.b@example.com",
+            company_id=company_b.id,
+            groups="stock.group_stock_user,"
+            "wms_security.group_coordinateur_logistique",
+        )
+        return warehouse_b, coordinator_b
+
+    def _digest_naming(self, mails, picking):
+        return mails.filtered(lambda mail: picking.name in mail.body_html)
+
+    def test_each_company_receives_only_its_deliveries(self):
+        """Une tâche planifiée voit toutes les sociétés : le relevé de A ne
+        nomme aucune sortie de B, ni ne part à un coordinateur de B seul, et
+        inversement."""
+        warehouse_b, coordinator_b = self._company_b()
+        delivery_a = self._ready_delivery(days_ago=2)
+        delivery_b = self._ready_delivery(days_ago=2, warehouse=warehouse_b)
+        self.assertEqual(delivery_b.company_id, warehouse_b.company_id)
+        self.assertNotEqual(delivery_a.name, delivery_b.name)
+
+        mails = self.env["stock.picking"]._cron_wms_unscanned_digest()
+
+        mail_a = self._digest_naming(mails, delivery_a)
+        mail_b = self._digest_naming(mails, delivery_b)
+        self.assertEqual(len(mail_a), 1)
+        self.assertEqual(len(mail_b), 1)
+        self.assertNotEqual(mail_a, mail_b, "un relevé par société")
+        self.assertIn(self.coordinator.partner_id, mail_a.recipient_ids)
+        self.assertNotIn(coordinator_b.partner_id, mail_a.recipient_ids)
+        self.assertIn(coordinator_b.partner_id, mail_b.recipient_ids)
+        self.assertNotIn(self.coordinator.partner_id, mail_b.recipient_ids)
+
+    def test_a_configured_recipient_receives_only_his_companies(self):
+        """Un destinataire réglé autorisé sur A seule ne reçoit pas le relevé
+        de B : celui-ci part aux coordinateurs de B."""
+        warehouse_b, coordinator_b = self._company_b()
+        planner = self._internal_contact("planificateur_scan_societe_a")
+        self._set_recipients(planner)
+        delivery_a = self._ready_delivery(days_ago=2)
+        delivery_b = self._ready_delivery(days_ago=2, warehouse=warehouse_b)
+
+        mails = self.env["stock.picking"]._cron_wms_unscanned_digest()
+
+        self.assertEqual(self._digest_naming(mails, delivery_a).recipient_ids, planner)
+        mail_b = self._digest_naming(mails, delivery_b)
+        self.assertEqual(len(mail_b), 1)
+        self.assertNotIn(planner, mail_b.recipient_ids)
+        self.assertIn(coordinator_b.partner_id, mail_b.recipient_ids)
 
     def test_the_inventory_settings_show_the_recipients(self):
         arch = etree.fromstring(

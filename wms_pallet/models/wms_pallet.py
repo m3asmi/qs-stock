@@ -16,8 +16,10 @@ _CANCEL_CONTEXT_KEY = "_wms_pallet_cancel_capability"
 # Même principe pour la quarantaine : posée et levée par le serveur seul.
 _QUARANTINE_CAPABILITY = object()
 _QUARANTINE_CONTEXT_KEY = "_wms_pallet_quarantine_capability"
-# Et pour l'état d'une palette reçue : seul le décompte de ses cartons
-# (``_apply_open_state``) la fait passer de « rangée » à « épuisée » et retour.
+# Et pour l'état d'une palette reçue : seuls les flux de stock du serveur la
+# rangent (réception, stock initial : ``_wms_store_received``) et la font passer
+# de « rangée » à « épuisée » et retour (décompte de ses cartons,
+# ``_apply_open_state``).
 _STOCK_STATE_CAPABILITY = object()
 _STOCK_STATE_CONTEXT_KEY = "_wms_pallet_stock_state_capability"
 # États d'une palette reçue.
@@ -277,6 +279,17 @@ class WmsPallet(models.Model):
         # du contexte, que le RPC peut aussi envoyer.
         if pallets.filtered(lambda p: p.state == "cancelled"):
             pallets._check_cancel_capability()
+        received = pallets.filtered(lambda p: p.state in _RECEIVED_STATES)
+        if received and not self._wms_may_set_received_state():
+            # Créée rangée et antidatée, une palette serait facturée sans être
+            # jamais arrivée ; créée expédiée, sans date de sortie.
+            raise AccessError(
+                _(
+                    "Pallet %s: only its reception or a stock manager can create a "
+                    "pallet that is already received.",
+                    ", ".join(received.mapped("name")),
+                )
+            )
         if pallets.filtered("wms_quarantined"):
             pallets._check_quarantine_capability()
         pallets.filtered(lambda p: not p.barcode)._generate_pallet_barcode()
@@ -730,6 +743,7 @@ class WmsPallet(models.Model):
             # **précédente**, qu'une contrainte ne voit plus une fois écrite.
             # Le retour en brouillon qui le rouvre est réservé à un
             # responsable (``_wms_check_back_to_draft``).
+            self._wms_check_received_history_write(vals["owner_id"], "owner_id")
             moved = self.filtered(
                 lambda p: p.state != "draft" and p.owner_id.id != vals["owner_id"]
             )
@@ -833,32 +847,99 @@ class WmsPallet(models.Model):
                 )
             )
 
-    def _wms_check_received_state_change(self, state):
-        """L'état d'une palette reçue suit son stock, pas une saisie.
-
-        Rangée, expédiée ou épuisée : seul le décompte de ses cartons
-        (``_apply_open_state``, avec sa capacité) la fait passer de l'un à
-        l'autre. Un opérateur qui écrirait « épuisée » sur une palette rangée
-        poserait sa date de sortie et la retirerait de la facture des mois
-        suivants, sa marchandise toujours en place. La réception (brouillon
-        vers rangée) reste ouverte à l'opérateur qui la valide.
-        """
-        if state not in _RECEIVED_STATES or self._wms_is_stock_manager():
-            return
-        if (
-            self.env.context.get(_STOCK_STATE_CONTEXT_KEY)
-            is _STOCK_STATE_CAPABILITY
-        ):
-            return
-        changed = self.filtered(
-            lambda p: p.state in _RECEIVED_STATES and p.state != state
+    def _wms_may_set_received_state(self):
+        """Un responsable du stock, ou un flux de stock du serveur muni de sa
+        capacité (``_wms_store_received``, ``_apply_open_state``)."""
+        return self._wms_is_stock_manager() or (
+            self.env.context.get(_STOCK_STATE_CONTEXT_KEY) is _STOCK_STATE_CAPABILITY
         )
+
+    def _wms_store_received(self, reception_datetime=None, pickings=None):
+        """Ranger des palettes reçues : réservé aux flux du serveur, la
+        validation de leur réception et le stock initial, qui le font au nom de
+        l'opérateur. La date de réception, quand elle est donnée, fixe le mois
+        où la facturation commence. Une palette déjà reçue avant ``pickings``,
+        les réceptions validées, qu'un responsable a ramenée en brouillon,
+        garde la sienne : seul un responsable la change
+        (``_wms_check_received_history_write``)."""
+        capable = self.with_context(
+            **{_STOCK_STATE_CONTEXT_KEY: _STOCK_STATE_CAPABILITY}
+        )
+        vals = {"state": "stored"}
+        if not reception_datetime:
+            return capable.write(vals)
+        history = capable._wms_with_received_history(exclude_pickings=pickings)
+        (capable - history).write(dict(vals, reception_datetime=reception_datetime))
+        return history.write(vals)
+
+    def _wms_with_received_history(self, exclude_pickings=None):
+        """Les palettes en brouillon déjà reçues une fois, qu'un responsable y a
+        ramenées (``_wms_check_back_to_draft``) : un mouvement fait a posé ou
+        pris de la marchandise dans leur colis. Une palette annoncée n'en a
+        aucun avant la validation de sa réception ; les mouvements de
+        ``exclude_pickings``, la réception en cours de validation, ne comptent
+        pas."""
+        drafts = self.filtered(lambda p: p.state == "draft" and p.package_id)
+        if not drafts:
+            return drafts
+        package_ids = drafts.package_id.ids
+        domain = [
+            ("state", "=", "done"),
+            "|",
+            ("package_id", "in", package_ids),
+            ("result_package_id", "in", package_ids),
+        ]
+        if exclude_pickings:
+            domain += [
+                "|",
+                ("picking_id", "=", False),
+                ("picking_id", "not in", exclude_pickings.ids),
+            ]
+        lines = self.env["stock.move.line"].sudo().search(domain)
+        moved = set((lines.package_id | lines.result_package_id).ids)
+        return drafts.filtered(lambda p: p.package_id.id in moved)
+
+    def _wms_check_received_state_change(self, state):
+        """L'état reçu d'une palette suit son stock, pas une saisie.
+
+        Seuls les flux de stock du serveur la rangent (réception, stock
+        initial) et la font passer de rangée à épuisée et retour (décompte de
+        ses cartons). Un opérateur qui la créerait ou l'écrirait rangée
+        (antidatée), expédiée ou épuisée la ferait facturer sans arrivée, ou
+        la sortirait de la facture des mois suivants, sa marchandise toujours
+        en place. Un responsable du stock garde la main.
+        """
+        if state not in _RECEIVED_STATES or self._wms_may_set_received_state():
+            return
+        changed = self.filtered(lambda p: p.state != state)
         if changed:
             raise AccessError(
                 _(
-                    "Pallet %s has been received: only a stock manager can change "
-                    "its state by hand. Its stock moves change it.",
+                    "Pallet %s: only its stock moves or a stock manager can change "
+                    "its state to received, shipped or depleted.",
                     ", ".join(changed.mapped("name")),
+                )
+            )
+
+    def _wms_check_received_history_write(self, value, field_name):
+        """Une palette reçue ramenée en brouillon garde son client et sa date
+        de réception, sauf par un responsable : l'opérateur qui les réécrirait
+        avant qu'elle soit rangée de nouveau la ferait passer sur la facture
+        d'un autre client, ou au tarif d'un autre mois."""
+        if self._wms_is_stock_manager():
+            return
+        if field_name == "reception_datetime":
+            value = fields.Datetime.to_datetime(value)
+            changed = self.filtered(lambda p: p.reception_datetime != value)
+        else:
+            changed = self.filtered(lambda p: p[field_name].id != value)
+        reset = changed._wms_with_received_history()
+        if reset:
+            raise AccessError(
+                _(
+                    "Pallet %s has already been received: only a stock manager can "
+                    "change its client or its reception date.",
+                    ", ".join(reset.mapped("name")),
                 )
             )
 
@@ -869,13 +950,21 @@ class WmsPallet(models.Model):
         rattacher à un colis vide la ferait lire épuisée, sortie de la facture
         des mois suivants, sa marchandise restée dans l'ancien. Les flux du
         serveur ne posent le colis que sur une palette encore en brouillon
-        (confirmation du listing, réception, stock initial).
+        (confirmation du listing, réception, stock initial). Une palette reçue
+        ramenée en brouillon garde aussi son colis : détaché, il la ferait
+        passer pour annoncée, client et date de réception rouverts à
+        l'opérateur (``_wms_with_received_history``).
         """
         if self._wms_is_stock_manager():
             return
+        package_id = package_id or False
         relinked = self.filtered(
-            lambda p: p.state != "draft" and p.package_id.id != (package_id or False)
+            lambda p: p.state != "draft" and p.package_id.id != package_id
         )
+        if not self._wms_may_set_received_state():
+            relinked |= self._wms_with_received_history().filtered(
+                lambda p: p.package_id.id != package_id
+            )
         if relinked:
             raise AccessError(
                 _(
@@ -891,10 +980,12 @@ class WmsPallet(models.Model):
 
         Le flux de réception la pose au passage de « brouillon » à « rangée »
         (``wms_reception_control``) : la palette est encore en brouillon au
-        moment de l'écriture, et l'opérateur qui valide la réception le peut.
+        moment de l'écriture, et le rangement (``_wms_store_received``) la
+        pose au nom de l'opérateur qui valide la réception.
         """
-        if self._wms_is_stock_manager():
+        if self._wms_may_set_received_state():
             return
+        self._wms_check_received_history_write(value, "reception_datetime")
         received_at = fields.Datetime.to_datetime(value)
         redated = self.filtered(
             lambda p: p.state != "draft" and p.reception_datetime != received_at

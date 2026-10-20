@@ -17,6 +17,9 @@ class StockMove(models.Model):
         # Dernier rempart de la quarantaine : quel que soit le chemin de la
         # réservation, une palette en quarantaine ne sort que depuis sa zone.
         self.move_line_ids._wms_check_quarantine_pick()
+        # Vider le colis d'une palette reçue hors d'un transfert la ferait lire
+        # épuisée, sa marchandise toujours en stock : un responsable seul.
+        self.move_line_ids._wms_check_pallet_unpack()
         moves = super()._action_done(cancel_backorder=cancel_backorder)
         moves.move_line_ids._wms_pallet_register_move()
         return moves

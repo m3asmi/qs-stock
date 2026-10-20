@@ -1,7 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 
 # Écritures qui peuvent désigner à la main le colis pris par une ligne, ou
 # l'endroit où il va.
@@ -88,6 +88,47 @@ class StockMoveLine(models.Model):
                     "Pallet %(pallet)s is in quarantine: it can only leave from "
                     "the quarantine zone.",
                     pallet=pallet.name or line.package_id.name,
+                )
+            )
+
+    def _wms_check_pallet_unpack(self):
+        """Vider le colis d'une palette reçue hors d'un transfert : un
+        responsable du stock seul (décision du 20 octobre 2026).
+
+        ``stock.package.unpack`` et ``stock.quant.move_quants`` (déballés, ou
+        vers un autre colis) font un mouvement d'inventaire sans transfert qui
+        laisse la marchandise dans le stock, hors du colis : la palette serait
+        relue épuisée (``_wms_sync_from_quants``) et sortie de la facture des
+        mois suivants. Restent ouverts à l'opérateur : les transferts, le
+        déplacement du colis entier et l'inventaire, dont l'écart sort du stock.
+        """
+        if self.env.su or self.env.user.has_group("stock.group_stock_manager"):
+            return
+        lines = self.filtered(
+            lambda line: line.move_id.is_inventory
+            and not line.move_id.picking_id
+            and line.package_id
+            and line.result_package_id != line.package_id
+            and line.location_dest_id.usage == "internal"
+        )
+        if not lines:
+            return
+        pallets = (
+            self.env["wms.pallet"]
+            .sudo()
+            .search(
+                [
+                    ("package_id", "in", lines.package_id.ids),
+                    ("state", "not in", ("draft", "cancelled")),
+                ]
+            )
+        )
+        if pallets:
+            raise AccessError(
+                _(
+                    "Pallet %s: only a stock manager can take its goods out of its "
+                    "package outside a transfer.",
+                    ", ".join(pallets.mapped("name")),
                 )
             )
 

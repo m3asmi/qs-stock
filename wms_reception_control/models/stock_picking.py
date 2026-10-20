@@ -339,7 +339,7 @@ class StockPicking(models.Model):
             pallets = pickings.wms_reception_control_ids.line_ids.pallet_id.filtered(
                 lambda pallet: pallet.state == "draft" and pallet.package_id.quant_ids
             )
-            pallets.write({"state": "stored", "reception_datetime": date_done})
+            pallets._wms_store_received(date_done, pickings=pickings)
 
     def _check_reception_control_state(self, controls):
         self.ensure_one()

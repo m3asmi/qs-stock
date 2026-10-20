@@ -336,6 +336,18 @@ class WmsTariffConfig(models.Model):
         montants sont dans la devise de la société, le contrat aussi."""
         self.contract_id._wms_check_billing_currency()
 
+    def _wms_check_contract_access(self, contract_id):
+        """Un tarif suit la société de son contrat : la règle d'accès ne filtre
+        qu'avant l'écriture, la société du contrat visé se contrôle donc ici,
+        sans exiger le droit de lire les contrats (le commercial propose sans)."""
+        if not contract_id:
+            return
+        company = self.env["contract.contract"].browse(contract_id).sudo().company_id
+        if company not in self.env.companies:
+            raise AccessError(
+                _("This contract belongs to a company you are not allowed to work in.")
+            )
+
     @api.model_create_multi
     def create(self, vals_list):
         if not self.env.su:
@@ -345,6 +357,7 @@ class WmsTariffConfig(models.Model):
                 if vals.get("validation_state", "draft") != "draft":
                     raise AccessError(_("A tariff must be created as a draft."))
                 vals["validation_state"] = "draft"
+                self._wms_check_contract_access(vals.get("contract_id"))
         for vals in vals_list:
             self._wms_check_version_slot(
                 vals.get("contract_id"),
@@ -371,6 +384,8 @@ class WmsTariffConfig(models.Model):
             )
             if validated and not can_validate:
                 raise AccessError(_("Only tariff validators may modify validated tariffs."))
+            if "contract_id" in vals:
+                self._wms_check_contract_access(vals["contract_id"])
         # Superuser included: an invoice already computed from a validated
         # version must stay explainable by it.
         if _VERSION_LOCKED_FIELDS.intersection(vals) and self.filtered(

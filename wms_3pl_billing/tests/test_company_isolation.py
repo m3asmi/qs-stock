@@ -59,14 +59,18 @@ class TestBillingCompanyIsolation(TransactionCase):
         # Le contrat de A est approuvé et tarifé : sa facture peut se calculer.
         cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_dg")
         cls.contract_a.action_wms_validate()
-        cls.env["wms.tariff.config"].create(
-            {
-                "contract_id": cls.contract_a.id,
-                "tariff_model": "storage",
-                "rate_storage": 260.0,
-                "late_rule": "none",
-            }
-        ).action_validate()
+        cls.tariff_a, cls.tariff_b = cls.env["wms.tariff.config"].create(
+            [
+                {
+                    "contract_id": contract.id,
+                    "tariff_model": "storage",
+                    "rate_storage": 260.0,
+                    "late_rule": "none",
+                }
+                for contract in (cls.contract_a, cls.contract_b)
+            ]
+        )
+        cls.tariff_a.action_validate()
         cls.period_start = datetime.date(2026, 5, 1)
         cls.period_end = datetime.date(2026, 5, 31)
         dimension = cls.env.ref("wms_pallet.pallet_dimension_euro")
@@ -149,6 +153,31 @@ class TestBillingCompanyIsolation(TransactionCase):
         with self.assertRaises(AccessError):
             self.event_b.with_user(self.user_a).write({"quantity": 5.0})
         self.assertEqual(self.event_b.quantity, 1.0)
+
+    def test_tariffs_of_another_company_are_out_of_reach(self):
+        """Un tarif suit la société de son contrat, comme le contrat lui-même."""
+        Tariff = self.env["wms.tariff.config"].with_user(self.user_a)
+        both = self.tariff_a | self.tariff_b
+        self.assertEqual(Tariff.search([("id", "in", both.ids)]), self.tariff_a)
+        with self.assertRaises(AccessError):
+            self.tariff_b.with_user(self.user_a).read(["rate_storage"])
+
+    def test_a_tariff_cannot_be_put_on_another_company_contract(self):
+        """La règle ne filtre qu'avant l'écriture : un brouillon de A ne se
+        rattache pas au contrat de B, et ne s'y crée pas."""
+        Tariff = self.env["wms.tariff.config"].with_user(self.user_a)
+        vals = {"tariff_model": "storage", "rate_storage": 999.0, "late_rule": "none"}
+        with self.assertRaises(AccessError):
+            Tariff.create(dict(vals, contract_id=self.contract_b.id))
+        # Un autre client : un seul contrat facturant par client et société.
+        owner_c = self.env["res.partner"].create({"name": "Client C isolation"})
+        contract_c = self.env["contract.contract"].create(
+            {"name": "Contrat C", "partner_id": owner_c.id, "company_id": self.company_a.id}
+        )
+        draft = Tariff.create(dict(vals, contract_id=contract_c.id))
+        with self.assertRaises(AccessError):
+            draft.write({"contract_id": self.contract_b.id})
+        self.assertEqual(draft.contract_id, contract_c)
 
     def test_selected_companies_decide_what_is_visible(self):
         """Une utilisatrice des deux sociétés ne voit que celles qu'elle a cochées."""

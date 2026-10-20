@@ -38,8 +38,9 @@ class L10nMaStockClosingWizard(models.TransientModel):
 
     def _l10n_ma_inventory_data(self):
         """The detailed inventory, as the report prints it (the QWeb template calls this method, also
-        through /report/pdf): refused while a family stays at standard cost, and once its PDF is
-        archived on the closing, which only the print button gives back as it is."""
+        through /report/html): refused while a family stays at standard cost, and once its PDF is
+        archived on the closing, which only the PDF rendering gives back as it is
+        (models/ir_actions_report.py)."""
         company = self._l10n_ma_company()
         company._l10n_ma_stock_check_no_standard_family()
         closing = company._l10n_ma_stock_closing_move(self.date)
@@ -98,30 +99,41 @@ class L10nMaStockClosingWizard(models.TransientModel):
             "lines": company._l10n_ma_depreciation_candidates(self.date),
         }
 
-    def action_print_inventory(self):
-        self.ensure_one()
+    def _l10n_ma_inventory_state(self):
+        """(company, closing, attachment, final) of the detailed inventory: the closing of the date,
+        the PDF archived on it, and whether the inventory is final and still to archive."""
         company = self._l10n_ma_company()
         company._l10n_ma_stock_check_no_standard_family()
         closing = company._l10n_ma_stock_closing_move(self.date)
         if not closing:
-            return self.env.ref(INVENTORY_REPORT).report_action(self)
+            return company, closing, self.env["ir.attachment"], False
         attachment = company._l10n_ma_stock_inventory_attachment(closing)
-        if not attachment and not self._l10n_ma_inventory_values(company, closing)["final"]:
-            # a gap with the ledger: provisional, showing it, and kept nowhere
+        final = not attachment and self._l10n_ma_inventory_values(company, closing)["final"]
+        return company, closing, attachment, final
+
+    def _l10n_ma_archive_inventory(self, company, closing, pdf):
+        # sudo: the attachment of a posted entry is written by the rendering only, read by whoever
+        # reads the entry; it is the inventory as rendered the first time.
+        return self.env["ir.attachment"].sudo().create({
+            "name": company._l10n_ma_stock_inventory_name(self.date),
+            "raw": pdf,
+            "mimetype": "application/pdf",
+            "res_model": "account.move",
+            "res_id": closing.id,
+            "company_id": self.company_id.id,
+        })
+
+    def action_print_inventory(self):
+        self.ensure_one()
+        company, closing, attachment, final = self._l10n_ma_inventory_state()
+        if not (attachment or final):
+            # before the closing, or a gap with the ledger: provisional, showing it, kept nowhere
             return self.env.ref(INVENTORY_REPORT).report_action(self)
         if not attachment:
+            # the rendering archives it (models/ir_actions_report.py)
             report = self.env["ir.actions.report"].with_context(force_report_rendering=True)
-            pdf, _kind = report._render_qweb_pdf(INVENTORY_REPORT, self.ids)
-            # sudo: the attachment of a posted entry is written by this print only, read by whoever
-            # reads the entry; it is the inventory as printed at its first print.
-            attachment = self.env["ir.attachment"].sudo().create({
-                "name": company._l10n_ma_stock_inventory_name(self.date),
-                "raw": pdf,
-                "mimetype": "application/pdf",
-                "res_model": "account.move",
-                "res_id": closing.id,
-                "company_id": self.company_id.id,
-            })
+            report._render_qweb_pdf(INVENTORY_REPORT, self.ids)
+            attachment = company._l10n_ma_stock_inventory_attachment(closing)
         return {
             "type": "ir.actions.act_url",
             "url": f"/web/content/{attachment.id}?download=true",

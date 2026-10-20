@@ -365,3 +365,95 @@ class TestClosingInventory(StockMaCommon):
         candidates = self._wizard(date=day, user=self.accountant)
         self.assertEqual(len(candidates._l10n_ma_candidates_data()["lines"]), 2)
         self.assertEqual(candidates.action_print_candidates()["type"], "ir.actions.report")
+
+    # Follow-ups of the review (tasks/FIX-20-stock-valorise-suites.md)
+
+    def test_lot_in_transit_outside_any_warehouse(self):
+        # a lot read in Odoo's valuation context, as the closing reads it: a transit location of the
+        # company outside any warehouse is valued too
+        product = self._product("Valorisé par lot en transit", self.goods, tracking="lot", lot_valuated=True)
+        lot = self.env["stock.lot"].create({"name": "LOT-TRANSIT", "product_id": product.id})
+        transit = self.env["stock.location"].create({
+            "name": "Transit hors entrepôt", "usage": "transit", "company_id": self.company.id})
+        self._receive(product, 10, 10, lot=lot, dest=transit)
+        self.assertEqual(self._lines(self._close()), {"311100": 100.0, "611400": -100.0})
+        # the inventory is printed in another request: the lot value the closing computed is not
+        # in its cache (stock_account/models/stock_lot.py:22 depends on no location)
+        self.env.invalidate_all()
+        data = self._wizard()._l10n_ma_inventory_data()
+        self.assertEqual(self._by_product(data), {product: {"quantity": 10.0, "value": 100.0}})
+        self.assertEqual((data["value"], data["ledger"], data["gap"]), (100.0, 100.0, 0.0))
+        self.assertTrue(data["final"])
+
+    def test_report_route_archives_a_final_inventory(self):
+        yesterday = self.today - timedelta(days=1)
+        product = self._product("Rendu par l'adresse", self.goods)
+        self._receive(product, 4, 25, at=datetime.combine(yesterday, time(12)))
+        closing = self._close(yesterday)
+        report = self.env["ir.actions.report"].with_user(self.accountant).with_context(force_report_rendering=True)
+
+        def archived(closing):
+            return self.env["ir.attachment"].search([("res_model", "=", "account.move"), ("res_id", "=", closing.id)])
+
+        # /report/pdf/<report>/<id> renders through _render_qweb_pdf (web/controllers/report.py:42-43)
+        with self.allow_pdf_render():
+            first, kind = report._render_qweb_pdf(INVENTORY_REPORT, self._wizard(yesterday, user=self.accountant).ids)
+            self.assertEqual(kind, "pdf")
+            attachment = archived(closing)
+            self.assertEqual(len(attachment), 1)
+            self.assertEqual(attachment.raw.content, first)
+            second, _kind = report._render_qweb_pdf(INVENTORY_REPORT, self._wizard(yesterday, user=self.accountant).ids)
+            self.assertEqual(second, first)
+            self.assertEqual(len(archived(closing)), 1)
+            # a gap with the ledger: provisional, archived nowhere
+            self._receive(product, 1, 25)
+            today_closing = self._close()
+            entry = self.env["account.move"].create({
+                "date": self.today,
+                "journal_id": today_closing.journal_id.id,
+                "line_ids": [
+                    Command.create({"account_id": self._account("pcg_3111").id, "debit": 5.0}),
+                    Command.create({"account_id": self._account("pcg_6114").id, "credit": 5.0}),
+                ],
+            })
+            entry.action_post()
+            gap = self._wizard(user=self.accountant)
+            _content, kind = report._render_qweb_pdf(INVENTORY_REPORT, gap.ids)
+            self.assertEqual(kind, "pdf")
+        self.assertFalse(archived(today_closing))
+        html, _kind = self.env["ir.actions.report"].with_user(self.accountant)._render_qweb_html(
+            INVENTORY_REPORT, gap.ids)
+        self.assertIn("provisoire", str(html))
+
+    def test_done_move_keeps_its_date(self):
+        # a manufacturing order redates its done component moves at its completion (mrp/models/
+        # mrp_production.py:2428-2434): a done move keeps its own date in a company of the `ma` chart
+        march_31 = self.today.replace(year=self.today.year - 1, month=3, day=31)
+        noon = datetime.combine(march_31, time(12))
+        april_10 = datetime.combine(march_31.replace(month=4, day=10), time(12))
+        product = self._product("Composant d'un OF", self.raw)
+        self._receive(product, 10, 100, at=noon - timedelta(days=10))
+        production = product.with_company(self.company).property_stock_production
+        component = self._deliver(product, 6, dest=production, at=noon)
+        closing = self._close(march_31)
+        self.assertEqual(self._lines(closing), {"312110": 400.0, "612410": -400.0})
+        component.date = april_10
+        self.assertEqual(component.date, noon)
+        self.assertEqual(component.move_line_ids.date, noon)
+        data = self._wizard(date=march_31)._l10n_ma_inventory_data()
+        self.assertEqual(self._by_product(data), {product: {"quantity": 4.0, "value": 400.0}})
+        self.assertEqual((data["closing"], data["gap"]), (closing, 0.0))
+        self.assertTrue(data["final"])
+        # an earlier date is applied: Odoo's backdated inventory (stock/models/stock_quant.py:1058-1061)
+        component.date = noon - timedelta(days=1)
+        self.assertEqual(component.date, noon - timedelta(days=1))
+        # outside the `ma` chart: redated as Odoo does
+        main = self.main_company
+        env = self.env(context=dict(self.env.context, allowed_company_ids=main.ids))
+        category = env["product.category"].create({"name": "Composants hors Maroc", "property_cost_method": "average"})
+        other = env["product.product"].create({"name": "Composant hors Maroc", "is_storable": True,
+                                               "categ_id": category.id})
+        self._receive(other, 5, 10, company=main, at=noon - timedelta(days=10))
+        out = self._deliver(other, 2, company=main, dest=other.with_company(main).property_stock_production, at=noon)
+        out.date = april_10
+        self.assertEqual(out.date, april_10)

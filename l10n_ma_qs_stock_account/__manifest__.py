@@ -1,6 +1,6 @@
 {
     "name": "Maroc - Stock valorisé au CGNC",
-    "version": "20.0.1.0.0",
+    "version": "20.0.1.1.0",
     "category": "Accounting/Localizations",
     "summary": "Comptes de stock, de charge et de variation du CGNC par famille, coût moyen pondéré "
     "pour une société vierge, verrou de la méthode de coût avec changement daté et chiffré, "

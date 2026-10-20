@@ -9,7 +9,7 @@ from odoo.tools.misc import format_date
 
 from odoo.addons.qs_lot_hold.models.stock_lot import cursor_marker
 
-from ..models.res_company import METHOD_CHANGE_KEY
+from ..models.res_company import METHOD_CHANGE_KEY, REVALUATION_DATE_KEY
 
 METHODS = [
     ("average", "Coût moyen pondéré (CMUP)"),
@@ -205,6 +205,15 @@ class L10nMaStockCostMethodWizard(models.TransientModel):
             if lot_valuated:
                 company.env["stock.lot"].search([("product_id", "in", lot_valuated.ids)])._update_standard_price()
 
+    def _l10n_ma_set_revaluation_date(self):
+        """Keeps on the company the effective date of its last change, the latest one: Odoo would
+        replay a value corrected before it with the current method (models/stock_move.py)."""
+        # sudo: the accounting manager's validated change; the field is not theirs to write.
+        company = self.company_id.sudo()
+        if not company.l10n_ma_stock_revaluation_date or company.l10n_ma_stock_revaluation_date < self.date_effect:
+            with cursor_marker(self.env, REVALUATION_DATE_KEY, True):
+                company.l10n_ma_stock_revaluation_date = self.date_effect
+
     def _l10n_ma_measure(self, products):
         context = {"allowed_company_ids": self.company_id.ids}
         values = products.with_company(self.company_id).with_context(**context)
@@ -269,6 +278,7 @@ class L10nMaStockCostMethodWizard(models.TransientModel):
         self.value_gap = after - before
         current, new = self._l10n_ma_methods()
         self._l10n_ma_apply_change()
+        self._l10n_ma_set_revaluation_date()
         self._l10n_ma_post(current, new)
         return {"type": "ir.actions.act_window_close"}
 

@@ -46,14 +46,18 @@ class ResCompany(models.Model):
     def _l10n_ma_stock_values(self, quantities, date):
         """{(product, lot): (quantity, value)} at the end of `date`, the lot only for a product
         valued by lot: the value is Odoo's own (`total_value` at that date), the one the stock
-        closing books."""
+        closing books. A lot is read in Odoo's valuation context, as a product reads its lots
+        (stock_account/models/product.py:118-139): out of it, a lot counts the warehouses only
+        (stock_lot.py:35-36, stock/models/product.py:395-399), not a transit location outside."""
         totals = defaultdict(float)
         for (product, lot, _location), quantity in quantities.items():
             totals[product, lot if product.lot_valuated else lot.browse()] += quantity
         context = self._l10n_ma_stock_context(date)
         result = {}
         for (product, lot), quantity in totals.items():
-            record = (lot or product).with_company(self).with_context(**context)
+            record = product.with_company(self).with_context(**context)
+            if lot:
+                record = lot.with_env(record._with_valuation_context().env)
             result[product, lot] = (quantity, record.total_value)
         return result
 

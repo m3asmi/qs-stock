@@ -297,6 +297,8 @@ class TestStockSetupAndMethod(StockMaCommon):
         family = self._category("Moyenne partagée A")
         product = self.env["product.product"].create({
             "name": "Article des deux sociétés", "is_storable": True, "categ_id": family.id})
+        # average in the active company too: a first receipt at standard cost is refused there
+        family.with_company(self.active).property_cost_method = "average"
         self._receive(product, 10, 100, company=self.active,
                       at=datetime.combine(today - timedelta(days=1), time(12)))
         self._receive(product, 10, 10)
@@ -413,3 +415,86 @@ class TestStockSetupAndMethod(StockMaCommon):
             self.assertEqual(closing_wizard.action_print_inventory()["type"], "ir.actions.act_url")
         wizard.action_compute_impact()
         self.assertTrue(wizard.impact_ready)
+
+    # Follow-ups of the review (tasks/FIX-20-stock-valorise-suites.md)
+
+    def test_lock_holds_a_moved_product_made_non_storable(self):
+        # non storable, FIFO family, storable again: the method would change without the wizard
+        family = self._category("Moyenne non stockée")
+        product = self._product("Article rendu non stocké", family)
+        self._receive(product, 3, 10)
+        product.is_storable = False
+        with self.assertRaisesRegex(UserError, "assistant"):
+            product.categ_id = self._category("FIFO non stockée", method="fifo")
+        # the family's own method too
+        with self.assertRaisesRegex(UserError, "assistant"):
+            family.with_company(self.company).property_cost_method = "fifo"
+
+    def test_standard_refused_at_the_first_valued_move(self):
+        # a family at standard cost in the `ma` company B only; a shared product created in A, where
+        # it follows A's average cost
+        family = self._category("Standard de B seule", method="standard", company=self.active)
+        product = self.env["product.product"].create({
+            "name": "Partagé créé dans A", "is_storable": True, "categ_id": family.id})
+        self.assertFalse(product.company_id)
+        with self.assertRaisesRegex(UserError, "standard"):
+            self._receive(product, 2, 10, company=self.active)
+        # a product of a company outside the `ma` chart, moved into B
+        env = self.env(context=dict(self.env.context, allowed_company_ids=self.main_company.ids))
+        foreign = env["product.product"].create({
+            "name": "Article hors Maroc", "is_storable": True, "categ_id": family.id,
+            "company_id": self.main_company.id})
+        with self.assertRaisesRegex(UserError, "standard"):
+            foreign.product_tmpl_id.company_id = self.active
+
+    def test_value_correction_before_the_method_change_refused(self):
+        # Odoo replays a corrected move with the current method (stock_account product_value.py:
+        # 110-121): a move dated before the last change of method is corrected by a manual entry
+        today = fields.Date.context_today(self.env.user)
+        noon = datetime.combine(today, time(12))
+        family = self._category("Moyenne corrigée")
+        product = self._product("Article corrigé", family)
+        first = self._receive(product, 10, 10, at=noon - timedelta(days=5))
+        self._receive(product, 10, 20, at=noon - timedelta(days=4))
+        self._deliver(product, 5, at=noon - timedelta(days=3))
+        effect = today - timedelta(days=2)
+        wizard = self._wizard(company=self.company, scope="category", categ_id=family.id, cost_method="fifo",
+                              date_effect=effect, justification="FIFO après la livraison.")
+        wizard.action_compute_impact()
+        wizard.action_apply()
+        self.assertEqual(self.company.l10n_ma_stock_revaluation_date, effect)
+        with self.assertRaisesRegex(UserError, "écriture manuelle"):
+            first.value_manual = 120
+        self.assertAlmostEqual(first.value, 100)
+        # the native "adjust valuation" path gives the move by default_move_id
+        with self.assertRaisesRegex(UserError, "écriture manuelle"):
+            self.env["product.value"].with_context(default_move_id=first.id).create({"value": 120})
+        self.assertAlmostEqual(first.value, 100)
+        later = self._receive(product, 5, 30)
+        later.value_manual = 160
+        self.assertAlmostEqual(later.value, 160)
+
+    def test_cost_change_replaying_moves_before_the_method_change_refused(self):
+        # a cost change creates a value without move that replays the FIFO stack from its oldest
+        # receipt (stock_account product.py:213-239, product_value.py:113-120)
+        today = fields.Date.context_today(self.env.user)
+        noon = datetime.combine(today, time(12))
+        family = self._category("FIFO puis moyenne", method="fifo")
+        product = self._product("Article recosté", family)
+        self._receive(product, 10, 10, at=noon - timedelta(days=5))
+        self._receive(product, 10, 20, at=noon - timedelta(days=4))
+        self._deliver(product, 5, at=noon - timedelta(days=3))
+        wizard = self._wizard(company=self.company, scope="category", categ_id=family.id, cost_method="average",
+                              date_effect=today - timedelta(days=2), justification="Moyenne après la livraison.")
+        wizard.action_compute_impact()
+        wizard.action_apply()
+        priced = product.with_company(self.company)
+        with self.assertRaisesRegex(UserError, "écriture manuelle"):
+            priced.standard_price = 50
+
+    def test_revaluation_date_written_by_the_wizard_only(self):
+        before = self.company.l10n_ma_stock_revaluation_date
+        for value in (False, fields.Date.context_today(self.env.user)):
+            with self.assertRaisesRegex(UserError, "assistant"):
+                self.company.sudo().write({"l10n_ma_stock_revaluation_date": value})
+        self.assertEqual(self.company.l10n_ma_stock_revaluation_date, before)

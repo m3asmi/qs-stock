@@ -18,7 +18,7 @@ class ProductCategory(models.Model):
         if changed and not self.env.cr.cache.get(METHOD_CHANGE_KEY):
             new_method = vals["property_cost_method"] or company.cost_method
             products = self.env["product.product"].with_company(company).with_context(active_test=False).search(
-                [*company._l10n_ma_stock_goods_domain(), ("categ_id", "in", changed.ids)])
+                [*company._l10n_ma_stock_lock_domain(), ("categ_id", "in", changed.ids)])
             company._l10n_ma_stock_check_unlocked(products.filtered(lambda p: p.cost_method != new_method))
         res = super().write(vals)
         company._l10n_ma_stock_check_standard(
@@ -40,7 +40,7 @@ class ProductTemplate(models.Model):
         if "categ_id" in vals and not self.env.cr.cache.get(METHOD_CHANGE_KEY):
             self._l10n_ma_stock_check_category_lock(self.env["product.category"].browse(vals["categ_id"]))
         res = super().write(vals)
-        if "categ_id" in vals or "is_storable" in vals:
+        if "categ_id" in vals or "is_storable" in vals or "company_id" in vals:
             self._l10n_ma_stock_check_standard()
         return res
 
@@ -78,13 +78,13 @@ class ProductTemplate(models.Model):
 
     def _l10n_ma_stock_check_category_lock(self, category):
         """Moving a moved product to a family of another cost method changes its method too
-        (decision D6): refused outside the cost method wizard, in each company concerned."""
+        (decision D6): refused outside the cost method wizard, in each company concerned, the
+        product stored or not: made storable again, it keeps its moves."""
         for company, templates in self._l10n_ma_stock_by_company().items():
             company = company.sudo()
             if company.chart_template != "ma":
                 continue
             new_method = category.with_company(company).sudo().property_cost_method or company.cost_method
             # sudo: a guard reading the product in a company the user may not work in.
-            moved = templates.sudo().with_company(company).filtered(
-                lambda t: t.is_storable and t.cost_method != new_method)
+            moved = templates.sudo().with_company(company).filtered(lambda t: t.cost_method != new_method)
             company._l10n_ma_stock_check_unlocked(moved.with_context(active_test=False).product_variant_ids)

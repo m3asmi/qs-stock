@@ -40,9 +40,9 @@
                     </p>
                     <p>
                         <strong>Période :</strong>
-                        <span t-out="date_from" />
+                        <span t-out="date_from" t-options="{'widget': 'date'}" />
                         —
-                        <span t-out="date_to" />
+                        <span t-out="date_to" t-options="{'widget': 'date'}" />
                     </p>
 
                     <table class="table table-sm table-bordered mt-4">
@@ -61,7 +61,7 @@
                                 <t t-foreach="docs" t-as="ml">
                                     <tr>
                                         <td>
-                                            <span t-out="ml.date" />
+                                            <span t-out="ml.date" t-options="{'widget': 'datetime', 'tz_name': report_tz, 'hide_seconds': True}" />
                                         </td>
                                         <td>
                                             <span t-out="ml.picking_id.name" />

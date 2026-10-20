@@ -17,13 +17,17 @@
                 <field name="end_datetime"/>
                 <field name="duration_hours" sum="Durée totale" optional="hide"/>
                 <field name="peak_overrun"/>
-                <field name="sustained_overrun" sum="Total soutenu" optional="hide"/>
+                <!-- Ni le soutenu ni la valeur du surplus ne s'additionnent
+                     d'un épisode à l'autre : le mois en facture le plus fort
+                     (INV-039). Pas de total de liste ; les regroupements
+                     montrent le maximum. -->
+                <field name="sustained_overrun" optional="hide"/>
                 <field name="state" widget="badge"
                        decoration-success="state == 'billable'"
                        decoration-warning="state == 'watched'"
                        decoration-muted="state == 'tolerated'"/>
                 <field name="billed"/>
-                <field name="surplus_declared_value" sum="Total valeur déclarée surplus"/>
+                <field name="surplus_declared_value"/>
                 <field name="invoice_line_id" optional="hide"/>
             </list>
         </field>

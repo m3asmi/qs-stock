@@ -14,6 +14,7 @@ facturation de fin de mois (`wms_3pl_billing`).
 import logging
 
 from odoo import _, api, fields, models
+from odoo.tools import format_date
 
 _logger = logging.getLogger(__name__)
 
@@ -67,14 +68,20 @@ class WmsClientReportMailer(models.AbstractModel):
 
     @api.model
     def _wms_copy_recipients(self):
-        """Contacts internes mis en copie de chaque rapport client.
+        """Utilisateurs internes mis en copie des rapports de la société
+        courante (``env.company``).
 
         Cette copie voit passer le stock de **tous** les clients, mois après
         mois. Un contact de portail écarté par erreur dans ce paramètre
-        recevrait donc le stock de ses concurrents : les partenaires liés à un
-        utilisateur externe sont retirés, et la liste retenue est journalisée à
-        chaque exécution — un paramètre sans écran ni trace serait invérifiable.
+        recevrait donc le stock de ses concurrents ; un employé d'une seule
+        société, celui des clients d'une autre. Un utilisateur ne reste en
+        copie que s'il est interne et autorisé sur cette société. Un contact
+        sans utilisateur (une boîte partagée, par exemple) est un choix
+        explicite de l'administrateur : il reste en copie, sauf s'il est
+        rattaché à une autre société. La liste retenue est journalisée à chaque
+        exécution — un paramètre sans écran ni trace serait invérifiable.
         """
+        company = self.env.company
         raw = (
             self.env["ir.config_parameter"]
             .sudo()
@@ -88,14 +95,27 @@ class WmsClientReportMailer(models.AbstractModel):
         ]
         partners = self.env["res.partner"].browse(ids).exists()
         internal = partners.filtered(
-            lambda partner: not any(user.share for user in partner.user_ids)
+            lambda partner: (
+                not any(user.share for user in partner.user_ids)
+                and any(company in user.company_ids for user in partner.user_ids)
+            )
+            if partner.user_ids
+            else not partner.company_id or partner.company_id == company
         )
         rejected = partners - internal
         if rejected:
             _logger.warning(
-                "wms_reports : copie du rapport client refusée à %s — "
-                "un contact externe ne reçoit pas le stock des autres clients.",
+                "wms_reports : copie du rapport client de %s refusée à %s — "
+                "utilisateur externe ou sans accès à cette société, ou "
+                "contact rattaché à une autre société.",
+                company.name,
                 ", ".join(rejected.mapped("display_name")),
+            )
+        if internal:
+            _logger.info(
+                "wms_reports : rapport client de %s mis en copie à %s.",
+                company.name,
+                ", ".join(internal.mapped("display_name")),
             )
         return internal
 
@@ -154,6 +174,8 @@ class WmsClientReportMailer(models.AbstractModel):
         chez un seul client annulerait l'envoi de tous les autres, y compris
         ceux déjà mis en file dans la même transaction.
 
+        L'envoi vaut pour la société courante (``env.company``) seule.
+
         :return: nombre de courriels mis en file
         """
         report_date = self._wms_report_date(report_date)
@@ -167,13 +189,12 @@ class WmsClientReportMailer(models.AbstractModel):
                 "aucun envoi."
             )
             return 0
-        copy_partners = self._wms_copy_recipients()
-        if copy_partners:
-            _logger.info(
-                "wms_reports : rapport client mis en copie à %s.",
-                ", ".join(copy_partners.mapped("display_name")),
-            )
-        copies = [(4, partner.id) for partner in copy_partners]
+        return self._wms_send_company_reports(template, report_date)
+
+    def _wms_send_company_reports(self, template, report_date):
+        """Les courriels de la société courante (``env.company``) à ses
+        clients ayant du stock ; rend leur nombre."""
+        copies = [(4, partner.id) for partner in self._wms_copy_recipients()]
         sent = 0
         skipped = []
         failed = []
@@ -186,8 +207,11 @@ class WmsClientReportMailer(models.AbstractModel):
                     attachment = self._wms_render_client_report(
                         owner, report_date
                     )
+                    # La date dans la langue du client, pas en ISO.
                     template.with_context(
-                        wms_report_date=report_date
+                        wms_report_date=format_date(
+                            self.env, report_date, lang_code=owner.lang
+                        )
                     ).send_mail(
                         owner.id,
                         email_values={
@@ -211,9 +235,10 @@ class WmsClientReportMailer(models.AbstractModel):
                 ", ".join(skipped),
             )
         _logger.info(
-            "wms_reports : rapport client du %s envoyé à %d client(s), "
+            "wms_reports : rapport client du %s de %s envoyé à %d client(s), "
             "%d sans adresse, %d en échec.",
             report_date,
+            self.env.company.name,
             sent,
             len(skipped),
             len(failed),

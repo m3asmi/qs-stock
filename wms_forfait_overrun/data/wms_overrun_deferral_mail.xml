@@ -23,7 +23,7 @@
             <th style="text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid #ccc;">Contrat</th>
             <th style="text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid #ccc;">Client</th>
             <th style="text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid #ccc;">Mois</th>
-            <th style="text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid #ccc;">Première heure manquante (UTC)</th>
+            <th style="text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid #ccc;">Première heure manquante</th>
             <th style="text-align: right; padding: 4px 0; border-bottom: 1px solid #ccc;">Heures manquantes</th>
         </tr>
         <tr t-foreach="ctx.get('wms_deferral_rows') or []" t-as="row">
@@ -35,9 +35,9 @@
         </tr>
     </table>
     <p>
-        Complétez la série par le rattrapage de l'Occupation
-        (wms.occupancy.record.action_backfill_occupancy) : le dépassement de ces mois
-        sera facturé sur la prochaine facture, sur une ligne au nom du mois.
+        Faites compléter ces heures par le rattrapage de l'Occupation, que lance
+        l'administrateur d'Odoo : le dépassement de ces mois sera facturé sur la
+        prochaine facture, sur une ligne au nom du mois.
     </p>
 </div>
             </field>

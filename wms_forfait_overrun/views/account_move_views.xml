@@ -10,6 +10,7 @@
             <xpath expr="//div[hasclass('oe_button_box')]" position="inside">
                 <button name="action_wms_view_overrun_episodes" type="object"
                         class="oe_stat_button" icon="show_chart"
+                        groups="stock.group_stock_user,wms_3pl_billing.group_resp_admin"
                         invisible="wms_overrun_episode_count == 0">
                     <field name="wms_overrun_episode_count" widget="statinfo"
                            string="Dépassement"/>

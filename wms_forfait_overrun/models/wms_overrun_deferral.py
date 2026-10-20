@@ -15,7 +15,7 @@ administratif le lit, personne ne le modifie.
 from datetime import datetime, time
 
 from odoo import api, fields, models
-from odoo.tools import format_date
+from odoo.tools import format_date, format_datetime
 
 
 class WmsOverrunDeferral(models.Model):
@@ -183,6 +183,8 @@ class WmsOverrunDeferral(models.Model):
         )
 
     def _wms_notification_rows(self, lang):
+        # L'heure manquante se lit à l'heure de la société qui reçoit l'avis,
+        # dans sa langue ; UTC seulement si aucun fuseau n'est renseigné.
         return [
             {
                 "contract": deferral.contract_id.display_name,
@@ -190,7 +192,13 @@ class WmsOverrunDeferral(models.Model):
                 "month": format_date(
                     self.env, deferral.date_start, lang_code=lang, date_format="MMMM y"
                 ),
-                "first_missing": deferral.first_missing.strftime("%Y-%m-%d %H:%M"),
+                "first_missing": format_datetime(
+                    self.env,
+                    deferral.first_missing,
+                    tz=deferral.company_id.partner_id.tz or "UTC",
+                    dt_format="short",
+                    lang_code=lang,
+                ),
                 "missing_count": deferral.missing_count,
             }
             for deferral in self

@@ -143,9 +143,14 @@ class WmsOverrunEpisode(models.Model):
         readonly=True,
         digits=(10, 2),
     )
+    # Un épisode porte un niveau (des palettes, une valeur), pas un flux :
+    # plusieurs épisodes ne s'additionnent pas. La facturation retient le plus
+    # fort du mois (INV-039, contract_line._wms_declared_surplus_value) ; les
+    # regroupements et le tableau croisé montrent donc le maximum.
     peak_overrun = fields.Integer(
         string="Pic de dépassement",
         readonly=True,
+        aggregator="max",
         help="Nombre maximal de palettes en dépassement observé pendant "
         "l'épisode. Ce pic ne sert jamais de base à la facturation : "
         "c'est le dépassement soutenu qui la porte.",
@@ -153,6 +158,7 @@ class WmsOverrunEpisode(models.Model):
     sustained_overrun = fields.Integer(
         string="Dépassement soutenu",
         readonly=True,
+        aggregator="max",
         help="Volume de dépassement réellement facturable : le minimum observé "
         "une fois les 48 heures atteintes, ou sur tout l'épisode s'il n'a "
         "pas encore duré 48 heures.",
@@ -203,6 +209,7 @@ class WmsOverrunEpisode(models.Model):
         string="Valeur déclarée moyenne du surplus",
         currency_field="currency_id",
         readonly=True,
+        aggregator="avg",
         help="Moyenne, sur les relevés de l'épisode, de "
         "record.surplus_declared_value / record.overrun_count.",
     )
@@ -210,6 +217,7 @@ class WmsOverrunEpisode(models.Model):
         string="Valeur déclarée du surplus",
         currency_field="currency_id",
         readonly=True,
+        aggregator="max",
         help="Valeur estimée du surplus facturable, calculée au prorata du "
         "dépassement soutenu — jamais la somme des valeurs déclarées des "
         "palettes concernées.",

@@ -86,6 +86,17 @@ class TestReceptionArrival(ReceptionListingCase):
         self.assertIn("Mark as To Do", params["message"])
         self.assertEqual(params["next"]["res_model"], "wms.reception.control")
         self.assertEqual(params["next"]["res_id"], control.id)
+        self._assert_client_can_open(params["next"])
+
+    def _assert_client_can_open(self, action):
+        """L'action suivante d'une notification n'est pas nettoyée par le serveur.
+
+        Le client web l'exécute telle quelle : ``_preprocessAction``
+        (web/static/src/webclient/actions/action_plugin.js) lit
+        ``action.views.map(...)`` ; sans ``views``, « Oups ! » s'ouvre.
+        """
+        self.assertEqual(action["type"], "ir.actions.act_window")
+        self.assertEqual(action["views"], [(False, "form")])
 
     def test_zero_demand_wizard_keeps_the_arrival_and_says_why(self):
         picking = self._announced()
@@ -125,6 +136,12 @@ class TestReceptionArrival(ReceptionListingCase):
         message = action["params"]["message"]
         self.assertIn("has no line yet", message)
         self.assertNotIn("has no quantity", message)
+        # Le cas du parcours de démo : la notification s'affichait, et la
+        # fiche suivante ouvrait « Oups ! » faute de ``views``.
+        self.assertEqual(
+            action["params"]["next"]["res_id"], picking.wms_reception_control_ids.id
+        )
+        self._assert_client_can_open(action["params"]["next"])
 
     def test_arrival_does_not_hide_other_errors(self):
         picking = self._announced()

@@ -1101,6 +1101,25 @@ class TestLocationEngine(TransactionCase):
         self.assertEqual(len(set(bins.mapped("complete_name"))), 1)
         self.assertEqual(self.Engine.suggest_locations(pallet, limit=1), bins[7])
 
+    def test_first_suggestion_does_not_depend_on_how_many_are_asked(self):
+        """Une, trois ou cinq propositions : la première est la même, et son
+        motif la dit première.
+
+        La fenêtre suivait la limite : avec une seule proposition (écran de
+        scan, formulaire de palette), seules les quatre premières alvéoles de
+        l'alphabet étaient classées, et la cinquième, plus profonde, que la
+        fiche de contrôle et le motif classaient premières, était ignorée.
+        Le motif disait alors « classé après » un autre emplacement.
+        """
+        bins, pallet = self._make_window_bins(rejected=0, compatible=6)
+        bins[4:].write({"posy": 9})
+        self.env.flush_all()
+        first = self.Engine.suggest_locations(pallet, limit=1)
+        self.assertEqual(first, bins[4])
+        self.assertEqual(self.Engine.suggest_locations(pallet, limit=3)[:1], first)
+        self.assertEqual(self.Engine.suggest_locations(pallet, limit=5)[:1], first)
+        self.assertNotIn("classé après", self.Engine.explain(pallet, first))
+
     def _make_window_bins(self, rejected, compatible, same_name=False):
         """Alveoles d'une categorie sanitaire propre, et une palette pour elle.
 

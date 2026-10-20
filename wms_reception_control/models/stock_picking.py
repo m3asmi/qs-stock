@@ -393,6 +393,33 @@ class StockPicking(models.Model):
             return self._wms_quarantine_zone()
         return line.validated_location_id or self.location_dest_id
 
+    def _wms_retained_destination(self, pallet):
+        """``(emplacement, motif)`` que la fiche de contrôle de cette réception
+        retient pour ``pallet`` ; un emplacement vide quand elle n'en retient
+        aucun.
+
+        L'écran de scan (``wms_scan_suggestion``) le propose à la place du
+        moteur : la validation n'accepte que cette destination
+        (``_wms_control_destination``).
+        """
+        self.ensure_one()
+        lines = self.wms_reception_control_ids.line_ids.filtered(
+            lambda line: line.pallet_id == pallet
+        )
+        if not lines:
+            return self.env["stock.location"], False
+        if pallet in self._wms_quarantine_pallets():
+            zone = self._wms_quarantine_zone()
+            if not zone:
+                return zone, False
+            return zone, _(
+                "Zone de quarantaine : palette non conforme à la fiche de contrôle."
+            )
+        retained = lines.validated_location_id[:1]
+        if not retained:
+            return retained, False
+        return retained, _("Emplacement retenu à la fiche de contrôle.")
+
     def _wms_quarantine_received_pallets(self):
         """Une palette non conforme reçue est rangée et marquée en quarantaine."""
         for picking in self:

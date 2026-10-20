@@ -436,7 +436,11 @@ class WmsReceptionControlLine(models.Model):
         """
         if "wms.location.engine" not in self.env:
             return None
-        warning = self.env["wms.location.engine"].wms_capacity_warning(
+        # La ligne elle-même ne retient pas la position contre sa palette.
+        engine = self.env["wms.location.engine"].with_context(
+            wms_exclude_control_line_ids=self._origin.ids
+        )
+        warning = engine.wms_capacity_warning(
             self.validated_location_id,
             self.product_id,
             self.uom_id._compute_quantity(
@@ -448,6 +452,40 @@ class WmsReceptionControlLine(models.Model):
             pallet=self.pallet_id,
         )
         return {"warning": warning} if warning else None
+
+    @api.model
+    def _wms_retaining_domain(self, location):
+        """Lignes qui retiennent ``location`` pour leur palette.
+
+        Celles d'une fiche encore ouverte : sa réception n'est ni faite — la
+        palette est alors en stock, et le stock occupe la position — ni
+        annulée. Une palette dont une ligne est non conforme entre entière en
+        quarantaine, quel que soit l'emplacement retenu
+        (``stock.picking._wms_control_destination``) : aucune de ses lignes,
+        même conforme (palette multi-lots), ne retient rien. Les lignes
+        ``wms_exclude_control_line_ids`` du contexte, celle qu'on saisit, ne
+        comptent pas.
+        """
+        open_reception = ("control_id.picking_id.state", "not in", ("done", "cancel"))
+        quarantined = self.search(
+            [open_reception, ("line_status", "=", "non_conform")]
+        ).pallet_id
+        return [
+            ("validated_location_id", "=", location.id),
+            open_reception,
+            ("pallet_id", "not in", quarantined.ids),
+            (
+                "id",
+                "not in",
+                list(self.env.context.get("wms_exclude_control_line_ids", ())),
+            ),
+        ]
+
+    @api.model
+    def _wms_lines_retaining(self, location):
+        """Lu par ``wms_location_engine`` : une position « vide seulement »
+        retenue ici est occupée pour les autres palettes."""
+        return self.search(self._wms_retaining_domain(location))
 
     @api.model_create_multi
     def create(self, vals_list):

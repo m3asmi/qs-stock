@@ -11,6 +11,13 @@
         <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_read_picking_form"/>
         <field name="arch" type="xml">
             <field name="location_dest_id" position="after">
+                <!-- Dépasser avertit et reste possible (décision du
+                     11 octobre 2026) : rien ne bloque la confirmation. -->
+                <div invisible="not wms_destination_warning"
+                     class="alert alert-warning py-1 my-1" role="alert">
+                    <field name="wms_destination_warning" readonly="1" nolabel="1"
+                           class="d-block"/>
+                </div>
                 <div invisible="not wms_suggestion_reason"
                      class="alert alert-info py-1 my-1" role="status">
                     <field name="wms_suggested_location_id" readonly="1" nolabel="1"

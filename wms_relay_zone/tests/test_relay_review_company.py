@@ -152,6 +152,20 @@ class TestRelayReviewCompany(TestWmsRelayZoneBase):
             review_a.line_ids[:1].with_user(manager_ab).with_context(**allowed).write(
                 {"review_id": review_b.id}
             )
+        with self.assertRaises(UserError):
+            review_a.line_ids[:1].with_user(manager_ab).with_context(**allowed).write(
+                {"company_id": self.company_b.id}
+            )
+        with self.assertRaises(UserError):
+            self.env["wms.relay.review.line"].with_user(manager_ab).with_context(
+                **allowed
+            ).create(
+                {
+                    "review_id": review_a.id,
+                    "location_id": self.reception.id,
+                    "company_id": self.company_b.id,
+                }
+            )
         self.assertEqual(review_a.company_id, self.company_a)
         self.assertEqual(review_a.line_ids.company_id, self.company_a)
 

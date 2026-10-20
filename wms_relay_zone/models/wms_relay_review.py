@@ -570,15 +570,42 @@ class WmsRelayReviewLine(models.Model):
         "relais (jours). 0 si vide.",
     )
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        # Une ligne a la société de sa revue, jamais une autre posée à la main.
+        if not self.env.su and any("company_id" in vals for vals in vals_list):
+            reviews = (
+                self.env["wms.relay.review"]
+                .sudo()
+                .browse([vals["review_id"] for vals in vals_list if vals.get("review_id")])
+            )
+            company_by_review = {review.id: review.company_id.id for review in reviews}
+            if any(
+                "company_id" in vals
+                and vals["company_id"] != company_by_review.get(vals.get("review_id"))
+                for vals in vals_list
+            ):
+                raise UserError(
+                    _("Une ligne de revue des zones relais a la société de sa revue.")
+                )
+        return super().create(vals_list)
+
     def write(self, vals):
-        # Une ligne ne passe pas dans une autre revue : elle y suivrait la
-        # société de celle-ci. Seul le code serveur (la migration) l'y range.
-        if (
-            "review_id" in vals
-            and not self.env.su
-            and any(line.review_id.id != vals["review_id"] for line in self)
+        # Une ligne ne passe pas dans une autre revue, ni ne prend une autre
+        # société que la sienne : la règle de société la donnerait à lire à
+        # celle-ci. Seul le code serveur (la migration) la range.
+        if not self.env.su and (
+            ("review_id" in vals and any(
+                line.review_id.id != vals["review_id"] for line in self
+            ))
+            or ("company_id" in vals and any(
+                line.company_id.id != vals["company_id"] for line in self
+            ))
         ):
             raise UserError(
-                _("Une ligne de revue des zones relais ne change pas de revue.")
+                _(
+                    "Une ligne de revue des zones relais ne change ni de revue "
+                    "ni de société."
+                )
             )
         return super().write(vals)

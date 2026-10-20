@@ -208,6 +208,17 @@ class ContractLine(models.Model):
             lambda line: line.qty_type in WMS_QTY_TYPE_KEYS
         ).contract_id._check_wms_single_billing_contract()
 
+    @api.constrains("contract_id", "qty_type")
+    def _check_wms_billing_currency(self):
+        """Une ligne ``wms_*`` fait de son contrat un contrat de facturation :
+        il reste dans la devise de sa société.
+
+        Pas ``automatic_price`` : calculé et stocké, il est validé pendant le
+        calcul de la devise du contrat, qui le lit, et la trouverait vide. Un
+        prix automatique qui changerait la devise est refusé à la facture
+        (``contract.contract._wms_billing_currency``)."""
+        self.contract_id._wms_check_billing_currency()
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
@@ -328,7 +339,9 @@ class ContractLine(models.Model):
             return 0.0
 
         if line.qty_type == "wms_storage":
-            if not contract._wms_bills_whole_month(period_first_date, period_last_date):
+            if not contract._wms_bills_whole_month(
+                period_first_date, period_last_date, "wms_storage"
+            ):
                 return 0.0
             qty = line._qty_storage(tariff, period_first_date, period_last_date)
         elif line.qty_type == "wms_forfait":
@@ -337,7 +350,7 @@ class ContractLine(models.Model):
                 window_first,
                 window_last,
                 bill_amount=contract._wms_bills_whole_month(
-                    period_first_date, period_last_date
+                    period_first_date, period_last_date, "wms_forfait"
                 ),
             )
         else:

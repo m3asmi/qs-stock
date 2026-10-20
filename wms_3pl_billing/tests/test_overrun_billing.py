@@ -153,7 +153,9 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
             }
         )
 
-    def _manual_currency_forfait_contract(self):
+    def _other_company_forfait_contract(self):
+        """Un contrat forfait d'une société en euros, dans sa devise : un
+        contrat de facturation est toujours dans la devise de sa société."""
         other_data = self.setup_other_company(
             name="TASK-057 EUR Evidence Company",
             currency_id=self.env.ref("base.EUR").id,
@@ -161,7 +163,7 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
         company = other_data["company"]
         self.env.user.company_ids = [Command.link(company.id)]
         company.currency_id = self.env.ref("base.EUR")
-        owner = self.env["res.partner"].create({"name": "TASK-057 USD Owner"})
+        owner = self.env["res.partner"].create({"name": "TASK-057 EUR Owner"})
         owner.with_company(company).property_account_receivable_id = other_data[
             "default_account_receivable"
         ]
@@ -169,13 +171,13 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
             company
         ).property_account_income_id = other_data["default_account_revenue"]
         self.billing_product.taxes_id = [Command.clear()]
-        usd = self.env.ref("base.USD")
+        eur = company.currency_id
         contract = self.env["contract.contract"].create(
             {
-                "name": "TASK-057 USD Contract in EUR Company",
+                "name": "TASK-057 EUR Contract in EUR Company",
                 "partner_id": owner.id,
                 "company_id": company.id,
-                "currency_id": usd.id,
+                "currency_id": eur.id,
                 "journal_id": other_data["default_journal_sale"].id,
                 "date_start": datetime.date(2026, 5, 1),
             }
@@ -193,7 +195,7 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
             contract=contract, date_start=datetime.date(2026, 5, 1)
         )
         contract.action_wms_validate()
-        return company, owner, contract, line, usd
+        return company, owner, contract, line, eur
 
     def test_sustained_overrun_billed_at_full_rate_no_proration(self):
         """FLOW-023/UAT-06 via _generate_invoice_draft (période courte, 10 jours)."""
@@ -489,8 +491,8 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
         self.assertFalse(historical.billed)
         self.assertFalse(historical.invoice_line_id)
 
-    def test_episode_and_invoice_keep_manual_contract_currency_without_conversion(self):
-        company, owner, contract, line, usd = self._manual_currency_forfait_contract()
+    def test_episode_and_invoice_keep_contract_company_currency_without_conversion(self):
+        company, owner, contract, line, eur = self._other_company_forfait_contract()
         self._full_series(
             datetime.datetime(2026, 5, 1),
             [200] * 60 + [0] * 12,
@@ -507,12 +509,13 @@ class TestOverrunBillingLine(TestWmsOverrunBillingBase):
         )
         episode = self.Episode.search([("contract_id", "=", contract.id)])
         self.assertEqual(company.currency_id, self.env.ref("base.EUR"))
-        self.assertEqual(contract.currency_id, usd)
-        self.assertEqual(episode.currency_id, usd)
-        self.assertEqual(move.currency_id, usd)
-        # Les deux parts (forfait, dépassement) sont dans la devise du contrat :
-        # la scission de INV-110 ne réintroduit aucune conversion.
-        self.assertEqual(invoice_lines.mapped("currency_id"), usd)
+        self.assertEqual(contract.currency_id, eur)
+        self.assertEqual(episode.currency_id, eur)
+        self.assertEqual(move.currency_id, eur)
+        # Les deux parts (forfait, dépassement) sont dans la devise du contrat,
+        # celle de sa société : la scission de INV-110 ne réintroduit aucune
+        # conversion.
+        self.assertEqual(invoice_lines.mapped("currency_id"), eur)
         self.assertEqual(episode.surplus_avg_declared_value, 100.0)
         self.assertEqual(episode.surplus_declared_value, 20000.0)
         self.assertEqual(

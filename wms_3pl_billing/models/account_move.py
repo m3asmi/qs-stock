@@ -1211,6 +1211,7 @@ class AccountMove(models.Model):
                     _("Invoice is already in state '%s'.")
                     % move._wms_validation_state_label()
                 )
+            move._wms_check_billing_currency()
             with_evidence_write_capability(move).write(
                 {"x_wms_validation_state": "validated"}
             )
@@ -1235,6 +1236,7 @@ class AccountMove(models.Model):
                     )
                     % move._wms_validation_state_label()
                 )
+            move._wms_check_billing_currency()
         with self.env.cr.savepoint():
             with_evidence_write_capability(self).write(
                 {"x_wms_validation_state": "invoiced"}
@@ -1276,6 +1278,44 @@ class AccountMove(models.Model):
                     # reads, "Draft Invoice" or "Draft Credit Note".
                     % (move.display_name, move._wms_validation_state_label())
                 )
+            move._wms_check_billing_currency()
+
+    def _wms_check_billing_currency(self):
+        """A 3PL invoice is in its company's currency, the one of the tariffs
+        it bills: a draft left in another currency from before that rule is
+        neither approved nor posted. A credit note keeps the currency of the
+        invoice it reverses, so a posted invoice can still be reversed.
+
+        A 3PL invoice is recognised as the approval gate does
+        (``_wms_has_approval_marker``): the contract's own invoicing (OCA)
+        produced some without a 3PL identity, carrying ``wms_*`` lines."""
+        for move in self:
+            if (
+                move.move_type != "out_invoice"
+                or move.currency_id == move.company_id.currency_id
+                or not move._wms_has_approval_marker()
+            ):
+                continue
+            # sudo: who approves does not necessarily read the contract.
+            lines = move.sudo().invoice_line_ids
+            contract = (
+                move.sudo().x_wms_contract_id
+                or lines.contract_line_id.contract_id[:1]
+                or lines.wms_regularisation_origin_id.move_id.x_wms_contract_id[:1]
+            )
+            if contract:
+                raise contract._wms_currency_error(move.currency_id)
+            raise ValidationError(
+                _(
+                    "3PL invoice '%(invoice)s' must be in %(currency)s, the "
+                    "currency of its company '%(company)s', and not in "
+                    "%(other)s: 3PL tariffs are amounts in %(currency)s.",
+                    invoice=move.display_name,
+                    currency=move.company_id.currency_id.name,
+                    company=move.company_id.display_name,
+                    other=move.currency_id.name,
+                )
+            )
 
     def _wms_credits_a_3pl_invoice(self):
         """A credit note of a 3PL invoice, whether or not it carries the 3PL

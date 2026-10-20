@@ -276,21 +276,166 @@ class ContractContract(models.Model):
         )
         return others.filtered(lambda contract: contract._wms_is_billing_contract())
 
-    def _wms_bills_whole_month(self, period_start, period_end):
-        """Le contrat facture-t-il l'entreposage et le forfait de la période ?
+    def _wms_can_bill(self, qty_type, period_start, period_end):
+        """Le contrat peut-il facturer ``qty_type`` pour la période ?
+
+        Il le peut si sa facture de la période se produit et reçoit ce poste :
+
+        - le contrat est approuvé par le DG et dans la devise de sa société
+          (``_wms_billing_currency`` refuse sinon la facture) ;
+        - il n'a pas déjà de facture de la période (critère de la fin de
+          mois) : elle serait sautée, sans recevoir le mois ;
+        - aucune de ses lignes de forfait n'est sans tarif : la facture,
+          faite en un seul point de reprise, échouerait toute
+          (``contract_line._get_quantity_to_invoice``) ;
+        - il a une ligne active de ce poste, avec un tarif validé de ce poste
+          en vigueur le 1er (sans tarif, l'entreposage vaut 0).
+        """
+        self.ensure_one()
+        if self.x_wms_validation_state != "validated":
+            return False
+        if not self._wms_in_company_currency():
+            return False
+        # sudo : une facture que l'utilisateur ne lit pas compte quand même.
+        if self.env["account.move"].sudo().search_count(
+            [
+                ("move_type", "=", "out_invoice"),
+                ("x_wms_contract_id", "=", self.id),
+                ("x_wms_period_start", "=", period_start),
+                ("x_wms_period_end", "=", period_end),
+                ("state", "!=", "cancel"),
+            ],
+            limit=1,
+        ):
+            return False
+        lines = self._wms_billable_contract_lines(self)
+        forfait_lines = lines.filtered(lambda line: line.qty_type == "wms_forfait")
+        if not all(line._get_tariff_config(period_start) for line in forfait_lines):
+            return False
+        return any(
+            line._get_tariff_config(period_start)
+            for line in lines.filtered(lambda line: line.qty_type == qty_type)
+        )
+
+    def _wms_bills_whole_month(self, period_start, period_end, qty_type):
+        """Le contrat facture-t-il ``qty_type`` (entreposage ou forfait) pour
+        la période entière ?
 
         Oui s'il en couvre au moins un jour et qu'aucun autre contrat de
-        facturation du client ne commence après lui dans la période : le
-        dernier contrat qui couvre le mois le facture en entier, une fois.
+        facturation du client, commencé après lui dans la période, ne peut
+        facturer ce poste : le dernier contrat qui couvre le mois et peut le
+        facturer le facture en entier, une fois. Un successeur en brouillon,
+        sans ligne de ce type ou sans tarif validé laisse le mois au contrat
+        sortant : le lui céder, ce serait ne le faire facturer par personne.
+        Un poste qu'un autre contrat du client a déjà facturé pour la période
+        ne l'est pas une seconde fois, quel que soit l'ordre des approbations.
         """
         own = self._wms_billing_window(period_start, period_end)
         if not own:
             return False
         for other in self._wms_other_billing_contracts():
             window = other._wms_billing_window(period_start, period_end)
-            if window and window[0] > own[0]:
+            if (
+                window
+                and window[0] > own[0]
+                and other._wms_can_bill(qty_type, period_start, period_end)
+            ):
                 return False
-        return True
+        return not self._wms_month_billed_elsewhere(period_start, period_end, qty_type)
+
+    def _wms_month_billed_elsewhere(self, period_start, period_end, qty_type):
+        """Un autre contrat du client a-t-il déjà facturé ``qty_type`` pour la
+        période ?
+
+        Une facture de la période (critère de la fin de mois : type, contrat,
+        période, non annulée), brouillon compris, qui porte une ligne du mois
+        pour ce poste : pour le forfait, sa part « forfait », le dépassement
+        de chaque contrat restant borné à ses jours. Les éléments arrivés en
+        retard (``wms_origin_month``) sont d'un autre mois. Les contrats
+        archivés comptent : leur facture reste. Une facture entièrement
+        extournée ne compte plus (``account.move._wms_is_fully_reversed``,
+        le critère qui libère sa période).
+        """
+        self.ensure_one()
+        # sudo : une facture que l'utilisateur ne lit pas compte quand même.
+        others = (
+            self.sudo()
+            .with_context(active_test=False)
+            .search(
+                [
+                    ("id", "!=", self.id),
+                    ("partner_id", "=", self.partner_id.id),
+                    ("company_id", "=", self.company_id.id),
+                ]
+            )
+        )
+        if not others:
+            return False
+        domain = [
+            ("move_id.move_type", "=", "out_invoice"),
+            ("move_id.x_wms_contract_id", "in", others.ids),
+            ("move_id.x_wms_period_start", "=", period_start),
+            ("move_id.x_wms_period_end", "=", period_end),
+            ("move_id.state", "!=", "cancel"),
+            ("contract_line_id.qty_type", "=", qty_type),
+            ("wms_origin_month", "=", False),
+        ]
+        if qty_type == "wms_forfait":
+            domain.append(("wms_forfait_portion", "=", "forfait"))
+        moves = self.env["account.move.line"].sudo().search(domain).move_id
+        return any(not move._wms_is_fully_reversed() for move in moves)
+
+    @api.constrains(
+        "currency_id",
+        "manual_currency_id",
+        "journal_id",
+        "pricelist_id",
+        "partner_id",
+        "company_id",
+        "contract_line_ids",
+        "wms_tariff_config_ids",
+    )
+    def _check_wms_billing_currency(self):
+        self._wms_check_billing_currency()
+
+    def _wms_in_company_currency(self):
+        self.ensure_one()
+        return self.currency_id == self.company_id.currency_id
+
+    def _wms_check_billing_currency(self):
+        """Un contrat de facturation 3PL est dans la devise de sa société.
+
+        Ses tarifs (``wms.tariff.config``, ``price_unit`` des lignes) sont des
+        montants sans devise, ceux de la société : mono-devise en dirhams,
+        décision écrite (``tasks/plan_ux_menus_vues.md``). Facturés dans une
+        autre devise, des dirhams partiraient comme des euros. La devise du
+        contrat vient de sa devise propre, sinon de sa liste de prix ou de son
+        journal (OCA ``contract._get_computed_currency``) : chacun est vérifié.
+        """
+        # sudo : qui modifie le contrat peut ne pas lire ses tarifs.
+        for contract in self.sudo():
+            if not contract._wms_is_billing_contract():
+                continue
+            if not contract._wms_in_company_currency():
+                raise contract._wms_currency_error(contract.currency_id)
+
+    def _wms_currency_error(self, other):
+        """L'erreur d'un montant 3PL du contrat dans la devise ``other``."""
+        self.ensure_one()
+        expected = self.company_id.currency_id
+        return ValidationError(
+            _(
+                "Contract '%(contract)s' bills 3PL services, so it must "
+                "be in %(currency)s, the currency of its company "
+                "'%(company)s', and not in %(other)s: its tariffs are "
+                "amounts in %(currency)s. Check its currency, journal "
+                "and pricelist.",
+                contract=self.name or "",
+                currency=expected.name,
+                company=self.company_id.display_name,
+                other=other.name or "",
+            )
+        )
 
     @api.constrains(
         "partner_id",
@@ -824,12 +969,20 @@ class ContractContract(models.Model):
         )
 
     @api.model
+    def _wms_billing_currency(self, contract, company):
+        """La devise d'une facture 3PL : celle de la société, la seule de ses
+        tarifs. Un contrat enregistré dans une autre devise avant la règle
+        n'est pas facturé."""
+        contract._wms_check_billing_currency()
+        return company.currency_id
+
+    @api.model
     def _wms_invoice_values(self, contract, company, period_start, period_end):
         values = {
             "move_type": "out_invoice",
             "partner_id": contract.partner_id.id,
             "company_id": company.id,
-            "currency_id": contract.currency_id.id,
+            "currency_id": self._wms_billing_currency(contract, company).id,
             "fiscal_position_id": self._wms_fiscal_position(contract, company).id,
             "invoice_payment_term_id": contract.payment_term_id.id or False,
             "invoice_date": period_end,

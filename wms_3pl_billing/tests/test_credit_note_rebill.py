@@ -11,6 +11,7 @@ par l'approbation Resp. Admin / DG. Avant le correctif, ce chemin échouait et
 deux avoirs cumulés créditaient le client une fois et demie.
 """
 import datetime
+from unittest.mock import patch
 
 from freezegun import freeze_time
 
@@ -746,16 +747,32 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
 
     def test_reverse_and_replace_rounded_globally_in_a_foreign_currency(self):
         """The tax corrected in the invoice's currency keeps its company
-        amount at the invoice's rate: the entry stays balanced in both."""
+        amount at the invoice's rate: the entry stays balanced in both.
+
+        A 3PL contract now bills in its company's currency only; an invoice in
+        another currency is one billed before that rule, from a contract saved
+        in that currency. Both are rebuilt here as they were then."""
         self.env.company.tax_calculation_rounding_method = "round_globally"
         foreign = self.setup_other_currency("EUR", rates=[("2016-01-01", 2.0)])
         if foreign == self.env.company.currency_id:
             foreign = self.setup_other_currency("CHF", rates=[("2016-01-01", 2.0)])
-        self.contract.currency_id = foreign
+        self.env.cr.execute(
+            "UPDATE contract_contract SET manual_currency_id = %s WHERE id = %s",
+            (foreign.id, self.contract.id),
+        )
+        self.contract.invalidate_recordset(["manual_currency_id", "currency_id"])
         tax = self._vat(20.001)
         self.product.taxes_id = tax
-        invoice = self._bill()
-        self._approve(invoice)
+        contract_class = type(self.env["contract.contract"])
+        move_class = type(self.env["account.move"])
+        with patch.object(
+            contract_class,
+            "_wms_billing_currency",
+            lambda model, contract, company: contract.currency_id,
+        ), patch.object(move_class, "_wms_check_billing_currency", lambda moves: None):
+            invoice = self._bill()
+            self._approve(invoice)
+        # What stays possible after the rule: reversing a posted invoice.
         self.assertEqual(invoice.currency_id, foreign)
         self.assertAlmostEqual(invoice.amount_total, 414.0, places=2)
         partials = self._rounded_globally_partials(invoice, tax)

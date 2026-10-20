@@ -14,6 +14,7 @@ facturation de fin de mois (`wms_3pl_billing`).
 import logging
 
 from odoo import _, api, fields, models
+from odoo.exceptions import AccessError
 from odoo.tools import format_date
 
 _logger = logging.getLogger(__name__)
@@ -163,8 +164,27 @@ class WmsClientReportMailer(models.AbstractModel):
         )
 
     @api.model
-    def action_send_monthly_client_reports(self, report_date=None):
+    def action_send_monthly_client_reports(self):
         """Point d'entrée de la tâche planifiée mensuelle.
+
+        Public parce que la tâche planifiée, livrée en ``noupdate``, l'appelle
+        sous ce nom ; donc appelable en RPC par tout utilisateur. Or il écrit à
+        des tiers : il n'est permis qu'au superutilisateur (la tâche tourne en
+        ``base.user_root``) et à l'administrateur, et ne prend aucun argument —
+        la date du rapport est celle du serveur, jamais celle de l'appelant.
+        """
+        if not (self.env.su or self.env.user._is_system()):
+            raise AccessError(
+                _(
+                    "Le rapport mensuel part aux clients par la tâche planifiée "
+                    "seule : il ne s'envoie pas à la main."
+                )
+            )
+        return self._wms_send_monthly_client_reports()
+
+    @api.model
+    def _wms_send_monthly_client_reports(self, report_date=None):
+        """L'envoi mensuel, daté ``report_date`` (par défaut, le jour).
 
         Un courriel par client ayant du stock, avec son édition en pièce
         jointe. Un client sans adresse de courriel est sauté et journalisé :

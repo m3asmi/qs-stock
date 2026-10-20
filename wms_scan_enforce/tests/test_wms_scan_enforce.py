@@ -53,6 +53,7 @@ class TestWmsScanEnforce(TransactionCase):
                 cls.env["wms.zone.category"].create(category_vals).id
             )
         cls.product = cls.env["product.product"].create(product_vals)
+        cls.client = cls.env["res.partner"].create({"name": "Client Scan Enforce"})
         cls.supplier_location = cls.env.ref("stock.stock_location_suppliers")
         cls.customer_location = cls.env.ref("stock.stock_location_customers")
         cls.stock_location = cls.env.ref("stock.stock_location_stock")
@@ -74,6 +75,8 @@ class TestWmsScanEnforce(TransactionCase):
                 "picking_type_id": self.picking_type_out.id,
                 "location_id": self.stock_location.id,
                 "location_dest_id": self.customer_location.id,
+                "partner_id": self.client.id,
+                "owner_id": self.client.id,
                 "move_ids": [
                     (
                         0,
@@ -144,7 +147,7 @@ class TestWmsScanEnforce(TransactionCase):
         n'est pas sous test.
         """
         self.env["stock.quant"]._update_available_quantity(
-            self.product, self.stock_location, qty
+            self.product, self.stock_location, qty, owner_id=self.client
         )
 
     # ------------------------------------------------------------------

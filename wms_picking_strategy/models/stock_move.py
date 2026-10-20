@@ -34,6 +34,7 @@ from odoo.exceptions import UserError
 from odoo.tools.misc import formatLang
 
 from .security import with_server_guard
+from .stock_quant import RESERVE_SCOPE_KEY
 
 _logger = logging.getLogger(__name__)
 
@@ -42,23 +43,126 @@ class StockMove(models.Model):
     _inherit = "stock.move"
 
     def _action_assign(self, force_qty=False):
-        if not force_qty:
-            oriented = self.browse(
-                [move.id for move in self if move._wms_orient_reservation()]
+        # Une sortie de stock client sans client ne réserve rien. Ici, sans
+        # erreur : le planificateur et la validation d'une réception
+        # réservent des lots de mouvements, qu'un refus ferait tous échouer ;
+        # le refus est rendu par ``stock.picking.action_assign``.
+        moves = self - self._wms_client_outgoing_without_owner()
+        # Appel sans argument hors ``force_qty`` : ``wms_zone_constraint.
+        # _action_assign`` (chargé plus tôt dans la chaîne d'héritage) ne
+        # déclare pas ``force_qty`` et ne le retransmet pas non plus à son
+        # propre ``super()``. Le forcer ici casserait cette composition pour
+        # le chemin courant (jamais appelé avec ``force_qty=True`` en
+        # pratique) ; un futur appelant qui le ferait heurterait déjà cette
+        # même limite, indépendamment de ce module.
+        kwargs = {"force_qty": force_qty} if force_qty else {}
+        if force_qty:
+            return moves._wms_native_assign_by_owner(kwargs)
+        oriented = moves.browse(
+            [move.id for move in moves if move._wms_client_scoped()._wms_orient_reservation()]
+        )
+        reserved_by_strategy = {move.id: move.quantity for move in oriented}
+        lines_by_strategy = {move.id: move.move_line_ids for move in oriented}
+        res = moves._wms_native_assign_by_owner(kwargs)
+        oriented._wms_signal_native_topup(reserved_by_strategy, lines_by_strategy)
+        return res
+
+    def _wms_native_assign_by_owner(self, kwargs):
+        """Réservation native d'une sortie, limitée par propriétaire effectif.
+
+        Une sortie de stock client ne prend que les quants dont le
+        propriétaire effectif (``stock_quant.py``) est son client ; le stock
+        sans propriétaire effectif ne s'y ajoute, en second passage, que sur un
+        type ``partner_or_unassigned``, comme dans ``stock_owner_restriction``.
+        Une sortie de stock propre (``unassigned_owner``) ne prend que le
+        stock sans propriétaire effectif. Le filtre de l'OCA, qui ne lit que
+        ``quant.owner_id``, ne s'applique pas à ces mouvements (voir
+        ``_get_moves_to_assign_with_standard_behavior``).
+        """
+        if not self:
+            return super()._action_assign(**kwargs)
+        batches = {}
+        for move in self:
+            scope = move._wms_reserve_scope()
+            batches[scope] = batches.get(scope, self.browse()) | move
+        res = None
+        for scope, batch in batches.items():
+            if scope is None:
+                res = super(StockMove, batch)._action_assign(**kwargs)
+                continue
+            owner_id, allow_unowned = scope
+            # Stock propre : un seul passage, sur le stock sans propriétaire.
+            first_scope = (owner_id, False) if owner_id else scope
+            res = super(StockMove, batch._wms_scoped(first_scope))._action_assign(
+                **kwargs
             )
-            reserved_by_strategy = {move.id: move.quantity for move in oriented}
-            lines_by_strategy = {move.id: move.move_line_ids for move in oriented}
-            # Appel sans argument : ``wms_zone_constraint._action_assign``
-            # (chargé plus tôt dans la chaîne d'héritage) ne déclare pas
-            # ``force_qty`` et ne le retransmet pas non plus à son propre
-            # ``super()``. Le forcer ici casserait cette composition pour le
-            # chemin courant (jamais appelé avec ``force_qty=True`` en
-            # pratique) ; un futur appelant qui le ferait heurterait déjà
-            # cette même limite, indépendamment de ce module.
-            res = super()._action_assign()
-            oriented._wms_signal_native_topup(reserved_by_strategy, lines_by_strategy)
-            return res
-        return super()._action_assign(force_qty=force_qty)
+            if owner_id and allow_unowned:
+                res = super(
+                    StockMove, batch._wms_scoped((owner_id, True))
+                )._action_assign(**kwargs)
+        return res
+
+    def _wms_scoped(self, scope):
+        """Ces mouvements, sous le filtre de propriétaire ``scope``."""
+        return self.with_context(**{RESERVE_SCOPE_KEY: scope})
+
+    def _wms_client_scoped(self):
+        """Ce mouvement, limité au seul stock de son client pour la stratégie
+        à palettes ; inchangé quand ce module ne le limite pas."""
+        self.ensure_one()
+        scope = self._wms_reserve_scope()
+        return self._wms_scoped((scope[0], False)) if scope else self
+
+    def _wms_reserve_scope(self):
+        """``(propriétaire attendu, stock sans propriétaire admis)``, ou ``None``.
+
+        Le propriétaire attendu est l'id du client d'une sortie de stock
+        client, ou ``False`` pour une sortie de stock propre
+        (``unassigned_owner``), qui n'admet alors que le stock sans
+        propriétaire effectif. ``None`` hors sortie : la réservation reste
+        celle d'Odoo et de ``stock_owner_restriction``.
+        """
+        self.ensure_one()
+        picking = self.picking_id
+        if picking.picking_type_code != "outgoing":
+            return None
+        restriction = picking.picking_type_id.owner_restriction
+        if restriction == "unassigned_owner":
+            return (False, True)
+        owner = self._wms_expected_owner()
+        if not owner:
+            return None
+        return (owner.id, restriction == "partner_or_unassigned")
+
+    def _get_moves_to_assign_with_standard_behavior(self):
+        """Une sortie que ce module limite échappe au filtre de l'OCA.
+
+        ``stock_owner_restriction`` limiterait ses quants par
+        ``quant.owner_id`` seul : la palette du client dont les quants n'ont
+        pas de propriétaire serait écartée. Le filtre de propriétaire effectif
+        (``RESERVE_SCOPE_KEY``) la remplace, posé par
+        ``_wms_native_assign_by_owner``.
+        """
+        moves = super()._get_moves_to_assign_with_standard_behavior()
+        if self.env.context.get(RESERVE_SCOPE_KEY) is None:
+            return moves
+        return moves | self.filtered(lambda move: move._wms_reserve_scope() is not None)
+
+    def _wms_client_outgoing_without_owner(self):
+        """Mouvements d'une sortie de stock client dont le bon n'a pas de client.
+
+        Dans un 3PL, toute sortie appartient à un déposant : sans client, la
+        réservation prendrait le stock de tous les clients. Un type de sortie
+        de stock propre (``unassigned_owner`` de ``stock_owner_restriction``)
+        n'a pas de client par construction, et un mouvement qu'Odoo ne
+        réserve pas (article non stocké) ne prend rien.
+        """
+        return self.filtered(
+            lambda move: move.picking_id.picking_type_code == "outgoing"
+            and move.picking_id.picking_type_id.owner_restriction != "unassigned_owner"
+            and not move._wms_expected_owner()
+            and not move._should_bypass_reservation()
+        )
 
     # ------------------------------------------------------------------
     # Aiguillage par mode
@@ -91,6 +195,10 @@ class StockMove(models.Model):
             # stock_restrict_lot fait le reste : restrict_lot_id force déjà
             # lot_id sur toute la chaîne de réservation (_get_available_quantity,
             # _update_reserved_quantity, _get_available_move_lines).
+            return
+        if self._wms_reserve_scope() == (False, True):
+            # Sortie de stock propre : toute palette appartient à un client,
+            # aucune n'est candidate.
             return
         if mode == "palette_precise":
             return self._wms_orient_palette_precise(picking)
@@ -131,7 +239,10 @@ class StockMove(models.Model):
         need = self.product_uom_qty - self.quantity
         if uom.is_zero(need):
             return
-        available = self._get_available_quantity(
+        # Le stock que la réservation native pourra prendre : celui du client.
+        scope = self._wms_reserve_scope()
+        move = self._wms_scoped(scope) if scope else self
+        available = move._get_available_quantity(
             self.location_id, lot_id=self.restrict_lot_id, strict=False
         )
         if uom.compare(available, need) < 0:
@@ -180,10 +291,8 @@ class StockMove(models.Model):
             ("is_open", "=", True),
             ("state", "=", "stored"),
             ("residual_carton_qty", ">", 0),
+            ("owner_id.commercial_partner_id", "=", self._wms_expected_owner().id),
         ] + self._wms_quarantine_domain()
-        owner = self._wms_expected_owner()
-        if owner:
-            domain.append(("owner_id", "=", owner.id))
         return self.env["wms.pallet"].search(
             domain, order="residual_carton_qty asc, expiry_date asc"
         )
@@ -204,10 +313,8 @@ class StockMove(models.Model):
             ("product_id", "=", self.product_id.id),
             ("state", "=", "stored"),
             ("residual_carton_qty", ">", 0),
+            ("owner_id.commercial_partner_id", "=", self._wms_expected_owner().id),
         ] + self._wms_quarantine_domain()
-        owner = self._wms_expected_owner()
-        if owner:
-            domain.append(("owner_id", "=", owner.id))
         pallets = self.env["wms.pallet"].search(domain)
         return pallets.sorted(
             key=lambda pallet: (pallet.expiry_date is False, pallet.expiry_date or date.max)
@@ -231,13 +338,14 @@ class StockMove(models.Model):
     def _wms_expected_owner(self):
         """Client attendu pour ce mouvement, au sens de la ségrégation par client.
 
-        Même résolution que ``stock_owner_restriction`` (``owner_id`` du
-        picking, ou son destinataire à défaut) : pas une seconde règle, la
-        même appliquée ici pour filtrer les palettes candidates.
+        ``owner_id`` du picking, ou son destinataire à défaut, comme
+        ``stock_owner_restriction`` ; un contact du client le désigne par son
+        entité commerciale, comme le scan de sortie (``wms_scan_enforce``).
         """
         self.ensure_one()
-        picking = self.picking_id
-        return picking.owner_id or picking.partner_id
+        if not self.picking_id:
+            return self.env["res.partner"]
+        return self.picking_id._wms_expected_owner()
 
     def _wms_reserve_pallets(self, pallets, picking):
         """Réserver les palettes candidates dans l'ordre donné.
@@ -247,13 +355,11 @@ class StockMove(models.Model):
         réserve alors sur le reste du stock selon la stratégie native —
         jamais un blocage (Resolved Decisions #20).
 
-        Filtre uniquement par ``package_id`` : ``wms.pallet.owner_id`` est la
-        ségrégation client, portée par le modèle métier, jamais par
-        ``stock.quant.owner_id`` (le mécanisme de consignation natif
-        d'Odoo, une notion distincte que ce dépôt ne synchronise pas). Une
-        palette n'a qu'un seul colis (INV-002) : ``package_id`` isole déjà
-        entièrement ses quants, sans qu'il soit nécessaire — ni correct —
-        d'ajouter un filtre owner_id au niveau du quant.
+        Filtre par ``package_id`` : une palette n'a qu'un seul colis
+        (INV-002). Appelée sous la portée client de ``_action_assign``, elle
+        ne prend de ce colis que les quants dont tous les propriétaires
+        connus sont le client (``stock_quant.py``) : un quant d'un autre
+        client dans la palette n'est jamais servi.
         """
         self.ensure_one()
         if not pallets:

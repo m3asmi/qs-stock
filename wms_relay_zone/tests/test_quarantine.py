@@ -29,12 +29,13 @@ class TestQuarantineZone(TestWmsRelayZoneBase):
             ]
         ).active = False
 
-    def _transfer(self, type_xmlid, source, destination, quantity):
+    def _transfer(self, type_xmlid, source, destination, quantity, **picking_vals):
         picking = self.env["stock.picking"].create(
             {
                 "picking_type_id": self.env.ref(type_xmlid).id,
                 "location_id": source.id,
                 "location_dest_id": destination.id,
+                **picking_vals,
             }
         )
         self.env["stock.move"].create(
@@ -57,6 +58,8 @@ class TestQuarantineZone(TestWmsRelayZoneBase):
             source,
             self.env.ref("stock.stock_location_customers"),
             quantity,
+            partner_id=self.owner.id,
+            owner_id=self.owner.id,
         )
 
     def _internal(self, source, destination, quantity):

@@ -69,6 +69,8 @@ class TestQuarantineReleaseReturn(TestWmsRelayZoneBase):
                 "picking_type_id": self.env.ref("stock.picking_type_out").id,
                 "location_id": self.stock.id,
                 "location_dest_id": self.customers.id,
+                "partner_id": self.owner.id,
+                "owner_id": self.owner.id,
             }
         )
         self.env["stock.move"].create(

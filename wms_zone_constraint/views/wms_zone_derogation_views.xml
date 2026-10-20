@@ -34,8 +34,9 @@
                             string="Planifier le transfert correctif"
                             confirm="Un mouvement interne vers la chambre choisie sera créé et la dérogation régularisée. Continuer ?"
                             class="oe_highlight" invisible="state != 'active'"/>
+                    <field name="can_cancel" invisible="1"/>
                     <button name="action_cancel" type="object" string="Annuler"
-                            invisible="state not in ('draft', 'active')"/>
+                            invisible="not can_cancel"/>
                     <field name="state" widget="statusbar" statusbar_visible="draft,active,regularized"/>
                 </header>
                 <sheet>

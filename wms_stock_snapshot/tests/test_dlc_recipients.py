@@ -352,6 +352,13 @@ class TestDlcAlertRecipients(SnapshotFixtureMixin, TransactionCase):
                     "wms_dlc_alerts": forged,
                 }
             )
+        # Ni par une valeur par défaut posée dans le contexte.
+        with self.assertRaises(AccessError):
+            self.env["stock.lot"].with_user(self.planner).with_context(
+                default_wms_dlc_alerts=forged
+            ).create(
+                {"name": "LOT-DLC-TAIRE-DEFAUT", "product_id": self.product_dlc.id}
+            )
         self.assertFalse(lot.wms_dlc_alerts)
 
         self.Snapshot.action_run_dlc_alert()

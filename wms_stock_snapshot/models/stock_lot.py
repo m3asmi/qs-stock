@@ -31,7 +31,11 @@ class StockLot(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        if any(_DLC_ALERTS_FIELD in vals for vals in vals_list):
+        # Une valeur par défaut venue du contexte (``default_wms_dlc_alerts``)
+        # est posée après cette vérification : elle compte comme une valeur.
+        if f"default_{_DLC_ALERTS_FIELD}" in self.env.context or any(
+            _DLC_ALERTS_FIELD in vals for vals in vals_list
+        ):
             self._wms_check_dlc_alerts_capability()
         return super().create(vals_list)
 

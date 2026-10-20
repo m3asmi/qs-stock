@@ -858,13 +858,18 @@ class WmsPallet(models.Model):
         """Ranger des palettes reçues : réservé aux flux du serveur, la
         validation de leur réception et le stock initial, qui le font au nom de
         l'opérateur. La date de réception, quand elle est donnée, fixe le mois
-        où la facturation commence."""
-        vals = {"state": "stored"}
-        if reception_datetime:
-            vals["reception_datetime"] = reception_datetime
-        return self.with_context(
+        où la facturation commence. Une palette déjà reçue, qu'un responsable a
+        ramenée en brouillon, garde la sienne : seul un responsable la change
+        (``_wms_check_received_history_write``)."""
+        capable = self.with_context(
             **{_STOCK_STATE_CONTEXT_KEY: _STOCK_STATE_CAPABILITY}
-        ).write(vals)
+        )
+        vals = {"state": "stored"}
+        if not reception_datetime:
+            return capable.write(vals)
+        history = capable._wms_with_received_history()
+        (capable - history).write(dict(vals, reception_datetime=reception_datetime))
+        return history.write(vals)
 
     def _wms_with_received_history(self):
         """Les palettes en brouillon déjà reçues une fois, qu'un responsable y a

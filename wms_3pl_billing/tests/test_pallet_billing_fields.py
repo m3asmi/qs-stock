@@ -274,13 +274,12 @@ class TestPalletBillingFields(TransactionCase):
         aucune date de sortie et reste dans l'assiette de tous les mois."""
         pallets = self.env["wms.pallet"].with_user(self.operator)
         for state in ("stored", "shipped", "depleted"):
-            for context in ({}, {"default_state": state}):
-                with self.subTest(state=state, context=context):
-                    vals = self._vals() if context else self._vals(state=state)
-                    with self.assertRaises(AccessError):
-                        create_received_pallets(
-                            pallets.with_context(**context), [vals]
-                        )
+            with self.subTest(state=state):
+                with self.assertRaises(AccessError):
+                    create_received_pallets(pallets, [self._vals(state=state)])
+            with self.subTest(state=state, context="default_state"):
+                with self.assertRaises(AccessError):
+                    pallets.with_context(default_state=state).create(self._vals())
         announced = pallets.create(self._vals())
         self.assertEqual(announced.state, "draft")
 
@@ -347,6 +346,21 @@ class TestPalletBillingFields(TransactionCase):
         self.assertEqual(pallet.package_id, package)
         pallet.with_user(self.manager).write({"package_id": False})
         self.assertFalse(pallet.package_id)
+
+    def test_new_reception_keeps_the_date_of_a_reset_pallet(self):
+        """Relecture : une palette reçue ramenée en brouillon, reprise par
+        l'opérateur dans une nouvelle réception, garde sa date de réception ;
+        une palette annoncée prend celle de la réception."""
+        pallet = self._with_goods(self.stored)
+        pallet.with_user(self.manager).write({"state": "draft"})
+        received_again = datetime(2026, 6, 29, 9, 0, 0)
+        (pallet | self.announced).with_user(self.operator)._wms_store_received(
+            received_again
+        )
+        self.assertEqual(pallet.state, "stored")
+        self.assertEqual(pallet.reception_datetime, RECEIVED_AT)
+        self.assertEqual(self.announced.state, "stored")
+        self.assertEqual(self.announced.reception_datetime, received_again)
 
     def test_a_gone_pallet_keeps_an_exit_date(self):
         """Sortie sans date de sortie, une palette resterait dans l'assiette

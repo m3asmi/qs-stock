@@ -1628,3 +1628,14 @@ msgstr "Seul un responsable du stock peut donner une date de sortie à une palet
 #: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
 msgid "This contract belongs to a company you are not allowed to work in."
 msgstr "Ce contrat appartient à une société dans laquelle vous n'êtes pas autorisé à travailler."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_pallet_valuation.py:0
+msgid ""
+"Pallet %(name)s has a zero declared value: its risk coverage would be billed"
+" at zero. Enter its declared value, or switch it to the weight mode."
+msgstr ""
+"La palette %(name)s a une valeur déclarée nulle : sa couverture du risque "
+"serait facturée à zéro. Saisissez sa valeur déclarée, ou passez-la en mode "
+"« Poids »."

@@ -401,6 +401,21 @@ class TestWmsPalletValuationCalc(TestWmsPalletValuationBase):
                 datetime.date(2026, 1, 31),
             )
 
+    def test_zero_declared_value_is_refused_at_billing(self):
+        """FLOW-019, pas de valorisation à zéro silencieuse : une palette en
+        valeur déclarée laissée à zéro bloque la facture de couverture au lieu
+        d'y passer pour 0 et d'être marquée facturée."""
+        self._tariff("insurance", rate_insurance=0.17)
+        self._insurance_line(date_start=datetime.date(2026, 1, 1))
+        pallet = self._received_pallet(declared_value=8000.0)
+        pallet.write({"valuation_mode": "declared_value", "declared_value": 0.0})
+        with self.assertRaisesRegex(UserError, "zero declared value"):
+            self.env["contract.contract"]._generate_invoice_draft(
+                self.contract,
+                datetime.date(2026, 1, 1),
+                datetime.date(2026, 1, 31),
+            )
+
     def test_switch_mode_before_invoicing_recomputes(self):
         """FLOW-021 : bascule de mode avant facturation, toujours possible."""
         self._tariff("insurance", rate_insurance=0.17)

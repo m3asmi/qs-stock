@@ -136,10 +136,13 @@ class WmsPallet(models.Model):
         "de base au calcul de la couverture du risque, jamais de coût de "
         "revient.",
     )
+    # Celle de la société, seule devise de la facturation (mono-devise) : un
+    # champ libre laisserait facturer une valeur en euros comme des dirhams.
+    # Non stocké, il n'a pas de valeur propre qu'une écriture directe garderait.
     currency_id = fields.Many2one(
         comodel_name="res.currency",
-        default=lambda self: self.env.company.currency_id,
-        required=True,
+        related="company_id.currency_id",
+        readonly=True,
     )
     package_id = fields.Many2one(
         comodel_name="stock.package",
@@ -273,6 +276,10 @@ class WmsPallet(models.Model):
             if not vals.get("residual_carton_qty"):
                 vals["residual_carton_qty"] = vals.get("carton_qty", 1)
         pallets = super().create(vals_list)
+        # Après création : la société peut venir d'un défaut du contexte.
+        for pallet, vals in zip(pallets, vals_list):
+            if "currency_id" in vals:
+                self._wms_check_currency_vals(vals["currency_id"], pallet.company_id)
         # Lu après création : l'état vient des valeurs ou d'un ``default_state``
         # du contexte, que le RPC peut aussi envoyer.
         if pallets.filtered(lambda p: p.state == "cancelled"):
@@ -281,6 +288,13 @@ class WmsPallet(models.Model):
             pallets._check_quarantine_capability()
         pallets.filtered(lambda p: not p.barcode)._generate_pallet_barcode()
         return pallets
+
+    @api.model
+    def _wms_check_currency_vals(self, currency_id, company):
+        """Le champ lié n'a pas d'inverse : une autre devise écrite resterait
+        en cache le temps de la transaction. Seule celle de la société passe."""
+        if currency_id != company.currency_id.id:
+            raise ValidationError(_("A pallet is always valued in its company's currency."))
 
     def _generate_pallet_barcode(self):
         """Derive the barcode from the reference.
@@ -687,6 +701,14 @@ class WmsPallet(models.Model):
         rend la palette introuvable au quai, sans aucun signal avant ce
         moment-là.
         """
+        if "currency_id" in vals:
+            companies = (
+                self.env["res.company"].browse(vals["company_id"])
+                if "company_id" in vals
+                else self.company_id
+            )
+            for company in companies:
+                self._wms_check_currency_vals(vals["currency_id"], company)
         if "state" in vals:
             self._check_cancel_transition(vals["state"])
             if vals["state"] == "draft":

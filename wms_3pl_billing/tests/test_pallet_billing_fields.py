@@ -118,8 +118,8 @@ class TestPalletBillingFields(TransactionCase):
         """Les chemins du serveur, sous les droits d'un opérateur."""
         date_done = datetime(2026, 5, 12, 14, 30, 0)
         announced = self.announced.with_user(self.operator)
-        # L'écriture de ``wms_reception_control._wms_store_received_pallets``.
-        announced.write({"state": "stored", "reception_datetime": date_done})
+        # Le rangement de ``wms_reception_control._wms_store_received_pallets``.
+        announced._wms_store_received(date_done)
         self.assertEqual(self.announced.reception_datetime, date_done)
         # Le crochet de mouvement : la palette vidée sort, puis revient.
         announced._apply_open_state(0)
@@ -172,8 +172,8 @@ class TestPalletBillingFields(TransactionCase):
         ne garde pas) ne survit pas à sa réception : la palette reçue reste
         dans l'assiette des mois suivants."""
         self.announced.sudo().write({"wms_exit_datetime": datetime(2020, 1, 1)})
-        self.announced.with_user(self.operator).write(
-            {"state": "stored", "reception_datetime": datetime(2026, 5, 12, 14, 30)}
+        self.announced.with_user(self.operator)._wms_store_received(
+            datetime(2026, 5, 12, 14, 30)
         )
         self.assertFalse(self.announced.wms_exit_datetime)
 
@@ -242,3 +242,107 @@ class TestPalletBillingFields(TransactionCase):
         )
         self.stored.with_user(self.manager).write({"package_id": package.id})
         self.assertEqual(self.stored.package_id, package)
+
+    def _vals(self, **extra):
+        return {
+            "owner_id": self.client_a.id,
+            "product_id": self.product.id,
+            "carton_qty": 1,
+            "dimension_id": self.env.ref("wms_pallet.pallet_dimension_euro").id,
+            "reception_datetime": RECEIVED_AT,
+            "company_id": self.env.company.id,
+            **extra,
+        }
+
+    def _with_goods(self, pallet):
+        """Une vraie entrée en stock : un mouvement fait pose la marchandise
+        dans le colis de la palette, comme la réception ou le stock initial."""
+        self.env["stock.quant"].with_context(inventory_mode=True).create(
+            {
+                "product_id": self.product.id,
+                "location_id": pallet.location_id.id,
+                "package_id": pallet.package_id.id,
+                "owner_id": pallet.owner_id.id,
+                "inventory_quantity": pallet.carton_qty,
+            }
+        )._apply_inventory()
+        return pallet
+
+    def test_operator_cannot_create_a_received_pallet(self):
+        """Sonde : créée « rangée » et antidatée, une palette est facturée (au
+        tarif tardif) sans être jamais arrivée ; créée « expédiée », elle n'a
+        aucune date de sortie et reste dans l'assiette de tous les mois."""
+        pallets = self.env["wms.pallet"].with_user(self.operator)
+        for state in ("stored", "shipped", "depleted"):
+            for context in ({}, {"default_state": state}):
+                with self.subTest(state=state, context=context):
+                    vals = self._vals() if context else self._vals(state=state)
+                    with self.assertRaises(AccessError):
+                        create_received_pallets(
+                            pallets.with_context(**context), [vals]
+                        )
+        announced = pallets.create(self._vals())
+        self.assertEqual(announced.state, "draft")
+
+    def test_stock_manager_creates_a_received_pallet(self):
+        """Un responsable peut créer une palette reçue ; sortie, elle porte
+        sa date de sortie, sans quoi elle serait facturée tous les mois."""
+        stored, shipped = create_received_pallets(
+            self.env["wms.pallet"].with_user(self.manager),
+            [self._vals(), self._vals(state="shipped")],
+        )
+        self.assertEqual(stored.state, "stored")
+        self.assertFalse(stored.wms_exit_datetime)
+        self.assertEqual(shipped.state, "shipped")
+        self.assertTrue(shipped.wms_exit_datetime)
+
+    def test_operator_cannot_receive_or_ship_an_announced_pallet_by_hand(self):
+        """Sonde : « expédiée » ou « épuisée » écrite sur une palette annoncée,
+        jamais reçue ; « rangée » sans passer par la réception."""
+        forged_key = {"_wms_pallet_stock_state_capability": True}
+        for state in ("stored", "shipped", "depleted"):
+            for context in ({}, forged_key):
+                with self.subTest(state=state, context=context):
+                    with self.assertRaises(AccessError):
+                        self.announced.with_user(self.operator).with_context(
+                            **context
+                        ).write({"state": state})
+        self.assertEqual(self.announced.state, "draft")
+        self.assertFalse(self.announced.wms_exit_datetime)
+
+    def test_operator_cannot_rewrite_a_received_pallet_put_back_to_draft(self):
+        """Sonde : un responsable repasse une palette reçue en brouillon ;
+        l'opérateur en change le client et la date de réception, puis la
+        range de nouveau, ou l'écrit épuisée."""
+        pallet = self._with_goods(self.stored)
+        pallet.with_user(self.manager).write({"state": "draft"})
+        as_operator = pallet.with_user(self.operator)
+        for vals in (
+            {"owner_id": self.client_b.id},
+            {"reception_datetime": datetime(2026, 6, 29, 9, 0, 0)},
+            {"state": "stored"},
+            {"state": "depleted"},
+        ):
+            with self.subTest(vals=vals):
+                with self.assertRaises(AccessError):
+                    as_operator.write(vals)
+        self.assertEqual(pallet.owner_id, self.client_a)
+        self.assertEqual(pallet.reception_datetime, RECEIVED_AT)
+        self.assertEqual(pallet.state, "draft")
+        as_manager = pallet.with_user(self.manager)
+        as_manager.write({"owner_id": self.client_b.id})
+        as_manager.write({"state": "stored"})
+        self.assertEqual(pallet.owner_id, self.client_b)
+        self.assertEqual(pallet.state, "stored")
+
+    def test_a_gone_pallet_keeps_an_exit_date(self):
+        """Sortie sans date de sortie, une palette resterait dans l'assiette
+        de tous les mois suivants."""
+        with self.assertRaises(ValidationError):
+            self.depleted.with_user(self.manager).write({"wms_exit_datetime": False})
+        with self.assertRaises(ValidationError):
+            self.stored.with_user(self.manager).write(
+                {"state": "shipped", "wms_exit_datetime": False}
+            )
+        self.assertTrue(self.depleted.wms_exit_datetime)
+        self.assertEqual(self.stored.state, "stored")

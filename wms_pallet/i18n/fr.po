@@ -243,8 +243,20 @@ msgstr "La palette %s a été reçue : seul un responsable du stock peut changer
 #. module: wms_pallet
 #. odoo-python
 #: code:addons/wms_pallet/models/wms_pallet.py:0
-msgid "Pallet %s has been received: only a stock manager can change its state by hand. Its stock moves change it."
-msgstr "La palette %s a été reçue : seul un responsable du stock peut changer son état à la main. Ses mouvements de stock le font changer."
+msgid "Pallet %s: only its stock moves or a stock manager can change its state to received, shipped or depleted."
+msgstr "Palette %s : seuls ses mouvements de stock ou un responsable du stock peuvent la faire passer à l'état rangée, expédiée ou épuisée."
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "Pallet %s: only its reception or a stock manager can create a pallet that is already received."
+msgstr "Palette %s : seule sa réception ou un responsable du stock peut créer une palette déjà reçue."
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "Pallet %s has already been received: only a stock manager can change its client or its reception date."
+msgstr "La palette %s a déjà été reçue : seul un responsable du stock peut changer son client ou sa date de réception."
 
 #. module: wms_pallet
 #. odoo-python

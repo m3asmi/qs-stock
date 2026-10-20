@@ -472,7 +472,9 @@ class WmsPalletExitAnchor(models.Model):
             return super().write(vals)
         if "wms_exit_datetime" in vals:
             self._wms_check_exit_datetime_write(vals["wms_exit_datetime"])
-            return super().write(vals)
+            result = super().write(vals)
+            self._wms_check_gone_has_exit_datetime()
+            return result
         if "state" not in vals:
             return super().write(vals)
         gone = vals["state"] in WMS_PALLET_GONE_STATES
@@ -504,7 +506,32 @@ class WmsPalletExitAnchor(models.Model):
             self.env.su or self.env.user.has_group("stock.group_stock_manager")
         ):
             raise AccessError(_("Only a stock manager can give a pallet an exit date."))
+        # Créée sortie, une palette sans date de sortie resterait dans
+        # l'assiette de tous les mois suivants : elle prend l'heure de sa
+        # création, comme une sortie écrite ensuite.
+        unstamped = pallets.filtered(
+            lambda p: p.state in WMS_PALLET_GONE_STATES and not p.wms_exit_datetime
+        )
+        if unstamped:
+            unstamped.with_context(
+                **{_EXIT_STAMP_CONTEXT_KEY: _EXIT_STAMP_CAPABILITY}
+            ).write({"wms_exit_datetime": fields.Datetime.now()})
         return pallets
+
+    def _wms_check_gone_has_exit_datetime(self):
+        """Une palette expédiée ou épuisée porte toujours sa date de sortie :
+        sans elle, l'assiette la compterait encore tous les mois suivants."""
+        undated = self.filtered(
+            lambda p: p.state in WMS_PALLET_GONE_STATES and not p.wms_exit_datetime
+        )
+        if undated:
+            raise ValidationError(
+                _(
+                    "Pallet %s has left the warehouse: its exit date cannot be "
+                    "removed.",
+                    ", ".join(undated.mapped("name")),
+                )
+            )
 
     def _wms_check_exit_datetime_write(self, value):
         """La date de sortie ne s'écrit à la main que par un responsable du

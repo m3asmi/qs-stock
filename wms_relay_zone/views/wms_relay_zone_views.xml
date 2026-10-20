@@ -54,6 +54,7 @@
                 <field name="date"/>
                 <field name="zone_count"/>
                 <field name="total_pallet_count" sum="Total"/>
+                <field name="company_id" groups="base.group_multi_company" optional="show"/>
             </list>
         </field>
     </record>
@@ -70,6 +71,7 @@
                             <field name="zone_count"/>
                             <field name="total_pallet_count"/>
                             <field name="stagnation_threshold_days"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
                         </group>
                         <group>
                             <field name="notes"/>

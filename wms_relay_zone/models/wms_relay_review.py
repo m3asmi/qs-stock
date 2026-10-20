@@ -47,6 +47,16 @@ class WmsRelayReview(models.Model):
         default=fields.Date.context_today,
         index=True,
     )
+    # La revue nomme les clients propriétaires des zones relais d'une société :
+    # elle n'est lue que dans cette société (règle de société, ir.access.csv).
+    company_id = fields.Many2one(
+        "res.company",
+        string="Société",
+        required=True,
+        readonly=True,
+        index=True,
+        default=lambda self: self.env.company,
+    )
     line_ids = fields.One2many(
         "wms.relay.review.line",
         "review_id",
@@ -140,18 +150,64 @@ class WmsRelayReview(models.Model):
                 "contact externe ne lit pas la revue des zones relais.",
                 ", ".join(rejected.mapped("display_name")),
             )
-        return internal or self.env.company.partner_id
+        return self._wms_company_partners(internal) or self.env.company.partner_id
+
+    @api.model
+    def _wms_company_partners(self, partners):
+        """Ceux des contacts qui peuvent lire la revue de la société courante
+        (``env.company``) : avec utilisateurs, tous ses utilisateurs actifs y
+        sont autorisés ; sans utilisateur, le contact est sans société ou de
+        celle-ci. Les autres sont journalisés."""
+        company = self.env.company
+        allowed = partners.sudo().with_context(active_test=True).filtered(
+            lambda partner: all(company in user.company_ids for user in partner.user_ids)
+            if partner.user_ids
+            else not partner.company_id or partner.company_id == company
+        )
+        allowed = partners.browse(allowed.ids)
+        if partners - allowed:
+            _logger.info(
+                "wms_relay_zone : revue de %s non envoyée à %s, qui n'ont pas "
+                "accès à cette société.",
+                company.name,
+                ", ".join((partners - allowed).sudo().mapped("display_name")),
+            )
+        return allowed
+
+    @api.model
+    def _wms_review_companies(self):
+        """Les sociétés à passer en revue : celles des zones relais, et celles
+        des palettes en zone relais sans société ; à défaut, la courante (la
+        revue est obligatoire chaque jour)."""
+        zones = self.env["stock.location"].search([("wms_is_relay_zone", "=", True)])
+        pallets = self.env["wms.pallet"].search(
+            [
+                ("location_id.wms_is_relay_zone", "=", True),
+                ("location_id.company_id", "=", False),
+            ]
+        )
+        companies = zones.company_id | pallets.company_id
+        return companies.sorted("id") or self.env.company
 
     @api.model
     def action_run_daily_review(self, date=None):
         """Exécute la revue quotidienne obligatoire de toutes les zones relais.
 
-        Crée un enregistrement ``wms.relay.review`` avec une ligne par couple
-        (zone relais, propriétaire), y compris les zones vides. Retourne la
-        revue créée (pour le cron et les tests).
+        Une tâche planifiée voit toutes les sociétés : une revue par société,
+        sous cette société, avec ses seules zones et palettes. Chaque revue a
+        une ligne par couple (zone relais, propriétaire), y compris les zones
+        vides. Retourne les revues créées (pour le cron et les tests).
         """
+        reviews = self.browse()
+        for company in self._wms_review_companies():
+            reviews |= self.with_company(company)._wms_run_company_review(date)
+        return reviews
+
+    @api.model
+    def _wms_run_company_review(self, date=None):
+        """La revue du jour de la société courante (``env.company``)."""
         review_date = date or fields.Date.context_today(self)
-        review = self.create({"date": review_date})
+        review = self.create({"date": review_date, "company_id": self.env.company.id})
         review._populate_lines_from_pallets()
         # Prévenir ne doit jamais coûter la revue elle-même : une exception qui
         # s'échapperait d'ici ferait annuler par le planificateur la revue du
@@ -183,13 +239,36 @@ class WmsRelayReview(models.Model):
         )
         return review
 
+    def _wms_relay_zones(self):
+        """Les zones relais de la société de la revue, et celles sans société."""
+        self.ensure_one()
+        return self.env["stock.location"].search(
+            [
+                ("wms_is_relay_zone", "=", True),
+                ("company_id", "in", [self.company_id.id, False]),
+            ]
+        )
+
+    def _wms_relay_pallets(self):
+        """Les palettes en zone relais de la société de la revue : dans ses
+        zones, ou dans une zone sans société quand la palette est à elle."""
+        self.ensure_one()
+        company = self.company_id
+        return self.env["wms.pallet"].search(
+            [
+                ("location_id.wms_is_relay_zone", "=", True),
+                "|",
+                ("location_id.company_id", "=", company.id),
+                "&",
+                ("location_id.company_id", "=", False),
+                ("company_id", "=", company.id),
+            ]
+        )
+
     def _populate_lines_from_pallets(self):
         """Peuple ``line_ids`` depuis les palettes présentes en zones relais."""
         self.ensure_one()
-        Relay = self.env["wms.relay.review.line"]
-        pallets = self.env["wms.pallet"].search(
-            [("location_id.wms_is_relay_zone", "=", True)]
-        )
+        pallets = self._wms_relay_pallets()
         # Âge de résidence frais au moment de la revue.
         pallets._compute_wms_relay_since()
 
@@ -231,9 +310,7 @@ class WmsRelayReview(models.Model):
 
         # Zones relais vides : une ligne à zéro par zone pour les rendre
         # observables.
-        relay_zones = self.env["stock.location"].search(
-            [("wms_is_relay_zone", "=", True)]
-        )
+        relay_zones = self._wms_relay_zones()
         covered_zones = {entry["zone"].id for entry in grouping.values()}
         for zone in relay_zones:
             if zone.id not in covered_zones:
@@ -271,6 +348,8 @@ class WmsRelayReview(models.Model):
         :return: nombre de courriels mis en file (0 si rien à signaler)
         """
         self.ensure_one()
+        # Les destinataires et le modèle se lisent dans la société de la revue.
+        self = self.with_company(self.company_id)
         stagnating = self.wms_stagnating_lines()
         if not stagnating:
             return 0
@@ -315,10 +394,14 @@ class WmsRelayReview(models.Model):
 
     @api.model
     def _wms_first_internal_user(self, partners):
-        """Premier utilisateur interne actif des contacts, dans leur ordre."""
+        """Premier utilisateur interne actif des contacts, dans leur ordre,
+        autorisé sur la société courante (``env.company``)."""
+        company = self.env.company
         for partner in partners.sudo().with_context(active_test=True):
             users = partner.user_ids.filtered(
-                lambda user: user.active and not user.share
+                lambda user: user.active
+                and not user.share
+                and company in user.company_ids
             )
             if users:
                 return self.env["res.users"].browse(users[:1].id)
@@ -355,6 +438,8 @@ class WmsRelayReview(models.Model):
         :return: nombre d'activités créées
         """
         self.ensure_one()
+        # Le responsable se cherche dans la société de la revue.
+        self = self.with_company(self.company_id)
         activity_type = self.env.ref(
             "wms_relay_zone.mail_activity_type_relay_stagnation",
             raise_if_not_found=False,
@@ -366,9 +451,7 @@ class WmsRelayReview(models.Model):
                 self.date,
             )
             return 0
-        pallets = self.env["wms.pallet"].search(
-            [("location_id.wms_is_relay_zone", "=", True)]
-        )
+        pallets = self._wms_relay_pallets()
         pallets._compute_wms_relay_since()
         stagnating = pallets.filtered(
             lambda pallet: pallet.wms_relay_since >= self.stagnation_threshold_days
@@ -427,6 +510,7 @@ class WmsRelayReviewLine(models.Model):
     _name = "wms.relay.review.line"
     _description = "Ligne de revue quotidienne des zones relais"
     _order = "review_id, location_id, owner_id"
+    _check_company_auto = True
 
     review_id = fields.Many2one(
         "wms.relay.review",
@@ -435,11 +519,17 @@ class WmsRelayReviewLine(models.Model):
         ondelete="cascade",
         index=True,
     )
+    company_id = fields.Many2one(
+        related="review_id.company_id",
+        store=True,
+        index=True,
+    )
     location_id = fields.Many2one(
         "stock.location",
         string="Zone relais",
         required=True,
         index=True,
+        check_company=True,
     )
     owner_id = fields.Many2one(
         "res.partner",

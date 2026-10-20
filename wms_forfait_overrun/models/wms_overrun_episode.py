@@ -159,9 +159,9 @@ class WmsOverrunEpisode(models.Model):
         string="Dépassement soutenu",
         readonly=True,
         aggregator="max",
-        help="Volume de dépassement réellement facturable : le minimum observé "
-        "une fois les 48 heures atteintes, ou sur tout l'épisode s'il n'a "
-        "pas encore duré 48 heures.",
+        help="Volume de dépassement réellement facturable : le plus haut volume "
+        "tenu 48 heures d'affilée, ou le minimum de l'épisode s'il n'a pas "
+        "encore duré 48 heures. Un pic bref n'est jamais facturé.",
     )
     state = fields.Selection(
         selection=OVERRUN_STATES,
@@ -435,14 +435,31 @@ class WmsOverrunEpisode(models.Model):
     # ── Métriques d'un épisode à partir de ses relevés ──────────────────
 
     @api.model
-    def _sustained_overrun(self, records, start_datetime):
-        candidates = records.filtered(
-            lambda reading: (
-                (reading.record_datetime - start_datetime).total_seconds() / 3600.0
-                >= BILLABLE_HOURS
+    def _sustained_overrun(self, records, end_datetime):
+        """Le plus haut volume tenu 48 heures d'affilée (INV-038).
+
+        Un relevé vaut pour l'heure qui le suit. Pour chaque relevé à t, la
+        fenêtre réunit les relevés de [t, t + 48 h) et compte quand l'épisode
+        dure jusqu'à t + 48 h (``end_datetime``, la fin retenue pour sa
+        durée) ; le volume soutenu est le plus grand minimum de ces fenêtres.
+        Un pic bref, même au dernier relevé du mois, n'est jamais tenu
+        48 heures : il n'est jamais facturé. Un épisode qui n'a pas encore
+        duré 48 heures donne son minimum.
+        """
+        readings = records.sorted("record_datetime")
+        times = readings.mapped("record_datetime")
+        counts = readings.mapped("overrun_count")
+        window = timedelta(hours=BILLABLE_HOURS)
+        held = [
+            min(
+                count
+                for at, count in zip(times, counts)
+                if window_start <= at < window_start + window
             )
-        )
-        return min((candidates or records).mapped("overrun_count"))
+            for window_start in times
+            if window_start + window <= end_datetime
+        ]
+        return max(held) if held else min(counts)
 
     @api.model
     def _surplus_metrics(self, records):
@@ -480,7 +497,7 @@ class WmsOverrunEpisode(models.Model):
         duration_hours = (end_for_duration - start_dt).total_seconds() / 3600.0
 
         peak_overrun = max(records.mapped("overrun_count"))
-        sustained_overrun = self._sustained_overrun(records, start_dt)
+        sustained_overrun = self._sustained_overrun(records, end_for_duration)
         state = self._classify_state(duration_hours)
         surplus_pallets, surplus_avg_declared_value = self._surplus_metrics(records)
         surplus_declared_value = sustained_overrun * surplus_avg_declared_value

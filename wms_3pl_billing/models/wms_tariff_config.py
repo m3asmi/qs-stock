@@ -293,6 +293,27 @@ class WmsTariffConfig(models.Model):
                     _("Insurance rate must be between 0 and 100 percent.")
                 )
 
+    @api.constrains("validation_state", "late_rule", "rate_storage_late")
+    def _check_wms_late_rate(self):
+        """Décision du 20 octobre 2026 : une version validée dont la règle de
+        fin de mois est active porte un tarif réduit positif. À zéro, les
+        palettes entrées en fin de mois seraient facturées 0 leur premier
+        mois (``contract.line``, part tardive au ``rate_storage_late``)."""
+        for version in self:
+            if (
+                version.validation_state == "validated"
+                and version.late_rule != "none"
+                and version.rate_storage_late <= 0
+            ):
+                raise ValidationError(
+                    _(
+                        "Contract '%(contract)s': the month-end late rule is "
+                        "active, so the tariff needs a late rate above zero. "
+                        "Enter the late rate, or choose no month-end rule.",
+                        contract=version.contract_id.name or "",
+                    )
+                )
+
     @api.constrains("validation_state", "tariff_model", "forfait_amount", "rate_overflow")
     def _check_wms_forfait_completeness(self):
         """INV-106 — la version forfait validée d'un contrat Forfaitaire porte

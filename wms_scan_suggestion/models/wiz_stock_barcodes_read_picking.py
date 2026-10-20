@@ -27,6 +27,10 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         string="Motif de la proposition",
         compute="_compute_wms_suggestion",
     )
+    wms_destination_warning = fields.Char(
+        string="Avertissement de destination",
+        compute="_compute_wms_destination_warning",
+    )
 
     def _wms_scanned_pallet(self):
         """La palette dont le colis vient d'être scanné, s'il y en a une."""
@@ -49,9 +53,77 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                     "aucune palette."
                 )
                 continue
-            location = engine.suggest_locations(pallet, limit=1)[:1]
+            location, reason = wizard._wms_retained_destination(pallet)
+            if not location:
+                location = engine.suggest_locations(pallet, limit=1)[:1]
+                reason = engine.explain(pallet, location)
             wizard.wms_suggested_location_id = location
-            wizard.wms_suggestion_reason = engine.explain(pallet, location)
+            wizard.wms_suggestion_reason = reason
+
+    def _wms_retained_destination(self, pallet):
+        """``(emplacement, motif)`` que la fiche de contrôle de la réception
+        retient pour ``pallet`` : seule destination que la validation
+        accepte, elle passe avant le moteur.
+
+        ``wms_reception_control``, quand il est installé, la donne
+        (``stock.picking._wms_retained_destination``) ; aucun des deux modules
+        ne dépend de l'autre.
+        """
+        self.ensure_one()
+        retained = getattr(self.picking_id, "_wms_retained_destination", None)
+        if retained is None or not self.picking_id:
+            return self.env["stock.location"], False
+        return retained(pallet)
+
+    @api.depends(
+        "location_dest_id",
+        "product_id",
+        "product_qty",
+        "package_id",
+        "result_package_id",
+    )
+    def _compute_wms_destination_warning(self):
+        """Avertir, sans bloquer, d'une destination au-delà de sa capacité.
+
+        Décision du 11 octobre 2026 : dépasser avertit et reste possible. La
+        règle est celle du moteur (``wms_capacity_warning``), dont une
+        position « vide seulement » qu'une autre palette doit rejoindre.
+        """
+        for wizard in self:
+            wizard.wms_destination_warning = wizard._wms_destination_warning()
+
+    def _wms_destination_warning(self):
+        """Message de ``wms_capacity_warning`` pour la destination de l'écran,
+        ou ``False``."""
+        self.ensure_one()
+        pallet = self._wms_scanned_pallet()
+        warning = self.env["wms.location.engine"].wms_capacity_warning(
+            self.location_dest_id,
+            self.product_id or pallet.product_id,
+            self.product_qty,
+            package=self.result_package_id or self.package_id,
+            pallet=pallet,
+        )
+        return warning and warning["message"]
+
+    def _wms_show_destination_warning(self, message):
+        """Poser l'avertissement dans la zone de message de l'écran de scan.
+
+        Le champ calculé n'est lu qu'à l'affichage : sans confirmation
+        manuelle, le scan de la destination écrit la ligne avant. Le message
+        de l'écran, lui, reste après la confirmation ; il ne bloque rien.
+        """
+        if message:
+            self._set_messagge_info("info_page", message)
+
+    def process_barcode(self, barcode):
+        """Une destination lue (emplacement ou niveau) qui dépasse sa capacité
+        avertit, que la ligne reste à confirmer ou non."""
+        before = self.location_dest_id
+        res = super().process_barcode(barcode)
+        if len(self) == 1 and self.location_dest_id and self.location_dest_id != before:
+            self._wms_show_destination_warning(self._wms_destination_warning())
+        return res
 
     def _wms_suggestion_wanted(self):
         """Une proposition à la réception, et au rangement interne armé.
@@ -147,7 +219,12 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     def action_confirm(self):
         if not self._wms_confirm_level():
             return False
-        return super().action_confirm()
+        # Lu avant : la confirmation vide la palette et la destination.
+        message = self._wms_destination_warning()
+        res = super().action_confirm()
+        if res:
+            self._wms_show_destination_warning(message)
+        return res
 
     def process_barcode_location_dest_id(self):
         """Un libellé de niveau scanné donne la position de ce niveau.

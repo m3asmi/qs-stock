@@ -55,6 +55,13 @@ class WmsLocationEngine(models.AbstractModel):
     # taille de l'entrepôt.
     _WMS_CANDIDATE_WINDOW = 4
 
+    # Survivants que le classement départage au moins, quel que soit le nombre
+    # de propositions demandées. Sans ce plancher, la fenêtre suivait la
+    # limite : le formulaire de palette et l'écran de scan (une proposition),
+    # la fiche de contrôle (trois) et le motif de ``explain`` classaient chacun
+    # un autre lot d'alvéoles, et ne proposaient pas la même première.
+    _WMS_RANKING_POOL = 5
+
     # --- Ranking criteria configuration (TASK-060) --------------------
     # Master switch: when False, _rank_candidates returns candidates
     # unchanged (trivial passthrough, pre-TASK-060 behaviour).
@@ -113,7 +120,9 @@ class WmsLocationEngine(models.AbstractModel):
         if not self._wms_resolve_sanitary_category(pallet):
             return self.env["stock.location"]
 
-        filtered = self._wms_compute_candidates(pallet, limit)
+        filtered = self._wms_compute_candidates(
+            pallet, max(limit, self._WMS_RANKING_POOL)
+        )
         return self._rank_candidates(filtered, pallet)[:limit]
 
     @api.model
@@ -208,7 +217,9 @@ class WmsLocationEngine(models.AbstractModel):
         own_packages = (package or self.env["stock.package"]) | (
             pallet.package_id if pallet else self.env["stock.package"]
         )
-        if not reason and engine._wms_empty_location_awaited(location, own_packages):
+        if not reason and engine._wms_empty_location_awaited(
+            location, own_packages, pallet=pallet
+        ):
             reason = self._wms_awaited_reason()
         if blocked or reason:
             reasons.append(
@@ -329,7 +340,7 @@ class WmsLocationEngine(models.AbstractModel):
         ]
 
     @api.model
-    def _wms_empty_location_awaited(self, location, own_packages=None):
+    def _wms_empty_location_awaited(self, location, own_packages=None, pallet=None):
         """Une position « vide seulement » attend-elle une autre palette ?
 
         ``_check_can_be_used`` n'y voit que le stock en place. Comme une tâche
@@ -337,10 +348,13 @@ class WmsLocationEngine(models.AbstractModel):
         ouverte vers la position l'occupe : colis typé, colis sans type ou
         aucun colis (palette annoncée par un listing). Seules ne comptent pas
         les lignes qui portent l'un des ``own_packages``, ceux de la palette
-        qu'on range elle-même.
+        qu'on range elle-même. Une fiche de contrôle de réception encore
+        ouverte qui y retient une autre palette l'occupe aussi.
         """
         if location.storage_category_id.allow_new_product != "empty":
             return False
+        if self._wms_retained_by_control(location, own_packages, pallet):
+            return True
         # F6: .sudo() — une position partagée est occupée aussi par la palette
         # d'une autre société, dont les lignes sont cachées à l'utilisateur.
         # Seule l'existence d'une ligne sert ; rien n'en est rendu.
@@ -357,6 +371,30 @@ class WmsLocationEngine(models.AbstractModel):
                 & own_packages
             )
         return bool(lines)
+
+    @api.model
+    def _wms_retained_by_control(self, location, own_packages=None, pallet=None):
+        """Une fiche de contrôle ouverte retient-elle ``location`` pour une
+        autre palette que ``pallet`` ou celle des ``own_packages`` ?
+
+        La fiche vit dans ``wms_reception_control``, dont le moteur ne dépend
+        pas : elle n'est lue que si son modèle existe, par sa propre règle
+        (``_wms_lines_retaining``).
+        """
+        if "wms.reception.control.line" not in self.env:
+            return False
+        # F6: .sudo() — comme les lignes de mouvement : la fiche d'une autre
+        # société occupe la position partagée. Seule l'existence sert.
+        lines = self.env["wms.reception.control.line"].sudo()._wms_lines_retaining(
+            location
+        )
+        own_packages = own_packages or self.env["stock.package"]
+        return bool(
+            lines.filtered(
+                lambda line: line.pallet_id != pallet
+                and not line.pallet_id.package_id & own_packages
+            )
+        )
 
     @api.model
     def _wms_awaited_reason(self):
@@ -858,7 +896,9 @@ class WmsLocationEngine(models.AbstractModel):
             pallet.product_id,
             quantity=pallet.carton_qty or 1,
             location_qty=self._get_location_qty(location),
-        ) and not self._wms_empty_location_awaited(location, pallet.package_id)
+        ) and not self._wms_empty_location_awaited(
+            location, pallet.package_id, pallet=pallet
+        )
 
     # ------------------------------------------------------------------
     # Helpers — ranking explanations (INV-050)
@@ -877,7 +917,9 @@ class WmsLocationEngine(models.AbstractModel):
         if not self._RANKING_ENABLED:
             return _("Emplacement compatible.")
 
-        filtered = self._wms_compute_candidates(pallet)
+        # Le lot classé par ``suggest_locations`` : la première proposition
+        # est celle que ce motif dit première.
+        filtered = self._wms_compute_candidates(pallet, self._WMS_RANKING_POOL)
         ranked = self._rank_candidates(filtered, pallet)
 
         if not ranked or location.id not in ranked.ids:
@@ -1107,7 +1149,9 @@ class WmsLocationEngine(models.AbstractModel):
                         "cet emplacement n'accepte de nouveau produit "
                         "que s'il est vide (allow_new_product=empty)"
                     )
-                if self._wms_empty_location_awaited(location, pallet.package_id):
+                if self._wms_empty_location_awaited(
+                    location, pallet.package_id, pallet=pallet
+                ):
                     return self._wms_awaited_reason()
             # Vérifier capacité par type de colis, en places palette
             free = self._wms_free_slots(pallet, location)

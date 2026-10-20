@@ -3,3 +3,4 @@
 from . import test_scan_suggestion
 from . import test_level_scan
 from . import test_putaway_proof
+from . import test_retained_destination

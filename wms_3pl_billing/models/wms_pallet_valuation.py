@@ -242,6 +242,15 @@ class WmsPallet(models.Model):
                     name=self.name,
                 )
             )
+        if self.valuation_mode == "declared_value" and not self.declared_value:
+            raise UserError(
+                _(
+                    "Pallet %(name)s has a zero declared value: its risk coverage "
+                    "would be billed at zero. Enter its declared value, or switch "
+                    "it to the weight mode.",
+                    name=self.name,
+                )
+            )
         if self.valuation_mode == "weight" and (
             not self.weight or not self.unit_price_kg
         ):

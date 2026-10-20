@@ -30,6 +30,12 @@ msgid "\n                Final authority for contract and invoice confirmation.\
 msgstr "\n                Autorité finale pour la confirmation des contrats et des factures.\n                Hérite de toutes les permissions du Resp. Admin.\n            "
 
 #. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "%(name)s — month-end reduced rate"
+msgstr "%(name)s — tarif réduit fin de mois"
+
+#. module: wms_3pl_billing
 #: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_contract_contract_wms_billing_form
 msgid "3PL Contract"
 msgstr "Contrat 3PL"
@@ -1628,6 +1634,18 @@ msgstr "Seul un responsable du stock peut donner une date de sortie à une palet
 #: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
 msgid "This contract belongs to a company you are not allowed to work in."
 msgstr "Ce contrat appartient à une société dans laquelle vous n'êtes pas autorisé à travailler."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "A contract cannot be moved to a company you are not allowed to work in."
+msgstr "Un contrat ne peut pas passer dans une société dans laquelle vous n'êtes pas autorisé à travailler."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_service_event.py:0
+msgid "The company of a service always follows its contract."
+msgstr "La société d'une prestation est toujours celle de son contrat."
 
 #. module: wms_3pl_billing
 #. odoo-python

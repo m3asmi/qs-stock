@@ -258,6 +258,12 @@ msgid "Lot"
 msgstr "Lot"
 
 #. module: wms_zone_constraint
+#. odoo-python
+#: code:addons/wms_zone_constraint/models/wms_zone_derogation.py:0
+msgid "The company of a sanitary derogation is set at its creation and never changes: create a new derogation in the right company."
+msgstr "La société d'une dérogation sanitaire est fixée à sa création et ne change plus : créez une nouvelle dérogation dans la bonne société."
+
+#. module: wms_zone_constraint
 #: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_product_template_zone_constraint_inherit
 msgid "Zone Constraint"
 msgstr "Sanitaire ONSSA"

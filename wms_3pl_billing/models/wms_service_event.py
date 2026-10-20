@@ -5,7 +5,7 @@ import logging
 from dateutil.relativedelta import relativedelta
 
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.tools import float_compare
 
 from ._evidence_capability import (
@@ -181,18 +181,42 @@ class WmsServiceEvent(models.Model):
         # remplit le champ sans passer par vals_list.
         if not has_evidence_write_capability(self) and events.filtered("invoice_line_id"):
             raise UserError(_("Only billing links a service to an invoice line."))
+        for contract in events.contract_id:
+            events._wms_check_contract_company(contract.id)
+        events._wms_check_company_follows_contract()
         return events
 
     def write(self, vals):
+        if "contract_id" in vals:
+            self._wms_check_contract_company(vals["contract_id"])
         if not has_evidence_write_capability(self):
             if "invoice_line_id" in vals:
                 raise UserError(_("Only billing links a service to an invoice line."))
             self._wms_check_not_billed()
-        return super().write(vals)
+        res = super().write(vals)
+        if "company_id" in vals:
+            self._wms_check_company_follows_contract()
+        return res
 
     def unlink(self):
         self._wms_check_not_billed()
         return super().unlink()
+
+    def _wms_check_contract_company(self, contract_id):
+        """Une prestation suit la société de son contrat, qui la facture : la
+        règle des sociétés ne filtre qu'avant l'écriture, la société du contrat
+        visé se contrôle donc ici, comme pour un tarif."""
+        if not self.env.su:
+            self.env["wms.tariff.config"]._wms_check_contract_access(contract_id)
+
+    def _wms_check_company_follows_contract(self):
+        """La société d'une prestation est celle de son contrat. Le champ lié, en
+        lecture seule, n'a pas d'inverse : une valeur écrite directement serait
+        gardée telle quelle, d'où ce contrôle sur les prestations écrites."""
+        if not self.env.su and self.sudo().filtered(
+            lambda event: event.company_id != event.contract_id.company_id
+        ):
+            raise AccessError(_("The company of a service always follows its contract."))
 
     def _wms_billed(self):
         """Les prestations portées par une facture non annulée."""

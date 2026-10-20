@@ -3,3 +3,4 @@ from . import test_pallet_open
 from . import test_traceability_alert  # noqa: F401
 from . import test_view_expressions
 from . import test_quarantine
+from . import test_company_move  # noqa: F401

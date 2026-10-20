@@ -179,6 +179,89 @@ class TestBillingCompanyIsolation(TransactionCase):
             draft.write({"contract_id": self.contract_b.id})
         self.assertEqual(draft.contract_id, contract_c)
 
+    def test_a_service_cannot_be_put_on_another_company_contract(self):
+        """La règle ne filtre qu'avant l'écriture : une prestation de A ne passe
+        pas au contrat de B, facturée par B, et ne s'y crée pas."""
+        proposer_a = new_test_user(
+            self.env,
+            login="billing_isolation_proposer_a",
+            groups="base.group_user,wms_security.group_tariff_propose",
+            company_id=self.company_a.id,
+            company_ids=[Command.set(self.company_a.ids)],
+        )
+        Event = self.env["wms.service.event"].with_user(proposer_a)
+        with self.assertRaises(AccessError):
+            self.event_a.with_user(proposer_a).write({"contract_id": self.contract_b.id})
+        self.assertEqual(self.event_a.contract_id, self.contract_a)
+        with self.assertRaises(AccessError):
+            Event.create({"catalog_id": self.catalog.id, "contract_id": self.contract_b.id})
+        # Un autre contrat de A : la prestation y passe.
+        owner_c = self.env["res.partner"].create({"name": "Client C prestation"})
+        contract_c = self.env["contract.contract"].create(
+            {"name": "Contrat C", "partner_id": owner_c.id, "company_id": self.company_a.id}
+        )
+        self.event_a.with_user(proposer_a).write({"contract_id": contract_c.id})
+        self.assertEqual(self.event_a.contract_id, contract_c)
+        created = Event.create({"catalog_id": self.catalog.id, "contract_id": contract_c.id})
+        self.assertEqual(created.company_id, self.company_a)
+        # Le superutilisateur garde la main.
+        self.event_a.write({"contract_id": self.contract_b.id})
+        self.assertEqual(self.event_a.company_id, self.company_b)
+
+    def test_a_contract_does_not_move_to_a_company_out_of_reach(self):
+        """Un contrat brouillon ne passe pas dans une société où son auteur ne
+        travaille pas : ses prestations, de société liée, l'y suivraient."""
+        manager_a = new_test_user(
+            self.env,
+            login="billing_isolation_manager_a",
+            groups="base.group_user,account.group_account_manager",
+            company_id=self.company_a.id,
+            company_ids=[Command.set(self.company_a.ids)],
+        )
+        owner_d = self.env["res.partner"].create({"name": "Client D prestation"})
+        contract_d = self.env["contract.contract"].create(
+            {"name": "Contrat D", "partner_id": owner_d.id, "company_id": self.company_a.id}
+        )
+        event_d = self.env["wms.service.event"].create(
+            {"catalog_id": self.catalog.id, "contract_id": contract_d.id}
+        )
+        with self.assertRaises(AccessError):
+            contract_d.with_user(manager_a).write({"company_id": self.company_b.id})
+        self.assertEqual(event_d.company_id, self.company_a)
+        # Dans les sociétés choisies, le changement reste possible.
+        manager_a.company_ids = [Command.set((self.company_a | self.company_b).ids)]
+        contract_d.with_user(manager_a).with_context(
+            allowed_company_ids=(self.company_a | self.company_b).ids
+        ).write({"company_id": self.company_b.id})
+        self.assertEqual(event_d.company_id, self.company_b)
+
+    def test_a_service_company_cannot_be_written_directly(self):
+        """Le champ lié en lecture seule n'a pas d'inverse : une société écrite
+        directement serait gardée sans toucher au contrat."""
+        proposer_a = new_test_user(
+            self.env,
+            login="billing_isolation_proposer_direct",
+            groups="base.group_user,wms_security.group_tariff_propose",
+            company_id=self.company_a.id,
+            company_ids=[Command.set(self.company_a.ids)],
+        )
+        event = self.event_a.with_user(proposer_a)
+        with self.assertRaises(AccessError):
+            event.write({"company_id": self.company_b.id})
+        self.assertEqual(self.event_a.company_id, self.company_a)
+        # À la création, la société passée ne l'emporte pas sur le contrat.
+        created = event.create(
+            {
+                "catalog_id": self.catalog.id,
+                "contract_id": self.contract_a.id,
+                "company_id": self.company_b.id,
+            }
+        )
+        created.invalidate_recordset(["company_id"])
+        self.assertEqual(created.company_id, self.company_a)
+        event.write({"company_id": self.company_a.id})
+        self.assertEqual(self.event_a.company_id, self.company_a)
+
     def test_selected_companies_decide_what_is_visible(self):
         """Une utilisatrice des deux sociétés ne voit que celles qu'elle a cochées."""
         user_ab = new_test_user(

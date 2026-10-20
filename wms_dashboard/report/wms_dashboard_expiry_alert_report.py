@@ -57,14 +57,14 @@ class WmsDashboardExpiryAlertReport(models.AbstractModel):
             "data": data or {},
         }
 
-    def _write_alert_section(self, sheet, row, title, lines, bold, number_fmt):
+    def _write_alert_section(self, sheet, row, title, lines, bold, number_fmt, date_fmt):
         sheet.write(row, 0, title, bold)
         row += 1
         if not lines:
             sheet.write(row, 0, "Aucune ligne.")
             return row + 2
         for line in lines:
-            sheet.write(row, 0, line.expiry_date.isoformat())
+            sheet.write_datetime(row, 0, line.expiry_date, date_fmt)
             sheet.write(row, 1, line.lot_id.name or "")
             sheet.write(row, 2, line.product_id.display_name)
             sheet.write(row, 3, line.pallet_id.name or "")
@@ -81,6 +81,9 @@ class WmsDashboardExpiryAlertReport(models.AbstractModel):
 
         bold = workbook.add_format({"bold": True})
         number_fmt = workbook.add_format({"num_format": "#,##0"})
+        # Format intégré 14 : la date courte qu'Excel affiche selon la langue
+        # du lecteur.
+        date_fmt = workbook.add_format({"num_format": 14})
 
         sheet = workbook.add_worksheet("Alerte péremption")
         sheet.set_column(0, 0, 15)  # DLC
@@ -99,9 +102,11 @@ class WmsDashboardExpiryAlertReport(models.AbstractModel):
             sheet.write(row, col, header, bold)
         row += 1
 
-        row = self._write_alert_section(sheet, row, "Produits périmés", expired, bold, number_fmt)
+        row = self._write_alert_section(
+            sheet, row, "Produits périmés", expired, bold, number_fmt, date_fmt
+        )
         self._write_alert_section(
             sheet, row,
             f"Produits proches péremption (J+{self._alert_days()})",
-            near_expiry, bold, number_fmt,
+            near_expiry, bold, number_fmt, date_fmt,
         )

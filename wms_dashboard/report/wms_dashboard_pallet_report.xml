@@ -41,7 +41,7 @@
                                         <td><span t-out="pallet.product_id.display_name"/></td>
                                         <td class="text-end"><span t-out="pallet.carton_qty" t-options="{'widget': 'integer'}"/></td>
                                         <td><span t-out="'Oui' if pallet.is_open else 'Non'"/></td>
-                                        <td><span t-out="pallet.expiry_date or ''"/></td>
+                                        <td><span t-field="pallet.expiry_date"/></td>
                                         <td><span t-out="pallet.location_id.complete_name or ''"/></td>
                                     </tr>
                                 </t>

@@ -242,6 +242,24 @@ class StockPicking(models.Model):
         self.ensure_one()
         return self.move_ids[:1].partner_id or self.partner_id
 
+    def _wms_move_first_lines(self):
+        """Première ligne de chaque mouvement, dans l'ordre des lignes du BL.
+
+        Un mouvement servi par plusieurs palettes a une ligne par palette ;
+        sa quantité demandée, qui est celle du mouvement, ne s'imprime que sur
+        la première : répétée, elle se lirait comme une demande multipliée.
+        Une ligne sans mouvement reste sa propre première ligne.
+        """
+        self.ensure_one()
+        first_lines = self.env["stock.move.line"]
+        seen_moves = self.env["stock.move"]
+        for move_line in self.move_line_ids:
+            if move_line.move_id and move_line.move_id in seen_moves:
+                continue
+            seen_moves |= move_line.move_id
+            first_lines |= move_line
+        return first_lines
+
     @api.model
     def _wms_lot_expiry(self, lot, package=None):
         """DLC d'un lot pour une ligne du BL.

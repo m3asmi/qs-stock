@@ -17,7 +17,18 @@
                 <!-- doc_lang: partner lang if active, else pre-validated report_lang (never fr_FR) -->
                 <t t-set="doc_lang" t-value="o.partner_id.lang if (o.partner_id.lang and o.partner_id.lang in installed_lang_codes) else report_lang" />
                 <t t-set="doc_dir" t-value="'rtl' if doc_lang.startswith('ar') else 'ltr'" />
-                <t t-call="web.external_layout" t-lang="doc_lang">
+                <!-- Tout le document dans la langue du client, comme les rapports
+                     natifs : le corps d'un t-call est rendu dans le contexte de
+                     l'appelant, si bien qu'un t-lang posé sur web.external_layout
+                     laissait dates et nombres dans la langue de l'imprimeur. -->
+                <t t-call="wms_reports.report_wms_delivery_note_document" t-lang="doc_lang" />
+            </t>
+        </t>
+    </template>
+
+    <template id="report_wms_delivery_note_document">
+        <t t-set="o" t-value="o.with_context(lang=doc_lang)" />
+                <t t-call="web.external_layout">
                     <!-- Scoped RTL styles — applied only when dir=rtl -->
                     <t t-if="doc_dir == 'rtl'">
                         <style>
@@ -38,7 +49,10 @@
                                 </p>
                                 <p>
                                     <strong>Date :</strong>
-                                    <span t-field="o.date_done" />
+                                    <!-- Un BL non validé est daté de sa date prévue,
+                                         comme le bordereau transporteur. -->
+                                    <span t-if="o.date_done" t-field="o.date_done" />
+                                    <span t-else="" t-field="o.scheduled_date" />
                                 </p>
                                 <p t-if="o.origin">
                                     <strong>Origine :</strong>
@@ -127,9 +141,11 @@
                                 </p>
                             </div>
                             <div class="col-6">
+                                <!-- Un champ Float ne distingue pas 0 °C d'une mesure
+                                     non saisie : la ligne reste masquée à 0. -->
                                 <p t-if="o.wms_temperature">
                                     <strong>Température relevée :</strong>
-                                    <span t-out="o.wms_temperature" /> °C
+                                    <span t-field="o.wms_temperature" /> °C
                                 </p>
                                 <p>
                                     <strong>Référence demande client :</strong>
@@ -177,6 +193,7 @@
                                      opposable. Le picking est déjà l'unité d'expédition ;
                                      ses lignes lui appartiennent toutes. Un transfert
                                      multi-propriétaires est signalé en en-tête. -->
+                                <t t-set="wms_first_lines" t-value="o._wms_move_first_lines()" />
                                 <t t-foreach="o.move_line_ids" t-as="ml">
                                     <t t-if="True">
                                         <!-- DLC systématique — wms.pallet.lot est la seule
@@ -202,8 +219,9 @@
                                                 <span t-field="ml.product_id.name" />
                                             </td>
                                             <td class="text-end">
-                                                <!-- O19: reserved_qty removed; demanded qty from parent move -->
-                                                <span t-field="ml.move_id.product_uom_qty" />
+                                                <!-- O19: reserved_qty removed; demanded qty from parent move,
+                                                     printed once per move, on its first line -->
+                                                <span t-if="ml in wms_first_lines" t-field="ml.move_id.product_uom_qty" />
                                             </td>
                                             <td class="text-end">
                                                 <!-- O19: qty_done renamed to quantity -->
@@ -216,7 +234,7 @@
                                                 <span t-if="ml.lot_id" t-field="ml.lot_id.name" />
                                             </td>
                                             <td>
-                                                <span t-if="wms_dlc" t-out="wms_dlc" />
+                                                <span t-if="wms_dlc" t-out="wms_dlc" t-options="{'widget': 'date'}" />
                                             </td>
                                         </tr>
                                     </t>
@@ -286,7 +304,5 @@
                         </div>
                     </div>
                 </t>
-            </t>
-        </t>
     </template>
 </odoo>

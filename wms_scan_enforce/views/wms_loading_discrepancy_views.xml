@@ -13,8 +13,8 @@
                 <field name="request_id" readonly="1" optional="show"/>
                 <field name="product_id" readonly="1" optional="show"/>
                 <field name="dimension" readonly="1"/>
-                <field name="requested_value" readonly="1"/>
-                <field name="loaded_value" readonly="1"/>
+                <field name="requested_display" string="Demandé"/>
+                <field name="loaded_display" string="Chargé"/>
                 <!-- Seul champ saisissable : le motif, et seulement tant que
                      l'écart est à traiter. -->
                 <field name="acceptance_reason" readonly="state != 'open'"/>
@@ -61,8 +61,8 @@
                     <group>
                         <group string="Écart constaté">
                             <field name="dimension" readonly="1"/>
-                            <field name="requested_value" readonly="1"/>
-                            <field name="loaded_value" readonly="1"/>
+                            <field name="requested_display" string="Demandé"/>
+                            <field name="loaded_display" string="Chargé"/>
                             <field name="product_id" readonly="1"/>
                         </group>
                         <group string="Origine">

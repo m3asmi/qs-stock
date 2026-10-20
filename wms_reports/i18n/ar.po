@@ -16,79 +16,79 @@ msgstr ""
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
 
 #. module: wms_reports
-#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
 msgid "Bon de livraison"
 msgstr "وصل التسليم"
 
 #. module: wms_reports
-#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
 msgid "Référence"
 msgstr "المرجع"
 
 #. module: wms_reports
-#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
 #: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_stock_by_client
 #: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
 msgid "Date"
 msgstr "التاريخ"
 
 #. module: wms_reports
-#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
 msgid "Origine"
 msgstr "المصدر"
 
 #. module: wms_reports
-#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
 msgid "Client (Propriétaire)"
 msgstr "العميل (المالك)"
 
 #. module: wms_reports
-#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
 msgid "Photo"
 msgstr "صورة"
 
 #. module: wms_reports
-#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
 msgid "Référence interne"
 msgstr "المرجع الداخلي"
 
 #. module: wms_reports
-#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
 msgid "Produit"
 msgstr "المنتج"
 
 #. module: wms_reports
-#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
 msgid "Qté demandée"
 msgstr "الكمية المطلوبة"
 
 #. module: wms_reports
-#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
 msgid "Qté faite"
 msgstr "الكمية المنجزة"
 
 #. module: wms_reports
-#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
 msgid "Unité"
 msgstr "الوحدة"
 
 #. module: wms_reports
-#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
 msgid "Lot / N° de série"
 msgstr "الدفعة / رقم التسلسل"
 
 #. module: wms_reports
-#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
 msgid "Aucun mouvement de stock."
 msgstr "لا توجد حركات مخزون."
 
 #. module: wms_reports
-#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
 msgid "Signature Expéditeur"
 msgstr "توقيع المرسل"
 
 #. module: wms_reports
-#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
 msgid "Signature Destinataire"
 msgstr "توقيع المستلم"
 
@@ -98,7 +98,7 @@ msgid "Stock par client"
 msgstr "المخزون حسب العميل"
 
 #. module: wms_reports
-#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
 #: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_stock_by_client
 #: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
 msgid "Client"

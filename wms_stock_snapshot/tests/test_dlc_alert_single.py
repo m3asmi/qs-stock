@@ -211,6 +211,15 @@ class TestDlcAlertSingle(SnapshotFixtureMixin, TransactionCase):
         self.assertNotIn("7 jours", body)
         self.assertNotIn("plus de date", body)
 
+    def test_the_activity_summary_reads_the_date_in_the_user_language(self):
+        self.env["res.lang"]._activate_lang("fr_FR")
+        lot = self._wms_dlc_lot(self.product_dlc, "LOT-RESUME-FR", 3)
+        expiry = self.env["wms.pallet.lot"].search([("lot_id", "=", lot.id)]).expiry_date
+        self.Snapshot.with_context(lang="fr_FR").action_run_dlc_alert()
+        summary = self._open_activities(lot).summary
+        self.assertIn(expiry.strftime("%d/%m/%Y"), summary)
+        self.assertNotIn(expiry.isoformat(), summary)
+
     # 6. Une seule tâche planifiée active lance le contrôle de traçabilité
     def test_one_active_cron_runs_the_traceability_check(self):
         pallet_cron = self.env.ref("wms_pallet.ir_cron_missing_traceability_alert")

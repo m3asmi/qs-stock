@@ -265,7 +265,7 @@
                             <div class="wms-popover-product-row">
                                 <span class="wms-popover-product-name" t-out="product.name"/>
                                 <span class="wms-popover-product-qty">
-                                    <t t-out="product.qty"/>
+                                    <t t-out="product.qty_display"/>
                                 </span>
                             </div>
                             <div
@@ -288,7 +288,7 @@
                                 <div class="wms-popover-owner-row">
                                     <span class="wms-popover-owner-name" t-out="owner.name"/>
                                     <span class="wms-popover-owner-qty">
-                                        <t t-out="owner.qty"/>
+                                        <t t-out="owner.qty_display"/>
                                     </span>
                                 </div>
                             </t>

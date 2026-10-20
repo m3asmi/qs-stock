@@ -987,8 +987,8 @@ msgstr "Palettes"
 
 #. module: wms_reception_listing
 #: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
-msgid "Reception"
-msgstr "Réception"
+msgid "<span class=\"o_stat_text\">Reception</span>"
+msgstr "<span class=\"o_stat_text\">Réception</span>"
 
 #. module: wms_reception_listing
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__target_listing_id

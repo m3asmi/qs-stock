@@ -26,7 +26,7 @@
             <t t-foreach="docs" t-as="doc">
                 <t t-call="web.external_layout">
                     <div class="page">
-                        <h2>Stock History — <t t-out="doc.history_date"/></h2>
+                        <h2>Stock History — <t t-out="doc.history_date" t-options="{'widget': 'date'}"/></h2>
                         <p>Owners: <t t-out="', '.join(doc.owner_partner_ids.mapped('display_name'))"/></p>
                         <t t-set="doc_lines" t-value="doc._wms_lines()"/>
                         <!-- La colonne Propriétaire ne s'affiche que si les lignes

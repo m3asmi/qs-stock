@@ -19,6 +19,7 @@ from datetime import date
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 from odoo.tests import Form, tagged
+from odoo.tools import format_date
 from odoo.tools.image import image_data_uri
 
 from .common import ReceptionListingCase, make_xlsx
@@ -153,7 +154,9 @@ class TestPalletLabelsAtReception(ReceptionListingCase):
             ],
         )
         html = self._render(package)
-        for text in (pallet.name, "Client Test", "[PA-001] Produit A", "L-LAB-1", "2027-03-31"):
+        # L'étiquette imprime la DLC au format de la langue ; le QR garde l'ISO.
+        expiry = format_date(self.env, date(2027, 3, 31))
+        for text in (pallet.name, "Client Test", "[PA-001] Produit A", "L-LAB-1", expiry):
             self.assertIn(text, html)
         barcode = image_data_uri(
             self.env["ir.actions.report"].barcode(
@@ -199,7 +202,8 @@ class TestPalletLabelsAtReception(ReceptionListingCase):
                 )
                 html = self._render(package)
                 self.assertIn(pallet.name, html)
-                for announced in ("[PA-001] Produit A", "L-LAB-1", "2027-03-31"):
+                expiry = format_date(self.env, date(2027, 3, 31))
+                for announced in ("[PA-001] Produit A", "L-LAB-1", "2027-03-31", expiry):
                     self.assertNotIn(announced, html)
 
     def _template(self, name, **criteria):

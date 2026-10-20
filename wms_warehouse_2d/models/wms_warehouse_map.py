@@ -1,6 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
-from odoo import _, api, models
+from odoo import api, models
+from odoo.tools.misc import format_date, formatLang
 
 #: Seuil d'occupation : « Orange : emplacement partiellement occupé (< 80 %) ;
 #: Rouge : emplacement plein ». En deçà du seuil, l'emplacement est partiel ;
@@ -20,20 +21,22 @@ FILL_STATE_MAP = {
 }
 
 
-def fill_state_label(code):
+def fill_state_label(env, code):
     """Libellé affiché pour un état de remplissage.
 
     Traduit à la lecture, et non figé dans une table : la valeur part en JSON
-    vers le composant du plan, qui la rend telle quelle — sans `_()` ici, le
-    badge affichait « Empty » sous une légende disant « Vide ».
+    vers le composant du plan, qui la rend telle quelle — sans traduction ici,
+    le badge affichait « Empty » sous une légende disant « Vide ». La langue
+    est celle de `env` : une fonction de module n'a ni `self` ni contexte où
+    `_()` la trouverait hors d'une requête HTTP.
     """
     return {
-        "empty": _("Empty"),
-        "full": _("Full"),
-        "partial": _("Partial"),
-        "blocked": _("Blocked"),
-        "unknown": _("Unknown"),
-    }.get(code, _("Unknown"))
+        "empty": env._("Empty"),
+        "full": env._("Full"),
+        "partial": env._("Partial"),
+        "blocked": env._("Blocked"),
+        "unknown": env._("Unknown"),
+    }.get(code, env._("Unknown"))
 
 
 class WmsWarehouseMap(models.AbstractModel):
@@ -144,7 +147,7 @@ class WmsWarehouseMap(models.AbstractModel):
                     "rack": rack,
                     "level": level,
                     "fill_state": bucket,
-                    "fill_state_label": fill_state_label(bucket),
+                    "fill_state_label": fill_state_label(self.env, bucket),
                     "fill_percent": fill_percent,
                     "blocked": blocked,
                     "blocked_reason": self._wms_blocked_reason(loc),
@@ -228,7 +231,7 @@ class WmsWarehouseMap(models.AbstractModel):
                         round(sum(e["fill_percent"] for e in counted) / len(counted))
                     ),
                     "fill_state": bucket,
-                    "fill_state_label": fill_state_label(bucket),
+                    "fill_state_label": fill_state_label(self.env, bucket),
                 }
             )
         return tiles
@@ -407,7 +410,7 @@ class WmsWarehouseMap(models.AbstractModel):
             "wms_relay_kind" in location._fields
             and location.wms_relay_kind == "quarantaine"
         ):
-            return _("Quarantine")
+            return self.env._("Quarantine")
         return ""
 
     @api.model
@@ -485,6 +488,10 @@ class WmsWarehouseMap(models.AbstractModel):
         Chaque ligne porte aussi la DLC la plus proche et la date d'entrée la
         plus ancienne : le métier les exige sur la fiche détaillée, et ce sont
         elles qui disent à l'opérateur ce qui doit sortir en premier.
+
+        Les dates et la quantité partent déjà écrites au format de la langue
+        de l'utilisateur (`qty` reste un nombre, pour les filtres du plan) :
+        le composant les affiche telles quelles.
         """
         product_qty = {}
         for quant in quants:
@@ -495,20 +502,25 @@ class WmsWarehouseMap(models.AbstractModel):
                     "id": pid,
                     "name": pname,
                     "qty": 0.0,
-                    "expiry": "",
-                    "in_date": "",
+                    "expiry": False,
+                    "in_date": False,
                 }
             row = product_qty[pid]
             row["qty"] += quant.quantity
-            row["expiry"] = self._wms_min_date(row["expiry"], self._wms_expiry(quant))
-            row["in_date"] = self._wms_min_date(
-                row["in_date"], self._wms_entry_date(quant)
+            # Comparées brutes : une date déjà formatée ne se trie plus.
+            row["expiry"] = self._wms_min_date(
+                row["expiry"], self._wms_expiry_value(quant)
             )
+            row["in_date"] = self._wms_min_date(row["in_date"], quant.in_date)
 
         sorted_products = sorted(
             product_qty.values(), key=lambda p: p["qty"], reverse=True
-        )
-        return sorted_products[:limit]
+        )[:limit]
+        for row in sorted_products:
+            row["qty_display"] = self._wms_format_qty(row["qty"])
+            row["expiry"] = self._wms_format_date(row["expiry"])
+            row["in_date"] = self._wms_format_date(row["in_date"])
+        return sorted_products
 
     @api.model
     def _wms_min_date(self, current, candidate):
@@ -520,17 +532,36 @@ class WmsWarehouseMap(models.AbstractModel):
         return min(current, candidate)
 
     @api.model
-    def _wms_expiry(self, quant):
+    def _wms_format_date(self, value):
+        """Une date ou une date-heure au format de la langue de l'utilisateur.
+
+        Une date-heure est d'abord ramenée au fuseau de l'utilisateur
+        (`format_date`), sans quoi une entrée de 23 h passait au lendemain.
+        """
+        return format_date(self.env, value) if value else ""
+
+    @api.model
+    def _wms_format_qty(self, quantity):
+        """Une quantité au format de la langue, à la précision des unités."""
+        return formatLang(self.env, quantity, dp="Product Unit")
+
+    @api.model
+    def _wms_expiry_value(self, quant):
         """DLC du lot, quand le suivi des dates de péremption est installé."""
         lot = quant.lot_id
         if not lot or "expiration_date" not in lot._fields:
-            return ""
-        return lot.expiration_date and str(lot.expiration_date)[:10] or ""
+            return False
+        return lot.expiration_date or False
+
+    @api.model
+    def _wms_expiry(self, quant):
+        """DLC du lot, telle qu'elle s'affiche."""
+        return self._wms_format_date(self._wms_expiry_value(quant))
 
     @api.model
     def _wms_entry_date(self, quant):
-        """Date d'entrée du stock dans l'emplacement (champ natif)."""
-        return quant.in_date and str(quant.in_date)[:10] or ""
+        """Date d'entrée du stock dans l'emplacement (champ natif), affichée."""
+        return self._wms_format_date(quant.in_date)
 
     @api.model
     def _wms_pallet_refs_by_package(self, quants):
@@ -587,7 +618,10 @@ class WmsWarehouseMap(models.AbstractModel):
                 owner_qty[oid] = {"id": oid, "name": oname, "qty": 0.0}
             owner_qty[oid]["qty"] += quant.quantity
 
-        return sorted(owner_qty.values(), key=lambda o: o["qty"], reverse=True)
+        owners = sorted(owner_qty.values(), key=lambda o: o["qty"], reverse=True)
+        for owner in owners:
+            owner["qty_display"] = self._wms_format_qty(owner["qty"])
+        return owners
 
     # ------------------------------------------------------------------
     # Fiche de localisation imprimable

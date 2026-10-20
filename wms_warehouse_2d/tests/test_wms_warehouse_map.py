@@ -493,6 +493,19 @@ class TestWmsWarehouseMap(TransactionCase):
             "Un gris muet n'apprend rien : le motif doit accompagner la couleur",
         )
 
+    def test_quarantine_location_states_its_reason(self):
+        """Une position de quarantaine dit pourquoi elle est grise."""
+        if "wms_relay_kind" not in self.env["stock.location"]._fields:
+            self.skipTest("wms_relay_zone absent de cette installation")
+        # Enregistrement en mémoire : le motif ne lit que ses champs, et une
+        # zone relais réelle exige une configuration hors de ce module.
+        location = self.env["stock.location"].new(
+            {"name": "QUAR", "usage": "internal", "wms_relay_kind": "quarantaine"}
+        )
+        self.assertEqual(
+            self.env["wms.warehouse.map"]._wms_blocked_reason(location), "Quarantine"
+        )
+
     def test_chamber_filter_narrows_the_grid(self):
         """Filtre de structure : la chambre retire les cellules des autres chambres."""
         if "wms_chamber_id" not in self.env["stock.location"]._fields:
@@ -598,6 +611,54 @@ class TestWmsWarehouseMap(TransactionCase):
         )[0]
         self.assertIn(b"Fiche de localisation", html)
         self.assertIn(b"PACK-PDF-0", html)
+
+    def test_french_user_reads_dates_quantities_and_states_in_french(self):
+        """Un utilisateur francophone ne lit ni date ISO, ni « 1.0 », ni « Partial »."""
+        self.env["res.lang"]._activate_lang("fr_FR")
+        # La porte de test installe une base en anglais seul : les termes du
+        # module (gabarit de la fiche imprimée compris) sont chargés ici.
+        self.env["ir.module.module"]._load_module_terms(
+            ["wms_warehouse_2d"], ["fr_FR"], overwrite=True
+        )
+        location = self._capped_location("FRDISP", slots=2)
+        package = self.env["stock.package"].create({"name": "PACK-FRDISP"})
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": location.id,
+                "package_id": package.id,
+                "quantity": 1.0,
+                "owner_id": self.owner.id,
+                "in_date": "2026-10-19 10:00:00",
+            }
+        )
+        french = self.MapService.with_context(lang="fr_FR", tz="UTC")
+        result = french.get_map_data()
+        entry = next(e for e in result["locations"] if e["id"] == location.id)
+        tile = next(t for t in result["tiles"] if location.id in t["location_ids"])
+        product = entry["top_products"][0]
+        owner = entry["owner_breakdown"][0]
+
+        self.assertEqual(entry["fill_state"], "partial")
+        self.assertEqual(entry["fill_state_label"], "Partiel")
+        self.assertEqual(tile["fill_state_label"], "Partiel")
+        self.assertEqual(product["in_date"], "19/10/2026")
+        self.assertRegex(product["qty_display"], r"^1(,0+)?$")
+        self.assertRegex(owner["qty_display"], r"^1(,0+)?$")
+        self.assertEqual(product["qty"], 1.0, "la quantite brute sert aux filtres")
+
+        line = french.get_location_sheet_data(location.id)[0]
+        self.assertEqual(line["in_date"], "19/10/2026")
+        html = (
+            self.env["ir.actions.report"]
+            .with_context(lang="fr_FR", tz="UTC")
+            ._render_qweb_html(
+                "wms_warehouse_2d.report_wms_location_sheet", [location.id]
+            )[0]
+            .decode()
+        )
+        self.assertIn("19/10/2026", html)
+        self.assertNotIn("2026-10-19", html)
 
     def test_stock_outside_packages_never_shows_as_empty(self):
         """Un emplacement plafonne mais rempli hors colis ne doit pas verdir.

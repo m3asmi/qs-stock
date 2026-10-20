@@ -65,11 +65,12 @@ class StockLot(models.Model):
         return dict((self.wms_dlc_alerts or {}).get(str(company.id)) or {})
 
     def _wms_dlc_note_alert(self, company, expiry, activity):
-        """Note pour ``company`` la DLC alertée et son activité."""
+        """Note pour ``company`` la DLC alertée (date, ou chaîne déjà notée)
+        et son activité."""
         self.ensure_one()
         alerts = dict(self.wms_dlc_alerts or {})
         alerts[str(company.id)] = {
-            "expiry": fields.Date.to_string(expiry),
+            "expiry": fields.Date.to_string(fields.Date.to_date(expiry)),
             "activity": activity.id if activity else False,
         }
         self._wms_dlc_write_alerts(alerts)

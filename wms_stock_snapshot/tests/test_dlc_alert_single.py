@@ -192,6 +192,23 @@ class TestDlcAlertSingle(SnapshotFixtureMixin, TransactionCase):
         self.assertFalse(self._open_activities(lot))
         self.assertEqual(len(self._mails(lot)), mails_before)
 
+    def test_an_open_activity_is_adopted_by_a_migrated_record(self):
+        """Après 20.0.2.3.0, la note d'une société porte une DLC sans activité ;
+        l'activité ouverte d'avant la mise à jour est adoptée, sans recréer."""
+        lot = self._wms_dlc_lot(self.product_dlc, "LOT-ADOPTEE-MIGREE", 3)
+        self.Snapshot.action_run_dlc_alert()
+        expiry = lot.wms_dlc_alerts[str(self.env.company.id)]["expiry"]
+        activity = self._open_activities(lot)
+        lot._wms_dlc_write_alerts(
+            {str(self.env.company.id): {"expiry": expiry, "activity": False}}
+        )
+        self.Snapshot.action_run_dlc_alert()
+        self.assertEqual(self._open_activities(lot), activity)
+        self.assertEqual(
+            lot.wms_dlc_alerts[str(self.env.company.id)],
+            {"expiry": expiry, "activity": activity.id},
+        )
+
     def test_the_upgrade_keeps_the_alerted_expiry_and_names_the_company(self):
         """20.0.2.3.0 : la DLC alertée, une date par lot, devient celle de la
         société du lot ; le modèle de courriel, en noupdate, cesse de nommer la

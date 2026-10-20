@@ -10,6 +10,8 @@ FLOW-093 (INV-134) : une fois le picking validé, les champs documentaires
 sont figés — une tentative de modification est refusée, et un BL réimprimé
 est identique au premier.
 """
+import lxml.html
+
 from odoo import fields
 from odoo.exceptions import UserError
 from odoo.tests import tagged
@@ -444,6 +446,115 @@ class TestWmsBlDocumentaryFields(TransactionCase):
             picking._wms_lot_expiry(lot),
             fields.Date.to_date("2026-07-15"),
         )
+
+    # ------------------------------------------------------------------
+    # Le BL se lit dans la langue du client
+    # ------------------------------------------------------------------
+    def _make_lot_pallet(self, name, lot, carton_qty, expiry_date):
+        package = self.env["stock.package"].create({"name": name})
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": self.location_stock.id,
+                "quantity": carton_qty,
+                "package_id": package.id,
+                "lot_id": lot.id,
+            }
+        )
+        pallet = self.env["wms.pallet"].create(
+            {
+                "owner_id": self.owner.id,
+                "product_id": self.product.id,
+                "carton_qty": carton_qty,
+                "dimension_id": self.dimension.id,
+                "package_id": package.id,
+                "lot_line_ids": [
+                    (
+                        0,
+                        0,
+                        {
+                            "lot_id": lot.id,
+                            "expiry_date": expiry_date,
+                            "carton_qty": carton_qty,
+                        },
+                    )
+                ],
+            }
+        )
+        pallet.state = "stored"
+        return pallet
+
+    def test_delivery_note_reads_right_in_the_client_language(self):
+        """Un mouvement de 100 servi par deux palettes (60 et 40), en français.
+
+        La quantité demandée est celle du mouvement : imprimée sur chaque
+        palette, elle se lirait 200. La DLC, la température et la date suivent
+        la langue du client ; un BL pas encore validé est daté de sa date
+        prévue, comme le bordereau transporteur.
+        """
+        self.env["res.lang"]._activate_lang("fr_FR")
+        self.owner.lang = "fr_FR"
+        lot = self.env["stock.lot"].create(
+            {"name": "LOT-BL-232", "product_id": self.product.id}
+        )
+        pallets = [
+            self._make_lot_pallet("PK-BL-232-60", lot, 60, "2027-03-01"),
+            self._make_lot_pallet("PK-BL-232-40", lot, 40, "2027-03-01"),
+        ]
+        picking = self._make_picking()
+        move = self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": self.product.id,
+                "product_uom_qty": 100,
+                "uom_id": self.product.uom_id.id,
+                "location_id": self.location_stock.id,
+                "location_dest_id": self.location_output.id,
+                "state": "assigned",
+            }
+        )
+        for pallet in pallets:
+            self.env["stock.move.line"].create(
+                {
+                    "picking_id": picking.id,
+                    "move_id": move.id,
+                    "product_id": self.product.id,
+                    "uom_id": self.product.uom_id.id,
+                    "location_id": self.location_stock.id,
+                    "location_dest_id": self.location_output.id,
+                    "package_id": pallet.package_id.id,
+                    "lot_id": lot.id,
+                    "quantity": pallet.carton_qty,
+                }
+            )
+        # Après les mouvements : la date prévue du picking se calcule sur eux.
+        picking.write(
+            {"scheduled_date": "2026-11-05 12:00:00", "wms_temperature": -18.5}
+        )
+        self.assertFalse(picking.date_done)
+
+        # Imprimé par un utilisateur anglophone : le document suit le client.
+        html, _mime = (
+            self.env["ir.actions.report"]
+            .with_context(lang="en_US")
+            ._render_qweb_html("wms_reports.report_wms_delivery_note", picking.ids)
+        )
+        html = html.decode("utf-8")
+        root = lxml.html.fromstring(html)
+        rows = root.xpath("(//table[contains(@class, 'table-bordered')])[1]/tbody/tr")
+        self.assertEqual(len(rows), 2, "une ligne par palette")
+        cells = [[td.text_content().strip() for td in row.xpath("./td")] for row in rows]
+        self.assertEqual(
+            [row[3] for row in cells],
+            ["100,00", ""],
+            "la quantité demandée du mouvement ne s'imprime qu'une fois",
+        )
+        self.assertEqual([row[4] for row in cells], ["60,00", "40,00"])
+        self.assertEqual([row[7] for row in cells], ["01/03/2027", "01/03/2027"])
+        self.assertNotIn("2027-03-01", html)
+        self.assertIn("05/11/2026", html, "un BL non validé porte sa date prévue")
+        self.assertIn("18,5", html)
+        self.assertNotIn("18.5", html)
 
     # ------------------------------------------------------------------
     # FLOW-093 / INV-134 — champs documentaires figés après validation

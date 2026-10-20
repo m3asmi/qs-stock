@@ -15,7 +15,7 @@
         s'y greffe.
     -->
     <template id="report_wms_delivery_note_discrepancy"
-              inherit_id="wms_reports.report_wms_delivery_note">
+              inherit_id="wms_reports.report_wms_delivery_note_document">
         <xpath expr="//div[hasclass('row', 'mt-5')]" position="before">
             <t t-set="wms_accepted_gaps"
                t-value="o._wms_accepted_loading_discrepancies()"/>
@@ -36,8 +36,10 @@
                             <t t-foreach="wms_accepted_gaps" t-as="wms_gap">
                                 <tr>
                                     <td t-out="o._wms_discrepancy_dimension_label(wms_gap.dimension)"/>
-                                    <td t-out="wms_gap.requested_value"/>
-                                    <td t-out="wms_gap.loaded_value"/>
+                                    <!-- Une DLC au format de la langue du document
+                                         (`o` y est lu) ; l'écart enregistré la garde en ISO. -->
+                                    <td t-out="o._wms_gap_display_value(wms_gap.dimension, wms_gap.requested_value)"/>
+                                    <td t-out="o._wms_gap_display_value(wms_gap.dimension, wms_gap.loaded_value)"/>
                                     <td t-out="wms_gap.accepted_by_id.display_name"/>
                                     <td t-out="wms_gap.acceptance_reason"/>
                                 </tr>

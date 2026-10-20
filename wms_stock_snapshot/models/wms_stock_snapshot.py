@@ -9,6 +9,7 @@ import pytz
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
+from odoo.tools.misc import format_date
 
 _logger = logging.getLogger(__name__)
 
@@ -860,7 +861,7 @@ class WmsStockSnapshot(models.Model):
                 activity_type_id=alert_type.id,
                 summary=_("DLC: %(lot)s expire le %(date)s") % {
                     "lot": lot.name,
-                    "date": fields.Date.to_string(expiry),
+                    "date": format_date(self.env, expiry),
                 },
                 date_deadline=expiry,
                 user_id=responsible_user.id if responsible_user else self.env.uid,

@@ -12,7 +12,10 @@ reports are staff-only (stock.group_stock_user), not portal-exposed, so the
 portal record-rule scenario (FLOW-096) stays entirely inside
 ``test_dashboard_portal_isolation.py``.
 """
-from datetime import timedelta
+import io
+from datetime import datetime, timedelta
+
+import openpyxl
 
 from odoo import fields
 from odoo.tests.common import TransactionCase
@@ -291,6 +294,74 @@ class TestDashboardClientReportsRenderReadOnly(TestDashboardClientReportsBase):
         self.assertTrue(html, "expiry alert PDF render returned empty HTML")
         self.assertTrue(xlsx, "expiry alert XLSX render returned empty content")
         self._assert_no_stock_side_effect(pallet_count, lot_count)
+
+    def test_expiry_dates_read_in_the_user_language(self):
+        """Une DLC remise au client s'écrit dans sa langue, jamais en ISO."""
+        self.env["res.lang"]._activate_lang("fr_FR")
+        reports = self.env["ir.actions.report"].with_context(lang="fr_FR")
+        data = {
+            "owner_id": self.owner_a.id,
+            "owner_name": self.owner_a.name,
+            "only_in_stock": False,
+        }
+        expected = {
+            "wms_dashboard.report_wms_dashboard_expiry_alert": (
+                self.expired_date,
+                self.near_date,
+            ),
+            "wms_dashboard.report_wms_dashboard_dlc_situation": (
+                self.expired_date,
+                self.near_date,
+                self.far_date,
+            ),
+            "wms_dashboard.report_wms_dashboard_month_end": (
+                self.expired_date,
+                self.near_date,
+                self.far_date,
+            ),
+            "wms_dashboard.report_wms_dashboard_pallet_situation": (
+                self.pallet_a.expiry_date,
+            ),
+        }
+        for report_name, dates in expected.items():
+            with self.subTest(report=report_name):
+                html, _mime = reports._render_qweb_html(report_name, [], data=data)
+                html = html.decode()
+                for day in dates:
+                    self.assertIn(day.strftime("%d/%m/%Y"), html)
+                for day in (self.expired_date, self.near_date, self.far_date):
+                    self.assertNotIn(day.isoformat(), html)
+
+    def test_xlsx_expiry_dates_are_excel_dates(self):
+        """Une DLC est une vraie date Excel, que le tableur affiche dans sa langue."""
+        data = {
+            "owner_id": self.owner_a.id,
+            "owner_name": self.owner_a.name,
+            "only_in_stock": False,
+        }
+        expected = {
+            "wms_dashboard.report_wms_dashboard_expiry_alert": self.near_date,
+            "wms_dashboard.report_wms_dashboard_dlc_situation": self.near_date,
+            "wms_dashboard.report_wms_dashboard_month_end": self.near_date,
+            "wms_dashboard.report_wms_dashboard_pallet_situation": (
+                self.pallet_a.expiry_date
+            ),
+        }
+        isos = {
+            day.isoformat() for day in (self.expired_date, self.near_date, self.far_date)
+        }
+        for report_name, day in expected.items():
+            with self.subTest(report=report_name):
+                content, _fmt = self.env["ir.actions.report"]._render_xlsx(
+                    report_name, [], data
+                )
+                sheet = openpyxl.load_workbook(io.BytesIO(content)).active
+                values = [cell.value for row in sheet.iter_rows() for cell in row]
+                dates = {
+                    value.date() for value in values if isinstance(value, datetime)
+                }
+                self.assertIn(day, dates)
+                self.assertFalse(isos & {v for v in values if isinstance(v, str)})
 
     def test_no_account_move_line_created_by_any_new_report(self):
         """Regression 4 : no report recomputes a billing amount."""

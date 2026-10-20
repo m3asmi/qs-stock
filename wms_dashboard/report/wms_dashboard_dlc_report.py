@@ -58,6 +58,9 @@ class WmsDashboardDlcReport(models.AbstractModel):
 
         bold = workbook.add_format({"bold": True})
         number_fmt = workbook.add_format({"num_format": "#,##0"})
+        # Format intégré 14 : la date courte qu'Excel affiche selon la langue
+        # du lecteur.
+        date_fmt = workbook.add_format({"num_format": 14})
 
         sheet = workbook.add_worksheet("Situation DLC")
         sheet.set_column(0, 0, 15)  # DLC
@@ -81,7 +84,7 @@ class WmsDashboardDlcReport(models.AbstractModel):
             return
 
         for line in lines:
-            sheet.write(row, 0, line.expiry_date.isoformat())
+            sheet.write_datetime(row, 0, line.expiry_date, date_fmt)
             sheet.write(row, 1, line.lot_id.name or "")
             sheet.write(row, 2, line.product_id.display_name)
             sheet.write(row, 3, line.pallet_id.name or "")

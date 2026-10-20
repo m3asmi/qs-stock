@@ -3,6 +3,7 @@
 from . import test_wms_scan_enforce
 from . import test_urgent_change_scan
 from . import test_loading_control
+from . import test_load_expiry_message
 from . import test_scan_product_photo
 from . import test_camera_mount_guard
 from . import test_unscanned_digest

@@ -59,8 +59,8 @@
                               decoration-muted="state == 'resolved'">
                             <field name="dimension"/>
                             <field name="product_id"/>
-                            <field name="requested_value"/>
-                            <field name="loaded_value"/>
+                            <field name="requested_display" string="Demandé"/>
+                            <field name="loaded_display" string="Chargé"/>
                             <field name="acceptance_reason"/>
                             <field name="accepted_by_id"/>
                             <field name="state" widget="badge"/>

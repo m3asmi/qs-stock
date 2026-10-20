@@ -62,6 +62,7 @@ from markupsafe import Markup
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
+from odoo.tools.misc import format_date
 
 from .wms_loading_discrepancy import DIMENSIONS, _INTERNAL_WRITE_KEY
 
@@ -560,8 +561,12 @@ class StockPicking(models.Model):
                 "dimension": _DIMENSION_LABELS.get(
                     vals["dimension"], vals["dimension"]
                 ),
-                "requested": vals.get("requested_value") or "—",
-                "loaded": vals.get("loaded_value") or "—",
+                "requested": self._wms_gap_display_value(
+                    vals["dimension"], vals.get("requested_value")
+                ),
+                "loaded": self._wms_gap_display_value(
+                    vals["dimension"], vals.get("loaded_value")
+                ),
             }
             for vals in blocking
         )
@@ -923,6 +928,28 @@ class StockPicking(models.Model):
             "requested_value": requested,
             "loaded_value": loaded,
         }
+
+    @api.model
+    def _wms_gap_display_value(self, dimension, value):
+        """Une valeur d'écart telle qu'on la montre : une DLC au format de la langue.
+
+        L'écart enregistré garde la date ISO, car elle entre dans son identité
+        (``_wms_match_key``) : formatée à l'enregistrement, une acceptation
+        ne couvrirait plus le même écart relu dans une autre langue. Seul
+        l'affichage la formate ; un texte qui n'est pas une date (« aucune
+        DLC ») passe tel quel.
+        """
+        if not value:
+            return "—"
+        if dimension != "expiry":
+            return value
+        shown = []
+        for part in value.split(", "):
+            try:
+                shown.append(format_date(self.env, fields.Date.to_date(part)))
+            except ValueError:
+                shown.append(part)
+        return ", ".join(shown)
 
     def _wms_fmt_qty(self, quantity):
         """Un nombre de cartons se lit en entier quand il en est un."""

@@ -49,6 +49,9 @@ class WmsDashboardPalletReport(models.AbstractModel):
 
         bold = workbook.add_format({"bold": True})
         number_fmt = workbook.add_format({"num_format": "#,##0"})
+        # Format intégré 14 : la date courte qu'Excel affiche selon la langue
+        # du lecteur.
+        date_fmt = workbook.add_format({"num_format": 14})
 
         sheet = workbook.add_worksheet("Palettes par lot")
         sheet.set_column(0, 0, 20)  # Palette
@@ -78,6 +81,7 @@ class WmsDashboardPalletReport(models.AbstractModel):
             sheet.write(row, 2, pallet.product_id.display_name)
             sheet.write(row, 3, pallet.carton_qty, number_fmt)
             sheet.write(row, 4, "Oui" if pallet.is_open else "Non")
-            sheet.write(row, 5, pallet.expiry_date.isoformat() if pallet.expiry_date else "")
+            if pallet.expiry_date:
+                sheet.write_datetime(row, 5, pallet.expiry_date, date_fmt)
             sheet.write(row, 6, pallet.location_id.complete_name or "")
             row += 1

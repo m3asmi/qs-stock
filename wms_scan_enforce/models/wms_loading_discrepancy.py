@@ -123,6 +123,16 @@ class WmsLoadingDiscrepancy(models.Model):
         readonly=True,
         help="Ce que le chargement physique porte sur cette dimension.",
     )
+    # Lecture seule, non stockée : la valeur enregistrée, une DLC au format de
+    # la langue de l'utilisateur.
+    requested_display = fields.Char(
+        string="Valeur demandée",
+        compute="_compute_value_display",
+    )
+    loaded_display = fields.Char(
+        string="Valeur chargée",
+        compute="_compute_value_display",
+    )
     state = fields.Selection(
         selection=[
             ("open", "À traiter"),
@@ -242,14 +252,29 @@ class WmsLoadingDiscrepancy(models.Model):
     # Lecture
     # ------------------------------------------------------------------
     @api.depends("dimension", "requested_value", "loaded_value")
+    @api.depends_context("lang")
     def _compute_display_name(self):
         labels = dict(DIMENSIONS)
         for gap in self:
             gap.display_name = _(
                 "%(dimension)s : demandé %(requested)s, chargé %(loaded)s",
                 dimension=labels.get(gap.dimension, gap.dimension or ""),
-                requested=gap.requested_value or "—",
-                loaded=gap.loaded_value or "—",
+                requested=gap.requested_display,
+                loaded=gap.loaded_display,
+            )
+
+    @api.depends("dimension", "requested_value", "loaded_value")
+    @api.depends_context("lang")
+    def _compute_value_display(self):
+        """Les valeurs enregistrées restent ISO (clé de rapprochement) ; on les
+        lit au format de la langue, comme le message de validation."""
+        pickings = self.env["stock.picking"]
+        for gap in self:
+            gap.requested_display = pickings._wms_gap_display_value(
+                gap.dimension, gap.requested_value
+            )
+            gap.loaded_display = pickings._wms_gap_display_value(
+                gap.dimension, gap.loaded_value
             )
 
     def _wms_match_key(self):

@@ -35,7 +35,7 @@
                             <t t-if="docs">
                                 <t t-foreach="docs" t-as="line">
                                     <tr>
-                                        <td><span t-out="line.expiry_date"/></td>
+                                        <td><span t-field="line.expiry_date"/></td>
                                         <td><span t-out="line.lot_id.name or ''"/></td>
                                         <td><span t-out="line.product_id.display_name"/></td>
                                         <td><span t-out="line.pallet_id.name or ''"/></td>

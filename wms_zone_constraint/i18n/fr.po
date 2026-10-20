@@ -66,6 +66,11 @@ msgid "Attachment Count"
 msgstr "Nombre de pièces jointes"
 
 #. module: wms_zone_constraint
+#: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__can_cancel
+msgid "Can Cancel"
+msgstr "Peut annuler"
+
+#. module: wms_zone_constraint
 #. odoo-python
 #: code:addons/wms_zone_constraint/models/stock_move.py:0
 msgid "Cannot move product '%(product)s' (storage category: %(prod_cat)s) into zone '%(zone)s' (zone category: %(zone_cat)s). These storage categories are incompatible."
@@ -325,6 +330,12 @@ msgstr "Nombre de messages avec des erreurs d'envoi"
 
 #. module: wms_zone_constraint
 #. odoo-python
+#: code:addons/wms_zone_constraint/models/wms_zone_derogation.py:0
+msgid "Only a user allowed to authorise sanitary derogations can cancel this derogation; a requester can cancel only his own draft."
+msgstr "Seul un utilisateur habilité à autoriser les dérogations sanitaires peut annuler cette dérogation ; un demandeur ne peut annuler que son propre brouillon."
+
+#. module: wms_zone_constraint
+#. odoo-python
 #: code:addons/wms_zone_constraint/models/res_config_settings.py:0
 msgid "Only contacts of internal users can receive the forbidden zone refusals, since the digest names several clients' goods: %s"
 msgstr "Seuls les contacts d'utilisateurs internes peuvent recevoir les refus en zone interdite, car le relevé nomme les marchandises de plusieurs clients : %s"
@@ -473,6 +484,12 @@ msgid "Uncheck to disable this category without deleting it (useful during data 
 msgstr "Décochez pour désactiver cette catégorie sans la supprimer (utile lors d'une migration de données, pour contourner la contrainte de zone)."
 
 #. module: wms_zone_constraint
+#. odoo-python
+#: code:addons/wms_zone_constraint/models/wms_zone_derogation.py:0
+msgid "Under the two-hands regime, the requester (%s) cannot cancel the derogation he requested: another user allowed to authorise derogations must do it."
+msgstr "En régime à deux mains, le demandeur (%s) ne peut pas annuler la dérogation qu'il a demandée : un autre utilisateur habilité à autoriser les dérogations doit le faire."
+
+#. module: wms_zone_constraint
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__user_name
 #: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_refusal_search
 msgid "User"
@@ -492,6 +509,11 @@ msgstr "Messages du site web"
 #: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_derogation__website_message_ids
 msgid "Website communication history"
 msgstr "Historique de communication du site web"
+
+#. module: wms_zone_constraint
+#: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_derogation__can_cancel
+msgid "Whether the current user may cancel this derogation."
+msgstr "Indique si l'utilisateur courant peut annuler cette dérogation."
 
 #. module: wms_zone_constraint
 #: model:ir.actions.act_window,name:wms_zone_constraint.action_wms_zone_category

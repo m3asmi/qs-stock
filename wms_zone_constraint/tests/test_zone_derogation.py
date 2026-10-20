@@ -593,6 +593,73 @@ class TestZoneDerogationGuards(TestZoneDerogationBase):
         self.assertTrue(move)
 
 
+class TestZoneDerogationCancelRights(TestZoneDerogationBase):
+    """Cancelling an active derogation lifts its flag and its daily alert while
+    the product stays in the incompatible zone: only a user allowed to authorise
+    may do it, under the same two-hands regime as the authorisation."""
+
+    def _create(self, user, justification):
+        return self.env(user=user)["wms.zone.derogation"].create(
+            {
+                "product_id": self.product_fish.id,
+                "location_id": self.loc_zone_produce.id,
+                "justification": justification,
+            }
+        )
+
+    def test_operator_cannot_cancel_an_active_derogation(self):
+        derog = self._create(self.user_coordinateur, "Active, granted by the coordinator.")
+        self.assertEqual(derog.state, "active")
+        for operator in (self.user_cariste, self.user_request_only):
+            as_operator = derog.with_user(operator)
+            with self.assertRaises(AccessError):
+                as_operator.action_cancel()
+            with self.assertRaises(ValidationError):
+                as_operator.write({"state": "cancelled"})
+            self.assertFalse(as_operator.can_cancel)
+        derog.invalidate_recordset()
+        self.assertEqual(derog.state, "active")
+        self.assertTrue(derog.is_flagged)
+
+    def test_authorizer_cancels_an_active_derogation(self):
+        derog = self._create(self.user_authorize, "Active, cancelled by another authoriser.")
+        as_coordinator = derog.with_user(self.user_coordinateur)
+        as_coordinator.action_cancel()
+        self.assertEqual(derog.state, "cancelled")
+        self.assertFalse(derog.is_flagged)
+        active = self._create(self.user_authorize, "Still active, cancel shown to authoriser.")
+        self.assertTrue(active.with_user(self.user_coordinateur).can_cancel)
+
+    def test_two_hands_requester_cannot_cancel_the_derogation_he_requested(self):
+        self.env.company.wms_derogation_two_hands = True
+        derog = self._create(self.user_authorize, "Two hands: requested by an authoriser.")
+        derog.with_user(self.user_coordinateur).action_confirm()
+        self.assertEqual(derog.state, "active")
+        as_requester = derog.with_user(self.user_authorize)
+        with self.assertRaises(AccessError):
+            as_requester.action_cancel()
+        self.assertEqual(derog.state, "active")
+        self.assertFalse(as_requester.can_cancel)
+        derog.with_user(self.user_coordinateur).action_cancel()
+        self.assertEqual(derog.state, "cancelled")
+
+    def test_requester_cancels_his_own_draft_only(self):
+        draft = self._create(self.user_cariste, "Draft the operator withdraws.")
+        self.assertEqual(draft.state, "draft")
+        with self.assertRaises(AccessError):
+            draft.with_user(self.user_request_only).action_cancel()
+        as_requester = draft.with_user(self.user_cariste)
+        as_requester.action_cancel()
+        self.assertEqual(draft.state, "cancelled")
+        pending = self._create(self.user_cariste, "Draft whose cancel button the requester sees.")
+        self.assertTrue(pending.with_user(self.user_cariste).can_cancel)
+        self.assertFalse(pending.with_user(self.user_request_only).can_cancel)
+        # An authoriser still turns down someone else's draft by cancelling it.
+        other = self._create(self.user_request_only, "Draft the coordinator turns down.")
+        other.with_user(self.user_coordinateur).action_cancel()
+        self.assertEqual(other.state, "cancelled")
+
+
 class TestZoneDerogationAlertCron(TestZoneDerogationBase):
     def test_40_daily_alert_creates_activity_on_active_derogation_inv018(self):
         env_auth = self.env(user=self.user_authorize)

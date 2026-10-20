@@ -180,6 +180,11 @@ class WmsZoneDerogation(models.Model):
         required=True,
         index=True,
     )
+    can_cancel = fields.Boolean(
+        string="Can Cancel",
+        compute="_compute_can_cancel",
+        help="Whether the current user may cancel this derogation.",
+    )
 
     _check_couple = models.Constraint(
         "CHECK ((pallet_ref IS NOT NULL AND product_id IS NULL) "
@@ -195,6 +200,14 @@ class WmsZoneDerogation(models.Model):
                 derog.state == "regularized"
                 and bool(derog.corrective_move_id)
                 and derog.corrective_move_id.state != "done"
+            )
+
+    @api.depends("state", "user_id", "company_id.wms_derogation_two_hands")
+    @api.depends_context("uid")
+    def _compute_can_cancel(self):
+        for derog in self:
+            derog.can_cancel = derog.state in ("draft", "active") and not (
+                derog._wms_cancel_refusal()
             )
 
     @api.constrains("justification")
@@ -375,6 +388,9 @@ class WmsZoneDerogation(models.Model):
                         "être annulée."
                     )
                 )
+            refusal = derog._wms_cancel_refusal()
+            if refusal:
+                raise AccessError(refusal)
         self.with_context(wms_zone_derogation_internal_write=_INTERNAL_WRITE).write(
             {"state": "cancelled"}
         )
@@ -431,6 +447,37 @@ class WmsZoneDerogation(models.Model):
             "res_id": move.id,
             "target": "current",
         }
+
+    def _wms_cancel_refusal(self):
+        """Why the current user may not cancel this derogation, or False.
+
+        Cancelling an active derogation drops its flag and its daily alert
+        while the product stays in the incompatible zone: it is an act of the
+        authorisation, held to the same group and, when the company runs the
+        two-hands regime, to a user other than the requester. A requester
+        still withdraws his own draft."""
+        self.ensure_one()
+        user = self.env.user
+        if self.env.su or (self.state == "draft" and self.user_id == user):
+            return False
+        if not user.has_group("wms_security.group_derogation_authorize"):
+            return _(
+                "Only a user allowed to authorise sanitary derogations can "
+                "cancel this derogation; a requester can cancel only his own "
+                "draft."
+            )
+        if (
+            self.state == "active"
+            and self.company_id.wms_derogation_two_hands
+            and self.user_id == user
+        ):
+            return _(
+                "Under the two-hands regime, the requester (%s) cannot cancel "
+                "the derogation he requested: another user allowed to "
+                "authorise derogations must do it.",
+                self.user_id.display_name,
+            )
+        return False
 
     def _wms_couple_product(self):
         self.ensure_one()

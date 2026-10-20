@@ -194,7 +194,9 @@ class TestPalletLabelsAtReception(ReceptionListingCase):
         self.assertEqual(pallet.state, "depleted")
         for state in ("depleted", "shipped"):
             with self.subTest(state=state):
-                pallet.state = state
+                # Une palette reçue ne change d'état à la main que par un
+                # responsable (wms_pallet) : la fixture simule sa sortie.
+                pallet.sudo().write({"state": state})
                 self.assertFalse(package._wms_label_lines(), "aucune ligne annoncée")
                 self.assertEqual(
                     package._wms_label_qr_payload().split("\n"),

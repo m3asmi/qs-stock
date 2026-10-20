@@ -1610,3 +1610,15 @@ msgstr "modifiée"
 #: code:addons/wms_3pl_billing/models/account_move.py:0
 msgid "switched to another type"
 msgstr "changée de type"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_billing_stock_basis.py:0
+msgid "Only a stock manager can change the exit date of pallet %s."
+msgstr "Seul un responsable du stock peut changer la date de sortie de la palette %s."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_billing_stock_basis.py:0
+msgid "Only a stock manager can give a pallet an exit date."
+msgstr "Seul un responsable du stock peut donner une date de sortie à une palette."

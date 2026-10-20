@@ -225,6 +225,30 @@ msgstr "La palette %s est annulée : son état ne peut plus changer."
 #. module: wms_pallet
 #. odoo-python
 #: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "Pallet %s has been received: only a stock manager can move it back to draft to correct its client or article."
+msgstr "La palette %s a été reçue : seul un responsable du stock peut la repasser à l'état brouillon pour corriger son client ou son article."
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "Pallet %s has been received: only a stock manager can change its reception date."
+msgstr "La palette %s a été reçue : seul un responsable du stock peut changer sa date de réception."
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "Pallet %s has been received: only a stock manager can change its package."
+msgstr "La palette %s a été reçue : seul un responsable du stock peut changer son colis."
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "Pallet %s has been received: only a stock manager can change its state by hand. Its stock moves change it."
+msgstr "La palette %s a été reçue : seul un responsable du stock peut changer son état à la main. Ses mouvements de stock le font changer."
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
 msgid "A pallet is cancelled only by cancelling or closing its reception."
 msgstr "Une palette ne s'annule que par l'annulation ou la clôture de sa réception."
 

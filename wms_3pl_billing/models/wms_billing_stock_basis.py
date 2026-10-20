@@ -68,7 +68,7 @@ porte le seul propriétaire opposable (« 1 palette = 1 client + 1 article »).
 import logging
 
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 _logger = logging.getLogger(__name__)
 
@@ -90,8 +90,10 @@ _FREEZE_CONTEXT_KEY = "_wms_basis_freeze_capability"
 _FREEZE_CAPABILITY = object()
 
 # Même patron pour l'horodatage de sortie posé par ce module sur wms.pallet :
-# le drapeau évite la récursion de la seconde écriture.
+# la capacité évite la récursion de la seconde écriture et l'ouvre seule à un
+# opérateur. Un objet, qu'un contexte venu du RPC ne peut pas forger.
 _EXIT_STAMP_CONTEXT_KEY = "_wms_pallet_exit_stamp"
+_EXIT_STAMP_CAPABILITY = object()
 
 
 def with_basis_freeze_capability(records):
@@ -466,22 +468,56 @@ class WmsPalletExitAnchor(models.Model):
     )
 
     def write(self, vals):
-        if (
-            self.env.context.get(_EXIT_STAMP_CONTEXT_KEY)
-            or "state" not in vals
-            or "wms_exit_datetime" in vals
-        ):
+        if self.env.context.get(_EXIT_STAMP_CONTEXT_KEY) is _EXIT_STAMP_CAPABILITY:
+            return super().write(vals)
+        if "wms_exit_datetime" in vals:
+            self._wms_check_exit_datetime_write(vals["wms_exit_datetime"])
+            return super().write(vals)
+        if "state" not in vals:
             return super().write(vals)
         gone = vals["state"] in WMS_PALLET_GONE_STATES
         if gone:
             touched = self.filtered(lambda p: p.state not in WMS_PALLET_GONE_STATES)
             stamp = fields.Datetime.now()
         else:
-            touched = self.filtered("wms_exit_datetime")
+            # Seul un vrai changement d'état efface la date (retour d'une
+            # sortie, réception d'un brouillon) : réécrire l'état inchangé
+            # d'une palette ne touche pas une date posée par un responsable.
+            touched = self.filtered(
+                lambda p: p.wms_exit_datetime and p.state != vals["state"]
+            )
             stamp = False
         result = super().write(vals)
         if touched:
-            touched.with_context(**{_EXIT_STAMP_CONTEXT_KEY: True}).write(
-                {"wms_exit_datetime": stamp}
-            )
+            touched.with_context(
+                **{_EXIT_STAMP_CONTEXT_KEY: _EXIT_STAMP_CAPABILITY}
+            ).write({"wms_exit_datetime": stamp})
         return result
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        # Une date de sortie donnée à la création survivrait à la réception :
+        # seul un responsable la pose à la main, à la création comme ensuite.
+        # Lue sur les palettes créées, valeurs par défaut du contexte comprises.
+        pallets = super().create(vals_list)
+        if pallets.filtered("wms_exit_datetime") and not (
+            self.env.su or self.env.user.has_group("stock.group_stock_manager")
+        ):
+            raise AccessError(_("Only a stock manager can give a pallet an exit date."))
+        return pallets
+
+    def _wms_check_exit_datetime_write(self, value):
+        """La date de sortie ne s'écrit à la main que par un responsable du
+        stock : la réécrire sortirait la palette de l'assiette d'une période.
+        Le serveur la pose seul, au changement d'état, avec sa capacité."""
+        if self.env.su or self.env.user.has_group("stock.group_stock_manager"):
+            return
+        exit_at = fields.Datetime.to_datetime(value) or False
+        changed = self.filtered(lambda p: p.wms_exit_datetime != exit_at)
+        if changed:
+            raise AccessError(
+                _(
+                    "Only a stock manager can change the exit date of pallet %s.",
+                    ", ".join(changed.mapped("name")),
+                )
+            )

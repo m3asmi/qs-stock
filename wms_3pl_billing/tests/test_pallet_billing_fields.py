@@ -278,8 +278,13 @@ class TestPalletBillingFields(TransactionCase):
                 with self.assertRaises(AccessError):
                     create_received_pallets(pallets, [self._vals(state=state)])
             with self.subTest(state=state, context="default_state"):
+                package = self.env["stock.package"].create(
+                    {"location_id": self.stored.location_id.id}
+                )
                 with self.assertRaises(AccessError):
-                    pallets.with_context(default_state=state).create(self._vals())
+                    pallets.with_context(default_state=state).create(
+                        dict(self._vals(), package_id=package.id)
+                    )
         announced = pallets.create(self._vals())
         self.assertEqual(announced.state, "draft")
 

@@ -854,12 +854,13 @@ class WmsPallet(models.Model):
             self.env.context.get(_STOCK_STATE_CONTEXT_KEY) is _STOCK_STATE_CAPABILITY
         )
 
-    def _wms_store_received(self, reception_datetime=None):
+    def _wms_store_received(self, reception_datetime=None, pickings=None):
         """Ranger des palettes reçues : réservé aux flux du serveur, la
         validation de leur réception et le stock initial, qui le font au nom de
         l'opérateur. La date de réception, quand elle est donnée, fixe le mois
-        où la facturation commence. Une palette déjà reçue, qu'un responsable a
-        ramenée en brouillon, garde la sienne : seul un responsable la change
+        où la facturation commence. Une palette déjà reçue avant ``pickings``,
+        les réceptions validées, qu'un responsable a ramenée en brouillon,
+        garde la sienne : seul un responsable la change
         (``_wms_check_received_history_write``)."""
         capable = self.with_context(
             **{_STOCK_STATE_CONTEXT_KEY: _STOCK_STATE_CAPABILITY}
@@ -867,31 +868,34 @@ class WmsPallet(models.Model):
         vals = {"state": "stored"}
         if not reception_datetime:
             return capable.write(vals)
-        history = capable._wms_with_received_history()
+        history = capable._wms_with_received_history(exclude_pickings=pickings)
         (capable - history).write(dict(vals, reception_datetime=reception_datetime))
         return history.write(vals)
 
-    def _wms_with_received_history(self):
+    def _wms_with_received_history(self, exclude_pickings=None):
         """Les palettes en brouillon déjà reçues une fois, qu'un responsable y a
         ramenées (``_wms_check_back_to_draft``) : un mouvement fait a posé ou
         pris de la marchandise dans leur colis. Une palette annoncée n'en a
-        aucun avant la validation de sa réception."""
+        aucun avant la validation de sa réception ; les mouvements de
+        ``exclude_pickings``, la réception en cours de validation, ne comptent
+        pas."""
         drafts = self.filtered(lambda p: p.state == "draft" and p.package_id)
         if not drafts:
             return drafts
         package_ids = drafts.package_id.ids
-        lines = (
-            self.env["stock.move.line"]
-            .sudo()
-            .search(
-                [
-                    ("state", "=", "done"),
-                    "|",
-                    ("package_id", "in", package_ids),
-                    ("result_package_id", "in", package_ids),
-                ]
-            )
-        )
+        domain = [
+            ("state", "=", "done"),
+            "|",
+            ("package_id", "in", package_ids),
+            ("result_package_id", "in", package_ids),
+        ]
+        if exclude_pickings:
+            domain += [
+                "|",
+                ("picking_id", "=", False),
+                ("picking_id", "not in", exclude_pickings.ids),
+            ]
+        lines = self.env["stock.move.line"].sudo().search(domain)
         moved = set((lines.package_id | lines.result_package_id).ids)
         return drafts.filtered(lambda p: p.package_id.id in moved)
 

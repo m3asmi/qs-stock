@@ -30,6 +30,12 @@ msgid "\n                Final authority for contract and invoice confirmation.\
 msgstr "\n                Autorité finale pour la confirmation des contrats et des factures.\n                Hérite de toutes les permissions du Resp. Admin.\n            "
 
 #. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "%(name)s — month-end reduced rate"
+msgstr "%(name)s — tarif réduit fin de mois"
+
+#. module: wms_3pl_billing
 #: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_contract_contract_wms_billing_form
 msgid "3PL Contract"
 msgstr "Contrat 3PL"

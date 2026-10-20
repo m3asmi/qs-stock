@@ -1084,6 +1084,37 @@ class ContractContract(models.Model):
         return (0, 0, line_vals)
 
     @api.model
+    def _wms_storage_line_commands(self, line, contract, company):
+        """Une ligne d'entreposage par tarif, d'après les parts que
+        ``contract.line._qty_storage`` vient de mémoriser.
+
+        Chaque ligne dit un nombre entier de palettes et le tarif de la
+        version en vigueur auquel elles se facturent — jamais le prix saisi
+        sur la ligne de contrat, jamais une quantité équivalente arrondie, qui
+        perdait des centimes sous la Règle fin de mois. Les parts sont dans
+        l'ordre des lignes créées : ``_wms_link_storage_basis_invoice_lines``
+        gèle chacune sur la sienne dans le même ordre.
+        """
+        commands = []
+        for part in line._wms_pending_storage_parts():
+            extra_vals = {"price_unit": part["price_unit"]}
+            if part["late"]:
+                extra_vals["name"] = _(
+                    "%(name)s — month-end reduced rate",
+                    name=line.name or line.product_id.name or "",
+                )
+            commands.append(
+                self._wms_invoice_line_command(
+                    line,
+                    contract,
+                    company,
+                    float(len(part["rows"])),
+                    extra_vals=extra_vals,
+                )
+            )
+        return commands
+
+    @api.model
     def _wms_finalize_generated_invoice(self, billing_model, values, contract):
         move = billing_model._wms_create_billing_move(values)
         billing_model._wms_link_risk_coverage_invoice_lines(move)
@@ -1156,6 +1187,12 @@ class ContractContract(models.Model):
                         self._wms_invoice_line_command(line, contract, company, qty)
                     )
                 continue
+            if line.qty_type == "wms_storage":
+                if qty != 0.0:
+                    invoice_vals["invoice_line_ids"].extend(
+                        self._wms_storage_line_commands(line, contract, company)
+                    )
+                continue
             # TASK-077 : la base retenue est dépilée quoi qu'il arrive,
             # pour ne rien laisser traîner dans cr.precommit.data quand la
             # ligne n'est finalement pas émise. La garde « qty != 0 »
@@ -1167,14 +1204,6 @@ class ContractContract(models.Model):
                 if line.qty_type == "wms_overrun_insurance"
                 else None
             )
-            if line.qty_type == "wms_storage":
-                # L'entreposage compte des palettes : son prix est le tarif
-                # de la version en vigueur sur la période, jamais le prix
-                # saisi sur la ligne de contrat. Les autres postes rendent
-                # déjà des dirhams calculés sur cette version.
-                extra_vals = {
-                    "price_unit": line._get_tariff_config(period_start).rate_storage
-                }
             if qty != 0.0:
                 invoice_vals["invoice_line_ids"].append(
                     self._wms_invoice_line_command(
@@ -1345,14 +1374,27 @@ class ContractContract(models.Model):
         Si une exception survient n'importe où avant cet appel, aucune ligne
         n'a été gelée : la mesure reste un brouillon que la prochaine
         génération remplacera, il n'y a rien à rembobiner.
+
+        Sous la Règle fin de mois, une ligne d'entreposage devient une ligne
+        par tarif (``_wms_storage_line_commands``) : chaque part de
+        l'assiette est gelée sur la ligne qui la facture, dans l'ordre de
+        création. Un nombre de lignes qui ne répond pas à celui des parts
+        lève, et la facture n'est pas créée ; sans assiette mesurée, il n'y a
+        rien à geler.
         """
         Basis = self.env["wms.billing.stock.basis"]
-        for inv_line in move.invoice_line_ids:
-            contract_line = inv_line.contract_line_id
-            if not contract_line or contract_line.qty_type != "wms_storage":
+        storage_lines = move.invoice_line_ids.filtered(
+            lambda inv_line: inv_line.contract_line_id.qty_type == "wms_storage"
+        )
+        for contract_line in storage_lines.contract_line_id:
+            parts = contract_line._wms_pop_pending_storage_basis()
+            if not parts:
                 continue
-            rows = contract_line._wms_pop_pending_storage_basis()
-            Basis._wms_freeze_to_invoice_line(rows, inv_line)
+            inv_lines = storage_lines.filtered(
+                lambda inv_line, line=contract_line: inv_line.contract_line_id == line
+            ).sorted("id")
+            for part, inv_line in zip(parts, inv_lines, strict=True):
+                Basis._wms_freeze_to_invoice_line(part["rows"], inv_line)
 
     def _wms_link_overrun_episode_invoice_lines(self, move):
         """Geler les épisodes de dépassement facturés (TASK-057, INV-040).

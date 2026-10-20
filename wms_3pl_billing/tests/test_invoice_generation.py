@@ -845,6 +845,123 @@ class TestWmsInvoiceGeneration(TestWmsInvoiceGenerationBase):
         self._assert_failed_company_has_no_invoice_evidence(snapshot, data)
         self.assertGreaterEqual(result["error_count"], 1)
 
+    # ── Règle fin de mois : une ligne par tarif, au centime ───────────────
+
+    def _late_rule_contract(self, standard, late):
+        """Contrat 45 / 35 sous la règle des 7 derniers jours (seuil du 25 mai) :
+        ``standard`` palettes reçues le 1er, ``late`` le 28. Le rapport 35/45
+        n'a pas d'écriture décimale finie."""
+        owner = self.env["res.partner"].create({"name": "QA Late Rule Exact"})
+        contract = self.env["contract.contract"].create(
+            {
+                "name": "QA Late Rule Exact",
+                "partner_id": owner.id,
+                "company_id": self.env.company.id,
+            }
+        )
+        self.env["wms.tariff.config"].create(
+            {
+                "contract_id": contract.id,
+                "tariff_model": "storage",
+                "rate_storage": 45.0,
+                "rate_storage_late": 35.0,
+                "late_rule": "last_7_days",
+            }
+        ).action_validate()
+        line = self.env["contract.line"].create(
+            {
+                "contract_id": contract.id,
+                "product_id": self.product.id,
+                "name": "QA late storage",
+                "qty_type": "wms_storage",
+                "price_unit": 45.0,
+                "recurring_rule_type": "monthly",
+                "recurring_interval": 1,
+                "date_start": self.period_start,
+            }
+        )
+        contract.action_wms_validate()
+        self._wms_pallets(standard, owner=owner)
+        self._wms_pallets(
+            late, owner=owner, received_on=datetime.datetime(2026, 5, 28, 9)
+        )
+        return contract, line
+
+    def _storage_lines(self, move, contract_line):
+        lines = move.invoice_line_ids.filtered(
+            lambda inv_line: inv_line.contract_line_id == contract_line
+        )
+        standard = lines.filtered(lambda inv_line: inv_line.price_unit == 45.0)
+        late = lines.filtered(lambda inv_line: inv_line.price_unit == 35.0)
+        self.assertEqual(lines, standard | late, "une ligne par tarif, rien d'autre")
+        return standard, late
+
+    def test_late_rule_storage_bills_each_rate_exactly(self):
+        """Trois palettes au tarif standard, une au tarif réduit : 3 × 45 + 35
+        = 170,00, jamais une « quantité équivalente » 3,78 × 45 = 170,10.
+
+        Chaque ligne dit un nombre entier de palettes et son tarif, avec le
+        compte et les taxes de la ligne d'entreposage ; chaque palette de
+        l'assiette est gelée sur la ligne qui la facture."""
+        contract, line = self._late_rule_contract(3, 1)
+
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            contract, self.period_start, self.period_end
+        )
+
+        standard, late = self._storage_lines(move, line)
+        self.assertEqual((standard.quantity, late.quantity), (3.0, 1.0))
+        self.assertEqual(
+            move.currency_id.compare_amounts(move.amount_untaxed, 3 * 45.0 + 35.0), 0
+        )
+        self.assertEqual(late.account_id, standard.account_id)
+        self.assertEqual(late.tax_ids, standard.tax_ids)
+        self.assertEqual(standard.name, "QA late storage")
+        self.assertNotEqual(late.name, standard.name)
+        rows = self.env["wms.billing.stock.basis"].search(
+            [("contract_id", "=", contract.id)]
+        )
+        late_rows = rows.filtered(lambda row: row.reception_datetime.day == 28)
+        self.assertEqual(len(late_rows), 1)
+        self.assertEqual(late_rows.invoice_line_id, late)
+        self.assertEqual((rows - late_rows).invoice_line_id, standard)
+
+    def test_late_rule_storage_cancel_and_credit_keep_exact_lines(self):
+        """Annulée, la facture se refait à l'identique, l'assiette gelée sur
+        les nouvelles lignes ; émise puis créditée, son avoir rend les deux
+        lignes, au centime."""
+        contract, line = self._late_rule_contract(3, 1)
+        Contract = self.env["contract.contract"]
+        first = Contract._generate_invoice_draft(
+            contract, self.period_start, self.period_end
+        )
+        first.button_cancel()
+
+        move = Contract._generate_invoice_draft(
+            contract, self.period_start, self.period_end
+        )
+
+        self.assertNotEqual(move, first)
+        standard, late = self._storage_lines(move, line)
+        self.assertEqual((standard.quantity, late.quantity), (3.0, 1.0))
+        rows = self.env["wms.billing.stock.basis"].search(
+            [("contract_id", "=", contract.id)]
+        )
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(rows.invoice_line_id, standard | late)
+
+        move.action_wms_invoice_validate()
+        move.action_wms_invoice_confirm()
+        refund = move._reverse_moves()
+        self.assertEqual(
+            sorted(zip(refund.invoice_line_ids.mapped("quantity"),
+                       refund.invoice_line_ids.mapped("price_unit"))),
+            [(1.0, 35.0), (3.0, 45.0)],
+        )
+        self.assertEqual(
+            move.currency_id.compare_amounts(refund.amount_untaxed, 170.0), 0
+        )
+
 
 @tagged("post_install", "-at_install")
 class TestWmsMonthEndNotification(TestWmsInvoiceGenerationBase):

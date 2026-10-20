@@ -64,7 +64,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.tools.misc import format_date
 
-from .wms_loading_discrepancy import DIMENSIONS, _INTERNAL_WRITE_KEY
+from .wms_loading_discrepancy import DIMENSIONS
 
 _logger = logging.getLogger(__name__)
 
@@ -655,9 +655,7 @@ class StockPicking(models.Model):
             vals for key, vals in expected_by_key.items() if key not in known
         ]
         if new_vals:
-            created = model.sudo().with_context(**{_INTERNAL_WRITE_KEY: True}).create(
-                new_vals
-            )
+            created = model.sudo()._wms_internal().create(new_vals)
             for gap in created:
                 _logger.info(
                     "loading discrepancy detected on %s: %s | requested=%s "

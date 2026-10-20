@@ -7,13 +7,15 @@ sont pas des erreurs de calcul, mais le client les lit : une expédition de
 00:30 au Maroc le 1er du mois tombait dans le mois précédent.
 """
 import io
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 import openpyxl
 
+from odoo.exceptions import AccessError
+from odoo.service.model import call_kw
 from odoo.tests import tagged
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, new_test_user
 
 from .test_carrier_note import _wms_category_vals
 
@@ -283,7 +285,7 @@ class TestClientReportMailDisplay(TransactionCase):
     def test_monthly_mail_prints_its_date_in_the_client_language(self):
         owner = self._owner_with_stock("Client Date", self.env.company)
 
-        self.Mailer.action_send_monthly_client_reports("2026-06-30")
+        self.Mailer._wms_send_monthly_client_reports(date(2026, 6, 30))
 
         mail = self._mail(owner)
         self.assertEqual(len(mail), 1)
@@ -291,6 +293,39 @@ class TestClientReportMailDisplay(TransactionCase):
         self.assertIn("30/06/2026", mail.body_html)
         self.assertNotIn("2026-06-30", mail.subject)
         self.assertNotIn("2026-06-30", mail.body_html)
+
+    def test_only_the_cron_or_an_administrator_sends_the_reports(self):
+        """Un responsable de stock qui appelle l'envoi en RPC, avec ou sans
+        date, n'écrit à aucun client : l'envoi est un acte de la tâche
+        planifiée, daté par le serveur."""
+        owner = self._owner_with_stock("Client RPC", self.env.company)
+        company = self.env.company
+        manager = new_test_user(
+            self.env,
+            "rapport_client_responsable",
+            groups="base.group_user,stock.group_stock_manager",
+            company_id=company.id,
+            company_ids=[(6, 0, company.ids)],
+        )
+        env = self.env(
+            user=manager.id, context={"allowed_company_ids": company.ids}
+        )
+        # Sans date : refusé. Avec une date : l'envoi n'en prend plus.
+        for kwargs, error in (
+            ({}, AccessError),
+            ({"report_date": "2020-01-31"}, TypeError),
+        ):
+            with self.assertRaises(error):
+                call_kw(
+                    env["wms.client.report.mailer"],
+                    "action_send_monthly_client_reports",
+                    [],
+                    dict(kwargs, context={"allowed_company_ids": company.ids}),
+                )
+        self.assertFalse(self._mail(owner))
+        # La tâche planifiée tourne en superutilisateur : elle envoie.
+        self.assertEqual(self.Mailer.action_send_monthly_client_reports(), 1)
+        self.assertEqual(len(self._mail(owner)), 1)
 
     def test_a_copy_goes_only_to_users_of_the_sending_company(self):
         """L'envoi vaut pour la société courante (A) : un employé de la seule

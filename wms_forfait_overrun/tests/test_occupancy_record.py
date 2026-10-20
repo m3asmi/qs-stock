@@ -58,7 +58,8 @@ class TestWmsOccupancyRecordBase(TransactionCase):
     # Fabriques
     # ------------------------------------------------------------------
     def _make_owner_with_forfait(
-        self, name, threshold, date_start="2026-01-01", date_end=None
+        self, name, threshold, date_start="2026-01-01", date_end=None,
+        rate_overflow=None,
     ):
         """Client + contrat + configuration tarifaire au forfait.
 
@@ -81,13 +82,14 @@ class TestWmsOccupancyRecordBase(TransactionCase):
         )
         if date_end:
             contract.write({"date_end": date_end, "wms_date_end": date_end})
-        tariff = self.env["wms.tariff.config"].create(
-            {
-                "contract_id": contract.id,
-                "tariff_model": "forfait",
-                "forfait_threshold": threshold,
-            }
-        )
+        tariff_vals = {
+            "contract_id": contract.id,
+            "tariff_model": "forfait",
+            "forfait_threshold": threshold,
+        }
+        if rate_overflow is not None:
+            tariff_vals["rate_overflow"] = rate_overflow
+        tariff = self.env["wms.tariff.config"].create(tariff_vals)
         tariff.action_validate()
         return owner, contract, tariff
 
@@ -309,8 +311,11 @@ class TestScenarioSection9(TestWmsOccupancyRecordBase):
         )
 
         # Semaine 4 : 600 palettes expédiées (les plus anciennes) -> 900.
+        # Expédiées avant s4 : la date de sortie posée est celle du relevé
+        # qu'elle précède, comme dans la vie du dépôt.
         oldest_600 = batch1[:600]
-        oldest_600.write({"state": "shipped"})
+        with freeze_time(s4 - timedelta(hours=1)):
+            oldest_600.write({"state": "shipped"})
         reading4 = self.Occupancy._ensure_reading(owner, contract, s4)
         self.assertEqual(reading4.pallet_count, 900)
         self.assertEqual(reading4.overrun_count, 0)
@@ -728,6 +733,124 @@ class TestOccupancyBackfill(TestWmsOccupancyRecordBase):
         )
         self.assertEqual(first_run, 6)
         self.assertEqual(second_run, 0, "Un rattrapage rejoué ne duplique rien")
+
+
+class TestOccupancyBackfillExitDate(TestWmsOccupancyRecordBase):
+    """Le rattrapage compte à l'heure H une palette reçue et pas encore sortie.
+
+    La date de sortie (``wms_exit_datetime``, posée par wms_3pl_billing au
+    passage en expédiée ou épuisée) dit quand la palette a quitté le dépôt :
+    une palette expédiée après H occupait encore sa place à H.
+    """
+
+    def test_backfill_counts_pallets_shipped_after_the_rebuilt_hour(self):
+        """Sonde de la tâche 244 : seuil 2, 4 palettes depuis le 28 février,
+        2 expédiées le 4 mars, relevés de mars rattrapés après coup."""
+        owner, contract, tariff = self._make_owner_with_forfait(
+            "Client Rattrapage Sortie", 2.0, date_start="2026-03-01",
+            rate_overflow=220.0,
+        )
+        pallets = self._create_stored_pallets(owner, 4, datetime(2026, 2, 28, 8, 0, 0))
+        surplus = pallets[-2:]
+        shipped_at = datetime(2026, 3, 4, 10, 0, 0)
+        with freeze_time(shipped_at):
+            surplus.write({"state": "shipped"})
+        self.assertEqual(surplus.mapped("wms_exit_datetime"), [shipped_at] * 2)
+
+        month_start = datetime(2026, 3, 1, 0, 0, 0)
+        month_end = datetime(2026, 3, 31, 23, 0, 0)
+        created = self.Occupancy.sudo().action_backfill_occupancy(
+            month_start, month_end, owner_ids=[owner.id]
+        )
+        self.assertEqual(created, 31 * 24)
+        series = self.Occupancy._get_occupancy_series(owner.id, month_start, month_end)
+
+        def reading_at(hour):
+            return series.filtered(lambda r: r.record_datetime == hour)
+
+        on_2_march = reading_at(datetime(2026, 3, 2, 0, 0, 0))
+        self.assertEqual(on_2_march.pallet_count, 4)
+        self.assertEqual(on_2_march.overrun_count, 2)
+        self.assertEqual(
+            on_2_march.overrun_pallet_ids, surplus,
+            "Le surplus reste les dernières palettes reçues, sorties depuis",
+        )
+        self.assertEqual(reading_at(shipped_at - timedelta(hours=1)).pallet_count, 4)
+        self.assertEqual(reading_at(shipped_at).pallet_count, 2)
+
+        volume, episodes = self.env["wms.overrun.episode"]._get_monthly_billable_overrun(
+            owner.id, contract.id, date(2026, 3, 1), date(2026, 3, 31)
+        )
+        self.assertEqual(len(episodes), 1, "L'épisode du 1er au 4 mars existe")
+        self.assertEqual(volume, 2)
+        self.assertEqual(volume * tariff.rate_overflow, 440.0)
+
+    def test_backfill_ignores_pallets_gone_before_the_hour(self):
+        """Sortie avant H, brouillon et annulée : jamais comptées à H."""
+        owner, contract, _tariff = self._make_owner_with_forfait(
+            "Client Rattrapage Sortie Avant", 10.0
+        )
+        received = datetime(2026, 3, 1, 8, 0, 0)
+        stored, shipped, depleted = self._create_stored_pallets(owner, 3, received)
+        with freeze_time(datetime(2026, 3, 2, 11, 30, 0)):
+            shipped.write({"state": "shipped"})
+        with freeze_time(datetime(2026, 3, 2, 12, 30, 0)):
+            depleted.write({"state": "depleted"})
+        announced = self.env["wms.pallet"].create(
+            [
+                {
+                    "owner_id": owner.id,
+                    "product_id": self.product.id,
+                    "dimension_id": self.dimension.id,
+                    "carton_qty": 1,
+                    "reception_datetime": received,
+                    "state": "draft",
+                }
+                for _i in range(2)
+            ]
+        )
+        announced[1]._wms_cancel_announced()
+        self.assertEqual(announced.mapped("state"), ["draft", "cancelled"])
+
+        start = datetime(2026, 3, 2, 11, 0, 0)
+        self.Occupancy.sudo().action_backfill_occupancy(
+            start, start + timedelta(hours=2), owner_ids=[owner.id]
+        )
+        series = self.Occupancy._get_occupancy_series(
+            owner.id, start, start + timedelta(hours=2)
+        )
+        self.assertEqual(
+            series.mapped("pallet_count"), [3, 2, 1],
+            "11 h : les trois reçues ; 12 h : l'expédiée de 11 h 30 est "
+            "sortie ; 13 h : l'épuisée de 12 h 30 aussi, brouillon et annulée "
+            "jamais comptés",
+        )
+        self.assertEqual(
+            self.Occupancy._get_owner_stored_pallets(owner.id, as_of=start), stored
+            | shipped | depleted,
+        )
+
+    def test_live_reading_counts_only_stored_pallets(self):
+        """Sans date de référence, la lecture reste celle du stock présent ;
+        le relevé horaire ne voit pas une palette sortie avant son heure."""
+        owner, contract, _tariff = self._make_owner_with_forfait(
+            "Client Lecture Présente", 10.0
+        )
+        stored, shipped, depleted = self._create_stored_pallets(
+            owner, 3, datetime(2026, 3, 1, 8, 0, 0)
+        )
+        with freeze_time(datetime(2026, 3, 5, 8, 30, 0)):
+            shipped.write({"state": "shipped"})
+            depleted.write({"state": "depleted"})
+        self.assertEqual(self.Occupancy._get_owner_stored_pallets(owner.id), stored)
+
+        with freeze_time(datetime(2026, 3, 5, 9, 20, 0)):
+            created = self.Occupancy._cron_generate_occupancy()
+        self.assertGreaterEqual(created, 1)
+        reading = self.Occupancy._get_occupancy_series(
+            owner.id, datetime(2026, 3, 5, 9, 0, 0), datetime(2026, 3, 5, 9, 0, 0)
+        )
+        self.assertEqual(reading.pallet_count, 1, "Le relevé horaire ne voit que la stockée")
 
 
 class TestOccupancySeriesContinuity(TestWmsOccupancyRecordBase):

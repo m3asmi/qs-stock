@@ -9,6 +9,10 @@ from dateutil.relativedelta import relativedelta
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
+from odoo.addons.wms_3pl_billing.models.wms_billing_stock_basis import (
+    WMS_PALLET_GONE_STATES,
+)
+
 _logger = logging.getLogger(__name__)
 
 
@@ -266,13 +270,17 @@ class WmsOccupancyRecord(models.Model):
 
     @api.model
     def _get_owner_stored_pallets(self, owner_id, as_of=None):
-        """Palettes en position 'stored' de ce client, triées.
+        """Palettes de ce client présentes dans le dépôt, triées.
 
-        :param as_of: si fourni, restreint aux palettes déjà reçues à
-            cette date-heure. Utilisé par le rattrapage : ``wms.pallet`` ne
-            conserve pas d'historique de ses changements d'état, seule
-            ``reception_datetime`` est une donnée réellement passée. C'est
-            l'approximation documentée de :meth:`action_backfill_occupancy`.
+        Sans ``as_of`` : les palettes en position 'stored'.
+
+        :param as_of: si fourni, les palettes présentes à cette date-heure :
+            reçues au plus tard à ``as_of`` et pas encore sorties, c'est-à-dire
+            'stored', ou expédiées / épuisées après ``as_of``
+            (``wms_exit_datetime``, posée par ``wms_3pl_billing`` à la sortie
+            et effacée au retour en stock). Le relevé horaire comme le
+            rattrapage passent par là. Une palette en brouillon ou annulée n'a
+            jamais occupé de place et n'est jamais comptée.
 
         Le tri (reception_datetime desc, id desc) porte la règle de
         sélection du surplus : les dernières entrées sont celles qui font
@@ -282,10 +290,18 @@ class WmsOccupancyRecord(models.Model):
         domain = [
             ("owner_id", "=", owner_id),
             ("company_id", "=", self.env.company.id),
-            ("state", "=", "stored"),
         ]
         if as_of:
-            domain.append(("reception_datetime", "<=", as_of))
+            domain += [
+                ("reception_datetime", "<=", as_of),
+                "|",
+                ("state", "=", "stored"),
+                "&",
+                ("state", "in", WMS_PALLET_GONE_STATES),
+                ("wms_exit_datetime", ">", as_of),
+            ]
+        else:
+            domain.append(("state", "=", "stored"))
         return self.env["wms.pallet"].search(
             domain, order="reception_datetime desc, id desc"
         )
@@ -585,17 +601,15 @@ class WmsOccupancyRecord(models.Model):
     def action_backfill_occupancy(self, date_start, date_end, owner_ids=None):
         """Reconstruit la série horaire manquante sur [date_start, date_end].
 
-        Approximation documentée : ``wms.pallet`` ne conserve pas
-        d'historique de ses changements d'état, seul ``reception_datetime``
-        est une donnée réellement passée. L'occupation à une heure H passée
-        est donc approximée par les palettes actuellement 'stored' déjà
-        reçues avant H — exact tant qu'aucune expédition n'a eu lieu dans
-        la fenêtre comblée, ce qui est le cas d'une interruption de cron de
-        quelques jours (FLOW-017). Le seuil utilisé est le seuil
-        contractuel actuel : ``wms_3pl_billing`` n'historise pas ses
-        propres changements de valeur, donc reconstruire un seuil différent
-        par date rétroactive n'est pas possible avec les données
-        disponibles aujourd'hui.
+        L'occupation à une heure H passée compte les palettes reçues au plus
+        tard à H et pas encore sorties à H : 'stored', ou expédiées /
+        épuisées après H d'après leur date de sortie
+        (``wms_exit_datetime``), voir :meth:`_get_owner_stored_pallets`.
+        Une expédition survenue entre H et le rattrapage ne fait donc pas
+        disparaître la palette de l'heure H. Limite : une palette sortie puis
+        revenue en stock perd sa date de sortie et compte aussi pour les
+        heures de son absence. Le seuil est celui de la version tarifaire en
+        vigueur le jour métier de H (:meth:`_get_forfait_threshold`).
 
         :param date_start: datetime (ou chaîne) de début, inclus.
         :param date_end: datetime (ou chaîne) de fin, inclus.

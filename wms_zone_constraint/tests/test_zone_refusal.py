@@ -369,6 +369,69 @@ class TestZoneRefusal(MockEmail, TransactionCase):
         mail = self.env["wms.zone.refusal"]._cron_wms_refusal_digest()
         self.assertEqual(mail.recipient_ids, self.env.company.partner_id)
 
+    def test_each_company_receives_only_its_own_refusals(self):
+        """La tâche planifiée voit les refus de toutes les sociétés : un relevé
+        par société, aux seuls destinataires réglés autorisés sur elle, et
+        chacun ne marque que les siens."""
+        Refusal = self.env["wms.zone.refusal"]
+        self._forget_other_refusals()
+        company_a = self.env.company
+        company_b = self.env["res.company"].create(
+            {"name": "Société B (refus)", "email": "societe-b.refus@example.com"}
+        )
+        manager_a = new_test_user(
+            self.env,
+            login="wms_refusal_manager_a_only",
+            groups="stock.group_stock_manager",
+            email="manager.a.refusal@example.com",
+            company_id=company_a.id,
+            company_ids=[Command.set(company_a.ids)],
+        )
+        self.env["ir.config_parameter"].set_str(_PARAM, str(manager_a.partner_id.id))
+        refusal_a = self._refusal(picking_name="WH/INT/REF-A")
+        refusal_b = self._refusal(
+            picking_name="WH/INT/REF-B-SECRET", company_id=company_b.id
+        )
+
+        with self.mock_mail_gateway():
+            mails = Refusal._cron_wms_refusal_digest()
+
+        self.assertEqual(len(mails), 2, "un relevé par société")
+        mail_a = mails.filtered(lambda mail: "WH/INT/REF-A" in mail.body_html)
+        mail_b = mails - mail_a
+        self.assertEqual(mail_a.recipient_ids, manager_a.partner_id)
+        self.assertNotIn("WH/INT/REF-B-SECRET", mail_a.body_html)
+        self.assertIn("WH/INT/REF-B-SECRET", mail_b.body_html)
+        self.assertNotIn(manager_a.partner_id, mail_b.recipient_ids)
+        self.assertEqual(mail_b.recipient_ids, company_b.partner_id)
+        self.assertTrue(refusal_a.notified)
+        self.assertTrue(refusal_b.notified)
+
+    def test_a_failed_digest_keeps_only_its_company_refusals(self):
+        """L'échec du relevé d'une société ne marque rien chez elle, et
+        n'empêche pas l'autre de partir."""
+        Refusal = self.env["wms.zone.refusal"]
+        self._forget_other_refusals()
+        company_b = self.env["res.company"].create(
+            {"name": "Société B (échec)", "email": "societe-b.echec@example.com"}
+        )
+        self.env["ir.config_parameter"].set_str(_PARAM, "")
+        refusal_a = self._refusal(picking_name="WH/INT/REF-A2")
+        refusal_b = self._refusal(picking_name="WH/INT/REF-B2", company_id=company_b.id)
+
+        with self.mock_mail_gateway():
+            send_current = self.send_email_mocked.side_effect
+
+            def _b_fails(model, message, **kwargs):
+                if "societe-b.echec@example.com" in (message["To"] or ""):
+                    raise MailDeliveryException("Serveur de courriel injoignable")
+                return send_current(model, message, **kwargs)
+
+            self.send_email_mocked.side_effect = _b_fails
+            Refusal._cron_wms_refusal_digest()
+        self.assertTrue(refusal_a.notified)
+        self.assertFalse(refusal_b.notified)
+
     # ── Le réglage ──────────────────────────────────────────────────────
 
     def test_setting_round_trip(self):

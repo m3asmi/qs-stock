@@ -125,14 +125,18 @@ msgid "The expiry alert threshold must be between 1 and %s days."
 msgstr "Le seuil de l'alerte DLC doit être compris entre 1 et %s jours."
 
 #. module: wms_stock_snapshot
-#: model:ir.model.fields,field_description:wms_stock_snapshot.field_stock_lot__wms_dlc_alerted_expiry
-msgid "Alerted Expiry Date"
-msgstr "DLC alertée"
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_stock_lot__wms_dlc_alerts
+msgid "Expiry Alerts"
+msgstr "Alertes DLC"
 
 #. module: wms_stock_snapshot
-#: model:ir.model.fields,help:wms_stock_snapshot.field_stock_lot__wms_dlc_alerted_expiry
-msgid "Expiry date for which the expiry alert last scheduled an activity."
-msgstr "DLC pour laquelle l'alerte DLC a posé sa dernière activité."
+#: model:ir.model.fields,help:wms_stock_snapshot.field_stock_lot__wms_dlc_alerts
+msgid ""
+"Per company, the expiry date for which the expiry alert last scheduled an "
+"activity, and that activity."
+msgstr ""
+"Par société, la DLC pour laquelle l'alerte DLC a posé sa dernière activité, "
+"et cette activité."
 
 #. module: wms_stock_snapshot
 #: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_stock_snapshot_search

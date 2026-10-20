@@ -129,22 +129,66 @@ class WmsZoneRefusal(models.Model):
         return internal
 
     @api.model
+    def _wms_refusal_company_partners(self, partners):
+        """Ceux des contacts dont tous les utilisateurs actifs sont autorisés
+        sur la société courante (``env.company``) : seuls à lire le relevé de
+        ses refus ; un contact partagé avec un utilisateur d'une autre société
+        en est exclu. Les autres sont journalisés."""
+        company = self.env.company
+        allowed = partners.sudo().with_context(active_test=True).filtered(
+            lambda partner: partner.user_ids
+            and all(company in user.company_ids for user in partner.user_ids)
+        )
+        allowed = partners.browse(allowed.ids)
+        if partners - allowed:
+            _logger.info(
+                "wms_zone_constraint: refusal digest of %s not sent to %s, who "
+                "are not allowed on this company",
+                company.name,
+                ", ".join((partners - allowed).sudo().mapped("display_name")),
+            )
+        return allowed
+
+    @api.model
     def _wms_refusal_recipients(self):
-        """Les destinataires du relevé ; réglage vide, le contact de la société."""
-        return self._wms_refusal_configured_recipients() or self.env.company.partner_id
+        """Les destinataires du relevé de la société courante : ceux du réglage
+        autorisés sur elle ; à défaut, le contact de la société."""
+        configured = self._wms_refusal_configured_recipients()
+        return self._wms_refusal_company_partners(configured) or self.env.company.partner_id
 
     @api.model
     def _cron_wms_refusal_digest(self):
         """Relevé quotidien : chaque refus non encore signalé part une fois.
 
-        Rend le ``mail.mail`` créé, vide quand rien n'est neuf. Le relevé part
-        dans la tâche même, et ses refus ne sont marqués « signalés » que si le
-        courriel est parti : un envoi en échec les garde pour le relevé
-        suivant, et le courriel en échec reste dans la file, avec sa cause.
+        Une tâche planifiée voit les refus de toutes les sociétés : un relevé
+        par société, sous cette société, à ses seuls destinataires. Un refus
+        sans société (trace ancienne) part avec la société de la tâche.
+        Rend les ``mail.mail`` créés, vides quand rien n'est neuf.
         """
         refusals = self.search([("notified", "=", False)], order="refusal_date, id")
-        if not refusals:
-            return self.env["mail.mail"]
+        company_by_id = {
+            company.id: company
+            for company in self.env["res.company"]
+            .browse(set(refusals.mapped("company_id")) - {0})
+            .exists()
+        }
+        by_company = refusals.grouped(
+            lambda refusal: company_by_id.get(refusal.company_id, self.env.company)
+        )
+        mails = self.env["mail.mail"]
+        for company, company_refusals in by_company.items():
+            mails |= self.with_company(company)._wms_refusal_digest(company_refusals)
+        return mails
+
+    @api.model
+    def _wms_refusal_digest(self, refusals):
+        """Le relevé des refus ``refusals``, tous de la société courante.
+
+        Le relevé part dans la tâche même, et ses refus ne sont marqués
+        « signalés » que si le courriel est parti : un envoi en échec les garde
+        pour le relevé suivant, et le courriel en échec reste dans la file, avec
+        sa cause.
+        """
         recipients = self._wms_refusal_recipients()
         mail = (
             self.env["mail.mail"]

@@ -855,22 +855,25 @@ class WmsStockSnapshot(models.Model):
 
     @api.model
     def _wms_run_company_dlc_alert(self, lines):
-        """L'alerte DLC des lignes ``lines``, toutes de la société courante."""
+        """L'alerte DLC des lignes ``lines``, toutes de la société courante.
+
+        Un lot sans société (article partagé) peut être en stock chez
+        plusieurs : la DLC alertée et l'activité ouverte se lisent pour la
+        société courante (``stock.lot._wms_dlc_alert_of``), et chacune alerte
+        le sien.
+        """
+        company = self.env.company
         # La DLC d'un lot est la plus proche de ses lignes alertées.
         expiry_by_lot = {}
         for line in lines:
             expiry_by_lot.setdefault(line.lot_id, line.expiry_date)
         alert_type = self._dlc_alert_type()
-        open_ids = set(
-            self.env["mail.activity"]
-            .search(
-                [
-                    ("res_model", "=", "stock.lot"),
-                    ("res_id", "in", lines.lot_id.ids),
-                    ("activity_type_id", "=", alert_type.id),
-                ]
-            )
-            .mapped("res_id")
+        open_activities = self.env["mail.activity"].search(
+            [
+                ("res_model", "=", "stock.lot"),
+                ("res_id", "in", lines.lot_id.ids),
+                ("activity_type_id", "=", alert_type.id),
+            ]
         )
         responsible_partner = self._dlc_responsible_partner()
         responsible_user = responsible_partner.user_ids.filtered(
@@ -889,20 +892,24 @@ class WmsStockSnapshot(models.Model):
         created = 0
         skipped = 0
         for lot, expiry in expiry_by_lot.items():
-            # Une activité ouverte, ou déjà posée pour cette même DLC : rien.
-            # L'échéance de l'activité se reporte ; la DLC alertée, notée sur
-            # le lot, non.
-            if lot.id in open_ids:
+            # Une activité ouverte de la société, ou déjà posée par elle pour
+            # cette même DLC : rien. L'échéance de l'activité se reporte ; la
+            # DLC alertée, notée sur le lot, non.
+            alert = lot._wms_dlc_alert_of(company)
+            open_activity = lot._wms_dlc_open_activity(company, open_activities)
+            if open_activity:
                 # Activité ouverte avant que la DLC alertée soit notée.
-                if not lot.wms_dlc_alerted_expiry:
-                    lot.wms_dlc_alerted_expiry = expiry
+                if not alert.get("expiry") or not alert.get("activity"):
+                    lot._wms_dlc_note_alert(
+                        company, alert.get("expiry") or expiry, open_activity
+                    )
                 skipped += 1
                 continue
-            if lot.wms_dlc_alerted_expiry == expiry:
+            if alert.get("expiry") == fields.Date.to_string(expiry):
                 skipped += 1
                 continue
 
-            lot.activity_schedule(
+            activity = lot.activity_schedule(
                 activity_type_id=alert_type.id,
                 summary=_("DLC: %(lot)s expire le %(date)s") % {
                     "lot": lot.name,
@@ -911,9 +918,14 @@ class WmsStockSnapshot(models.Model):
                 date_deadline=expiry,
                 user_id=responsible_user.id if responsible_user else self.env.uid,
             )
-            lot.wms_dlc_alerted_expiry = expiry
-            # Le courriel dit la DLC de l'activité et le seuil réglé.
-            template.with_context(wms_dlc_expiry=expiry, wms_dlc_days=days).send_mail(
+            lot._wms_dlc_note_alert(company, expiry, activity)
+            # Le courriel dit la DLC de l'activité, le seuil réglé et la
+            # société qui alerte, pas celle de l'utilisateur de la tâche.
+            template.with_context(
+                wms_dlc_expiry=expiry,
+                wms_dlc_days=days,
+                wms_dlc_company_name=company.name,
+            ).send_mail(
                 lot.id,
                 email_values={
                     "recipient_ids": [(4, partner.id) for partner in recipients]

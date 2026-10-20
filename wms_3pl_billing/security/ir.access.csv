@@ -10,3 +10,5 @@ access_wms_service_event_manage,wms.service.event manage,wms.service.event,wms_s
 access_wms_billing_stock_basis_read,wms.billing.stock.basis read,wms.billing.stock.basis,wms_security.group_tariff_read,r,
 access_wms_billing_stock_basis_stock,wms.billing.stock.basis stock,wms.billing.stock.basis,stock.group_stock_manager,r,
 access_wms_stock_snapshot_billing,wms.stock.snapshot billing read,wms.stock.snapshot,wms_3pl_billing.group_resp_admin,r,
+wms_service_event_company_rule,Service events: allowed companies,wms.service.event,,crud,"[('company_id', 'in', company_ids)]"
+wms_billing_stock_basis_company_rule,Billing stock basis: allowed companies,wms.billing.stock.basis,,crud,"[('company_id', 'in', company_ids)]"

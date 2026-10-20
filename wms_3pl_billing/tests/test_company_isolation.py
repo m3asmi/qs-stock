@@ -1,0 +1,183 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
+"""Isolation par société de l'assiette facturable et des prestations.
+
+Un utilisateur ne voit l'assiette du stock facturable et les prestations
+accessoires que des sociétés qui lui sont permises, comme tout autre
+enregistrement lié à une société. La facture de sa société, elle, se calcule
+comme avant : la mesure de l'assiette tourne élevée (``sudo``) et ne lit que la
+société du contrat.
+"""
+import datetime
+
+from odoo import Command
+from odoo.exceptions import AccessError
+from odoo.tests import new_test_user, tagged
+from odoo.tests.common import TransactionCase
+
+from .common_received_pallets import create_received_pallets
+
+
+def _wms_category_vals(env):
+    """Catégorie sanitaire, uniquement là où le champ existe (wms_onssa_ma)."""
+    if "wms_zone_category_id" not in env["product.template"]._fields:
+        return {}
+    category = env.ref("wms_onssa_ma.cat_alimentaire_ambiant", raise_if_not_found=False)
+    return {"wms_zone_category_id": category.id} if category else {}
+
+
+@tagged("post_install", "-at_install")
+class TestBillingCompanyIsolation(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company_a = cls.env.company
+        cls.company_b = cls.env["res.company"].create({"name": "Société B isolation"})
+        # Un même client, sous contrat dans les deux sociétés.
+        cls.owner = cls.env["res.partner"].create({"name": "Client des deux sociétés"})
+        cls.stored_product = cls.env["product.product"].create(
+            {
+                "name": "Article isolation",
+                "type": "consu",
+                "is_storable": True,
+                **_wms_category_vals(cls.env),
+            }
+        )
+        cls.service_product = cls.env["product.product"].create(
+            {"name": "Prestation isolation", "type": "service", **_wms_category_vals(cls.env)}
+        )
+        cls.contract_a, cls.contract_b = cls.env["contract.contract"].create(
+            [
+                {
+                    "name": "Contrat %s" % company.name,
+                    "partner_id": cls.owner.id,
+                    "company_id": company.id,
+                }
+                for company in (cls.company_a, cls.company_b)
+            ]
+        )
+        # Le contrat de A est approuvé et tarifé : sa facture peut se calculer.
+        cls.env.user.group_ids |= cls.env.ref("wms_3pl_billing.group_dg")
+        cls.contract_a.action_wms_validate()
+        cls.env["wms.tariff.config"].create(
+            {
+                "contract_id": cls.contract_a.id,
+                "tariff_model": "storage",
+                "rate_storage": 260.0,
+                "late_rule": "none",
+            }
+        ).action_validate()
+        cls.period_start = datetime.date(2026, 5, 1)
+        cls.period_end = datetime.date(2026, 5, 31)
+        dimension = cls.env.ref("wms_pallet.pallet_dimension_euro")
+        create_received_pallets(
+            cls.env["wms.pallet"],
+            [
+                {
+                    "owner_id": cls.owner.id,
+                    "product_id": cls.stored_product.id,
+                    "dimension_id": dimension.id,
+                    "reception_datetime": datetime.datetime(2026, 4, 15, 8, 0),
+                    "company_id": company.id,
+                }
+                for company in (cls.company_a, cls.company_a, cls.company_b)
+            ],
+        )
+        Basis = cls.env["wms.billing.stock.basis"]
+        cls.basis_a = Basis._wms_measure_period(cls.contract_a, cls.period_start, cls.period_end)
+        cls.basis_b = Basis._wms_measure_period(cls.contract_b, cls.period_start, cls.period_end)
+
+        cls.catalog = cls.env["wms.service.catalog"].create(
+            {"code": "QA_ISOLATION", "name": "Filmage isolation"}
+        )
+        cls.event_a, cls.event_b = cls.env["wms.service.event"].create(
+            [
+                {
+                    "catalog_id": cls.catalog.id,
+                    "contract_id": contract.id,
+                    "date": datetime.date(2026, 5, 12),
+                }
+                for contract in (cls.contract_a, cls.contract_b)
+            ]
+        )
+        line_vals = {
+            "contract_id": cls.contract_a.id,
+            "product_id": cls.service_product.id,
+            "recurring_rule_type": "monthly",
+            "recurring_interval": 1,
+            "date_start": cls.period_start,
+        }
+        cls.storage_line, cls.service_line = cls.env["contract.line"].create(
+            [
+                dict(line_vals, name="Entreposage", qty_type="wms_storage", quantity=1.0),
+                dict(
+                    line_vals,
+                    name="Filmage",
+                    qty_type="wms_service",
+                    wms_service_catalog_id=cls.catalog.id,
+                ),
+            ]
+        )
+        # Facturation, limitée à la société A.
+        cls.user_a = new_test_user(
+            cls.env,
+            login="billing_isolation_a",
+            groups="base.group_user,wms_security.group_finance",
+            company_id=cls.company_a.id,
+            company_ids=[Command.set(cls.company_a.ids)],
+        )
+
+    def test_fixture_has_rows_in_both_companies(self):
+        self.assertEqual(len(self.basis_a), 2)
+        self.assertEqual(len(self.basis_b), 1)
+        self.assertEqual(self.basis_b.company_id, self.company_b)
+        self.assertEqual(self.event_b.company_id, self.company_b)
+
+    def test_basis_of_another_company_is_out_of_reach(self):
+        Basis = self.env["wms.billing.stock.basis"].with_user(self.user_a)
+        mine = self.basis_a | self.basis_b
+        self.assertEqual(Basis.search([("id", "in", mine.ids)]), self.basis_a)
+        with self.assertRaises(AccessError):
+            self.basis_b.with_user(self.user_a).read(["pallet_name"])
+
+    def test_service_events_of_another_company_are_out_of_reach(self):
+        Event = self.env["wms.service.event"].with_user(self.user_a)
+        both = self.event_a | self.event_b
+        self.assertEqual(Event.search([("id", "in", both.ids)]), self.event_a)
+        with self.assertRaises(AccessError):
+            self.event_b.with_user(self.user_a).read(["quantity"])
+        with self.assertRaises(AccessError):
+            self.event_b.with_user(self.user_a).write({"quantity": 5.0})
+        self.assertEqual(self.event_b.quantity, 1.0)
+
+    def test_selected_companies_decide_what_is_visible(self):
+        """Une utilisatrice des deux sociétés ne voit que celles qu'elle a cochées."""
+        user_ab = new_test_user(
+            self.env,
+            login="billing_isolation_ab",
+            groups="base.group_user,wms_security.group_finance",
+            company_id=self.company_a.id,
+            company_ids=[Command.set((self.company_a | self.company_b).ids)],
+        )
+        both = self.event_a | self.event_b
+        Event = self.env["wms.service.event"].with_user(user_ab)
+        only_a = Event.with_context(allowed_company_ids=self.company_a.ids)
+        self.assertEqual(only_a.search([("id", "in", both.ids)]), self.event_a)
+        all_allowed = Event.with_context(
+            allowed_company_ids=(self.company_a | self.company_b).ids
+        )
+        self.assertEqual(all_allowed.search([("id", "in", both.ids)]), both)
+
+    def test_billing_of_company_a_is_unchanged(self):
+        """La quantité facturée à A se calcule pareil, par l'utilisateur de A."""
+        args = (self.period_start, self.period_end, self.period_end)
+        self.assertEqual(self.storage_line._get_quantity_to_invoice(*args), 2.0)
+        self.assertEqual(
+            self.storage_line.with_user(self.user_a)._get_quantity_to_invoice(*args), 2.0
+        )
+        period = [("date", ">=", self.period_start), ("date", "<=", self.period_end)]
+        self.assertEqual(self.service_line._wms_unbilled_service_events(period), self.event_a)
+        self.assertEqual(
+            self.service_line.with_user(self.user_a)._wms_unbilled_service_events(period),
+            self.event_a,
+        )

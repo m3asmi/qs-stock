@@ -415,7 +415,9 @@ class TestZoneRefusal(MockEmail, TransactionCase):
         company_b = self.env["res.company"].create(
             {"name": "Société B (échec)", "email": "societe-b.echec@example.com"}
         )
-        self.env["ir.config_parameter"].set_str(_PARAM, "")
+        # Le gestionnaire de A seule reçoit A ; B part au contact de B.
+        self.env["ir.config_parameter"].set_str(_PARAM, str(self.manager.partner_id.id))
+        self.assertNotIn(company_b, self.manager.company_ids)
         refusal_a = self._refusal(picking_name="WH/INT/REF-A2")
         refusal_b = self._refusal(picking_name="WH/INT/REF-B2", company_id=company_b.id)
 

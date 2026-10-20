@@ -547,6 +547,17 @@ class ContractContract(models.Model):
     def write(self, vals):
         if "x_wms_validation_state" in vals and not has_evidence_write_capability(self):
             raise UserError(_("3PL contract billing state cannot be changed directly."))
+        # La règle des sociétés ne filtre qu'avant l'écriture : un contrat, et
+        # avec lui ses prestations (société liée stockée), ne passe pas dans
+        # une société où l'utilisateur ne travaille pas.
+        if (
+            "company_id" in vals
+            and not self.env.su
+            and vals["company_id"] not in self.env.companies.ids
+        ):
+            raise AccessError(
+                _("A contract cannot be moved to a company you are not allowed to work in.")
+            )
         # Le taux du contrat facture la couverture du risque : une fois le
         # contrat approuvé, il ne change que comme une version tarifaire
         # validée, par un validateur des tarifs. Changer de société le

@@ -1631,6 +1631,18 @@ msgstr "Ce contrat appartient à une société dans laquelle vous n'êtes pas au
 
 #. module: wms_3pl_billing
 #. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "A contract cannot be moved to a company you are not allowed to work in."
+msgstr "Un contrat ne peut pas passer dans une société dans laquelle vous n'êtes pas autorisé à travailler."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_service_event.py:0
+msgid "The company of a service always follows its contract."
+msgstr "La société d'une prestation est toujours celle de son contrat."
+
+#. module: wms_3pl_billing
+#. odoo-python
 #: code:addons/wms_3pl_billing/models/wms_pallet_valuation.py:0
 msgid ""
 "Pallet %(name)s has a zero declared value: its risk coverage would be billed"

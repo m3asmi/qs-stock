@@ -257,6 +257,18 @@ msgid "Inconsistent"
 msgstr "Incohérentes"
 
 #. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "This listing belongs to a company you are not allowed to work in."
+msgstr "Ce listing appartient à une société dans laquelle vous n'êtes pas autorisé à travailler."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "The company of a listing line always follows its listing."
+msgstr "La société d'une ligne de listing est toujours celle de son listing."
+
+#. module: wms_reception_listing
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__unknown_product_count
 #: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
 msgid "Unknown Product"

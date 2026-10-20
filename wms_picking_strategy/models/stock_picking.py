@@ -13,7 +13,7 @@ trace — INV-125.
 """
 
 from odoo import _, api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 
 from .security import check_server_owned
 
@@ -88,9 +88,46 @@ class StockPicking(models.Model):
 
     def write(self, vals):
         check_server_owned(self, [vals], ["wms_native_topup"])
-        return super().write(vals)
+        clients_before = {}
+        if {"owner_id", "partner_id"} & set(vals):
+            clients_before = {picking.id: picking._wms_expected_owner() for picking in self}
+        result = super().write(vals)
+        if clients_before:
+            self._wms_unreserve_after_client_change(clients_before)
+        return result
 
-    @api.constrains("wms_picking_strategy", "wms_picking_strategy_pallet_id")
+    def _wms_unreserve_after_client_change(self, clients_before):
+        """Le client d'une sortie non faite change : ses réservations tombent.
+
+        Elles ont été prises pour l'ancien client ; comme Odoo quand un
+        changement invalide une réservation, elles sont rendues, et la
+        réservation suivante suit le nouveau client. Une ligne déjà prélevée
+        ne se rend pas (``_do_unreserve`` la saute) : le changement est alors
+        refusé.
+        """
+        changed = self.filtered(
+            lambda picking: picking.picking_type_code == "outgoing"
+            and picking.state not in ("done", "cancel")
+            and picking._wms_expected_owner() != clients_before[picking.id]
+            and picking.move_ids.move_line_ids
+        )
+        for picking in changed:
+            if picking.move_ids.move_line_ids.filtered("picked"):
+                raise UserError(
+                    _(
+                        "La sortie %(picking)s a déjà des quantités prélevées "
+                        "pour son client : son client ne peut plus changer. "
+                        "Remettez à zéro les quantités prélevées, ou faites "
+                        "une nouvelle sortie pour l'autre client.",
+                        picking=picking.display_name,
+                    )
+                )
+        if changed:
+            changed.do_unreserve()
+
+    @api.constrains(
+        "wms_picking_strategy", "wms_picking_strategy_pallet_id", "owner_id", "partner_id"
+    )
     def _check_precise_pallet_owner(self):
         """Une palette précise d'un autre client est refusée, jamais servie.
 
@@ -98,14 +135,26 @@ class StockPicking(models.Model):
         sélecteur ne doit jamais permettre de contourner la ségrégation par
         propriétaire. Le contrôle porte ici sur le choix lui-même, dès
         l'écriture, plutôt que d'attendre la réservation — un refus tardif
-        laisserait croire un instant que la sortie est possible.
+        laisserait croire un instant que la sortie est possible. Il se rejoue
+        quand le client du bon change, et un bon sans client n'en désigne
+        aucune : toute palette appartient à un client.
         """
         for picking in self:
             pallet = picking.wms_picking_strategy_pallet_id
             if picking.wms_picking_strategy != "palette_precise" or not pallet:
                 continue
-            expected_owner = picking.owner_id or picking.partner_id
-            if expected_owner and pallet.owner_id != expected_owner:
+            expected_owner = picking._wms_expected_owner()
+            if not expected_owner:
+                raise ValidationError(
+                    _(
+                        "Le bon %(picking)s n'a pas de client : renseignez son "
+                        "propriétaire (ou à défaut son contact) avant de "
+                        "désigner la palette précise %(pallet)s.",
+                        picking=picking.display_name,
+                        pallet=pallet.name,
+                    )
+                )
+            if pallet.owner_id.commercial_partner_id != expected_owner:
                 raise ValidationError(
                     _(
                         "La palette %(pallet)s appartient à %(pallet_owner)s, "
@@ -117,3 +166,32 @@ class StockPicking(models.Model):
                         expected=expected_owner.display_name,
                     )
                 )
+
+    def _wms_expected_owner(self):
+        """Client de ce bon : son propriétaire, ou à défaut l'entité
+        commerciale de son destinataire."""
+        self.ensure_one()
+        return (self.owner_id or self.partner_id).commercial_partner_id
+
+    def action_assign(self):
+        """Refuser la réservation d'une sortie de stock client sans client.
+
+        ``stock.move._action_assign`` l'écarte sans bruit, pour ne pas faire
+        échouer les réservations groupées ; la demande explicite, elle, dit
+        quoi renseigner.
+        """
+        for picking in self:
+            moves = picking.move_ids.filtered(
+                lambda move: move.state not in ("cancel", "done")
+            )
+            if moves._wms_client_outgoing_without_owner():
+                raise UserError(
+                    _(
+                        "La sortie %(picking)s n'a pas de client : renseignez "
+                        "son propriétaire (ou à défaut son contact) avant de "
+                        "réserver. Une sortie ne réserve que le stock de son "
+                        "client.",
+                        picking=picking.display_name,
+                    )
+                )
+        return super().action_assign()

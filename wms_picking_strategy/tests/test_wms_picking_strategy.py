@@ -373,6 +373,448 @@ class TestWmsPickingStrategy(TransactionCase):
             )
 
     # ------------------------------------------------------------------
+    # Ségrégation par client : une sortie ne sert que son client
+    # ------------------------------------------------------------------
+    def _picking_without_client(
+        self, product, quantity, mode=None, picking_type=None, **picking_vals
+    ):
+        """Bon de sortie confirmé sans propriétaire (ni contact, sauf donné)."""
+        picking_type = picking_type or self.picking_type_out
+        vals = {
+            "picking_type_id": picking_type.id,
+            "location_id": self.stock.id,
+            "location_dest_id": self.customer_loc.id,
+            **picking_vals,
+        }
+        if mode is not None:
+            vals["wms_picking_strategy"] = mode
+        picking = self.env["stock.picking"].create(vals)
+        self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": product.id,
+                "uom_id": product.uom_id.id,
+                "product_uom_qty": quantity,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+            }
+        )
+        picking.action_confirm()
+        return picking
+
+    def test_outbound_without_client_refuses_reservation(self):
+        """Sans client, aucune palette n'est réservée, quel que soit le mode :
+        la confirmation (réservation automatique) ne réserve rien, et la
+        réservation demandée refuse en disant quoi renseigner."""
+        for mode in ("fefo", "palette_entamee", "fifo", "article"):
+            with self.subTest(mode=mode):
+                product = self._product("Article Sans Client %s" % mode)
+                package = self._package_with_quant(
+                    product, 40, name="PACK-SANS-CLIENT-%s" % mode
+                )
+                self._pallet(product, package, 40, expiry_date=date(2026, 12, 1))
+
+                picking = self._picking_without_client(product, 10, mode=mode)
+                self.assertFalse(
+                    picking.move_ids.move_line_ids,
+                    "la réservation à la confirmation ne prend aucune palette",
+                )
+                with self.assertRaisesRegex(UserError, "propriétaire"):
+                    picking.action_assign()
+                self.assertFalse(picking.move_ids.move_line_ids)
+                self.assertEqual(picking.move_ids.quantity, 0)
+
+    def test_outbound_of_client_b_reserves_none_of_client_a_pallets(self):
+        """Seules les palettes du client du bon sont candidates, et le
+        complément natif ne prend que son stock, quel que soit le réglage de
+        propriétaire du type : le défaut OCA (« standard_behavior ») comme
+        celui que ``wms_owner_accounting`` pose sur les sorties."""
+        for restriction in ("standard_behavior", "picking_partner"):
+            self.picking_type_out.owner_restriction = restriction
+            for mode in ("fefo", "palette_entamee", "fifo", "article"):
+                with self.subTest(restriction=restriction, mode=mode):
+                    product = self._product("Article Client A %s %s" % (restriction, mode))
+                    package_a = self._package_with_quant(
+                        product,
+                        40,
+                        name="PACK-CLIENT-A-%s-%s" % (restriction, mode),
+                        owner=self.other_owner,
+                    )
+                    self._pallet(
+                        product,
+                        package_a,
+                        40,
+                        owner=self.other_owner,
+                        expiry_date=date(2026, 11, 1),
+                    )
+                    self.env["stock.quant"].create(
+                        {
+                            "product_id": product.id,
+                            "location_id": self.stock.id,
+                            "quantity": 20,
+                            "owner_id": self.other_owner.id,
+                        }
+                    )
+
+                    picking = self._outbound_picking(product, 10, mode=mode)
+                    picking.action_assign()
+
+                    self.assertFalse(picking.move_ids.move_line_ids)
+                    self.assertEqual(picking.move_ids.quantity, 0)
+
+    def test_contact_of_the_client_designates_the_client(self):
+        """Sans propriétaire, un contact de livraison du client désigne le
+        client par son entité commerciale : ses palettes et son stock, quel
+        que soit le réglage de propriétaire du type."""
+        contact = self.env["res.partner"].create(
+            {"name": "Quai client", "parent_id": self.owner.id, "type": "delivery"}
+        )
+        for restriction in ("standard_behavior", "picking_partner"):
+            with self.subTest(restriction=restriction):
+                self.picking_type_out.owner_restriction = restriction
+                product = self._product("Article Contact Client %s" % restriction)
+                package = self._package_with_quant(
+                    product, 10, name="PACK-CONTACT-%s" % restriction
+                )
+                self._pallet(product, package, 10, expiry_date=date(2026, 12, 1))
+                self._loose_quant(product, 10)
+
+                picking = self._picking_without_client(
+                    product, 15, partner_id=contact.id
+                )
+                picking.action_assign()
+
+                self.assertEqual(picking.move_ids.quantity, 15)
+                self.assertIn(package, picking.move_ids.move_line_ids.package_id)
+
+    def test_chained_outbound_reserves_its_own_client_stock(self):
+        """Sur un type « picking_partner », l'OCA prend le propriétaire du bon
+        aval avant celui du bon : une sortie de A chaînée à un bon de B ne
+        prend pourtant que le stock de A."""
+        self.picking_type_out.owner_restriction = "picking_partner"
+        product = self._product("Article Sortie Chainee")
+        package_b = self._package_with_quant(
+            product, 40, name="PACK-CHAINE-B", owner=self.other_owner
+        )
+        self._pallet(
+            product, package_b, 40, owner=self.other_owner, expiry_date=date(2026, 11, 1)
+        )
+        self.env["stock.quant"].create(
+            {
+                "product_id": product.id,
+                "location_id": self.stock.id,
+                "quantity": 20,
+                "owner_id": self.other_owner.id,
+            }
+        )
+        downstream = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.picking_type_out.id,
+                "location_id": self.customer_loc.id,
+                "location_dest_id": self.customer_loc.id,
+                "partner_id": self.other_owner.id,
+                "owner_id": self.other_owner.id,
+            }
+        )
+        downstream_move = self.env["stock.move"].create(
+            {
+                "picking_id": downstream.id,
+                "product_id": product.id,
+                "uom_id": product.uom_id.id,
+                "product_uom_qty": 10,
+                "location_id": self.customer_loc.id,
+                "location_dest_id": self.customer_loc.id,
+            }
+        )
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.picking_type_out.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+                "partner_id": self.owner.id,
+                "owner_id": self.owner.id,
+            }
+        )
+        self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": product.id,
+                "uom_id": product.uom_id.id,
+                "product_uom_qty": 10,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+                "move_dest_ids": [(4, downstream_move.id)],
+            }
+        )
+        picking.action_confirm()
+        picking.action_assign()
+
+        self.assertEqual(picking.move_ids.move_dest_ids.picking_id, downstream)
+        self.assertFalse(picking.move_ids.move_line_ids)
+        self.assertEqual(picking.move_ids.quantity, 0)
+
+    def test_unowned_quants_of_another_client_pallet_are_never_reserved(self):
+        """Le repli « stock sans propriétaire » de ``partner_or_unassigned``
+        ne prend jamais le colis d'une palette d'un autre client, même quand
+        ses quants n'ont pas de propriétaire ; le stock libre sans
+        propriétaire reste servi."""
+        self.picking_type_out.owner_restriction = "partner_or_unassigned"
+        for mode in ("fefo", "fifo"):
+            with self.subTest(mode=mode):
+                product = self._product("Article Palette Autre Sans Proprio %s" % mode)
+                package = self.env["stock.package"].create(
+                    {"name": "PACK-AUTRE-SANS-PROPRIO-%s" % mode}
+                )
+                self.env["stock.quant"].create(
+                    {
+                        "product_id": product.id,
+                        "location_id": self.stock.id,
+                        "quantity": 40,
+                        "package_id": package.id,
+                    }
+                )
+                self._pallet(
+                    product,
+                    package,
+                    40,
+                    owner=self.other_owner,
+                    expiry_date=date(2026, 11, 1),
+                )
+                self.env["stock.quant"].create(
+                    {"product_id": product.id, "location_id": self.stock.id, "quantity": 20}
+                )
+
+                picking = self._outbound_picking(product, 30, mode=mode)
+                picking.action_assign()
+
+                lines = picking.move_ids.move_line_ids
+                self.assertNotIn(package, lines.package_id)
+                self.assertEqual(picking.move_ids.quantity, 20)
+
+    def _pallet_with_unowned_quants(self, product, name, owner, quantity=40):
+        """Palette d'un client dont les quants n'ont pas de propriétaire."""
+        package = self.env["stock.package"].create({"name": name})
+        self.env["stock.quant"].create(
+            {
+                "product_id": product.id,
+                "location_id": self.stock.id,
+                "quantity": quantity,
+                "package_id": package.id,
+            }
+        )
+        return self._pallet(
+            product, package, quantity, owner=owner, expiry_date=date(2026, 11, 1)
+        )
+
+    def test_own_stock_never_takes_a_client_pallet_with_unowned_quants(self):
+        own_type = self.picking_type_out.copy(
+            {"name": "Sortie stock propre 2", "owner_restriction": "unassigned_owner"}
+        )
+        product = self._product("Article Stock Propre Palette Client")
+        pallet = self._pallet_with_unowned_quants(
+            product, "PACK-PROPRE-CLIENT", self.owner
+        )
+        self.env["stock.quant"].create(
+            {"product_id": product.id, "location_id": self.stock.id, "quantity": 20}
+        )
+
+        picking = self._picking_without_client(product, 30, picking_type=own_type)
+        picking.action_assign()
+
+        self.assertNotIn(pallet.package_id, picking.move_ids.move_line_ids.package_id)
+        self.assertEqual(picking.move_ids.quantity, 20)
+
+    def test_client_pallet_with_unowned_quants_serves_only_its_client(self):
+        """Le propriétaire effectif d'un quant sans propriétaire est celui de
+        sa palette : en FIFO ou par article, la palette de A sert A, jamais
+        B, sous le réglage OCA par défaut."""
+        self.picking_type_out.owner_restriction = "standard_behavior"
+        for mode in ("fifo", "article"):
+            with self.subTest(mode=mode):
+                product = self._product("Article Palette Sans Proprio %s" % mode)
+                pallet = self._pallet_with_unowned_quants(
+                    product, "PACK-SANS-PROPRIO-%s" % mode, self.owner
+                )
+
+                for_b = self._outbound_picking(
+                    product, 10, mode=mode, partner=self.other_owner
+                )
+                for_b.action_assign()
+                self.assertFalse(for_b.move_ids.move_line_ids)
+
+                for_a = self._outbound_picking(product, 10, mode=mode)
+                for_a.action_assign()
+                self.assertEqual(
+                    for_a.move_ids.move_line_ids.package_id, pallet.package_id
+                )
+                self.assertEqual(for_a.move_ids.quantity, 10)
+
+    def test_quant_of_b_in_a_pallet_of_a_serves_nobody(self):
+        """Des propriétaires en conflit (quant de B, palette de A) ne servent
+        ni A ni B, quelle que soit la stratégie."""
+        self.picking_type_out.owner_restriction = "standard_behavior"
+        for mode in ("fefo", "fifo"):
+            with self.subTest(mode=mode):
+                product = self._product("Article Proprietaires Conflit %s" % mode)
+                package = self._package_with_quant(
+                    product, 40, name="PACK-CONFLIT-%s" % mode, owner=self.other_owner
+                )
+                self._pallet(product, package, 40, expiry_date=date(2026, 11, 1))
+
+                for client in (self.owner, self.other_owner):
+                    picking = self._outbound_picking(product, 10, mode=mode, partner=client)
+                    picking.action_assign()
+                    self.assertFalse(picking.move_ids.move_line_ids, client.name)
+
+    def test_pallet_of_a_client_contact_serves_that_contact(self):
+        """Palette, quants et bon au nom d'un contact du client : les
+        propriétaires se comparent par entité commerciale."""
+        contact = self.env["res.partner"].create(
+            {"name": "Site client", "parent_id": self.owner.id, "type": "delivery"}
+        )
+        product = self._product("Article Palette Contact")
+        package = self._package_with_quant(product, 40, name="PACK-CONTACT-PAL", owner=contact)
+        pallet = self._pallet(
+            product, package, 40, owner=contact, expiry_date=date(2026, 11, 1)
+        )
+
+        picking = self._outbound_picking(product, 10, partner=contact)
+        picking.action_assign()
+        self.assertEqual(picking.move_ids.move_line_ids.package_id, package)
+
+        precise = self._outbound_picking(
+            product, 10, mode="palette_precise", pallet=pallet, partner=contact
+        )
+        precise.action_assign()
+        self.assertEqual(precise.move_ids.move_line_ids.package_id, package)
+        self.assertEqual(precise.move_ids.quantity, 10)
+
+    def test_changing_client_after_picking_is_refused(self):
+        product, pallet_a, _pallet_b = self._two_client_pallets("Changement Apres Prelevement")
+        picking = self._outbound_picking(product, 10)
+        self.assertEqual(picking.move_ids.move_line_ids.package_id, pallet_a.package_id)
+        picking.move_ids.move_line_ids.picked = True
+
+        with self.assertRaisesRegex(UserError, "prélevées"):
+            picking.write({"owner_id": self.other_owner.id, "partner_id": self.other_owner.id})
+        self.assertEqual(picking.owner_id, self.owner)
+        self.assertEqual(picking.move_ids.move_line_ids.package_id, pallet_a.package_id)
+
+    def _two_client_pallets(self, name):
+        product = self._product(name)
+        package_a = self._package_with_quant(product, 40, name="PACK-A-%s" % name)
+        pallet_a = self._pallet(product, package_a, 40, expiry_date=date(2026, 11, 1))
+        package_b = self._package_with_quant(
+            product, 40, name="PACK-B-%s" % name, owner=self.other_owner
+        )
+        pallet_b = self._pallet(
+            product, package_b, 40, owner=self.other_owner, expiry_date=date(2026, 12, 1)
+        )
+        return product, pallet_a, pallet_b
+
+    def test_changing_client_drops_the_reservation(self):
+        """Le client d'une sortie réservée change : ses réservations tombent,
+        et la suivante ne prend que le stock du nouveau client."""
+        product, pallet_a, pallet_b = self._two_client_pallets("Changement Client FEFO")
+        picking = self._outbound_picking(product, 10)
+        self.assertEqual(picking.move_ids.move_line_ids.package_id, pallet_a.package_id)
+
+        picking.write({"owner_id": self.other_owner.id, "partner_id": self.other_owner.id})
+        self.assertFalse(picking.move_ids.move_line_ids)
+
+        picking.action_assign()
+        self.assertEqual(picking.move_ids.move_line_ids.package_id, pallet_b.package_id)
+
+    def test_changing_client_and_precise_pallet_drops_the_reservation(self):
+        product, pallet_a, pallet_b = self._two_client_pallets("Changement Client Precise")
+        picking = self._outbound_picking(
+            product, 10, mode="palette_precise", pallet=pallet_a
+        )
+        self.assertEqual(picking.move_ids.move_line_ids.package_id, pallet_a.package_id)
+
+        picking.write(
+            {
+                "owner_id": self.other_owner.id,
+                "partner_id": self.other_owner.id,
+                "wms_picking_strategy_pallet_id": pallet_b.id,
+            }
+        )
+        self.assertFalse(picking.move_ids.move_line_ids)
+
+        picking.action_assign()
+        self.assertEqual(picking.move_ids.move_line_ids.package_id, pallet_b.package_id)
+
+    def test_lot_impose_counts_only_the_client_stock(self):
+        """Le lot demandé n'existe que chez un autre client : refus explicite,
+        jamais une réservation vide sans message."""
+        product = self._product("Article Lot Autre Client", tracking="lot")
+        lot = self.env["stock.lot"].create(
+            {"name": "LOT-AUTRE-CLIENT", "product_id": product.id}
+        )
+        package = self._package_with_quant(
+            product, 30, lot=lot, name="PACK-LOT-AUTRE", owner=self.other_owner
+        )
+        self._pallet(product, package, 30, owner=self.other_owner, lot=lot)
+
+        with self.assertRaisesRegex(UserError, "LOT-AUTRE-CLIENT"):
+            self._outbound_picking(product, 10, mode="lot_impose", restrict_lot=lot)
+
+    def test_own_stock_outbound_without_client_takes_no_pallet(self):
+        """Un type de sortie de stock propre (« unassigned_owner ») n'a pas de
+        client : il réserve le stock sans propriétaire, jamais une palette, qui
+        appartient toujours à un client."""
+        own_type = self.picking_type_out.copy(
+            {"name": "Sortie stock propre", "owner_restriction": "unassigned_owner"}
+        )
+        product = self._product("Article Stock Propre")
+        package = self._package_with_quant(product, 40, name="PACK-STOCK-PROPRE")
+        self._pallet(product, package, 40, expiry_date=date(2026, 12, 1))
+        self.env["stock.quant"].create(
+            {"product_id": product.id, "location_id": self.stock.id, "quantity": 20}
+        )
+
+        picking = self._picking_without_client(product, 10, picking_type=own_type)
+        picking.action_assign()
+
+        self.assertEqual(picking.move_ids.quantity, 10)
+        self.assertFalse(picking.move_ids.move_line_ids.package_id)
+        self.assertFalse(picking.move_ids.move_line_ids.owner_id)
+
+    def test_changing_client_rechecks_precise_pallet(self):
+        """Changer le client d'un bon à palette précise rejoue le contrôle."""
+        product = self._product("Article Precise Changement Client")
+        package = self._package_with_quant(product, 20, name="PACK-PRECISE-CHANGE")
+        pallet = self._pallet(product, package, 20)
+
+        picking = self._outbound_picking(
+            product, 10, mode="palette_precise", pallet=pallet
+        )
+        for vals in (
+            {"owner_id": self.other_owner.id},
+            {"owner_id": False, "partner_id": self.other_owner.id},
+            {"owner_id": False, "partner_id": False},
+        ):
+            with self.subTest(vals=vals):
+                with self.assertRaises(ValidationError):
+                    picking.write(vals)
+
+    def test_precise_pallet_on_picking_without_client_is_refused(self):
+        product = self._product("Article Precise Sans Client")
+        package = self._package_with_quant(product, 20, name="PACK-PRECISE-SANS")
+        pallet = self._pallet(product, package, 20)
+
+        with self.assertRaisesRegex(ValidationError, "propriétaire"):
+            self.env["stock.picking"].create(
+                {
+                    "picking_type_id": self.picking_type_out.id,
+                    "location_id": self.stock.id,
+                    "location_dest_id": self.customer_loc.id,
+                    "wms_picking_strategy": "palette_precise",
+                    "wms_picking_strategy_pallet_id": pallet.id,
+                }
+            )
+
+    # ------------------------------------------------------------------
     # Régressions
     # ------------------------------------------------------------------
     def test_incoming_picking_is_not_affected(self):

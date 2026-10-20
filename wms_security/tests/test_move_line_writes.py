@@ -35,12 +35,17 @@ class TestMoveLineWrites(TransactionCase):
         cls.product = cls.env["product.product"].create(vals)
         cls.stock = cls.env.ref("stock.stock_location_stock")
         cls.customers = cls.env.ref("stock.stock_location_customers")
-        cls.env["stock.quant"]._update_available_quantity(cls.product, cls.stock, 10.0)
+        cls.client = cls.env["res.partner"].create({"name": "Client lignes"})
+        cls.env["stock.quant"]._update_available_quantity(
+            cls.product, cls.stock, 10.0, owner_id=cls.client
+        )
         cls.picking = cls.env["stock.picking"].create(
             {
                 "picking_type_id": cls.env.ref("stock.picking_type_out").id,
                 "location_id": cls.stock.id,
                 "location_dest_id": cls.customers.id,
+                "partner_id": cls.client.id,
+                "owner_id": cls.client.id,
             }
         )
         cls.move = cls.env["stock.move"].create(

@@ -425,6 +425,8 @@ class TestWmsLoadingControl(OutboundRequestCase):
                 "picking_type_id": self.picking_type_out.id,
                 "location_id": self.shelf.id,
                 "location_dest_id": self.customer_loc.id,
+                "partner_id": self.alpha.id,
+                "owner_id": self.alpha.id,
                 "move_ids": [
                     (
                         0,

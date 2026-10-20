@@ -46,8 +46,9 @@ class TestUnscannedDigest(TransactionCase):
                 cls.env["wms.zone.category"].create(category_vals).id
             )
         cls.product = cls.env["product.product"].create(product_vals)
+        cls.client = cls.env["res.partner"].create({"name": "Client relevé scan"})
         cls.env["stock.quant"]._update_available_quantity(
-            cls.product, cls.stock_location, 10.0
+            cls.product, cls.stock_location, 10.0, owner_id=cls.client
         )
         cls.coordinator = new_test_user(
             cls.env,
@@ -79,6 +80,8 @@ class TestUnscannedDigest(TransactionCase):
                 "picking_type_id": self.picking_type_out.id,
                 "location_id": self.stock_location.id,
                 "location_dest_id": self.customer_location.id,
+                "partner_id": self.client.id,
+                "owner_id": self.client.id,
                 "scheduled_date": fields.Datetime.now() - timedelta(days=days_ago),
                 "move_ids": [
                     (

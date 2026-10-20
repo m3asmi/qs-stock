@@ -407,6 +407,26 @@ class TestZoneRefusal(MockEmail, TransactionCase):
         self.assertTrue(refusal_a.notified)
         self.assertTrue(refusal_b.notified)
 
+    def test_a_refusal_of_a_vanished_company_goes_to_no_other(self):
+        """La société d'un refus n'existe plus : il ne part pas dans le relevé
+        de la société de la tâche, il reste non signalé, journalisé."""
+        Refusal = self.env["wms.zone.refusal"]
+        self._forget_other_refusals()
+        self.env["ir.config_parameter"].set_str(_PARAM, str(self.manager.partner_id.id))
+        self.env.cr.execute("SELECT COALESCE(MAX(id), 0) + 1000 FROM res_company")
+        vanished_id = self.env.cr.fetchone()[0]
+        orphan = self._refusal(picking_name="WH/INT/REF-ORPHAN", company_id=vanished_id)
+        legacy = self._refusal(picking_name="WH/INT/REF-LEGACY", company_id=0)
+
+        with self.mock_mail_gateway(), self.assertLogs(_REFUSAL_LOGGER, "WARNING"):
+            mails = Refusal._cron_wms_refusal_digest()
+
+        self.assertEqual(len(mails), 1)
+        self.assertIn("WH/INT/REF-LEGACY", mails.body_html)
+        self.assertNotIn("WH/INT/REF-ORPHAN", mails.body_html)
+        self.assertTrue(legacy.notified)
+        self.assertFalse(orphan.notified)
+
     def test_a_failed_digest_keeps_only_its_company_refusals(self):
         """L'échec du relevé d'une société ne marque rien chez elle, et
         n'empêche pas l'autre de partir."""

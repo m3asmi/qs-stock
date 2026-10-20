@@ -162,8 +162,10 @@ class WmsZoneRefusal(models.Model):
 
         Une tâche planifiée voit les refus de toutes les sociétés : un relevé
         par société, sous cette société, à ses seuls destinataires. Un refus
-        sans société (trace ancienne) part avec la société de la tâche.
-        Rend les ``mail.mail`` créés, vides quand rien n'est neuf.
+        sans société (trace ancienne) part avec la société de la tâche ; celui
+        d'une société qui n'existe plus ne part chez aucune autre : il reste
+        non signalé, et journalisé. Rend les ``mail.mail`` créés, vides quand
+        rien n'est neuf.
         """
         refusals = self.search([("notified", "=", False)], order="refusal_date, id")
         company_by_id = {
@@ -172,8 +174,19 @@ class WmsZoneRefusal(models.Model):
             .browse(set(refusals.mapped("company_id")) - {0})
             .exists()
         }
-        by_company = refusals.grouped(
-            lambda refusal: company_by_id.get(refusal.company_id, self.env.company)
+        company_by_id[0] = self.env.company
+        orphans = refusals.filtered(
+            lambda refusal: (refusal.company_id or 0) not in company_by_id
+        )
+        if orphans:
+            _logger.warning(
+                "wms_zone_constraint: %d forbidden zone refusal(s) of a company "
+                "that no longer exists (ids %s) are sent to no other company",
+                len(orphans),
+                sorted(set(orphans.mapped("company_id"))),
+            )
+        by_company = (refusals - orphans).grouped(
+            lambda refusal: company_by_id[refusal.company_id or 0]
         )
         mails = self.env["mail.mail"]
         for company, company_refusals in by_company.items():

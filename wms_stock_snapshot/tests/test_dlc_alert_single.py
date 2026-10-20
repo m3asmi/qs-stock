@@ -183,7 +183,7 @@ class TestDlcAlertSingle(SnapshotFixtureMixin, TransactionCase):
         """Une activité ouverte avant la mise à jour : la DLC alertée est notée au passage."""
         lot = self._wms_dlc_lot(self.product_dlc, "LOT-AVANT-MAJ", 3)
         self.Snapshot.action_run_dlc_alert()
-        lot.wms_dlc_alerts = False
+        lot._wms_dlc_write_alerts(False)
         self.Snapshot.action_run_dlc_alert()
         self.assertEqual(len(self._open_activities(lot)), 1, "adoptée, pas recréée")
         self._open_activities(lot).action_feedback(feedback="Traité")

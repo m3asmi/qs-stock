@@ -8,14 +8,16 @@ contact de l'entrepôt ; vide, ou sans contact interne valable, l'alerte part
 comme avant. L'activité « Alerte DLC » garde son responsable.
 """
 
+import importlib.util
 from datetime import timedelta
 
 from lxml import etree
 
 from odoo import fields
-from odoo.exceptions import ValidationError
+from odoo.exceptions import AccessError, ValidationError
 from odoo.tests import Form
 from odoo.tests.common import TransactionCase, new_test_user
+from odoo.tools.misc import file_path
 
 from .test_wms_stock_snapshot import SnapshotFixtureMixin, _wms_category_vals
 
@@ -330,6 +332,54 @@ class TestDlcAlertRecipients(SnapshotFixtureMixin, TransactionCase):
         self.Snapshot.action_run_dlc_alert()
         self.assertEqual(self._lot_activities(lot).user_id, responsibles[company_b])
         self.assertEqual(len(self._alert_mails(lot)), 2)
+
+    def test_a_stock_user_cannot_silence_the_alert_of_a_company(self):
+        """Un utilisateur de stock peut écrire un lot, pas l'état de son alerte
+        DLC : sinon il noterait « déjà alertée » la DLC d'une autre société."""
+        self._set_recipients(self.env["res.partner"])
+        lot, company_b, _responsibles = self._shared_lot("LOT-DLC-TAIRE-B")
+        expiry = str(fields.Date.today() + timedelta(days=2))
+        forged = {str(company_b.id): {"expiry": expiry, "activity": False}}
+        as_user = lot.with_user(self.planner)
+        for context in ({}, {"_wms_dlc_alerts_capability": True}):
+            with self.subTest(context=context), self.assertRaises(AccessError):
+                as_user.with_context(**context).write({"wms_dlc_alerts": forged})
+        with self.assertRaises(AccessError):
+            self.env["stock.lot"].with_user(self.planner).create(
+                {
+                    "name": "LOT-DLC-TAIRE-CREE",
+                    "product_id": self.product_dlc.id,
+                    "wms_dlc_alerts": forged,
+                }
+            )
+        self.assertFalse(lot.wms_dlc_alerts)
+
+        self.Snapshot.action_run_dlc_alert()
+        self.assertEqual(len(self._alert_mails(lot)), 2, "B est alertée")
+
+    def test_the_upgrade_notes_the_company_of_the_alert_holder(self):
+        """20.0.2.3.0 : un lot partagé alerté avant la mise à jour l'a été pour
+        la société de l'utilisateur qui porte l'activité, même si ses palettes
+        restantes sont d'une autre : celle-ci reste à alerter."""
+        company_b, lot = self._company_b_lot("LOT-DLC-MIGRATION-PORTEUR")
+        lot.company_id = False
+        self.assertNotIn(company_b, self.planner.company_ids)
+        lot.activity_schedule(
+            activity_type_id=self.Snapshot._dlc_alert_type().id,
+            date_deadline=fields.Date.today(),
+            user_id=self.planner.id,
+        )
+        spec = importlib.util.spec_from_file_location(
+            "wms_stock_snapshot_post_migrate_20_0_2_3_0_holder",
+            file_path("wms_stock_snapshot/migrations/20.0.2.3.0/post-migrate.py"),
+        )
+        migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(migration)
+        activities = migration._alert_activities(self.env, lot.ids)
+        self.assertEqual(
+            migration._alerted_companies(self.env, lot, activities),
+            self.env.company,
+        )
 
     def test_the_mail_of_a_lot_of_b_names_b(self):
         """L'objet et la signature disent la société du lot, jamais celle de

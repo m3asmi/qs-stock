@@ -77,14 +77,22 @@ def _old_expiries(env):
 
 
 def _alerted_companies(env, lot, activities):
-    """Les sociétés pour lesquelles le lot a été alerté."""
+    """Les sociétés pour lesquelles le lot a été alerté.
+
+    Celle du lot ; pour un lot partagé, celles des utilisateurs qui portent une
+    activité d'alerte sur le lot (réduites à celles de ses palettes quand elles
+    s'y trouvent : un utilisateur autorisé partout n'alerte pas pour toutes) ;
+    sans activité, celles de ses palettes.
+    """
     if lot.company_id:
         return lot.company_id
     pallet_companies = (
         env["wms.pallet.lot"].search([("lot_id", "=", lot.id)]).pallet_id.company_id
     )
     holders = activities.filtered(lambda activity: activity.res_id == lot.id).user_id
-    return (holders.company_ids & pallet_companies) or pallet_companies
+    if holders:
+        return (holders.company_ids & pallet_companies) or holders.company_ids
+    return pallet_companies
 
 
 def _backfill_alerts(env):
@@ -98,10 +106,12 @@ def _backfill_alerts(env):
         expiry = fields.Date.to_string(expiries[lot.id])
         companies = _alerted_companies(env, lot, activities)
         if companies:
-            lot.wms_dlc_alerts = {
-                str(company.id): {"expiry": expiry, "activity": False}
-                for company in companies
-            }
+            lot._wms_dlc_write_alerts(
+                {
+                    str(company.id): {"expiry": expiry, "activity": False}
+                    for company in companies
+                }
+            )
 
 
 def _reload_template(env):

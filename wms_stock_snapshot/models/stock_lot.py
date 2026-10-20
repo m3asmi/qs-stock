@@ -1,7 +1,16 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 
-from odoo import fields, models
+from odoo import _, api, fields, models
+from odoo.exceptions import AccessError
+
+# Capacité serveur d'écrire l'état de l'alerte DLC : un objet, qu'un contexte
+# venu du RPC (JSON) ne peut pas forger. Seul ``_wms_dlc_write_alerts`` la
+# donne ; un utilisateur de stock, qui a le droit d'écrire un lot, ne peut donc
+# pas noter « déjà alertée » la DLC d'une autre société pour la faire taire.
+_DLC_ALERTS_CAPABILITY = object()
+_DLC_ALERTS_CONTEXT_KEY = "_wms_dlc_alerts_capability"
+_DLC_ALERTS_FIELD = "wms_dlc_alerts"
 
 
 class StockLot(models.Model):
@@ -20,6 +29,32 @@ class StockLot(models.Model):
         "scheduled an activity, and that activity.",
     )
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        if any(_DLC_ALERTS_FIELD in vals for vals in vals_list):
+            self._wms_check_dlc_alerts_capability()
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if _DLC_ALERTS_FIELD in vals:
+            self._wms_check_dlc_alerts_capability()
+        return super().write(vals)
+
+    def _wms_check_dlc_alerts_capability(self):
+        if self.env.context.get(_DLC_ALERTS_CONTEXT_KEY) is not _DLC_ALERTS_CAPABILITY:
+            raise AccessError(
+                _(
+                    "L'état de l'alerte DLC d'un lot est écrit par l'alerte DLC "
+                    "seule."
+                )
+            )
+
+    def _wms_dlc_write_alerts(self, alerts):
+        """Écrit l'état de l'alerte DLC : le seul chemin permis."""
+        return self.with_context(
+            **{_DLC_ALERTS_CONTEXT_KEY: _DLC_ALERTS_CAPABILITY}
+        ).write({_DLC_ALERTS_FIELD: alerts})
+
     def _wms_dlc_alert_of(self, company):
         """L'alerte DLC notée pour ``company`` : ``expiry`` et ``activity``."""
         self.ensure_one()
@@ -33,7 +68,7 @@ class StockLot(models.Model):
             "expiry": fields.Date.to_string(expiry),
             "activity": activity.id if activity else False,
         }
-        self.wms_dlc_alerts = alerts
+        self._wms_dlc_write_alerts(alerts)
 
     def _wms_dlc_open_activity(self, company, open_activities):
         """L'activité d'alerte ouverte de ``company`` sur ce lot, parmi

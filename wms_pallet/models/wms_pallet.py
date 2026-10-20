@@ -941,13 +941,21 @@ class WmsPallet(models.Model):
         rattacher à un colis vide la ferait lire épuisée, sortie de la facture
         des mois suivants, sa marchandise restée dans l'ancien. Les flux du
         serveur ne posent le colis que sur une palette encore en brouillon
-        (confirmation du listing, réception, stock initial).
+        (confirmation du listing, réception, stock initial). Une palette reçue
+        ramenée en brouillon garde aussi son colis : détaché, il la ferait
+        passer pour annoncée, client et date de réception rouverts à
+        l'opérateur (``_wms_with_received_history``).
         """
         if self._wms_is_stock_manager():
             return
+        package_id = package_id or False
         relinked = self.filtered(
-            lambda p: p.state != "draft" and p.package_id.id != (package_id or False)
+            lambda p: p.state != "draft" and p.package_id.id != package_id
         )
+        if not self._wms_may_set_received_state():
+            relinked |= self._wms_with_received_history().filtered(
+                lambda p: p.package_id.id != package_id
+            )
         if relinked:
             raise AccessError(
                 _(

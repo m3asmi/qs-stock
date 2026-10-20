@@ -335,6 +335,19 @@ class TestPalletBillingFields(TransactionCase):
         self.assertEqual(pallet.owner_id, self.client_b)
         self.assertEqual(pallet.state, "stored")
 
+    def test_operator_cannot_detach_the_package_of_a_reset_pallet(self):
+        """Relecture : détacher le colis d'une palette reçue ramenée en
+        brouillon la ferait passer pour annoncée, client et date rouverts,
+        puis rattacher le colis."""
+        pallet = self._with_goods(self.stored)
+        package = pallet.package_id
+        pallet.with_user(self.manager).write({"state": "draft"})
+        with self.assertRaises(AccessError):
+            pallet.with_user(self.operator).write({"package_id": False})
+        self.assertEqual(pallet.package_id, package)
+        pallet.with_user(self.manager).write({"package_id": False})
+        self.assertFalse(pallet.package_id)
+
     def test_a_gone_pallet_keeps_an_exit_date(self):
         """Sortie sans date de sortie, une palette resterait dans l'assiette
         de tous les mois suivants."""

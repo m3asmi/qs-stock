@@ -31,13 +31,13 @@ class StockLot(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        # Une valeur par défaut venue du contexte (``default_wms_dlc_alerts``)
-        # est posée après cette vérification : elle compte comme une valeur.
-        if f"default_{_DLC_ALERTS_FIELD}" in self.env.context or any(
-            _DLC_ALERTS_FIELD in vals for vals in vals_list
-        ):
+        lots = super().create(vals_list)
+        # Vérifié sur le lot créé, pas sur ``vals_list`` : une valeur par défaut
+        # (contexte ``default_wms_dlc_alerts``, ou ``ir.default`` personnel
+        # qu'un utilisateur interne peut poser) est ajoutée après cet appel.
+        if any(lot.wms_dlc_alerts for lot in lots):
             self._wms_check_dlc_alerts_capability()
-        return super().create(vals_list)
+        return lots
 
     def write(self, vals):
         if _DLC_ALERTS_FIELD in vals:

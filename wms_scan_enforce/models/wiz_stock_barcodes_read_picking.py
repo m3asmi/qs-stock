@@ -9,6 +9,17 @@ from odoo.exceptions import AccessError
 _SCAN_EVIDENCE_GUARD = object()
 _SCAN_EVIDENCE_GUARD_KEY = "_wms_scan_enforce_scan_evidence_guard"
 _SCAN_EVIDENCE_FIELDS = ("wms_scanned_package_id", "wms_scanned_location_dest_id")
+# Ce que le scan d'une palette pose sur l'écran (``set_info_from_quants``).
+_QUANT_SCAN_FIELDS = (
+    "product_id",
+    "product_uom_id",
+    "lot_id",
+    "package_id",
+    "result_package_id",
+    "owner_id",
+    "location_id",
+    "product_qty",
+)
 
 
 def _many2one_id(value):
@@ -46,12 +57,16 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     le bon avertit dès le scan et nomme les palettes réservées ; le scan ne
     s'applique qu'avec un motif, gardé sur la ligne qui prend la palette avec la
     palette remplacée, l'utilisateur et la date (décision du 11 octobre 2026).
-    Rien n'est bloqué au-delà : le motif donné, la sortie suit son cours.
+    Le motif donné, la sortie suit son cours, sauf pour la palette d'un autre
+    client que celui du bon : elle est refusée dès le scan, quel que soit le
+    motif (ségrégation 3PL, règle dure).
 
     Au rangement armé, interne ou sur la réception, l'écran retient la palette
     et l'emplacement lus d'un code — jamais saisis — et la confirmation les
     note sur les lignes qu'elle prend, tant que ce sont encore la palette et la
-    destination de l'écran.
+    destination de l'écran. Un geste qui vaut le scan de la destination (un
+    niveau résolu en position, une proposition prise) la note par
+    ``_wms_note_scanned_destination``.
     """
 
     _inherit = "wiz.stock.barcodes.read.picking"
@@ -149,8 +164,55 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         )
         if self.package_id in lines.package_id:
             return packages
+        # La palette d'un autre client ne se prend avec aucun motif : rien à
+        # demander, ``check_done_conditions`` la refuse.
+        if self._wms_foreign_owners(self.package_id):
+            return packages
         # Une palette déjà prise avec un motif n'est pas une palette réservée.
         return lines.filtered(lambda line: not line.wms_swap_reason).package_id
+
+    def _wms_expected_owner(self):
+        """Le client de la sortie : ``owner_id`` du bon, sinon son
+        destinataire, comme la réservation par palettes ; son entité
+        commerciale. Vide hors sortie : le bon décide, jamais le code de
+        l'écran."""
+        self.ensure_one()
+        picking = self.picking_id
+        if picking.picking_type_id.code != "outgoing":
+            return self.env["res.partner"]
+        return (picking.owner_id or picking.partner_id).commercial_partner_id
+
+    def _wms_foreign_owners(self, package):
+        """Les clients de ``package`` autres que celui de la sortie.
+
+        Ségrégation 3PL, règle dure : à la sortie d'un client, la palette d'un
+        autre client ne se prend jamais, motif ou non. Le client se lit sur la
+        palette et sur ses quants, comparé par entité commerciale. Sans client
+        sur le bon, rien à comparer.
+        """
+        expected = self._wms_expected_owner()
+        if not expected or not package:
+            return self.env["res.partner"]
+        owners = package.wms_pallet_id.owner_id | package.quant_ids.owner_id
+        return owners.commercial_partner_id - expected
+
+    def _wms_check_pallet_owner(self, package):
+        """``False``, et le refus affiché sur l'écran, quand ``package``
+        appartient à un autre client que celui de la sortie."""
+        foreign = self._wms_foreign_owners(package)
+        if not foreign:
+            return True
+        self._set_messagge_info(
+            "more_match",
+            _(
+                "Pallet %(pallet)s belongs to %(owners)s, not to %(client)s, the "
+                "client of this delivery: it cannot be taken, whatever the reason.",
+                pallet=package.name,
+                owners=", ".join(foreign.mapped("display_name")),
+                client=self._wms_expected_owner().display_name,
+            ),
+        )
+        return False
 
     def _wms_swap_replaced_package(self, reserved):
         """La palette réservée que la palette scannée remplace : une pas encore
@@ -168,6 +230,8 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         res = super().check_done_conditions()
         if not res:
             return res
+        if not self._wms_check_pallet_owner(self.package_id):
+            return False
         reserved = self._wms_swap_reserved_packages()
         if reserved and not (self.wms_swap_reason or "").strip():
             self._set_messagge_info(
@@ -189,7 +253,15 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         return res
 
     def process_barcode_package_id(self):
+        before = {name: self[name] for name in _QUANT_SCAN_FIELDS}
         res = super().process_barcode_package_id()
+        # La palette d'un autre client est refusée dès le scan, et rien n'en
+        # reste sur l'écran : son client y filtrerait la recherche des palettes
+        # suivantes (``stock_barcodes``). La confirmation la refuse encore, sur
+        # un écran dont le bon n'est connu qu'à ce moment.
+        if res and not self._wms_check_pallet_owner(self.package_id):
+            self.update(before)
+            return False
         # En saisie manuelle, ``onchange_package_id`` passe aussi par ici avec
         # le nom tapé : ce n'est pas un scan.
         if res and not self.manual_entry:
@@ -214,6 +286,23 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 {"wms_scanned_location_dest_id": self.location_dest_id.id}
             )
         return res
+
+    def _wms_note_scanned_destination(self, replaced=False):
+        """Noter la destination de l'écran comme scannée.
+
+        Pour un geste qui vaut le scan de cette destination, venu d'un module
+        qui ne dépend pas de celui-ci (``wms_scan_suggestion`` : un libellé de
+        niveau résolu en position, une proposition prise), et qui appelle ce
+        crochet quand il est installé, dans un ordre de chargement ou l'autre.
+        Avec ``replaced``, Odoo a déplacé la destination depuis ``replaced`` :
+        elle n'est notée que si ``replaced`` était la destination scannée.
+        """
+        self.ensure_one()
+        if replaced and self.wms_scanned_location_dest_id != replaced:
+            return
+        self._wms_set_scan_evidence(
+            {"wms_scanned_location_dest_id": self.location_dest_id.id}
+        )
 
     def _wms_record_putaway_scan(self, lines):
         """Noter la palette et l'emplacement scannés sur les lignes confirmées

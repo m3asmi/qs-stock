@@ -2,3 +2,4 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 from . import test_scan_suggestion
 from . import test_level_scan
+from . import test_putaway_proof

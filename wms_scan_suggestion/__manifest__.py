@@ -3,7 +3,7 @@
 {
     "name": "Scan Suggestion",
     "summary": "Proposition d'emplacement et son motif dans l'écran de scan "
-    "de réception",
+    "de réception et de rangement interne armé",
     "version": "20.0.2.1.0",
     "category": "Warehouse Management",
     "author": "Qamar Soft",

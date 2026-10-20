@@ -34,7 +34,13 @@ def _backfill_alerted_expiry(env):
     cette reprise, une activité ouverte à la mise à jour puis traitée avant la
     première exécution de la tâche serait recréée. Ouvertes et traitées
     (archivées) comptent ; la plus récente par lot. Un lot déjà noté est laissé.
+
+    Une base qui passe d'avant cette version à 20.0.2.3.0 ou au-delà n'a plus
+    ce champ, remplacé par ``wms_dlc_alerts`` : la migration 20.0.2.3.0 fait
+    alors cette reprise, société par société.
     """
+    if "wms_dlc_alerted_expiry" not in env["stock.lot"]._fields:
+        return
     Snapshot = env["wms.stock.snapshot"]
     alert_types = env["mail.activity.type"].with_context(active_test=False).search(
         [("name", "in", [Snapshot.ALERTE_DLC, Snapshot.ALERTE_DLC_HERITE])]

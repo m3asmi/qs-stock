@@ -7,6 +7,7 @@ stock, une activité par lot ouverte jusqu'à son traitement, et le contrôle de
 traçabilité manquante lancé par la même tâche planifiée.
 """
 
+import importlib.util
 from datetime import timedelta
 
 from lxml import etree
@@ -14,7 +15,7 @@ from lxml import etree
 from odoo.exceptions import ValidationError
 from odoo.tests import Form
 from odoo.tests.common import TransactionCase, tagged
-from odoo.tools.misc import format_date
+from odoo.tools.misc import file_path, format_date
 
 from .test_wms_stock_snapshot import SnapshotFixtureMixin, _wms_category_vals
 
@@ -182,13 +183,76 @@ class TestDlcAlertSingle(SnapshotFixtureMixin, TransactionCase):
         """Une activité ouverte avant la mise à jour : la DLC alertée est notée au passage."""
         lot = self._wms_dlc_lot(self.product_dlc, "LOT-AVANT-MAJ", 3)
         self.Snapshot.action_run_dlc_alert()
-        lot.wms_dlc_alerted_expiry = False
+        lot._wms_dlc_write_alerts(False)
         self.Snapshot.action_run_dlc_alert()
+        self.assertEqual(len(self._open_activities(lot)), 1, "adoptée, pas recréée")
         self._open_activities(lot).action_feedback(feedback="Traité")
         mails_before = len(self._mails(lot))
         self.Snapshot.action_run_dlc_alert()
         self.assertFalse(self._open_activities(lot))
         self.assertEqual(len(self._mails(lot)), mails_before)
+
+    def test_an_open_activity_is_adopted_by_a_migrated_record(self):
+        """Après 20.0.2.3.0, la note d'une société porte une DLC sans activité ;
+        l'activité ouverte d'avant la mise à jour est adoptée, sans recréer."""
+        lot = self._wms_dlc_lot(self.product_dlc, "LOT-ADOPTEE-MIGREE", 3)
+        self.Snapshot.action_run_dlc_alert()
+        expiry = lot.wms_dlc_alerts[str(self.env.company.id)]["expiry"]
+        activity = self._open_activities(lot)
+        lot._wms_dlc_write_alerts(
+            {str(self.env.company.id): {"expiry": expiry, "activity": False}}
+        )
+        self.Snapshot.action_run_dlc_alert()
+        self.assertEqual(self._open_activities(lot), activity)
+        self.assertEqual(
+            lot.wms_dlc_alerts[str(self.env.company.id)],
+            {"expiry": expiry, "activity": activity.id},
+        )
+
+    def test_the_upgrade_keeps_the_alerted_expiry_and_names_the_company(self):
+        """20.0.2.3.0 : la DLC alertée, une date par lot, devient celle de la
+        société du lot ; le modèle de courriel, en noupdate, cesse de nommer la
+        société de l'utilisateur de la tâche. Rejouable."""
+        lot = self._wms_dlc_lot(self.product_dlc, "LOT-MIGRATION-SOCIETE", 3)
+        expiry = self.env["wms.pallet.lot"].search([("lot_id", "=", lot.id)]).expiry_date
+        cr = self.env.cr
+        # La colonne de l'ancien champ, que la mise à jour laisse en base.
+        cr.execute(
+            "ALTER TABLE stock_lot ADD COLUMN IF NOT EXISTS wms_dlc_alerted_expiry date"
+        )
+        cr.execute(
+            "UPDATE stock_lot SET wms_dlc_alerted_expiry = %s WHERE id = %s",
+            [expiry, lot.id],
+        )
+        template = self.env.ref("wms_stock_snapshot.mail_template_dlc_alert")
+        old_subject = "[{{ user.company_id.name }}] DLC proche : lot {{ object.name }}"
+        template.subject = old_subject
+        template.body_html = '<p>— <t t-out="user.company_id.name"/></p>'
+        self.env.flush_all()
+
+        spec = importlib.util.spec_from_file_location(
+            "wms_stock_snapshot_post_migrate_20_0_2_3_0",
+            file_path("wms_stock_snapshot/migrations/20.0.2.3.0/post-migrate.py"),
+        )
+        migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(migration)
+        migration.migrate(cr, "20.0.2.2.0")
+        migration.migrate(cr, "20.0.2.2.0")  # rejouable
+        self.env.invalidate_all()
+
+        self.assertEqual(
+            lot.wms_dlc_alerts,
+            {str(self.env.company.id): {"expiry": str(expiry), "activity": False}},
+        )
+        self.assertNotEqual(template.subject, old_subject)
+        self.assertNotIn('t-out="user.company_id.name"', str(template.body_html))
+        for text in (template.subject, str(template.body_html)):
+            self.assertIn("wms_dlc_company_name", text)
+        self.assertIn("Bonjour", str(template.body_html), "le corps entier rechargé")
+        # La DLC déjà alertée ne l'est pas de nouveau.
+        self.Snapshot.action_run_dlc_alert()
+        self.assertFalse(self._open_activities(lot))
+        self.assertFalse(self._mails(lot))
 
     # 4. Le courriel ne part qu'à la création de l'activité
     def test_the_email_leaves_only_with_the_activity(self):

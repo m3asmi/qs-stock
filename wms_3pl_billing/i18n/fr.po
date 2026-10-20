@@ -285,6 +285,12 @@ msgstr "Contrat"
 #. module: wms_3pl_billing
 #. odoo-python
 #: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Contract '%(contract)s' bills 3PL services, so it must be in %(currency)s, the currency of its company '%(company)s', and not in %(other)s: its tariffs are amounts in %(currency)s. Check its currency, journal and pricelist."
+msgstr "Le contrat « %(contract)s » facture des prestations 3PL : il doit être en %(currency)s, la devise de sa société « %(company)s », et non en %(other)s, car ses tarifs sont des montants en %(currency)s. Vérifiez sa devise, son journal et sa liste de prix."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
 msgid "Contract '%(contract)s' ends before it starts."
 msgstr "Le contrat « %(contract)s » se termine avant de commencer."
 
@@ -658,6 +664,12 @@ msgstr "Rubrique de facture"
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move__x_wms_validation_state
 msgid "3PL Invoice State"
 msgstr "État de la facture 3PL"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "3PL invoice '%(invoice)s' must be in %(currency)s, the currency of its company '%(company)s', and not in %(other)s: 3PL tariffs are amounts in %(currency)s."
+msgstr "La facture 3PL « %(invoice)s » doit être en %(currency)s, la devise de sa société « %(company)s », et non en %(other)s : les tarifs 3PL sont des montants en %(currency)s."
 
 #. module: wms_3pl_billing
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move_line__wms_period_end

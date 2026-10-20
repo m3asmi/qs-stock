@@ -330,6 +330,12 @@ class WmsTariffConfig(models.Model):
         actif par client et société sur une même période."""
         self.contract_id._check_wms_single_billing_contract()
 
+    @api.constrains("contract_id")
+    def _check_wms_billing_currency(self):
+        """Un tarif fait de son contrat un contrat de facturation : ses
+        montants sont dans la devise de la société, le contrat aussi."""
+        self.contract_id._wms_check_billing_currency()
+
     @api.model_create_multi
     def create(self, vals_list):
         if not self.env.su:

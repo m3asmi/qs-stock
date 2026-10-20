@@ -44,8 +44,18 @@ class TestContractDates(TestWmsInvoiceGenerationBase):
     def _client(self, name="Dated client"):
         return self.env["res.partner"].create({"name": name})
 
-    def _contract(self, partner, name, start=None, end=None, kinds=("wms_handling",)):
-        """Un contrat validé ; ``kinds`` dit ses lignes de facturation."""
+    def _contract(
+        self,
+        partner,
+        name,
+        start=None,
+        end=None,
+        kinds=("wms_handling",),
+        untariffed=(),
+        validate=True,
+    ):
+        """Un contrat validé ; ``kinds`` dit ses lignes de facturation, et
+        ``untariffed`` celles qui n'ont pas de tarif validé."""
         contract = self.Contract.create(
             {
                 "name": name,
@@ -71,6 +81,8 @@ class TestContractDates(TestWmsInvoiceGenerationBase):
             },
         }
         for kind in kinds:
+            if kind in untariffed:
+                continue
             self.env["wms.tariff.config"].create(
                 {"contract_id": contract.id, **tariffs[kind]}
             ).action_validate()
@@ -89,7 +101,8 @@ class TestContractDates(TestWmsInvoiceGenerationBase):
                 for kind in kinds
             ]
         )
-        contract.action_wms_validate()
+        if validate:
+            contract.action_wms_validate()
         return contract
 
     def _reception(self, partner, day):
@@ -111,6 +124,12 @@ class TestContractDates(TestWmsInvoiceGenerationBase):
                 ("state", "!=", "cancel"),
             ]
         )
+
+    def _approve(self, move):
+        """Resp. Admin valide, la DG confirme : le document est comptabilisé."""
+        move.action_wms_invoice_validate()
+        move.action_wms_invoice_confirm()
+        self.assertEqual(move.state, "posted")
 
     def _billed(self, move, kind, field_name="quantity"):
         """Quantité facturée par ``move`` pour ses lignes de type ``kind``
@@ -339,6 +358,256 @@ class TestContractDates(TestWmsInvoiceGenerationBase):
         self.assertEqual(
             sum(move.amount_untaxed for move in moves.values()),
             2 * RATE_IN + 3 * RATE_STORAGE + FORFAIT,
+        )
+
+    # Le mois ne passe au contrat suivant que s'il peut le facturer : sinon
+    # il n'est facturé par personne.
+
+    def _bill_successive_month(self, partner, contracts):
+        """Trois palettes présentes au 1er, une réception le 5 et le 20 ; la
+        facture de chacun des ``contracts`` pour le mois."""
+        self._wms_pallets(
+            3,
+            owner=partner,
+            received_on=datetime.datetime.combine(
+                self.month_start - datetime.timedelta(days=20), datetime.time(9)
+            ),
+        )
+        self._reception(partner, 5)
+        self._reception(partner, 20)
+        line_class = type(self.env["contract.line"])
+        with patch.object(line_class, "_wms_forfait_overflow", return_value=0.0):
+            return {
+                contract: self.Contract._generate_invoice_draft(
+                    contract, self.month_start, self.month_end
+                )
+                for contract in contracts
+            }
+
+    def test_draft_successor_leaves_storage_and_forfait_to_the_ending_contract(self):
+        partner = self._client()
+        kinds = ("wms_handling", "wms_storage", "wms_forfait")
+        first = self._contract(partner, "Until the 15th", end=self._day(15), kinds=kinds)
+        later = self._contract(
+            partner, "Draft from the 16th", start=self._day(16), kinds=kinds, validate=False
+        )
+        moves = self._bill_successive_month(partner, [first])
+        self.assertEqual(self._billed(moves[first], "wms_storage"), 3.0)
+        self.assertEqual(
+            self._billed(moves[first], "wms_forfait", "price_subtotal"), FORFAIT
+        )
+        # Le brouillon ne facture rien : le mois n'est pas perdu pour autant.
+        with self.assertRaisesRegex(UserError, "must be validated by the DG"):
+            self.Contract._generate_invoice_draft(
+                later, self.month_start, self.month_end
+            )
+
+    def test_successor_approved_after_the_month_was_billed_does_not_bill_it_again(self):
+        """A a facturé le mois (brouillon) pendant que B était en brouillon ;
+        B approuvé, la fin de mois relancée : le mois reste facturé une fois."""
+        partner = self._client()
+        kinds = ("wms_handling", "wms_storage", "wms_forfait")
+        first = self._contract(partner, "Until the 15th", end=self._day(15), kinds=kinds)
+        later = self._contract(
+            partner, "Approved late", start=self._day(16), kinds=kinds, validate=False
+        )
+        first_move = self._bill_successive_month(partner, [first])[first]
+        self.assertEqual(first_move.state, "draft")
+        self.assertEqual(self._billed(first_move, "wms_storage"), 3.0)
+        later.action_wms_validate()
+
+        line_class = type(self.env["contract.line"])
+        with patch.object(line_class, "_wms_forfait_overflow", return_value=0.0):
+            self.Contract.action_wms_billing_month_end()
+
+        self.assertEqual(self._invoice(first), first_move)
+        later_move = self._invoice(later)
+        self.assertEqual(len(later_move), 1)
+        self.assertEqual(self._billed(later_move, "wms_handling"), RATE_IN)
+        self.assertEqual(self._billed(later_move, "wms_storage"), 0.0)
+        self.assertEqual(
+            self._billed(later_move, "wms_forfait", "price_subtotal"), 0.0
+        )
+        self.assertEqual(
+            first_move.amount_untaxed + later_move.amount_untaxed,
+            2 * RATE_IN + 3 * RATE_STORAGE + FORFAIT,
+        )
+
+    def test_successor_in_another_currency_leaves_the_month_to_the_ending_contract(self):
+        """Un successeur enregistré dans une autre devise avant la règle ne
+        peut pas facturer (sa facture est refusée) : A garde le mois."""
+        partner = self._client()
+        kinds = ("wms_handling", "wms_storage", "wms_forfait")
+        first = self._contract(partner, "Until the 15th", end=self._day(15), kinds=kinds)
+        later = self._contract(
+            partner, "Foreign from the 16th", start=self._day(16), kinds=kinds
+        )
+        foreign = self.env.ref("base.EUR")
+        if foreign == later.company_id.currency_id:
+            foreign = self.env.ref("base.CHF")
+        foreign.active = True
+        self.env.cr.execute(
+            "UPDATE contract_contract SET manual_currency_id = %s WHERE id = %s",
+            (foreign.id, later.id),
+        )
+        later.invalidate_recordset(["manual_currency_id", "currency_id"])
+        self.assertEqual(later.currency_id, foreign)
+        moves = self._bill_successive_month(partner, [first])
+        self.assertEqual(self._billed(moves[first], "wms_storage"), 3.0)
+        self.assertEqual(
+            self._billed(moves[first], "wms_forfait", "price_subtotal"), FORFAIT
+        )
+        with self.assertRaisesRegex(UserError, "the currency of its company"):
+            self.Contract._generate_invoice_draft(
+                later, self.month_start, self.month_end
+            )
+
+    def test_successor_without_storage_line_leaves_storage_to_the_ending_contract(self):
+        partner = self._client()
+        first = self._contract(
+            partner,
+            "Until the 15th",
+            end=self._day(15),
+            kinds=("wms_handling", "wms_storage", "wms_forfait"),
+        )
+        later = self._contract(
+            partner,
+            "No storage from the 16th",
+            start=self._day(16),
+            kinds=("wms_handling", "wms_forfait"),
+        )
+        moves = self._bill_successive_month(partner, [first, later])
+        self.assertEqual(self._billed(moves[first], "wms_storage"), 3.0)
+        self.assertEqual(
+            self._billed(moves[first], "wms_forfait", "price_subtotal"), 0.0
+        )
+        self.assertEqual(self._billed(moves[later], "wms_storage"), 0.0)
+        self.assertEqual(
+            self._billed(moves[later], "wms_forfait", "price_subtotal"), FORFAIT
+        )
+        self.assertEqual(
+            sum(move.amount_untaxed for move in moves.values()),
+            2 * RATE_IN + 3 * RATE_STORAGE + FORFAIT,
+        )
+
+    def test_successor_without_storage_tariff_leaves_storage_to_ending_contract(self):
+        """B a le tarif du forfait, pas celui de l'entreposage (qui vaudrait
+        0 chez lui) : A facture l'entreposage, B le forfait, dans les deux
+        ordres de traitement."""
+        kinds = ("wms_handling", "wms_storage", "wms_forfait")
+        for later_first in (False, True):
+            with self.subTest(later_first=later_first):
+                partner = self._client("Order %s" % later_first)
+                first = self._contract(
+                    partner, "Until the 15th", end=self._day(15), kinds=kinds
+                )
+                later = self._contract(
+                    partner,
+                    "Untariffed storage from the 16th",
+                    start=self._day(16),
+                    kinds=kinds,
+                    untariffed=("wms_storage",),
+                )
+                order = [later, first] if later_first else [first, later]
+                moves = self._bill_successive_month(partner, order)
+                self.assertEqual(self._billed(moves[first], "wms_storage"), 3.0)
+                self.assertEqual(self._billed(moves[later], "wms_storage"), 0.0)
+                self.assertEqual(
+                    self._billed(moves[first], "wms_forfait", "price_subtotal"), 0.0
+                )
+                self.assertEqual(
+                    self._billed(moves[later], "wms_forfait", "price_subtotal"),
+                    FORFAIT,
+                )
+                self.assertEqual(
+                    sum(move.amount_untaxed for move in moves.values()),
+                    2 * RATE_IN + 3 * RATE_STORAGE + FORFAIT,
+                )
+
+    def test_successor_already_billed_for_the_month_leaves_it_to_ending_contract(self):
+        """B a déjà sa facture de la période (manutention seule) : relancée,
+        la fin de mois la saute. Le brouillon de A annulé, A refacture
+        l'entreposage et le forfait, et le mois reste facturé une fois."""
+        partner = self._client()
+        kinds = ("wms_handling", "wms_storage", "wms_forfait")
+        first = self._contract(partner, "Until the 15th", end=self._day(15), kinds=kinds)
+        later = self._contract(
+            partner, "Approved late", start=self._day(16), kinds=kinds, validate=False
+        )
+        first_move = self._bill_successive_month(partner, [first])[first]
+        later.action_wms_validate()
+        line_class = type(self.env["contract.line"])
+        with patch.object(line_class, "_wms_forfait_overflow", return_value=0.0):
+            later_move = self.Contract._generate_invoice_draft(
+                later, self.month_start, self.month_end
+            )
+            self.assertEqual(self._billed(later_move, "wms_handling"), RATE_IN)
+            self.assertEqual(self._billed(later_move, "wms_storage"), 0.0)
+            self.assertEqual(
+                self._billed(later_move, "wms_forfait", "price_subtotal"), 0.0
+            )
+            first_move.button_cancel()
+            self.assertEqual(first_move.state, "cancel")
+            self.Contract.action_wms_billing_month_end()
+        rebilled = self._invoice(first)
+        self.assertEqual(len(rebilled), 1)
+        self.assertNotEqual(rebilled, first_move)
+        self.assertEqual(self._invoice(later), later_move)
+        self.assertEqual(self._billed(rebilled, "wms_storage"), 3.0)
+        self.assertEqual(
+            self._billed(rebilled, "wms_forfait", "price_subtotal"), FORFAIT
+        )
+        self.assertEqual(
+            rebilled.amount_untaxed + later_move.amount_untaxed,
+            2 * RATE_IN + 3 * RATE_STORAGE + FORFAIT,
+        )
+
+    def test_successor_without_forfait_tariff_leaves_the_month_to_ending_contract(self):
+        """B prendrait l'entreposage, mais sa ligne de forfait sans tarif fait
+        échouer toute sa facture : A garde l'entreposage et le forfait."""
+        partner = self._client()
+        kinds = ("wms_handling", "wms_storage", "wms_forfait")
+        first = self._contract(partner, "Until the 15th", end=self._day(15), kinds=kinds)
+        later = self._contract(
+            partner,
+            "Untariffed forfait from the 16th",
+            start=self._day(16),
+            kinds=kinds,
+            untariffed=("wms_forfait",),
+        )
+        moves = self._bill_successive_month(partner, [first])
+        self.assertEqual(self._billed(moves[first], "wms_storage"), 3.0)
+        self.assertEqual(
+            self._billed(moves[first], "wms_forfait", "price_subtotal"), FORFAIT
+        )
+        with self.assertRaisesRegex(UserError, "no validated forfait tariff"):
+            self.Contract._generate_invoice_draft(
+                later, self.month_start, self.month_end
+            )
+
+    def test_fully_reversed_month_is_billed_by_the_successor(self):
+        """A facturé puis extourné en totalité, sans remplacement : le mois
+        n'est plus facturé ; B, approuvé ensuite, le facture."""
+        partner = self._client()
+        kinds = ("wms_handling", "wms_storage", "wms_forfait")
+        first = self._contract(partner, "Until the 15th", end=self._day(15), kinds=kinds)
+        later = self._contract(
+            partner, "Approved after", start=self._day(16), kinds=kinds, validate=False
+        )
+        first_move = self._bill_successive_month(partner, [first])[first]
+        self.assertEqual(self._billed(first_move, "wms_storage"), 3.0)
+        self._approve(first_move)
+        self._approve(first_move._reverse_moves())
+        self.assertTrue(first_move._wms_is_fully_reversed())
+        later.action_wms_validate()
+        line_class = type(self.env["contract.line"])
+        with patch.object(line_class, "_wms_forfait_overflow", return_value=0.0):
+            later_move = self.Contract._generate_invoice_draft(
+                later, self.month_start, self.month_end
+            )
+        self.assertEqual(self._billed(later_move, "wms_storage"), 3.0)
+        self.assertEqual(
+            self._billed(later_move, "wms_forfait", "price_subtotal"), FORFAIT
         )
 
     # ── critère 5 : résiliation ──────────────────────────────────────────

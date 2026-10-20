@@ -538,7 +538,9 @@ class TestWmsInvoiceGeneration(TestWmsInvoiceGenerationBase):
             accounting
         )
         self.env.user.company_ids = [Command.link(other_company.id)]
-        contract_currency = self.env.ref("base.USD")
+        # Un contrat de facturation est dans la devise de sa société : celle
+        # de l'autre société, pas celle de la société de l'utilisateur.
+        contract_currency = other_company.currency_id
         owner = self.env["res.partner"].create({"name": "TASK-057 EUR Owner"})
         owner.with_company(
             other_company
@@ -562,6 +564,176 @@ class TestWmsInvoiceGeneration(TestWmsInvoiceGenerationBase):
             sale_tax,
             handling_line,
         )
+
+    # ── Devise : les tarifs sont des montants dans la devise de la société ─
+
+    def _foreign_currency(self):
+        """Une devise active autre que celle de la société du contrat."""
+        company_currency = self.contract.company_id.currency_id
+        foreign = self.env.ref("base.EUR")
+        if foreign == company_currency:
+            foreign = self.env.ref("base.CHF")
+        foreign.active = True
+        return foreign
+
+    def test_billing_contract_in_another_currency_is_refused(self):
+        foreign = self._foreign_currency()
+        with self.assertRaisesRegex(ValidationError, "the currency of its company"):
+            self.contract.currency_id = foreign
+        journal = self.env["account.journal"].create(
+            {
+                "name": "Foreign Sales",
+                "code": "FXS",
+                "type": "sale",
+                "company_id": self.contract.company_id.id,
+                "currency_id": foreign.id,
+            }
+        )
+        with self.assertRaisesRegex(ValidationError, "the currency of its company"):
+            self.contract.journal_id = journal
+        self.assertEqual(self.contract.currency_id, self.contract.company_id.currency_id)
+
+    def test_contract_in_another_currency_cannot_become_a_billing_contract(self):
+        """Un contrat hors facturation 3PL garde sa devise ; une ligne ``wms_*``
+        en fait un contrat de facturation, refusé dans une autre devise."""
+        foreign = self._foreign_currency()
+        plain = self.env["contract.contract"].create(
+            {
+                "name": "Plain foreign contract",
+                "partner_id": self.env["res.partner"].create({"name": "Foreign"}).id,
+                "company_id": self.env.company.id,
+                "currency_id": foreign.id,
+            }
+        )
+        self.assertEqual(plain.currency_id, foreign)
+        with self.assertRaisesRegex(ValidationError, "the currency of its company"):
+            self.env["contract.line"].create(
+                {
+                    "contract_id": plain.id,
+                    "product_id": self.product.id,
+                    "name": "Handling",
+                    "qty_type": "wms_handling",
+                    "price_unit": 1.0,
+                    "recurring_rule_type": "monthly",
+                    "recurring_interval": 1,
+                    "date_start": self.period_start,
+                }
+            )
+
+    def test_tariff_on_a_contract_in_another_currency_is_refused(self):
+        """Un tarif fait de son contrat un contrat de facturation : créé ou
+        réaffecté sur un contrat d'une autre devise, il est refusé."""
+        foreign = self._foreign_currency()
+        Contract = self.env["contract.contract"]
+        foreign_contract = Contract.create(
+            {
+                "name": "Foreign plain",
+                "partner_id": self.env["res.partner"].create({"name": "Fx"}).id,
+                "company_id": self.env.company.id,
+                "currency_id": foreign.id,
+            }
+        )
+        home_contract = Contract.create(
+            {
+                "name": "Home plain",
+                "partner_id": self.env["res.partner"].create({"name": "Home"}).id,
+                "company_id": self.env.company.id,
+            }
+        )
+        tariff = {"tariff_model": "storage", "rate_storage": 10.0}
+        Tariff = self.env["wms.tariff.config"]
+        with self.assertRaisesRegex(ValidationError, "the currency of its company"):
+            Tariff.create({"contract_id": foreign_contract.id, **tariff})
+        moved = Tariff.create({"contract_id": home_contract.id, **tariff})
+        with self.assertRaisesRegex(ValidationError, "the currency of its company"):
+            moved.contract_id = foreign_contract
+        self.assertEqual(moved.contract_id, home_contract)
+
+    def test_contract_saved_in_another_currency_is_not_invoiced_in_it(self):
+        """Un contrat enregistré dans une autre devise avant la règle n'est
+        jamais facturé dans cette devise : ses tarifs sont en devise société."""
+        foreign = self._foreign_currency()
+        self.env.cr.execute(
+            "UPDATE contract_contract SET manual_currency_id = %s WHERE id = %s",
+            (foreign.id, self.contract.id),
+        )
+        self.contract.invalidate_recordset(["manual_currency_id", "currency_id"])
+        self.assertEqual(self.contract.currency_id, foreign)
+        self._validate_and_confirm()
+        with self.assertRaisesRegex(UserError, "the currency of its company"):
+            self.env["contract.contract"]._generate_invoice_draft(
+                self.contract, self.period_start, self.period_end
+            )
+
+    def test_draft_left_in_another_currency_is_neither_approved_nor_posted(self):
+        """Un brouillon 3PL resté dans une autre devise (d'avant la règle)
+        n'est ni validé, ni confirmé, ni comptabilisé."""
+        self._validate_and_confirm()
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, self.period_start, self.period_end
+        )
+        foreign = self._foreign_currency()
+        self.env.cr.execute(
+            "UPDATE account_move SET currency_id = %s WHERE id = %s",
+            (foreign.id, move.id),
+        )
+        move.invalidate_recordset(["currency_id"])
+        self.assertEqual(move.currency_id, foreign)
+        with self.assertRaisesRegex(ValidationError, "the currency of its company"):
+            move.action_wms_invoice_validate()
+        self.assertEqual(move.x_wms_validation_state, "draft")
+        self.env.cr.execute(
+            "UPDATE account_move SET x_wms_validation_state = 'validated' WHERE id = %s",
+            (move.id,),
+        )
+        move.invalidate_recordset(["x_wms_validation_state"])
+        with self.assertRaisesRegex(ValidationError, "the currency of its company"):
+            move.action_wms_invoice_confirm()
+        self.assertEqual(move.state, "draft")
+        self.env.cr.execute(
+            "UPDATE account_move SET x_wms_validation_state = 'invoiced' WHERE id = %s",
+            (move.id,),
+        )
+        move.invalidate_recordset(["x_wms_validation_state"])
+        with self.assertRaisesRegex(ValidationError, "the currency of its company"):
+            move.action_post()
+        self.assertEqual(move.state, "draft")
+
+    def test_oca_draft_with_a_wms_line_in_another_currency_is_not_approved(self):
+        """Une facture du contrat produite par l'OCA, sans identité 3PL mais
+        avec une ligne ``wms_*``, est une facture 3PL : dans une autre devise,
+        elle n'est pas validée."""
+        foreign = self._foreign_currency()
+        move = self.env["account.move"].create(
+            {
+                "move_type": "out_invoice",
+                "partner_id": self.owner.id,
+                "currency_id": foreign.id,
+                "invoice_line_ids": [
+                    Command.create(
+                        {"product_id": self.product.id, "quantity": 1.0, "price_unit": 10.0}
+                    )
+                ],
+            }
+        )
+        self.env.cr.execute(
+            "UPDATE account_move_line SET contract_line_id = %s WHERE move_id = %s"
+            " AND display_type = 'product'",
+            (self.line.id, move.id),
+        )
+        move.invalidate_recordset()
+        move.invoice_line_ids.invalidate_recordset(["contract_line_id"])
+        self.assertFalse(move.x_wms_contract_id)
+        self.assertEqual(move.invoice_line_ids.contract_line_id, self.line)
+        with self.assertRaisesRegex(ValidationError, "the currency of its company"):
+            move.action_wms_invoice_validate()
+
+    def test_invoice_is_in_the_company_currency(self):
+        self._validate_and_confirm()
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, self.period_start, self.period_end
+        )
+        self.assertEqual(move.currency_id, self.contract.company_id.currency_id)
 
     def test_month_end_creates_fresh_company_scoped_snapshots_and_invoices(self):
         data = self._setup_two_company_month_end_storage(3.0, 7.0)

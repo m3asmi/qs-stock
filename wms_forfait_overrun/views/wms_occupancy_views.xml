@@ -11,11 +11,13 @@
                 <field name="record_datetime"/>
                 <field name="owner_id"/>
                 <field name="contract_id" optional="hide"/>
-                <field name="pallet_count" sum="Total occupation"/>
+                <!-- Des relevés horaires ne s'additionnent pas : le pied de
+                     liste en donne la moyenne, comme le graphe. -->
+                <field name="pallet_count" avg="Occupation moyenne"/>
                 <field name="threshold"/>
-                <field name="overrun_count" sum="Total dépassement"/>
+                <field name="overrun_count" avg="Dépassement moyen"/>
                 <field name="is_over_threshold"/>
-                <field name="surplus_declared_value" sum="Total valeur déclarée surplus"/>
+                <field name="surplus_declared_value" avg="Valeur déclarée moyenne du surplus"/>
             </list>
         </field>
     </record>

@@ -26,7 +26,10 @@ class AccountMove(models.Model):
     )
 
     def _compute_wms_overrun_episode_count(self):
-        Episode = self.env["wms.overrun.episode"]
+        # sudo : un comptable sans profil WMS ouvre la facture sans lire les
+        # épisodes ; seul leur nombre sort, borné aux lignes de cette facture.
+        # Le bouton qui les ouvre reste réservé à qui peut les lire (vue).
+        Episode = self.env["wms.overrun.episode"].sudo()
         for move in self:
             move.wms_overrun_episode_count = Episode.search_count(
                 [("invoice_line_id", "in", move.invoice_line_ids.ids)]

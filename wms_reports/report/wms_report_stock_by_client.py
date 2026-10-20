@@ -44,9 +44,13 @@ class WmsReportStockByClient(models.AbstractModel):
         today = fields.Date.context_today(self)
         target_date = fields.Date.from_string(date) if date else today
         if target_date >= today:
+            # La société en est explicite : l'envoi mensuel tourne en service,
+            # sans règle d'enregistrement, et ne doit livrer au client que le
+            # stock de la société qui lui écrit.
             domain = [
                 ("owner_id", "=", owner_id),
                 ("location_id.usage", "=", "internal"),
+                ("company_id", "in", self.env.companies.ids),
             ]
             return self.env["stock.quant"].search(domain)
 
@@ -116,10 +120,18 @@ class WmsReportStockByClient(models.AbstractModel):
         owner_name = data and data.get("owner_name", "Client inconnu")
         date_str = data and data.get("date")
 
+        date = (
+            fields.Date.from_string(date_str)
+            if date_str
+            else fields.Date.context_today(self)
+        )
+
         quants = self._get_stock_lines(owner_id, date_str)
 
         bold = workbook.add_format({"bold": True})
-        date_fmt = workbook.add_format({"num_format": "yyyy-mm-dd"})
+        # Format intégré 14 : la date courte qu'Excel affiche selon la langue
+        # du lecteur.
+        date_fmt = workbook.add_format({"bold": True, "num_format": 14})
         number_fmt = workbook.add_format({"num_format": "#,##0.00"})
 
         sheet = workbook.add_worksheet("Stock par client")
@@ -129,8 +141,9 @@ class WmsReportStockByClient(models.AbstractModel):
         sheet.set_column(3, 3, 15)  # UoM
 
         row = 0
-        sheet.write(row, 0, f"Stock Client: {owner_name}", bold)
-        sheet.write(row, 2, f"Date: {date_str or ''}", bold)
+        sheet.write(row, 0, f"Client : {owner_name}", bold)
+        sheet.write(row, 2, "Date :", bold)
+        sheet.write_datetime(row, 3, date, date_fmt)
         row += 1
         row += 1
 

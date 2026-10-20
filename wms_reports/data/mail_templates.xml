@@ -7,13 +7,13 @@
         <record id="mail_template_client_report" model="mail.template">
             <field name="name">rapport de stock mensuel du client</field>
             <field name="model_id" ref="base.model_res_partner"/>
-            <field name="subject">[{{ user.company_id.name }}] Votre situation de stock du {{ ctx.get('wms_report_date') }}</field>
-            <field name="email_from">{{ user.company_id.email_formatted or user.company_id.name }}</field>
+            <field name="subject">[{{ env.company.name }}] Votre situation de stock du {{ ctx.get('wms_report_date') }}</field>
+            <field name="email_from">{{ env.company.email_formatted or env.company.name }}</field>
             <field name="body_html" type="html">
 <div style="margin: 0px; padding: 0px; font-size: 13px;">
     <p>Bonjour,</p>
     <p>
-        Vous trouverez ci-joint la situation de votre stock entreposé chez <t t-out="user.company_id.name"/>,
+        Vous trouverez ci-joint la situation de votre stock entreposé chez <t t-out="env.company.name"/>,
         telle qu'elle se présente le <strong t-out="ctx.get('wms_report_date')"/>.
     </p>
     <p>
@@ -21,7 +21,7 @@
         emplacement. Il est également consultable à tout moment depuis votre portail client.
     </p>
     <p>Pour toute question, votre interlocuteur habituel reste à votre disposition.</p>
-    <p>— <t t-out="user.company_id.name"/></p>
+    <p>— <t t-out="env.company.name"/></p>
 </div>
             </field>
             <field name="auto_delete" eval="False"/>

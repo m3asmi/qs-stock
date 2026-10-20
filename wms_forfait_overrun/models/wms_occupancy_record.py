@@ -63,10 +63,14 @@ class WmsOccupancyRecord(models.Model):
         index=True,
         readonly=True,
     )
+    # Un relevé est un instantané de l'heure : une journée en compte vingt-
+    # quatre, qui ne s'additionnent pas. Graphe, regroupements et tableau
+    # croisé en montrent la moyenne.
     pallet_count = fields.Integer(
         string="Occupation constatée (palettes)",
         required=True,
         readonly=True,
+        aggregator="avg",
         help="Nombre de positions palettes en state='stored' pour ce client au "
         "moment du relevé (l'occupation se compte en positions palettes, "
         "jamais en quantités produit).",
@@ -76,12 +80,14 @@ class WmsOccupancyRecord(models.Model):
         digits=(10, 2),
         required=True,
         readonly=True,
+        aggregator="avg",
         help="Seuil forfaitaire du contrat au moment du relevé. Figé : un "
         "avenant ultérieur au contrat ne réécrit jamais un relevé passé.",
     )
     overrun_count = fields.Integer(
         string="Dépassement (palettes)",
         readonly=True,
+        aggregator="avg",
         store=True,
         index=True,
         help="Nombre de palettes au-delà du seuil forfaitaire, figé au moment "
@@ -119,6 +125,7 @@ class WmsOccupancyRecord(models.Model):
         string="Valeur déclarée du surplus",
         currency_field="currency_id",
         readonly=True,
+        aggregator="avg",
         help="Somme des declared_value des palettes en dépassement, figée au "
         "relevé ; une valeur négative compte pour zéro. Une correction "
         "ultérieure de la valeur déclarée d'une palette ne modifie jamais "

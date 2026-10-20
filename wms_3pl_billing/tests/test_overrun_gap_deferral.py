@@ -14,6 +14,7 @@ import datetime
 from odoo import Command
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import new_test_user, tagged
+from odoo.tools import format_datetime
 
 from ..models._evidence_capability import with_evidence_write_capability
 from .test_overrun_insurance import TestWmsOverrunInsuranceBase
@@ -184,7 +185,14 @@ class TestOverrunGapDeferral(TestWmsOverrunInsuranceBase):
         self.assertEqual(len(new_mail), 1)
         self.assertIn(self.contract.name, new_mail.body_html)
         self.assertIn("February 2026", new_mail.body_html)
-        self.assertIn("2026-02-13 12:00", new_mail.body_html)
+        company = self.env.company.partner_id
+        self.assertIn(
+            format_datetime(
+                self.env, GAP_HOUR, tz=company.tz or "UTC", dt_format="short",
+                lang_code=company.lang,
+            ),
+            new_mail.body_html,
+        )
 
     def test_backfilled_after_next_month_is_billed_still_bills_the_month(self):
         self._february_with_gap()
@@ -798,7 +806,14 @@ class TestOverrunGapDeferral(TestWmsOverrunInsuranceBase):
         ) - mails
         self.assertEqual(len(new_mail), 1)
         self.assertIn(self.contract.name, new_mail.body_html)
-        self.assertIn(missing.strftime("%Y-%m-%d %H:%M"), new_mail.body_html)
+        company = self.env.company.partner_id
+        self.assertIn(
+            format_datetime(
+                self.env, missing, tz=company.tz or "UTC", dt_format="short",
+                lang_code=company.lang,
+            ),
+            new_mail.body_html,
+        )
         self.assertIn(self.env.user.partner_id, new_mail.recipient_ids)
 
     def test_deferral_is_read_only_evidence_for_the_admin_manager(self):

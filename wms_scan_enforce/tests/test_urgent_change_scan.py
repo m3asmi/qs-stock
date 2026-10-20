@@ -15,8 +15,6 @@ from odoo.tests import tagged
 
 from odoo.addons.wms_outbound_request.tests.common import HEADER, OutboundRequestCase
 
-from ..models.wms_loading_discrepancy import _INTERNAL_WRITE_KEY
-
 LINE_ENTRY = "wms_outbound_request.group_outbound_line_entry"
 APPROVE = "wms_outbound_request.group_outbound_urgent_change_approve"
 
@@ -119,9 +117,9 @@ class TestUrgentChangeAfterScan(OutboundRequestCase):
 
     def test_a_discrepancy_without_any_scan_allows_the_change(self):
         """Un écart constaté sans rien scanner ne ferme pas la modification."""
-        self.env["wms.loading.discrepancy"].with_context(
-            **{_INTERNAL_WRITE_KEY: True}
-        ).create({"picking_id": self.picking.id, "dimension": "quantity"})
+        self.env["wms.loading.discrepancy"]._wms_internal().create(
+            {"picking_id": self.picking.id, "dimension": "quantity"}
+        )
         self.assertTrue(self.picking.wms_loading_discrepancy_ids)
         self.assertEqual(self._propose().state, "requested")
 

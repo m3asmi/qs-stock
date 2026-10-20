@@ -64,6 +64,10 @@ _SERVER_FIELDS = {
     "product_id",
 }
 _INTERNAL_WRITE_KEY = "wms_loading_discrepancy_internal_write"
+# Capacité serveur d'écrire ces champs : un objet, qu'un contexte venu du RPC
+# (JSON : ``True``, ``1``, ``"1"``…) ne peut pas forger. Seul
+# ``_wms_internal`` la donne, au moteur de comparaison et aux actions.
+_INTERNAL_WRITE_CAPABILITY = object()
 
 # Sous-ensemble de `_SERVER_FIELDS` qui consigne la *décision* prise sur
 # l'écart, par opposition au constat lui-même. Le constat est un acte du
@@ -237,16 +241,20 @@ class WmsLoadingDiscrepancy(models.Model):
         return super().write(vals)
 
     def _wms_is_internal(self):
-        """Le drapeau interne, et lui seul — jamais ``env.su``.
+        """La capacité interne, et elle seule — jamais ``env.su``.
 
         Se contenter de ``env.su`` laisserait un appel administrateur poser
         un écart « accepté » sans motif ni auteur, et rendrait la garde
         invérifiable en test, où l'environnement est justement superutilisateur.
+        Une valeur vraie quelconque ne suffit pas non plus : le contexte vient
+        de l'appelant, et un cariste qui y poserait ``True`` en RPC réécrirait
+        la valeur chargée d'un écart accepté — une acceptation couvrirait alors
+        n'importe quel écart.
         """
-        return bool(self.env.context.get(_INTERNAL_WRITE_KEY))
+        return self.env.context.get(_INTERNAL_WRITE_KEY) is _INTERNAL_WRITE_CAPABILITY
 
     def _wms_internal(self):
-        return self.with_context(**{_INTERNAL_WRITE_KEY: True})
+        return self.with_context(**{_INTERNAL_WRITE_KEY: _INTERNAL_WRITE_CAPABILITY})
 
     # ------------------------------------------------------------------
     # Lecture

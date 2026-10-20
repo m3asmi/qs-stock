@@ -287,6 +287,39 @@ class TestWmsLoadingControl(OutboundRequestCase):
         with self.assertRaises(UserError):
             self._validate(picking)
 
+    def test_a_context_flag_never_rewrites_an_accepted_gap(self):
+        """Une acceptation couvre l'écart exact présenté au coordinateur.
+
+        Le contexte vient de l'appelant : un cariste qui y pose la clé interne
+        (``True``, ``1`` ou ``"1"``, tout ce que JSON transporte) ne réécrit
+        pas la valeur chargée, la dimension ni le bon d'un écart accepté — sans
+        quoi une seule acceptation couvrirait n'importe quel écart.
+        """
+        _request, picking = self._prepared_picking([self._row("PA-082", 10)])
+        _request2, other = self._prepared_picking([self._row("PA-082", 10)])
+        picking.move_line_ids[0].quantity = 9
+        gap = picking._wms_refresh_loading_discrepancies()
+        gap.with_user(self.coordinator).write(
+            {"acceptance_reason": "Accord client pour 9 cartons."}
+        )
+        gap.with_user(self.coordinator).action_accept()
+        key = gap._wms_match_key()
+        for forged_value in (True, 1, "1"):
+            forged = gap.with_user(self.receptionist).with_context(
+                **{INTERNAL_WRITE_KEY: forged_value}
+            )
+            for vals in (
+                {"loaded_value": "1"},
+                {"dimension": "product"},
+                {"picking_id": other.id},
+            ):
+                with self.assertRaises(UserError):
+                    forged.write(vals)
+        gap.invalidate_recordset()
+        self.assertEqual(gap._wms_match_key(), key)
+        self.assertEqual(gap.picking_id, picking)
+        self.assertEqual(gap.state, "accepted")
+
     # ------------------------------------------------------------------
     # Les six dimensions, une à une
     # ------------------------------------------------------------------

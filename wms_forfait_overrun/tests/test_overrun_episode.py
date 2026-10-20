@@ -226,6 +226,58 @@ class TestComputeEpisodeMetrics(TestWmsOverrunEpisodeBase):
         )
         self.assertLessEqual(metrics["sustained_overrun"], metrics["peak_overrun"])
 
+    def test_a_spike_after_48h_is_not_the_sustained_volume(self):
+        """INV-038 : un pic d'une heure après 48 h de dépassement à 10, comme
+        une grosse réception le dernier soir du mois, n'est pas tenu 48 h :
+        le volume soutenu reste 10, que le pic ferme l'épisode ou non."""
+        owner, contract, _t = self._make_owner_with_forfait(
+            "Client Pic Fin De Mois", 1000.0
+        )
+        start = datetime(2026, 1, 29, 23, 0, 0)
+        records = self.Occupancy.browse()
+        for h in range(48):
+            records |= self._record(owner, contract, start + timedelta(hours=h), 10)
+        records |= self._record(owner, contract, start + timedelta(hours=48), 500)
+        metrics = self.Episode._compute_episode_metrics(records)
+        self.assertEqual(metrics["peak_overrun"], 500)
+        self.assertEqual(metrics["sustained_overrun"], 10)
+        records |= self._record(owner, contract, start + timedelta(hours=49), 10)
+        metrics = self.Episode._compute_episode_metrics(records)
+        self.assertEqual(metrics["sustained_overrun"], 10)
+
+    def test_a_volume_held_48h_is_sustained_even_if_it_drops_after(self):
+        """Le volume soutenu est le plus haut volume tenu 48 heures d'affilée :
+        500 tenus 48 h puis une baisse à 10 donnent 500, la règle des 48 h
+        rendant ce volume facturable dès qu'il a duré 48 h."""
+        owner, contract, _t = self._make_owner_with_forfait(
+            "Client Palier Tenu", 1000.0
+        )
+        start = datetime(2026, 6, 1, 0, 0, 0)
+        records = self.Occupancy.browse()
+        # Un relevé vaut pour l'heure qui le suit : 48 relevés à 500 (heures
+        # 0 à 47) tiennent 500 pendant exactement 48 heures.
+        for h in range(48):
+            records |= self._record(owner, contract, start + timedelta(hours=h), 500)
+        for h in range(48, 80):
+            records |= self._record(owner, contract, start + timedelta(hours=h), 10)
+        metrics = self.Episode._compute_episode_metrics(records)
+        self.assertEqual(metrics["sustained_overrun"], 500)
+
+    def test_a_closed_episode_counts_its_last_hours_until_closing(self):
+        """La dernière fenêtre va jusqu'à la clôture, comme la durée : 10 à
+        l'heure 0, puis 500 des heures 1 à 48, clos à l'heure 49, donnent 500."""
+        owner, contract, _t = self._make_owner_with_forfait(
+            "Client Palier Clos", 1000.0
+        )
+        start = datetime(2026, 6, 1, 0, 0, 0)
+        records = self._record(owner, contract, start, 10)
+        for h in range(1, 49):
+            records |= self._record(owner, contract, start + timedelta(hours=h), 500)
+        metrics = self.Episode._compute_episode_metrics(
+            records, closing_datetime=start + timedelta(hours=49)
+        )
+        self.assertEqual(metrics["sustained_overrun"], 500)
+
     def test_surplus_avg_is_mean_of_per_record_ratios(self):
         """Formule exacte du brief : moyenne, sur les relevés, de
         surplus_declared_value / overrun_count — pas une moyenne pondérée

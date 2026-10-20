@@ -446,27 +446,60 @@ class StockPicking(models.Model):
         return internal
 
     @api.model
+    def _wms_missing_value_company_partners(self, partners):
+        """Ceux des contacts dont tous les utilisateurs actifs sont autorisés
+        sur la société courante (``env.company``) : seuls à lire son relevé ;
+        un contact partagé avec un utilisateur d'une autre société en est
+        exclu."""
+        company = self.env.company
+        allowed = partners.sudo().with_context(active_test=True).filtered(
+            lambda partner: partner.user_ids
+            and all(company in user.company_ids for user in partner.user_ids)
+        )
+        return partners.browse(allowed.ids)
+
+    @api.model
     def _wms_missing_value_recipients(self):
         """Les destinataires réglés ; sans réglage valable, les membres du
-        groupe dotés d'une adresse ; à défaut, la société."""
+        groupe dotés d'une adresse ; à défaut, la société. Les uns et les
+        autres autorisés sur la société courante."""
         configured = self._wms_missing_value_configured_recipients()
-        if configured:
-            return configured
+        allowed = self._wms_missing_value_company_partners(configured)
+        if configured - allowed:
+            _logger.info(
+                "wms_reception_valuation: digest of %s not sent to %s, who are "
+                "not allowed on this company",
+                self.env.company.name,
+                ", ".join((configured - allowed).sudo().mapped("display_name")),
+            )
+        if allowed:
+            return allowed
         group = self.env.ref(
             self._WMS_MISSING_VALUE_DIGEST_GROUP, raise_if_not_found=False
         )
+        company = self.env.company
         partners = self.env["res.partner"]
         if group:
-            partners = group.sudo().user_ids.filtered("active").partner_id.filtered(
-                "email"
-            )
-        return partners or self.env.company.partner_id
+            partners = group.sudo().user_ids.filtered(
+                lambda user: user.active and company in user.company_ids
+            ).partner_id.filtered("email")
+            # Un contact partagé avec un utilisateur d'une autre société, non.
+            partners = self._wms_missing_value_company_partners(partners)
+        return partners or company.partner_id
 
     @api.model
     def _cron_wms_missing_value_digest(self):
-        pickings = self._wms_missing_value_pickings()
-        if not pickings:
-            return self.env["mail.mail"]
+        """Un relevé par société : une tâche planifiée voit les réceptions de
+        toutes, et chacune ne s'adresse qu'aux siens."""
+        mails = self.env["mail.mail"]
+        pickings_by_company = self._wms_missing_value_pickings().grouped("company_id")
+        for company, pickings in pickings_by_company.items():
+            mails |= self.with_company(company)._wms_missing_value_digest(pickings)
+        return mails
+
+    @api.model
+    def _wms_missing_value_digest(self, pickings):
+        """Le relevé des réceptions ``pickings``, d'une seule société."""
         rows = Markup("").join(
             Markup("<li>%s — %s — %s</li>")
             % (

@@ -510,12 +510,18 @@ class ContractLine(models.Model):
         La Règle fin de mois module le TARIF, pas l'assiette
         ====================================================
 
-        Retourne une « quantité équivalente » exprimée en unités au tarif
-        standard, pour que le prix de la ligne de facture reste le
-        ``rate_storage`` de la version en vigueur (``contract_contract``) :
+        Retourne le montant exprimé en unités au tarif standard, jamais
+        arrondi :
 
             qty_equivalent = pallets_standard
                              + pallets_late × (rate_late / rate_standard)
+
+        La facture de fin de mois ne porte jamais cette quantité : arrondie à
+        deux décimales, elle perdait des centimes dès que le rapport des tarifs
+        n'a pas d'écriture décimale finie. Elle facture une ligne par tarif,
+        un nombre entier de palettes chacune — les palettes standard au
+        ``rate_storage``, les tardives au ``rate_storage_late`` —, d'après les
+        parts mémorisées ici (``_wms_stash_pending_storage_basis``).
 
         Aucune palette n'est retirée de l'assiette par la Règle fin de mois : seule sa
         pondération change.
@@ -556,7 +562,12 @@ class ContractLine(models.Model):
 
         # INV-117/INV-118/INV-119 : une palette, une unité. Aucune
         # soustraction, aucun filtre d'emplacement — voir la docstring.
-        total_pallets = float(len(rows))
+        late_rows = rows.browse()
+        if tariff.late_rule != "none" and tariff.rate_storage:
+            # Month-end rule: pallets whose first entry falls in the
+            # contractual end-of-month window are billed at the reduced rate.
+            late_rows = self._wms_late_entry_rows(rows, tariff, period_first_date)
+        standard_rows = rows - late_rows
 
         # L'assiette retenue est mémorisée le temps que la facture existe
         # réellement ; c'est ``contract.contract._wms_link_storage_basis_
@@ -564,28 +575,28 @@ class ContractLine(models.Model):
         # patron transactionnel que la couverture du risque (INV-029) : si
         # aucune facture n'est créée, rien n'a été gelé et la mesure reste un
         # brouillon remesurable.
-        self._wms_stash_pending_storage_basis(rows)
-
-        if tariff.late_rule == "none" or not tariff.rate_storage:
-            return total_pallets
-
-        # Month-end rule: pallets whose first entry falls in the contractual
-        # end-of-month window are billed at the reduced rate.
-        late_qty = self._compute_late_entry_qty(
-            owner, period_first_date, period_last_date, rows, tariff
+        self._wms_stash_pending_storage_basis(
+            [
+                {"rows": part_rows, "price_unit": rate, "late": late}
+                for part_rows, rate, late in (
+                    (standard_rows, tariff.rate_storage, False),
+                    (late_rows, tariff.rate_storage_late, True),
+                )
+                if part_rows
+            ]
         )
-        standard_qty = total_pallets - late_qty
-
-        # Convert to equivalent units at standard rate
-        rate_ratio = (
+        if not late_rows:
+            return float(len(rows))
+        return len(standard_rows) + len(late_rows) * (
             tariff.rate_storage_late / tariff.rate_storage
-            if tariff.rate_storage
-            else 0.0
         )
-        return standard_qty + (late_qty * rate_ratio)
 
-    def _wms_stash_pending_storage_basis(self, rows):
-        """Mémoriser l'assiette retenue en attente de sa ligne de facture.
+    def _wms_stash_pending_storage_basis(self, parts):
+        """Mémoriser l'assiette retenue en attente de ses lignes de facture.
+
+        ``parts`` : une part par tarif, dans l'ordre des lignes de facture
+        qu'elles deviennent — ``{"rows", "price_unit", "late"}``, jamais une
+        part vide.
 
         Même patron que :meth:`_wms_stash_pending_risk_coverage` et
         :meth:`_wms_stash_pending_overrun_episodes` : ``account.move.line``
@@ -595,13 +606,20 @@ class ContractLine(models.Model):
         """
         self.ensure_one()
         data = self.env.cr.precommit.data.setdefault(_STORAGE_BASIS_PENDING_KEY, {})
-        data[self.id] = rows
+        data[self.id] = parts
+
+    def _wms_pending_storage_parts(self):
+        """Les parts de l'assiette en attente, sans les oublier."""
+        self.ensure_one()
+        return self.env.cr.precommit.data.get(_STORAGE_BASIS_PENDING_KEY, {}).get(
+            self.id, []
+        )
 
     def _wms_pop_pending_storage_basis(self):
-        """Récupérer et oublier l'assiette en attente de rattachement."""
+        """Récupérer et oublier les parts de l'assiette en attente de rattachement."""
         self.ensure_one()
         data = self.env.cr.precommit.data.get(_STORAGE_BASIS_PENDING_KEY, {})
-        return data.pop(self.id, self.env["wms.billing.stock.basis"])
+        return data.pop(self.id, [])
 
     def _wms_business_day_of(self, timestamp):
         """Jour métier auquel rattacher ``timestamp`` pour la Règle fin de mois.
@@ -616,10 +634,8 @@ class ContractLine(models.Model):
         self.ensure_one()
         return timestamp.date()
 
-    def _compute_late_entry_qty(
-        self, owner, period_first_date, period_last_date, basis_rows, tariff
-    ):
-        """Nombre de palettes de l'assiette entrées dans la fenêtre de la Règle fin de mois.
+    def _wms_late_entry_rows(self, basis_rows, tariff, period_first_date):
+        """Les lignes de l'assiette entrées dans la fenêtre de la Règle fin de mois.
 
         « First entry » is anchored on ``wms.pallet.reception_datetime``
         (TASK-051) — the authoritative business date a pallet entered the
@@ -647,15 +663,11 @@ class ContractLine(models.Model):
             tariff.late_rule, period_first_date
         )
         if threshold_date is None:
-            return 0.0
+            return basis_rows.browse()
 
-        return float(
-            sum(
-                1
-                for row in basis_rows
-                if self._wms_business_day_of(row.reception_datetime)
-                >= threshold_date
-            )
+        return basis_rows.filtered(
+            lambda row: self._wms_business_day_of(row.reception_datetime)
+            >= threshold_date
         )
 
     def _qty_handling(self, tariff, period_first_date, period_last_date):

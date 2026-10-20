@@ -11,7 +11,7 @@ stagnation part aux siens et nomme sa société.
 import importlib.util
 from datetime import datetime, timedelta
 
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 from odoo.tests.common import new_test_user
 from odoo.tools.misc import file_path
@@ -129,6 +129,46 @@ class TestRelayReviewCompany(TestWmsRelayZoneBase):
         # Le responsable de A garde la main sur les revues de A.
         review_a = self._reviews_by_company(reviews)[self.company_a]
         review_a.with_user(self.manager_a).write({"notes": "Vu"})
+
+    def test_a_review_keeps_its_company_and_a_line_its_review(self):
+        """Ni la société d'une revue, ni la revue d'une ligne ne se changent :
+        un responsable de A et B donnerait sinon une revue de A à lire à B."""
+        manager_ab = new_test_user(
+            self.env,
+            login="relais_responsable_ab",
+            groups="stock.group_stock_manager",
+            company_id=self.company_a.id,
+            company_ids=[Command.set((self.company_a | self.company_b).ids)],
+        )
+        self._place_pallet_b()
+        by_company = self._reviews_by_company(self.Review.action_run_daily_review())
+        review_a, review_b = by_company[self.company_a], by_company[self.company_b]
+        allowed = {"allowed_company_ids": (self.company_a | self.company_b).ids}
+        with self.assertRaises(UserError):
+            review_a.with_user(manager_ab).with_context(**allowed).write(
+                {"company_id": self.company_b.id}
+            )
+        with self.assertRaises(UserError):
+            review_a.line_ids[:1].with_user(manager_ab).with_context(**allowed).write(
+                {"review_id": review_b.id}
+            )
+        self.assertEqual(review_a.company_id, self.company_a)
+        self.assertEqual(review_a.line_ids.company_id, self.company_a)
+
+    def test_a_pallet_of_b_in_a_zone_of_a_is_in_no_review_of_a(self):
+        """Une palette de B posée dans une zone relais de A : ni son client ni
+        son nombre n'entrent dans la revue de A ; elle est journalisée."""
+        pallet, _package = self._place_pallet(self.reception, owner=self.owner_b)
+        pallet.company_id = self.company_b
+
+        with self.assertLogs(
+            "odoo.addons.wms_relay_zone.models.wms_relay_review", "WARNING"
+        ):
+            reviews = self.Review.action_run_daily_review()
+
+        review_a = self._reviews_by_company(reviews)[self.company_a]
+        self.assertNotIn(self.owner_b, review_a.line_ids.owner_id)
+        self.assertEqual(review_a.total_pallet_count, 0)
 
     def test_the_stagnation_mail_of_b_goes_to_b_and_names_b(self):
         """Le destinataire réglé n'est autorisé que sur A : l'alerte de B part

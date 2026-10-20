@@ -20,6 +20,7 @@ courriel au chef d'entrepôt : un journal ne prévient personne.
 import logging
 
 from odoo import _, api, fields, models
+from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -82,6 +83,18 @@ class WmsRelayReview(models.Model):
         "qu'on a signalé — ou pas signalé — ce jour-là.",
     )
     notes = fields.Text(string="Observations")
+
+    def write(self, vals):
+        # La société d'une revue est celle des zones qu'elle a passées en
+        # revue : la changer donnerait ses clients à lire à une autre société.
+        # Seul le code serveur (la migration) la pose.
+        if (
+            "company_id" in vals
+            and not self.env.su
+            and any(review.company_id.id != vals["company_id"] for review in self)
+        ):
+            raise UserError(_("La société d'une revue des zones relais ne change pas."))
+        return super().write(vals)
 
     @api.depends("line_ids")
     def _compute_totals(self):
@@ -154,15 +167,15 @@ class WmsRelayReview(models.Model):
 
     @api.model
     def _wms_company_partners(self, partners):
-        """Ceux des contacts qui peuvent lire la revue de la société courante
-        (``env.company``) : avec utilisateurs, tous ses utilisateurs actifs y
-        sont autorisés ; sans utilisateur, le contact est sans société ou de
-        celle-ci. Les autres sont journalisés."""
+        """Ceux des contacts dont tous les utilisateurs actifs sont autorisés
+        sur la société courante (``env.company``) : seuls à lire sa revue. Le
+        réglage est commun aux sociétés : un contact sans utilisateur n'a pas
+        de société qui le borne, il est écarté ; un contact partagé avec un
+        utilisateur d'une autre société aussi. Les autres sont journalisés."""
         company = self.env.company
         allowed = partners.sudo().with_context(active_test=True).filtered(
-            lambda partner: all(company in user.company_ids for user in partner.user_ids)
-            if partner.user_ids
-            else not partner.company_id or partner.company_id == company
+            lambda partner: partner.user_ids
+            and all(company in user.company_ids for user in partner.user_ids)
         )
         allowed = partners.browse(allowed.ids)
         if partners - allowed:
@@ -178,15 +191,25 @@ class WmsRelayReview(models.Model):
     def _wms_review_companies(self):
         """Les sociétés à passer en revue : celles des zones relais, et celles
         des palettes en zone relais sans société ; à défaut, la courante (la
-        revue est obligatoire chaque jour)."""
+        revue est obligatoire chaque jour). Une palette d'une société posée
+        dans la zone d'une autre n'est revue par aucune : elle est
+        journalisée."""
         zones = self.env["stock.location"].search([("wms_is_relay_zone", "=", True)])
         pallets = self.env["wms.pallet"].search(
-            [
-                ("location_id.wms_is_relay_zone", "=", True),
-                ("location_id.company_id", "=", False),
-            ]
+            [("location_id.wms_is_relay_zone", "=", True)]
         )
-        companies = zones.company_id | pallets.company_id
+        misplaced = pallets.filtered(
+            lambda pallet: pallet.location_id.company_id
+            and pallet.company_id != pallet.location_id.company_id
+        )
+        if misplaced:
+            _logger.warning(
+                "wms_relay_zone : palette(s) %s en zone relais d'une autre "
+                "société que la leur, revue(s) par aucune société.",
+                ", ".join(misplaced.mapped("name")),
+            )
+        shared = pallets.filtered(lambda pallet: not pallet.location_id.company_id)
+        companies = zones.company_id | shared.company_id
         return companies.sorted("id") or self.env.company
 
     @api.model
@@ -250,18 +273,15 @@ class WmsRelayReview(models.Model):
         )
 
     def _wms_relay_pallets(self):
-        """Les palettes en zone relais de la société de la revue : dans ses
-        zones, ou dans une zone sans société quand la palette est à elle."""
+        """Les palettes de la société de la revue en zone relais : dans ses
+        zones, ou dans une zone sans société."""
         self.ensure_one()
         company = self.company_id
         return self.env["wms.pallet"].search(
             [
                 ("location_id.wms_is_relay_zone", "=", True),
-                "|",
-                ("location_id.company_id", "=", company.id),
-                "&",
-                ("location_id.company_id", "=", False),
                 ("company_id", "=", company.id),
+                ("location_id.company_id", "in", [company.id, False]),
             ]
         )
 
@@ -549,3 +569,16 @@ class WmsRelayReviewLine(models.Model):
         help="Âge de résidence maximal des palettes de ce groupe en zone "
         "relais (jours). 0 si vide.",
     )
+
+    def write(self, vals):
+        # Une ligne ne passe pas dans une autre revue : elle y suivrait la
+        # société de celle-ci. Seul le code serveur (la migration) l'y range.
+        if (
+            "review_id" in vals
+            and not self.env.su
+            and any(line.review_id.id != vals["review_id"] for line in self)
+        ):
+            raise UserError(
+                _("Une ligne de revue des zones relais ne change pas de revue.")
+            )
+        return super().write(vals)

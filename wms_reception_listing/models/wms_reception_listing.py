@@ -852,6 +852,9 @@ class WmsReceptionListing(models.Model):
         à la réception (ligne taguée ``Lot à compléter``). Ici on ne crée
         que lorsque le fichier en porte un : la création à partir d'un nom
         vide n'aurait pas de sens.
+
+        Un lot retrouvé n'est jamais modifié : il garde sa DLC, la palette
+        porte celle du listing (``wms.pallet.lot.expiry_date``).
         """
         self.ensure_one()
         if not line.lot_name:
@@ -869,9 +872,20 @@ class WmsReceptionListing(models.Model):
         )
         if lot:
             return lot
-        return self.env["stock.lot"].with_company(self.company_id).create(
-            {"name": line.lot_name, "product_id": line.product_id.id}
-        )
+        vals = {"name": line.lot_name, "product_id": line.product_id.id}
+        product = line.product_id
+        # Sans DLC, product_expiry date le lot du jour plus la durée de
+        # l'article, et son FEFO trie sur cette date (removal_date). La DLC
+        # du listing la remplace ; Odoo en déduit les autres dates. Ce module
+        # ne dépend pas de product_expiry : le champ n'est posé que s'il
+        # existe, et pour un article qui suit sa DLC, comme le fait Odoo.
+        if (
+            line.expiry_date
+            and "use_expiration_date" in product._fields
+            and product.use_expiration_date
+        ):
+            vals["expiration_date"] = fields.Datetime.to_datetime(line.expiry_date)
+        return self.env["stock.lot"].with_company(self.company_id).create(vals)
 
     def _create_incoming_picking(self):
         """Crée un brouillon entrant du fournisseur vers le stock.

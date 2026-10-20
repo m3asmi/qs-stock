@@ -103,7 +103,10 @@ class WmsReceptionArrival(models.TransientModel):
                 ),
                 "type": "warning",
                 "sticky": True,
-                "next": action,
+                # Le serveur ne complète que l'action qu'il rend (web
+                # clean_action) : le client exécute ``next`` tel quel et
+                # lit ``views``, absent d'une action construite en Python.
+                "next": dict(action, views=[(False, "form")]),
             },
         }
 

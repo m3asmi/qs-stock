@@ -1,0 +1,109 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
+"""Le lot créé par un listing porte la DLC du listing.
+
+Sans elle, ``product_expiry`` date le lot du jour de sa création plus la
+durée de l'article, et son FEFO (``removal_date``) trie sur cette date
+inventée. ``product_expiry`` n'est pas une dépendance de ce module : les
+tests sautent sans lui, et la porte l'installe par les modules qui en
+dépendent (``wms_initial_stock``).
+"""
+
+from datetime import date, datetime
+
+from odoo.tests import tagged
+
+from .common import ReceptionListingCase, make_xlsx
+
+HEADER = [
+    "client_ref", "product_ref", "designation", "quantity",
+    "pallet_ref", "cartons/palette", "lot", "dlc",
+]
+
+
+@tagged("post_install", "-at_install")
+class TestListingLotExpiry(ReceptionListingCase):
+    def setUp(self):
+        super().setUp()
+        if "expiration_date" not in self.env["stock.lot"]._fields:
+            self.skipTest("product_expiry n'est pas installé : le lot n'a pas de DLC")
+        # Une durée de vie longue : la date déduite du jour ne peut pas
+        # tomber sur la DLC du listing.
+        self.product_a.write(
+            {
+                "tracking": "lot",
+                "use_expiration_date": True,
+                "expiration_time": 400,
+                "use_time": 30,
+                "removal_time": 10,
+                "alert_time": 20,
+            }
+        )
+
+    def _confirm(self, rows):
+        listing = self._import(make_xlsx([HEADER, *rows]), "dlc.xlsx")
+        listing.action_confirm()
+        return listing
+
+    def _lot(self, name):
+        return self.env["stock.lot"].search(
+            [("name", "=", name), ("product_id", "=", self.product_a.id)]
+        )
+
+    def test_created_lot_carries_the_listing_expiry(self):
+        self._confirm(
+            [["LE-1", "PA-001", "Produit A", 60, "PAL-LE-1", 60, "L-LE1", date(2027, 3, 31)]]
+        )
+        lot = self._lot("L-LE1")
+        self.assertEqual(len(lot), 1)
+        self.assertEqual(lot.expiration_date, datetime(2027, 3, 31))
+        # Les dates qu'Odoo en déduit suivent la DLC, pas le jour de création.
+        self.assertEqual(lot.use_date, datetime(2027, 3, 1))
+        self.assertEqual(lot.removal_date, datetime(2027, 3, 21))
+        self.assertEqual(lot.alert_date, datetime(2027, 3, 11))
+
+    def test_fefo_ranks_created_lots_by_listing_expiry(self):
+        # Le lot à la DLC la plus lointaine est annoncé et entré le premier :
+        # un ordre d'entrée le sortirait d'abord, le FEFO non.
+        self._confirm(
+            [
+                ["LE-2", "PA-001", "Produit A", 10, "PAL-LE-2", 10, "L-LATE", date(2027, 3, 31)],
+                ["LE-3", "PA-001", "Produit A", 10, "PAL-LE-3", 10, "L-EARLY", date(2027, 2, 28)],
+            ]
+        )
+        late, early = self._lot("L-LATE"), self._lot("L-EARLY")
+        category = self.env["product.category"].create(
+            {
+                "name": "FEFO",
+                "removal_strategy_id": self.env.ref("product_expiry.removal_fefo").id,
+            }
+        )
+        self.product_a.categ_id = category
+        stock = self.env.ref("stock.warehouse0").lot_stock_id
+        Quant = self.env["stock.quant"]
+        Quant._update_available_quantity(
+            self.product_a, stock, 10, lot_id=late, in_date=datetime(2026, 1, 1)
+        )
+        Quant._update_available_quantity(
+            self.product_a, stock, 10, lot_id=early, in_date=datetime(2026, 6, 1)
+        )
+        gathered = Quant._gather(self.product_a, stock)
+        self.assertEqual(gathered.mapped("lot_id.name"), ["L-EARLY", "L-LATE"])
+
+    def test_existing_lot_keeps_its_own_expiry(self):
+        existing = self.env["stock.lot"].create(
+            {
+                "name": "L-OLD",
+                "product_id": self.product_a.id,
+                "expiration_date": datetime(2027, 6, 30),
+            }
+        )
+        listing = self._confirm(
+            [["LE-4", "PA-001", "Produit A", 20, "PAL-LE-4", 20, "L-OLD", date(2027, 3, 31)]]
+        )
+        self.assertEqual(self._lot("L-OLD"), existing)
+        self.assertEqual(existing.expiration_date, datetime(2027, 6, 30))
+        # La palette garde la DLC annoncée par le listing.
+        allocation = listing.line_ids.pallet_id.lot_line_ids
+        self.assertEqual(allocation.lot_id, existing)
+        self.assertEqual(allocation.expiry_date, date(2027, 3, 31))

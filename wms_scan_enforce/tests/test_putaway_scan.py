@@ -289,6 +289,63 @@ class TestPutawayScan(OutboundRequestCase):
         self.assertEqual(picking.state, "done")
         self.assertEqual(package.location_id, self.bin)
 
+    def _assert_putaway_proven(self, picking, package, location):
+        self.assertEqual(
+            (
+                picking.move_line_ids.wms_scan_package_id,
+                picking.move_line_ids.wms_scan_location_dest_id,
+            ),
+            (package, location),
+        )
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(package.location_id, location)
+
+    def test_a_destination_worth_a_scan_counts_as_scanned(self):
+        """Un geste qui vaut le scan de la destination (un niveau résolu, une
+        proposition prise : ``wms_scan_suggestion``) la note par le crochet,
+        et la validation passe."""
+        picking = self._putaway()
+        package = picking.move_line_ids.package_id
+        screen = self._screen(picking)
+        self._read(screen, package.name)
+        screen.location_dest_id = self.bin
+        screen._wms_note_scanned_destination()
+        screen.product_qty = 50
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self._assert_putaway_proven(picking, package, self.bin)
+
+    def _scan_then_move_destination(self, scan_location):
+        """La palette scannée, la destination scannée ou saisie, puis déplacée
+        par Odoo vers l'autre alvéole avant la confirmation."""
+        self.env.ref(
+            "stock_barcodes.stock_barcodes_option_group_picking_internal"
+        ).is_manual_confirm = True
+        picking = self._putaway()
+        package = picking.move_line_ids.package_id
+        screen = self._screen(picking)
+        self._read(screen, package.name)
+        if scan_location:
+            self._read(screen, self.bin.barcode)
+        else:
+            screen.location_dest_id = self.bin
+        self.assertEqual(screen.location_dest_id, self.bin, screen.message)
+        screen.location_dest_id = self.other_bin
+        screen._wms_note_scanned_destination(replaced=self.bin)
+        screen.product_qty = 50
+        self.assertTrue(screen.action_confirm(), screen.message)
+        return picking, package
+
+    def test_a_scanned_destination_moved_by_odoo_keeps_its_proof(self):
+        picking, package = self._scan_then_move_destination(scan_location=True)
+        self._assert_putaway_proven(picking, package, self.other_bin)
+
+    def test_a_typed_destination_moved_by_odoo_is_still_not_scanned(self):
+        picking, _package = self._scan_then_move_destination(scan_location=False)
+        self.assertFalse(picking.move_line_ids.wms_scan_location_dest_id)
+        with self.assertRaises(UserError):
+            picking.button_validate()
+
     def test_scanned_pallet_and_location_are_written_by_the_scan_only(self):
         picking = self._putaway()
         line = picking.move_line_ids

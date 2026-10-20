@@ -14,11 +14,21 @@ Scan bloquant à la sortie et contrôle au chargement : comparaison sur six
 dimensions avec la demande de sortie, bon de livraison non validable sur écart
 non traité, et relevé quotidien des sorties bloquées faute de scan.
 
+À la sortie d'un client (le client du bon, sinon son destinataire, par son
+entité commerciale), la palette d'un autre client est refusée dès le scan,
+puis à la confirmation, quel que soit le motif saisi ; le message nomme les
+deux clients. Une autre palette du même client que celle réservée demande
+toujours un motif.
+
 Au rangement, le même « Scan bloquant », coché à la main sur un type
 d'opération interne, refuse la validation tant que chaque ligne n'a pas sa
 palette scannée puis son emplacement de destination scanné sur l'écran de scan
 (groupe d'options « INT » de ``stock_barcodes``). Une ligne sans palette, ou
-dont l'emplacement ou la palette a changé depuis le scan, est refusée.
+dont l'emplacement ou la palette a changé depuis le scan, est refusée. Avec
+``wms_scan_suggestion``, un libellé de niveau scanné, la position que la
+confirmation choisit à nouveau dans ce niveau, ou la proposition prise valent
+le scan de la position retenue (crochet ``_wms_note_scanned_destination`` de
+l'écran, appelé par ce module sans que l'un dépende de l'autre).
 
 La même règle vaut sur un type de réception armé à la main : en réception en
 une étape, la palette est rangée sur la réception même. La palette y est le

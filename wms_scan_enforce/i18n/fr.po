@@ -161,6 +161,12 @@ msgstr "La palette %(scanned)s n'est pas celle réservée pour cet article (%(re
 
 #. module: wms_scan_enforce
 #. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Pallet %(pallet)s belongs to %(owners)s, not to %(client)s, the client of this delivery: it cannot be taken, whatever the reason."
+msgstr "La palette %(pallet)s appartient à %(owners)s, et non à %(client)s, client de cette sortie : elle ne peut pas être prise, quel que soit le motif."
+
+#. module: wms_scan_enforce
+#. odoo-python
 #: code:addons/wms_scan_enforce/models/stock_move_line.py:0
 msgid "The pallet change of a move line is recorded by the scan."
 msgstr "Le changement de palette d'une ligne de mouvement est enregistré par le scan."

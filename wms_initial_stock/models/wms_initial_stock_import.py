@@ -555,4 +555,4 @@ class WmsInitialStockImport(models.Model):
             dated.write({"in_date": in_date})
 
     def _wms_store_pallets(self, pallets):
-        pallets.write({"state": "stored"})
+        pallets._wms_store_received()

@@ -1637,6 +1637,12 @@ msgstr "Seul un responsable du stock peut donner une date de sortie à une palet
 
 #. module: wms_3pl_billing
 #. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_billing_stock_basis.py:0
+msgid "Pallet %s has left the warehouse: its exit date cannot be removed."
+msgstr "La palette %s a quitté l'entrepôt : sa date de sortie ne peut pas être retirée."
+
+#. module: wms_3pl_billing
+#. odoo-python
 #: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
 msgid "This contract belongs to a company you are not allowed to work in."
 msgstr "Ce contrat appartient à une société dans laquelle vous n'êtes pas autorisé à travailler."

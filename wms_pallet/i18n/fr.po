@@ -708,6 +708,12 @@ msgid "Thickness (mm)"
 msgstr "Épaisseur (mm)"
 
 #. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet_lot.py:0
+msgid "This pallet belongs to a company you are not allowed to work in."
+msgstr "Cette palette appartient à une société dans laquelle vous n'êtes pas autorisé à travailler."
+
+#. module: wms_pallet
 #: model:ir.model.fields,help:wms_pallet.field_wms_pallet__barcode_base
 msgid "This value is used to generate barcode according to the setting of the barcode rule."
 msgstr "Cette valeur est utilisée pour générer le code-barres selon le paramétrage de la règle de code-barres."
@@ -758,6 +764,12 @@ msgstr "Poids (kg)"
 #: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet_dimension__width_mm
 msgid "Width (mm)"
 msgstr "Largeur (mm)"
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "You cannot move a pallet to a company you are not allowed to work in."
+msgstr "Impossible de déplacer une palette vers une société dans laquelle vous n'êtes pas autorisé à travailler."
 
 #. module: wms_pallet
 #. odoo-python

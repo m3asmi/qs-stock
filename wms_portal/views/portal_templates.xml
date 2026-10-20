@@ -37,7 +37,7 @@
                                         <td><t t-out="quant.product_id.display_name"/></td>
                                         <td><t t-out="quant.location_id.wms_chamber_id.name or ''"/></td>
                                         <td><t t-out="quant.lot_id.name or ''"/></td>
-                                        <td class="text-end"><t t-out="quant.quantity"/></td>
+                                        <td class="text-end"><t t-out="quant.quantity" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
                                         <td t-if="show_owner_column"><t t-out="quant.owner_id.display_name"/></td>
                                     </tr>
                                 </t>
@@ -90,7 +90,7 @@
                     <div class="card mb-3">
                         <div class="card-header">
                             <h5 class="mb-0">
-                                Stock as of <t t-out="history_date"/>
+                                Stock as of <t t-out="history_date" t-options="{'widget': 'date'}"/>
                             </h5>
                         </div>
                         <div class="card-body p-0">
@@ -111,7 +111,7 @@
                                             <td><t t-out="line.product_id.display_name"/></td>
                                             <td><t t-out="line.location_id.wms_chamber_id.name or ''"/></td>
                                             <td><t t-out="line.lot_id.name or ''"/></td>
-                                            <td class="text-end"><t t-out="line.quantity"/></td>
+                                            <td class="text-end"><t t-out="line.quantity" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
                                             <td t-if="show_owner_column"><t t-out="line.owner_id.display_name"/></td>
                                         </tr>
                                     </t>

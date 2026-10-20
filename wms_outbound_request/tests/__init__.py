@@ -11,3 +11,4 @@ from . import test_no_negative_stock
 from . import test_urgent_change
 from . import test_cancel_reset
 from . import test_source_document_view
+from . import test_line_add_french

@@ -1090,6 +1090,17 @@ class TestWmsPackageLabelInstitutionalBlock(_InstallSplit, TransactionCase):
         self.assertEqual(len(lines), 1)
         self.assertEqual(str(lines[0]["expiry"]), "2027-03-15")
 
+        # Imprimée au format de la langue de l'utilisateur : un cariste
+        # francophone lit « 15/03/2027 », pas la date ISO d'un programme. Le
+        # QR code, lu par une machine, garde la forme ISO.
+        self.env["res.lang"]._activate_lang("fr_FR")
+        html, _report_type = self.Report.with_context(lang="fr_FR")._render_qweb_html(
+            "wms_package_label.report_package_pallet_label", [pkg.id]
+        )
+        html = html.decode() if isinstance(html, bytes) else html
+        self.assertRegex(html, r"<td>\s*<span[^>]*>15/03/2027</span>\s*</td>")
+        self.assertNotRegex(html, r"<td[^>]*>\s*(<span[^>]*>)?2027-03-15")
+
     def test_dlc_stays_empty_when_the_pallet_carries_none(self):
         """Une DLC absente rend une cellule vide, jamais une date d'ailleurs.
 

@@ -209,6 +209,7 @@ msgid "Blank rows skipped: %s"
 msgstr "Lignes vides ignorées : %s"
 
 #. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_line_add_view_form
 #: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_import_view_form
 #: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
 msgid "Cancel"
@@ -227,6 +228,7 @@ msgid "Client (Owner)"
 msgstr "Client (propriétaire)"
 
 #. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_line_add__client_ref
 #: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__client_ref
 msgid "Client Reference"
 msgstr "Référence client"
@@ -674,6 +676,7 @@ msgid "Rejection Reason"
 msgstr "Motif de rejet"
 
 #. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_line_add__request_id
 #: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__request_id
 msgid "Request"
 msgstr "Demande"

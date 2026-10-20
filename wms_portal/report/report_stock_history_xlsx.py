@@ -32,7 +32,9 @@ class ReportWmsPortalStockHistoryXlsx(models.AbstractModel):
         règle que sur l'écran et le PDF.
         """
         bold = workbook.add_format({"bold": True})
-        date_fmt = workbook.add_format({"num_format": "yyyy-mm-dd"})
+        # Format intégré 14 : la date courte du tableur, affichée dans la
+        # langue de celui qui ouvre le fichier, et une vraie date, triable.
+        date_fmt = workbook.add_format({"num_format": 14})
         right_to_left = get_lang(self.env).direction == "rtl"
 
         for export_rec in objs:
@@ -97,5 +99,5 @@ class ReportWmsPortalStockHistoryXlsx(models.AbstractModel):
                     col += 1
                 sheet.write(row, col, line.quantity)
                 col += 1
-                sheet.write(row, col, str(export_rec.history_date), date_fmt)
+                sheet.write_datetime(row, col, export_rec.history_date, date_fmt)
                 row += 1

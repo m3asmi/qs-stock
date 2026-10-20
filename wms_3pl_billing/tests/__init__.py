@@ -29,3 +29,4 @@ from . import test_credit_note_rebill  # noqa: F401
 from . import test_contract_line_unique  # noqa: F401
 from . import test_draft_invoice_lock  # noqa: F401
 from . import test_state_labels  # noqa: F401
+from . import test_company_isolation  # noqa: F401

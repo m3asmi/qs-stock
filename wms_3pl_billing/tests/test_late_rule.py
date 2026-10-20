@@ -6,7 +6,7 @@ from datetime import date
 
 from psycopg2 import IntegrityError
 
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import TransactionCase
 from odoo.tools import mute_logger
 
@@ -206,6 +206,40 @@ class TestLateRule(TransactionCase):
             "name": "Contrat test fin de mois",
             "partner_id": self.partner.id,
         })
+
+    def _storage_tariff(self, late_rule, late_rate):
+        # Un client par tarif : un client n'a qu'un contrat de facturation actif.
+        partner = self.env["res.partner"].create(
+            {"name": f"Client tarif réduit {late_rule} {late_rate}"}
+        )
+        contract = self.env["contract.contract"].create(
+            {"name": "Contrat tarif réduit", "partner_id": partner.id}
+        )
+        return self.Config.create({
+            "contract_id": contract.id,
+            "tariff_model": "storage",
+            "rate_storage": 45.0,
+            "late_rule": late_rule,
+            "rate_storage_late": late_rate,
+        })
+
+    def test_an_active_rule_needs_a_positive_late_rate(self):
+        """Sonde : règle active, tarif réduit à 0 et toutes les palettes
+        tardives, le mois était facturé 0 au lieu de 180 (décision du
+        20 octobre 2026)."""
+        for rule in ("last_7_days", "last_10_days", "fixed_day_23"):
+            with self.subTest(rule=rule):
+                tariff = self._storage_tariff(rule, 0.0)
+                with self.assertRaises(ValidationError):
+                    tariff.action_validate()
+                self.assertEqual(tariff.validation_state, "draft")
+        # Sans règle, le tarif réduit n'est jamais lu ; avec un tarif réduit
+        # positif, la règle se valide.
+        for rule, late_rate in (("none", 0.0), ("last_7_days", 35.0)):
+            with self.subTest(rule=rule, late_rate=late_rate):
+                tariff = self._storage_tariff(rule, late_rate)
+                tariff.action_validate()
+                self.assertEqual(tariff.validation_state, "validated")
 
     # ------------------------------------------------------------------
     # Bornes du jour fixe — le défaut que 39 tests verts avaient laissé passer

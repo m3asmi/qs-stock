@@ -76,6 +76,8 @@ class WmsPalletLot(models.Model):
             if not vals.get("residual_carton_qty"):
                 vals["residual_carton_qty"] = vals.get("carton_qty", 1)
         lines = super().create(vals_list)
+        # Après création : un défaut de contexte peut aussi poser la palette.
+        lines._wms_check_pallet_company(lines.pallet_id)
         lines.pallet_id._wms_schedule_lot_sum_check()
         lines._post_traceability_line_changes({})
         return lines
@@ -85,6 +87,18 @@ class WmsPalletLot(models.Model):
         une remise à zéro au contrôle la rend telle quelle à la ligne."""
         if not self.env.su and _ANNOUNCED_FIELDS & set(field_names):
             raise AccessError(_("The announcement of a pallet lot is server-managed."))
+
+    def _wms_check_pallet_company(self, pallets):
+        """Une ligne ne passe que sur une palette d'une société où l'utilisateur
+        travaille : la règle des sociétés ne filtre qu'avant l'écriture."""
+        if self.env.su:
+            return
+        # sudo : la palette visée peut être hors de portée de l'utilisateur ;
+        # seule sa société est lue.
+        if pallets.sudo().company_id - self.env.companies:
+            raise AccessError(
+                _("This pallet belongs to a company you are not allowed to work in.")
+            )
 
     def _traceability_line_values(self):
         return {
@@ -178,6 +192,8 @@ class WmsPalletLot(models.Model):
         quand l'imputation est complète (cf. `wms.pallet._wms_schedule_lot_sum_check`).
         """
         self._check_announcement_write(vals.keys())
+        if "pallet_id" in vals:
+            self._wms_check_pallet_company(self.env["wms.pallet"].browse(vals["pallet_id"]))
         pallets = self.pallet_id
         traceability_changed = bool(
             {"lot_id", "expiry_date", "pallet_id"} & vals.keys()

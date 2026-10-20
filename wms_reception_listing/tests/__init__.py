@@ -9,3 +9,4 @@ from . import test_listing_flow  # noqa: F401
 from . import test_manual_entry  # noqa: F401
 from . import test_pallet_labels  # noqa: F401
 from . import test_lot_expiry  # noqa: F401
+from . import test_line_company  # noqa: F401

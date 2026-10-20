@@ -188,9 +188,16 @@ class WmsReceptionListingLine(models.Model):
     def create(self, vals_list):
         if not has_server_guard(self):
             raise AccessError(_("Listing lines can only be created by the import wizard."))
-        return super().create(vals_list)
+        lines = super().create(vals_list)
+        lines._wms_check_listing_company(lines.listing_id)
+        lines._wms_check_company_follows_listing()
+        return lines
 
     def write(self, vals):
+        if "listing_id" in vals:
+            self._wms_check_listing_company(
+                self.env["wms.reception.listing"].browse(vals["listing_id"])
+            )
         if {"state", "pallet_id", "rejection_reason"}.intersection(vals) and not has_server_guard(self):
             raise AccessError(_("Listing line qualification and import state are server-managed."))
         # Une ligne importée ne change plus, sauf son annulation par le serveur
@@ -213,7 +220,33 @@ class WmsReceptionListingLine(models.Model):
         for field in self._negative_value_labels():
             if (vals.get(field) or 0) < 0:
                 self._raise_negative_value(field)
-        return super().write(vals)
+        res = super().write(vals)
+        if "company_id" in vals:
+            self._wms_check_company_follows_listing()
+        return res
+
+    def _wms_check_company_follows_listing(self):
+        """La société d'une ligne est celle de son listing. Le champ lié, en
+        lecture seule, n'a pas d'inverse : une valeur écrite directement serait
+        gardée telle quelle, d'où ce contrôle sur les lignes écrites."""
+        if not self.env.su and self.sudo().filtered(
+            lambda line: line.company_id != line.listing_id.company_id
+        ):
+            raise AccessError(_("The company of a listing line always follows its listing."))
+
+    def _wms_check_listing_company(self, listings):
+        """Une ligne ne passe qu'au listing d'une société où l'utilisateur
+        travaille. La règle des sociétés ne filtre qu'avant l'écriture, et
+        ``check_company`` sur ``listing_id`` n'y peut rien : la société de la
+        ligne suit celle de son listing, les deux restent toujours d'accord."""
+        if self.env.su:
+            return
+        # sudo : le listing visé peut être hors de portée de l'utilisateur ;
+        # seule sa société est lue.
+        if listings.sudo().company_id - self.env.companies:
+            raise AccessError(
+                _("This listing belongs to a company you are not allowed to work in.")
+            )
 
     def unlink(self):
         if not has_server_guard(self):

@@ -270,6 +270,22 @@ class WmsZoneDerogation(models.Model):
         return derogations
 
     def write(self, vals):
+        # La société se fixe à la création, comme l'emplacement qu'elle couvre :
+        # la règle des sociétés ne filtre qu'avant l'écriture, et une dérogation
+        # active passée à une autre société sortait l'alerte sanitaire de la
+        # sienne. Aucun flux du serveur ne la change ; le superutilisateur garde
+        # la main.
+        if (
+            "company_id" in vals
+            and not self.env.su
+            and self.filtered(lambda d: d.company_id.id != vals["company_id"])
+        ):
+            raise ValidationError(
+                _(
+                    "The company of a sanitary derogation is set at its creation "
+                    "and never changes: create a new derogation in the right company."
+                )
+            )
         internal = self.env.context.get("wms_zone_derogation_internal_write")
         if internal is not _INTERNAL_WRITE:
             for frozen_field in ("user_id", "derogation_datetime"):

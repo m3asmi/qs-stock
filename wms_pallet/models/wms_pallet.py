@@ -687,6 +687,8 @@ class WmsPallet(models.Model):
         rend la palette introuvable au quai, sans aucun signal avant ce
         moment-là.
         """
+        if "company_id" in vals:
+            self._wms_check_company_write(vals["company_id"])
         if "state" in vals:
             self._check_cancel_transition(vals["state"])
             if vals["state"] == "draft":
@@ -792,6 +794,21 @@ class WmsPallet(models.Model):
             message = _("Pallet %s is cancelled: it cannot change state again.")
         if refused:
             raise ValidationError(message % ", ".join(refused.mapped("name")))
+
+    def _wms_check_company_write(self, company_id):
+        """Une palette ne passe que dans une société où l'utilisateur travaille.
+
+        La règle des sociétés ne filtre qu'avant l'écriture : sans ce contrôle,
+        une palette de A écrite avec la société B quitterait l'assiette
+        facturable de A. Aucun flux du serveur ne change la société d'une
+        palette ; le superutilisateur garde la main.
+        """
+        if self.env.su:
+            return
+        if self.env["res.company"].browse(company_id) not in self.env.companies:
+            raise AccessError(
+                _("You cannot move a pallet to a company you are not allowed to work in.")
+            )
 
     def _wms_is_stock_manager(self):
         return self.env.su or self.env.user.has_group("stock.group_stock_manager")

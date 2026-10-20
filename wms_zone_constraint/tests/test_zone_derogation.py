@@ -9,6 +9,7 @@ wms_pallet integration (Test Requirement 7 — this module must stay
 installable without wms_pallet; the pallet-specific tests below skip
 cleanly, they never error, when it isn't installed).
 """
+from odoo import Command
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tests.common import TransactionCase, new_test_user, tagged
 
@@ -744,6 +745,71 @@ class TestZoneDerogationCorrectiveTransfer(TestZoneDerogationBase):
         derog.corrective_dest_location_id = self.loc_zone_produce
         with self.assertRaises(ValidationError):
             derog.action_plan_corrective_transfer()
+
+
+class TestZoneDerogationCompany(TestZoneDerogationBase):
+    """La société d'une dérogation se fixe à sa création, comme l'emplacement
+    qu'elle couvre : la règle des sociétés ne filtre qu'avant l'écriture, et
+    une dérogation active passée à une autre société sortait l'alerte
+    sanitaire de la sienne."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company_a = cls.env.company
+        cls.company_b = cls.env["res.company"].create({"name": "Société B dérogation"})
+        cls.authorizer_a = new_test_user(
+            cls.env,
+            login="wms_derog_authorize_company_a",
+            groups="stock.group_stock_user,wms_security.group_derogation_authorize",
+            company_id=cls.company_a.id,
+            company_ids=[Command.set(cls.company_a.ids)],
+        )
+        cls.authorizer_ab = new_test_user(
+            cls.env,
+            login="wms_derog_authorize_company_ab",
+            groups="stock.group_stock_user,wms_security.group_derogation_authorize",
+            company_id=cls.company_a.id,
+            company_ids=[Command.set((cls.company_a | cls.company_b).ids)],
+        )
+
+    def _active(self):
+        derog = self.env(user=self.authorizer_a)["wms.zone.derogation"].create(
+            {
+                "product_id": self.product_fish.id,
+                "location_id": self.loc_zone_produce.id,
+                "justification": "Société fixée à la création.",
+            }
+        )
+        self.assertEqual((derog.state, derog.company_id), ("active", self.company_a))
+        return derog
+
+    def test_company_of_a_derogation_cannot_change(self):
+        derog = self._active()
+        with self.assertRaises(ValidationError):
+            derog.with_user(self.authorizer_a).write({"company_id": self.company_b.id})
+        # Pas plus pour qui travaille dans les deux sociétés.
+        with self.assertRaises(ValidationError):
+            derog.with_user(self.authorizer_ab).with_context(
+                allowed_company_ids=(self.company_a | self.company_b).ids
+            ).write({"company_id": self.company_b.id})
+        derog.invalidate_recordset()
+        self.assertEqual(derog.company_id, self.company_a)
+        self.assertTrue(derog.is_flagged)
+
+    def test_write_keeping_the_company_is_accepted(self):
+        derog = self._active()
+        derog.with_user(self.authorizer_a).write(
+            {"company_id": self.company_a.id, "justification": "Justification précisée."}
+        )
+        self.assertEqual(derog.justification, "Justification précisée.")
+
+    def test_superuser_changes_the_company_of_a_derogation(self):
+        # Créée par l'utilisateur, elle porte son environnement : reprise en
+        # superutilisateur.
+        derog = self._active().with_env(self.env)
+        derog.write({"company_id": self.company_b.id})
+        self.assertEqual(derog.company_id, self.company_b)
 
 
 class TestZoneDerogationWizard(TestZoneDerogationBase):

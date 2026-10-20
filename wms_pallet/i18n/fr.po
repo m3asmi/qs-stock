@@ -277,6 +277,12 @@ msgid "Pallet %(pallet)s is in quarantine: it can only leave from the quarantine
 msgstr "La palette %(pallet)s est en quarantaine : elle ne peut sortir que de la zone de quarantaine."
 
 #. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/stock_move_line.py:0
+msgid "Pallet %s: only a stock manager can take its goods out of its package outside a transfer."
+msgstr "Palette %s : seul un responsable du stock peut sortir sa marchandise de son colis hors d'un transfert."
+
+#. module: wms_pallet
 #: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__wms_quarantined
 #: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_search
 msgid "Quarantined"

@@ -437,7 +437,7 @@ class WmsPallet(models.Model):
         moves = self.sudo().risk_coverage_invoice_line_id.move_id
         if (
             vals != {"risk_coverage_invoiced": False, "risk_coverage_invoice_line_id": False}
-            or not all(self.mapped("risk_coverage_invoice_line_id"))
+            or not all(pallet.risk_coverage_invoice_line_id for pallet in self.sudo())
             or not all(move._wms_is_fully_reversed() for move in moves)
         ):
             raise UserError(

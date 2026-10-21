@@ -1208,6 +1208,25 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
         self.assertTrue(pallet.risk_coverage_invoiced)
         self.assertEqual(pallet.risk_coverage_invoice_line_id, risk_b)
 
+    def test_credited_release_requires_a_link_on_every_pallet(self):
+        """La libération après avoir entier vérifie chaque palette : une
+        palette sans ligne de facture, mêlée à une palette créditée, la fait
+        refuser."""
+        pallet = self._invoiced_pallet()
+        move = pallet.risk_coverage_invoice_line_id.move_id
+        self._approve(move)
+        self._credit(move)
+        unlinked = self._received_pallet(
+            valuation_mode="weight", weight=800.0, unit_price_kg=70.0
+        )
+        release = {
+            "risk_coverage_invoiced": False,
+            "risk_coverage_invoice_line_id": False,
+        }
+        pallet._wms_check_credited_risk_coverage_release(release)
+        with self.assertRaises(UserError):
+            (pallet | unlinked)._wms_check_credited_risk_coverage_release(release)
+
     def test_client_change_allowed_when_coverage_never_invoiced(self):
         pallet = self._received_pallet(
             valuation_mode="weight", weight=800.0, unit_price_kg=70.0

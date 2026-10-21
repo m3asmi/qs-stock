@@ -103,6 +103,8 @@ class TestWmsBillingLineTraceability(TestWmsInvoiceGenerationBase):
                 "partner_id": owner.id,
                 "company_id": self.env.company.id,
                 "wms_contract_type": "forfaitaire",
+                # Un contrat qui facture la couverture a un taux positif.
+                "wms_risk_coverage_rate": 1.0,
             }
         )
         contract.action_wms_validate()

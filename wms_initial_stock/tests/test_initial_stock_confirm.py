@@ -191,8 +191,13 @@ class TestInitialStockConfirm(InitialStockCase):
         service = self.env["product.product"].create(
             {"name": "Couverture reprise", "type": "service"}
         )
+        # A contract billing risk coverage has a positive rate.
         contract = self.env["contract.contract"].create(
-            {"name": "Reprise", "partner_id": self.owner.id}
+            {
+                "name": "Reprise",
+                "partner_id": self.owner.id,
+                "wms_risk_coverage_rate": 1.0,
+            }
         )
         insurance = self.env["contract.line"].create(
             {

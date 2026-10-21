@@ -29,15 +29,24 @@ class TestWmsContractLineUnique(common.TransactionCase):
                 **_wms_category_vals(cls.env),
             }
         )
+        # Un contrat qui facture la couverture du risque a un taux positif.
         cls.contract = cls.env["contract.contract"].create(
-            {"name": "Unique Lines Contract", "partner_id": cls.partner.id}
+            {
+                "name": "Unique Lines Contract",
+                "partner_id": cls.partner.id,
+                "wms_risk_coverage_rate": 1.0,
+            }
         )
 
     def _new_contract(self):
         # Un autre client : un client n'a qu'un contrat de facturation actif.
         partner = self.env["res.partner"].create({"name": "Other Unique Lines Client"})
         return self.env["contract.contract"].create(
-            {"name": "Other Unique Lines Contract", "partner_id": partner.id}
+            {
+                "name": "Other Unique Lines Contract",
+                "partner_id": partner.id,
+                "wms_risk_coverage_rate": 1.0,
+            }
         )
 
     def _line_vals(self, qty_type, contract=None):

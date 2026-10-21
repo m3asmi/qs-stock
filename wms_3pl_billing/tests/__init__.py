@@ -27,7 +27,9 @@ from . import test_oca_invoice_path  # noqa: F401
 from . import test_billing_guards  # noqa: F401
 from . import test_credit_note_rebill  # noqa: F401
 from . import test_contract_line_unique  # noqa: F401
+from . import test_contract_rate_and_amount_lines  # noqa: F401
 from . import test_draft_invoice_lock  # noqa: F401
 from . import test_state_labels  # noqa: F401
 from . import test_company_isolation  # noqa: F401
 from . import test_pallet_billing_fields  # noqa: F401
+from . import test_month_end_per_company  # noqa: F401

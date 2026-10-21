@@ -24,9 +24,9 @@ from .test_overrun_episode import TestWmsOverrunEpisodeBase
 JULY = (date(2026, 7, 1), date(2026, 7, 31))
 AUGUST = (date(2026, 8, 1), date(2026, 8, 31))
 CONTRACT_START = "2026-07-20"
-# Première heure couverte par le contrat, en UTC naïf : minuit à Lagos quand
-# la couverture suit le jour métier (``wms_audit_config``), minuit UTC sinon.
-CONTRACT_FIRST_HOURS = (datetime(2026, 7, 19, 23, 0), datetime(2026, 7, 20, 0, 0))
+# Première heure couverte par le contrat, en UTC naïf : le 20 juillet à 00:00
+# à Lagos, la couverture suivant le jour métier comme les bornes du mois.
+CONTRACT_FIRST_HOUR = datetime(2026, 7, 19, 23, 0)
 SERIES_END = datetime(2026, 8, 31, 23, 0)  # dernière heure de la série, UTC
 # 1er août 00:00 et 31 juillet 23:00 à Lagos, en UTC naïf.
 FIRST_LOCAL_HOUR_OF_AUGUST = datetime(2026, 7, 31, 23, 0)
@@ -46,16 +46,11 @@ class TestOverrunMonthLocalBounds(TestWmsOverrunEpisodeBase):
     def _owner_qualified_at(self, name, qualified_at):
         """Un dépassement de 200 sur 60 heures, qualifié (48 heures) à
         ``qualified_at``, dans une série complète : elle part de la première
-        heure que le contrat couvre, selon le jour métier des modules
-        installés."""
+        heure que le contrat couvre."""
         owner, contract, _tariff = self._make_owner_with_forfait(
             name, 1000.0, date_start=CONTRACT_START
         )
-        series_start = next(
-            hour
-            for hour in CONTRACT_FIRST_HOURS
-            if self.Occupancy._contract_covers_datetime(contract, hour)
-        )
+        series_start = CONTRACT_FIRST_HOUR
         series_hours = int((SERIES_END - series_start).total_seconds() // 3600) + 1
         run_start = qualified_at - timedelta(hours=48)
         offset = int((run_start - series_start).total_seconds() // 3600)
@@ -124,3 +119,50 @@ class TestOverrunMonthLocalBounds(TestWmsOverrunEpisodeBase):
             )
         )
         self.assertFalse(deferral._wms_series_complete())
+
+    def test_contract_first_local_hour_is_covered_and_counted(self):
+        """Le contrat commence le 20 juillet : le relevé du 19 juillet à
+        23:00 UTC (20 juillet 00:00 à Lagos) est couvert, avec son
+        dépassement ; celui de 22:00 UTC (19 juillet à Lagos) ne l'est pas.
+        Sans ``wms_audit_config``, la couverture suivait le jour UTC et la
+        première heure locale du contrat n'était jamais relevée."""
+        owner, contract, _tariff = self._make_owner_with_forfait(
+            "Client Lagos Début", 1.0, date_start=CONTRACT_START
+        )
+        self._create_stored_pallets(owner, 3, datetime(2026, 7, 19, 10, 0))
+        first_local_hour = CONTRACT_FIRST_HOUR
+        last_hour_before = datetime(2026, 7, 19, 22, 0)
+        self.assertTrue(
+            self.Occupancy._contract_covers_datetime(contract, first_local_hour)
+        )
+        self.assertFalse(
+            self.Occupancy._contract_covers_datetime(contract, last_hour_before)
+        )
+        self.Occupancy.sudo().action_backfill_occupancy(
+            last_hour_before, first_local_hour, owner_ids=[owner.id]
+        )
+        readings = self.Occupancy.search([("contract_id", "=", contract.id)])
+        self.assertEqual(readings.mapped("record_datetime"), [first_local_hour])
+        self.assertEqual(
+            (readings.pallet_count, readings.threshold, readings.overrun_count),
+            (3, 1.0, 2),
+        )
+
+    def test_contract_last_local_hour_ends_coverage(self):
+        """Le contrat finit le 20 juillet : 20 juillet 23:00 UTC est le
+        21 juillet à Lagos, hors contrat ; 22:00 UTC, dernière heure locale
+        du 20, reste couverte."""
+        _owner, contract, _tariff = self._make_owner_with_forfait(
+            "Client Lagos Fin", 1.0, date_start="2026-07-01"
+        )
+        contract.write({"date_end": "2026-07-20", "wms_date_end": "2026-07-20"})
+        self.assertTrue(
+            self.Occupancy._contract_covers_datetime(
+                contract, datetime(2026, 7, 20, 22, 0)
+            )
+        )
+        self.assertFalse(
+            self.Occupancy._contract_covers_datetime(
+                contract, datetime(2026, 7, 20, 23, 0)
+            )
+        )

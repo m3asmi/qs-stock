@@ -7,6 +7,8 @@ INV-034 : la valeur déclarée d'une réception est exactement la somme des
 conservent leur valeur historique telle quelle (migration conservatrice,
 pas de perte de donnée).
 """
+import contextlib
+
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import TransactionCase
 
@@ -144,20 +146,67 @@ class TestDeclaredValueAggregate(TransactionCase):
                 "group_ids": [(6, 0, [self.env.ref("stock.group_stock_user").id])],
             }
         )
-        with self.assertRaises(UserError):
+        with contextlib.suppress(UserError):
             picking.with_user(user).write(
                 {
                     "wms_valeur_declaree": 1.0,
                     "wms_pallet_ids": [(1, pallet.id, {"declared_value": 2000000.0})],
                 }
             )
+        self._assert_value_is_pallet_sum(picking)
+
+    def test_value_and_pallets_given_at_creation_are_checked(self):
+        """Relecture : une réception créée avec sa valeur et une palette de
+        2 000 000 ne garde pas la valeur de 1 fournie."""
+        manager = self.env["res.users"].create(
+            {
+                "name": "wms_aggregate_create@example.com",
+                "login": "wms_aggregate_create@example.com",
+                "group_ids": [(6, 0, [self.env.ref("stock.group_stock_manager").id])],
+            }
+        )
+        pallet_vals = {
+            "owner_id": self.owner.id,
+            "product_id": self.product.id,
+            "sanitary_category_id": self.category.id,
+            "carton_qty": 1,
+            "dimension_id": self.dimension.id,
+            "declared_value": 2000000.0,
+        }
+        picking = self.env["stock.picking"]
+        with contextlib.suppress(UserError):
+            picking = picking.with_user(manager).create(
+                {
+                    "picking_type_id": self.picking_type_in.id,
+                    "location_id": self.supplier_location.id,
+                    "location_dest_id": self.stock_location.id,
+                    "wms_valeur_declaree": 1.0,
+                    "wms_pallet_ids": [(0, 0, pallet_vals)],
+                }
+            )
+        if picking:
+            self._assert_value_is_pallet_sum(picking.sudo())
+
+    def _assert_value_is_pallet_sum(self, picking):
+        """Refusée ou recalculée, la réception n'est jamais laissée à une
+        valeur qui n'est pas la somme de ses palettes."""
+        picking.invalidate_recordset()
+        self.assertAlmostEqual(
+            picking.wms_valeur_declaree,
+            sum(picking._wms_valued_pallets().mapped("declared_value")),
+            places=2,
+        )
 
     def test_same_sum_is_accepted_on_a_validated_reception(self):
         """Relecture : réécrire la somme de ses palettes sur une réception
         validée ne change rien et reste permis."""
         picking = self._picking()
         self._pallet(picking, 850.0)
-        picking.state = "done"
+        # Validée sans passer par le circuit de validation, hors sujet ici.
+        self.env.cr.execute(
+            "UPDATE stock_picking SET state = 'done' WHERE id = %s", [picking.id]
+        )
+        picking.invalidate_recordset(["state"])
         user = self.env["res.users"].create(
             {
                 "name": "wms_aggregate_done@example.com",

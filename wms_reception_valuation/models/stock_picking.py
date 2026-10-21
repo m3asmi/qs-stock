@@ -269,6 +269,21 @@ class StockPicking(models.Model):
                 )
             )
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        pickings = super().create(vals_list)
+        if not self.env.su:
+            # Une réception créée avec sa valeur et ses palettes garde la
+            # valeur fournie : elle doit être leur somme, comme à l'écriture.
+            pickings.browse(
+                [
+                    picking.id
+                    for picking, vals in zip(pickings, vals_list, strict=True)
+                    if "wms_valeur_declaree" in vals
+                ]
+            )._wms_check_pallet_aggregate_write()
+        return pickings
+
     def write(self, vals):
         self._wms_check_valeur_declaree_write_allowed(vals)
         result = super().write(vals)

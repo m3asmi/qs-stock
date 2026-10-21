@@ -19,6 +19,22 @@ _TRANSITIONS = {
     "committed": {"handed_over", "released", "cancelled"},
 }
 
+# Set by the sequence and the workflow only.
+_WORKFLOW_FIELDS = {"name", "state"}
+
+
+def reset_workflow_defaults(model, defaults, fnames):
+    """Give each of ``fnames`` its field's own default, or none: neither a
+    ``default_*`` context key nor a personal ir.default of the caller fills a
+    field that only the workflow sets."""
+    for fname in fnames:
+        field = model._fields[fname]
+        if field.default:
+            defaults[fname] = field.default(model)
+        else:
+            defaults.pop(fname, None)
+    return defaults
+
 
 def check_commitment_state_change(records, new_state):
     """Refuse a state change of commitments or commitment lines that the
@@ -141,6 +157,11 @@ class QsStockCommitment(models.Model):
     line_ids = fields.One2many(
         "qs.stock.commitment.line", "commitment_id", string="Lines", copy=True
     )
+
+    @api.model
+    def default_get(self, fields):
+        defaults = super().default_get(fields)
+        return reset_workflow_defaults(self, defaults, _WORKFLOW_FIELDS & set(fields))
 
     @api.model_create_multi
     def create(self, vals_list):

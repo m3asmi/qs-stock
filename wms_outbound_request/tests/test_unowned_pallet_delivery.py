@@ -11,7 +11,9 @@ from odoo.tests.common import tagged
 from .common import HEADER, OutboundRequestCase
 
 
-@tagged("post_install", "-at_install")
+# At install, like TestOutboundFlow: post-install, wms_scan_enforce (installed
+# after) would refuse the validation of a picking nobody scanned.
+@tagged("at_install", "-post_install")
 class TestUnownedPalletDelivery(OutboundRequestCase):
     def _request_for_unowned_pallet(self):
         product = self._make_product("Article Sans Proprio 082", "PU-082")

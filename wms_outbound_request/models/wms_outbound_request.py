@@ -250,6 +250,8 @@ class WmsOutboundRequest(models.Model):
                     "altered — it is the reference the loading control compares to."
                 )
             )
+        if "owner_id" in vals:
+            self._wms_check_owner_change(vals["owner_id"])
         if "company_id" in vals and self.env["res.company"].browse(
             vals["company_id"]
         ) not in self.env.companies:
@@ -257,6 +259,27 @@ class WmsOutboundRequest(models.Model):
                 _("You cannot move an outbound request to another company.")
             )
         return super().write(vals)
+
+    def _wms_check_owner_change(self, owner_id):
+        """Le client d'une demande est gelé dès qu'elle porte des lignes.
+
+        Chaque ligne a été qualifiée contre le stock de ce client (INV-127) :
+        changer de client ensuite ferait générer un bon du nouveau client à
+        partir de lignes vérifiées contre l'ancien. Un autre client est une
+        autre demande, comme pour la modification urgente.
+        """
+        locked = self.filtered(
+            lambda request: request.line_ids and request.owner_id.id != owner_id
+        )
+        if locked:
+            raise UserError(
+                _(
+                    "The client of request %s can no longer change: its lines were "
+                    "checked against this client's stock. Cancel it and create a "
+                    "new request for the other client."
+                )
+                % ", ".join(locked.mapped("name"))
+            )
 
     # ------------------------------------------------------------------
     # Contrôles

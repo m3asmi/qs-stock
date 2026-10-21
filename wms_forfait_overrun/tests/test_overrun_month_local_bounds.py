@@ -24,8 +24,10 @@ from .test_overrun_episode import TestWmsOverrunEpisodeBase
 JULY = (date(2026, 7, 1), date(2026, 7, 31))
 AUGUST = (date(2026, 8, 1), date(2026, 8, 31))
 CONTRACT_START = "2026-07-20"
-SERIES_START = datetime(2026, 7, 20, 0, 0)
-SERIES_HOURS = 43 * 24  # jusqu'au 31 août 23:00 UTC inclus
+# Première heure couverte par le contrat, en UTC naïf : minuit à Lagos quand
+# la couverture suit le jour métier (``wms_audit_config``), minuit UTC sinon.
+CONTRACT_FIRST_HOURS = (datetime(2026, 7, 19, 23, 0), datetime(2026, 7, 20, 0, 0))
+SERIES_END = datetime(2026, 8, 31, 23, 0)  # dernière heure de la série, UTC
 # 1er août 00:00 et 31 juillet 23:00 à Lagos, en UTC naïf.
 FIRST_LOCAL_HOUR_OF_AUGUST = datetime(2026, 7, 31, 23, 0)
 LAST_LOCAL_HOUR_OF_JULY = datetime(2026, 7, 31, 22, 0)
@@ -43,15 +45,23 @@ class TestOverrunMonthLocalBounds(TestWmsOverrunEpisodeBase):
 
     def _owner_qualified_at(self, name, qualified_at):
         """Un dépassement de 200 sur 60 heures, qualifié (48 heures) à
-        ``qualified_at``, dans une série complète."""
+        ``qualified_at``, dans une série complète : elle part de la première
+        heure que le contrat couvre, selon le jour métier des modules
+        installés."""
         owner, contract, _tariff = self._make_owner_with_forfait(
             name, 1000.0, date_start=CONTRACT_START
         )
+        series_start = next(
+            hour
+            for hour in CONTRACT_FIRST_HOURS
+            if self.Occupancy._contract_covers_datetime(contract, hour)
+        )
+        series_hours = int((SERIES_END - series_start).total_seconds() // 3600) + 1
         run_start = qualified_at - timedelta(hours=48)
-        offset = int((run_start - SERIES_START).total_seconds() // 3600)
+        offset = int((run_start - series_start).total_seconds() // 3600)
         counts = [0] * offset + [200] * RUN_HOURS
-        counts += [0] * (SERIES_HOURS - len(counts))
-        self._hourly_series(owner, contract, SERIES_START, 1000.0, counts)
+        counts += [0] * (series_hours - len(counts))
+        self._hourly_series(owner, contract, series_start, 1000.0, counts)
         return owner, contract
 
     def _billed(self, owner, contract, period):

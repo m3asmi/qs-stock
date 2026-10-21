@@ -48,14 +48,7 @@ class StockMove(models.Model):
         # réservent des lots de mouvements, qu'un refus ferait tous échouer ;
         # le refus est rendu par ``stock.picking.action_assign``.
         moves = self - self._wms_client_outgoing_without_owner()
-        # Appel sans argument hors ``force_qty`` : ``wms_zone_constraint.
-        # _action_assign`` (chargé plus tôt dans la chaîne d'héritage) ne
-        # déclare pas ``force_qty`` et ne le retransmet pas non plus à son
-        # propre ``super()``. Le forcer ici casserait cette composition pour
-        # le chemin courant (jamais appelé avec ``force_qty=True`` en
-        # pratique) ; un futur appelant qui le ferait heurterait déjà cette
-        # même limite, indépendamment de ce module.
-        kwargs = {"force_qty": force_qty} if force_qty else {}
+        kwargs = {"force_qty": force_qty}
         if force_qty:
             return moves._wms_native_assign_by_owner(kwargs)
         oriented = moves.browse(

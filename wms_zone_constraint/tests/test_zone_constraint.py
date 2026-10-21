@@ -280,3 +280,19 @@ class TestZoneConstraint(TransactionCase):
             }
         )
         self.assertTrue(line)
+
+    def test_forced_quantity_reservation(self):
+        """Odoo 20 reserves a forced quantity: ``_action_assign(force_qty=...)``.
+
+        Overrides above this one (``stock_owner_restriction``, ``mrp``) always
+        pass ``force_qty``: the zone override must accept and forward it.
+        """
+        product = self.env["product.product"].create(
+            {"name": "Forced Product", "is_storable": True}
+        )
+        self.env["stock.quant"]._update_available_quantity(product, self.loc_root, 5.0)
+        move = self._make_move(product, self.loc_plain)
+        move._action_confirm()
+        move._action_assign(force_qty=2.0)
+        self.assertEqual(move.quantity, 2.0)
+        self.assertEqual(move.move_line_ids.location_dest_id, self.loc_plain)

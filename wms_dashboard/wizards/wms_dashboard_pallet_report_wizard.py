@@ -29,7 +29,8 @@ class WmsDashboardPalletReportWizard(models.TransientModel):
         self.ensure_one()
         domain = [("owner_id", "=", self.owner_id.id)]
         if self.only_in_stock:
-            domain.append(("state", "not in", ["shipped", "depleted", "cancelled"]))
+            # Même base que le rapport : reçue et rangée, jamais un brouillon.
+            domain.append(("state", "=", "stored"))
         return domain
 
     def action_print_pdf(self):

@@ -219,15 +219,24 @@ class TestReorgPlanExecutionMovesOwnPallet(TransactionCase):
         newcomer, newcomer_lot = self._pallet(
             self.source, self.owner_a, "LOT-N", 10, datetime(2026, 6, 1)
         )
-        try:
-            picking = plan.action_execute()
-            self._validate(picking)
-        except UserError:
-            return  # refus : le comportement attendu
-        self._assert_no_negative_quant()
+        with self.assertRaises(UserError):
+            plan.action_execute()
         kept = self._quants(newcomer.package_id).filtered(lambda q: q.quantity > 0)
         self.assertEqual(kept.location_id, self.source, "la palette arrivée a bougé")
         self.assertEqual(kept.lot_id, newcomer_lot)
+
+    def test_pallet_reserved_by_another_transfer_is_not_reserved_twice(self):
+        """Une autre sortie réserve 4 des 10 unités de la palette après le
+        plan : l'exécution est refusée, la réservation reste à 4."""
+        pallet, _lot = self._pallet(
+            self.source, self.owner_a, "LOT-R", 10, datetime(2026, 1, 1)
+        )
+        plan = self._plan(pallet, self.source, self.dest)
+        quant = self._quants(pallet.package_id).filtered(lambda q: q.quantity > 0)
+        quant.sudo().reserved_quantity = 4
+        with self.assertRaises(UserError):
+            plan.action_execute()
+        self.assertEqual(quant.reserved_quantity, 4)
 
     def test_plan_of_second_company_executes_in_its_company(self):
         """Un plan de la société 2 crée son transfert avec le type d'opération

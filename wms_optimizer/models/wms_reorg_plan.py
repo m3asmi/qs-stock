@@ -646,6 +646,21 @@ class WmsReorgPlan(models.Model):
                         name=self.name,
                     )
                 )
+            # Les lignes créées réservent le quant entier sans contrôler la
+            # disponibilité : une palette déjà réservée en partie par un
+            # autre transfert serait réservée deux fois.
+            if any(
+                pallet.product_id.uom_id.compare(quant.reserved_quantity, 0) > 0
+                for quant in quants
+            ):
+                raise UserError(
+                    _(
+                        "La palette %(pallet)s est déjà réservée par un autre "
+                        "transfert : le plan %(name)s ne peut pas la déplacer.",
+                        pallet=pallet.display_name,
+                        name=self.name,
+                    )
+                )
             move = self.env["stock.move"].create(
                 {
                     "picking_id": picking.id,

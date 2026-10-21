@@ -342,9 +342,7 @@ class WmsReorgPlan(models.Model):
             len(lines),
             duration,
         )
-        if not lines:
-            return self.browse()
-        return self._wms_create_plan("daily", lines, truncated, company)
+        return self._wms_create_cron_plan("daily", lines, truncated, company)
 
     @api.model
     def _wms_run_weekly_client_grouping(self):
@@ -396,9 +394,7 @@ class WmsReorgPlan(models.Model):
             len(lines),
             duration,
         )
-        if not lines:
-            return self.browse()
-        return self._wms_create_plan("weekly", lines, truncated, company)
+        return self._wms_create_cron_plan("weekly", lines, truncated, company)
 
     # ------------------------------------------------------------------
     # Helpers partagés — crons et assistant de libération de chambre
@@ -547,6 +543,25 @@ class WmsReorgPlan(models.Model):
             # Sinon : optimisation seule, aucune amélioration trouvée — la
             # palette reste en place, sans ligne (rien à signaler).
         return lines, truncated
+
+    @api.model
+    def _wms_create_cron_plan(self, plan_type, lines, truncated, company):
+        """Plan d'un cron, seulement s'il propose au moins un mouvement.
+
+        Des lignes toutes sans destination ne sont que des conflits avec un
+        plan encore ouvert : un plan de plus à annuler, rien à exécuter. La
+        libération de chambre, où chaque palette doit sortir, n'y passe pas.
+        """
+        if not any(line["dest_location_id"] for line in lines):
+            if lines:
+                _logger.info(
+                    "wms_optimizer: plan '%s' non créé — ses %d lignes sont "
+                    "toutes en conflit avec un plan ouvert",
+                    plan_type,
+                    len(lines),
+                )
+            return self.browse()
+        return self._wms_create_plan(plan_type, lines, truncated, company)
 
     @api.model
     def _wms_create_plan(self, plan_type, lines, truncated, company, room=None):

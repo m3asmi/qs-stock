@@ -204,6 +204,64 @@ class TestWmsReorgPlanConsolidationAndExecution(TransactionCase):
             self.assertEqual(line.dest_location_id.zone_location_id, anchor_zone)
 
     # ------------------------------------------------------------------
+    # Plan encore ouvert : le passage suivant ne crée pas un plan de conflits
+    # ------------------------------------------------------------------
+
+    def _wms_daily_scene(self, code):
+        """R1 à 20 % et R2 à 15 % cèdent leurs palettes à R3 (30 %)."""
+        owner = self.env["res.partner"].create({"name": "Client %s" % code})
+        chamber = self._wms_chamber(code)
+        zones = [self._wms_zone("%s R%d (test)" % (code, i), chamber) for i in (1, 2, 3)]
+        bins = [self._wms_bins(zone, chamber, 20) for zone in zones]
+        self._wms_occupy(bins[0][:4], owner)
+        self._wms_occupy(bins[1][:3], owner)
+        self._wms_occupy(bins[2][:6], owner)
+        self.env.flush_all()
+        return owner, bins
+
+    def test_second_daily_run_creates_no_conflict_only_plan(self):
+        self._wms_daily_scene("TEST-CONFLICT-D")
+        first = self.Plan.action_run_daily_consolidation()
+        self.assertEqual(len(first.line_ids), 7)
+        plan_count = self.Plan.search_count([])
+
+        second = self.Plan.action_run_daily_consolidation()
+
+        self.assertFalse(second)
+        self.assertEqual(self.Plan.search_count([]), plan_count)
+
+    def test_second_weekly_run_creates_no_conflict_only_plan(self):
+        owner = self.env["res.partner"].create({"name": "Client Conflict W"})
+        chamber = self._wms_chamber("TEST-CONFLICT-W")
+        anchor_bins = self._wms_bins(self._wms_zone("W anchor (test)", chamber), chamber, 6)
+        self._wms_occupy(anchor_bins[:2], owner)
+        for i in (1, 2):
+            zone = self._wms_zone("W scattered %d (test)" % i, chamber)
+            self._wms_occupy(self._wms_bins(zone, chamber, 1), owner)
+        self.env.flush_all()
+        self.assertEqual(len(self.Plan.action_run_weekly_client_grouping().line_ids), 2)
+        plan_count = self.Plan.search_count([])
+
+        self.assertFalse(self.Plan.action_run_weekly_client_grouping())
+        self.assertEqual(self.Plan.search_count([]), plan_count)
+
+    def test_run_with_a_move_keeps_its_conflict_lines(self):
+        """Une palette nouvelle à déplacer : le plan est créé et montre
+        toujours les conflits des palettes déjà engagées."""
+        owner, bins = self._wms_daily_scene("TEST-CONFLICT-M")
+        self.Plan.action_run_daily_consolidation()
+        new_pallet = self._wms_occupy(bins[1][3:4], owner)  # R2 : 4/20 = 20 %
+        self.env.flush_all()
+
+        plan = self.Plan.action_run_daily_consolidation()
+
+        self.assertEqual(len(plan.line_ids), 8)
+        moves = plan.line_ids.filtered("dest_location_id")
+        self.assertEqual(moves.pallet_id, new_pallet)
+        for line in plan.line_ids - moves:
+            self.assertIn("Conflit", line.reason)
+
+    # ------------------------------------------------------------------
     # FLOW-085 / INV-124 — Un transfert de plan ne se facture jamais
     # ------------------------------------------------------------------
 

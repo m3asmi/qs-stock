@@ -463,10 +463,18 @@ class WmsWarehouseMap(models.AbstractModel):
         une cellule verte sur un emplacement qui porte pourtant de la
         marchandise : dans ce cas le plafond est écarté au profit de l'état
         de remplissage.
+
+        Seuls les colis qui portent encore de la marchandise occupent une
+        place : une sortie laisse derrière elle un quant à zéro sur le colis,
+        que le planificateur d'Odoo ne balaie que plus tard.
         """
         slots = self._wms_capacity_slots(location) if slots is None else slots
         if slots:
-            used = len(location.quant_ids.package_id)
+            used = len(
+                location.quant_ids.filtered(
+                    lambda quant: quant.uom_id.compare(quant.quantity, 0) > 0
+                ).package_id
+            )
             if used or not quants:
                 return min(100, int(round(100.0 * used / slots)))
         if raw_fill_state == "empty":

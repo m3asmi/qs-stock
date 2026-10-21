@@ -125,6 +125,32 @@ class TestOwnerReparent(TransactionCase):
         )
         self.assertEqual(self.contact_stock.commercial_partner_id, self.client_a)
 
+    def test_unchanged_commercial_partner_written_with_a_new_parent_is_refused(self):
+        """Relecture : écrit avec le nouveau parent, l'ancien partenaire
+        commercial ne masque pas le changement de client."""
+        with self.assertRaises(UserError):
+            self.contact_stock.with_user(self.contact_manager).write(
+                {"parent_id": self.client_b.id, "commercial_partner_id": self.client_a.id}
+            )
+        self.assertEqual(self.contact_stock.commercial_partner_id, self.client_a)
+
+    def test_contact_of_a_gone_pallet_moves_freely(self):
+        """Une palette expédiée ou épuisée ne porte plus rien : son contact
+        peut changer de client."""
+        pallet = self.env["wms.pallet"].search([("owner_id", "=", self.contact_pallet.id)])
+        for state in ("shipped", "depleted"):
+            with self.subTest(state=state):
+                # État posé tel quel : les gardes de sortie sont hors sujet ici.
+                self.env.cr.execute(
+                    "UPDATE wms_pallet SET state = %s WHERE id = %s", [state, pallet.id]
+                )
+                pallet.invalidate_recordset(["state"])
+                self.contact_pallet.with_user(self.contact_manager).write(
+                    {"parent_id": self.client_b.id}
+                )
+                self.assertEqual(self.contact_pallet.commercial_partner_id, self.client_b)
+                self.contact_pallet.write({"parent_id": self.client_a.id})
+
     def test_superuser_may_correct_the_parent(self):
         self.contact_stock.write({"parent_id": self.client_b.id})
         self.assertEqual(self.contact_stock.commercial_partner_id, self.client_b)

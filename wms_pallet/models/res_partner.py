@@ -25,12 +25,16 @@ class ResPartner(models.Model):
 
     def _wms_check_commercial_partner_kept(self, vals):
         for partner in self:
-            if "commercial_partner_id" in vals:
-                target = self.browse(vals["commercial_partner_id"])
-            else:
+            # Le partenaire commercial est recalculé depuis le parent après
+            # l'écriture : un ``commercial_partner_id`` inchangé écrit avec un
+            # nouveau parent ne dit pas où le contact finit.
+            targets = []
+            if "parent_id" in vals:
                 parent = self.browse(vals["parent_id"])
-                target = parent.commercial_partner_id if parent else partner
-            if target == partner.commercial_partner_id:
+                targets.append(parent.commercial_partner_id if parent else partner)
+            if "commercial_partner_id" in vals:
+                targets.append(self.browse(vals["commercial_partner_id"]))
+            if all(target == partner.commercial_partner_id for target in targets):
                 continue
             owner = partner._wms_stock_owner_in_tree()
             if owner:
@@ -47,8 +51,8 @@ class ResPartner(models.Model):
 
     def _wms_stock_owner_in_tree(self):
         """Le premier partenaire de l'arbre de ``self`` (lui, ses contacts,
-        archivés compris) propriétaire d'un quant non nul ou d'une palette non
-        annulée ; un enregistrement vide sinon."""
+        archivés compris) propriétaire d'un quant non nul ou d'une palette en
+        cours ; un enregistrement vide sinon."""
         self.ensure_one()
         # sudo : la garde vaut pour tout utilisateur, y compris celui qui ne
         # lit ni les contacts d'une autre société, ni le stock, ni les palettes.
@@ -78,4 +82,9 @@ class ResPartner(models.Model):
 
     @api.model
     def _wms_stock_owner_pallet_domain(self, partners):
-        return [("owner_id", "in", partners.ids), ("state", "!=", "cancelled")]
+        # Une palette annulée, expédiée ou épuisée ne porte plus rien : elle
+        # ne retient pas son contact chez son client pour toujours.
+        return [
+            ("owner_id", "in", partners.ids),
+            ("state", "not in", ("cancelled", "shipped", "depleted")),
+        ]

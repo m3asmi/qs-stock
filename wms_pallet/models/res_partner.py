@@ -51,8 +51,8 @@ class ResPartner(models.Model):
 
     def _wms_stock_owner_in_tree(self):
         """Le premier partenaire de l'arbre de ``self`` (lui, ses contacts,
-        archivés compris) propriétaire d'un quant non nul ou d'une palette en
-        cours ; un enregistrement vide sinon."""
+        archivés compris) propriétaire d'un quant non nul ou d'une palette non
+        annulée ; un enregistrement vide sinon."""
         self.ensure_one()
         # sudo : la garde vaut pour tout utilisateur, y compris celui qui ne
         # lit ni les contacts d'une autre société, ni le stock, ni les palettes.
@@ -82,9 +82,7 @@ class ResPartner(models.Model):
 
     @api.model
     def _wms_stock_owner_pallet_domain(self, partners):
-        # Une palette annulée, expédiée ou épuisée ne porte plus rien : elle
-        # ne retient pas son contact chez son client pour toujours.
-        return [
-            ("owner_id", "in", partners.ids),
-            ("state", "not in", ("cancelled", "shipped", "depleted")),
-        ]
+        # Une palette expédiée ou épuisée reste dans l'historique facturé de
+        # son client : elle retient aussi son contact. Seule l'annulée, jamais
+        # entrée, ne compte pas.
+        return [("owner_id", "in", partners.ids), ("state", "!=", "cancelled")]

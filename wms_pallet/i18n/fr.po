@@ -27,6 +27,12 @@ msgstr "%(count)s palette(s) nécessitent une information client. Ouvrez cette a
 
 #. module: wms_pallet
 #. odoo-python
+#: code:addons/wms_pallet/models/res_partner.py:0
+msgid "%(partner)s cannot be attached to another client: %(owner)s owns stock or pallets in the warehouse, which would then belong to that client. Create a new contact under the other client instead."
+msgstr "%(partner)s ne peut pas être rattaché à un autre client : %(owner)s détient du stock ou des palettes dans l'entrepôt, qui appartiendraient alors à ce client. Créez plutôt un nouveau contact sous l'autre client."
+
+#. module: wms_pallet
+#. odoo-python
 #: code:addons/wms_pallet/models/wms_pallet_lot.py:0
 msgid "(new)"
 msgstr "(nouveau)"

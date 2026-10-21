@@ -320,6 +320,12 @@ msgstr "Le contrat « %(contract)s » a une durée de renouvellement non positiv
 
 #. module: wms_3pl_billing
 #. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Contract '%(contract)s' has no approved tariff for the month starting %(month)s: the month is not billed, and the following months wait until the tariff is approved."
+msgstr "Le contrat « %(contract)s » n'a pas de tarif approuvé pour le mois commençant le %(month)s : le mois n'est pas facturé, et les mois suivants attendent l'approbation du tarif."
+
+#. module: wms_3pl_billing
+#. odoo-python
 #: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
 msgid "Contract '%(contract)s' is Forfaitaire, so its validated forfait tariff must carry its %(missing)s."
 msgstr "Le contrat « %(contract)s » est Forfaitaire, son tarif forfait validé doit donc porter son %(missing)s."
@@ -769,6 +775,22 @@ msgstr "Contrat forfait actif"
 #: model:ir.ui.menu,name:wms_3pl_billing.menu_wms_billing_snapshots
 msgid "Monthly Snapshots"
 msgstr "Relevés de stock mensuels"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__x_wms_month_end_done_until
+msgid "Month-end Billing Done Until"
+msgstr "Fin de mois traitée jusqu'au"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_contract_contract__x_wms_month_end_done_until
+msgid "Last day of the last month the month-end billing processed for this contract, with or without an invoice. The next run bills the months after it."
+msgstr "Dernier jour du dernier mois que la facturation de fin de mois a traité pour ce contrat, avec ou sans facture. L'exécution suivante facture les mois d'après."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Only the month-end billing records its progress."
+msgstr "Seule la facturation de fin de mois note son avancement."
 
 #. module: wms_3pl_billing
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_catalog__name

@@ -492,8 +492,10 @@ class TestContractDates(TestWmsInvoiceGenerationBase):
 
     def test_successor_without_storage_tariff_leaves_storage_to_ending_contract(self):
         """B a le tarif du forfait, pas celui de l'entreposage (qui vaudrait
-        0 chez lui) : A facture l'entreposage, B le forfait, dans les deux
-        ordres de traitement."""
+        0 chez lui) : A facture l'entreposage. La fin de mois refuserait le
+        mois de B, qui ne reçoit donc pas le forfait : A le facture. Une
+        facture de B faite d'abord, hors fin de mois, le porte, et A ne le
+        refacture pas. Le mois est facturé une fois dans les deux ordres."""
         kinds = ("wms_handling", "wms_storage", "wms_forfait")
         for later_first in (False, True):
             with self.subTest(later_first=later_first):
@@ -512,12 +514,14 @@ class TestContractDates(TestWmsInvoiceGenerationBase):
                 moves = self._bill_successive_month(partner, order)
                 self.assertEqual(self._billed(moves[first], "wms_storage"), 3.0)
                 self.assertEqual(self._billed(moves[later], "wms_storage"), 0.0)
+                forfait_by = later if later_first else first
+                other = first if later_first else later
                 self.assertEqual(
-                    self._billed(moves[first], "wms_forfait", "price_subtotal"), 0.0
+                    self._billed(moves[forfait_by], "wms_forfait", "price_subtotal"),
+                    FORFAIT,
                 )
                 self.assertEqual(
-                    self._billed(moves[later], "wms_forfait", "price_subtotal"),
-                    FORFAIT,
+                    self._billed(moves[other], "wms_forfait", "price_subtotal"), 0.0
                 )
                 self.assertEqual(
                     sum(move.amount_untaxed for move in moves.values()),

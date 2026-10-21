@@ -31,6 +31,11 @@ class ContractContract(models.Model):
     # « Responsable logistique », puis le contact de la société.
     MONTH_END_RECIPIENTS_PARAM = "wms_3pl_billing.month_end_recipient_ids"
 
+    # Mois qu'une exécution de fin de mois facture au plus par contrat : un
+    # retard plus long se rattrape sur les exécutions suivantes, les plus
+    # anciens d'abord, au lieu de produire d'un coup une pile de factures.
+    _WMS_MONTH_END_CATCH_UP_MAX = 3
+
     # ── Validation state ───────────────────────────────────────────────────
     # One approval, by the DG alone (decision of 15 October 2026). It lands on
     # "validated", the state month-end billing already bills
@@ -47,6 +52,20 @@ class ContractContract(models.Model):
         help=(
             "The DG approves the contract. Month-end billing bills approved "
             "contracts only."
+        ),
+    )
+
+    # Le progrès de la fin de mois, porté par le contrat : ni une facture (un
+    # mois sans rien à facturer n'en a pas) ni une ligne (qui peut ne couvrir
+    # aucun des mois, ou être annulée) ne dit qu'un mois a été traité.
+    x_wms_month_end_done_until = fields.Date(
+        string="Month-end Billing Done Until",
+        readonly=True,
+        copy=False,
+        help=(
+            "Last day of the last month the month-end billing processed for "
+            "this contract, with or without an invoice. The next run bills "
+            "the months after it."
         ),
     )
 
@@ -285,9 +304,10 @@ class ContractContract(models.Model):
           (``_wms_billing_currency`` refuse sinon la facture) ;
         - il n'a pas déjà de facture de la période (critère de la fin de
           mois) : elle serait sautée, sans recevoir le mois ;
-        - aucune de ses lignes de forfait n'est sans tarif : la facture,
-          faite en un seul point de reprise, échouerait toute
-          (``contract_line._get_quantity_to_invoice``) ;
+        - aucune de ses lignes facturées par un tarif n'est sans tarif
+          validé (``_wms_month_lacks_tariff``, le critère de la fin de mois) :
+          la fin de mois refuserait son mois, et le poste cédé ne serait
+          facturé par personne ;
         - il a une ligne active de ce poste, avec un tarif validé de ce poste
           en vigueur le 1er (sans tarif, l'entreposage vaut 0).
         """
@@ -308,10 +328,9 @@ class ContractContract(models.Model):
             limit=1,
         ):
             return False
-        lines = self._wms_billable_contract_lines(self)
-        forfait_lines = lines.filtered(lambda line: line.qty_type == "wms_forfait")
-        if not all(line._get_tariff_config(period_start) for line in forfait_lines):
+        if self._wms_month_lacks_tariff(period_start, period_end):
             return False
+        lines = self._wms_billable_contract_lines(self)
         return any(
             line._get_tariff_config(period_start)
             for line in lines.filtered(lambda line: line.qty_type == qty_type)
@@ -329,6 +348,8 @@ class ContractContract(models.Model):
         sortant : le lui céder, ce serait ne le faire facturer par personne.
         Un poste qu'un autre contrat du client a déjà facturé pour la période
         ne l'est pas une seconde fois, quel que soit l'ordre des approbations.
+        Dans une fin de mois, un successeur qui ne traitera pas la période
+        (``_wms_month_end_will_process``) la laisse aussi au contrat sortant.
         """
         own = self._wms_billing_window(period_start, period_end)
         if not own:
@@ -339,9 +360,29 @@ class ContractContract(models.Model):
                 window
                 and window[0] > own[0]
                 and other._wms_can_bill(qty_type, period_start, period_end)
+                and other._wms_month_end_will_process(period_start, period_end)
             ):
                 return False
         return not self._wms_month_billed_elsewhere(period_start, period_end, qty_type)
+
+    def _wms_month_end_will_process(self, period_start, period_end):
+        """La fin de mois en cours traitera-t-elle la période pour ce contrat ?
+
+        Hors fin de mois (facture produite à la main), oui. Dans une fin de
+        mois (``wms_month_end_run_month`` en contexte, son mois révolu), un
+        contrat déjà traité reprend après son dernier mois traité, et un
+        contrat jamais traité ne commence qu'au mois révolu
+        (``_wms_month_end_periods``) : un mois rattrapé avant celui-ci n'est
+        facturé par lui à aucune exécution.
+        """
+        self.ensure_one()
+        run_month = self.env.context.get("wms_month_end_run_month")
+        if not run_month:
+            return True
+        last = self._wms_last_processed_month_end()
+        if last:
+            return last < period_end
+        return period_start >= run_month
 
     def _wms_month_billed_elsewhere(self, period_start, period_end, qty_type):
         """Un autre contrat du client a-t-il déjà facturé ``qty_type`` pour la
@@ -542,11 +583,23 @@ class ContractContract(models.Model):
             vals.get("x_wms_validation_state", "draft") != "draft" for vals in vals_list
         ) and not has_evidence_write_capability(self):
             raise UserError(_("3PL contract billing state cannot be forged directly."))
-        return super().create(vals_list)
+        contracts = super().create(vals_list)
+        # Contrôlé après la création : les valeurs par défaut (contexte,
+        # ir.default) remplissent aussi le champ.
+        if any(
+            contracts.mapped("x_wms_month_end_done_until")
+        ) and not has_evidence_write_capability(self):
+            raise UserError(_("Only the month-end billing records its progress."))
+        return contracts
 
     def write(self, vals):
         if "x_wms_validation_state" in vals and not has_evidence_write_capability(self):
             raise UserError(_("3PL contract billing state cannot be changed directly."))
+        # Avancé à la main, il ferait sauter des mois à la fin de mois.
+        if "x_wms_month_end_done_until" in vals and not has_evidence_write_capability(
+            self
+        ):
+            raise UserError(_("Only the month-end billing records its progress."))
         # La règle des sociétés ne filtre qu'avant l'écriture : un contrat, et
         # avec lui ses prestations (société liée stockée), ne passe pas dans
         # une société où l'utilisateur ne travaille pas.
@@ -709,8 +762,18 @@ class ContractContract(models.Model):
 
     @api.model
     def _wms_billing_month_end_company(self, contracts):
-        """La fin de mois de la société courante, pour ses ``contracts``."""
+        """La fin de mois de la société courante, pour ses ``contracts``.
+
+        Chaque contrat facture, du plus ancien au plus récent, les mois
+        révolus que la fin de mois n'a pas encore traités pour lui
+        (``_wms_month_end_periods``) : un mois sans exécution — serveur
+        arrêté le 1er — se rattrape à la suivante au lieu d'être perdu.
+        """
         period_start, period_end = self._wms_billing_period()
+        # Le partage du mois entre contrats successifs suit ce que cette
+        # exécution traitera (_wms_month_end_will_process).
+        self = self.with_context(wms_month_end_run_month=period_start)
+        contracts = contracts.with_context(wms_month_end_run_month=period_start)
 
         _logger.info(
             "wms_billing_month_end: running for %s, period %s → %s",
@@ -719,56 +782,41 @@ class ContractContract(models.Model):
             period_end,
         )
 
-        contracts = contracts.filtered(
-            # Un contrat qui commence après le mois ou finit avant n'est pas
-            # facturé, sauf ce qui lui est arrivé après sa dernière facture.
-            lambda contract: contract._wms_billing_window(period_start, period_end)
-            or contract._wms_has_late_items(period_start)
-        )
-
         created_count = 0
         error_count = 0
         created_moves = self.env["account.move"]
+        caught_up_months = set()
 
         for contract in contracts:
-            try:
-                # The invoice and every one-way financial link form one
-                # contract-level atomic unit. The catch stays outside the
-                # savepoint so a post-create linking failure rolls all of it back.
-                with self.env.cr.savepoint():
-                    self._wms_lock_billing_contract(contract)
-                    existing = self.env["account.move"].search(
-                        [
-                            ("move_type", "=", "out_invoice"),
-                            ("x_wms_contract_id", "=", contract.id),
-                            ("x_wms_period_start", "=", period_start),
-                            ("x_wms_period_end", "=", period_end),
-                            ("state", "!=", "cancel"),
-                        ],
-                        limit=1,
-                    )
-                    if existing:
-                        self._wms_validate_existing_billing_move(
-                            existing, contract, period_start, period_end
+            for month_start, month_end in contract._wms_month_end_periods(period_start):
+                try:
+                    # The invoice and every one-way financial link form one
+                    # contract-level atomic unit. The catch stays outside the
+                    # savepoint so a post-create linking failure rolls all of it back.
+                    with self.env.cr.savepoint():
+                        move = self._wms_bill_contract_month(
+                            contract, month_start, month_end
                         )
-                        continue
-                    self._wms_generate_and_validate_company_snapshot(
-                        contract.company_id, period_end
+                except Exception as e:
+                    error_count += 1
+                    _logger.error(
+                        "wms_billing_month_end: failed for contract %s (%s), "
+                        "period %s → %s: %s",
+                        contract.name,
+                        contract.id,
+                        month_start,
+                        month_end,
+                        e,
                     )
-                    move = self._generate_invoice_draft(
-                        contract, period_start, period_end
-                    )
+                    # Les mois suivants attendent celui-ci : facturés avant
+                    # lui, ils prendraient ses prestations et sa couverture
+                    # pour des éléments arrivés en retard.
+                    break
                 if move:
                     created_count += 1
                     created_moves |= move
-            except Exception as e:
-                error_count += 1
-                _logger.error(
-                    "wms_billing_month_end: failed for contract %s (%s): %s",
-                    contract.name,
-                    contract.id,
-                    e,
-                )
+                    if month_start != period_start:
+                        caught_up_months.add(month_start)
 
         # La notification ne peut pas coûter la facturation. Elle arrive après
         # la boucle, dans la même transaction : une exception qui s'en échappe
@@ -777,7 +825,12 @@ class ContractContract(models.Model):
         # suffirait pas, il faut que l'exception ne sorte pas.
         try:
             notified = self._wms_notify_month_end(
-                created_moves, period_start, period_end, error_count=error_count
+                created_moves,
+                # La période annoncée commence au plus ancien mois rattrapé.
+                min(caught_up_months | {period_start}),
+                period_end,
+                error_count=error_count,
+                caught_up_months=sorted(caught_up_months),
             )
         except Exception:  # noqa: BLE001 — prévenir ne doit jamais défaire
             notified = 0
@@ -791,6 +844,190 @@ class ContractContract(models.Model):
             "error_count": error_count,
             "notified": notified,
         }
+
+    @api.model
+    def _wms_bill_contract_month(self, contract, period_start, period_end):
+        """Facturer un mois du contrat ; rend la facture créée, sinon ``None``.
+
+        Une facture non annulée de la période existe déjà : elle est
+        contrôlée, jamais refaite. Le mois traité, facture ou non, est noté
+        sur le contrat (``_wms_mark_month_processed``).
+
+        Sans facture, un mois qu'une ligne ne peut facturer faute de tarif
+        validé (``_wms_month_lacks_tariff``) lève une ``UserError`` avant
+        toute écriture : ni facture partielle (ses seules prestations), ni
+        mois traité. L'appelant la compte en échec et la notifie, et les
+        mois suivants attendent la validation du tarif.
+        """
+        self._wms_lock_billing_contract(contract)
+        existing = self.env["account.move"].search(
+            [
+                ("move_type", "=", "out_invoice"),
+                ("x_wms_contract_id", "=", contract.id),
+                ("x_wms_period_start", "=", period_start),
+                ("x_wms_period_end", "=", period_end),
+                ("state", "!=", "cancel"),
+            ],
+            limit=1,
+        )
+        move = None
+        if existing:
+            self._wms_validate_existing_billing_move(
+                existing, contract, period_start, period_end
+            )
+        else:
+            if contract._wms_month_lacks_tariff(period_start, period_end):
+                raise UserError(
+                    _(
+                        "Contract '%(contract)s' has no approved tariff for the "
+                        "month starting %(month)s: the month is not billed, and "
+                        "the following months wait until the tariff is approved.",
+                        contract=contract.display_name,
+                        month=period_start,
+                    )
+                )
+            self._wms_generate_and_validate_company_snapshot(
+                contract.company_id, period_end
+            )
+            move = self._generate_invoice_draft(contract, period_start, period_end)
+        contract._wms_mark_month_processed(period_end)
+        return move
+
+    def _wms_month_lacks_tariff(self, period_start, period_end):
+        """Une ligne du contrat qui se facture par un tarif est-elle sans
+        tarif validé pour le mois ?
+
+        Le critère de ``contract_line._get_quantity_to_invoice``, qui rend 0
+        à une telle ligne : ce mois n'est pas vide, sa facturation n'est pas
+        réglée. Les prestations (``wms_service``) sont tarifées sur leur
+        ligne, et le forfait sans tarif lève déjà une erreur.
+        """
+        self.ensure_one()
+        if not self._wms_billing_window(period_start, period_end):
+            return False
+        return any(
+            not line._get_tariff_config(period_start)
+            for line in self._wms_billable_contract_lines(self)
+            if line.qty_type != "wms_service"
+        )
+
+    def _wms_month_end_periods(self, period_start):
+        """Les mois que la fin de mois facture au contrat, du plus ancien au
+        mois révolu qui commence le ``period_start``.
+
+        Ce sont les mois qui suivent le dernier traité
+        (``_wms_last_processed_month_end``), et le mois révolu seul quand aucun
+        ne l'a été : la fin de mois ne remonte pas un passé qu'elle n'a jamais
+        facturé (contrat repris d'un autre système, début daté d'avant sa mise
+        en service). Le dernier mois traité dont la facture a été annulée,
+        sans facture qui la remplace, est refait le premier : aucun mois
+        suivant n'a été traité. Seuls comptent les mois que le contrat couvre
+        ou qui lui laissent des éléments arrivés en retard. Au plus
+        ``_WMS_MONTH_END_CATCH_UP_MAX``, les plus anciens : les autres
+        attendent l'exécution suivante, et un avertissement nomme le contrat.
+        """
+        self.ensure_one()
+        last = self._wms_last_processed_month_end()
+        first = last.replace(day=1) + relativedelta(months=1) if last else period_start
+        months = []
+        if last and self._wms_month_invoice_cancelled(last.replace(day=1), last):
+            months.append((last.replace(day=1), last))
+        # Un autre mois traité, facturé ou non, n'est jamais repris.
+        month = first
+        while month <= period_start:
+            month_end = month + relativedelta(months=1, days=-1)
+            if self._wms_billing_window(month, month_end) or self._wms_has_late_items(
+                month
+            ):
+                months.append((month, month_end))
+            month += relativedelta(months=1)
+        # Le mois révolu déjà facturé reste choisi : sa facture est contrôlée
+        # (_wms_bill_contract_month), jamais refaite. Traité sans facture, il
+        # ne l'est plus.
+        period_end = period_start + relativedelta(months=1, days=-1)
+        if first > period_start and self.env["account.move"].search_count(
+            [
+                ("move_type", "=", "out_invoice"),
+                ("x_wms_contract_id", "=", self.id),
+                ("x_wms_period_start", "=", period_start),
+                ("x_wms_period_end", "=", period_end),
+                ("state", "!=", "cancel"),
+            ],
+            limit=1,
+        ):
+            months.append((period_start, period_end))
+        limit = self._WMS_MONTH_END_CATCH_UP_MAX
+        if len(months) > limit:
+            _logger.warning(
+                "wms_billing_month_end : contrat %s (%s), %d mois à facturer ; "
+                "facturés maintenant : %s ; laissés à l'exécution suivante : %s",
+                self.name,
+                self.id,
+                len(months),
+                ", ".join(str(start) for start, _end in months[:limit]),
+                ", ".join(str(start) for start, _end in months[limit:]),
+            )
+            months = months[:limit]
+        return months
+
+    def _wms_month_invoice_cancelled(self, period_start, period_end):
+        """La facture du mois a-t-elle été annulée, sans facture non annulée
+        qui la remplace ?"""
+        self.ensure_one()
+        # sudo : une facture que l'utilisateur ne lit pas compte quand même.
+        moves = (
+            self.env["account.move"]
+            .sudo()
+            .search(
+                [
+                    ("move_type", "=", "out_invoice"),
+                    ("x_wms_contract_id", "=", self.id),
+                    ("x_wms_period_start", "=", period_start),
+                    ("x_wms_period_end", "=", period_end),
+                ]
+            )
+        )
+        return bool(moves) and all(move.state == "cancel" for move in moves)
+
+    def _wms_last_processed_month_end(self):
+        """Le dernier jour que la facturation du contrat a traité, ou ``None``.
+
+        Le progrès de la fin de mois (``x_wms_month_end_done_until``), ou la
+        fin de période de la dernière facture 3PL non annulée du contrat, pour
+        les mois facturés avant que la fin de mois ne note son progrès.
+        """
+        self.ensure_one()
+        done_until = self.x_wms_month_end_done_until
+        dates = [done_until] if done_until else []
+        # sudo : une facture que l'utilisateur ne lit pas compte quand même.
+        last_move = (
+            self.env["account.move"]
+            .sudo()
+            .search(
+                [
+                    ("move_type", "=", "out_invoice"),
+                    ("x_wms_contract_id", "=", self.id),
+                    ("x_wms_period_end", "!=", False),
+                    ("state", "!=", "cancel"),
+                ],
+                order="x_wms_period_end desc",
+                limit=1,
+            )
+        )
+        if last_move:
+            dates.append(last_move.x_wms_period_end)
+        return max(dates, default=None)
+
+    def _wms_mark_month_processed(self, period_end):
+        """Noter sur le contrat que la fin de mois a traité le mois qui finit
+        le ``period_end``, facture ou non : un mois sans rien à facturer est
+        traité et ne retient pas les suivants. Le progrès ne recule jamais."""
+        self.ensure_one()
+        done_until = self.x_wms_month_end_done_until
+        if not done_until or done_until < period_end:
+            with_evidence_write_capability(self).write(
+                {"x_wms_month_end_done_until": period_end}
+            )
 
     # ── Fin de mois : notification du responsable logistique ─────────────
 
@@ -879,12 +1116,14 @@ class ContractContract(models.Model):
 
     @api.model
     def _wms_notify_month_end(
-        self, moves, period_start, period_end, error_count=0
+        self, moves, period_start, period_end, error_count=0, caught_up_months=None
     ):
         """Prévenir le responsable logistique de l'issue du mois.
 
         Une seule notification par exécution, récapitulative : quinze clients
-        font quinze factures, pas quinze courriels.
+        font quinze factures, pas quinze courriels. Elle nomme les mois
+        rattrapés (``caught_up_months``, premiers jours des mois facturés avant
+        le mois révolu), qu'une exécution manquée avait laissés.
 
         Le courriel part aussi — et surtout — quand des contrats ont échoué.
         Un traitement de fin de mois qui ne produit rien est le cas où
@@ -933,6 +1172,15 @@ class ContractContract(models.Model):
             wms_invoice_rows=rows,
             wms_invoice_count=len(moves),
             wms_error_count=error_count,
+            wms_caught_up_months=", ".join(
+                format_date(
+                    self.env,
+                    month,
+                    lang_code=self.env.company.partner_id.lang,
+                    date_format="MMMM y",
+                )
+                for month in caught_up_months or []
+            ),
         ).send_mail(
             self.env.company.id,
             email_values={

@@ -87,7 +87,7 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
 
     def test_progress_cannot_be_forged(self):
         """Seule la fin de mois pose le progrès : ni l'écriture, ni la
-        création, ni un défaut de contexte."""
+        création, ni un défaut de contexte ou enregistré (ir.default)."""
         forged = {"x_wms_month_end_done_until": "2099-12-31"}
         partner = {"name": "Forged", "partner_id": self.contract.partner_id.id}
         with self.assertRaisesRegex(UserError, "Only the month-end"):
@@ -99,6 +99,11 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
                 default_x_wms_month_end_done_until="2099-12-31"
             ).create(partner)
         self.assertFalse(self.Contract.create(partner).x_wms_month_end_done_until)
+        self.env["ir.default"].set(
+            "contract.contract", "x_wms_month_end_done_until", "2099-12-31"
+        )
+        with self.assertRaisesRegex(UserError, "Only the month-end"):
+            self.Contract.create(partner)
 
     def test_a_contract_never_billed_is_not_billed_back(self):
         """Sans mois déjà traité, la fin de mois ne facture que le mois révolu,
@@ -222,6 +227,28 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
         self.assertEqual(self._billed_months(contract), [JULY, AUGUST])
         self.assertEqual(july_event.invoice_line_id.move_id.x_wms_period_start, JULY)
         self.assertFalse(july_event.invoice_line_id.wms_origin_month)
+
+    def test_a_month_processed_without_invoice_is_not_reopened(self):
+        """Juillet traité le 1er août sans rien à facturer ; une prestation de
+        juillet confirmée ensuite ne rouvre pas juillet à une seconde
+        exécution du même jour : elle part en retard sur la facture d'août."""
+        contract = self._services_only("QA Catch-up processed month")
+        film = self._catalog("QA_CU_DONE_FILM", "Filmage")
+        self._service_line(contract, film, 40.0)
+
+        self._run("2026-08-01")
+        self.assertFalse(self._billed_months(contract))
+        july_event = self._service_event(
+            contract, film, date=datetime.date(2026, 7, 20)
+        )
+        self._run("2026-08-01")
+        self.assertFalse(self._billed_months(contract))
+
+        self._run("2026-09-01")
+        self.assertEqual(self._billed_months(contract), [AUGUST])
+        self.assertEqual(
+            july_event.invoice_line_id.move_id.x_wms_period_start, AUGUST
+        )
 
     def test_notification_names_the_months_caught_up(self):
         self._run("2026-07-01")

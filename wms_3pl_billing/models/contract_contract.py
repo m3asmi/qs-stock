@@ -561,13 +561,14 @@ class ContractContract(models.Model):
             vals.get("x_wms_validation_state", "draft") != "draft" for vals in vals_list
         ) and not has_evidence_write_capability(self):
             raise UserError(_("3PL contract billing state cannot be forged directly."))
-        # Un défaut de contexte remplit aussi le champ (default_get).
-        if (
-            self.env.context.get("default_x_wms_month_end_done_until")
-            or any(vals.get("x_wms_month_end_done_until") for vals in vals_list)
+        contracts = super().create(vals_list)
+        # Contrôlé après la création : les valeurs par défaut (contexte,
+        # ir.default) remplissent aussi le champ.
+        if any(
+            contracts.mapped("x_wms_month_end_done_until")
         ) and not has_evidence_write_capability(self):
             raise UserError(_("Only the month-end billing records its progress."))
-        return super().create(vals_list)
+        return contracts
 
     def write(self, vals):
         if "x_wms_validation_state" in vals and not has_evidence_write_capability(self):
@@ -867,7 +868,8 @@ class ContractContract(models.Model):
         last = self._wms_last_processed_month_end()
         first = last.replace(day=1) + relativedelta(months=1) if last else period_start
         months = []
-        month = min(first, period_start)
+        # Un mois traité, facturé ou non, n'est jamais repris.
+        month = first
         while month <= period_start:
             month_end = month + relativedelta(months=1, days=-1)
             if self._wms_billing_window(month, month_end) or self._wms_has_late_items(

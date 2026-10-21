@@ -6,12 +6,12 @@ from odoo import api, models
 class WmsOccupancyRecord(models.Model):
     """Câble la couverture contractuelle sur le jour métier (INV-135, TASK-085).
 
-    ``wms_forfait_overrun`` seul retombe sur le jour calendaire UTC naïf ;
-    avec ce module installé, ``_contract_covers_datetime`` compare le relevé
-    au jour métier de la société (fuseau de clôture) plutôt qu'à un
-    ``.date()`` implicite. Aucune règle de couverture ne change de sens :
-    seule la journée à laquelle un relevé est rattaché peut différer d'un
-    jour autour de minuit local.
+    ``wms_forfait_overrun`` seul rattache le relevé au jour du fuseau
+    ``wms.stock.snapshot._wms_snapshot_tz``, celui des bornes du mois
+    facturé ; avec ce module installé, ``_contract_covers_datetime`` le
+    compare au jour métier de la société (fuseau de clôture), le fuseau que
+    ``_wms_snapshot_tz`` prend aussi ici : les deux restent d'accord. Aucune
+    règle de couverture ne change de sens.
     """
 
     _inherit = "wms.occupancy.record"

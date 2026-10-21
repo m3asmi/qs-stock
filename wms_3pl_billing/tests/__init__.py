@@ -32,3 +32,4 @@ from . import test_draft_invoice_lock  # noqa: F401
 from . import test_state_labels  # noqa: F401
 from . import test_company_isolation  # noqa: F401
 from . import test_pallet_billing_fields  # noqa: F401
+from . import test_month_end_per_company  # noqa: F401

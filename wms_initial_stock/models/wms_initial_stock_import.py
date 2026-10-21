@@ -478,7 +478,14 @@ class WmsInitialStockImport(models.Model):
         )
 
     def _wms_lots(self, lines):
-        """The lot of each line, found or created as for a listing (empty without a name)."""
+        """The lot of each line, found or created as for a listing (empty without a name).
+
+        Comme pour un listing (``wms.reception.listing._get_or_create_lot``), un
+        lot retrouvé n'est jamais modifié : il garde sa DLC, la palette porte
+        celle du fichier (``wms.pallet.lot.expiry_date``). Un lot créé prend la
+        DLC du fichier, sinon product_expiry le daterait du jour plus la durée
+        de l'article, et le FEFO et les alertes natives liraient cette date.
+        """
         lot_model = self.env["stock.lot"].with_company(self.company_id)
         lots = {}
         found = {}
@@ -492,11 +499,17 @@ class WmsInitialStockImport(models.Model):
                         ("company_id", "in", [False, self.company_id.id]),
                     ],
                     limit=1,
-                ) or lot_model.create(
-                    {"name": line.lot_name, "product_id": line.product_id.id}
-                )
+                ) or lot_model.create(self._wms_lot_vals(line))
             lots[line.id] = found.get(key, lot_model)
         return lots
+
+    @api.model
+    def _wms_lot_vals(self, line):
+        vals = {"name": line.lot_name, "product_id": line.product_id.id}
+        # Odoo déduit de la DLC les dates d'usage, de retrait et d'alerte.
+        if line.expiry_date and line.product_id.use_expiration_date:
+            vals["expiration_date"] = fields.Datetime.to_datetime(line.expiry_date)
+        return vals
 
     def _wms_pallet_vals(self, line):
         product = line.product_id

@@ -624,6 +624,11 @@ class ContractContract(models.Model):
             raise AccessError(
                 _("Only tariff validators may change the risk coverage rate of an approved contract.")
             )
+        # Archivé, un contrat sort de la fin de mois (action_archive écrit
+        # aussi par ici). Le superutilisateur seul passe outre : la reprise
+        # de données est une décision à part.
+        if "active" in vals and not vals["active"] and not self.env.su:
+            self._wms_check_archivable()
         result = super().write(vals)
         # Les champs de contract_termination (dépendance facultative) ne
         # peuvent pas figurer dans @api.constrains : lever une résiliation ou
@@ -808,6 +813,15 @@ class ContractContract(models.Model):
                         month_end,
                         e,
                     )
+                    # Jamais traité, le contrat ne remonterait pas avant le
+                    # mois révolu de l'exécution suivante : son premier mois
+                    # en échec serait perdu, et avec lui ce qu'un contrat
+                    # sortant lui a cédé (_wms_month_end_will_process). Noté
+                    # traité jusqu'à la veille, il est repris le premier.
+                    if not contract._wms_last_processed_month_end():
+                        contract._wms_mark_month_processed(
+                            month_start - timedelta(days=1)
+                        )
                     # Les mois suivants attendent celui-ci : facturés avant
                     # lui, ils prendraient ses prestations et sa couverture
                     # pour des éléments arrivés en retard.
@@ -919,9 +933,10 @@ class ContractContract(models.Model):
         (``_wms_last_processed_month_end``), et le mois révolu seul quand aucun
         ne l'a été : la fin de mois ne remonte pas un passé qu'elle n'a jamais
         facturé (contrat repris d'un autre système, début daté d'avant sa mise
-        en service). Le dernier mois traité dont la facture a été annulée,
-        sans facture qui la remplace, est refait le premier : aucun mois
-        suivant n'a été traité. Seuls comptent les mois que le contrat couvre
+        en service) ; un premier mois en échec est repris, la fin de mois
+        notant le contrat traité jusqu'à sa veille. Le dernier mois traité
+        dont la facture a été annulée, sans facture qui la remplace, est
+        refait le premier : aucun mois suivant n'a été traité. Seuls comptent les mois que le contrat couvre
         ou qui lui laissent des éléments arrivés en retard. Au plus
         ``_WMS_MONTH_END_CATCH_UP_MAX``, les plus anciens : les autres
         attendent l'exécution suivante, et un avertissement nomme le contrat.
@@ -1028,6 +1043,54 @@ class ContractContract(models.Model):
             with_evidence_write_capability(self).write(
                 {"x_wms_month_end_done_until": period_end}
             )
+
+    def _wms_check_archivable(self):
+        """Un contrat de facturation approuvé ne s'archive qu'une fois la fin
+        de mois passée jusqu'à sa date de fin.
+
+        La fin de mois ne facture que les contrats actifs : archivé plus tôt,
+        un contrat garde ses mois non traités en attente, et un contrat jamais
+        traité les perd au mois suivant (il ne remonte pas avant le mois
+        révolu). Comme la fin d'un abonnement ailleurs, on pose la date de
+        fin, la fin de mois facture le dernier mois, puis on archive. N'ont
+        rien à facturer : le contrat en brouillon, celui qui n'a encore
+        couvert aucun jour, et celui qui, jamais traité, a fini avant le mois
+        révolu, sans élément arrivé en retard.
+        """
+        for contract in self.filtered("active"):
+            if (
+                contract.x_wms_validation_state != "validated"
+                or not contract._wms_is_billing_contract()
+            ):
+                continue
+            start, end = self._wms_billing_bounds(contract)
+            today = (
+                self.env["wms.stock.snapshot"]
+                .with_company(contract.company_id)
+                ._wms_snapshot_today()
+            )
+            if start and start > today:
+                continue
+            last = contract._wms_last_processed_month_end()
+            if end and last:
+                # Le dernier mois dont la facture est annulée sera refait.
+                done = last >= end and not contract._wms_month_invoice_cancelled(
+                    last.replace(day=1), last
+                )
+            else:
+                done = bool(end) and end < self._wms_billing_period(today)[0]
+            # Un élément arrivé après la facture de son mois attend encore la
+            # fin de mois suivante.
+            if not done or contract._wms_has_late_items(end + timedelta(days=1)):
+                raise UserError(
+                    _(
+                        "Contract '%(contract)s' cannot be archived until "
+                        "month-end billing has billed it up to its end date: "
+                        "set its end date, let month-end bill its last month, "
+                        "then archive it.",
+                        contract=contract.display_name,
+                    )
+                )
 
     # ── Fin de mois : notification du responsable logistique ─────────────
 

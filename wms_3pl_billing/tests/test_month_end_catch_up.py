@@ -625,3 +625,240 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
         self.assertEqual(
             later.x_wms_month_end_done_until, datetime.date(2026, 8, 31)
         )
+
+    # ── Contrats successifs archivés ──────────────────────────────────────
+    # Un contrat dont la fin de mois n'a pas facturé tous les mois ne
+    # s'archive que par le superutilisateur (reprise de données) : ces cas
+    # disent ce que la fin de mois fait alors.
+
+    def test_ending_contract_archived_leaves_its_last_month_to_the_successor(self):
+        """A, fini le 15 juillet, archivé avant la fin de mois : B facture
+        juillet en entier. A réactivé, puis B archivé : A rattrape juillet
+        sans le refacturer (la facture de B archivé compte)."""
+        ending, later, _drafts = self._successive_contracts(
+            "QA Archived ending", ("wms_storage", "wms_forfait")
+        )
+        self._run_without_overflow("2026-07-01")
+        ending.sudo().action_archive()
+
+        self._run_without_overflow("2026-08-01")
+
+        both = ending | later
+        storage = self._month_lines(both, JULY, "wms_storage")
+        forfait = self._month_lines(both, JULY, "wms_forfait")
+        self.assertEqual(storage.move_id.x_wms_contract_id, later)
+        self.assertEqual(sum(storage.mapped("quantity")), 3.0)
+        self.assertEqual(forfait.move_id.x_wms_contract_id, later)
+        self.assertEqual(sum(forfait.mapped("price_subtotal")), FORFAIT)
+
+        later.sudo().action_archive()
+        ending.action_unarchive()
+        self._run_without_overflow("2026-09-01")
+
+        self.assertEqual(self._month_lines(both, JULY, "wms_storage"), storage)
+        self.assertEqual(self._month_lines(both, JULY, "wms_forfait"), forfait)
+        # Juillet traité par A, sans rien facturer deux fois ; août, qu'il ne
+        # couvre pas, ne l'est pas.
+        self.assertEqual(
+            ending.x_wms_month_end_done_until, datetime.date(2026, 7, 31)
+        )
+
+    def test_successor_archived_leaves_the_month_to_the_ending_contract(self):
+        """B archivé avant la fin de mois : A facture juillet en entier. B
+        réactivé ne remonte pas à juillet (jamais traité) et facture août."""
+        ending, later, _drafts = self._successive_contracts(
+            "QA Archived successor", ("wms_storage", "wms_forfait")
+        )
+        self._run_without_overflow("2026-07-01")
+        later.sudo().action_archive()
+
+        self._run_without_overflow("2026-08-01")
+
+        both = ending | later
+        storage = self._month_lines(both, JULY, "wms_storage")
+        forfait = self._month_lines(both, JULY, "wms_forfait")
+        self.assertEqual(storage.move_id.x_wms_contract_id, ending)
+        self.assertEqual(sum(storage.mapped("quantity")), 3.0)
+        self.assertEqual(forfait.move_id.x_wms_contract_id, ending)
+        self.assertEqual(sum(forfait.mapped("price_subtotal")), FORFAIT)
+
+        later.action_unarchive()
+        self._run_without_overflow("2026-09-01")
+
+        self.assertEqual(self._month_lines(both, JULY, "wms_storage"), storage)
+        self.assertEqual(self._month_lines(both, JULY, "wms_forfait"), forfait)
+        self.assertEqual(self._billed_months(later), [AUGUST])
+
+    def test_archived_ending_contract_bills_its_missed_month_once_reactivated(self):
+        """A archivé avec juillet non traité, B jamais traité, le 1er août
+        manqué : le 2 septembre, personne ne facture juillet (un contrat
+        archivé n'est pas facturé, B ne remonte pas). A réactivé, la fin de
+        mois suivante le lui fait facturer en entier, une fois."""
+        ending, later, _drafts = self._successive_contracts(
+            "QA Archived missed", ("wms_storage",)
+        )
+        self._run("2026-07-01")
+        ending.sudo().action_archive()
+
+        self._run("2026-09-02")
+
+        both = ending | later
+        self.assertFalse(self._month_lines(both, JULY, "wms_storage"))
+        self.assertEqual(self._billed_months(later), [AUGUST])
+
+        ending.action_unarchive()
+        self._run("2026-09-03")
+
+        july = self._month_lines(both, JULY, "wms_storage")
+        self.assertEqual(july.move_id.x_wms_contract_id, ending)
+        self.assertEqual(sum(july.mapped("quantity")), 3.0)
+        self.assertEqual(self._billed_months(later), [AUGUST])
+
+    # ── Archivage d'un contrat de facturation ─────────────────────────────
+
+    def test_contract_with_unbilled_months_cannot_be_archived(self):
+        """A, fini le 15 juillet, traité jusqu'à fin juin : ni l'archivage ni
+        l'écriture de ``active`` ne passent, juillet ne serait facturé par
+        personne. La fin de mois du 1er août l'a facturé : A s'archive."""
+        ending, _later, _drafts = self._successive_contracts(
+            "QA Archive guard", ("wms_storage",)
+        )
+        self._run("2026-07-01")
+        with self.assertRaisesRegex(UserError, "cannot be archived"):
+            ending.sudo(False).action_archive()
+        with self.assertRaisesRegex(UserError, "cannot be archived"):
+            ending.sudo(False).write({"active": False})
+        self.assertTrue(ending.active)
+
+        self._run("2026-08-01")
+        ending.sudo(False).action_archive()
+        self.assertFalse(ending.active)
+
+    def test_contract_without_end_date_cannot_be_archived(self):
+        """Sans date de fin, la fin de mois a toujours un mois à facturer."""
+        self._run("2026-07-01")
+        with self.assertRaisesRegex(UserError, "end date"):
+            self.contract.sudo(False).action_archive()
+
+    def test_contract_month_end_will_never_bill_can_be_archived(self):
+        """Rien à facturer : un contrat en brouillon, un contrat qui n'a
+        encore couvert aucun jour, un contrat jamais traité fini avant le
+        mois révolu (la fin de mois ne remonte pas avant lui). Un contrat
+        jamais traité dont le mois de fin reste à facturer est refusé."""
+        def contract(name, **dates):
+            # Un client par contrat : un seul contrat de facturation par
+            # client et par période.
+            name = "QA Archive " + name
+            return self._dated_contract(
+                self._service_owner(name), name, ("wms_storage",), **dates
+            )[0]
+
+        draft = contract("draft")
+        with_evidence_write_capability(draft).write(
+            {"x_wms_validation_state": "draft"}
+        )
+        future = contract("future", wms_date_start=datetime.date(2026, 9, 1))
+        old = contract(
+            "old",
+            wms_date_start=datetime.date(2026, 1, 1),
+            wms_date_end=datetime.date(2026, 3, 31),
+        )
+        recent = contract(
+            "recent",
+            wms_date_start=datetime.date(2026, 4, 1),
+            wms_date_end=datetime.date(2026, 7, 15),
+        )
+        with freeze_time("2026-07-20 10:00:00"):
+            (draft | future | old).sudo(False).action_archive()
+            with self.assertRaisesRegex(UserError, "cannot be archived"):
+                recent.sudo(False).action_archive()
+        self.assertFalse((draft | future | old).filtered("active"))
+        self.assertTrue(recent.active)
+
+    def test_contract_with_a_late_item_cannot_be_archived(self):
+        """Fini le 15 juillet, juillet traité sans rien à facturer ; une
+        prestation de juillet confirmée ensuite attend la fin de mois
+        suivante : l'archivage est refusé jusqu'à ce qu'elle la facture."""
+        contract = self._services_only("QA Archive late item")
+        contract.wms_date_end = datetime.date(2026, 7, 15)
+        film = self._catalog("QA_ARCH_LATE_FILM", "Filmage")
+        self._service_line(contract, film, 40.0)
+        self._run("2026-08-01")
+        event = self._service_event(contract, film, date=datetime.date(2026, 7, 10))
+
+        with self.assertRaisesRegex(UserError, "cannot be archived"):
+            contract.sudo(False).action_archive()
+
+        self._run("2026-09-01")
+        self.assertEqual(event.invoice_line_id.wms_origin_month, JULY)
+        contract.sudo(False).action_archive()
+        self.assertFalse(contract.active)
+
+    # ── Premier mois en échec ──────────────────────────────────────────────
+
+    def _run_failing_for(self, contract, day):
+        """La fin de mois du ``day``, la facture de ``contract`` en échec."""
+        model_class = type(self.Contract)
+        generate = model_class._generate_invoice_draft
+
+        def fail_for_contract(model, billed, period_start, period_end):
+            if billed == contract:
+                raise UserError("QA month-end failure")
+            return generate(model, billed, period_start, period_end)
+
+        logger = "odoo.addons.wms_3pl_billing.models.contract_contract"
+        with (
+            patch.object(model_class, "_generate_invoice_draft", fail_for_contract),
+            self.assertLogs(logger, "ERROR"),
+        ):
+            return self._run_without_overflow(day)
+
+    def test_first_month_failure_is_caught_up_next_run(self):
+        """Jamais traité, son premier mois (juillet) échoue le 1er août : le
+        2 septembre facture juillet, puis août ; une seconde exécution rien."""
+        result = self._run_failing_for(self.contract, "2026-08-01")
+        self.assertEqual(result["error_count"], 1)
+        self.assertFalse(self._billed_months())
+
+        result = self._run("2026-09-02")
+
+        self.assertEqual((result["created_count"], result["error_count"]), (2, 0))
+        self.assertEqual(self._billed_months(), [JULY, AUGUST])
+        result = self._run("2026-09-02")
+        self.assertEqual((result["created_count"], result["error_count"]), (0, 0))
+
+    def test_successor_first_month_failure_is_caught_up_next_run(self):
+        """A traité jusqu'à fin juin, fini le 15 juillet ; B dès le 16, jamais
+        traité. Le 1er août, A cède juillet à B, dont le mois échoue. Le 2
+        septembre, B facture juillet en entier, une fois, puis août ; une
+        seconde exécution ne crée rien."""
+        ending, later, _drafts = self._successive_contracts(
+            "QA First month fails", ("wms_storage", "wms_forfait")
+        )
+        self._run_without_overflow("2026-07-01")
+
+        result = self._run_failing_for(later, "2026-08-01")
+
+        self.assertEqual(result["error_count"], 1)
+        both = ending | later
+        self.assertFalse(self._month_lines(both, JULY, "wms_storage"))
+        self.assertFalse(self._month_lines(both, JULY, "wms_forfait"))
+        self.assertEqual(
+            ending.x_wms_month_end_done_until, datetime.date(2026, 7, 31)
+        )
+
+        result = self._run_without_overflow("2026-09-02")
+
+        self.assertEqual(result["error_count"], 0)
+        storage = self._month_lines(both, JULY, "wms_storage")
+        forfait = self._month_lines(both, JULY, "wms_forfait")
+        self.assertEqual(storage.move_id.x_wms_contract_id, later)
+        self.assertEqual(sum(storage.mapped("quantity")), 3.0)
+        self.assertEqual(forfait.move_id.x_wms_contract_id, later)
+        self.assertEqual(sum(forfait.mapped("price_subtotal")), FORFAIT)
+        self.assertEqual(self._billed_months(later), [JULY, AUGUST])
+
+        result = self._run_without_overflow("2026-09-02")
+        self.assertEqual((result["created_count"], result["error_count"]), (0, 0))
+        self.assertEqual(self._month_lines(both, JULY, "wms_storage"), storage)
+        self.assertEqual(self._month_lines(both, JULY, "wms_forfait"), forfait)

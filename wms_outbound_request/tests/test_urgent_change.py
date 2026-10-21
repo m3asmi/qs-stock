@@ -320,6 +320,8 @@ class TestUrgentChange(OutboundRequestCase):
 
         self.assertEqual(request.partner_id, self.dock)
         self.assertEqual(request.requested_date, date(2026, 9, 8))
+        # La nouvelle date atteint le nouveau bon, pas seulement la demande.
+        self.assertEqual(new_picking.scheduled_date.date(), date(2026, 9, 8))
         self.assertFalse(self._line(request, self.product_shared))
         self.assertEqual(self._line(request, self.product_a).quantity, 20)
         added = self._line(request, self.product_f)

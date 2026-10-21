@@ -44,9 +44,26 @@ class ProductTemplate(models.Model):
         (article importé avant ce module, catégorie archivée). Interdire cette
         transition ferait échouer le moteur sur un cas qu'il doit justement
         savoir traiter.
+
+        Devenir stockable est en revanche une entrée de marchandise : ``write``
+        l'exige aussi pour un article créé consommable puis rendu stockable.
         """
         products = super().create(vals_list)
-        missing = products.filtered(
+        products._wms_check_onssa_category()
+        return products
+
+    def write(self, vals):
+        becoming_storable = (
+            self.filtered(lambda product: not product.is_storable)
+            if vals.get("is_storable")
+            else self.browse()
+        )
+        result = super().write(vals)
+        becoming_storable._wms_check_onssa_category()
+        return result
+
+    def _wms_check_onssa_category(self):
+        missing = self.filtered(
             lambda product: product.is_storable and not product.wms_zone_category_id
         )
         if missing:
@@ -57,4 +74,3 @@ class ProductTemplate(models.Model):
                     products=", ".join(missing.mapped("display_name")),
                 )
             )
-        return products

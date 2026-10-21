@@ -29,6 +29,12 @@ msgid "Companies"
 msgstr "Sociétés"
 
 #. module: wms_audit_config
+#: model:ir.model.fields,field_description:wms_audit_config.field_auditlog_log__company_id
+#: model:ir.model.fields,field_description:wms_audit_config.field_auditlog_log_line_view__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: wms_audit_config
 #: model:ir.model,name:wms_audit_config.model_contract_line
 msgid "Contract Line"
 msgstr "Ligne de contrat"

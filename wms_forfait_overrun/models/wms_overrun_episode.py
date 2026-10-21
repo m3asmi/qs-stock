@@ -36,7 +36,7 @@ rester lisible après cette purge.
 """
 
 import logging
-from datetime import datetime, time, timedelta
+from datetime import timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
@@ -711,14 +711,26 @@ class WmsOverrunEpisode(models.Model):
         return result
 
     @api.model
+    def _wms_period_bounds(self, contract_id, period_first_date, period_last_date):
+        """Bornes datetime (UTC naïf) de la période, en jours métier de la
+        société du contrat, celles de la facture qui la porte
+        (``wms.billing.stock.basis._wms_period_bounds``) : un épisode qualifié
+        le 1er à 00:00 heure locale est du mois qui commence, même si l'heure
+        UTC est encore du mois d'avant."""
+        company = (
+            self.env["contract.contract"].browse(contract_id).company_id
+            or self.env.company
+        )
+        return self.env["wms.billing.stock.basis"]._wms_period_bounds(
+            period_first_date, period_last_date, company
+        )
+
+    @api.model
     def _billable_overrun_of_period(
         self, owner_id, contract_id, period_first_date, period_last_date, sync_start=None
     ):
-        period_start_dt = fields.Datetime.from_string(
-            fields.Date.to_string(period_first_date) + " 00:00:00"
-        )
-        period_end_dt = fields.Datetime.from_string(
-            fields.Date.to_string(period_last_date) + " 23:59:59"
+        period_start_dt, period_end_dt = self._wms_period_bounds(
+            contract_id, period_first_date, period_last_date
         )
         synced = self._sync_episodes(
             owner_id, contract_id, sync_start or period_start_dt, period_end_dt
@@ -779,7 +791,9 @@ class WmsOverrunEpisode(models.Model):
         seule.
         """
         Occupancy = self.env["wms.occupancy.record"]
-        start_dt = datetime.combine(period_first_date, time.min)
+        start_dt, _end_dt = self._wms_period_bounds(
+            contract_id, period_first_date, period_first_date
+        )
         contract = self.env["contract.contract"].browse(contract_id)
         if not Occupancy.search_count(
             [
@@ -915,8 +929,9 @@ class WmsOverrunEpisode(models.Model):
         série. Lève ``OccupancyGapError`` tant que la série manque."""
         Occupancy = self.env["wms.occupancy.record"]
         start = self._wms_resume_start(owner_id, contract_id, period_first_date)
-        period_start_dt = datetime.combine(period_first_date, time.min)
-        end_dt = datetime.combine(period_last_date, time(23, 59, 59))
+        period_start_dt, end_dt = self._wms_period_bounds(
+            contract_id, period_first_date, period_last_date
+        )
         self._check_complete_series(Occupancy, owner_id, contract_id, start, end_dt)
         series = Occupancy._get_occupancy_series(
             owner_id, start, end_dt, contract_id=contract_id

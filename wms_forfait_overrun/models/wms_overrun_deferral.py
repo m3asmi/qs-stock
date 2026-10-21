@@ -12,8 +12,6 @@ se facture alors sur la facture suivante, sur sa propre ligne au nom du mois.
 administratif le lit, personne ne le modifie.
 """
 
-from datetime import datetime, time
-
 from odoo import api, fields, models
 from odoo.tools import format_date, format_datetime
 
@@ -175,11 +173,12 @@ class WmsOverrunDeferral(models.Model):
     def _wms_series_complete(self):
         """La série de la période reportée est-elle désormais complète ?"""
         self.ensure_one()
+        # Les jours métier de la société, ceux de la facture du mois.
+        start, end = self.env["wms.billing.stock.basis"]._wms_period_bounds(
+            self.date_start, self.date_end, self.company_id
+        )
         return not self.env["wms.occupancy.record"]._check_series_continuity(
-            self.owner_id.id,
-            datetime.combine(self.date_start, time.min),
-            datetime.combine(self.date_end, time(23, 59, 59)),
-            contract_id=self.contract_id.id,
+            self.owner_id.id, start, end, contract_id=self.contract_id.id
         )
 
     def _wms_notification_rows(self, lang):

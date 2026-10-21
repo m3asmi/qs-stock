@@ -508,11 +508,15 @@ class WmsPallet(models.Model):
         déborde. Le plancher n'est **pas** posé ici : un total négatif est le
         signal d'une sortie excédentaire, et `_apply_open_state` doit pouvoir
         le voir pour la refuser (INV-006).
+
+        Seuls les cartons de l'article de la palette comptent : un autre
+        article égaré dans le colis n'en est pas un carton.
         """
         self.ensure_one()
         quants = self.env["stock.quant"].search(
             [
                 ("package_id", "=", self.package_id.id),
+                ("product_id", "=", self.product_id.id),
                 ("location_id.usage", "=", "internal"),
             ]
         )

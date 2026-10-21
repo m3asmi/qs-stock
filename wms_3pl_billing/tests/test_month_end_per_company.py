@@ -1,0 +1,111 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
+"""La fin de mois se traite société par société.
+
+Une seule exécution couvre toutes les sociétés. Avant ce correctif, elle
+envoyait un seul récapitulatif, au nom de la société de l'utilisateur de la
+tâche, à tous les responsables logistiques, qui y lisaient les factures des
+autres sociétés ; et elle bornait le mois révolu sur le jour UTC du serveur,
+quand le relevé de fin de mois suit le jour local de la société.
+"""
+import datetime
+
+from freezegun import freeze_time
+
+from odoo import Command
+from odoo.tests import new_test_user, tagged
+
+from .common_invoice_generation import TestWmsInvoiceGenerationBase
+
+
+@tagged("post_install", "-at_install")
+class TestMonthEndPerCompany(TestWmsInvoiceGenerationBase):
+    def setUp(self):
+        super().setUp()
+        self.Contract = self.env["contract.contract"]
+        self.Mail = self.env["mail.mail"]
+        self.env["ir.config_parameter"].sudo().set_str(
+            self.Contract.MONTH_END_RECIPIENTS_PARAM, ""
+        )
+
+    def _manager(self, login, company):
+        return new_test_user(
+            self.env,
+            login=login,
+            email=f"{login}@example.com",
+            groups="base.group_user,wms_security.group_responsable_logistique",
+            company_id=company.id,
+            company_ids=[Command.set(company.ids)],
+        )
+
+    def _month_end_mails(self, company):
+        return self.Mail.search(
+            [("model", "=", "res.company"), ("res_id", "=", company.id)]
+        )
+
+    def test_each_company_gets_its_own_notification(self):
+        data = self._setup_two_company_month_end_storage(3.0, 7.0)
+        company_a, company_b = self.env.company, data["other_company"]
+        manager_a = self._manager("fin_de_mois_a", company_a)
+        manager_b = self._manager("fin_de_mois_b", company_b)
+
+        self.Contract.action_wms_billing_month_end()
+
+        mail_a, mail_b = self._month_end_mails(company_a), self._month_end_mails(company_b)
+        self.assertEqual((len(mail_a), len(mail_b)), (1, 1))
+        self.assertIn(company_a.name, mail_a.subject)
+        self.assertIn(company_b.name, mail_b.subject)
+        self.assertIn(manager_a.partner_id, mail_a.recipient_ids)
+        self.assertNotIn(manager_b.partner_id, mail_a.recipient_ids)
+        self.assertIn(manager_b.partner_id, mail_b.recipient_ids)
+        self.assertNotIn(manager_a.partner_id, mail_b.recipient_ids)
+        move_b = self.env["account.move"].search(
+            [("x_wms_contract_id", "=", data["other_contract"].id)]
+        )
+        self.assertTrue(move_b)
+        # La facture de B ne se lit pas dans le récapitulatif de A.
+        self.assertNotIn("%.2f" % move_b.amount_total, mail_a.body_html)
+        self.assertIn("%.2f" % move_b.amount_total, mail_b.body_html)
+        self.assertIn(": 1 facture(s)", mail_a.subject)
+        self.assertIn(": 1 facture(s)", mail_b.subject)
+
+    def test_configured_recipient_of_another_company_is_left_out(self):
+        data = self._setup_two_company_month_end_storage(3.0, 7.0)
+        manager_b = self._manager("fin_de_mois_reglee_b", data["other_company"])
+        self.env["ir.config_parameter"].sudo().set_str(
+            self.Contract.MONTH_END_RECIPIENTS_PARAM, str(manager_b.partner_id.id)
+        )
+
+        self.Contract.action_wms_billing_month_end()
+
+        mail_a = self._month_end_mails(self.env.company)
+        self.assertTrue(mail_a)
+        self.assertNotIn(manager_b.partner_id, mail_a.recipient_ids)
+        self.assertIn(
+            manager_b.partner_id,
+            self._month_end_mails(data["other_company"]).recipient_ids,
+        )
+
+    def test_the_elapsed_month_follows_the_company_day(self):
+        """00:30 le 1er juillet à Paris, 22:30 UTC le 30 juin : juin est révolu."""
+        self._validate_and_confirm()
+        company = self.env.company
+        company.partner_id.tz = "Europe/Paris"
+        if "wms_closing_tz" in company._fields:
+            company.wms_closing_tz = "Europe/Paris"
+
+        with freeze_time("2026-06-30 22:30:00"):
+            period = self.Contract._wms_billing_period()
+            snapshot_month_end = self.env["wms.stock.snapshot"]._wms_monthly_snapshot_date()
+            self.Contract.action_wms_billing_month_end()
+
+        self.assertEqual(period[1], snapshot_month_end)
+        self.assertEqual(str(period[1]), "2026-06-30")
+        move = self.env["account.move"].search(
+            [("x_wms_contract_id", "=", self.contract.id)]
+        )
+        self.assertEqual(move.mapped("x_wms_period_end"), [period[1]])
+
+    def test_an_explicit_date_keeps_its_month(self):
+        start, end = self.Contract._wms_billing_period(datetime.date(2026, 7, 1))
+        self.assertEqual((str(start), str(end)), ("2026-06-01", "2026-06-30"))

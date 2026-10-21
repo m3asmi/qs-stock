@@ -5,6 +5,7 @@ from . import test_invoice_generation
 from . import test_late_rule
 from . import test_pallet_valuation
 from . import test_security_profiles
+from . import test_contract_portal_isolation  # noqa: F401
 from . import test_overrun_billing
 from . import test_overrun_billing_transactions
 from . import test_contract_referential

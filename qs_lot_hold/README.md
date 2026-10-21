@@ -11,7 +11,8 @@ link with stock commitments (`qs_stock_reservation`), recalls.
 
 - `stock.lot.qs_hold_state`: Available, Pending, Blocked; tracked in the chatter. Written only
   by the module's own methods: refused in `create` and `write`, a `default_qs_hold_state` in the
-  context included, for everyone but the superuser.
+  context included, for everyone but the superuser. A default value (`ir.default`, personal or
+  not) is ignored: a lot is born available, then held by its decisions.
 - `qs.stock.lot.hold.decision`: lot, state before and after, type (hold, block, release,
   derogation), reason (required), author, date, company (the lot's at the decision, or the
   deciding company for a lot shared by all companies; it does not follow a later change of the
@@ -37,6 +38,9 @@ link with stock commitments (`qs_stock_reservation`), recalls.
 - A lot created for a product with *Lot Release Required* (`qs_lot_release_required`, product
   form, Inventory tab) is born pending, by any route: receipt, production, import, entry.
 - A line done from a customer location to an internal location blocks its lot (the whole lot).
+  Like the hold on done below, the block deletes only the open lines of the companies the
+  validating user works in; those of another company (a lot without company) stay, refused by the
+  guard.
 - An operation type with *Hold Lots on Done* (`stock.picking.type.qs_hold_done_lots`, operation
   type form, beside *Create Backorder*, shown to every inventory administrator) puts back to
   pending the available lot of each of its lines done with a quantity (a return to inspect:
@@ -71,7 +75,11 @@ link with stock commitments (`qs_stock_reservation`), recalls.
   `is_inventory` by hand is refused.
 - Done lines update the quants at once, so the same refusal applies to a line created done and
   to a change of quantity, lot, locations, packages, owner or unit on a done line, before and
-  after the change.
+  after the change. A change of the locations of a done line is refused too, before the write,
+  when its lot (the one it carries or the one written with the change) is pending or blocked and
+  its destination, old or new, does not bypass the reservation: Odoo undoes the line at its old
+  destination and redoes it at the new one (a receipt redirected to a customer, a customer
+  return or a receipt redirected elsewhere in stock).
 - Holding or blocking a lot deletes those lines, picked ones included, without reserving again,
   with the user's rights: if another module refuses a deletion, the whole decision fails (a lot
   held by a stock commitment is blocked after the commitment is released). Open deliveries and

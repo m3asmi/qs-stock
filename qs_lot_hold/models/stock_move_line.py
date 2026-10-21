@@ -19,6 +19,8 @@ _DONE_QUANT_FIELDS = {
     "uom_id",
     "quant_id",
 }
+# Fields that change the locations of a line.
+_LOCATION_FIELDS = {"location_id", "location_dest_id", "quant_id"}
 
 
 class StockMoveLine(models.Model):
@@ -38,6 +40,8 @@ class StockMoveLine(models.Model):
         if done_change:
             # A done line that took a held lot out: its quants stay as they are.
             self._qs_check_lot_hold(done=True)
+        if _LOCATION_FIELDS.intersection(vals):
+            self._qs_check_done_destination(vals)
         res = super().write(vals)
         if _GUARDED_FIELDS.intersection(vals):
             self._qs_check_lot_hold()
@@ -56,7 +60,9 @@ class StockMoveLine(models.Model):
             and line.location_id.usage == "customer"
             and line.location_dest_id.usage == "internal"
         )
-        returns.lot_id._qs_apply_decision("block", _("Customer return."))
+        returns.lot_id._qs_apply_decision(
+            "block", _("Customer return."), own_companies=True
+        )
         return res
 
     def _qs_hold_done_lots(self):
@@ -113,12 +119,51 @@ class StockMoveLine(models.Model):
     def _qs_check_lot_hold(self, done=False):
         guarded = self._qs_hold_guarded(done=done)
         if guarded:
-            line = guarded[0]
-            raise UserError(
-                _(
-                    "Lot %(lot)s is pending or blocked: it cannot be reserved nor "
-                    "moved from %(location)s. Use the dedicated operation of the lot.",
-                    lot=line.lot_id.display_name,
-                    location=line.location_id.display_name,
-                )
+            guarded[0]._qs_raise_lot_hold(guarded[0].location_id)
+
+    def _qs_check_done_destination(self, vals):
+        """Before a change of the locations of a done line (`vals` of the write):
+        Odoo undoes the line at its old destination, then redoes it at the new
+        one, with the new lot. Refused when its lot, old or new, is pending or
+        blocked and a source or destination, old or new, does not bypass the
+        reservation; the
+        moves of the dedicated operation stay exempt."""
+        new_lot = self._qs_browse_value("stock.lot", vals.get("lot_id"))
+        new_destination = self._qs_browse_value(
+            "stock.location", vals.get("location_dest_id")
+        )
+        new_source = self._qs_browse_value("stock.location", vals.get("location_id"))
+        # Odoo takes the source of a quant written on the line from that quant.
+        new_source |= self._qs_browse_value("stock.quant", vals.get("quant_id")).location_id
+        operation_move_ids = self.env.cr.cache.get(OPERATION_KEY) or frozenset()
+        for line in self.filtered(
+            lambda line: line.state == "done"
+            and line.move_id.id not in operation_move_ids
+        ):
+            held = (line.lot_id | new_lot).filtered(
+                lambda lot: lot.qs_hold_state != "available"
             )
+            if not held:
+                continue
+            for location in (
+                line.location_id | new_source | line.location_dest_id | new_destination
+            ):
+                if not location.should_bypass_reservation():
+                    line._qs_raise_lot_hold(location, held[0])
+
+    def _qs_browse_value(self, model, value):
+        """The record of a many2one value given to write: an id, a record or
+        nothing (an empty recordset)."""
+        if isinstance(value, models.BaseModel):
+            return value
+        return self.env[model].browse(value or [])
+
+    def _qs_raise_lot_hold(self, location, lot=None):
+        raise UserError(
+            _(
+                "Lot %(lot)s is pending or blocked: it cannot be reserved nor "
+                "moved from %(location)s. Use the dedicated operation of the lot.",
+                lot=(lot or self.lot_id).display_name,
+                location=location.display_name,
+            )
+        )

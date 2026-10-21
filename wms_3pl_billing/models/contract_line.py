@@ -5,7 +5,6 @@ from datetime import datetime, time, timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
-from odoo.tools import float_compare
 
 from .wms_billing_stock_basis import WMS_PALLET_RECEIVED_STATES
 from .wms_service_event import WMS_BILLABLE_SERVICE_STATE, WMS_UNBILLED_SERVICE_DOMAIN
@@ -42,13 +41,9 @@ WMS_SINGLE_LINE_QTY_TYPES = ("wms_storage", "wms_handling", "wms_insurance")
 # tout autre prix facture un autre montant que celui calculé, et un prix nul
 # marque pourtant les palettes couvertes comme facturées.
 WMS_AMOUNT_QTY_TYPES = ("wms_insurance", "wms_overrun_insurance", "wms_forfait")
-_WMS_AMOUNT_PRICE_FIELDS = {
-    "qty_type",
-    "is_canceled",
-    "price_unit",
-    "specific_price",
-    "automatic_price",
-}
+# Champs que la facturation avance elle-même sur une ligne (OCA contract,
+# ``_update_last_date_invoiced``) : leur écriture ne revérifie pas le prix.
+_WMS_BILLING_ENGINE_FIELDS = {"last_date_invoiced", "recurring_next_date"}
 
 # Postes facturés au taux de couverture du risque du contrat.
 WMS_RISK_COVERAGE_QTY_TYPES = ("wms_insurance", "wms_overrun_insurance")
@@ -251,13 +246,12 @@ class ContractLine(models.Model):
         le prix est un champ inverse, que la création n'écrit qu'après avoir
         vérifié les contraintes des champs stockés.
         """
-        digits = self.env["decimal.precision"].precision_get("Product Price")
         for line in self:
             if line.qty_type not in WMS_AMOUNT_QTY_TYPES or line.is_canceled:
                 continue
-            if line.automatic_price or float_compare(
-                line.price_unit, 1.0, precision_digits=digits
-            ):
+            # Exactement 1 : le prix n'est pas arrondi, 1,004 multiplierait le
+            # montant facturé.
+            if line.automatic_price or line.price_unit != 1.0:
                 raise ValidationError(
                     _(
                         "Line '%(line)s' bills an amount (risk coverage or "
@@ -323,7 +317,10 @@ class ContractLine(models.Model):
                     _("Only one active forfait billing line is allowed per contract.")
                 )
         result = super().write(vals)
-        if _WMS_AMOUNT_PRICE_FIELDS & vals.keys():
+        # Toute écriture revérifie le prix, une ligne enregistrée avant la
+        # règle comprise ; seules les dates que la facturation avance elle-même
+        # n'attendent pas la correction d'une telle ligne.
+        if not vals.keys() <= _WMS_BILLING_ENGINE_FIELDS:
             self._wms_check_amount_line_price()
         return result
 

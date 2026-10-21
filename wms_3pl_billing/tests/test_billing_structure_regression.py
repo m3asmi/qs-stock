@@ -135,9 +135,11 @@ class TestWmsBillingAmountsUnchanged(TestWmsInvoiceGenerationBase):
                 "date_start": self.period_start,
             }
         )
-        if price_unit != 1.0:
-            write_legacy_price(forfait_line, price_unit)
         contract.action_wms_validate()
+        if price_unit != 1.0:
+            # Un contrat approuvé avant la règle du prix 1 : l'approbation
+            # refuse désormais un autre prix.
+            write_legacy_price(forfait_line, price_unit)
         if pallets:
             with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(
                 {

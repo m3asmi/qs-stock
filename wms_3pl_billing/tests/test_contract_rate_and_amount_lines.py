@@ -8,6 +8,7 @@ taux posé ensuite facture ce mois en retard, au nouveau taux. Sans la seconde,
 une ligne de couverture à prix nul facture 0,00 et marque ses palettes comme
 facturées."""
 
+from odoo import fields
 from odoo.exceptions import ValidationError
 from odoo.tests import common, tagged
 
@@ -120,7 +121,9 @@ class TestWmsContractRateAndAmountLines(common.TransactionCase):
 
     def test_amount_line_price_other_than_one_refused(self):
         for qty_type in AMOUNT_QTY_TYPES:
-            for price in (0.0, 2.0):
+            # 0,996 et 1,004 : arrondis au centime ils valent 1, facturés ils
+            # changent le montant.
+            for price in (0.0, 2.0, 0.996, 1.004):
                 with self.subTest(qty_type=qty_type, price=price):
                     with self.assertRaises(ValidationError):
                         self._line(self._contract(), qty_type, price_unit=price)
@@ -138,6 +141,20 @@ class TestWmsContractRateAndAmountLines(common.TransactionCase):
         )
         with self.assertRaises(ValidationError):
             self._line(contract, "wms_insurance", automatic_price=True)
+
+    def test_legacy_amount_line_stopped_at_its_next_edit_or_approval(self):
+        """Relecture : une ligne enregistrée avant la règle avec un autre prix
+        est arrêtée à sa prochaine modification et à l'approbation du contrat ;
+        la facturation, qui n'avance que ses dates, ne l'est pas."""
+        contract = self._contract()
+        line = self._line(contract, "wms_insurance")
+        write_legacy_price(line, 0.0)
+        with self.assertRaises(ValidationError):
+            line.name = "Couverture renommée"
+        with self.assertRaises(ValidationError):
+            contract.action_wms_validate()
+        line.write({"last_date_invoiced": fields.Date.today()})
+        self.assertEqual(line.price_unit, 0.0)
 
     def test_other_and_cancelled_lines_keep_their_price(self):
         contract = self._contract()

@@ -228,6 +228,21 @@ class TestWmsLoadingControl(OutboundRequestCase):
         with self.assertRaises(UserError):
             self._validate(picking)
 
+    def test_unprivileged_user_cannot_revoke_an_acceptance(self):
+        """Annuler l'acceptation relève du même droit que l'accepter : le
+        cariste, qui a l'écriture sur l'écart, ne rouvre pas la décision du
+        coordinateur."""
+        _request, picking = self._prepared_picking([self._row("PA-082", 10)])
+        picking.move_line_ids[0].quantity = 9
+        gap = picking._wms_refresh_loading_discrepancies()
+        gap.acceptance_reason = "Accord client."
+        gap.with_user(self.coordinator).action_accept()
+        self.assertFalse(self.receptionist.has_group(ACCEPT_GROUP))
+        with self.assertRaisesRegex(AccessError, "même droit que l'accepter"):
+            gap.with_user(self.receptionist).action_revoke_acceptance()
+        self.assertEqual(gap.state, "accepted")
+        self.assertEqual(gap.accepted_by_id, self.coordinator)
+
     def test_acceptance_does_not_cover_a_later_larger_gap(self):
         """Accepter 9 sur 10 n'autorise pas à en charger 5."""
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])

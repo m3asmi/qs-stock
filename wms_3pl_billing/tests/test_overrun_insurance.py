@@ -487,6 +487,32 @@ class TestWmsOverrunInsuranceRegularisation(TestWmsOverrunInsuranceBase):
         self.assertAlmostEqual(move.amount_untaxed, 170.00, places=2)
         self.assertAlmostEqual(self.origin.wms_surplus_total_billed, 680.00, places=2)
 
+    def test_only_the_dg_resets_an_approved_regularisation_credit_note(self):
+        """L'avoir de régularisation n'extourne aucune facture : comptabilisé,
+        il n'entre pas dans l'arbre d'une facture 3PL et reste remis en
+        brouillon. Il porte la confirmation du DG : seul le DG le remet en
+        brouillon, et il repasse alors par la vérification et l'approbation."""
+        move = self._assert_regularisation_goes_through_the_approval(
+            400000.0, "out_refund"
+        )
+        # Les utilisateurs que l'approbation vient de créer.
+        Users = self.env["res.users"]
+        accountant, resp_admin, dg = (
+            Users.search([("login", "=", "wms_regularisation_%s" % name)])
+            for name in ("accountant", "resp_admin", "dg")
+        )
+        self.assertFalse(move.reversed_entry_id)
+        for user in (accountant, resp_admin):
+            with self.assertRaisesRegex(UserError, "Billing DG"):
+                move.with_user(user).button_draft()
+            self.assertEqual(
+                (move.state, move.x_wms_validation_state), ("posted", "invoiced")
+            )
+
+        move.with_user(dg).button_draft()
+
+        self.assertEqual((move.state, move.x_wms_validation_state), ("draft", "draft"))
+
     def test_the_upgrade_flags_a_regularisation_draft_left_unflagged(self):
         """Un brouillon créé avant la mise à jour attend lui aussi l'approbation."""
         move = self._regularise(600000.0)

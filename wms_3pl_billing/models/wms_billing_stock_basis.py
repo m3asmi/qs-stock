@@ -66,6 +66,9 @@ Ségrégation client
 porte le seul propriétaire opposable (« 1 palette = 1 client + 1 article »).
 """
 import logging
+from datetime import timedelta
+
+import pytz
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
@@ -317,16 +320,37 @@ class WmsBillingStockBasis(models.Model):
     # ── Mesure ─────────────────────────────────────────────────────────────
 
     @api.model
-    def _wms_period_bounds(self, period_start, period_end):
-        """Bornes datetime de la période, mêmes conventions que le reste du module."""
+    def _wms_period_bounds(self, period_start, period_end, company=None):
+        """Bornes datetime (UTC naïf) de la période, en jours métier.
+
+        Le premier instant du ``period_start`` et le dernier du
+        ``period_end`` dans le fuseau du relevé de fin de mois de la société
+        (``wms.stock.snapshot._wms_snapshot_tz``) : le mois facturé est celui
+        du relevé. En jours UTC, une palette reçue le 1er à 00:30 dans un
+        fuseau en avance sur UTC était du mois d'avant.
+        """
         return (
-            fields.Datetime.from_string(
-                fields.Date.to_string(period_start) + " 00:00:00"
-            ),
-            fields.Datetime.from_string(
-                fields.Date.to_string(period_end) + " 23:59:59"
-            ),
+            self._wms_day_start(period_start, company),
+            self._wms_snapshot_model(company)._wms_snapshot_cutoff(period_end),
         )
+
+    @api.model
+    def _wms_day_start(self, day, company=None):
+        """Premier instant (UTC naïf) du jour métier ``day``."""
+        cutoff = self._wms_snapshot_model(company)._wms_snapshot_cutoff(
+            day - timedelta(days=1)
+        )
+        return cutoff + timedelta(seconds=1)
+
+    @api.model
+    def _wms_business_date(self, timestamp, company=None):
+        """Jour métier de ``timestamp`` (UTC naïf, comme Odoo le stocke)."""
+        tz = pytz.timezone(self._wms_snapshot_model(company)._wms_snapshot_tz())
+        return pytz.utc.localize(timestamp).astimezone(tz).date()
+
+    @api.model
+    def _wms_snapshot_model(self, company=None):
+        return self.env["wms.stock.snapshot"].with_company(company or self.env.company)
 
     @api.model
     def _wms_basis_pallets(self, contract, period_start, period_end):
@@ -347,10 +371,10 @@ class WmsBillingStockBasis(models.Model):
         soit sa date. Reçue, elle est datée de la validation de sa réception
         (``wms_reception_control``).
         """
-        period_dt_start, period_dt_end = self._wms_period_bounds(
-            period_start, period_end
-        )
         company = contract.company_id or self.env.company
+        period_dt_start, period_dt_end = self._wms_period_bounds(
+            period_start, period_end, company
+        )
         return (
             self.env["wms.pallet"]
             .sudo()
@@ -402,9 +426,7 @@ class WmsBillingStockBasis(models.Model):
             existing.unlink()
 
         company = contract.company_id or self.env.company
-        period_dt_start, _period_dt_end = self._wms_period_bounds(
-            period_start, period_end
-        )
+        period_dt_start = self._wms_day_start(period_start, company)
         pallets = self._wms_basis_pallets(contract, period_start, period_end)
         vals_list = [
             {

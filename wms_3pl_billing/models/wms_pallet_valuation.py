@@ -184,7 +184,11 @@ class WmsPallet(models.Model):
         self.ensure_one()
         if self.owner_id:
             on_date = (
-                self.reception_datetime.date()
+                # Le jour métier : le mois de la réception est celui de la
+                # période qui la facture.
+                self.env["wms.billing.stock.basis"]._wms_business_date(
+                    self.reception_datetime, self.company_id
+                )
                 if self.reception_datetime
                 else fields.Date.context_today(self)
             )

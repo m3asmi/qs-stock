@@ -21,6 +21,7 @@
     ],
     "data": [
         "security/wms_billing_groups.xml",
+        "data/decimal_precision_data.xml",
         "data/wms_billing_cron.xml",
         "data/wms_disarm_oca_invoice_cron.xml",
         "data/mail_templates.xml",

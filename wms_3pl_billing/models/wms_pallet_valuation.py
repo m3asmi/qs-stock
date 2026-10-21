@@ -61,9 +61,14 @@ class WmsPallet(models.Model):
         "option. La bascule reste possible à tout moment tant que la "
         "couverture du risque n'a pas été facturée.",
     )
-    unit_price_kg = fields.Monetary(
+    # Un prix unitaire, pas un montant : comme ``standard_price`` ou
+    # ``price_unit`` chez Odoo, un Float à précision nommée. En Monetary, il
+    # était arrondi au centime (0,125 → 0,13 : 1 000 kg valorisés 130 au lieu
+    # de 125). Seuls les montants qui en découlent s'arrondissent au centime.
+    # Précision propre : « Product Price » n'a que 2 décimales par défaut.
+    unit_price_kg = fields.Float(
         string="P.U./kg",
-        currency_field="currency_id",
+        digits="WMS Price per kg",
         tracking=True,
         help="Prix unitaire au kilogramme, utilisé en mode « Poids ».",
     )

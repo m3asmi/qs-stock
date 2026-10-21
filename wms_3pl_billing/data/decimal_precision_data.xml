@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Précision du P.U./kg d'une palette (wms.pallet.unit_price_kg). Un prix au
+    kilo descend sous le centime (0,125 DH/kg) : « Product Price » n'a que deux
+    décimales par défaut, et la relever changerait tous les prix de la base.
+    Modifiable dans Paramètres > Technique > Précision décimale.
+-->
+<odoo noupdate="1">
+    <record id="decimal_price_per_kg" model="decimal.precision" forcecreate="True">
+        <field name="name">WMS Price per kg</field>
+        <field name="digits">4</field>
+    </record>
+</odoo>

@@ -297,6 +297,22 @@ class TestWmsPalletValuationCalc(TestWmsPalletValuationBase):
         self.assertAlmostEqual(pallet.declared_value, 56000.0, places=2)
         self.assertAlmostEqual(pallet.risk_coverage_amount, 95.20, places=2)
 
+    def test_unit_price_kg_keeps_its_sub_cent_precision(self):
+        """Un P.U./kg de 0,125 reste 0,125 en base : arrondi au centime comme
+        un montant, il valoriserait 1 000 kg à 130 au lieu de 125. Seule la
+        valeur déclarée, un montant, s'arrondit au centime."""
+        pallet = self._pallet(
+            valuation_mode="weight", weight=1000.0, unit_price_kg=0.125
+        )
+        pallet.flush_recordset()
+        self.env.cr.execute(
+            "SELECT unit_price_kg FROM wms_pallet WHERE id = %s", [pallet.id]
+        )
+        self.assertEqual(float(self.env.cr.fetchone()[0]), 0.125)
+        pallet.invalidate_recordset()
+        self.assertEqual(pallet.unit_price_kg, 0.125)
+        self.assertEqual(pallet.declared_value, 125.0)
+
     def test_weight_mode_missing_weight_raises_explicit_error(self):
         """Poids manquant en mode weight → erreur explicite à la facturation,
         jamais une valorisation à zéro silencieuse (FLOW-019, edge case)."""

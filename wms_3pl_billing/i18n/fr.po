@@ -771,6 +771,22 @@ msgid "Monthly Snapshots"
 msgstr "Relevés de stock mensuels"
 
 #. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__x_wms_month_end_done_until
+msgid "Month-end Billing Done Until"
+msgstr "Fin de mois traitée jusqu'au"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_contract_contract__x_wms_month_end_done_until
+msgid "Last day of the last month the month-end billing processed for this contract, with or without an invoice. The next run bills the months after it."
+msgstr "Dernier jour du dernier mois que la facturation de fin de mois a traité pour ce contrat, avec ou sans facture. L'exécution suivante facture les mois d'après."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Only the month-end billing records its progress."
+msgstr "Seule la facturation de fin de mois note son avancement."
+
+#. module: wms_3pl_billing
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_catalog__name
 msgid "Name"
 msgstr "Nom"

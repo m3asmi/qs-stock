@@ -20,6 +20,13 @@
         période du <strong t-out="ctx.get('wms_period_start')"/> au
         <strong t-out="ctx.get('wms_period_end')"/>.
     </p>
+    <!-- Une exécution manquée (serveur arrêté le 1er) laisse des mois que la
+         suivante rattrape : ils sont nommés, pour qu'on sache pourquoi un
+         client reçoit plusieurs factures. -->
+    <p t-if="ctx.get('wms_caught_up_months')">
+        Mois rattrapés, qu'une exécution manquée n'avait pas facturés :
+        <strong t-out="ctx.get('wms_caught_up_months')"/>.
+    </p>
     <p t-if="ctx.get('wms_invoice_count')">
         Elles attendent votre vérification avant validation par la Direction générale.
     </p>

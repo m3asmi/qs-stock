@@ -20,6 +20,7 @@ from odoo.addons.wms_stock_snapshot.models.wms_stock_snapshot import (
 )
 
 from .common_invoice_generation import TestWmsInvoiceGenerationBase
+from .test_contract_rate_and_amount_lines import write_legacy_price
 
 
 @tagged("post_install", "-at_install")
@@ -128,13 +129,17 @@ class TestWmsBillingAmountsUnchanged(TestWmsInvoiceGenerationBase):
                 "product_id": self.product.id,
                 "name": "Forfait 3PL",
                 "qty_type": "wms_forfait",
-                "price_unit": price_unit,
+                "price_unit": 1.0,
                 "recurring_rule_type": "monthly",
                 "recurring_interval": 1,
                 "date_start": self.period_start,
             }
         )
         contract.action_wms_validate()
+        if price_unit != 1.0:
+            # Un contrat approuvé avant la règle du prix 1 : l'approbation
+            # refuse désormais un autre prix.
+            write_legacy_price(forfait_line, price_unit)
         if pallets:
             with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(
                 {
@@ -166,8 +171,8 @@ class TestWmsBillingAmountsUnchanged(TestWmsInvoiceGenerationBase):
     def test_forfait_line_reads_one_times_its_amount(self):
         """Le forfait se lit « 1 × 5000 », et non « 5000 × 1 » : seul ce couple
         change, sous-total, taxes et total restent ceux de l'ancien couple au
-        centime. Un prix de ligne de contrat autre que 1 multiplie le forfait,
-        comme avant."""
+        centime. Une ligne enregistrée avant la règle du prix 1 avec un autre
+        prix multiplie le forfait, comme avant."""
         for price_unit, amount in ((1.0, 5000.0), (2.0, 10000.0)):
             with self.subTest(price_unit=price_unit):
                 move = self._forfait_invoice(price_unit=price_unit, pallets=0.0)

@@ -109,6 +109,36 @@ class TestWmsPallet(TransactionCase):
                     pallet.write({field: -0.01})
                 self.assertEqual(pallet[field], 0.0)
 
+    def test_currency_is_always_the_company_currency(self):
+        """La facturation est dans la devise de la société : une valeur
+        déclarée ne se saisit jamais dans une autre devise, ni à la création ni
+        après, et suit la société de la palette."""
+        company = self.env.company
+        foreign = self.env.ref("base.EUR")
+        if foreign == company.currency_id:
+            foreign = self.env.ref("base.USD")
+        foreign.active = True
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            self._create(currency_id=foreign.id, declared_value=1000.0)
+        pallet = self._create(currency_id=company.currency_id.id, declared_value=1000.0)
+        self.assertEqual(pallet.currency_id, company.currency_id)
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            pallet.write({"currency_id": foreign.id})
+        self.assertEqual(pallet.currency_id, company.currency_id)
+        pallet.write({"currency_id": company.currency_id.id})
+        other = self.env["res.company"].create(
+            {"name": "Société devise", "currency_id": foreign.id}
+        )
+        pallet.company_id = other
+        self.assertEqual(pallet.currency_id, foreign)
+        # Une société venue d'un défaut du contexte décide aussi de la devise.
+        Pallet = self.env["wms.pallet"].with_context(default_company_id=other.id)
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            Pallet.create(self._pallet_vals(currency_id=company.currency_id.id))
+        self.assertEqual(
+            Pallet.create(self._pallet_vals(currency_id=foreign.id)).currency_id, foreign
+        )
+
     def test_sequence_is_monotonic_across_pallets(self):
         first = self._create()
         second = self._create()

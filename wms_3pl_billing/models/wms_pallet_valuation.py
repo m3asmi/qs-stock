@@ -43,6 +43,9 @@ _VALUATION_EVIDENCE_FIELDS = _RESTRICTED_AFTER_INVOICE_FIELDS | {
 # Non-serializable: an RPC caller cannot forge it through the context. Held only
 # by _wms_release_risk_coverage, the release of a never-posted draft.
 _RISK_COVERAGE_RELEASE_TOKEN = object()
+# Same, held only by _wms_release_credited_risk_coverage: the release of a fully
+# credited coverage when the pallet's client changes.
+_RISK_COVERAGE_CREDITED_RELEASE_TOKEN = object()
 
 
 class WmsPallet(models.Model):
@@ -100,7 +103,9 @@ class WmsPallet(models.Model):
         help="Drapeau de facturation unique (« Répétition mensuelle : Non »). "
         "Passe à True une seule fois, à la première entrée, et n'en "
         "revient que si sa facture, encore brouillon et jamais "
-        "comptabilisée, est annulée : la fin de mois la refacture alors.",
+        "comptabilisée, est annulée, ou si le client de la palette change "
+        "une fois cette facture entièrement créditée : la fin de mois la "
+        "refacture alors.",
     )
     risk_coverage_invoice_line_id = fields.Many2one(
         comodel_name="account.move.line",
@@ -164,8 +169,10 @@ class WmsPallet(models.Model):
             if pallet.risk_coverage_invoice_line_id:
                 # Facturée : la palette garde le montant que porte sa facture.
                 # Une valeur, un client ou une date corrigés ensuite ne le
-                # réécrivent pas ; seule la libération d'un brouillon jamais
-                # comptabilisé, qui retire le lien, le rend au calcul.
+                # réécrivent pas ; seules les deux libérations d'INV-029 (un
+                # brouillon jamais comptabilisé annulé, un changement de client
+                # après un avoir entier), qui retirent le lien, le rendent au
+                # calcul.
                 pallet.risk_coverage_amount = pallet.risk_coverage_amount
                 continue
             rate = pallet._wms_resolve_risk_coverage_rate()
@@ -371,12 +378,14 @@ class WmsPallet(models.Model):
             "risk_coverage_invoice_line_id",
         }
         transition_touched = transition_fields & vals.keys()
-        if (
-            transition_touched
-            and self.env.context.get("_wms_risk_coverage_release")
-            is _RISK_COVERAGE_RELEASE_TOKEN
-        ):
+        release_token = self.env.context.get("_wms_risk_coverage_release")
+        if transition_touched and release_token is _RISK_COVERAGE_RELEASE_TOKEN:
             self._wms_check_risk_coverage_release(vals)
+        elif (
+            transition_touched
+            and release_token is _RISK_COVERAGE_CREDITED_RELEASE_TOKEN
+        ):
+            self._wms_check_credited_risk_coverage_release(vals)
         elif transition_touched:
             if not has_risk_link_capability(self):
                 raise UserError(
@@ -403,8 +412,10 @@ class WmsPallet(models.Model):
                 )
 
     def _wms_check_risk_coverage_release(self, vals):
-        """INV-029 : à sens unique, sauf la libération d'un brouillon jamais
-        comptabilisé, que l'on annule : sa couverture revient à la fin de mois."""
+        """INV-029 : à sens unique, sauf deux libérations, chacune tenue par
+        son propre jeton serveur. Celle-ci : un brouillon jamais comptabilisé,
+        que l'on annule ; sa couverture revient à la fin de mois. L'autre :
+        ``_wms_check_credited_risk_coverage_release``."""
         moves = self.sudo().risk_coverage_invoice_line_id.move_id
         if (
             vals != {"risk_coverage_invoiced": False, "risk_coverage_invoice_line_id": False}
@@ -417,6 +428,47 @@ class WmsPallet(models.Model):
                     "a draft invoice that was never posted."
                 )
             )
+
+    def _wms_check_credited_risk_coverage_release(self, vals):
+        """INV-029, seconde libération : la couverture d'une palette dont le
+        client change, réglée par une facture entièrement créditée
+        (``_wms_is_fully_reversed``). Seul ``write`` la demande, après le
+        changement de client (``_wms_release_credited_risk_coverage``)."""
+        moves = self.sudo().risk_coverage_invoice_line_id.move_id
+        if (
+            vals != {"risk_coverage_invoiced": False, "risk_coverage_invoice_line_id": False}
+            or not all(self.mapped("risk_coverage_invoice_line_id"))
+            or not all(move._wms_is_fully_reversed() for move in moves)
+        ):
+            raise UserError(
+                _(
+                    "Risk coverage can only be released by a change of client "
+                    "once its invoice is fully credited."
+                )
+            )
+
+    def _wms_release_credited_risk_coverage(self):
+        """Rendre à la facturation la couverture de ces palettes, dont le
+        client vient de changer et dont la facture de couverture est
+        entièrement créditée : la fin de mois du nouveau client la facture, à
+        l'arrivée ou en retard (``contract.line._wms_late_risk_coverage_pallets``).
+        La facture créditée et ses avoirs restent tels quels.
+
+        Le montant suit la règle de ``_compute_risk_coverage_amount`` : figé
+        tant que la palette est liée à sa ligne de facture, rendu au calcul
+        quand le lien tombe. Il est donc recalculé ici, au taux du contrat du
+        nouveau client, comme la facturation le referait
+        (``_wms_refresh_risk_coverage_amount``) : le montant figé appartient à
+        la facture de l'ancien client, qui est créditée.
+
+        sudo : qui corrige le client n'écrit pas ces champs serveur."""
+        pallets = self.sudo().with_context(
+            _wms_risk_coverage_release=_RISK_COVERAGE_CREDITED_RELEASE_TOKEN
+        )
+        pallets.write(
+            {"risk_coverage_invoiced": False, "risk_coverage_invoice_line_id": False}
+        )
+        pallets._wms_refresh_risk_coverage_amount()
 
     @api.model
     def _wms_release_risk_coverage(self, invoice_lines):
@@ -494,12 +546,63 @@ class WmsPallet(models.Model):
                 )
             )
 
+    def _wms_check_owner_write_after_coverage(self, owner_id):
+        """La couverture facturée au client A reste sur sa facture : changer
+        le client de la palette ne la reporte pas sur B, que rien ne
+        facturerait plus (le drapeau ``risk_coverage_invoiced`` est à sens
+        unique). Comme chez Odoo, SAP ou D365, la correction passe par un avoir
+        de la facture entière (``_wms_is_fully_reversed``, le critère qui
+        libère aussi sa période), ou par l'annulation d'un brouillon jamais
+        comptabilisé, qui retire le lien. Aucun groupe n'ouvre cette porte : ce
+        n'est pas une autorisation, c'est la cohérence de la facture.
+
+        Renvoie les palettes dont la facture est entièrement créditée : leur
+        couverture est rendue à la facturation après l'écriture du nouveau
+        client (``_wms_release_credited_risk_coverage``). Le superutilisateur
+        n'est pas arrêté ; sans avoir entier, sa couverture reste sur A."""
+        # sudo : la ligne, sa facture et ses avoirs se lisent même cachés à
+        # l'utilisateur ; seule leur existence et leur état sont lus.
+        moved = self.sudo().filtered(
+            lambda pallet: pallet.risk_coverage_invoice_line_id
+            and pallet.owner_id.id != owner_id
+        )
+        credited = moved.filtered(
+            lambda pallet: (
+                pallet.risk_coverage_invoice_line_id.move_id._wms_is_fully_reversed()
+            )
+        )
+        locked = moved - credited
+        if locked and not self.env.su:
+            raise UserError(
+                _(
+                    "The risk coverage of pallet %(pallet)s is billed to "
+                    "%(client)s on invoice %(invoice)s, which is not credited: "
+                    "its client cannot change. Credit that invoice first (or "
+                    "cancel it if it is a draft that was never posted), then "
+                    "change the client.",
+                    pallet=", ".join(locked.mapped("name")),
+                    client=", ".join(locked.owner_id.mapped("display_name")),
+                    invoice=", ".join(
+                        locked.risk_coverage_invoice_line_id.move_id.mapped(
+                            "display_name"
+                        )
+                    ),
+                )
+            )
+        return self.browse(credited.ids)
+
     def write(self, vals):
         """Protect risk-link transitions and invoiced valuation evidence."""
         self._wms_check_risk_link_transition(vals)
         self._wms_check_valuation_mode_write(vals)
         self._wms_check_restricted_valuation_write(vals)
-        return super().write(vals)
+        released = self.browse()
+        if "owner_id" in vals:
+            released = self._wms_check_owner_write_after_coverage(vals["owner_id"])
+        result = super().write(vals)
+        if released:
+            released._wms_release_credited_risk_coverage()
+        return result
 
     def _wms_check_no_risk_evidence_unlink(self):
         # The evidence check must not depend on the caller's groups, company

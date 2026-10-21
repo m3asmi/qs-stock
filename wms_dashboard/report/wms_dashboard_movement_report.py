@@ -14,8 +14,9 @@ empty in this repo; that module is out of this task's write ownership, so
 it is reported rather than fixed here.
 """
 import logging
+from datetime import timedelta
 
-from odoo import models
+from odoo import fields, models
 
 _logger = logging.getLogger(__name__)
 
@@ -36,10 +37,18 @@ class WmsDashboardMovementReport(models.AbstractModel):
             ("package_id.wms_pallet_id.owner_id", "=", owner_id),
             ("result_package_id.wms_pallet_id.owner_id", "=", owner_id),
         ]
+        # Jours locaux : le fuseau et la borne de fin de jour du relevé de
+        # stock (``wms_stock_snapshot``, déjà chargé par ``wms_reports``).
+        # Un jour UTC rangeait dans août une sortie de 0 h 30 le 1er septembre
+        # à Casablanca, et en sortait celle de 0 h 30 le 1er août.
+        snapshot = self.env["wms.stock.snapshot"]
         if date_from:
-            domain.append(("date", ">=", f"{date_from} 00:00:00"))
+            day_before = fields.Date.to_date(date_from) - timedelta(days=1)
+            domain.append(("date", ">", snapshot._wms_snapshot_cutoff(day_before)))
         if date_to:
-            domain.append(("date", "<=", f"{date_to} 23:59:59"))
+            domain.append(
+                ("date", "<=", snapshot._wms_snapshot_cutoff(fields.Date.to_date(date_to)))
+            )
         code = _DIRECTION_CODE.get(direction)
         if code:
             domain.append(("picking_id.picking_type_code", "=", code))
@@ -60,6 +69,8 @@ class WmsDashboardMovementReport(models.AbstractModel):
             "date_from": date_from,
             "date_to": date_to,
             "direction": direction,
+            # Les heures s'affichent dans le fuseau qui borne les jours.
+            "day_tz": self.env["wms.stock.snapshot"]._wms_snapshot_tz(),
             "data": data or {},
         }
 
@@ -97,8 +108,14 @@ class WmsDashboardMovementReport(models.AbstractModel):
             sheet.write(row, 0, "Aucun mouvement pour ce client / cette période.")
             return
 
+        # Les heures s'affichent dans le fuseau qui borne les jours.
+        local = self.with_context(tz=self.env["wms.stock.snapshot"]._wms_snapshot_tz())
         for line in move_lines:
-            date_val = line.date.strftime("%Y-%m-%d %H:%M") if line.date else ""
+            date_val = (
+                fields.Datetime.context_timestamp(local, line.date).strftime("%Y-%m-%d %H:%M")
+                if line.date
+                else ""
+            )
             code = line.picking_id.picking_type_code
             sens = {"incoming": "Entrée", "outgoing": "Sortie"}.get(code, code or "")
             sheet.write(row, 0, date_val)

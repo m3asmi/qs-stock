@@ -621,18 +621,36 @@ class WmsStockSnapshot(models.Model):
                 "mensuel : il produit une pièce de facturation."
             )
         )
-        today = self._wms_snapshot_today()
-        last_day = self._wms_monthly_snapshot_date(today)
+        for company in self._wms_snapshot_companies():
+            snapshot = self.with_company(company)
+            last_day = snapshot._wms_monthly_snapshot_date()
+            _logger.info(
+                "wms_stock_snapshot: monthly cron running for %s (%s)",
+                last_day,
+                company.name,
+            )
+            snapshot._create_snapshot(last_day, snapshot_type="monthly")
 
-        _logger.info("wms_stock_snapshot: monthly cron running for %s", last_day)
-        self._create_snapshot(last_day, snapshot_type="monthly")
+    @api.model
+    def _wms_snapshot_companies(self):
+        """Les sociétés à relever : celles des emplacements internes visibles.
+
+        Une tâche planifiée tourne sans sociétés autorisées : ``env.company``
+        n'y est que la société principale de son utilisateur, et les autres
+        n'auraient jamais de relevé. En superutilisateur, toutes les sociétés
+        qui ont un stock ; appelé par un gestionnaire, celles que ses règles
+        lui laissent lire.
+        """
+        locations = self.env["stock.location"].search([("usage", "=", "internal")])
+        return locations.company_id.sorted("id") or self.env.company
 
     @api.model
     def action_run_daily_snapshot(self):
         """Entry point for the daily cron (TASK-019).
 
         Captures today's stock-at-a-date as ``snapshot_type='daily'`` rows, then
-        prunes the daily rows beyond :attr:`DAILY_RETENTION_DAYS`.
+        prunes the daily rows beyond :attr:`DAILY_RETENTION_DAYS`. Each company
+        is captured under its own company and local day.
         """
         self._wms_check_snapshot_manager(
             _(
@@ -640,15 +658,20 @@ class WmsStockSnapshot(models.Model):
                 "il écrit des lignes de relevé et purge les plus anciennes."
             )
         )
-        today = self._wms_snapshot_today()
-        created = self._create_snapshot(today, snapshot_type="daily")
+        created = 0
+        for company in self._wms_snapshot_companies():
+            snapshot = self.with_company(company)
+            today = snapshot._wms_snapshot_today()
+            company_created = snapshot._create_snapshot(today, snapshot_type="daily")
+            _logger.info(
+                "wms_stock_snapshot: daily cron of %s date=%s created=%d",
+                company.name,
+                today,
+                company_created,
+            )
+            created += company_created
         pruned = self._prune_daily_snapshots()
-        _logger.info(
-            "wms_stock_snapshot: daily cron date=%s created=%d pruned=%d",
-            today,
-            created,
-            pruned,
-        )
+        _logger.info("wms_stock_snapshot: daily cron pruned=%d", pruned)
         return created
 
     @api.model
@@ -964,6 +987,10 @@ class WmsStockSnapshot(models.Model):
         Resolved from the system parameter ``wms_stock_snapshot.alert_recipient_ids``
         (comma-separated ``res.partner`` ids); when unset or empty, the company
         partner receives the alert so that it is never silently dropped.
+
+        Le réglage est commun aux sociétés : un contact dont un utilisateur
+        n'est pas autorisé sur la société courante ne reçoit pas son alerte,
+        qui nomme ses clients ; il est journalisé.
         """
         raw = (
             self.env["ir.config_parameter"]
@@ -973,7 +1000,19 @@ class WmsStockSnapshot(models.Model):
         )
         ids = [int(tok) for tok in raw.replace(";", ",").split(",") if tok.strip().isdigit()]
         partners = self.env["res.partner"].browse(ids).exists()
-        return partners or self.env.company.partner_id
+        company = self.env.company
+        allowed = partners.sudo().with_context(active_test=True).filtered(
+            lambda partner: all(company in user.company_ids for user in partner.user_ids)
+        )
+        allowed = partners.browse(allowed.ids)
+        if partners - allowed:
+            _logger.info(
+                "wms_stock_snapshot: threshold alert of %s not sent to %s, who are "
+                "not allowed on this company",
+                company.name,
+                ", ".join((partners - allowed).sudo().mapped("display_name")),
+            )
+        return allowed or company.partner_id
 
     @api.model
     def _forfait_thresholds(self):
@@ -1047,9 +1086,13 @@ class WmsStockSnapshot(models.Model):
 
         For every owner whose stored pallets exceed the contract
         ``forfait_threshold``, email the Direction + Commercial recipients via
-        ``mail_template_threshold_alert``. One alert per owner per day: the
-        ``wms_stock_snapshot.threshold_alert_log`` parameter records the last
-        alert date per owner.
+        ``mail_template_threshold_alert``. One alert per owner per company per
+        day: the ``wms_stock_snapshot.threshold_alert_log`` parameter records
+        the last alert date per ``<company>-<owner>``.
+
+        Une tâche planifiée tourne sans sociétés autorisées : chaque société
+        qui a des forfaits est passée en revue sous elle-même, avec son jour
+        local, ses destinataires et son nom dans le courriel.
 
         :return: number of alerts sent
         """
@@ -1059,30 +1102,52 @@ class WmsStockSnapshot(models.Model):
                 "de seuil : elle écrit à la direction et au commercial."
             )
         )
-        thresholds = self._forfait_thresholds()
-        if not thresholds:
+        if "wms.tariff.config" not in self.env:
+            self._forfait_thresholds()  # journalise le saut
             return 0
-        today = fields.Date.to_string(self._wms_snapshot_today())
         params = self.env["ir.config_parameter"].sudo()
         try:
             log = json.loads(params.get_str(self.THRESHOLD_ALERT_LOG_PARAM, "{}") or "{}")
         except ValueError:
             log = {}
-        log = {owner_id: day for owner_id, day in log.items() if day == today}
+        companies = (
+            self.env["wms.tariff.config"]
+            .search([("tariff_model", "=", "forfait")])
+            .contract_id.company_id.sorted("id")
+        )
+        sent = 0
+        todays = set()
+        for company in companies:
+            alert = self.with_company(company)
+            today = fields.Date.to_string(alert._wms_snapshot_today())
+            todays.add(today)
+            sent += alert._wms_run_company_threshold_alert(log, today)
+        if not todays:
+            return 0
+        # Seules les alertes du jour servent encore.
+        log = {key: day for key, day in log.items() if day in todays}
+        params.set_str(self.THRESHOLD_ALERT_LOG_PARAM, json.dumps(log))
+        _logger.info("wms_stock_snapshot: threshold alert sent=%d", sent)
+        return sent
+
+    @api.model
+    def _wms_run_company_threshold_alert(self, log, today):
+        """L'alerte de seuil de la société courante ; note les envois dans ``log``."""
+        thresholds = self._forfait_thresholds()
+        if not thresholds:
+            return 0
+        company = self.env.company
         template = self.env.ref("wms_stock_snapshot.mail_template_threshold_alert")
         recipient_cmds = [(4, partner.id) for partner in self._alert_recipients()]
-
         sent = 0
         for owner, threshold in thresholds.items():
+            key = f"{company.id}-{owner.id}"
             count = self._active_pallet_count(owner)
-            if count <= threshold or log.get(str(owner.id)) == today:
+            if count <= threshold or log.get(key) == today:
                 continue
             template.with_context(
                 wms_pallet_count=count, wms_threshold=threshold
             ).send_mail(owner.id, email_values={"recipient_ids": recipient_cmds})
-            log[str(owner.id)] = today
+            log[key] = today
             sent += 1
-
-        params.set_str(self.THRESHOLD_ALERT_LOG_PARAM, json.dumps(log))
-        _logger.info("wms_stock_snapshot: threshold alert sent=%d", sent)
         return sent

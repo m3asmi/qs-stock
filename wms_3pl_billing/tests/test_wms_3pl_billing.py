@@ -19,6 +19,7 @@ import datetime
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests import Form, common, tagged
 
+from odoo.addons.wms_3pl_billing.models.contract_line import WMS_AMOUNT_QTY_TYPES
 from odoo.addons.wms_stock_snapshot.models.wms_stock_snapshot import (
     with_snapshot_creation_capability,
 )
@@ -254,6 +255,8 @@ class TestWmsBillingQuantity(common.TransactionCase):
             {
                 "name": "3PL Contract",
                 "partner_id": cls.partner.id,
+                # Un contrat qui facture la couverture a un taux positif.
+                "wms_risk_coverage_rate": 1.0,
             }
         )
         cls.contract.action_wms_validate()
@@ -268,7 +271,8 @@ class TestWmsBillingQuantity(common.TransactionCase):
                 "name": f"Test line {qty_type}",
                 "qty_type": qty_type,
                 "quantity": 1.0,
-                "price_unit": 260.0,
+                # Une ligne dont la quantité est un montant se facture à 1.
+                "price_unit": 1.0 if qty_type in WMS_AMOUNT_QTY_TYPES else 260.0,
                 "recurring_rule_type": "monthly",
                 "recurring_interval": 1,
                 "date_start": self.period_start,

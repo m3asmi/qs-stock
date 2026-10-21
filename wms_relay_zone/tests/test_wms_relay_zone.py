@@ -13,6 +13,8 @@ obligatoire.
 
 from datetime import datetime, timedelta
 
+from freezegun import freeze_time
+
 from odoo.exceptions import ValidationError
 from odoo.tests.common import TransactionCase, new_test_user
 
@@ -138,6 +140,19 @@ class TestPalletRelayAge(TestWmsRelayZoneBase):
         pallet.wms_relay_entered_at = datetime.now() - timedelta(days=3)
         self.assertEqual(pallet.wms_relay_since, 3)
         self.assertIsNotNone(pallet.wms_relay_since)
+
+    def test_age_counts_the_days_of_the_reader_time_zone(self):
+        """Entrée à 00:30 à Lagos (23:30 UTC la veille), lue le jour même : âge 0.
+
+        Le jour courant se lit dans le fuseau du lecteur ; le jour d'entrée se
+        lisait en UTC, et la palette vieillissait d'un jour dès son entrée.
+        """
+        pallet, _pkg = self._place_pallet(self.reception)
+        pallet.wms_relay_entered_at = datetime(2026, 10, 20, 23, 30)
+        with freeze_time("2026-10-21 10:00:00"):
+            pallet = pallet.with_context(tz="Africa/Lagos")
+            pallet._compute_wms_relay_since()
+            self.assertEqual(pallet.wms_relay_since, 0)
 
     def test_leaving_relay_zone_resets_age(self):
         pallet, pkg = self._place_pallet(self.reception)

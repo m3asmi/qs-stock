@@ -1233,6 +1233,36 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
         replacement = self._reverse_and_replace(invoice.with_user(dg))
         self.assertEqual(replacement.state, "draft")
 
+    def test_only_the_dg_reverses_and_replaces_a_3pl_invoice(self):
+        """« Extourner et créer une facture » comptabilise l'avoir total au
+        nom de l'approbation de la facture qu'il annule : le Resp. Admin et le
+        comptable, administrateurs comptables, ne le peuvent pas ; le DG oui."""
+        invoice, _expected = self._billed_may()
+        for login, extra in (
+            ("credit_rebill_resp_admin", ",wms_3pl_billing.group_resp_admin"),
+            ("credit_rebill_accountant", ""),
+        ):
+            user = new_test_user(
+                self.env,
+                login=login,
+                groups="base.group_user,account.group_account_manager" + extra,
+                company_id=self.env.company.id,
+            )
+            self.assertFalse(user.has_group("wms_3pl_billing.group_dg"))
+            with self.assertRaisesRegex(UserError, "Billing DG"):
+                self._reverse_and_replace(invoice.with_user(user))
+            self.assertFalse(invoice.reversal_move_ids, login)
+        dg = new_test_user(
+            self.env,
+            login="credit_rebill_dg_replace",
+            groups="base.group_user,account.group_account_manager,"
+            "wms_3pl_billing.group_dg",
+            company_id=self.env.company.id,
+        )
+        replacement = self._reverse_and_replace(invoice.with_user(dg))
+        self.assertEqual(replacement.state, "draft")
+        self.assertEqual(len(invoice.reversal_move_ids), 1)
+
     def test_a_never_posted_credit_note_stays_free(self):
         """A draft credit note of a 3PL invoice, never posted, is changed or
         deleted at will: it credits nothing yet."""

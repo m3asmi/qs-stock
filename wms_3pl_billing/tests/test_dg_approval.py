@@ -5,7 +5,7 @@ a checked 3PL invoice posts it (decision of 15 October 2026; CDC §8.3 step 8,
 §12.2)."""
 
 from odoo import Command
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests import tagged
 from odoo.tests.common import new_test_user
 
@@ -204,6 +204,33 @@ class TestDgApproval(TestWmsInvoiceGenerationBase):
             Move.search_count([("x_wms_contract_id", "=", draft_contract.id)]),
             "a draft contract is not billed",
         )
+
+    def test_only_the_dg_runs_the_month_end_billing(self):
+        """La facturation de fin de mois est réservée au DG et à sa tâche
+        planifiée, qui tourne en superutilisateur : ni le Resp. Admin ni le
+        comptable, administrateurs comptables, ne la lancent."""
+        self.contract.with_user(self.dg).action_wms_validate()
+        accountant = new_test_user(
+            self.env,
+            login="dg_approval_accountant",
+            groups="base.group_user,account.group_account_manager",
+            company_id=self.env.company.id,
+        )
+        Contract = self.env["contract.contract"]
+        Move = self.env["account.move"]
+        billed = [("x_wms_contract_id", "=", self.contract.id)]
+        for user in (self.finance, accountant):
+            with self.assertRaisesRegex(AccessError, "month-end billing"):
+                Contract.with_user(user).action_wms_billing_month_end()
+            self.assertFalse(Move.search_count(billed), user.login)
+
+        result = Contract.with_user(self.dg).action_wms_billing_month_end()
+
+        self.assertEqual(result["error_count"], 0)
+        self.assertTrue(Move.search_count(billed), "the DG bills the month")
+        cron = self.env.ref("wms_3pl_billing.ir_cron_wms_billing_month_end")
+        self.assertEqual(cron.code.strip(), "model.action_wms_billing_month_end()")
+        self.assertEqual(cron.user_id, self.env.ref("base.user_root"))
 
     # ── Invoice ────────────────────────────────────────────────────────────
 

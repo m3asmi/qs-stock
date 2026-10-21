@@ -1,7 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 import logging
-from datetime import datetime, time, timedelta
+from datetime import timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
@@ -734,11 +734,10 @@ class ContractLine(models.Model):
         if not owner:
             return 0.0
 
-        period_dt_start = fields.Datetime.from_string(
-            fields.Date.to_string(period_first_date) + " 00:00:00"
-        )
-        period_dt_end = fields.Datetime.from_string(
-            fields.Date.to_string(period_last_date) + " 23:59:59"
+        period_dt_start, period_dt_end = self.env[
+            "wms.billing.stock.basis"
+        ]._wms_period_bounds(
+            period_first_date, period_last_date, self.contract_id.company_id
         )
 
         # Validated receipts and deliveries; each picking once, whichever
@@ -888,14 +887,13 @@ class ContractLine(models.Model):
         if not owner:
             return 0.0
 
-        period_dt_start = fields.Datetime.from_string(
-            fields.Date.to_string(period_first_date) + " 00:00:00"
-        )
-        period_dt_end = fields.Datetime.from_string(
-            fields.Date.to_string(period_last_date) + " 23:59:59"
+        period_dt_start, period_dt_end = self.env[
+            "wms.billing.stock.basis"
+        ]._wms_period_bounds(
+            period_first_date, period_last_date, self.contract_id.company_id
         )
 
-        pallets = self.env["wms.pallet"].search(
+        pallets =self.env["wms.pallet"].search(
             [
                 ("owner_id", "=", owner.id),
                 ("company_id", "=", self.contract_id.company_id.id),
@@ -1523,9 +1521,18 @@ class ContractLine(models.Model):
         line = self.with_company(self.contract_id.company_id)
         line._check_contract_validated()
         is_service = line.qty_type == "wms_service"
+        Basis = self.env["wms.billing.stock.basis"]
 
         def month_of(item):
-            day = item.date if is_service else item.reception_datetime.date()
+            # Le mois métier de la réception, celui dont la période l'aurait
+            # facturée (``wms.billing.stock.basis._wms_period_bounds``).
+            day = (
+                item.date
+                if is_service
+                else Basis._wms_business_date(
+                    item.reception_datetime, line.contract_id.company_id
+                )
+            )
             return day.replace(day=1)
 
         months = []
@@ -1651,15 +1658,19 @@ class ContractLine(models.Model):
         owner = self._get_owner()
         if not owner:
             return self.env["wms.pallet"]
+        company = self.contract_id.company_id
+        Basis = self.env["wms.billing.stock.basis"]
         domain = [
             ("owner_id", "=", owner.id),
-            ("company_id", "=", self.contract_id.company_id.id),
+            ("company_id", "=", company.id),
             ("state", "in", WMS_PALLET_RECEIVED_STATES),
             ("risk_coverage_invoiced", "=", False),
-            ("reception_datetime", "<", datetime.combine(before, time.min)),
+            ("reception_datetime", "<", Basis._wms_day_start(before, company)),
         ]
         if since:
-            domain.append(("reception_datetime", ">=", datetime.combine(since, time.min)))
+            domain.append(
+                ("reception_datetime", ">=", Basis._wms_day_start(since, company))
+            )
         return self.env["wms.pallet"].search(domain)
 
     def _qty_services(self, period_first_date, period_last_date):

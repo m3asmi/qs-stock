@@ -365,6 +365,9 @@ class TestWmsServiceZeroGuardRegression(ServiceAccessoireMixin):
         self.zero_contract = self._service_contract(
             "QA Zero Guard Contract", self.zero_owner
         )
+        # Un contrat qui facture la couverture a un taux positif : la
+        # quantité reste nulle faute de palettes, pas faute de taux.
+        self.zero_contract.wms_risk_coverage_rate = 1.0
         for tariff_model, values in (
             ("storage", {"rate_storage": 10.0, "late_rule": "none"}),
             ("handling", {"rate_handling_in": 20.0, "rate_handling_out": 20.0}),

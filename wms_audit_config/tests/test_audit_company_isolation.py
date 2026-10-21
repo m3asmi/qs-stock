@@ -154,6 +154,25 @@ class TestAuditCompanyIsolation(TransactionCase):
         )
         self.assertEqual(seen, log)
 
+    def test_export_log_ignores_the_context_company(self):
+        """Une trace d'export (sans enregistrement) reste partagée, même
+        créée sous une société par défaut dans le contexte."""
+        log = (
+            self.env["auditlog.log"]
+            .with_context(default_company_id=self.company_b.id)
+            .create(
+                {
+                    "model_id": self.env.ref("contract.model_contract_line").id,
+                    "method": "export_data",
+                }
+            )
+        )
+        self.assertFalse(log.company_id)
+        seen = self.env["auditlog.log"].with_user(self.billing_a).search(
+            [("id", "=", log.id)]
+        )
+        self.assertEqual(seen, log)
+
     def test_flat_line_view_is_isolated_too(self):
         if "auditlog.log.line.view" not in self.env:
             self.skipTest("auditlog.log.line.view absent")

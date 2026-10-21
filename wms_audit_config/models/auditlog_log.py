@@ -25,11 +25,15 @@ class AuditlogLog(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        # Toujours explicite : sinon une clé `default_company_id` du contexte
+        # donnerait une société à une trace sans enregistrement (export).
         for vals in vals_list:
-            if "company_id" not in vals and vals.get("model_id") and vals.get("res_id"):
-                vals["company_id"] = self._audited_company_id(
-                    vals["model_id"], vals["res_id"]
-                )
+            if "company_id" not in vals:
+                vals["company_id"] = (
+                    vals.get("model_id")
+                    and vals.get("res_id")
+                    and self._audited_company_id(vals["model_id"], vals["res_id"])
+                ) or False
         return super().create(vals_list)
 
     @api.model

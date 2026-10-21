@@ -592,7 +592,32 @@ class WmsReorgPlan(models.Model):
     # Exécution — transferts internes scannés
     # ------------------------------------------------------------------
 
+    def _wms_source_warehouse(self, location):
+        """Entrepôt dont le type interne porte un mouvement parti de ``location``."""
+        return location.warehouse_id or self.env["stock.warehouse"].search(
+            [("company_id", "=", self.company_id.id)], limit=1
+        )
+
     def _wms_create_transfer_picking(self, lines):
+        """Un transfert interne par entrepôt source, une ligne par palette.
+
+        Un plan est propre à une société : ses lignes peuvent couvrir
+        plusieurs entrepôts, et chaque mouvement passe par le type interne
+        de l'entrepôt de son emplacement source.
+        """
+        self.ensure_one()
+        by_warehouse = {}
+        for line in lines:
+            warehouse = self._wms_source_warehouse(line.source_location_id)
+            by_warehouse[warehouse] = by_warehouse.get(warehouse, line.browse()) | line
+        pickings = self.env["stock.picking"]
+        for warehouse, warehouse_lines in by_warehouse.items():
+            pickings |= self._wms_create_warehouse_picking(
+                warehouse, warehouse_lines
+            )
+        return pickings
+
+    def _wms_create_warehouse_picking(self, warehouse, lines):
         """Crée un transfert interne unique portant une ligne par palette.
 
         INV-124 : type ``internal`` exclusivement — jamais un mouvement
@@ -607,9 +632,6 @@ class WmsReorgPlan(models.Model):
         """
         self.ensure_one()
         source = lines[0].source_location_id
-        warehouse = source.warehouse_id or self.env["stock.warehouse"].search(
-            [("company_id", "=", self.company_id.id)], limit=1
-        )
         picking_type = warehouse.int_type_id
         if not picking_type:
             raise UserError(

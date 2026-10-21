@@ -13,7 +13,6 @@ listed, not only the one nearest to expiry. DLC is read from
 recalculated here (Regression 4).
 """
 import logging
-from datetime import date
 
 from odoo import models
 
@@ -27,10 +26,19 @@ class WmsDashboardMonthEndReport(models.AbstractModel):
     _inherit = "report.report_xlsx.abstract"
     _description = "Month-End Inventory Report"
 
+    def _month_end_date(self):
+        """Jour local de la société, celui qui date le relevé de stock.
+
+        ``date.today()`` rend le jour du serveur (UTC) : une clôture tirée à
+        0 h 30 à Casablanca était datée de la veille.
+        """
+        return self.env["wms.stock.snapshot"]._wms_snapshot_today()
+
     def _get_lot_lines(self, owner_id, only_in_stock):
         domain = [("owner_id", "=", owner_id)]
         if only_in_stock:
-            domain.append(("pallet_id.state", "not in", ["shipped", "depleted", "cancelled"]))
+            # Palette reçue et rangée : un brouillon n'est pas en stock.
+            domain.append(("pallet_id.state", "=", "stored"))
         return self.env["wms.pallet.lot"].search(
             domain, order="product_id, lot_id, expiry_date"
         )
@@ -50,7 +58,7 @@ class WmsDashboardMonthEndReport(models.AbstractModel):
             "owner": owner,
             "owner_name": owner_name,
             "only_in_stock": only_in_stock,
-            "month_end_date": date.today().isoformat(),
+            "month_end_date": self._month_end_date().isoformat(),
             "data": data or {},
         }
 
@@ -79,7 +87,7 @@ class WmsDashboardMonthEndReport(models.AbstractModel):
         row = 0
         sheet.write(
             row, 0,
-            f"Inventaire fin de mois ({date.today().isoformat()}) — "
+            f"Inventaire fin de mois ({self._month_end_date().isoformat()}) — "
             f"Client: {owner_name}",
             bold,
         )

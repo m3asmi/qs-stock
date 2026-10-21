@@ -23,7 +23,9 @@ class WmsDashboardPalletReport(models.AbstractModel):
     def _get_pallets(self, owner_id, only_in_stock):
         domain = [("owner_id", "=", owner_id)]
         if only_in_stock:
-            domain.append(("state", "not in", ["shipped", "depleted", "cancelled"]))
+            # En stock = reçue et rangée. Une palette annoncée, jamais reçue
+            # (brouillon), n'entre dans aucune base (décision du 9 octobre 2026).
+            domain.append(("state", "=", "stored"))
         return self.env["wms.pallet"].search(domain, order="lot_id, name")
 
     def _get_report_values(self, docids, data=None):
@@ -57,7 +59,7 @@ class WmsDashboardPalletReport(models.AbstractModel):
         sheet.set_column(0, 0, 20)  # Palette
         sheet.set_column(1, 1, 20)  # Lot
         sheet.set_column(2, 2, 40)  # Article
-        sheet.set_column(3, 3, 15)  # Cartons
+        sheet.set_column(3, 3, 15)  # Cartons restants
         sheet.set_column(4, 4, 15)  # Entamée
         sheet.set_column(5, 5, 15)  # DLC
         sheet.set_column(6, 6, 30)  # Emplacement
@@ -66,7 +68,9 @@ class WmsDashboardPalletReport(models.AbstractModel):
         sheet.write(row, 0, f"Palettes / Lots — Client: {owner_name}", bold)
         row += 2
 
-        headers = ["Palette", "Lot", "Article", "Cartons", "Entamée", "DLC", "Emplacement"]
+        headers = [
+            "Palette", "Lot", "Article", "Cartons restants", "Entamée", "DLC", "Emplacement",
+        ]
         for col, header in enumerate(headers):
             sheet.write(row, col, header, bold)
         row += 1
@@ -79,7 +83,9 @@ class WmsDashboardPalletReport(models.AbstractModel):
             sheet.write(row, 0, pallet.name)
             sheet.write(row, 1, pallet.lot_id.name or "")
             sheet.write(row, 2, pallet.product_id.display_name)
-            sheet.write(row, 3, pallet.carton_qty, number_fmt)
+            # Les cartons encore sur la palette : une palette entamée ne porte
+            # plus ceux qu'elle a reçus.
+            sheet.write(row, 3, pallet.residual_carton_qty, number_fmt)
             sheet.write(row, 4, "Oui" if pallet.is_open else "Non")
             if pallet.expiry_date:
                 sheet.write_datetime(row, 5, pallet.expiry_date, date_fmt)

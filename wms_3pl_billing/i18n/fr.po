@@ -1520,6 +1520,30 @@ msgstr ""
 
 #. module: wms_3pl_billing
 #. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_pallet_valuation.py:0
+msgid ""
+"Risk coverage can only be released by a change of client once its invoice is "
+"fully credited."
+msgstr ""
+"La couverture du risque n'est rendue à la facturation par un changement de "
+"client qu'une fois sa facture entièrement créditée."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_pallet_valuation.py:0
+msgid ""
+"The risk coverage of pallet %(pallet)s is billed to %(client)s on invoice "
+"%(invoice)s, which is not credited: its client cannot change. Credit that "
+"invoice first (or cancel it if it is a draft that was never posted), then "
+"change the client."
+msgstr ""
+"La couverture du risque de la palette %(pallet)s est facturée à %(client)s "
+"sur la facture %(invoice)s, qui n'est pas créditée : son client ne peut pas "
+"changer. Établissez d'abord un avoir de cette facture (ou annulez-la si c'est "
+"un brouillon jamais comptabilisé), puis changez le client."
+
+#. module: wms_3pl_billing
+#. odoo-python
 #: code:addons/wms_3pl_billing/models/contract_line.py:0
 msgid ""
 "Contract '%(contract)s' has a forfait line but no validated forfait tariff "

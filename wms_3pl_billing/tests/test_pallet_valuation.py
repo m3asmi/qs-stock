@@ -1062,8 +1062,8 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
 
     def test_invoiced_pallet_keeps_its_billed_amount_after_an_edit(self):
         """Une palette facturée garde le montant que porte sa facture : ni la
-        valeur corrigée par un profil habilité, ni le client corrigé par un
-        responsable du stock ne réécrivent sa couverture."""
+        valeur corrigée par un profil habilité, ni une correction du client
+        par un responsable du stock ne réécrivent sa couverture."""
         pallet = self._invoiced_pallet()
         line = pallet.risk_coverage_invoice_line_id
         billed = line.quantity * line.price_unit
@@ -1074,15 +1074,207 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
         self.assertAlmostEqual(pallet.declared_value, 800.0 * 71.0, places=2)
         self.assertAlmostEqual(pallet.risk_coverage_amount, billed, places=2)
 
-        # Le nouveau client, sans contrat, prendrait le taux de la société.
+        # Le nouveau client, sans contrat, prendrait le taux de la société ;
+        # tant que la facture n'est pas créditée, la correction est refusée.
         self.env.company.wms_taux_assurance = 0.5
         manager = self._stock_user(
             "wms_frozen_amount_manager@example.com", manager=True
         )
         other = self.env["res.partner"].create({"name": "Autre client"})
         pallet.with_user(manager).write({"state": "draft"})
-        pallet.with_user(manager).write({"owner_id": other.id})
+        with self.assertRaises(UserError):
+            pallet.with_user(manager).write({"owner_id": other.id})
         self.assertAlmostEqual(pallet.risk_coverage_amount, billed, places=2)
+
+    # ── Client d'une palette dont la couverture est facturée ──
+
+    def _approve(self, move):
+        move.action_wms_invoice_validate()
+        move.action_wms_invoice_confirm()
+        self.assertEqual(move.state, "posted")
+
+    def _credit(self, move, ratio=1.0):
+        """Un avoir comptabilisé, du total de la facture ou d'une part."""
+        refund = move._reverse_moves()
+        if ratio != 1.0:
+            for refund_line in refund.invoice_line_ids:
+                refund_line.quantity = refund_line.quantity * ratio
+        self._approve(refund)
+        self.assertEqual(move._wms_is_fully_reversed(), ratio == 1.0)
+        return refund
+
+    def _manager_reopening(self, pallet, login):
+        """Seul un responsable du stock ramène une palette reçue en brouillon,
+        ce qui rouvre son client (``wms_pallet``)."""
+        manager = self._stock_user(login, manager=True)
+        pallet.with_user(manager).write({"state": "draft"})
+        return pallet.with_user(manager)
+
+    def test_client_change_refused_while_coverage_invoiced(self):
+        """Facturée au client A, la couverture y reste : changer le client de
+        la palette tant que la facture n'est pas créditée laisserait la
+        couverture sur A, et B ne serait jamais facturé."""
+        pallet = self._invoiced_pallet()
+        move = pallet.risk_coverage_invoice_line_id.move_id
+        client_b = self.env["res.partner"].create({"name": "Client B"})
+        as_manager = self._manager_reopening(
+            pallet, "wms_owner_lock_manager@example.com"
+        )
+        with self.assertRaisesRegex(UserError, "Credit that invoice first"):
+            as_manager.write({"owner_id": client_b.id})
+        self._approve(move)
+        with self.assertRaisesRegex(UserError, "Credit that invoice first"):
+            as_manager.write({"owner_id": client_b.id})
+        # Un avoir partiel ne crédite pas la couverture entière.
+        self._credit(move, ratio=0.5)
+        with self.assertRaisesRegex(UserError, "Credit that invoice first"):
+            as_manager.write({"owner_id": client_b.id})
+        self.assertEqual(pallet.owner_id, self.owner)
+        line = pallet.risk_coverage_invoice_line_id
+        # Le même client réécrit ne change rien et passe.
+        as_manager.write({"owner_id": self.owner.id})
+        # Le superutilisateur n'est pas arrêté, comme aux autres gardes ; sans
+        # avoir entier, la couverture reste réglée par la facture de A.
+        pallet.sudo().write({"owner_id": client_b.id})
+        self.assertEqual(pallet.owner_id, client_b)
+        self.assertTrue(pallet.risk_coverage_invoiced)
+        self.assertEqual(pallet.risk_coverage_invoice_line_id, line)
+
+    def _client_contract(self, client, rate):
+        """Un contrat validé de ``client`` qui facture la couverture au taux
+        ``rate`` depuis janvier, et sa ligne de couverture."""
+        contract = self.env["contract.contract"].create(
+            {
+                "name": "Contrat %s" % client.name,
+                "partner_id": client.id,
+                "company_id": self.env.company.id,
+                "wms_risk_coverage_rate": rate,
+            }
+        )
+        contract.action_wms_validate()
+        tariff = self.env["wms.tariff.config"].create(
+            {
+                "contract_id": contract.id,
+                "tariff_model": "insurance",
+                "rate_insurance": rate,
+            }
+        )
+        tariff.action_validate()
+        return contract, self._insurance_line(contract=contract)
+
+    def test_client_change_after_credit_note_bills_the_new_client(self):
+        """Facture de A créditée en entier : le client se corrige, la
+        couverture quitte la facture de A et revient à la facturation, au
+        taux du contrat de B, que sa fin de mois facture."""
+        pallet = self._invoiced_pallet()
+        line = pallet.risk_coverage_invoice_line_id
+        move = line.move_id
+        billed_qty = line.quantity
+        self._approve(move)
+        refund = self._credit(move)
+        client_b = self.env["res.partner"].create({"name": "Client B"})
+        contract_b, line_b = self._client_contract(client_b, 0.25)
+        as_manager = self._manager_reopening(
+            pallet, "wms_owner_credited_manager@example.com"
+        )
+        as_manager.write({"owner_id": client_b.id})
+        as_manager.write({"state": "stored"})
+
+        self.assertEqual(pallet.owner_id, client_b)
+        self.assertFalse(pallet.risk_coverage_invoiced)
+        self.assertFalse(pallet.risk_coverage_invoice_line_id)
+        # Rendue au calcul : 800 kg × 70 = 56 000, au taux de B (0,25 %).
+        self.assertAlmostEqual(pallet.risk_coverage_amount, 140.0, places=2)
+
+        # La facture créditée de A n'est pas touchée.
+        self.assertTrue(line.exists())
+        self.assertEqual(line.quantity, billed_qty)
+        self.assertEqual((move.state, refund.state), ("posted", "posted"))
+        self.assertTrue(move._wms_is_fully_reversed())
+        with self.assertRaises(UserError):
+            move.button_draft()
+
+        # La fin de mois suivante de B la prend en retard.
+        self.assertIn(pallet, line_b._wms_late_items(datetime.date(2026, 2, 1)))
+        # Et la facture de B pour janvier la couvre, à son montant.
+        move_b = self.env["contract.contract"]._generate_invoice_draft(
+            contract_b, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31)
+        )
+        risk_b = move_b.invoice_line_ids.filtered(
+            lambda invoice_line: invoice_line.contract_line_id == line_b
+        )
+        self.assertAlmostEqual(risk_b.quantity, 140.0, places=2)
+        pallet.invalidate_recordset()
+        self.assertTrue(pallet.risk_coverage_invoiced)
+        self.assertEqual(pallet.risk_coverage_invoice_line_id, risk_b)
+
+    def test_credited_release_requires_a_link_on_every_pallet(self):
+        """La libération après avoir entier vérifie chaque palette : une
+        palette sans ligne de facture, mêlée à une palette créditée, la fait
+        refuser."""
+        pallet = self._invoiced_pallet()
+        move = pallet.risk_coverage_invoice_line_id.move_id
+        self._approve(move)
+        self._credit(move)
+        unlinked = self._received_pallet(
+            valuation_mode="weight", weight=800.0, unit_price_kg=70.0
+        )
+        release = {
+            "risk_coverage_invoiced": False,
+            "risk_coverage_invoice_line_id": False,
+        }
+        pallet._wms_check_credited_risk_coverage_release(release)
+        with self.assertRaises(UserError):
+            (pallet | unlinked)._wms_check_credited_risk_coverage_release(release)
+
+    def test_draft_release_requires_a_link_on_every_pallet(self):
+        """La libération d'un brouillon jamais comptabilisé vérifie aussi
+        chaque palette : une palette sans ligne de facture la fait refuser."""
+        pallet = self._invoiced_pallet()
+        self.assertTrue(
+            pallet.risk_coverage_invoice_line_id.move_id._wms_is_never_posted_draft()
+        )
+        unlinked = self._received_pallet(
+            valuation_mode="weight", weight=800.0, unit_price_kg=70.0
+        )
+        release = {
+            "risk_coverage_invoiced": False,
+            "risk_coverage_invoice_line_id": False,
+        }
+        pallet._wms_check_risk_coverage_release(release)
+        with self.assertRaises(UserError):
+            (pallet | unlinked)._wms_check_risk_coverage_release(release)
+
+    def test_client_change_refusal_hides_another_company_pallet(self):
+        """Un responsable d'une autre société qui change le client d'une
+        palette facturée reçoit un refus d'accès, pas le refus qui nomme la
+        palette, son client et sa facture."""
+        pallet = self._invoiced_pallet()
+        invoice = pallet.risk_coverage_invoice_line_id.move_id
+        other = self.env["res.company"].create({"name": "Other WMS company"})
+        outsider = self._stock_user("wms_owner_other_company", manager=True)
+        outsider.write({"company_ids": [(6, 0, other.ids)], "company_id": other.id})
+        client_b = self.env["res.partner"].create({"name": "Client B"})
+        with self.assertRaises(AccessError) as caught:
+            pallet.with_user(outsider).with_context(
+                allowed_company_ids=other.ids
+            ).write({"owner_id": client_b.id})
+        message = str(caught.exception)
+        self.assertNotIn(invoice.display_name, message)
+        self.assertNotIn(self.owner.display_name, message)
+        self.assertEqual(pallet.owner_id, self.owner)
+
+    def test_client_change_allowed_when_coverage_never_invoiced(self):
+        pallet = self._received_pallet(
+            valuation_mode="weight", weight=800.0, unit_price_kg=70.0
+        )
+        self.assertFalse(pallet.risk_coverage_invoice_line_id)
+        client_b = self.env["res.partner"].create({"name": "Client B"})
+        as_manager = self._manager_reopening(
+            pallet, "wms_owner_unbilled_manager@example.com"
+        )
+        as_manager.write({"owner_id": client_b.id})
+        self.assertEqual(pallet.owner_id, client_b)
 
     def test_edit_before_invoicing_is_never_restricted(self):
         pallet = self._pallet(

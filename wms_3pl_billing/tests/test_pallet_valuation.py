@@ -582,6 +582,34 @@ class TestWmsRiskRateFromContract(TestWmsPalletValuationBase):
         self.assertAlmostEqual(line.quantity * line.price_unit, 25.0, places=2)
         self.assertAlmostEqual(pallet.risk_coverage_amount, 25.0, places=2)
 
+    def test_reception_insurance_follows_the_billed_coverage(self):
+        """L'assurance estimée d'une réception est la couverture de ses
+        palettes, aussi quand la facturation relit le taux du contrat."""
+        self.contract.wms_risk_coverage_rate = 0.5
+        picking_type = self.env["stock.picking.type"].search(
+            [("code", "=", "incoming"), ("company_id", "=", self.env.company.id)],
+            limit=1,
+        )
+        picking = self.env["stock.picking"].create(
+            {"picking_type_id": picking_type.id, "owner_id": self.owner.id}
+        )
+        pallet = self._received_pallet(
+            valuation_mode="declared_value",
+            declared_value=10000.0,
+            picking_id=picking.id,
+        )
+        # Sans tarif de couverture du contrat, le taux de la société.
+        self.assertAlmostEqual(picking.wms_montant_assurance, 17.0, places=2)
+        self._tariff("insurance", rate_insurance=0.5)
+        self._insurance_line(date_start=datetime.date(2026, 1, 1))
+
+        line = self._bill_january(self.contract)
+
+        self.assertAlmostEqual(pallet.risk_coverage_amount, 50.0, places=2)
+        self.assertAlmostEqual(
+            picking.wms_montant_assurance, line.quantity * line.price_unit, places=2
+        )
+
     def test_contract_without_its_own_rate_bills_the_company_rate(self):
         # Écrit par l'ancien nom, que la couche client écrit encore : il mène
         # au taux des paramètres, la seule source.
@@ -1015,6 +1043,30 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
         )
         pallet.with_user(authorized).write({"unit_price_kg": 71.0})
         self.assertAlmostEqual(pallet.unit_price_kg, 71.0, places=2)
+
+    def test_invoiced_pallet_keeps_its_billed_amount_after_an_edit(self):
+        """Une palette facturée garde le montant que porte sa facture : ni la
+        valeur corrigée par un profil habilité, ni le client corrigé par un
+        responsable du stock ne réécrivent sa couverture."""
+        pallet = self._invoiced_pallet()
+        line = pallet.risk_coverage_invoice_line_id
+        billed = line.quantity * line.price_unit
+        authorized = self._stock_user(
+            "wms_frozen_amount_task055@example.com", authorized=True
+        )
+        pallet.with_user(authorized).write({"unit_price_kg": 71.0})
+        self.assertAlmostEqual(pallet.declared_value, 800.0 * 71.0, places=2)
+        self.assertAlmostEqual(pallet.risk_coverage_amount, billed, places=2)
+
+        # Le nouveau client, sans contrat, prendrait le taux de la société.
+        self.env.company.wms_taux_assurance = 0.5
+        manager = self._stock_user(
+            "wms_frozen_amount_manager@example.com", manager=True
+        )
+        other = self.env["res.partner"].create({"name": "Autre client"})
+        pallet.with_user(manager).write({"state": "draft"})
+        pallet.with_user(manager).write({"owner_id": other.id})
+        self.assertAlmostEqual(pallet.risk_coverage_amount, billed, places=2)
 
     def test_edit_before_invoicing_is_never_restricted(self):
         pallet = self._pallet(

@@ -52,6 +52,12 @@ msgid "A pallet must hold at least one carton."
 msgstr "Une palette doit contenir au moins un carton."
 
 #. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "A pallet is always valued in its company's currency."
+msgstr "Une palette est toujours valorisée dans la devise de sa société."
+
+#. module: wms_pallet
 #: model:ir.model.constraint,message:wms_pallet.constraint_wms_pallet_name_uniq
 msgid "A pallet reference must be unique across the whole database."
 msgstr "La référence de palette doit être unique dans toute la base de données."

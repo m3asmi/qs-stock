@@ -9,6 +9,7 @@ INV-129 (le lien demande ↔ picking survit à la validation).
 
 from datetime import date
 
+from odoo import fields
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests import Form
 from odoo.tests.common import tagged
@@ -142,6 +143,19 @@ class TestOutboundFlow(OutboundRequestCase):
         self.assertEqual(len(picking.move_ids), 1)
         self.assertEqual(picking.move_ids.product_uom_qty, 10)
         self.assertEqual(request.line_ids.move_id, picking.move_ids)
+
+    def test_picking_is_planned_on_the_requested_day(self):
+        """Le bon est planifié le jour demandé, lu dans le fuseau de la société,
+        et chaque mouvement porte cette date : sans elle, Odoo replanifiait le
+        bon à l'heure de sa génération."""
+        self.env.company.partner_id.tz = "America/Bogota"
+        request = self._shared_request()
+        picking = request.action_generate_picking()
+        local = fields.Datetime.context_timestamp(
+            picking.with_context(tz="America/Bogota"), picking.scheduled_date
+        )
+        self.assertEqual(local.date(), date(2026, 9, 7))
+        self.assertEqual(set(picking.move_ids.mapped("date")), {picking.scheduled_date})
 
     def test_picking_carries_the_requested_strategy(self):
         request = self._shared_request(strategy="fifo")

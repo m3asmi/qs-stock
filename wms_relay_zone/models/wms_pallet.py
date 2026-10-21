@@ -48,7 +48,11 @@ class WmsPallet(models.Model):
         today = fields.Date.context_today(self)
         for pallet in self:
             if pallet._wms_is_in_relay_zone() and pallet.wms_relay_entered_at:
-                delta = (today - pallet.wms_relay_entered_at.date()).days
+                # Le jour d'entrée dans le même fuseau que le jour courant : son
+                # jour UTC vieillissait d'un jour une palette entrée après minuit
+                # local dans un fuseau en avance sur UTC.
+                entered = fields.Date.context_today(self, pallet.wms_relay_entered_at)
+                delta = (today - entered).days
                 pallet.wms_relay_since = max(int(delta), 0)
             else:
                 pallet.wms_relay_since = 0

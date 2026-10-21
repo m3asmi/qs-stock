@@ -599,9 +599,27 @@ class WmsReorgPlan(models.Model):
         sortant, jamais de facturation. Le colis (``stock.package``) est
         préservé d'un bout à l'autre du transfert : c'est la palette entière
         qui change d'emplacement, pas son contenu.
+
+        Chaque mouvement porte ses lignes, tirées des quants du colis à
+        l'emplacement source (lot, propriétaire, colis) : aucune réservation
+        libre, qui prendrait le lot le plus ancien ou le stock d'un autre
+        client rangé dans le même emplacement.
         """
         self.ensure_one()
-        picking_type = self.env.ref("stock.picking_type_internal")
+        source = lines[0].source_location_id
+        warehouse = source.warehouse_id or self.env["stock.warehouse"].search(
+            [("company_id", "=", self.company_id.id)], limit=1
+        )
+        picking_type = warehouse.int_type_id
+        if not picking_type:
+            raise UserError(
+                _(
+                    "Aucun type d'opération interne pour l'entrepôt de "
+                    "%(location)s (plan %(name)s).",
+                    location=source.display_name,
+                    name=self.name,
+                )
+            )
         picking = self.env["stock.picking"].create(
             {
                 "picking_type_id": picking_type.id,
@@ -613,34 +631,66 @@ class WmsReorgPlan(models.Model):
         )
         for line in lines:
             pallet = line.pallet_id
-            qty = (
-                sum(pallet.package_id.quant_ids.mapped("quantity"))
-                or pallet.carton_qty
-                or 1.0
+            quants = pallet.package_id.quant_ids.filtered(
+                lambda q, line=line: q.location_id == line.source_location_id
+                and q.product_id == pallet.product_id
+                and q.quantity > 0
             )
+            if not quants:
+                raise UserError(
+                    _(
+                        "La palette %(pallet)s n'est plus en %(location)s : "
+                        "le plan %(name)s est périmé, générez-en un nouveau.",
+                        pallet=pallet.display_name,
+                        location=line.source_location_id.display_name,
+                        name=self.name,
+                    )
+                )
+            # Les lignes créées réservent le quant entier sans contrôler la
+            # disponibilité : une palette déjà réservée en partie par un
+            # autre transfert serait réservée deux fois.
+            if any(
+                pallet.product_id.uom_id.compare(quant.reserved_quantity, 0) > 0
+                for quant in quants
+            ):
+                raise UserError(
+                    _(
+                        "La palette %(pallet)s est déjà réservée par un autre "
+                        "transfert : le plan %(name)s ne peut pas la déplacer.",
+                        pallet=pallet.display_name,
+                        name=self.name,
+                    )
+                )
             move = self.env["stock.move"].create(
                 {
                     "picking_id": picking.id,
                     "product_id": pallet.product_id.id,
                     "uom_id": pallet.product_id.uom_id.id,
-                    "product_uom_qty": qty,
+                    "product_uom_qty": sum(quants.mapped("quantity")),
                     "location_id": line.source_location_id.id,
                     "location_dest_id": line.dest_location_id.id,
                     "company_id": self.company_id.id,
+                    # Le colis reste le même en source et en destination :
+                    # ce transfert relocalise la palette, il ne la dépaquète
+                    # pas (contrairement à une sortie qui vide le colis, cf.
+                    # wms_pallet).
+                    "move_line_ids": [
+                        Command.create(
+                            {
+                                "picking_id": picking.id,
+                                "quant_id": quant.id,
+                                "quantity": quant.quantity,
+                                "location_dest_id": line.dest_location_id.id,
+                                "result_package_id": pallet.package_id.id,
+                            }
+                        )
+                        for quant in quants
+                    ],
                 }
             )
             line.move_id = move.id
         picking.action_confirm()
+        # Les lignes réservent déjà tout : rien de plus n'est pris, l'appel
+        # ne fait que confirmer l'état « prêt » des mouvements.
         picking.action_assign()
-        for line in lines:
-            # Le colis reste le même en source et en destination : ce
-            # transfert relocalise la palette, il ne la dépaquète pas
-            # (contrairement à une sortie qui vide le colis, cf. wms_pallet).
-            package_id = line.pallet_id.package_id.id
-            line.move_id.move_line_ids.write(
-                {
-                    "package_id": package_id,
-                    "result_package_id": package_id,
-                }
-            )
         return picking

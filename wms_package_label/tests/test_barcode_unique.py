@@ -7,11 +7,8 @@ generated or not: with a base of 0 every package got the same code, and two
 labels scanned as one pallet.
 """
 
-from psycopg2 import IntegrityError
-
 from odoo.exceptions import UserError
 from odoo.tests.common import TransactionCase
-from odoo.tools import mute_logger
 
 
 class TestBarcodeUnique(TransactionCase):
@@ -42,24 +39,10 @@ class TestBarcodeUnique(TransactionCase):
             second.generate_barcode()
         self.assertEqual(second.name, "UNIQ-LBL-4")
 
-    def test_database_refuses_a_shared_generated_reference(self):
-        """What a concurrent generation would write past the search: two rules
-        with one pattern, or two transactions that cannot see each other."""
-        first, second = self._packages("UNIQ-LBL-6", "UNIQ-LBL-7")
-        first.generate_barcode()
-        with (
-            self.assertRaises(IntegrityError),
-            mute_logger("odoo.sql_db"),
-            self.env.cr.savepoint(),
-        ):
-            second.name = first.name
-            second.flush_recordset(["name"])
-
-    def test_packages_without_rule_keep_a_free_reference(self):
-        packages = self.env["stock.package"].create(
-            [{"name": "UNIQ-LBL-FREE"}, {"name": "UNIQ-LBL-FREE"}]
-        )
-        packages.flush_recordset(["name"])
+    def test_a_rule_on_packages_sharing_a_typed_reference_is_accepted(self):
+        """Only generation is checked: a reference typed by hand stays free."""
+        packages = self._packages("UNIQ-LBL-FREE", "UNIQ-LBL-FREE")
+        packages.flush_recordset()
         self.assertEqual(set(packages.mapped("name")), {"UNIQ-LBL-FREE"})
 
     def test_regenerating_its_own_code_is_allowed(self):

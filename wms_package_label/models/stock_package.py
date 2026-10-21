@@ -9,6 +9,7 @@ from reportlab.graphics.barcode.qrencoder import QR8bitByte, QRECI
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.tools import SQL
 from odoo.tools.image import image_data_uri
 
 # CE-19 note: the model was renamed from stock.quant.package to stock.package
@@ -50,15 +51,6 @@ def _wms_qr_quantity(quantity):
 class StockPackage(models.Model):
     _name = "stock.package"
     _inherit = ["stock.package", "barcode.generate.mixin"]
-
-    # Two concurrent generations cannot see each other's code, whatever their
-    # rules: the database refuses the second. Packages without a rule keep the
-    # native freedom of their reference. On a database that already holds such
-    # duplicates, Odoo logs the index as not added and the upgrade goes on.
-    _wms_generated_name_unique = models.UniqueIndex(
-        "(name) WHERE barcode_rule_id IS NOT NULL",
-        "Two packages with a barcode rule cannot carry the same reference.",
-    )
 
     # barcode_rule_id and barcode_base are provided by barcode.generate.mixin.
     # generate_type is a related on barcode_rule_id.generate_type (from mixin).
@@ -105,10 +97,21 @@ class StockPackage(models.Model):
         """Refuse a code another package already carries as its reference.
 
         The search flushes the codes written earlier in the same batch, so
-        two packages of one batch are compared too. Concurrent generations
-        are left to the unique index above.
+        two packages of one batch are compared too. Generations are
+        serialised: each first writes the rows of every rule packages use
+        (two rules may share a pattern), so a concurrent one waits, fails to
+        serialize once the first commits, is retried, and its search then sees
+        the code. No unique index: a reference typed by hand stays free.
         """
         self.ensure_one()
+        self.env.cr.execute(
+            SQL(
+                "UPDATE barcode_rule SET write_date = write_date WHERE id = %s"
+                " OR id IN (SELECT barcode_rule_id FROM stock_package"
+                " WHERE barcode_rule_id IS NOT NULL)",
+                self.barcode_rule_id.id,
+            )
+        )
         # sudo: a code must be unique across every company, including those
         # whose packages this user cannot read.
         if self.sudo().search_count(

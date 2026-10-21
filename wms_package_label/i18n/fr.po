@@ -77,11 +77,6 @@ msgid "Code %(code)s is already the reference of another package: check the base
 msgstr "Le code %(code)s est déjà la référence d'un autre colis : vérifiez la base du colis %(package)s et la séquence de la règle %(rule)s."
 
 #. module: wms_package_label
-#: model:ir.model.constraint,message:wms_package_label.constraint_stock_package_wms_generated_name_unique
-msgid "Two packages with a barcode rule cannot carry the same reference."
-msgstr "Deux colis dotés d'une règle de code-barres ne peuvent pas porter la même référence."
-
-#. module: wms_package_label
 #: model:ir.model.fields,help:wms_package_label.field_wms_label_template__onssa_category_code
 msgid "Code of the wms.zone.category (wms_onssa_ma) the pallet's article must belong to. Leave empty to apply regardless of category. Free-text on purpose: wms_onssa_ma is not a manifest dependency of this module."
 msgstr "Code de la wms.zone.category (wms_onssa_ma) à laquelle doit appartenir l'article de la palette. Laissez vide pour appliquer indépendamment de la catégorie. Volontairement en texte libre : wms_onssa_ma n'est pas une dépendance déclarée de ce module."

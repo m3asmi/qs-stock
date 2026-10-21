@@ -4,3 +4,4 @@ from . import test_reorg_plan_release_room
 from . import test_reorg_plan_consolidation_and_execution
 from . import test_reorg_plan_company_isolation
 from . import test_reorg_cron_companies
+from . import test_reorg_plan_execution_moves_own_pallet

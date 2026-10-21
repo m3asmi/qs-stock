@@ -21,6 +21,8 @@ Trois invariants tiennent ce modèle :
 """
 
 import logging
+from datetime import UTC, datetime, time
+from zoneinfo import ZoneInfo
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, LockError, UserError, ValidationError
@@ -642,8 +644,20 @@ class WmsOutboundRequest(models.Model):
             "wms_outbound_request_id": self.id,
         }
         if self.requested_date:
-            vals["scheduled_date"] = fields.Datetime.to_datetime(self.requested_date)
+            vals["scheduled_date"] = self._wms_requested_datetime()
         return vals
+
+    def _wms_requested_datetime(self):
+        """Le début du jour demandé, en UTC naïf comme Odoo stocke ses dates.
+
+        Le jour se lit dans le fuseau de la société (son partenaire), puis
+        celui de l'utilisateur, puis UTC. Minuit UTC datait de la veille le bon
+        d'une société à l'ouest de Greenwich.
+        """
+        self.ensure_one()
+        tz_name = self.company_id.partner_id.tz or self.env.user.tz or "UTC"
+        local = datetime.combine(self.requested_date, time.min, tzinfo=ZoneInfo(tz_name))
+        return local.astimezone(UTC).replace(tzinfo=None)
 
     def _wms_move_vals(self, line, picking, picking_type):
         self.ensure_one()
@@ -660,6 +674,11 @@ class WmsOutboundRequest(models.Model):
             "company_id": self.company_id.id,
             "partner_id": (self.partner_id or self.owner_id).id,
         }
+        if self.requested_date:
+            # Odoo planifie le bon au plus tôt de ses mouvements : sans date,
+            # chacun prend l'heure de la génération, qui remplace le jour
+            # demandé par le client sur le bon.
+            vals["date"] = self._wms_requested_datetime()
         if line.lot_id:
             # Le lot nommé par le client est opposable : ``stock_restrict_lot``
             # le tient sur toute la chaîne de réservation, et TASK-081 refuse

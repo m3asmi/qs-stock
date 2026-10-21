@@ -50,16 +50,17 @@ class TestPalletContent(TransactionCase):
         return cls.env["product.product"].create(vals)
 
     @classmethod
-    def _pallet(cls, product, carton_qty, owner, name):
-        """Comme à la réception : les quants portent le client de la palette."""
+    def _pallet(cls, product, carton_qty, owner, name, quant_owner=True, location=None):
+        """Comme à la réception : les quants portent le client de la palette
+        (``quant_owner=False`` : stock antérieur aux règles de propriétaire)."""
         package = cls.env["stock.package"].create({"name": "PACK-CONTENU-%s" % name})
         cls.env["stock.quant"].create(
             {
                 "product_id": product.id,
-                "location_id": cls.shelf.id,
+                "location_id": (location or cls.shelf).id,
                 "quantity": carton_qty,
                 "package_id": package.id,
-                "owner_id": owner.id,
+                "owner_id": owner.id if quant_owner else False,
             }
         )
         pallet = cls.env["wms.pallet"].create(
@@ -75,11 +76,12 @@ class TestPalletContent(TransactionCase):
         pallet.state = "stored"
         return pallet
 
-    def _internal_into_package(self, product, qty, dest_package):
+    def _internal_into_package(self, product, qty, dest_package, source=None):
+        source = source or self.shelf
         picking = self.env["stock.picking"].create(
             {
                 "picking_type_id": self.internal_type.id,
-                "location_id": self.shelf.id,
+                "location_id": source.id,
                 "location_dest_id": self.shelf.id,
             }
         )
@@ -88,7 +90,7 @@ class TestPalletContent(TransactionCase):
                 "picking_id": picking.id,
                 "product_id": product.id,
                 "product_uom_qty": qty,
-                "location_id": self.shelf.id,
+                "location_id": source.id,
                 "location_dest_id": self.shelf.id,
             }
         )
@@ -192,3 +194,50 @@ class TestPalletContent(TransactionCase):
         self._validate(picking)
         self.assertEqual(picking.state, "done")
         self.assertEqual(package.location_id, other)
+
+    def _old_pallet(self, owner, name, product, location):
+        """Palette du client dont les quants n'ont pas de propriétaire."""
+        return self._pallet(
+            product, 20, owner, name, quant_owner=False, location=location
+        )
+
+    def _old_setup(self):
+        product = self._product("Article ancien contenu")
+        bay = self.env["stock.location"].create(
+            {"name": "Allée ancienne", "usage": "internal", "location_id": self.stock.id}
+        )
+        target = self._pallet(product, 30, self.alpha, "A-TARGET")
+        return product, bay, target
+
+    def test_stock_sans_proprietaire_d_une_palette_du_client_entre_chez_lui(self):
+        """Les quants d'une palette d'Alpha sans propriétaire (données d'avant
+        les règles) sont à Alpha : ils rejoignent une autre palette d'Alpha."""
+        product, bay, target = self._old_setup()
+        self._old_pallet(self.alpha, "A-OLD", product, bay)
+        picking = self._internal_into_package(
+            product, 10, target.package_id, source=bay
+        )
+        self._validate(picking)
+        self.assertEqual(picking.state, "done")
+
+    def test_stock_sans_proprietaire_d_une_palette_d_un_autre_client_refuse(self):
+        product, bay, target = self._old_setup()
+        self._old_pallet(self.gamma, "G-OLD", product, bay)
+        picking = self._internal_into_package(
+            product, 10, target.package_id, source=bay
+        )
+        with self.assertRaisesRegex(UserError, "Pallet"):
+            self._validate(picking)
+
+    def test_stock_libre_sans_proprietaire_refuse_dans_la_palette(self):
+        """Du stock libre sans propriétaire n'est à aucun client : il n'entre
+        dans la palette d'aucun."""
+        product, bay, target = self._old_setup()
+        self.env["stock.quant"].create(
+            {"product_id": product.id, "location_id": bay.id, "quantity": 10}
+        )
+        picking = self._internal_into_package(
+            product, 10, target.package_id, source=bay
+        )
+        with self.assertRaisesRegex(UserError, "Pallet"):
+            self._validate(picking)

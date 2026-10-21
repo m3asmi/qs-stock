@@ -55,6 +55,27 @@ class TestRequestOwnerLock(OutboundRequestCase):
         request.write({"owner_id": self.alpha.id, "partner_id": self.gamma.id})
         self.assertEqual(request.partner_id, self.gamma)
 
+    def test_company_of_a_request_with_lines_cannot_change(self):
+        # Les lignes ont été vérifiées contre le stock de la société de la demande.
+        other = self.env["res.company"].create({"name": "Autre société"})
+        self.env.user.company_ids |= other
+        request = self._imported_request()
+        self.assertEqual(request.accepted_count, 1)
+        company = request.company_id
+        with self.assertRaises(UserError):
+            request.write({"company_id": other.id})
+        self.assertEqual(request.company_id, company)
+        # La société inchangée, renvoyée par un formulaire, reste permise.
+        request.write({"company_id": company.id, "partner_id": self.gamma.id})
+        self.assertEqual(request.partner_id, self.gamma)
+
+    def test_company_of_a_request_without_lines_can_change(self):
+        other = self.env["res.company"].create({"name": "Autre société"})
+        self.env.user.company_ids |= other
+        request = self._make_request(owner=self.alpha)
+        request.write({"company_id": other.id})
+        self.assertEqual(request.company_id, other)
+
     def test_frozen_fields_of_a_closed_request_are_refused(self):
         generated = self._imported_request()
         generated.action_generate_picking()

@@ -1227,6 +1227,24 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
         with self.assertRaises(UserError):
             (pallet | unlinked)._wms_check_credited_risk_coverage_release(release)
 
+    def test_draft_release_requires_a_link_on_every_pallet(self):
+        """La libération d'un brouillon jamais comptabilisé vérifie aussi
+        chaque palette : une palette sans ligne de facture la fait refuser."""
+        pallet = self._invoiced_pallet()
+        self.assertTrue(
+            pallet.risk_coverage_invoice_line_id.move_id._wms_is_never_posted_draft()
+        )
+        unlinked = self._received_pallet(
+            valuation_mode="weight", weight=800.0, unit_price_kg=70.0
+        )
+        release = {
+            "risk_coverage_invoiced": False,
+            "risk_coverage_invoice_line_id": False,
+        }
+        pallet._wms_check_risk_coverage_release(release)
+        with self.assertRaises(UserError):
+            (pallet | unlinked)._wms_check_risk_coverage_release(release)
+
     def test_client_change_allowed_when_coverage_never_invoiced(self):
         pallet = self._received_pallet(
             valuation_mode="weight", weight=800.0, unit_price_kg=70.0

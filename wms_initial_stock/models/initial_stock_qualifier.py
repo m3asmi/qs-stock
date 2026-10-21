@@ -216,6 +216,18 @@ class InitialStockQualifier:
                 reason = _REASON_INCONSISTENT + _(
                     "location %s is not an internal storage position.", reference
                 )
+            elif "wms_inactive_reason" in found._fields and found.wms_inactive_reason:
+                # Une position neutralisée (wms_warehouse_plan) ne prend aucun
+                # stock nouveau ; sa garde exempte l'inventaire, chemin de la
+                # reprise : la règle est appliquée ici.
+                reasons = dict(
+                    found._fields["wms_inactive_reason"]._description_selection(self.env)
+                )
+                reason = _REASON_INCONSISTENT + _(
+                    "location %(location)s is inactive (%(reason)s): it takes no new stock.",
+                    location=reference,
+                    reason=reasons.get(found.wms_inactive_reason, found.wms_inactive_reason),
+                )
             self.locations[reference] = (locations if reason else found, reason)
         return self.locations[reference]
 

@@ -626,10 +626,13 @@ class ContractContract(models.Model):
             )
         # Archivé, un contrat sort de la fin de mois (action_archive écrit
         # aussi par ici). Le superutilisateur seul passe outre : la reprise
-        # de données est une décision à part.
+        # de données est une décision à part. Contrôlé après l'écriture, sur
+        # les dates qu'elle pose en même temps.
+        archived = self.browse()
         if "active" in vals and not vals["active"] and not self.env.su:
-            self._wms_check_archivable()
+            archived = self.filtered("active")
         result = super().write(vals)
+        archived._wms_check_archivable()
         # Les champs de contract_termination (dépendance facultative) ne
         # peuvent pas figurer dans @api.constrains : lever une résiliation ou
         # la reculer peut créer un chevauchement, vérifié ici.
@@ -1055,9 +1058,10 @@ class ContractContract(models.Model):
         fin, la fin de mois facture le dernier mois, puis on archive. N'ont
         rien à facturer : le contrat en brouillon, celui qui n'a encore
         couvert aucun jour, et celui qui, jamais traité, a fini avant le mois
-        révolu, sans élément arrivé en retard.
+        révolu, sans élément arrivé en retard. ``self`` : les contrats qu'on
+        archive, lus après l'écriture.
         """
-        for contract in self.filtered("active"):
+        for contract in self:
             if (
                 contract.x_wms_validation_state != "validated"
                 or not contract._wms_is_billing_contract()

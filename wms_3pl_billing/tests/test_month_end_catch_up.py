@@ -740,6 +740,22 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
         with self.assertRaisesRegex(UserError, "end date"):
             self.contract.sudo(False).action_archive()
 
+    def test_archive_is_checked_on_the_dates_written_with_it(self):
+        """Fini le 31 juillet et facturé jusque-là, le contrat s'archiverait ;
+        reculer sa fin au 31 août dans la même écriture laisse août à
+        facturer : refusé."""
+        self.contract.write({"wms_date_end": datetime.date(2026, 7, 31)})
+        self._run("2026-08-01")
+        with self.assertRaisesRegex(UserError, "cannot be archived"):
+            self.contract.sudo(False).write(
+                {"active": False, "wms_date_end": datetime.date(2026, 8, 31)}
+            )
+        self.assertTrue(self.contract.active)
+        self.assertEqual(self.contract.wms_date_end, datetime.date(2026, 7, 31))
+
+        self.contract.sudo(False).action_archive()
+        self.assertFalse(self.contract.active)
+
     def test_contract_month_end_will_never_bill_can_be_archived(self):
         """Rien à facturer : un contrat en brouillon, un contrat qui n'a
         encore couvert aucun jour, un contrat jamais traité fini avant le

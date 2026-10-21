@@ -17,6 +17,10 @@ from odoo.exceptions import UserError
 from odoo.tests import tagged
 from odoo.tools import format_date
 
+from odoo.addons.wms_3pl_billing.models._evidence_capability import (
+    with_evidence_write_capability,
+)
+
 from .test_service_accessoire import ServiceAccessoireMixin
 
 JUNE = datetime.date(2026, 6, 1)
@@ -249,6 +253,22 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
         self.assertEqual(
             july_event.invoice_line_id.move_id.x_wms_period_start, AUGUST
         )
+
+    def test_a_malformed_invoice_of_the_elapsed_month_is_still_rejected(self):
+        """Juin facturé le 1er juillet, sa facture faussée ensuite : une
+        seconde exécution du 1er juillet la contrôle et la refuse."""
+        self._run("2026-07-01")
+        june = self.env["account.move"].search(
+            [("x_wms_contract_id", "=", self.contract.id)]
+        )
+        wrong_partner = self.env["res.partner"].create({"name": "Wrong owner"})
+        with_evidence_write_capability(june).write({"partner_id": wrong_partner.id})
+
+        logger = "odoo.addons.wms_3pl_billing.models.contract_contract"
+        with self.assertLogs(logger, "ERROR"):
+            result = self._run("2026-07-01")
+
+        self.assertEqual((result["created_count"], result["error_count"]), (0, 1))
 
     def test_notification_names_the_months_caught_up(self):
         self._run("2026-07-01")

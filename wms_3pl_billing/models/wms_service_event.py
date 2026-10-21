@@ -103,6 +103,7 @@ class WmsServiceEvent(models.Model):
         string="Author",
         required=True,
         index=True,
+        readonly=True,
         default=lambda self: self.env.user,
         help="Auteur de la prestation. Les prestations accessoires sont le seul poste "
         "entièrement déclaratif : sans auteur, ni l'oubli ni l'abus ne sont "
@@ -176,6 +177,15 @@ class WmsServiceEvent(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        # L'auteur est celui qui déclare, jamais repris du payload appelant
+        # (INV-112) ; le serveur (sudo : reprise, traitement) garde la main.
+        if not self.env.su:
+            for vals in vals_list:
+                if vals.get("user_id", self.env.uid) != self.env.uid:
+                    raise AccessError(
+                        _("A service is declared in its author's own name only.")
+                    )
+                vals["user_id"] = self.env.uid
         events = super().create(vals_list)
         # Vérifié après coup : un défaut de contexte (default_invoice_line_id)
         # remplit le champ sans passer par vals_list.
@@ -189,6 +199,12 @@ class WmsServiceEvent(models.Model):
     def write(self, vals):
         if "contract_id" in vals:
             self._wms_check_contract_company(vals["contract_id"])
+        if (
+            "user_id" in vals
+            and not self.env.su
+            and self.filtered(lambda event: event.user_id.id != vals["user_id"])
+        ):
+            raise AccessError(_("The author of a service never changes."))
         if not has_evidence_write_capability(self):
             if "invoice_line_id" in vals:
                 raise UserError(_("Only billing links a service to an invoice line."))

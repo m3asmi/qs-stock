@@ -799,10 +799,15 @@ class TestZoneDerogationCompany(TestZoneDerogationBase):
 
     def test_write_keeping_the_company_is_accepted(self):
         derog = self._active()
+        # La justification se fige à la confirmation : le champ écrit avec la
+        # société est la chambre corrective visée, modifiable sur une active.
         derog.with_user(self.authorizer_a).write(
-            {"company_id": self.company_a.id, "justification": "Justification précisée."}
+            {
+                "company_id": self.company_a.id,
+                "corrective_dest_location_id": self.loc_compatible.id,
+            }
         )
-        self.assertEqual(derog.justification, "Justification précisée.")
+        self.assertEqual(derog.corrective_dest_location_id, self.loc_compatible)
 
     def test_superuser_changes_the_company_of_a_derogation(self):
         # Créée par l'utilisateur, elle porte son environnement : reprise en

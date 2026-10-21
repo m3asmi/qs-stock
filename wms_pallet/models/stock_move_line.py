@@ -72,7 +72,10 @@ class StockMoveLine(models.Model):
         faite créée ou corrigée, pas pendant la préparation. Restent permis : le
         déplacement du colis entier (même colis des deux côtés) et une palette
         annulée ; une entrée sans propriétaire (réception, inventaire) n'est
-        contrôlée que sur l'article.
+        contrôlée que sur l'article. Le propriétaire d'une ligne sans
+        propriétaire est celui de la palette du colis qu'elle prend (stock
+        antérieur aux règles de propriétaire, quants sans propriétaire) ; du
+        stock libre sans propriétaire n'entre dans la palette d'aucun client.
         """
         lines = self.filtered(
             lambda line: line.result_package_id
@@ -100,7 +103,7 @@ class StockMoveLine(models.Model):
                 # marchandise n'appartient encore à aucun autre client.
                 continue
             client = pallet.owner_id.commercial_partner_id
-            if line.owner_id.sudo().commercial_partner_id != client:
+            if line._wms_effective_owner().commercial_partner_id != client:
                 raise UserError(
                     _(
                         "Pallet %(pallet)s belongs to %(client)s: goods of "
@@ -109,6 +112,16 @@ class StockMoveLine(models.Model):
                         client=client.display_name,
                     )
                 )
+
+    def _wms_effective_owner(self):
+        """Propriétaire de la ligne, à défaut celui de la palette de son colis source."""
+        self.ensure_one()
+        if self.owner_id:
+            return self.owner_id.sudo()
+        pallet = self.package_id.sudo().wms_pallet_id.filtered(
+            lambda pallet: pallet.state != "cancelled"
+        )[:1]
+        return pallet.owner_id
 
     def _wms_check_quarantine_pick(self, include_done=False):
         """Une palette en quarantaine ne sort que depuis sa zone.

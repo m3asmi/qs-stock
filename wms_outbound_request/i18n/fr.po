@@ -795,6 +795,12 @@ msgstr "Lot de stock"
 #. module: wms_outbound_request
 #. odoo-python
 #: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "The company of request %s can no longer change: its lines were checked against this company's stock. Cancel it and create a new request in the other company."
+msgstr "La société de la demande %s ne peut plus changer : ses lignes ont été vérifiées contre le stock de cette société. Annulez-la et créez une nouvelle demande dans l'autre société."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
 msgid "The client of request %s can no longer change: its lines were checked against this client's stock. Cancel it and create a new request for the other client."
 msgstr "Le client de la demande %s ne peut plus changer : ses lignes ont été vérifiées contre le stock de ce client. Annulez-la et créez une nouvelle demande pour l'autre client."
 

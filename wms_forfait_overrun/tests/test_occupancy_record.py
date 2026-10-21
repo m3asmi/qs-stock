@@ -1026,6 +1026,7 @@ class TestOccupancyContractPeriod(TestWmsOccupancyRecordBase):
             _fields = {"is_terminated": None, "terminate_date": None}
 
             def __init__(self, terminate_date):
+                self.company_id = False
                 self.wms_date_start = date(2026, 1, 1)
                 self.wms_date_end = False
                 self.is_terminated = True

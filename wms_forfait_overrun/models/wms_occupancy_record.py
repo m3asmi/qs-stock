@@ -319,14 +319,20 @@ class WmsOccupancyRecord(models.Model):
     def _wms_business_day_of(self, timestamp):
         """Jour métier auquel rattacher ``timestamp`` pour la couverture contractuelle.
 
-        Point d'extension (INV-135, TASK-085) : seul, ce module ne connaît
-        pas de fuseau de clôture et retombe sur le jour calendaire UTC naïf
-        (comportement historique inchangé). ``wms_audit_config`` surcharge
-        cette méthode pour router la coupure de jour par
-        ``res.company.wms_business_day`` — sans modifier aucune règle de
-        couverture.
+        Le jour métier de ``self.env.company``, celui des bornes du mois
+        facturé (``wms.billing.stock.basis._wms_business_date``, fuseau
+        ``wms.stock.snapshot._wms_snapshot_tz``) : en jours UTC, dans un
+        fuseau en avance sur UTC, la première heure locale du premier jour
+        d'un contrat n'était pas couverte et celle du lendemain de sa fin
+        l'était encore.
+
+        Point d'extension (INV-135, TASK-085) : ``wms_audit_config`` la
+        surcharge pour router la coupure de jour par
+        ``res.company.wms_business_day`` (fuseau de clôture, celui que
+        ``_wms_snapshot_tz`` prend aussi avec ce module) — sans modifier
+        aucune règle de couverture.
         """
-        return timestamp.date()
+        return self.env["wms.billing.stock.basis"]._wms_business_date(timestamp)
 
     @api.model
     def _contract_covers_datetime(self, contract, record_datetime):
@@ -356,7 +362,10 @@ class WmsOccupancyRecord(models.Model):
         """
         if isinstance(record_datetime, str):
             record_datetime = fields.Datetime.from_string(record_datetime)
-        day = self._wms_business_day_of(record_datetime)
+        # Le jour métier de la société du contrat, comme les bornes du mois.
+        day = self.with_company(
+            contract.company_id or self.env.company
+        )._wms_business_day_of(record_datetime)
 
         date_start, date_end = self.env["contract.contract"]._wms_billing_bounds(
             contract
@@ -433,7 +442,9 @@ class WmsOccupancyRecord(models.Model):
             "pallet_count": len(pallets),
             "threshold": self._get_forfait_threshold(
                 contract,
-                self._wms_business_day_of(fields.Datetime.to_datetime(record_datetime)),
+                self.with_company(company)._wms_business_day_of(
+                    fields.Datetime.to_datetime(record_datetime)
+                ),
             ),
             "company_id": company.id,
             "currency_id": company.currency_id.id,

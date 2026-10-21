@@ -854,7 +854,9 @@ class ContractContract(models.Model):
             members = self._wms_month_end_company_partners(users.partner_id)
             if members:
                 return members
-        return self.env.company.partner_id
+        # Dernier recours, la société elle-même : passée au même filtre, un
+        # compte d'une autre société lié à son contact ne le reçoit pas.
+        return self._wms_month_end_company_partners(self.env.company.partner_id)
 
     @api.model
     def _wms_month_end_company_partners(self, partners):
@@ -918,6 +920,13 @@ class ContractContract(models.Model):
             for move in moves
         ]
         recipients = self._wms_month_end_recipients()
+        if not recipients:
+            _logger.warning(
+                "wms_billing_month_end : récapitulatif de %s non envoyé, aucun "
+                "destinataire autorisé sur cette société.",
+                self.env.company.name,
+            )
+            return 0
         template.with_context(
             wms_period_start=period_start,
             wms_period_end=period_end,

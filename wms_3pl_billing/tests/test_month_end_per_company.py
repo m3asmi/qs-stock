@@ -102,6 +102,34 @@ class TestMonthEndPerCompany(TestWmsInvoiceGenerationBase):
         self.assertTrue(mail_a)
         self.assertNotIn(manager_b.partner_id, mail_a.recipient_ids)
 
+    def test_company_contact_of_another_company_user_gets_nothing(self):
+        """Relecture : le dernier recours, le contact de la société, est lié à
+        un compte autorisé sur B seule ; le récapitulatif de A ne part pas."""
+        data = self._setup_two_company_month_end_storage(3.0, 7.0)
+        company_a, company_b = self.env.company, data["other_company"]
+        self.env["res.users"].create(
+            {
+                "name": "Compte de B sur le contact de A",
+                "login": "fin_de_mois_contact_societe",
+                "partner_id": company_a.partner_id.id,
+                "company_id": company_b.id,
+                "company_ids": [Command.set(company_b.ids)],
+            }
+        )
+        # Ni destinataire réglé ni responsable logistique sur A.
+        group = self.env.ref("wms_security.group_responsable_logistique")
+        group.user_ids = [Command.clear()]
+
+        with self.assertLogs(
+            "odoo.addons.wms_3pl_billing.models.contract_contract", "WARNING"
+        ) as logs:
+            self.Contract.action_wms_billing_month_end()
+
+        self.assertTrue(
+            any("aucun destinataire" in line and company_a.name in line for line in logs.output)
+        )
+        self.assertFalse(self._month_end_mails(company_a))
+
     def test_the_elapsed_month_follows_the_company_day(self):
         """00:30 le 1er juillet à Paris, 22:30 UTC le 30 juin : juin est révolu."""
         self._validate_and_confirm()

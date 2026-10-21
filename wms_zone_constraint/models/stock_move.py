@@ -299,7 +299,7 @@ class StockMove(models.Model):
                 move._wms_record_zone_refusal(refusal)
                 raise
 
-    def _action_assign(self):
+    def _action_assign(self, force_qty=False):
         """Extend assign: validate putaway-resolved move-line destinations.
 
         Putaway rules rewrite ``stock.move.line.location_dest_id`` during assign.
@@ -316,7 +316,7 @@ class StockMove(models.Model):
         res = super(
             StockMove,
             self.with_context(wms_zone_defer_line_check=DEFER_LINE_CHECK),
-        )._action_assign()
+        )._action_assign(force_qty=force_qty)
         for line in self.mapped("move_line_ids"):
             line.move_id._wms_check_zone_line(line)
         return res

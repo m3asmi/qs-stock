@@ -7,7 +7,7 @@ déplacement saisi à la main y entrait pourtant. La réservation est désormais
 opposée à la validation de tout mouvement. La capacité, elle, avertit sans
 bloquer.
 """
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
 
 from odoo.addons.wms_zone_constraint.tests.common import neutral_zone_categories
@@ -203,7 +203,16 @@ class TestMoveReservationGuard(TransactionCase):
         move = self._move(self.bin_reserved, package=self._pallet_package(self.alpha))
         move.move_line_ids.result_package_id = self._pallet_package(self.beta)
 
-        self._assert_refused(move, self.bin_reserved, self.beta)
+        # La validation est refusée dès la garde de contenu de wms_pallet
+        # (marchandise d'Alpha dans une palette de Beta) ; la règle de
+        # réservation, seule sous test ici, s'appelle donc directement.
+        with self.assertRaises(ValidationError) as caught:
+            move.move_line_ids._wms_check_owner_reservation()
+        self.assertIn(self.bin_reserved.display_name, str(caught.exception))
+        self.assertIn(self.beta.display_name, str(caught.exception))
+        with self.assertRaises(UserError):
+            move._action_done()
+        self.assertNotEqual(move.state, "done")
 
     # ── Capacité ────────────────────────────────────────────────────────
 

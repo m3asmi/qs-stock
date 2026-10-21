@@ -348,8 +348,16 @@ class TestHandlingPerPallet(TestWmsInvoiceGenerationBase):
 
     def test_pallet_of_another_client_is_inconsistent_owner_evidence(self):
         other = self.env["res.partner"].create({"name": "Another client"})
-        pallet = self._pallet(2, owner=other)
+        pallet = self._pallet(2)
         self._done_picking("incoming", [(pallet, 2.0)], self.in_may)
+        # Donnée ancienne : la garde de contenu de wms_pallet refuse désormais
+        # de remplir la palette d'un autre client ; l'incohérence se pose donc
+        # après coup, en base, comme elle peut exister avant cette garde.
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE wms_pallet SET owner_id = %s WHERE id = %s", (other.id, pallet.id)
+        )
+        pallet.invalidate_recordset(["owner_id"])
         with self.assertRaisesRegex(UserError, "owner evidence"):
             self._may_handling()
 

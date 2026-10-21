@@ -1,1 +1,2 @@
+from . import test_onssa_category_on_write
 from . import test_wms_onssa_ma

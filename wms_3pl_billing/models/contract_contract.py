@@ -304,9 +304,10 @@ class ContractContract(models.Model):
           (``_wms_billing_currency`` refuse sinon la facture) ;
         - il n'a pas déjà de facture de la période (critère de la fin de
           mois) : elle serait sautée, sans recevoir le mois ;
-        - aucune de ses lignes de forfait n'est sans tarif : la facture,
-          faite en un seul point de reprise, échouerait toute
-          (``contract_line._get_quantity_to_invoice``) ;
+        - aucune de ses lignes facturées par un tarif n'est sans tarif
+          validé (``_wms_month_lacks_tariff``, le critère de la fin de mois) :
+          la fin de mois refuserait son mois, et le poste cédé ne serait
+          facturé par personne ;
         - il a une ligne active de ce poste, avec un tarif validé de ce poste
           en vigueur le 1er (sans tarif, l'entreposage vaut 0).
         """
@@ -327,10 +328,9 @@ class ContractContract(models.Model):
             limit=1,
         ):
             return False
-        lines = self._wms_billable_contract_lines(self)
-        forfait_lines = lines.filtered(lambda line: line.qty_type == "wms_forfait")
-        if not all(line._get_tariff_config(period_start) for line in forfait_lines):
+        if self._wms_month_lacks_tariff(period_start, period_end):
             return False
+        lines = self._wms_billable_contract_lines(self)
         return any(
             line._get_tariff_config(period_start)
             for line in lines.filtered(lambda line: line.qty_type == qty_type)
@@ -893,14 +893,18 @@ class ContractContract(models.Model):
         (``_wms_last_processed_month_end``), et le mois révolu seul quand aucun
         ne l'a été : la fin de mois ne remonte pas un passé qu'elle n'a jamais
         facturé (contrat repris d'un autre système, début daté d'avant sa mise
-        en service). Seuls comptent les mois que le contrat couvre ou qui lui
+        en service) ; le successeur d'un contrat qu'elle facturait commence à
+        son propre premier mois (``_wms_month_end_first_month``). Seuls comptent les mois que le contrat couvre ou qui lui
         laissent des éléments arrivés en retard. Au plus
         ``_WMS_MONTH_END_CATCH_UP_MAX``, les plus anciens : les autres
         attendent l'exécution suivante, et un avertissement nomme le contrat.
         """
         self.ensure_one()
         last = self._wms_last_processed_month_end()
-        first = last.replace(day=1) + relativedelta(months=1) if last else period_start
+        if last:
+            first = last.replace(day=1) + relativedelta(months=1)
+        else:
+            first = self._wms_month_end_first_month(period_start)
         months = []
         # Un mois traité, facturé ou non, n'est jamais repris.
         month = first
@@ -939,6 +943,34 @@ class ContractContract(models.Model):
             )
             months = months[:limit]
         return months
+
+    def _wms_month_end_first_month(self, period_start):
+        """Le premier mois que la fin de mois facture à un contrat qu'elle n'a
+        jamais traité : le mois révolu (``period_start``), sauf pour un
+        successeur.
+
+        Un contrat qui succède à un autre contrat de facturation du client,
+        que la fin de mois facturait quand il a commencé — l'autre couvre la
+        veille de son premier mois, et son progrès l'atteint — commence à son
+        premier mois : le contrat sortant a pu lui céder l'entreposage et le
+        forfait de ce mois (``_wms_bills_whole_month``), qu'un départ au mois
+        révolu ne ferait facturer par personne. Le progrès lu est celui de la
+        veille du premier mois, que le contrat sortant ait été traité avant
+        ou après lui dans l'exécution. Jamais après le mois révolu. Un contrat
+        repris d'un autre système ne succède à aucun contrat facturé ici : il
+        commence au mois révolu.
+        """
+        self.ensure_one()
+        start = self._wms_billing_bounds(self)[0]
+        if not start or start.replace(day=1) >= period_start:
+            return period_start
+        own_first = start.replace(day=1)
+        eve = own_first - timedelta(days=1)
+        for other in self._wms_other_billing_contracts():
+            last = other._wms_last_processed_month_end()
+            if last and last >= eve and other._wms_billing_window(eve, eve):
+                return own_first
+        return period_start
 
     def _wms_last_processed_month_end(self):
         """Le dernier jour que la facturation du contrat a traité, ou ``None``.

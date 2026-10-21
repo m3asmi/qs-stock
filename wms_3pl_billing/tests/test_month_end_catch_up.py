@@ -10,6 +10,7 @@ Chaque contrat facture désormais, du plus ancien au plus récent, les mois
 ``_WMS_MONTH_END_CATCH_UP_MAX`` par exécution.
 """
 import datetime
+from unittest.mock import patch
 
 from freezegun import freeze_time
 
@@ -29,6 +30,7 @@ AUGUST = datetime.date(2026, 8, 1)
 SEPTEMBER = datetime.date(2026, 9, 1)
 OCTOBER = datetime.date(2026, 10, 1)
 NOVEMBER = datetime.date(2026, 11, 1)
+FORFAIT = 5000.0
 
 
 @tagged("post_install", "-at_install")
@@ -423,3 +425,176 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
             mail.body_html,
         )
         self.assertIn("rattrap", mail.body_html)
+
+    # ── Contrats successifs d'un client ──────────────────────────────────
+
+    def _dated_contract(self, partner, name, kinds, untariffed=(), **dates):
+        """Un contrat validé aux bornes ``dates`` ; ``kinds`` dit ses lignes,
+        ``untariffed`` celles dont le tarif reste en brouillon (rendus)."""
+        contract = self.Contract.create(
+            {
+                "name": name,
+                "partner_id": partner.id,
+                "company_id": self.env.company.id,
+                "date_start": datetime.date(2025, 1, 1),
+                **dates,
+            }
+        )
+        tariffs = {
+            "wms_storage": {"tariff_model": "storage", "rate_storage": 10.0},
+            "wms_forfait": {
+                "tariff_model": "forfait",
+                "forfait_amount": FORFAIT,
+                "forfait_threshold": 100.0,
+                "rate_overflow": 220.0,
+            },
+        }
+        drafts = {}
+        for kind in kinds:
+            tariff = self.env["wms.tariff.config"].create(
+                {"contract_id": contract.id, **tariffs[kind]}
+            )
+            if kind in untariffed:
+                drafts[kind] = tariff
+            else:
+                tariff.action_validate()
+        self.env["contract.line"].create(
+            [
+                {
+                    "contract_id": contract.id,
+                    "product_id": self.product.id,
+                    "name": kind,
+                    "qty_type": kind,
+                    "price_unit": 10.0 if kind == "wms_storage" else 1.0,
+                    "recurring_rule_type": "monthly",
+                    "recurring_interval": 1,
+                    "date_start": datetime.date(2025, 1, 1),
+                }
+                for kind in kinds
+            ]
+        )
+        contract.action_wms_validate()
+        return contract, drafts
+
+    def _successive_contracts(self, name, kinds, untariffed=()):
+        """Un client à trois palettes : A jusqu'au 15 juillet, B dès le 16."""
+        partner = self._service_owner(name)
+        self._wms_pallets(
+            3, owner=partner, received_on=datetime.datetime(2026, 5, 1, 9)
+        )
+        ending, _drafts = self._dated_contract(
+            partner, name + " A", kinds, wms_date_end=datetime.date(2026, 7, 15)
+        )
+        later, drafts = self._dated_contract(
+            partner,
+            name + " B",
+            kinds,
+            untariffed=untariffed,
+            wms_date_start=datetime.date(2026, 7, 16),
+        )
+        return ending, later, drafts
+
+    def _month_lines(self, contracts, month, kind):
+        """Les lignes du mois de ``kind`` (forfait : sa part forfait) que
+        portent les factures non annulées de ``contracts``."""
+        lines = self.env["account.move.line"].search(
+            [
+                ("move_id.x_wms_contract_id", "in", contracts.ids),
+                ("move_id.x_wms_period_start", "=", month),
+                ("move_id.state", "!=", "cancel"),
+                ("contract_line_id.qty_type", "=", kind),
+                ("wms_origin_month", "=", False),
+            ]
+        )
+        if kind == "wms_forfait":
+            lines = lines.filtered(lambda line: line.wms_forfait_portion == "forfait")
+        return lines
+
+    def _run_without_overflow(self, day):
+        line_class = type(self.env["contract.line"])
+        with patch.object(line_class, "_wms_forfait_overflow", return_value=0.0):
+            return self._run(day)
+
+    def test_successor_never_processed_bills_the_missed_month_it_received(self):
+        """A traité jusqu'à fin juin, fini le 15 juillet ; B validé dès le 16,
+        jamais traité ; le 1er août manqué. Le 2 septembre, A cède l'entreposage
+        de juillet à B (le dernier contrat du mois) : B facture juillet, puis
+        août. Rien de perdu, rien deux fois, rien à une seconde exécution."""
+        ending, later, _drafts = self._successive_contracts(
+            "QA Catch-up successor", ("wms_storage",)
+        )
+        self._run("2026-07-01")
+        self.assertEqual(
+            ending.x_wms_month_end_done_until, datetime.date(2026, 6, 30)
+        )
+
+        self._run("2026-09-02")
+
+        both = ending | later
+        july = self._month_lines(both, JULY, "wms_storage")
+        self.assertEqual(july.move_id.x_wms_contract_id, later)
+        self.assertEqual(sum(july.mapped("quantity")), 3.0)
+        august = self._month_lines(both, AUGUST, "wms_storage")
+        self.assertEqual(august.move_id.x_wms_contract_id, later)
+        self.assertEqual(sum(august.mapped("quantity")), 3.0)
+        self.assertEqual(
+            later.x_wms_month_end_done_until, datetime.date(2026, 8, 31)
+        )
+
+        result = self._run("2026-09-02")
+        self.assertEqual((result["created_count"], result["error_count"]), (0, 0))
+
+    def test_successor_of_a_contract_never_processed_bills_the_elapsed_month(self):
+        """A et B jamais traités (repris d'un autre système) : le 2 septembre,
+        B ne facture qu'août, comme tout contrat jamais traité."""
+        _ending, later, _drafts = self._successive_contracts(
+            "QA Catch-up takeover", ("wms_storage",)
+        )
+
+        self._run("2026-09-02")
+
+        self.assertEqual(self._billed_months(later), [AUGUST])
+
+    def test_successor_refused_by_month_end_does_not_receive_the_forfait(self):
+        """B a un tarif de forfait approuvé, son entreposage en brouillon : la
+        fin de mois refuserait son mois, A ne lui cède donc rien et facture
+        juillet en entier. Le tarif de B approuvé, B ne refacture rien de
+        juillet, puis facture août."""
+        ending, later, drafts = self._successive_contracts(
+            "QA Catch-up refused successor",
+            ("wms_storage", "wms_forfait"),
+            untariffed=("wms_storage",),
+        )
+        self._run_without_overflow("2026-07-01")
+
+        logger = "odoo.addons.wms_3pl_billing.models.contract_contract"
+        with self.assertLogs(logger, "ERROR") as logs:
+            result = self._run_without_overflow("2026-08-01")
+        self.assertEqual(result["error_count"], 1)
+        self.assertTrue(
+            any(later.name in line and "2026-07-01" in line for line in logs.output),
+            logs.output,
+        )
+
+        both = ending | later
+        storage = self._month_lines(both, JULY, "wms_storage")
+        forfait = self._month_lines(both, JULY, "wms_forfait")
+        self.assertEqual(storage.move_id.x_wms_contract_id, ending)
+        self.assertEqual(sum(storage.mapped("quantity")), 3.0)
+        self.assertEqual(forfait.move_id.x_wms_contract_id, ending)
+        self.assertEqual(sum(forfait.mapped("price_subtotal")), FORFAIT)
+        self.assertFalse(self._billed_months(later))
+
+        drafts["wms_storage"].action_validate()
+        result = self._run_without_overflow("2026-09-01")
+
+        self.assertEqual(result["error_count"], 0)
+        self.assertEqual(self._month_lines(both, JULY, "wms_storage"), storage)
+        self.assertEqual(self._month_lines(both, JULY, "wms_forfait"), forfait)
+        august_storage = self._month_lines(both, AUGUST, "wms_storage")
+        self.assertEqual(august_storage.move_id.x_wms_contract_id, later)
+        august_forfait = self._month_lines(both, AUGUST, "wms_forfait")
+        self.assertEqual(sum(august_forfait.mapped("price_subtotal")), FORFAIT)
+        self.assertEqual(
+            later.x_wms_month_end_done_until, datetime.date(2026, 8, 31)
+        )

@@ -273,18 +273,26 @@ class StockPicking(models.Model):
     def create(self, vals_list):
         pickings = super().create(vals_list)
         if not self.env.su:
-            # Une réception créée avec sa valeur et ses palettes garde la
-            # valeur fournie : elle doit être leur somme, comme à l'écriture.
-            pickings.browse(
-                [
-                    picking.id
-                    for picking, vals in zip(pickings, vals_list, strict=True)
-                    if "wms_valeur_declaree" in vals
-                ]
-            )._wms_check_pallet_aggregate_write()
+            # Une réception créée avec une valeur, fournie ou par défaut du
+            # contexte, et des palettes garde cette valeur : elle doit être
+            # leur somme, comme à l'écriture.
+            pickings._wms_check_pallet_aggregate_write()
         return pickings
 
     def write(self, vals):
+        if (
+            "wms_valeur_declaree" in vals
+            and self
+            and all(
+                picking._wms_valued_pallets()
+                and not picking._wms_differs_from_pallets(vals["wms_valeur_declaree"])
+                for picking in self
+            )
+        ):
+            # Réécrire la somme des palettes ne change rien : l'inverse ne
+            # remplace pas la valeur saisie du camion.
+            vals = dict(vals)
+            del vals["wms_valeur_declaree"]
         self._wms_check_valeur_declaree_write_allowed(vals)
         result = super().write(vals)
         if "wms_valeur_declaree" in vals and not self.env.su:

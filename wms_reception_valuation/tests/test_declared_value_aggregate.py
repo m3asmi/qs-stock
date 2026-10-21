@@ -187,6 +187,57 @@ class TestDeclaredValueAggregate(TransactionCase):
         if picking:
             self._assert_value_is_pallet_sum(picking.sudo())
 
+    def test_value_given_as_context_default_is_checked(self):
+        """Relecture : une valeur par défaut du contexte suit le même chemin
+        qu'une valeur fournie ; elle ne passe pas à côté de la garde."""
+        manager = self.env["res.users"].create(
+            {
+                "name": "wms_aggregate_default@example.com",
+                "login": "wms_aggregate_default@example.com",
+                "group_ids": [(6, 0, [self.env.ref("stock.group_stock_manager").id])],
+            }
+        )
+        picking = self.env["stock.picking"]
+        with contextlib.suppress(UserError):
+            picking = (
+                picking.with_user(manager)
+                .with_context(default_wms_valeur_declaree=1.0)
+                .create(
+                    {
+                        "picking_type_id": self.picking_type_in.id,
+                        "location_id": self.supplier_location.id,
+                        "location_dest_id": self.stock_location.id,
+                        "wms_pallet_ids": [
+                            (
+                                0,
+                                0,
+                                {
+                                    "owner_id": self.owner.id,
+                                    "product_id": self.product.id,
+                                    "sanitary_category_id": self.category.id,
+                                    "carton_qty": 1,
+                                    "dimension_id": self.dimension.id,
+                                    "declared_value": 2000000.0,
+                                },
+                            )
+                        ],
+                    }
+                )
+            )
+        if picking:
+            self._assert_value_is_pallet_sum(picking.sudo())
+
+    def test_same_sum_keeps_the_typed_value(self):
+        """Relecture : réécrire la somme des palettes ne remplace pas la
+        valeur saisie du camion."""
+        picking = self._picking(300.0)
+        self._pallet(picking, 200.0)
+        picking.invalidate_recordset()
+        typed = picking.wms_valeur_saisie
+        picking.write({"wms_valeur_declaree": 200.0})
+        picking.invalidate_recordset()
+        self.assertEqual(picking.wms_valeur_saisie, typed)
+
     def _assert_value_is_pallet_sum(self, picking):
         """Refusée ou recalculée, la réception n'est jamais laissée à une
         valeur qui n'est pas la somme de ses palettes."""

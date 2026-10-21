@@ -561,8 +561,10 @@ class ContractContract(models.Model):
             vals.get("x_wms_validation_state", "draft") != "draft" for vals in vals_list
         ) and not has_evidence_write_capability(self):
             raise UserError(_("3PL contract billing state cannot be forged directly."))
-        if any(
-            vals.get("x_wms_month_end_done_until") for vals in vals_list
+        # Un défaut de contexte remplit aussi le champ (default_get).
+        if (
+            self.env.context.get("default_x_wms_month_end_done_until")
+            or any(vals.get("x_wms_month_end_done_until") for vals in vals_list)
         ) and not has_evidence_write_capability(self):
             raise UserError(_("Only the month-end billing records its progress."))
         return super().create(vals_list)

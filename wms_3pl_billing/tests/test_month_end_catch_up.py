@@ -13,6 +13,7 @@ import datetime
 
 from freezegun import freeze_time
 
+from odoo.exceptions import UserError
 from odoo.tests import tagged
 from odoo.tools import format_date
 
@@ -83,6 +84,21 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
             self.contract.x_wms_month_end_done_until, datetime.date(2026, 7, 31)
         )
         self.assertFalse(self.line.last_date_invoiced)
+
+    def test_progress_cannot_be_forged(self):
+        """Seule la fin de mois pose le progrès : ni l'écriture, ni la
+        création, ni un défaut de contexte."""
+        forged = {"x_wms_month_end_done_until": "2099-12-31"}
+        partner = {"name": "Forged", "partner_id": self.contract.partner_id.id}
+        with self.assertRaisesRegex(UserError, "Only the month-end"):
+            self.contract.write(forged)
+        with self.assertRaisesRegex(UserError, "Only the month-end"):
+            self.Contract.create(dict(partner, **forged))
+        with self.assertRaisesRegex(UserError, "Only the month-end"):
+            self.Contract.with_context(
+                default_x_wms_month_end_done_until="2099-12-31"
+            ).create(partner)
+        self.assertFalse(self.Contract.create(partner).x_wms_month_end_done_until)
 
     def test_a_contract_never_billed_is_not_billed_back(self):
         """Sans mois déjà traité, la fin de mois ne facture que le mois révolu,

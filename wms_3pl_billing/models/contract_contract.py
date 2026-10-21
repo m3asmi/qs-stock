@@ -823,8 +823,11 @@ class ContractContract(models.Model):
         partners = self.env["res.partner"].browse(ids).exists()
         # Le récapitulatif nomme tous les clients facturés et leurs montants :
         # il ne part pas à un contact externe.
-        internal = partners.filtered(
-            lambda partner: not any(user.share for user in partner.user_ids)
+        internal = partners.browse(
+            partners.sudo()
+            .with_context(active_test=False)
+            .filtered(lambda partner: not any(user.share for user in partner.user_ids))
+            .ids
         )
         rejected = partners - internal
         if rejected:
@@ -855,10 +858,11 @@ class ContractContract(models.Model):
 
     @api.model
     def _wms_month_end_company_partners(self, partners):
-        """Ceux des contacts dont tous les utilisateurs actifs sont autorisés
-        sur la société courante ; les autres sont journalisés."""
+        """Ceux des contacts dont tous les utilisateurs, archivés compris, sont
+        autorisés sur la société courante ; les autres sont journalisés. Un
+        compte archivé d'une autre société ne laisse pas passer son contact."""
         company = self.env.company
-        allowed = partners.sudo().with_context(active_test=True).filtered(
+        allowed = partners.sudo().with_context(active_test=False).filtered(
             lambda partner: all(company in user.company_ids for user in partner.user_ids)
         )
         allowed = partners.browse(allowed.ids)

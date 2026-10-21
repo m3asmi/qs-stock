@@ -86,6 +86,22 @@ class TestMonthEndPerCompany(TestWmsInvoiceGenerationBase):
             self._month_end_mails(data["other_company"]).recipient_ids,
         )
 
+    def test_contact_of_an_archived_user_of_another_company_is_left_out(self):
+        """Relecture : le seul compte du contact réglé est archivé et autorisé
+        sur B seule ; le récapitulatif de A ne lui part pas."""
+        data = self._setup_two_company_month_end_storage(3.0, 7.0)
+        manager_b = self._manager("fin_de_mois_archive_b", data["other_company"])
+        manager_b.active = False
+        self.env["ir.config_parameter"].sudo().set_str(
+            self.Contract.MONTH_END_RECIPIENTS_PARAM, str(manager_b.partner_id.id)
+        )
+
+        self.Contract.action_wms_billing_month_end()
+
+        mail_a = self._month_end_mails(self.env.company)
+        self.assertTrue(mail_a)
+        self.assertNotIn(manager_b.partner_id, mail_a.recipient_ids)
+
     def test_the_elapsed_month_follows_the_company_day(self):
         """00:30 le 1er juillet à Paris, 22:30 UTC le 30 juin : juin est révolu."""
         self._validate_and_confirm()

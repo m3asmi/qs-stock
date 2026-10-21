@@ -132,6 +132,43 @@ class TestDeclaredValueAggregate(TransactionCase):
         picking.invalidate_recordset()
         self.assertAlmostEqual(picking.wms_valeur_declaree, 2000000.0, places=2)
 
+    def test_value_and_pallet_written_together_are_checked_after(self):
+        """Relecture : l'ancienne somme écrite avec une palette relevée dans la
+        même écriture laissait la réception à 1, sa palette à 2 000 000."""
+        picking = self._picking()
+        pallet = self._pallet(picking, 1.0)
+        user = self.env["res.users"].create(
+            {
+                "name": "wms_aggregate_combined@example.com",
+                "login": "wms_aggregate_combined@example.com",
+                "group_ids": [(6, 0, [self.env.ref("stock.group_stock_user").id])],
+            }
+        )
+        with self.assertRaises(UserError):
+            picking.with_user(user).write(
+                {
+                    "wms_valeur_declaree": 1.0,
+                    "wms_pallet_ids": [(1, pallet.id, {"declared_value": 2000000.0})],
+                }
+            )
+
+    def test_same_sum_is_accepted_on_a_validated_reception(self):
+        """Relecture : réécrire la somme de ses palettes sur une réception
+        validée ne change rien et reste permis."""
+        picking = self._picking()
+        self._pallet(picking, 850.0)
+        picking.state = "done"
+        user = self.env["res.users"].create(
+            {
+                "name": "wms_aggregate_done@example.com",
+                "login": "wms_aggregate_done@example.com",
+                "group_ids": [(6, 0, [self.env.ref("stock.group_stock_user").id])],
+            }
+        )
+        picking.with_user(user).write({"wms_valeur_declaree": 850.0})
+        with self.assertRaises(UserError):
+            picking.with_user(user).write({"wms_valeur_declaree": 900.0})
+
     # ── Migration conservatrice : pas de palette ⇒ valeur préservée ───────
 
     def test_reception_without_pallets_preserves_legacy_value(self):

@@ -217,8 +217,16 @@ class StockPicking(models.Model):
         """
         if "wms_valeur_declaree" not in vals or self.env.su:
             return
+        value = vals["wms_valeur_declaree"]
         if not self.env.user.has_group("wms_security.group_tariff_validate"):
-            locked = self.filtered(lambda picking: picking.state == "done")
+            # Réécrire la somme de ses palettes ne change rien : permis.
+            locked = self.filtered(
+                lambda picking: picking.state == "done"
+                and not (
+                    picking._wms_valued_pallets()
+                    and not picking._wms_differs_from_pallets(value)
+                )
+            )
             if locked:
                 raise UserError(
                     _(
@@ -228,19 +236,28 @@ class StockPicking(models.Model):
                         picking=", ".join(locked.mapped("name")),
                     )
                 )
-        self._wms_check_pallet_aggregate_write(vals["wms_valeur_declaree"])
+        self._wms_check_pallet_aggregate_write(value)
 
-    def _wms_check_pallet_aggregate_write(self, value):
+    def _wms_differs_from_pallets(self, value):
+        """``value`` s'écarte-t-elle de la somme des palettes valorisées ?"""
+        self.ensure_one()
+        total = sum(self._wms_valued_pallets().mapped("declared_value"))
+        return bool(float_compare(value or 0.0, total, precision_digits=2))
+
+    def _wms_check_pallet_aggregate_write(self, value=None):
         """Avec des palettes liées, la valeur est leur somme (le formulaire la
         montre en lecture seule). Une écriture directe, RPC ou import, qui s'en
         écarte resterait jusqu'au prochain changement d'une palette, et
         ramènerait la réception sous le seuil de la validation finale.
-        Réécrire la somme elle-même ne change rien et reste permis.
+        Réécrire la somme elle-même ne change rien et reste permis. Sans
+        ``value``, la valeur enregistrée est comparée aux palettes telles que
+        l'écriture les a laissées : une même écriture qui change la valeur et
+        une palette ne passe pas.
         """
         forged = self.filtered(
-            lambda picking: picking.wms_pallet_ids
-            and float_compare(
-                value or 0.0, picking.wms_valeur_declaree, precision_digits=2
+            lambda picking: picking._wms_valued_pallets()
+            and picking._wms_differs_from_pallets(
+                picking.wms_valeur_declaree if value is None else value
             )
         )
         if forged:
@@ -254,7 +271,10 @@ class StockPicking(models.Model):
 
     def write(self, vals):
         self._wms_check_valeur_declaree_write_allowed(vals)
-        return super().write(vals)
+        result = super().write(vals)
+        if "wms_valeur_declaree" in vals and not self.env.su:
+            self._wms_check_pallet_aggregate_write()
+        return result
 
     @api.ondelete(at_uninstall=False)
     def _unlink_except_reception_with_pallets(self):

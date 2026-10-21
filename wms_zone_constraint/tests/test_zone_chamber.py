@@ -101,8 +101,10 @@ class ZoneChamberCommon(TransactionCase):
             }
         )
 
-    def _reserved_move(self, dest, package=None):
-        self.env["stock.quant"]._update_available_quantity(self.fish, self.stock, 5.0)
+    def _reserved_move(self, dest, package=None, owner=None):
+        self.env["stock.quant"]._update_available_quantity(
+            self.fish, self.stock, 5.0, owner_id=owner
+        )
         move = self._make_move(dest)
         move._action_confirm()
         move._action_assign()
@@ -462,8 +464,10 @@ class TestZoneChamberPallet(ZoneChamberCommon):
         moved.sanitary_category_id = source_category or self.cat_fish
         receiving, receiving_package = self._pallet(receiving_name)
         receiving.sanitary_category_id = receiving_category or self.cat_produce
+        # Le client de la palette qui reçoit : wms_pallet refuse d'y verser
+        # la marchandise d'un autre propriétaire.
         self.env["stock.quant"]._update_available_quantity(
-            self.fish, self.stock, 1.0, package_id=source
+            self.fish, self.stock, 1.0, package_id=source, owner_id=self.owner
         )
         move = self._make_move(self.bin_compatible)
         move._action_confirm()
@@ -534,7 +538,7 @@ class TestZoneChamberPallet(ZoneChamberCommon):
 
     def test_pallet_derogation_on_chamber_lets_that_pallet_into_a_bin(self):
         pallet, package = self._pallet("PAL-CHAMBER-1")
-        move = self._reserved_move(self.bin_later, package=package)
+        move = self._reserved_move(self.bin_later, package=package, owner=self.owner)
         self.chamber_later.wms_zone_category_id = self.cat_produce
         with self.assertRaises(ValidationError):
             move._action_assign()

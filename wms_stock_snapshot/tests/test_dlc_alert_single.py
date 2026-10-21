@@ -105,6 +105,18 @@ class TestDlcAlertSingle(SnapshotFixtureMixin, TransactionCase):
         form.save().execute()
         self.assertEqual(self.Snapshot._dlc_alert_days(), 15)
 
+    def test_a_lot_of_an_announced_pallet_is_not_alerted(self):
+        """Une palette annoncée (brouillon) n'est pas en stock : pas d'alerte."""
+        announced = self._wms_dlc_lot(
+            self.product_dlc, "LOT-ANNONCE", 2, state="draft"
+        )
+        self.assertNotIn(
+            announced, self.Snapshot._dlc_alert_lines().mapped("lot_id")
+        )
+        self.Snapshot.action_run_dlc_alert()
+        self.assertFalse(self._open_activities(announced))
+        self.assertFalse(self._mails(announced))
+
     # 2. Un lot dont toutes les palettes sont sorties ou épuisées n'est pas alerté
     def test_a_lot_without_pallet_in_stock_is_not_alerted(self):
         shipped = self._wms_dlc_lot(
@@ -139,6 +151,7 @@ class TestDlcAlertSingle(SnapshotFixtureMixin, TransactionCase):
                 ],
             }
         )
+        self._wms_store_pallet(other)
         self.Snapshot.action_run_dlc_alert()
         activity = self._open_activities(lot)
         self.assertEqual(len(activity), 1)

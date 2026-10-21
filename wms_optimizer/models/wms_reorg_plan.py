@@ -241,7 +241,7 @@ class WmsReorgPlan(models.Model):
         """
         plans = self.browse()
         for company in self._wms_reorg_companies():
-            plans |= self.with_company(company)._wms_run_daily_consolidation()
+            plans |= self._wms_company_only(company)._wms_run_daily_consolidation()
         return plans
 
     @api.model
@@ -249,8 +249,17 @@ class WmsReorgPlan(models.Model):
         """Cron hebdomadaire : un plan de regroupement client par société."""
         plans = self.browse()
         for company in self._wms_reorg_companies():
-            plans |= self.with_company(company)._wms_run_weekly_client_grouping()
+            plans |= self._wms_company_only(company)._wms_run_weekly_client_grouping()
         return plans
+
+    @api.model
+    def _wms_company_only(self, company):
+        """Sous ``company`` seule : ``with_company`` garde les autres sociétés
+        de ``env.companies``, dont le moteur d'emplacement tirerait des bacs
+        de destination."""
+        return self.with_context(allowed_company_ids=company.ids).with_company(
+            company
+        )
 
     @api.model
     def _wms_reorg_companies(self):

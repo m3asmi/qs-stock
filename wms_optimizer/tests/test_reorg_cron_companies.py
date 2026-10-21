@@ -6,6 +6,8 @@ Une tâche planifiée tourne sous OdooBot, sans sociétés autorisées :
 ``env.company`` y est sa société principale. Les deux crons ne regardaient
 qu'elle ; une autre société n'avait jamais de plan.
 """
+from unittest.mock import patch
+
 from odoo import Command
 from odoo.tests.common import TransactionCase, tagged
 
@@ -140,3 +142,27 @@ class TestReorgCronsPerCompany(TransactionCase):
         self.assertEqual(len(plan), 1)
         self.assertEqual(len(plan.line_ids), 2)
         self.assertEqual(plan.line_ids.pallet_id.company_id, self.company_b)
+
+    def test_each_company_is_planned_under_itself_only(self):
+        """Relecture : ``with_company`` laissait les autres sociétés dans
+        ``env.companies`` ; le moteur y aurait pris des bacs de destination."""
+        Plan = self.env.registry["wms.reorg.plan"]
+        plans = self.env["wms.reorg.plan"].with_context(
+            allowed_company_ids=(self.env.company | self.company_b).ids
+        )
+        seen = []
+
+        def record(plan_model):
+            seen.append((plan_model.env.company, plan_model.env.companies))
+            return plan_model.browse()
+
+        for cron, method in (
+            ("action_run_daily_consolidation", "_wms_run_daily_consolidation"),
+            ("action_run_weekly_client_grouping", "_wms_run_weekly_client_grouping"),
+        ):
+            with self.subTest(cron=cron), patch.object(Plan, method, record):
+                seen.clear()
+                getattr(plans, cron)()
+                self.assertIn(self.company_b, [company for company, _ in seen])
+                for company, companies in seen:
+                    self.assertEqual(companies, company)

@@ -791,6 +791,10 @@ class ContractContract(models.Model):
                     created_moves |= move
                     if month_start != period_start:
                         caught_up_months.add(month_start)
+                elif (contract.x_wms_month_end_done_until or month_start) < month_end:
+                    # Laissé sans facture faute de tarif validé, non traité :
+                    # les mois suivants l'attendent, comme après une erreur.
+                    break
 
         # La notification ne peut pas coûter la facturation. Elle arrive après
         # la boucle, dans la même transaction : une exception qui s'en échappe
@@ -825,7 +829,9 @@ class ContractContract(models.Model):
 
         Une facture non annulée de la période existe déjà : elle est
         contrôlée, jamais refaite. Le mois traité, facture ou non, est noté
-        sur les lignes du contrat (``_wms_mark_month_processed``).
+        sur le contrat (``_wms_mark_month_processed``), sauf un mois sans
+        facture faute de tarif validé (``_wms_month_lacks_tariff``) : il
+        attend que le tarif le soit.
         """
         self._wms_lock_billing_contract(contract)
         existing = self.env["account.move"].search(
@@ -848,8 +854,36 @@ class ContractContract(models.Model):
                 contract.company_id, period_end
             )
             move = self._generate_invoice_draft(contract, period_start, period_end)
+            if not move and contract._wms_month_lacks_tariff(period_start, period_end):
+                _logger.warning(
+                    "wms_billing_month_end : contrat %s (%s), mois %s non facturé "
+                    "faute de tarif validé ; il attend, avec les mois suivants, "
+                    "l'exécution qui suivra la validation du tarif.",
+                    contract.name,
+                    contract.id,
+                    period_start,
+                )
+                return None
         contract._wms_mark_month_processed(period_end)
         return move
+
+    def _wms_month_lacks_tariff(self, period_start, period_end):
+        """Une ligne du contrat qui se facture par un tarif est-elle sans
+        tarif validé pour le mois ?
+
+        Le critère de ``contract_line._get_quantity_to_invoice``, qui rend 0
+        à une telle ligne : ce mois n'est pas vide, sa facturation n'est pas
+        réglée. Les prestations (``wms_service``) sont tarifées sur leur
+        ligne, et le forfait sans tarif lève déjà une erreur.
+        """
+        self.ensure_one()
+        if not self._wms_billing_window(period_start, period_end):
+            return False
+        return any(
+            not line._get_tariff_config(period_start)
+            for line in self._wms_billable_contract_lines(self)
+            if line.qty_type != "wms_service"
+        )
 
     def _wms_month_end_periods(self, period_start):
         """Les mois que la fin de mois facture au contrat, du plus ancien au

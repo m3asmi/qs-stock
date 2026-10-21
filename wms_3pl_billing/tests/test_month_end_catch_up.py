@@ -232,6 +232,60 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
         self.assertEqual(july_event.invoice_line_id.move_id.x_wms_period_start, JULY)
         self.assertFalse(july_event.invoice_line_id.wms_origin_month)
 
+    def test_a_month_without_approved_tariff_is_not_processed(self):
+        """Juin traité ; juillet a du stock, mais le tarif d'entreposage est
+        encore en brouillon le 1er août et le 1er septembre : rien n'est
+        facturé, juillet n'est pas traité et retient août. Le tarif approuvé
+        (il vaut depuis toujours), l'exécution suivante facture juillet, puis
+        août."""
+        owner = self._service_owner("QA Catch-up draft tariff")
+        self._wms_pallets(21, owner=owner)
+        contract = self._service_contract("QA Catch-up draft tariff", owner)
+        tariff = self.env["wms.tariff.config"].create(
+            {
+                "contract_id": contract.id,
+                "tariff_model": "storage",
+                "rate_storage": 10.0,
+                "rate_storage_late": 5.0,
+                "late_rule": "none",
+            }
+        )
+        self.env["contract.line"].create(
+            {
+                "contract_id": contract.id,
+                "product_id": self.product.id,
+                "name": "Storage",
+                "qty_type": "wms_storage",
+                "quantity": 1.0,
+                "price_unit": 10.0,
+                "recurring_rule_type": "monthly",
+                "recurring_interval": 1,
+                "date_start": self.period_start,
+            }
+        )
+        june_end = datetime.date(2026, 6, 30)
+        with_evidence_write_capability(contract).write(
+            {"x_wms_month_end_done_until": june_end}
+        )
+
+        logger = "odoo.addons.wms_3pl_billing.models.contract_contract"
+        with self.assertLogs(logger, "WARNING") as logs:
+            self._run("2026-08-01")
+        self.assertTrue(
+            any(contract.name in line and "2026-07-01" in line for line in logs.output),
+            logs.output,
+        )
+        self._run("2026-09-01")
+        self.assertFalse(self._billed_months(contract))
+        self.assertEqual(contract.x_wms_month_end_done_until, june_end)
+
+        tariff.action_validate()
+        self._run("2026-09-01")
+        self.assertEqual(self._billed_months(contract), [JULY, AUGUST])
+        self.assertEqual(
+            contract.x_wms_month_end_done_until, datetime.date(2026, 8, 31)
+        )
+
     def test_a_month_processed_without_invoice_is_not_reopened(self):
         """Juillet traité le 1er août sans rien à facturer ; une prestation de
         juillet confirmée ensuite ne rouvre pas juillet à une seconde

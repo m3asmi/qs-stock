@@ -296,6 +296,12 @@ msgstr "Le contrat « %(contract)s » facture des prestations 3PL : il doit êtr
 
 #. module: wms_3pl_billing
 #. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_coverage_rate.py:0
+msgid "Contract '%(contract)s' bills risk coverage: its risk coverage rate must be greater than zero."
+msgstr "Le contrat « %(contract)s » facture la couverture du risque : son taux de couverture du risque doit être supérieur à zéro."
+
+#. module: wms_3pl_billing
+#. odoo-python
 #: code:addons/wms_3pl_billing/models/contract_contract.py:0
 msgid "Contract '%(contract)s' ends before it starts."
 msgstr "Le contrat « %(contract)s » se termine avant de commencer."
@@ -588,6 +594,12 @@ msgstr "Mis à jour par"
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__write_date
 msgid "Last Updated on"
 msgstr "Mis à jour le"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_line.py:0
+msgid "Line '%(line)s' bills an amount (risk coverage or forfait): its unit price must be 1, entered on the line and not taken from a pricelist."
+msgstr "La ligne « %(line)s » facture un montant (couverture du risque ou forfait) : son prix unitaire doit être 1, saisi sur la ligne et non tiré d'une liste de prix."
 
 #. module: wms_3pl_billing
 #. odoo-python

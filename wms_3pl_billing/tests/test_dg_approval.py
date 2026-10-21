@@ -9,6 +9,7 @@ from odoo.exceptions import UserError
 from odoo.tests import tagged
 from odoo.tests.common import new_test_user
 
+from ..models._evidence_capability import with_evidence_write_capability
 from .common_invoice_generation import TestWmsInvoiceGenerationBase
 
 NOT_POSTABLE = "cannot be posted"
@@ -131,6 +132,28 @@ class TestDgApproval(TestWmsInvoiceGenerationBase):
         self.assertEqual(self.contract.x_wms_validation_state, "validated")
         self.contract.with_user(self.dg).action_wms_reset_draft()
         self.assertEqual(self.contract.x_wms_validation_state, "draft")
+
+    def test_a_contract_is_never_created_already_approved(self):
+        """Seule l'approbation du DG pose l'état approuvé : ni la valeur
+        explicite, ni un défaut de contexte ou enregistré (ir.default)."""
+        Contract = self.env["contract.contract"].with_user(self.finance)
+        values = {"name": "Created approved", "partner_id": self.owner.id}
+        forged = "3PL contract billing state cannot be forged directly"
+        self.assertEqual(Contract.create(values).x_wms_validation_state, "draft")
+        with self.assertRaisesRegex(UserError, forged):
+            Contract.create(dict(values, x_wms_validation_state="validated"))
+        with self.assertRaisesRegex(UserError, forged):
+            Contract.with_context(
+                default_x_wms_validation_state="validated"
+            ).create(values)
+        self.env["ir.default"].set(
+            "contract.contract", "x_wms_validation_state", "validated"
+        )
+        with self.assertRaisesRegex(UserError, forged):
+            Contract.create(values)
+        # Le chemin réservé reste ouvert.
+        approved = with_evidence_write_capability(Contract).create(values)
+        self.assertEqual(approved.x_wms_validation_state, "validated")
 
     def test_month_end_bills_the_approved_contract_and_skips_a_draft_one(self):
         draft_owner = self.env["res.partner"].create({"name": "Draft contract owner"})

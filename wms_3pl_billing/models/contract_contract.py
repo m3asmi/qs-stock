@@ -579,13 +579,13 @@ class ContractContract(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        contracts = super().create(vals_list)
+        # Contrôlés après la création : les valeurs par défaut (contexte,
+        # ir.default) remplissent aussi ces champs.
         if any(
-            vals.get("x_wms_validation_state", "draft") != "draft" for vals in vals_list
+            state != "draft" for state in contracts.mapped("x_wms_validation_state")
         ) and not has_evidence_write_capability(self):
             raise UserError(_("3PL contract billing state cannot be forged directly."))
-        contracts = super().create(vals_list)
-        # Contrôlé après la création : les valeurs par défaut (contexte,
-        # ir.default) remplissent aussi le champ.
         if any(
             contracts.mapped("x_wms_month_end_done_until")
         ) and not has_evidence_write_capability(self):

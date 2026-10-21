@@ -2,3 +2,4 @@ from . import test_dashboard_dimensions
 from . import test_dashboard_portal_isolation
 from . import test_dashboard_reports
 from . import test_dashboard_client_reports
+from . import test_dashboard_report_figures

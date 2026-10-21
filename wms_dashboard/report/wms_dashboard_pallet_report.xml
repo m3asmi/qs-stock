@@ -26,7 +26,7 @@
                                 <th>Palette</th>
                                 <th>Lot</th>
                                 <th>Article</th>
-                                <th class="text-end">Cartons</th>
+                                <th class="text-end">Cartons restants</th>
                                 <th>Entamée</th>
                                 <th>DLC</th>
                                 <th>Emplacement</th>
@@ -39,7 +39,7 @@
                                         <td><span t-out="pallet.name"/></td>
                                         <td><span t-out="pallet.lot_id.name or ''"/></td>
                                         <td><span t-out="pallet.product_id.display_name"/></td>
-                                        <td class="text-end"><span t-out="pallet.carton_qty" t-options="{'widget': 'integer'}"/></td>
+                                        <td class="text-end"><span t-out="pallet.residual_carton_qty" t-options="{'widget': 'integer'}"/></td>
                                         <td><span t-out="'Oui' if pallet.is_open else 'Non'"/></td>
                                         <td><span t-field="pallet.expiry_date"/></td>
                                         <td><span t-out="pallet.location_id.complete_name or ''"/></td>

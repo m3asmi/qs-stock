@@ -14,7 +14,7 @@ the cron is the push side.
 """
 import logging
 
-from odoo import fields, models
+from odoo import models
 
 _logger = logging.getLogger(__name__)
 
@@ -31,7 +31,9 @@ class WmsDashboardExpiryAlertReport(models.AbstractModel):
 
     def _get_alert_lines(self, owner_id):
         """Return (expired, near_expiry) wms.pallet.lot recordsets, sorted by expiry."""
-        today = fields.Date.today()
+        # Le jour local qui borne l'horizon de l'alerte, pas le jour UTC du
+        # serveur : à 0 h 30 à Casablanca, un lot périmé la veille l'est déjà.
+        today = self.env["wms.stock.snapshot"]._wms_snapshot_today()
         lines = self.env["wms.stock.snapshot"]._dlc_alert_lines(
             [("owner_id", "=", owner_id)]
         )

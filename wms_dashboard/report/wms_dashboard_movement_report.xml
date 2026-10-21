@@ -36,7 +36,7 @@
                             <t t-if="docs">
                                 <t t-foreach="docs" t-as="line">
                                     <tr>
-                                        <td><span t-out="line.date"/></td>
+                                        <td><span t-field="line.date" t-options="{'tz_name': day_tz}"/></td>
                                         <td>
                                             <span t-out="'Entrée' if line.picking_id.picking_type_code == 'incoming'
                                                          else ('Sortie' if line.picking_id.picking_type_code == 'outgoing' else '')"/>

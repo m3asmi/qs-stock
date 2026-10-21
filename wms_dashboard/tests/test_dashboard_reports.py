@@ -92,10 +92,12 @@ class TestDashboardPalletReport(TestDashboardReportsBase):
             }
         )
         cancelled._wms_cancel_announced()
+        # Les palettes de la fixture sont annoncées (brouillon) : en stock, il
+        # n'y a que du rangé (décision du 9 octobre 2026), la palette rangée
+        # est couverte par test_dashboard_report_figures.
         report_model = self.env["report.wms_dashboard.report_wms_dashboard_pallet_situation"]
-        self.assertEqual(
-            report_model._get_pallets(self.owner.id, True), self.pallet_1 | self.pallet_2
-        )
+        self.assertNotIn(cancelled, report_model._get_pallets(self.owner.id, True))
+        self.assertIn(cancelled, report_model._get_pallets(self.owner.id, False))
         wizard = self.env["wms.dashboard.pallet.report.wizard"].create(
             {"owner_id": self.owner.id}
         )

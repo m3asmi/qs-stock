@@ -20,6 +20,8 @@ class StockMove(models.Model):
         # Vider le colis d'une palette reçue hors d'un transfert la ferait lire
         # épuisée, sa marchandise toujours en stock : un responsable seul.
         self.move_line_ids._wms_check_pallet_unpack()
+        # Une palette ne reçoit que son article, à son client.
+        self.move_line_ids._wms_check_pallet_content()
         moves = super()._action_done(cancel_backorder=cancel_backorder)
         moves.move_line_ids._wms_pallet_register_move()
         return moves

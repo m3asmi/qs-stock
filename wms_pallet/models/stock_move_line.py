@@ -43,6 +43,7 @@ class StockMoveLine(models.Model):
         lines = super().create(vals_list)
         # Une ligne créée sur un mouvement fait déplace aussitôt le stock.
         lines._wms_check_quarantine_pick(include_done=True)
+        lines.filtered(lambda line: line.state == "done")._wms_check_pallet_content()
         return lines
 
     def write(self, vals):
@@ -52,7 +53,62 @@ class StockMoveLine(models.Model):
             self._wms_check_quarantine_pick(
                 include_done=bool(_QUARANTINE_DONE_MOVING_FIELDS & vals.keys())
             )
+        if (_QUARANTINE_DONE_MOVING_FIELDS | {"product_id"}) & vals.keys():
+            self.filtered(lambda line: line.state == "done")._wms_check_pallet_content()
         return res
+
+    def _wms_check_pallet_content(self):
+        """Ce qui entre dans le colis d'une palette est son article, à son client.
+
+        Règle « 1 palette = 1 client + 1 article » (``wms.pallet``) : une ligne
+        qui dépose de la marchandise dans le colis d'une palette
+        (``result_package_id``) doit porter l'article de la palette et un
+        propriétaire de la même société cliente. Sans ce contrôle, un transfert
+        interne glissait les cartons d'un autre client ou d'un autre article
+        dans la palette : ils sortaient du stock réservable de leur client et
+        gonflaient le résiduel facturé de la palette.
+
+        Vérifié à la validation (``stock.move._action_done``) et sur une ligne
+        faite créée ou corrigée, pas pendant la préparation. Restent permis : le
+        déplacement du colis entier (même colis des deux côtés) et une palette
+        annulée ; une entrée sans propriétaire (réception, inventaire) n'est
+        contrôlée que sur l'article.
+        """
+        lines = self.filtered(
+            lambda line: line.result_package_id
+            and line.result_package_id != line.package_id
+            and line.quantity
+        )
+        for line in lines:
+            pallet = line.result_package_id.sudo().wms_pallet_id.filtered(
+                lambda pallet: pallet.state != "cancelled"
+            )[:1]
+            if not pallet:
+                continue
+            if line.product_id != pallet.product_id:
+                raise UserError(
+                    _(
+                        "Pallet %(pallet)s holds %(pallet_product)s only: "
+                        "%(product)s cannot be put in it.",
+                        pallet=pallet.name,
+                        pallet_product=pallet.product_id.display_name,
+                        product=line.product_id.display_name,
+                    )
+                )
+            if not line.owner_id and line.location_id.usage != "internal":
+                # Une entrée sans propriétaire (réception, inventaire) : la
+                # marchandise n'appartient encore à aucun autre client.
+                continue
+            client = pallet.owner_id.commercial_partner_id
+            if line.owner_id.sudo().commercial_partner_id != client:
+                raise UserError(
+                    _(
+                        "Pallet %(pallet)s belongs to %(client)s: goods of "
+                        "another owner cannot be put in it.",
+                        pallet=pallet.name,
+                        client=client.display_name,
+                    )
+                )
 
     def _wms_check_quarantine_pick(self, include_done=False):
         """Une palette en quarantaine ne sort que depuis sa zone.

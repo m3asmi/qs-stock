@@ -514,8 +514,16 @@ class TestStockCommitment(BaseCommon):
         self.assertEqual(commitment.state, "draft")
         self.assertTrue(commitment.name.startswith("COMMIT/"))
         self.assertEqual(set(commitment.line_ids.mapped("state")), {"draft"})
+        # The commit and the release run under the same context: its
+        # default_* keys never reach the reservations and their stock moves.
         commitment.action_commit()
         self.assertEqual(commitment.state, "committed")
+        reservations = commitment.line_ids.reservation_id
+        self.assertEqual(len(reservations), 2)
+        self.assertEqual(set(reservations.mapped("state")), {"assigned"})
+        commitment.action_release()
+        self.assertEqual(commitment.state, "released")
+        self.assertEqual(set(reservations.mapped("state")), {"cancel"})
 
     def test_line_system_fields_never_from_defaults(self):
         other = self._commitment()

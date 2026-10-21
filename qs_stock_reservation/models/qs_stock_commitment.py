@@ -2,6 +2,7 @@
 # License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
+from odoo.tools.misc import clean_context
 
 COMMITMENT_STATES = [
     ("draft", "Draft"),
@@ -208,11 +209,14 @@ class QsStockCommitment(models.Model):
                     )
                 )
             check_commitment_state_change(lines, new_state)
-            # The stock follows the state, whatever path wrote it.
+            # The stock follows the state, whatever path wrote it. The caller's
+            # default_* keys (default_state of a commitment action) never reach
+            # the reservations and their stock moves.
+            stock_side = changing.with_context(clean_context(self.env.context))
             if new_state == "committed":
-                changing._reserve_stock()
+                stock_side._reserve_stock()
             elif new_state in ("released", "cancelled"):
-                changing._release_stock()
+                stock_side._release_stock()
         res = super().write(vals)
         if "state" in vals:
             lines.write({"state": new_state})

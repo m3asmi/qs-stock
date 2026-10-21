@@ -23,3 +23,6 @@ rule_auditlog_log_line_wms_billing_scope,Auditlog: billing profiles see only lin
             'contract.contract',
             'contract.line',
         ])]"
+rule_auditlog_log_company,Auditlog: traces of the active companies only,auditlog.log,,crud,"['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]"
+rule_auditlog_log_line_company,Auditlog: trace lines of the active companies only,auditlog.log.line,,crud,"['|', ('log_id.company_id', '=', False), ('log_id.company_id', 'in', company_ids)]"
+rule_auditlog_log_line_view_company,Auditlog: flat trace lines of the active companies only,auditlog.log.line.view,,r,"['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]"

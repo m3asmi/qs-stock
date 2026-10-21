@@ -59,7 +59,8 @@
                         </group>
                     </group>
                     <group string="Justification">
-                        <field name="justification" nolabel="1"/>
+                        <field name="justification" nolabel="1"
+                               readonly="id and state != 'draft'"/>
                     </group>
                     <group string="Transfert correctif"
                            invisible="state not in ('active', 'regularized')">

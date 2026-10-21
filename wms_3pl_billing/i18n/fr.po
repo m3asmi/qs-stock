@@ -303,6 +303,12 @@ msgstr "Le contrat « %(contract)s » facture la couverture du risque : son taux
 #. module: wms_3pl_billing
 #. odoo-python
 #: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Contract '%(contract)s' cannot be archived until month-end billing has billed it up to its end date: set its end date, let month-end bill its last month, then archive it."
+msgstr "Le contrat « %(contract)s » ne peut être archivé qu'une fois facturé par la fin de mois jusqu'à sa date de fin : posez sa date de fin, laissez la fin de mois facturer son dernier mois, puis archivez-le."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
 msgid "Contract '%(contract)s' ends before it starts."
 msgstr "Le contrat « %(contract)s » se termine avant de commencer."
 

@@ -307,7 +307,15 @@ class WmsZoneDerogation(models.Model):
             # restent atteignables uniquement via action_confirm(),
             # action_cancel(), action_plan_corrective_transfer() et
             # create() — chacune pose ce contexte interne avant d'écrire.
-            for guarded_field in ("state", "confirmed_by_id", "confirmed_datetime"):
+            # corrective_move_id en est : le vider faisait tomber is_flagged
+            # d'une dérogation régularisée sans transfert validé (sonde des
+            # droits du 2026-10-21).
+            for guarded_field in (
+                "state",
+                "confirmed_by_id",
+                "confirmed_datetime",
+                "corrective_move_id",
+            ):
                 if guarded_field in vals:
                     raise ValidationError(
                         _(
@@ -342,6 +350,19 @@ class WmsZoneDerogation(models.Model):
                             guarded_field,
                         )
                     )
+            # La justification est ce qu'un coordinateur a examiné et
+            # confirmé : le demandeur la précise tant que la demande est en
+            # brouillon, plus après la décision.
+            if "justification" in vals and self.filtered(
+                lambda d: d.state != "draft"
+            ):
+                raise ValidationError(
+                    _(
+                        "La justification d'une dérogation sanitaire se fige "
+                        "à sa confirmation : créez une nouvelle dérogation "
+                        "plutôt que de réécrire celle-ci."
+                    )
+                )
         return super().write(vals)
 
     def unlink(self):

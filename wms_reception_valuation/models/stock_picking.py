@@ -7,7 +7,7 @@ from markupsafe import Markup
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.tools import float_round
+from odoo.tools import float_compare, float_round
 
 _logger = logging.getLogger(__name__)
 
@@ -133,10 +133,17 @@ class StockPicking(models.Model):
             "context": {"default_picking_id": self.id},
         }
 
-    @api.depends("wms_pallet_ids.declared_value")
+    def _wms_valued_pallets(self):
+        """Les palettes qui font la valeur de la réception : toutes, sauf les
+        annulées, annoncées et jamais reçues (réception close sans elles ou
+        annulée), qui gardent pourtant leur lien vers elle."""
+        self.ensure_one()
+        return self.wms_pallet_ids.filtered(lambda pallet: pallet.state != "cancelled")
+
+    @api.depends("wms_pallet_ids.declared_value", "wms_pallet_ids.state")
     def _compute_wms_valeur_declaree(self):
         for picking in self:
-            pallets = picking.wms_pallet_ids
+            pallets = picking._wms_valued_pallets()
             if pallets:
                 picking.wms_valeur_declaree = sum(pallets.mapped("declared_value"))
             else:
@@ -159,11 +166,12 @@ class StockPicking(models.Model):
     @api.depends(
         "wms_valeur_declaree",
         "wms_pallet_ids.declared_value",
+        "wms_pallet_ids.state",
         "company_id.wms_taux_assurance",
     )
     def _compute_wms_montant_assurance(self):
         for picking in self:
-            pallets = picking.wms_pallet_ids
+            pallets = picking._wms_valued_pallets()
             if pallets and "risk_coverage_amount" in pallets._fields:
                 # wms_3pl_billing installé : agrégat exact des couvertures
                 # par palette (taux résolu contrat → société → 0,17 %).
@@ -207,20 +215,40 @@ class StockPicking(models.Model):
         Jusque-là la réception affiche, et la couverture du risque facture,
         une valeur qui ne vient d'aucune palette.
         """
-        if "wms_valeur_declaree" not in vals:
+        if "wms_valeur_declaree" not in vals or self.env.su:
             return
-        if self.env.su or self.env.user.has_group(
-            "wms_security.group_tariff_validate"
-        ):
-            return
-        locked = self.filtered(lambda picking: picking.state == "done")
-        if locked:
+        if not self.env.user.has_group("wms_security.group_tariff_validate"):
+            locked = self.filtered(lambda picking: picking.state == "done")
+            if locked:
+                raise UserError(
+                    _(
+                        "La réception %(picking)s est déjà validée : la valeur "
+                        "déclarée ne peut plus être modifiée que par un profil "
+                        "habilité (Tarifs : validation).",
+                        picking=", ".join(locked.mapped("name")),
+                    )
+                )
+        self._wms_check_pallet_aggregate_write(vals["wms_valeur_declaree"])
+
+    def _wms_check_pallet_aggregate_write(self, value):
+        """Avec des palettes liées, la valeur est leur somme (le formulaire la
+        montre en lecture seule). Une écriture directe, RPC ou import, qui s'en
+        écarte resterait jusqu'au prochain changement d'une palette, et
+        ramènerait la réception sous le seuil de la validation finale.
+        Réécrire la somme elle-même ne change rien et reste permis.
+        """
+        forged = self.filtered(
+            lambda picking: picking.wms_pallet_ids
+            and float_compare(
+                value or 0.0, picking.wms_valeur_declaree, precision_digits=2
+            )
+        )
+        if forged:
             raise UserError(
                 _(
-                    "La réception %(picking)s est déjà validée : la valeur "
-                    "déclarée ne peut plus être modifiée que par un profil "
-                    "habilité (Tarifs : validation).",
-                    picking=", ".join(locked.mapped("name")),
+                    "La valeur déclarée de la réception %(picking)s est la somme "
+                    "de ses palettes : elle se corrige sur les palettes.",
+                    picking=", ".join(forged.mapped("name")),
                 )
             )
 

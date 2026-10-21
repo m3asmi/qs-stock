@@ -7,7 +7,7 @@ INV-034 : la valeur déclarée d'une réception est exactement la somme des
 conservent leur valeur historique telle quelle (migration conservatrice,
 pas de perte de donnée).
 """
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import TransactionCase
 
 
@@ -92,6 +92,45 @@ class TestDeclaredValueAggregate(TransactionCase):
         pallet.declared_value = 900.0
         picking.invalidate_recordset()
         self.assertAlmostEqual(picking.wms_valeur_declaree, 900.0, places=2)
+
+    def test_cancelled_pallet_leaves_the_aggregate(self):
+        """Une palette annoncée puis annulée n'est jamais entrée : elle ne
+        compte ni dans la valeur de la réception ni dans son assurance."""
+        picking = self._picking()
+        self._pallet(picking, 10000.0)
+        gone = self._pallet(picking, 5000.0)
+        self.assertAlmostEqual(picking.wms_valeur_declaree, 15000.0, places=2)
+
+        gone._wms_cancel_announced()
+
+        self.assertEqual(gone.state, "cancelled")
+        self.assertAlmostEqual(picking.wms_valeur_declaree, 10000.0, places=2)
+        self.assertAlmostEqual(picking.wms_montant_assurance, 17.0, places=2)
+
+    def test_pallet_reception_value_is_never_written_by_hand(self):
+        """Avec des palettes liées, la valeur de la réception est leur somme :
+        une écriture directe (RPC, import) qui s'en écarte est refusée avant
+        comme après la validation, au responsable des tarifs aussi. Elle
+        ramènerait sinon une réception sous le seuil de la validation finale."""
+        picking = self._picking()
+        self._pallet(picking, 2000000.0)
+        groups = [
+            self.env.ref("stock.group_stock_user").id,
+            self.env.ref("wms_security.group_tariff_validate").id,
+        ]
+        for login, group_ids in (
+            ("wms_aggregate_operator@example.com", groups[:1]),
+            ("wms_aggregate_tariffs@example.com", groups),
+        ):
+            user = self.env["res.users"].create(
+                {"name": login, "login": login, "group_ids": [(6, 0, group_ids)]}
+            )
+            with self.assertRaises(UserError):
+                picking.with_user(user).write({"wms_valeur_declaree": 1.0})
+            # Réécrire la somme elle-même ne change rien : permis.
+            picking.with_user(user).write({"wms_valeur_declaree": 2000000.0})
+        picking.invalidate_recordset()
+        self.assertAlmostEqual(picking.wms_valeur_declaree, 2000000.0, places=2)
 
     # ── Migration conservatrice : pas de palette ⇒ valeur préservée ───────
 

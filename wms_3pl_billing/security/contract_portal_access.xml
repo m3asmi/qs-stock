@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html). -->
+<odoo>
+    <!-- OCA contract donne au portail la lecture de toutes les lignes et de
+         toutes les modifications de contrat, sans domaine : un client lisait
+         les lignes et les prix des contrats d'un autre (sonde des droits du
+         2026-10-21). Le portail ne lit plus que celles d'un contrat qu'il lit
+         lui-même, sur le patron des lignes de commande du portail d'Odoo
+         (sale_order_line_rule_portal). Seule la permission du groupe portail
+         change : les utilisateurs internes gardent leurs propres permissions.
+         Le fichier d'OCA reste intact (qs/oca-qs ne se modifie pas). -->
+    <record id="contract.contract_line_portal" model="ir.access">
+        <field name="domain">[('contract_id', 'access', 'read')]</field>
+    </record>
+    <record id="contract.contract_modification_portal" model="ir.access">
+        <field name="domain">[('contract_id', 'access', 'read')]</field>
+    </record>
+</odoo>

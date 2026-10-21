@@ -9,6 +9,7 @@ from reportlab.graphics.barcode.qrencoder import QR8bitByte, QRECI
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.tools import SQL
 from odoo.tools.image import image_data_uri
 
 # CE-19 note: the model was renamed from stock.quant.package to stock.package
@@ -96,9 +97,22 @@ class StockPackage(models.Model):
         """Refuse a code another package already carries as its reference.
 
         The search flushes the codes written earlier in the same batch, so
-        two packages of one batch are compared too.
+        two packages of one batch are compared too. Two concurrent
+        generations from one rule and base would each miss the other's
+        uncommitted code: every package sharing them is locked first, so the
+        later transaction waits, fails to serialize and is retried, then
+        sees the code.
         """
         self.ensure_one()
+        self.flush_model(["barcode_rule_id", "barcode_base", "name"])
+        self.env.cr.execute(
+            SQL(
+                "SELECT id FROM stock_package WHERE barcode_rule_id = %s"
+                " AND barcode_base = %s ORDER BY id FOR UPDATE",
+                self.barcode_rule_id.id,
+                self.barcode_base,
+            )
+        )
         # sudo: a code must be unique across every company, including those
         # whose packages this user cannot read.
         if self.sudo().search_count(

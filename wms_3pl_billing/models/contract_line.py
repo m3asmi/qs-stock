@@ -674,15 +674,19 @@ class ContractLine(models.Model):
     def _wms_business_day_of(self, timestamp):
         """Jour métier auquel rattacher ``timestamp`` pour la Règle fin de mois.
 
-        Point d'extension (INV-135, TASK-085) : seul, ce module ne connaît
-        pas de fuseau de clôture et retombe sur le jour calendaire UTC naïf
-        tel qu'Odoo stocke ``reception_datetime`` (comportement historique
-        inchangé). ``wms_audit_config`` surcharge cette méthode pour router
-        la coupure de jour par ``res.company.wms_business_day`` — sans
+        Le jour métier de la société du contrat
+        (``wms.billing.stock.basis._wms_business_date``), celui des bornes du
+        mois facturé : en jour UTC, une palette reçue à 00:30 le jour du
+        seuil dans un fuseau en avance sur UTC restait au tarif standard.
+        Point d'extension (INV-135, TASK-085) : ``wms_audit_config`` surcharge
+        cette méthode pour router la coupure de jour par
+        ``res.company.wms_business_day``, qui résout le même fuseau — sans
         modifier aucune formule de montant.
         """
         self.ensure_one()
-        return timestamp.date()
+        return self.env["wms.billing.stock.basis"]._wms_business_date(
+            timestamp, self.contract_id.company_id
+        )
 
     def _wms_late_entry_rows(self, basis_rows, tariff, period_first_date):
         """Les lignes de l'assiette entrées dans la fenêtre de la Règle fin de mois.

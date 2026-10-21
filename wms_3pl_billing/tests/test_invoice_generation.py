@@ -926,6 +926,55 @@ class TestWmsInvoiceGeneration(TestWmsInvoiceGenerationBase):
         self.assertEqual(late_rows.invoice_line_id, late)
         self.assertEqual((rows - late_rows).invoice_line_id, standard)
 
+    def test_late_rule_day_follows_company_business_timezone(self):
+        """Le jour d'une réception, pour la Règle fin de mois, est le jour
+        métier de la société, comme les bornes du mois facturé : à Lagos
+        (UTC+1), une palette reçue à 00:30 le jour du seuil (23:30 UTC la
+        veille) est tardive comme celle reçue à midi ; la veille du seuil,
+        00:30 et midi restent au tarif standard."""
+        self.env.company.partner_id.tz = "Africa/Lagos"
+        contract, line = self._late_rule_contract(0, 0)
+        # Seuil des 7 derniers jours de mai : le 25. Heures locales en UTC naïf.
+        threshold_day = [
+            datetime.datetime(2026, 5, 24, 23, 30),  # 25 mai, 00:30 à Lagos
+            datetime.datetime(2026, 5, 25, 11, 0),  # 25 mai, 12:00 à Lagos
+        ]
+        day_before = [
+            datetime.datetime(2026, 5, 23, 23, 30),  # 24 mai, 00:30 à Lagos
+            datetime.datetime(2026, 5, 24, 11, 0),  # 24 mai, 12:00 à Lagos
+        ]
+        for received_on in threshold_day + day_before:
+            self._wms_pallets(1, owner=contract.partner_id, received_on=received_on)
+
+        move = self.env["contract.contract"]._generate_invoice_draft(
+            contract, self.period_start, self.period_end
+        )
+
+        standard, late = self._storage_lines(move, line)
+        rows = self.env["wms.billing.stock.basis"].search(
+            [("contract_id", "=", contract.id)]
+        )
+        self.assertEqual(
+            sorted(
+                rows.filtered(lambda row: row.invoice_line_id == late).mapped(
+                    "reception_datetime"
+                )
+            ),
+            threshold_day,
+        )
+        self.assertEqual(
+            sorted(
+                rows.filtered(lambda row: row.invoice_line_id == standard).mapped(
+                    "reception_datetime"
+                )
+            ),
+            day_before,
+        )
+        self.assertEqual(
+            move.currency_id.compare_amounts(move.amount_untaxed, 2 * 45.0 + 2 * 35.0),
+            0,
+        )
+
     def test_late_rule_storage_cancel_and_credit_keep_exact_lines(self):
         """Annulée, la facture se refait à l'identique, l'assiette gelée sur
         les nouvelles lignes ; émise puis créditée, son avoir rend les deux

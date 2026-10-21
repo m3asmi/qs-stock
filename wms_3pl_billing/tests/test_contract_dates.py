@@ -241,7 +241,9 @@ class TestContractDates(TestWmsInvoiceGenerationBase):
     def test_unarchiving_into_overlap_is_refused(self):
         partner = self._client()
         first = self._contract(partner, "First", start=datetime.date(2026, 1, 1))
-        first.action_archive()
+        # Superutilisateur : sans date de fin, la fin de mois a encore à le
+        # facturer, et seul l'archivage compte ici.
+        first.sudo().action_archive()
         self._contract(partner, "Replacement", start=self._day(1))
         with self.assertRaisesRegex(ValidationError, "Replacement"):
             first.action_unarchive()

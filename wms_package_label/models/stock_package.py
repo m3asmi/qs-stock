@@ -98,19 +98,15 @@ class StockPackage(models.Model):
 
         The search flushes the codes written earlier in the same batch, so
         two packages of one batch are compared too. Generations are
-        serialised: each first writes the rows of every rule packages use
-        (two rules may share a pattern), so a concurrent one waits, fails to
-        serialize once the first commits, is retried, and its search then sees
-        the code. No unique index: a reference typed by hand stays free.
+        serialised: each first writes every barcode rule row (two rules may
+        share a pattern, and a rule another transaction is starting to use is
+        not visible yet), so a concurrent one waits, fails to serialize once
+        the first commits, is retried, and its search then sees the code. No
+        unique index: a reference typed by hand stays free.
         """
         self.ensure_one()
         self.env.cr.execute(
-            SQL(
-                "UPDATE barcode_rule SET write_date = write_date WHERE id = %s"
-                " OR id IN (SELECT barcode_rule_id FROM stock_package"
-                " WHERE barcode_rule_id IS NOT NULL)",
-                self.barcode_rule_id.id,
-            )
+            SQL("UPDATE barcode_rule SET write_date = write_date")
         )
         # sudo: a code must be unique across every company, including those
         # whose packages this user cannot read.

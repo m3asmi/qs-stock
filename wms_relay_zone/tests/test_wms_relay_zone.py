@@ -338,10 +338,14 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
         )
 
     def test_recipients_read_from_parameter(self):
-        chef = self.env["res.partner"].create({"name": "Chef d'entrepôt"})
-        adjoint = self.env["res.partner"].create({"name": "Adjoint"})
+        # Des utilisateurs internes : le réglage est commun aux sociétés, un
+        # contact sans utilisateur n'est borné par aucune et ne reçoit rien.
+        chef = new_test_user(self.env, login="chef_entrepot_relais").partner_id
+        adjoint = new_test_user(self.env, login="adjoint_relais").partner_id
+        lone = self.env["res.partner"].create({"name": "Boîte sans compte"})
         self.Params.set_str(
-            self.Review.STAGNATION_RECIPIENTS_PARAM, f"{chef.id}, {adjoint.id}"
+            self.Review.STAGNATION_RECIPIENTS_PARAM,
+            f"{chef.id}, {adjoint.id}, {lone.id}",
         )
         self.assertEqual(
             self.Review._wms_stagnation_recipients(), chef | adjoint
@@ -350,9 +354,9 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
     # ── L'alerte ─────────────────────────────────────────────────────────
 
     def test_alert_sent_when_a_pallet_stagnates(self):
-        chef = self.env["res.partner"].create(
-            {"name": "Chef d'entrepôt", "email": "chef@example.com"}
-        )
+        chef = new_test_user(
+            self.env, login="chef_alerte_relais", email="chef@example.com"
+        ).partner_id
         self.Params.set_str(self.Review.STAGNATION_RECIPIENTS_PARAM, str(chef.id))
         self._stagnating_pallet(days=4)
 
@@ -409,7 +413,7 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
     # ── L'écran de réglages ──────────────────────────────────────────────
 
     def test_settings_roundtrip(self):
-        chef = self.env["res.partner"].create({"name": "Chef d'entrepôt"})
+        chef = new_test_user(self.env, login="chef_reglage_relais").partner_id
         settings = self.env["res.config.settings"].create(
             {
                 "wms_relay_stagnation_days": 7,
@@ -582,4 +586,6 @@ class TestRelayStagnationActivity(TestWmsRelayZoneBase):
             [("model", "=", "wms.relay.review"), ("res_id", "=", review.id)]
         )
         self.assertEqual(len(mails), 1)
-        self.assertIn(no_user, mails.recipient_ids)
+        # Un contact sans compte n'est borné par aucune société : l'alerte
+        # part au contact de la société.
+        self.assertEqual(mails.recipient_ids, self.env.company.partner_id)

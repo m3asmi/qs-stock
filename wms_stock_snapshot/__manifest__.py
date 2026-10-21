@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 {
     "name": "Stock Snapshot",
-    "version": "20.0.2.2.0",
+    "version": "20.0.2.4.0",
     "author": "Qamar Soft",
     "summary": "Stock-at-a-date snapshots (monthly/daily with retention) + DLC/expiry email alerts and forfait threshold alerts for third-party-logistics owner stock billing.",
     "category": "Inventory",

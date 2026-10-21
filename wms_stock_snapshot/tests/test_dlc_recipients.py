@@ -8,11 +8,16 @@ contact de l'entrepôt ; vide, ou sans contact interne valable, l'alerte part
 comme avant. L'activité « Alerte DLC » garde son responsable.
 """
 
+import importlib.util
+from datetime import timedelta
+
 from lxml import etree
 
-from odoo.exceptions import ValidationError
+from odoo import fields
+from odoo.exceptions import AccessError, ValidationError
 from odoo.tests import Form
 from odoo.tests.common import TransactionCase, new_test_user
+from odoo.tools.misc import file_path
 
 from .test_wms_stock_snapshot import SnapshotFixtureMixin, _wms_category_vals
 
@@ -238,6 +243,173 @@ class TestDlcAlertRecipients(SnapshotFixtureMixin, TransactionCase):
             [("res_model", "=", "stock.lot"), ("res_id", "=", lot_b.id)]
         )
         self.assertNotEqual(activity.user_id, self.planner)
+
+    # ── Un lot partagé entre sociétés ────────────────────────────────────
+
+    def _alert_mails(self, lot):
+        """Les seuls courriels d'alerte DLC, pas l'avis d'assignation."""
+        return self._lot_mail(lot).filtered(
+            lambda mail: "DLC proche" in (mail.subject or "")
+        )
+
+    def _lot_activities(self, lot):
+        return self.env["mail.activity"].search(
+            [
+                ("res_model", "=", "stock.lot"),
+                ("res_id", "=", lot.id),
+                ("activity_type_id", "=", self.Snapshot._dlc_alert_type().id),
+            ]
+        )
+
+    def _shared_lot(self, name):
+        """Un lot sans société (article partagé, normal en Odoo 20), en stock
+        chez A et chez B ; l'entrepôt de chacune a son responsable, autorisé
+        sur elle seule."""
+        company_a = self.env.company
+        company_b = self.env["res.company"].create({"name": f"Société B {name}"})
+        lot = self.env["stock.lot"].create(
+            {"name": name, "product_id": self.product_dlc.id, "company_id": False}
+        )
+        expiry = fields.Date.today() + timedelta(days=2)
+        responsibles = {}
+        for company in (company_a, company_b):
+            self.env["wms.pallet"].create(
+                {
+                    "owner_id": self.owner.id,
+                    "product_id": self.product_dlc.id,
+                    "carton_qty": 10,
+                    "dimension_id": self.env.ref("wms_pallet.pallet_dimension_euro").id,
+                    "company_id": company.id,
+                    "lot_line_ids": [
+                        (0, 0, {"lot_id": lot.id, "expiry_date": expiry, "carton_qty": 10})
+                    ],
+                }
+            )
+            user = new_test_user(
+                self.env,
+                login=f"responsable_dlc_{company.id}_{name.lower()}",
+                email=f"responsable.{company.id}@example.com",
+                groups="stock.group_stock_user",
+                company_id=company.id,
+                company_ids=[(6, 0, company.ids)],
+            )
+            self.env["stock.warehouse"].search(
+                [("company_id", "=", company.id)], limit=1
+            ).partner_id = user.partner_id
+            responsibles[company] = user
+        return lot, company_b, responsibles
+
+    def test_a_lot_shared_by_two_companies_is_alerted_in_each(self):
+        """Chaque société alerte son stock : une activité et un courriel par
+        société, au responsable de son entrepôt."""
+        self._set_recipients(self.env["res.partner"])
+        lot, company_b, responsibles = self._shared_lot("LOT-DLC-DEUX-SOCIETES")
+        company_a = self.env.company
+
+        self.Snapshot.action_run_dlc_alert()
+
+        activities = self._lot_activities(lot)
+        self.assertEqual(
+            activities.user_id, responsibles[company_a] | responsibles[company_b]
+        )
+        mails = self._alert_mails(lot)
+        self.assertEqual(len(mails), 2, "un courriel par société")
+        for company, user in responsibles.items():
+            mail = mails.filtered(lambda m, p=user.partner_id: m.recipient_ids == p)
+            self.assertEqual(len(mail), 1, company.name)
+            self.assertIn(company.name, mail.subject)
+
+        # Rien de neuf au passage suivant.
+        self.Snapshot.action_run_dlc_alert()
+        self.assertEqual(len(self._lot_activities(lot)), 2)
+        self.assertEqual(len(self._alert_mails(lot)), 2)
+
+        # A traite son activité : A n'est pas réalertée pour la même DLC, et
+        # l'activité de B reste ouverte.
+        activities.filtered(
+            lambda activity: activity.user_id == responsibles[company_a]
+        ).action_feedback(feedback="Rotation faite")
+        self.Snapshot.action_run_dlc_alert()
+        self.assertEqual(self._lot_activities(lot).user_id, responsibles[company_b])
+        self.assertEqual(len(self._alert_mails(lot)), 2)
+
+    def test_a_stock_user_cannot_silence_the_alert_of_a_company(self):
+        """Un utilisateur de stock peut écrire un lot, pas l'état de son alerte
+        DLC : sinon il noterait « déjà alertée » la DLC d'une autre société."""
+        self._set_recipients(self.env["res.partner"])
+        lot, company_b, _responsibles = self._shared_lot("LOT-DLC-TAIRE-B")
+        expiry = str(fields.Date.today() + timedelta(days=2))
+        forged = {str(company_b.id): {"expiry": expiry, "activity": False}}
+        as_user = lot.with_user(self.planner)
+        for context in ({}, {"_wms_dlc_alerts_capability": True}):
+            with self.subTest(context=context), self.assertRaises(AccessError):
+                as_user.with_context(**context).write({"wms_dlc_alerts": forged})
+        with self.assertRaises(AccessError):
+            self.env["stock.lot"].with_user(self.planner).create(
+                {
+                    "name": "LOT-DLC-TAIRE-CREE",
+                    "product_id": self.product_dlc.id,
+                    "wms_dlc_alerts": forged,
+                }
+            )
+        # Ni par une valeur par défaut posée dans le contexte.
+        with self.assertRaises(AccessError):
+            self.env["stock.lot"].with_user(self.planner).with_context(
+                default_wms_dlc_alerts=forged
+            ).create(
+                {"name": "LOT-DLC-TAIRE-DEFAUT", "product_id": self.product_dlc.id}
+            )
+        # Ni par une valeur par défaut personnelle (ir.default).
+        self.env["ir.default"].set(
+            "stock.lot", "wms_dlc_alerts", forged, user_id=self.planner.id
+        )
+        with self.assertRaises(AccessError):
+            self.env["stock.lot"].with_user(self.planner).create(
+                {"name": "LOT-DLC-TAIRE-IR-DEFAULT", "product_id": self.product_dlc.id}
+            )
+        self.assertFalse(lot.wms_dlc_alerts)
+
+        self.Snapshot.action_run_dlc_alert()
+        self.assertEqual(len(self._alert_mails(lot)), 2, "B est alertée")
+
+    def test_the_upgrade_notes_the_company_of_the_alert_holder(self):
+        """20.0.2.3.0 : un lot partagé alerté avant la mise à jour l'a été pour
+        la société de l'utilisateur qui porte l'activité, même si ses palettes
+        restantes sont d'une autre : celle-ci reste à alerter."""
+        company_b, lot = self._company_b_lot("LOT-DLC-MIGRATION-PORTEUR")
+        lot.company_id = False
+        self.assertNotIn(company_b, self.planner.company_ids)
+        lot.activity_schedule(
+            activity_type_id=self.Snapshot._dlc_alert_type().id,
+            date_deadline=fields.Date.today(),
+            user_id=self.planner.id,
+        )
+        spec = importlib.util.spec_from_file_location(
+            "wms_stock_snapshot_post_migrate_20_0_2_3_0_holder",
+            file_path("wms_stock_snapshot/migrations/20.0.2.3.0/post-migrate.py"),
+        )
+        migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(migration)
+        activities = migration._alert_activities(self.env, lot.ids)
+        self.assertEqual(
+            migration._alerted_companies(self.env, lot, activities),
+            self.env.company,
+        )
+
+    def test_the_mail_of_a_lot_of_b_names_b(self):
+        """L'objet et la signature disent la société du lot, jamais celle de
+        l'utilisateur de la tâche planifiée."""
+        company_b, lot_b = self._company_b_lot("LOT-DLC-NOM-B")
+        self.assertNotEqual(self.env.user.company_id, company_b)
+
+        self.Snapshot.action_run_dlc_alert()
+
+        mail = self._alert_mails(lot_b)
+        self.assertEqual(len(mail), 1)
+        self.assertIn(f"[{company_b.name}]", mail.subject)
+        self.assertNotIn(self.env.user.company_id.name, mail.subject)
+        self.assertIn(company_b.name, mail.body_html)
+        self.assertNotIn(self.env.user.company_id.name, mail.body_html)
 
     def test_the_inventory_settings_show_the_recipients(self):
         arch = etree.fromstring(

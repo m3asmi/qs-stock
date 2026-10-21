@@ -320,6 +320,12 @@ msgstr "Le contrat « %(contract)s » est Forfaitaire, son tarif forfait validé
 
 #. module: wms_3pl_billing
 #. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "Contract '%(contract)s': the month-end late rule is active, so the tariff needs a late rate above zero. Enter the late rate, or choose no month-end rule."
+msgstr "Contrat « %(contract)s » : la règle de fin de mois est active, le tarif doit donc porter un tarif réduit fin de mois supérieur à zéro. Saisissez ce tarif réduit, ou choisissez « Aucune » comme règle de fin de mois."
+
+#. module: wms_3pl_billing
+#. odoo-python
 #: code:addons/wms_3pl_billing/models/contract_contract.py:0
 msgid "Contract '%(contract)s' is not marked for tacit renewal; no silent extension is possible."
 msgstr "Le contrat « %(contract)s » n'est pas marqué pour le renouvellement tacite : aucune prolongation silencieuse n'est possible."
@@ -1628,6 +1634,12 @@ msgstr "Seul un responsable du stock peut changer la date de sortie de la palett
 #: code:addons/wms_3pl_billing/models/wms_billing_stock_basis.py:0
 msgid "Only a stock manager can give a pallet an exit date."
 msgstr "Seul un responsable du stock peut donner une date de sortie à une palette."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_billing_stock_basis.py:0
+msgid "Pallet %s has left the warehouse: its exit date cannot be removed."
+msgstr "La palette %s a quitté l'entrepôt : sa date de sortie ne peut pas être retirée."
 
 #. module: wms_3pl_billing
 #. odoo-python

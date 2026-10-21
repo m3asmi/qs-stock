@@ -481,7 +481,9 @@ class WmsStockSnapshot(models.Model):
             key_product = ml.product_id.id
             key_lot = ml.lot_id.id or False
 
-            qty = ml.quantity
+            # Dans l'unité de l'article, comme le stock : une ligne saisie en
+            # douzaines compte ses unités.
+            qty = ml.quantity_product_uom
 
             if dst_internal:
                 # Incoming to warehouse — positive
@@ -493,8 +495,16 @@ class WmsStockSnapshot(models.Model):
                 key = (key_owner, ml.location_id.id, key_product, key_lot)
                 qty_map[key] = qty_map.get(key, 0.0) - qty
 
-        # Drop zero and negative quantities (already consumed)
-        return {k: v for k, v in qty_map.items() if v > 0}
+        # Drop zero and negative quantities (already consumed), at the
+        # article unit's precision: 0.1 + 0.2 - 0.3 kg is an empty position.
+        products = self.env["product.product"].browse({k[2] for k in qty_map})
+        uoms = {product.id: product.uom_id for product in products}
+        result = {}
+        for key, qty in qty_map.items():
+            uom = uoms[key[2]]
+            if uom.compare(qty, 0.0) > 0:
+                result[key] = uom.round(qty)
+        return result
 
     @api.model
     def _create_snapshot(self, snapshot_date, snapshot_type="monthly"):

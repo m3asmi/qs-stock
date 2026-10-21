@@ -640,8 +640,13 @@ class ContractContract(models.Model):
         prestations, la manutention et l'assurance du reste du mois ne
         tombaient dans **aucune** période — ni celle-ci, ni la suivante qui
         borne sur le mois d'après — et étaient donc perdues définitivement.
+
+        Sans date, le jour est celui de la société courante, comme celui du
+        relevé de fin de mois (``wms.stock.snapshot._wms_snapshot_today``) :
+        le jour UTC du serveur faisait facturer, juste après minuit dans un
+        fuseau en avance sur UTC, le mois d'avant.
         """
-        today = today or fields.Date.today()
+        today = today or self.env["wms.stock.snapshot"]._wms_snapshot_today()
         period_end = today.replace(day=1) - timedelta(days=1)
         return period_end.replace(day=1), period_end
 
@@ -664,6 +669,10 @@ class ContractContract(models.Model):
 
         Errors for individual contracts are caught and logged so one bad contract
         does not block the rest.
+
+        Une tâche planifiée voit les contrats de toutes les sociétés : chacune
+        est traitée sous elle-même, avec son jour local pour borner le mois
+        révolu, et reçoit son propre récapitulatif.
         """
         if not self.env.su and not self.env.user.has_group("wms_3pl_billing.group_dg"):
             raise AccessError(
@@ -672,15 +681,6 @@ class ContractContract(models.Model):
                     "run month-end billing."
                 )
             )
-
-        today = fields.Date.today()
-        period_start, period_end = self._wms_billing_period(today)
-
-        _logger.info(
-            "wms_billing_month_end: running for period %s → %s",
-            period_start,
-            period_end,
-        )
 
         contracts = self.search(
             [
@@ -691,7 +691,35 @@ class ContractContract(models.Model):
                 ("wms_tariff_config_ids", "!=", False),
                 ("contract_line_ids.qty_type", "in", list(WMS_QTY_TYPE_KEYS)),
             ]
-        ).filtered(
+        )
+        result = {"created_count": 0, "error_count": 0, "notified": 0}
+        for company, company_contracts in contracts.grouped("company_id").items():
+            company_result = self.with_company(
+                company
+            )._wms_billing_month_end_company(company_contracts.with_company(company))
+            for key in result:
+                result[key] += company_result[key]
+        _logger.info(
+            "wms_billing_month_end: done — invoices_created=%d errors=%d notified=%d",
+            result["created_count"],
+            result["error_count"],
+            result["notified"],
+        )
+        return result
+
+    @api.model
+    def _wms_billing_month_end_company(self, contracts):
+        """La fin de mois de la société courante, pour ses ``contracts``."""
+        period_start, period_end = self._wms_billing_period()
+
+        _logger.info(
+            "wms_billing_month_end: running for %s, period %s → %s",
+            self.env.company.name,
+            period_start,
+            period_end,
+        )
+
+        contracts = contracts.filtered(
             # Un contrat qui commence après le mois ou finit avant n'est pas
             # facturé, sauf ce qui lui est arrivé après sa dernière facture.
             lambda contract: contract._wms_billing_window(period_start, period_end)
@@ -758,13 +786,6 @@ class ContractContract(models.Model):
                 "mais la notification a échoué.",
                 created_count,
             )
-
-        _logger.info(
-            "wms_billing_month_end: done — invoices_created=%d errors=%d notified=%d",
-            created_count,
-            error_count,
-            notified,
-        )
         return {
             "created_count": created_count,
             "error_count": error_count,
@@ -784,6 +805,9 @@ class ContractContract(models.Model):
         rang existe pour que l'étape 7 ne disparaisse jamais en silence :
         une facture brouillon que personne ne vérifie est une facture qui
         part fausse.
+
+        Le récapitulatif est celui de la société courante : à chaque rang, un
+        contact dont un utilisateur n'est pas autorisé sur elle est écarté.
         """
         raw = (
             self.env["ir.config_parameter"]
@@ -799,8 +823,11 @@ class ContractContract(models.Model):
         partners = self.env["res.partner"].browse(ids).exists()
         # Le récapitulatif nomme tous les clients facturés et leurs montants :
         # il ne part pas à un contact externe.
-        internal = partners.filtered(
-            lambda partner: not any(user.share for user in partner.user_ids)
+        internal = partners.browse(
+            partners.sudo()
+            .with_context(active_test=False)
+            .filtered(lambda partner: not any(user.share for user in partner.user_ids))
+            .ids
         )
         rejected = partners - internal
         if rejected:
@@ -809,8 +836,9 @@ class ContractContract(models.Model):
                 "contact externe ne lit pas les factures de tous les clients.",
                 ", ".join(rejected.mapped("display_name")),
             )
-        if internal:
-            return internal
+        allowed = self._wms_month_end_company_partners(internal)
+        if allowed:
+            return allowed
         group = self.env.ref(
             "wms_security.group_responsable_logistique", raise_if_not_found=False
         )
@@ -820,11 +848,34 @@ class ContractContract(models.Model):
                     ("active", "=", True),
                     ("share", "=", False),
                     ("all_group_ids", "in", group.id),
+                    ("company_ids", "in", self.env.company.id),
                 ]
             )
-            if users.partner_id:
-                return users.partner_id
-        return self.env.company.partner_id
+            members = self._wms_month_end_company_partners(users.partner_id)
+            if members:
+                return members
+        # Dernier recours, la société elle-même : passée au même filtre, un
+        # compte d'une autre société lié à son contact ne le reçoit pas.
+        return self._wms_month_end_company_partners(self.env.company.partner_id)
+
+    @api.model
+    def _wms_month_end_company_partners(self, partners):
+        """Ceux des contacts dont tous les utilisateurs, archivés compris, sont
+        autorisés sur la société courante ; les autres sont journalisés. Un
+        compte archivé d'une autre société ne laisse pas passer son contact."""
+        company = self.env.company
+        allowed = partners.sudo().with_context(active_test=False).filtered(
+            lambda partner: all(company in user.company_ids for user in partner.user_ids)
+        )
+        allowed = partners.browse(allowed.ids)
+        if partners - allowed:
+            _logger.info(
+                "wms_billing_month_end : récapitulatif de %s non envoyé à %s, "
+                "qui n'ont pas accès à cette société.",
+                company.name,
+                ", ".join((partners - allowed).sudo().mapped("display_name")),
+            )
+        return allowed
 
     @api.model
     def _wms_notify_month_end(
@@ -869,6 +920,13 @@ class ContractContract(models.Model):
             for move in moves
         ]
         recipients = self._wms_month_end_recipients()
+        if not recipients:
+            _logger.warning(
+                "wms_billing_month_end : récapitulatif de %s non envoyé, aucun "
+                "destinataire autorisé sur cette société.",
+                self.env.company.name,
+            )
+            return 0
         template.with_context(
             wms_period_start=period_start,
             wms_period_end=period_end,

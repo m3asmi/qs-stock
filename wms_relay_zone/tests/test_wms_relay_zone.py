@@ -401,8 +401,9 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
         )
         self.assertFalse(under.wms_stagnating_lines())
 
+        # Une revue par jour : le seuil déplacé joue à la revue du lendemain.
         self.Params.set_str(self.Review.STAGNATION_DAYS_PARAM, "3")
-        over = self.Review.action_run_daily_review()
+        over = self.Review._wms_run_daily_review(date=under.date + timedelta(days=1))
         self.assertTrue(
             self._mails_for(over), "4 jours au-delà d'un seuil de 3 : alerte attendue"
         )
@@ -545,8 +546,9 @@ class TestRelayStagnationActivity(TestWmsRelayZoneBase):
     def test_second_review_adds_no_activity(self):
         pallet, _package = self._stagnating_pallet(days=4)
 
-        self.Review.action_run_daily_review()
-        self.Review.action_run_daily_review()
+        review = self.Review.action_run_daily_review()
+        # Le lendemain : le même jour, la revue déjà passée est rendue telle quelle.
+        self.Review._wms_run_daily_review(date=review.date + timedelta(days=1))
 
         self.assertEqual(len(self._open_activities(pallet)), 1)
 
@@ -571,11 +573,12 @@ class TestRelayStagnationActivity(TestWmsRelayZoneBase):
 
     def test_activity_closed_by_hand_is_recreated(self):
         pallet, _package = self._stagnating_pallet(days=4)
-        self.Review.action_run_daily_review()
+        review = self.Review.action_run_daily_review()
         self._open_activities(pallet).action_feedback(feedback="vu")
         self.assertFalse(self._open_activities(pallet))
 
-        self.Review.action_run_daily_review()
+        # La revue suivante est celle du lendemain : une par jour.
+        self.Review._wms_run_daily_review(date=review.date + timedelta(days=1))
 
         self.assertEqual(len(self._open_activities(pallet)), 1)
 

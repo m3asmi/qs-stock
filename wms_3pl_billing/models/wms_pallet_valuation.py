@@ -561,6 +561,10 @@ class WmsPallet(models.Model):
         couverture est rendue à la facturation après l'écriture du nouveau
         client (``_wms_release_credited_risk_coverage``). Le superutilisateur
         n'est pas arrêté ; sans avoir entier, sa couverture reste sur A."""
+        # Les droits d'abord : le refus ci-dessous nomme la palette, son
+        # client et sa facture, qu'une palette d'une autre société ne doit pas
+        # montrer (super().write ne contrôle qu'après cette garde).
+        self.check_access("write")
         # sudo : la ligne, sa facture et ses avoirs se lisent même cachés à
         # l'utilisateur ; seule leur existence et leur état sont lus.
         moved = self.sudo().filtered(

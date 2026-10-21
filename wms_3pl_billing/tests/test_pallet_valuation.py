@@ -1245,6 +1245,25 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
         with self.assertRaises(UserError):
             (pallet | unlinked)._wms_check_risk_coverage_release(release)
 
+    def test_client_change_refusal_hides_another_company_pallet(self):
+        """Un responsable d'une autre société qui change le client d'une
+        palette facturée reçoit un refus d'accès, pas le refus qui nomme la
+        palette, son client et sa facture."""
+        pallet = self._invoiced_pallet()
+        invoice = pallet.risk_coverage_invoice_line_id.move_id
+        other = self.env["res.company"].create({"name": "Other WMS company"})
+        outsider = self._stock_user("wms_owner_other_company", manager=True)
+        outsider.write({"company_ids": [(6, 0, other.ids)], "company_id": other.id})
+        client_b = self.env["res.partner"].create({"name": "Client B"})
+        with self.assertRaises(AccessError) as caught:
+            pallet.with_user(outsider).with_context(
+                allowed_company_ids=other.ids
+            ).write({"owner_id": client_b.id})
+        message = str(caught.exception)
+        self.assertNotIn(invoice.display_name, message)
+        self.assertNotIn(self.owner.display_name, message)
+        self.assertEqual(pallet.owner_id, self.owner)
+
     def test_client_change_allowed_when_coverage_never_invoiced(self):
         pallet = self._received_pallet(
             valuation_mode="weight", weight=800.0, unit_price_kg=70.0

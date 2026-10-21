@@ -36,13 +36,15 @@ Méthode de coût
   garde ses méthodes : rien n'est converti, le comptable choisit CMUP ou FIFO par l'assistant.
 * **Coût standard refusé** sur une famille de biens valorisés (une catégorie ayant un article stocké de
   la société), par la catégorie (méthode), par la société (familles sans méthode propre) comme par
-  l'article (création, catégorie ou caractère stocké). Ailleurs, il reste permis. L'inventaire détaillé
-  est refusé tant qu'une telle famille reste au standard. Les articles archivés comptent, ici comme
-  pour le verrou ; un article partagé entre sociétés est vérifié dans chaque société ``ma`` où il a été
-  mouvementé.
+  l'article (création, catégorie, caractère stocké ou société). Ailleurs, il reste permis. L'inventaire
+  détaillé est refusé tant qu'une telle famille reste au standard. Les articles archivés comptent, ici
+  comme pour le verrou ; un article partagé entre sociétés est vérifié dans chaque société ``ma`` où il
+  a été mouvementé, et un mouvement valorisé d'un article au coût standard dans sa société ``ma`` est
+  refusé à sa validation (le premier mouvement d'un article partagé dans une autre société).
 * **Verrou** (loi 9-88, article 13) : une fois un mouvement de stock fait dans la société, la méthode
-  d'une catégorie, celle de la société, ou la catégorie d'un article vers une autre méthode ne se
-  changent plus que par l'assistant **Changer la méthode de coût** (bouton du formulaire de catégorie,
+  d'une catégorie, celle de la société, ou la catégorie d'un article vers une autre méthode (l'article
+  fût-il passé non stocké entre-temps) ne se changent plus que par l'assistant **Changer la méthode de
+  coût** (bouton du formulaire de catégorie,
   onglet Comptabilité ; responsable comptable seulement). Il demande une date d'effet postérieure à la
   dernière clôture de stock et au plus aujourd'hui, l'inventaire détaillé de cette clôture déjà archivé
   (Odoo valoriserait une date passée avec la nouvelle méthode), un article de la société ou partagé,
@@ -52,6 +54,14 @@ Méthode de coût
   partenaire de la société. Un article partagé mouvementé dans une autre société ``ma``, où sa méthode
   changerait aussi, se change par la catégorie, société par société. Le comptable reporte nature, justification et incidence dans l'état des
   changements de méthodes de l'ETIC (tableau A3, ``l10n_ma_reports_edi``).
+* **Correction de valeur après un changement** : la société garde la date d'effet de son dernier
+  changement de méthode (la plus récente). Odoo rejouerait la correction de valeur d'un mouvement fait
+  avant cette date avec la méthode actuelle : elle est refusée, toutes familles confondues, et passe par
+  une écriture manuelle.
+* **Date d'un mouvement fait** : un mouvement fait garde sa date contre une date postérieure (un ordre
+  de fabrication achevé redate tous ses mouvements faits) ; une date antérieure reste permise
+  (inventaire antidaté). Une modification de la date d'un transfert fait vers plus tard ne redate donc
+  plus ses mouvements.
 
 Inventaire permanent
 ====================
@@ -67,17 +77,19 @@ Inventaire détaillé et candidats à dépréciation
 Comptabilité > Rapports > Inventaire détaillé du stock (comptables) : société permise et date.
 
 * Quantités reconstituées à la fin du jour depuis les mouvements faits (jamais les quants courants),
-  dans les emplacements valorisés de la société seule, stock d'un tiers exclu ; valeur d'Odoo à cette
-  date (celle que la clôture comptabilise), répartie entre emplacements selon les quantités.
+  dans les emplacements valorisés de la société seule (internes et de transit, hors entrepôt compris),
+  stock d'un tiers exclu ; valeur d'Odoo à cette date (celle que la clôture comptabilise, un lot lu
+  comme elle le lit), répartie entre emplacements selon les quantités.
 * Par compte de stock de la famille, celui que la clôture valorise (un emplacement interne ou de transit
   n'a pas de compte propre dans Odoo 20) : article, lot si l'article est valorisé par lot,
   emplacement, unité, quantité, coût unitaire, valeur. Les lignes viennent de
   ``res.company._l10n_ma_closing_inventory_lines(date)``, que la production étend.
 * Une fois la clôture de stock de ce jour comptabilisée : solde comptable et écart par compte, tous les
   comptes 31… de la société ayant un solde compris, même un ancien compte de stock. Sans écart, PDF
-  joint à l'écriture de clôture au premier tirage, puis réimprimé tel quel par le bouton (la route
-  d'impression du rapport le refuse alors, comme elle refuse une famille au coût standard) ; avec un
-  écart, ou avant la clôture : « provisoire », écart affiché, rien de conservé.
+  joint à l'écriture de clôture à son premier rendu, puis rendu tel quel, par le bouton comme par
+  l'adresse du rapport (``/report/pdf/…``) ; son rendu HTML est alors refusé, comme une famille au coût
+  standard ; un inventaire à la fois. Avec un écart, ou avant la clôture : « provisoire », écart
+  affiché, rien de conservé.
 * **Candidats à dépréciation** : lot périmé, lot bloqué à la date (dernière décision de blocage de
   ``qs_lot_hold`` jusqu'à elle), article sans entrée ni sortie du stock valorisé pendant le seuil de
   dormance (365 jours par défaut, seuil de gestion et non légal ; 0 coupe ce seul critère). Article,
@@ -101,4 +113,5 @@ Droits
 * Inventaire détaillé et candidats : ``account.group_account_user`` ; la société est vérifiée avant tout
   calcul, qui se fait pour elle seule.
 * Changement de méthode : ``account.group_account_manager``.
-* Deux champs stockés sur la société (compte des excédents, seuil de dormance), aucun modèle stocké.
+* Trois champs stockés sur la société (compte des excédents, seuil de dormance, date d'effet du dernier
+  changement de méthode, écrite par l'assistant seul), aucun modèle stocké.

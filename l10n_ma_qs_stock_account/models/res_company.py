@@ -9,6 +9,9 @@ _logger = logging.getLogger(__name__)
 # Marker set on the cursor, out of reach of a caller's context, while the cost method wizard applies
 # the change it validated (wizard/stock_cost_method_wizard.py): the instant its replay starts from.
 METHOD_CHANGE_KEY = "l10n_ma_qs_stock_account.method_change"
+# Marker set on the cursor while the cost method wizard records the effective date of the change:
+# the date that refuses earlier corrections is written there only.
+REVALUATION_DATE_KEY = "l10n_ma_qs_stock_account.revaluation_date"
 
 # (stock account, expense account, variation account) of the `ma` chart, by template id (D-10, D3,
 # CGNC tome II, plan 611/612 and p. 225). 31211 already comes with the chart (template_ma.py:69-72).
@@ -41,6 +44,13 @@ class ResCompany(models.Model):
         "jours, jusqu'à la date de l'inventaire, est proposé comme candidat à dépréciation. Seuil "
         "de gestion, non légal ; 0 désactive ce seul critère.",
     )
+    l10n_ma_stock_revaluation_date = fields.Date(
+        string="Date d'effet du dernier changement de méthode de coût",
+        readonly=True,
+        help="Écrite par l'assistant « Changer la méthode de coût ». Odoo rejouerait la correction de "
+        "valeur d'un mouvement antérieur avec la méthode actuelle : elle est refusée et passe par une "
+        "écriture manuelle.",
+    )
 
     @api.constrains("l10n_ma_stock_dormant_days")
     def _check_l10n_ma_stock_dormant_days(self):
@@ -48,10 +58,16 @@ class ResCompany(models.Model):
             raise ValidationError(_("Le seuil de dormance est un nombre de jours positif ou nul."))
 
     def write(self, vals):
+        if "l10n_ma_stock_revaluation_date" in vals and not self.env.cr.cache.get(REVALUATION_DATE_KEY):
+            raise UserError(_(
+                "La date d'effet du dernier changement de méthode de coût est écrite par l'assistant "
+                "« Changer la méthode de coût » seulement."
+            ))
         method = vals.get("cost_method")
         if method and not self.env.cr.cache.get(METHOD_CHANGE_KEY):
             for company in self.filtered(lambda c: c.chart_template == "ma" and c.cost_method != method):
-                company._l10n_ma_stock_check_unlocked(company._l10n_ma_stock_company_method_products())
+                company._l10n_ma_stock_check_unlocked(company._l10n_ma_stock_company_method_products(
+                    company._l10n_ma_stock_lock_domain()))
         res = super().write(vals)
         if method == "standard":
             for company in self.filtered(lambda c: c.chart_template == "ma"):
@@ -164,6 +180,11 @@ class ResCompany(models.Model):
     def _l10n_ma_stock_goods_domain(self):
         return [("is_storable", "=", True), ("company_id", "in", [False, self.id])]
 
+    def _l10n_ma_stock_lock_domain(self):
+        """The products the lock looks at: those of the company, stored or not, a moved product
+        made non-storable keeping its moves (the lock reads them)."""
+        return [("company_id", "in", [False, self.id])]
+
     def _l10n_ma_stock_following_categories(self):
         """The families without a cost method of their own for the company. An unset company
         dependent value reads the company's method through ir.default (base/models/res_company.py:
@@ -175,12 +196,13 @@ class ResCompany(models.Model):
             "SELECT id FROM product_category WHERE (property_cost_method->>%s) IS NULL", str(self.id)))
         return self.env["product.category"].browse([row[0] for row in rows])
 
-    def _l10n_ma_stock_company_method_products(self):
-        """The company's goods, archived ones included, valued at its own method: their family has
-        none."""
+    def _l10n_ma_stock_company_method_products(self, domain=None):
+        """The company's goods (or the products of `domain`), archived ones included, valued at its
+        own method: their family has none."""
         self.ensure_one()
+        domain = self._l10n_ma_stock_goods_domain() if domain is None else domain
         return self.env["product.product"].with_company(self).with_context(active_test=False).search(
-            [*self._l10n_ma_stock_goods_domain(), ("categ_id", "in", self._l10n_ma_stock_following_categories().ids)])
+            [*domain, ("categ_id", "in", self._l10n_ma_stock_following_categories().ids)])
 
     def _l10n_ma_stock_check_unlocked(self, products):
         """Once a move of `products` is done in the company, their method changes only through the

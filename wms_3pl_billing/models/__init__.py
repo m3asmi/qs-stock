@@ -12,6 +12,7 @@ from . import wms_pallet_valuation
 from . import wms_billing_stock_basis
 from . import contract_line
 from . import contract_contract
+from . import contract_coverage_rate
 from . import account_move
 from . import res_company
 from . import res_partner

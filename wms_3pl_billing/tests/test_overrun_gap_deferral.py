@@ -17,6 +17,7 @@ from odoo.tests import new_test_user, tagged
 from odoo.tools import format_datetime
 
 from ..models._evidence_capability import with_evidence_write_capability
+from .test_contract_rate_and_amount_lines import write_legacy_price
 from .test_overrun_insurance import TestWmsOverrunInsuranceBase
 
 FEB = datetime.date(2026, 2, 1)
@@ -563,7 +564,8 @@ class TestOverrunGapDeferral(TestWmsOverrunInsuranceBase):
             }
         )
         self.billing_product.taxes_id = tax
-        (self.forfait_line | self.risk_line).write({"price_unit": 0.5})
+        # Des lignes enregistrées avant la règle du prix 1.
+        write_legacy_price(self.forfait_line | self.risk_line, 0.5)
         self._february_with_gap()
         self._invoice(FEB, FEB_END)
         self._backfill_gap()

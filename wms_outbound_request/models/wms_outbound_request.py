@@ -252,6 +252,8 @@ class WmsOutboundRequest(models.Model):
             )
         if "owner_id" in vals:
             self._wms_check_owner_change(vals["owner_id"])
+        if "company_id" in vals:
+            self._wms_check_company_change(vals["company_id"])
         if "company_id" in vals and self.env["res.company"].browse(
             vals["company_id"]
         ) not in self.env.companies:
@@ -277,6 +279,26 @@ class WmsOutboundRequest(models.Model):
                     "The client of request %s can no longer change: its lines were "
                     "checked against this client's stock. Cancel it and create a "
                     "new request for the other client."
+                )
+                % ", ".join(locked.mapped("name"))
+            )
+
+    def _wms_check_company_change(self, company_id):
+        """La société d'une demande est gelée dès qu'elle porte des lignes.
+
+        Les lignes ont été qualifiées contre le stock de cette société (zones
+        et palettes de son entrepôt) : en changer ferait générer le bon dans
+        une autre société à partir de lignes vérifiées dans l'ancienne.
+        """
+        locked = self.filtered(
+            lambda request: request.line_ids and request.company_id.id != company_id
+        )
+        if locked:
+            raise UserError(
+                _(
+                    "The company of request %s can no longer change: its lines were "
+                    "checked against this company's stock. Cancel it and create a "
+                    "new request in the other company."
                 )
                 % ", ".join(locked.mapped("name"))
             )

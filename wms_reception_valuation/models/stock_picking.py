@@ -136,9 +136,13 @@ class StockPicking(models.Model):
     def _wms_valued_pallets(self):
         """Les palettes qui font la valeur de la réception : toutes, sauf les
         annulées, annoncées et jamais reçues (réception close sans elles ou
-        annulée), qui gardent pourtant leur lien vers elle."""
+        annulée), qui gardent pourtant leur lien vers elle. Lues en sudo,
+        comme le calcul de la valeur : une palette qu'une règle d'accès cache à
+        l'utilisateur compte quand même dans la garde."""
         self.ensure_one()
-        return self.wms_pallet_ids.filtered(lambda pallet: pallet.state != "cancelled")
+        return self.sudo().wms_pallet_ids.filtered(
+            lambda pallet: pallet.state != "cancelled"
+        )
 
     @api.depends("wms_pallet_ids.declared_value", "wms_pallet_ids.state")
     def _compute_wms_valeur_declaree(self):
@@ -280,19 +284,20 @@ class StockPicking(models.Model):
         return pickings
 
     def write(self, vals):
-        if (
-            "wms_valeur_declaree" in vals
-            and self
-            and all(
-                picking._wms_valued_pallets()
-                and not picking._wms_differs_from_pallets(vals["wms_valeur_declaree"])
-                for picking in self
-            )
-        ):
+        if "wms_valeur_declaree" in vals:
             # Réécrire la somme des palettes ne change rien : l'inverse ne
-            # remplace pas la valeur saisie du camion.
-            vals = dict(vals)
-            del vals["wms_valeur_declaree"]
+            # remplace pas la valeur saisie du camion. Réception par réception,
+            # pour qu'un lot mêlé ne l'écrase pas sur celles qui ont la somme.
+            same = self.filtered(
+                lambda picking: picking._wms_valued_pallets()
+                and not picking._wms_differs_from_pallets(vals["wms_valeur_declaree"])
+            )
+            if same and same != self:
+                same.write(vals)
+                return (self - same).write(vals)
+            if same:
+                vals = dict(vals)
+                del vals["wms_valeur_declaree"]
         self._wms_check_valeur_declaree_write_allowed(vals)
         result = super().write(vals)
         if "wms_valeur_declaree" in vals and not self.env.su:

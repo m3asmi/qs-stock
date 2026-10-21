@@ -238,6 +238,38 @@ class TestDeclaredValueAggregate(TransactionCase):
         picking.invalidate_recordset()
         self.assertEqual(picking.wms_valeur_saisie, typed)
 
+    def test_same_sum_in_a_mixed_batch_keeps_the_typed_value(self):
+        """Relecture : écrite à un lot mêlé, la somme des palettes ne remplace
+        pas la valeur saisie de la réception qui l'a déjà."""
+        with_pallets = self._picking(300.0)
+        self._pallet(with_pallets, 200.0)
+        without = self._picking(50.0)
+        with_pallets.invalidate_recordset()
+        typed = with_pallets.wms_valeur_saisie
+        (with_pallets | without).write({"wms_valeur_declaree": 200.0})
+        (with_pallets | without).invalidate_recordset()
+        self.assertEqual(with_pallets.wms_valeur_saisie, typed)
+        self.assertAlmostEqual(without.wms_valeur_declaree, 200.0, places=2)
+
+    def test_pallet_hidden_by_company_rules_still_counts(self):
+        """Relecture : une palette d'une autre société, liée à la réception et
+        cachée à l'utilisateur, compte quand même dans la garde."""
+        company_b = self.env["res.company"].create({"name": "Société B agrégat"})
+        picking = self._picking()
+        hidden = self._pallet(picking, 2000000.0)
+        hidden.sudo().company_id = company_b
+        user = self.env["res.users"].create(
+            {
+                "name": "wms_aggregate_company_a@example.com",
+                "login": "wms_aggregate_company_a@example.com",
+                "company_id": self.company.id,
+                "company_ids": [(6, 0, self.company.ids)],
+                "group_ids": [(6, 0, [self.env.ref("stock.group_stock_user").id])],
+            }
+        )
+        with self.assertRaises(UserError):
+            picking.with_user(user).write({"wms_valeur_declaree": 1.0})
+
     def _assert_value_is_pallet_sum(self, picking):
         """Refusée ou recalculée, la réception n'est jamais laissée à une
         valeur qui n'est pas la somme de ses palettes."""

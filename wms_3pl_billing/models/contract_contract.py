@@ -791,10 +791,6 @@ class ContractContract(models.Model):
                     created_moves |= move
                     if month_start != period_start:
                         caught_up_months.add(month_start)
-                elif (contract.x_wms_month_end_done_until or month_start) < month_end:
-                    # Laissé sans facture faute de tarif validé, non traité :
-                    # les mois suivants l'attendent, comme après une erreur.
-                    break
 
         # La notification ne peut pas coûter la facturation. Elle arrive après
         # la boucle, dans la même transaction : une exception qui s'en échappe
@@ -829,9 +825,13 @@ class ContractContract(models.Model):
 
         Une facture non annulée de la période existe déjà : elle est
         contrôlée, jamais refaite. Le mois traité, facture ou non, est noté
-        sur le contrat (``_wms_mark_month_processed``), sauf un mois sans
-        facture faute de tarif validé (``_wms_month_lacks_tariff``) : il
-        attend que le tarif le soit.
+        sur le contrat (``_wms_mark_month_processed``).
+
+        Sans facture, un mois qu'une ligne ne peut facturer faute de tarif
+        validé (``_wms_month_lacks_tariff``) lève une ``UserError`` avant
+        toute écriture : ni facture partielle (ses seules prestations), ni
+        mois traité. L'appelant la compte en échec et la notifie, et les
+        mois suivants attendent la validation du tarif.
         """
         self._wms_lock_billing_contract(contract)
         existing = self.env["account.move"].search(
@@ -850,20 +850,20 @@ class ContractContract(models.Model):
                 existing, contract, period_start, period_end
             )
         else:
+            if contract._wms_month_lacks_tariff(period_start, period_end):
+                raise UserError(
+                    _(
+                        "Contract '%(contract)s' has no approved tariff for the "
+                        "month starting %(month)s: the month is not billed, and "
+                        "the following months wait until the tariff is approved.",
+                        contract=contract.display_name,
+                        month=period_start,
+                    )
+                )
             self._wms_generate_and_validate_company_snapshot(
                 contract.company_id, period_end
             )
             move = self._generate_invoice_draft(contract, period_start, period_end)
-            if not move and contract._wms_month_lacks_tariff(period_start, period_end):
-                _logger.warning(
-                    "wms_billing_month_end : contrat %s (%s), mois %s non facturé "
-                    "faute de tarif validé ; il attend, avec les mois suivants, "
-                    "l'exécution qui suivra la validation du tarif.",
-                    contract.name,
-                    contract.id,
-                    period_start,
-                )
-                return None
         contract._wms_mark_month_processed(period_end)
         return move
 

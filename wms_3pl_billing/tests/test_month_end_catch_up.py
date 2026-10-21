@@ -232,15 +232,12 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
         self.assertEqual(july_event.invoice_line_id.move_id.x_wms_period_start, JULY)
         self.assertFalse(july_event.invoice_line_id.wms_origin_month)
 
-    def test_a_month_without_approved_tariff_is_not_processed(self):
-        """Juin traité ; juillet a du stock, mais le tarif d'entreposage est
-        encore en brouillon le 1er août et le 1er septembre : rien n'est
-        facturé, juillet n'est pas traité et retient août. Le tarif approuvé
-        (il vaut depuis toujours), l'exécution suivante facture juillet, puis
-        août."""
-        owner = self._service_owner("QA Catch-up draft tariff")
+    def _draft_tariff_contract(self, name):
+        """Un client à 21 palettes, son contrat validé dont l'entreposage n'a
+        qu'un tarif brouillon, traité jusqu'à fin juin."""
+        owner = self._service_owner(name)
         self._wms_pallets(21, owner=owner)
-        contract = self._service_contract("QA Catch-up draft tariff", owner)
+        contract = self._service_contract(name, owner)
         tariff = self.env["wms.tariff.config"].create(
             {
                 "contract_id": contract.id,
@@ -263,27 +260,82 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
                 "date_start": self.period_start,
             }
         )
-        june_end = datetime.date(2026, 6, 30)
         with_evidence_write_capability(contract).write(
-            {"x_wms_month_end_done_until": june_end}
+            {"x_wms_month_end_done_until": datetime.date(2026, 6, 30)}
+        )
+        return contract, tariff
+
+    def _last_month_end_mail(self):
+        return self.env["mail.mail"].search(
+            [("model", "=", "res.company"), ("res_id", "=", self.env.company.id)],
+            order="id desc",
+            limit=1,
         )
 
+    def test_a_month_without_approved_tariff_is_not_processed(self):
+        """Juin traité ; juillet a du stock, mais le tarif d'entreposage est
+        encore en brouillon le 1er août et le 1er septembre : chaque
+        exécution compte une erreur et la notifie, rien n'est facturé,
+        juillet n'est pas traité et retient août. Le tarif approuvé (il vaut
+        depuis toujours), l'exécution suivante facture juillet, puis août."""
+        contract, tariff = self._draft_tariff_contract("QA Catch-up draft tariff")
+        june_end = contract.x_wms_month_end_done_until
+
         logger = "odoo.addons.wms_3pl_billing.models.contract_contract"
-        with self.assertLogs(logger, "WARNING") as logs:
-            self._run("2026-08-01")
+        with self.assertLogs(logger, "ERROR") as logs:
+            result = self._run("2026-08-01")
+        self.assertEqual(result["error_count"], 1)
         self.assertTrue(
             any(contract.name in line and "2026-07-01" in line for line in logs.output),
             logs.output,
         )
-        self._run("2026-09-01")
+        self.assertIn("en échec", self._last_month_end_mail().subject)
+        with self.assertLogs(logger, "ERROR"):
+            result = self._run("2026-09-01")
+        self.assertEqual(result["error_count"], 1)
         self.assertFalse(self._billed_months(contract))
         self.assertEqual(contract.x_wms_month_end_done_until, june_end)
 
         tariff.action_validate()
-        self._run("2026-09-01")
+        result = self._run("2026-09-01")
+        self.assertEqual(result["error_count"], 0)
         self.assertEqual(self._billed_months(contract), [JULY, AUGUST])
         self.assertEqual(
             contract.x_wms_month_end_done_until, datetime.date(2026, 8, 31)
+        )
+
+    def test_a_month_without_storage_tariff_is_not_billed_services_only(self):
+        """Juillet a du stock au tarif d'entreposage brouillon et une
+        prestation confirmée : pas de facture de la seule prestation, qui
+        marquerait juillet traité et perdrait son entreposage. Le tarif
+        approuvé, la facture de juillet porte l'un et l'autre."""
+        contract, tariff = self._draft_tariff_contract("QA Catch-up partial")
+        june_end = contract.x_wms_month_end_done_until
+        film = self._catalog("QA_CU_PARTIAL_FILM", "Filmage")
+        self._service_line(contract, film, 40.0)
+        event = self._service_event(contract, film, date=datetime.date(2026, 7, 10))
+
+        logger = "odoo.addons.wms_3pl_billing.models.contract_contract"
+        with self.assertLogs(logger, "ERROR"):
+            result = self._run("2026-08-01")
+
+        self.assertEqual(result["error_count"], 1)
+        self.assertFalse(self._billed_months(contract))
+        self.assertFalse(event.invoice_line_id)
+        self.assertEqual(contract.x_wms_month_end_done_until, june_end)
+
+        tariff.action_validate()
+        result = self._run("2026-08-01")
+
+        self.assertEqual(result["error_count"], 0)
+        self.assertEqual(self._billed_months(contract), [JULY])
+        july = event.invoice_line_id.move_id
+        self.assertEqual(july.x_wms_period_start, JULY)
+        self.assertEqual(
+            set(july.invoice_line_ids.mapped("wms_billing_code")), {"STO", "SERV"}
+        )
+        self.assertEqual(
+            contract.x_wms_month_end_done_until, datetime.date(2026, 7, 31)
         )
 
     def test_a_month_processed_without_invoice_is_not_reopened(self):

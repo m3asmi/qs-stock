@@ -912,8 +912,9 @@ class ContractContract(models.Model):
                 months.append((month, month_end))
             month += relativedelta(months=1)
         # Le mois révolu déjà facturé reste choisi : sa facture est contrôlée
-        # (_wms_bill_contract_month), jamais refaite. Traité sans facture, il
-        # ne l'est plus.
+        # (_wms_bill_contract_month), jamais refaite ; annulée, elle est
+        # refaite, aucun mois suivant n'ayant été traité. Traité sans
+        # facture, il ne l'est plus.
         period_end = period_start + relativedelta(months=1, days=-1)
         if first > period_start and self.env["account.move"].search_count(
             [
@@ -921,7 +922,6 @@ class ContractContract(models.Model):
                 ("x_wms_contract_id", "=", self.id),
                 ("x_wms_period_start", "=", period_start),
                 ("x_wms_period_end", "=", period_end),
-                ("state", "!=", "cancel"),
             ],
             limit=1,
         ):

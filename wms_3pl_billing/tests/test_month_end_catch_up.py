@@ -360,6 +360,37 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
             july_event.invoice_line_id.move_id.x_wms_period_start, AUGUST
         )
 
+    def test_a_cancelled_draft_of_the_elapsed_month_is_rebuilt(self):
+        """Juillet facturé le 1er août, son brouillon annulé avant tout mois
+        suivant : une seconde exécution refait juillet, une troisième ne
+        refait rien ; septembre facture ensuite août seul."""
+        self._run("2026-07-01")
+        self._run("2026-08-01")
+        july = self.env["account.move"].search(
+            [
+                ("x_wms_contract_id", "=", self.contract.id),
+                ("x_wms_period_start", "=", JULY),
+            ]
+        )
+        july.button_cancel()
+
+        result = self._run("2026-08-02")
+        self.assertEqual((result["created_count"], result["error_count"]), (1, 0))
+        self.assertEqual(self._billed_months(), [JUNE, JULY])
+        rebuilt = self.env["account.move"].search(
+            [
+                ("x_wms_contract_id", "=", self.contract.id),
+                ("x_wms_period_start", "=", JULY),
+                ("state", "!=", "cancel"),
+            ]
+        )
+        self.assertEqual(rebuilt.invoice_line_ids.quantity, 21.0)
+
+        result = self._run("2026-08-02")
+        self.assertEqual((result["created_count"], result["error_count"]), (0, 0))
+        self._run("2026-09-01")
+        self.assertEqual(self._billed_months(), [JUNE, JULY, AUGUST])
+
     def test_a_malformed_invoice_of_the_elapsed_month_is_still_rejected(self):
         """Juin facturé le 1er juillet, sa facture faussée ensuite : une
         seconde exécution du 1er juillet la contrôle et la refuse."""

@@ -3,7 +3,8 @@
 """Revue quotidienne obligatoire des zones relais.
 
 Une fois par jour, le cron ``wms_relay_zone_daily_review`` déclenche
-``wms.relay.review.action_run_daily_review`` : pour chaque zone relais, les
+``wms.relay.review.action_run_daily_review`` (une revue par société et par
+jour, au jour local de la société) : pour chaque zone relais, les
 palettes présentes sont regroupées par propriétaire (client 3PL) ; on compte
 les palettes et on relève l'âge de résidence le plus ancien — soit la palette
 qui stagne le plus longtemps en attente de mise en emplacement ou d'action.
@@ -213,13 +214,26 @@ class WmsRelayReview(models.Model):
         return companies.sorted("id") or self.env.company
 
     @api.model
-    def action_run_daily_review(self, date=None):
+    def action_run_daily_review(self):
         """Exécute la revue quotidienne obligatoire de toutes les zones relais.
+
+        Point d'entrée de la tâche planifiée, livrée en ``noupdate`` qui
+        l'appelle sous ce nom, et du lancement manuel ; donc appelable en RPC.
+        Il ne prend aucun argument : la date d'une revue est le jour de sa
+        société, jamais celle de l'appelant.
+        """
+        return self._wms_run_daily_review()
+
+    @api.model
+    def _wms_run_daily_review(self, date=None):
+        """La revue de chaque société, datée ``date`` (par défaut, le jour
+        local de chaque société).
 
         Une tâche planifiée voit toutes les sociétés : une revue par société,
         sous cette société, avec ses seules zones et palettes. Chaque revue a
         une ligne par couple (zone relais, propriétaire), y compris les zones
-        vides. Retourne les revues créées (pour le cron et les tests).
+        vides. Retourne les revues du jour, créées ou déjà là (pour le cron et
+        les tests).
         """
         reviews = self.browse()
         for company in self._wms_review_companies():
@@ -227,9 +241,34 @@ class WmsRelayReview(models.Model):
         return reviews
 
     @api.model
+    def _wms_company_today(self):
+        """Le jour local de la société courante : au fuseau de son contact, à
+        défaut à celui de l'appelant. Le planificateur n'a pas le fuseau de
+        la société."""
+        tz = self.env.company.partner_id.tz
+        return fields.Date.context_today(self.with_context(tz=tz) if tz else self)
+
+    @api.model
     def _wms_run_company_review(self, date=None):
-        """La revue du jour de la société courante (``env.company``)."""
-        review_date = date or fields.Date.context_today(self)
+        """La revue du jour de la société courante (``env.company``).
+
+        Une seule par société et par jour : la revue déjà passée ce jour est
+        rendue telle quelle, sans second courriel ni nouvelle activité.
+        """
+        review_date = date or self._wms_company_today()
+        # Recherchée hors règles : l'unicité ne dépend pas de ce que lit
+        # l'appelant.
+        existing = self.sudo().search(
+            [("company_id", "=", self.env.company.id), ("date", "=", review_date)],
+            limit=1,
+        )
+        if existing:
+            _logger.info(
+                "Revue des zones relais du %s déjà passée pour %s : rien de plus.",
+                review_date,
+                self.env.company.name,
+            )
+            return self.browse(existing.id)
         review = self.create({"date": review_date, "company_id": self.env.company.id})
         review._populate_lines_from_pallets()
         # Prévenir ne doit jamais coûter la revue elle-même : une exception qui

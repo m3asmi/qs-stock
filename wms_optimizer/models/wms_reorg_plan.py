@@ -232,7 +232,49 @@ class WmsReorgPlan(models.Model):
 
     @api.model
     def action_run_daily_consolidation(self):
-        """Cron quotidien : consolidation de rayon.
+        """Cron quotidien : un plan de consolidation par société.
+
+        Une tâche planifiée tourne sans sociétés autorisées : ``env.company``
+        n'y est que la société principale de son utilisateur. Chaque société
+        qui a des bacs de stockage est donc passée en revue sous elle-même.
+        Retourne les plans créés.
+        """
+        plans = self.browse()
+        for company in self._wms_reorg_companies():
+            plans |= self._wms_company_only(company)._wms_run_daily_consolidation()
+        return plans
+
+    @api.model
+    def action_run_weekly_client_grouping(self):
+        """Cron hebdomadaire : un plan de regroupement client par société."""
+        plans = self.browse()
+        for company in self._wms_reorg_companies():
+            plans |= self._wms_company_only(company)._wms_run_weekly_client_grouping()
+        return plans
+
+    @api.model
+    def _wms_company_only(self, company):
+        """Sous ``company`` seule : ``with_company`` garde les autres sociétés
+        de ``env.companies``, dont le moteur d'emplacement tirerait des bacs
+        de destination."""
+        return self.with_context(allowed_company_ids=company.ids).with_company(
+            company
+        )
+
+    @api.model
+    def _wms_reorg_companies(self):
+        """Les sociétés des bacs de stockage visibles ; à défaut, la courante."""
+        bins = self.env["stock.location"].search(
+            [
+                ("wms_chamber_id.wms_chamber_type", "=", "storage"),
+                ("location_kind", "=", "bin"),
+            ]
+        )
+        return bins.company_id.sorted("id") or self.env.company
+
+    @api.model
+    def _wms_run_daily_consolidation(self):
+        """Consolidation de rayon de la société courante.
 
         Pour chaque catégorie sanitaire compatible (les seules destinations
         que le moteur retiendrait de toute façon, INV-123), le rayon
@@ -301,12 +343,12 @@ class WmsReorgPlan(models.Model):
             duration,
         )
         if not lines:
-            return False
+            return self.browse()
         return self._wms_create_plan("daily", lines, truncated, company)
 
     @api.model
-    def action_run_weekly_client_grouping(self):
-        """Cron hebdomadaire : regroupement d'un client dispersé.
+    def _wms_run_weekly_client_grouping(self):
+        """Regroupement d'un client dispersé, dans la société courante.
 
         Un client dont les palettes sont réparties sur plusieurs rayons est
         recentré sur son rayon principal (celui qui héberge déjà le plus de
@@ -355,7 +397,7 @@ class WmsReorgPlan(models.Model):
             duration,
         )
         if not lines:
-            return False
+            return self.browse()
         return self._wms_create_plan("weekly", lines, truncated, company)
 
     # ------------------------------------------------------------------

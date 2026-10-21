@@ -7,7 +7,7 @@ from markupsafe import Markup
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.tools import float_round
+from odoo.tools import float_compare, float_round
 
 _logger = logging.getLogger(__name__)
 
@@ -133,10 +133,21 @@ class StockPicking(models.Model):
             "context": {"default_picking_id": self.id},
         }
 
-    @api.depends("wms_pallet_ids.declared_value")
+    def _wms_valued_pallets(self):
+        """Les palettes qui font la valeur de la réception : toutes, sauf les
+        annulées, annoncées et jamais reçues (réception close sans elles ou
+        annulée), qui gardent pourtant leur lien vers elle. Lues en sudo,
+        comme le calcul de la valeur : une palette qu'une règle d'accès cache à
+        l'utilisateur compte quand même dans la garde."""
+        self.ensure_one()
+        return self.sudo().wms_pallet_ids.filtered(
+            lambda pallet: pallet.state != "cancelled"
+        )
+
+    @api.depends("wms_pallet_ids.declared_value", "wms_pallet_ids.state")
     def _compute_wms_valeur_declaree(self):
         for picking in self:
-            pallets = picking.wms_pallet_ids
+            pallets = picking._wms_valued_pallets()
             if pallets:
                 picking.wms_valeur_declaree = sum(pallets.mapped("declared_value"))
             else:
@@ -159,11 +170,12 @@ class StockPicking(models.Model):
     @api.depends(
         "wms_valeur_declaree",
         "wms_pallet_ids.declared_value",
+        "wms_pallet_ids.state",
         "company_id.wms_taux_assurance",
     )
     def _compute_wms_montant_assurance(self):
         for picking in self:
-            pallets = picking.wms_pallet_ids
+            pallets = picking._wms_valued_pallets()
             if pallets and "risk_coverage_amount" in pallets._fields:
                 # wms_3pl_billing installé : agrégat exact des couvertures
                 # par palette (taux résolu contrat → société → 0,17 %).
@@ -207,26 +219,90 @@ class StockPicking(models.Model):
         Jusque-là la réception affiche, et la couverture du risque facture,
         une valeur qui ne vient d'aucune palette.
         """
-        if "wms_valeur_declaree" not in vals:
+        if "wms_valeur_declaree" not in vals or self.env.su:
             return
-        if self.env.su or self.env.user.has_group(
-            "wms_security.group_tariff_validate"
-        ):
-            return
-        locked = self.filtered(lambda picking: picking.state == "done")
-        if locked:
+        value = vals["wms_valeur_declaree"]
+        if not self.env.user.has_group("wms_security.group_tariff_validate"):
+            # Réécrire la somme de ses palettes ne change rien : permis.
+            locked = self.filtered(
+                lambda picking: picking.state == "done"
+                and not (
+                    picking._wms_valued_pallets()
+                    and not picking._wms_differs_from_pallets(value)
+                )
+            )
+            if locked:
+                raise UserError(
+                    _(
+                        "La réception %(picking)s est déjà validée : la valeur "
+                        "déclarée ne peut plus être modifiée que par un profil "
+                        "habilité (Tarifs : validation).",
+                        picking=", ".join(locked.mapped("name")),
+                    )
+                )
+        self._wms_check_pallet_aggregate_write(value)
+
+    def _wms_differs_from_pallets(self, value):
+        """``value`` s'écarte-t-elle de la somme des palettes valorisées ?"""
+        self.ensure_one()
+        total = sum(self._wms_valued_pallets().mapped("declared_value"))
+        return bool(float_compare(value or 0.0, total, precision_digits=2))
+
+    def _wms_check_pallet_aggregate_write(self, value=None):
+        """Avec des palettes liées, la valeur est leur somme (le formulaire la
+        montre en lecture seule). Une écriture directe, RPC ou import, qui s'en
+        écarte resterait jusqu'au prochain changement d'une palette, et
+        ramènerait la réception sous le seuil de la validation finale.
+        Réécrire la somme elle-même ne change rien et reste permis. Sans
+        ``value``, la valeur enregistrée est comparée aux palettes telles que
+        l'écriture les a laissées : une même écriture qui change la valeur et
+        une palette ne passe pas.
+        """
+        forged = self.filtered(
+            lambda picking: picking._wms_valued_pallets()
+            and picking._wms_differs_from_pallets(
+                picking.wms_valeur_declaree if value is None else value
+            )
+        )
+        if forged:
             raise UserError(
                 _(
-                    "La réception %(picking)s est déjà validée : la valeur "
-                    "déclarée ne peut plus être modifiée que par un profil "
-                    "habilité (Tarifs : validation).",
-                    picking=", ".join(locked.mapped("name")),
+                    "La valeur déclarée de la réception %(picking)s est la somme "
+                    "de ses palettes : elle se corrige sur les palettes.",
+                    picking=", ".join(forged.mapped("name")),
                 )
             )
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        pickings = super().create(vals_list)
+        if not self.env.su:
+            # Une réception créée avec une valeur, fournie ou par défaut du
+            # contexte, et des palettes garde cette valeur : elle doit être
+            # leur somme, comme à l'écriture.
+            pickings._wms_check_pallet_aggregate_write()
+        return pickings
+
     def write(self, vals):
+        if "wms_valeur_declaree" in vals:
+            # Réécrire la somme des palettes ne change rien : l'inverse ne
+            # remplace pas la valeur saisie du camion. Réception par réception,
+            # pour qu'un lot mêlé ne l'écrase pas sur celles qui ont la somme.
+            same = self.filtered(
+                lambda picking: picking._wms_valued_pallets()
+                and not picking._wms_differs_from_pallets(vals["wms_valeur_declaree"])
+            )
+            if same and same != self:
+                same.write(vals)
+                return (self - same).write(vals)
+            if same:
+                vals = dict(vals)
+                del vals["wms_valeur_declaree"]
         self._wms_check_valeur_declaree_write_allowed(vals)
-        return super().write(vals)
+        result = super().write(vals)
+        if "wms_valeur_declaree" in vals and not self.env.su:
+            self._wms_check_pallet_aggregate_write()
+        return result
 
     @api.ondelete(at_uninstall=False)
     def _unlink_except_reception_with_pallets(self):

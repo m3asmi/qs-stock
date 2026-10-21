@@ -37,6 +37,17 @@ WMS_QTY_TYPE_KEYS = {t[0] for t in WMS_QTY_TYPES}
 # par contrat, sinon la fin de mois facture les mêmes palettes deux fois.
 WMS_SINGLE_LINE_QTY_TYPES = ("wms_storage", "wms_handling", "wms_insurance")
 
+# Postes dont la quantité est un montant, facturé contre un prix unitaire de 1 :
+# tout autre prix facture un autre montant que celui calculé, et un prix nul
+# marque pourtant les palettes couvertes comme facturées.
+WMS_AMOUNT_QTY_TYPES = ("wms_insurance", "wms_overrun_insurance", "wms_forfait")
+# Champs que la facturation avance elle-même sur une ligne (OCA contract,
+# ``_update_last_date_invoiced``) : leur écriture ne revérifie pas le prix.
+_WMS_BILLING_ENGINE_FIELDS = {"last_date_invoiced", "recurring_next_date"}
+
+# Postes facturés au taux de couverture du risque du contrat.
+WMS_RISK_COVERAGE_QTY_TYPES = ("wms_insurance", "wms_overrun_insurance")
+
 # Stash transaction-local (cr.precommit.data) des palettes dont la couverture
 # vient d'être calculée par _qty_insurance, en attente de la création réelle
 # de la ligne de facture (TASK-055). Même patron que
@@ -219,6 +230,37 @@ class ContractLine(models.Model):
         (``contract.contract._wms_billing_currency``)."""
         self.contract_id._wms_check_billing_currency()
 
+    @api.constrains("contract_id", "qty_type", "is_canceled")
+    def _check_wms_coverage_contract_rate(self):
+        """Une ligne de couverture du risque facture au taux de son contrat :
+        il doit être positif (``contract.contract``)."""
+        self.filtered(
+            lambda line: line.qty_type in WMS_RISK_COVERAGE_QTY_TYPES
+            and not line.is_canceled
+        ).contract_id._check_wms_risk_coverage_rate_billable()
+
+    def _wms_check_amount_line_price(self):
+        """Une ligne de couverture ou de forfait se facture contre un prix de 1.
+
+        Appelée après la création et l'écriture, et non par ``@api.constrains`` :
+        le prix est un champ inverse, que la création n'écrit qu'après avoir
+        vérifié les contraintes des champs stockés.
+        """
+        for line in self:
+            if line.qty_type not in WMS_AMOUNT_QTY_TYPES or line.is_canceled:
+                continue
+            # Exactement 1 : le prix n'est pas arrondi, 1,004 multiplierait le
+            # montant facturé.
+            if line.automatic_price or line.price_unit != 1.0:
+                raise ValidationError(
+                    _(
+                        "Line '%(line)s' bills an amount (risk coverage or "
+                        "forfait): its unit price must be 1, entered on the "
+                        "line and not taken from a pricelist.",
+                        line=line.name or line.id,
+                    )
+                )
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
@@ -246,7 +288,9 @@ class ContractLine(models.Model):
                 self._wms_raise_duplicate_pallet_line(key[1])
             created.add(key)
             self._wms_check_single_active_pallet_line(*key)
-        return super().create(vals_list)
+        lines = super().create(vals_list)
+        lines._wms_check_amount_line_price()
+        return lines
 
     def write(self, vals):
         for line in self:
@@ -272,7 +316,13 @@ class ContractLine(models.Model):
                 raise ValidationError(
                     _("Only one active forfait billing line is allowed per contract.")
                 )
-        return super().write(vals)
+        result = super().write(vals)
+        # Toute écriture revérifie le prix, une ligne enregistrée avant la
+        # règle comprise ; seules les dates que la facturation avance elle-même
+        # n'attendent pas la correction d'une telle ligne.
+        if not vals.keys() <= _WMS_BILLING_ENGINE_FIELDS:
+            self._wms_check_amount_line_price()
+        return result
 
     # ── Public override ────────────────────────────────────────────────────
 

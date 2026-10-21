@@ -156,6 +156,13 @@ class WmsPallet(models.Model):
     @api.depends("declared_value", "owner_id", "company_id", "reception_datetime")
     def _compute_risk_coverage_amount(self):
         for pallet in self:
+            if pallet.risk_coverage_invoice_line_id:
+                # Facturée : la palette garde le montant que porte sa facture.
+                # Une valeur, un client ou une date corrigés ensuite ne le
+                # réécrivent pas ; seule la libération d'un brouillon jamais
+                # comptabilisé, qui retire le lien, le rend au calcul.
+                pallet.risk_coverage_amount = pallet.risk_coverage_amount
+                continue
             rate = pallet._wms_resolve_risk_coverage_rate()
             pallet.risk_coverage_amount = (pallet.declared_value or 0.0) * (
                 rate / 100.0
@@ -216,6 +223,9 @@ class WmsPallet(models.Model):
         field = self._fields["risk_coverage_amount"]
         self.env.add_to_compute(field, pending)
         pending._recompute_recordset([field.name])
+        # A forced recomputation does not reach what depends on the amount,
+        # the estimated insurance of the pallets' receptions.
+        pending.modified([field.name])
 
     def _wms_default_risk_coverage_rate(self):
         """Taux de repli quand ni le contrat ni la société n'en fournissent un.

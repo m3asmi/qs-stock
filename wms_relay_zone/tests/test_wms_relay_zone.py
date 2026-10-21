@@ -13,6 +13,8 @@ obligatoire.
 
 from datetime import datetime, timedelta
 
+from freezegun import freeze_time
+
 from odoo.exceptions import ValidationError
 from odoo.tests.common import TransactionCase, new_test_user
 
@@ -138,6 +140,19 @@ class TestPalletRelayAge(TestWmsRelayZoneBase):
         pallet.wms_relay_entered_at = datetime.now() - timedelta(days=3)
         self.assertEqual(pallet.wms_relay_since, 3)
         self.assertIsNotNone(pallet.wms_relay_since)
+
+    def test_age_counts_the_days_of_the_reader_time_zone(self):
+        """Entrée à 00:30 à Lagos (23:30 UTC la veille), lue le jour même : âge 0.
+
+        Le jour courant se lit dans le fuseau du lecteur ; le jour d'entrée se
+        lisait en UTC, et la palette vieillissait d'un jour dès son entrée.
+        """
+        pallet, _pkg = self._place_pallet(self.reception)
+        pallet.wms_relay_entered_at = datetime(2026, 10, 20, 23, 30)
+        with freeze_time("2026-10-21 10:00:00"):
+            pallet = pallet.with_context(tz="Africa/Lagos")
+            pallet._compute_wms_relay_since()
+            self.assertEqual(pallet.wms_relay_since, 0)
 
     def test_leaving_relay_zone_resets_age(self):
         pallet, pkg = self._place_pallet(self.reception)
@@ -386,8 +401,9 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
         )
         self.assertFalse(under.wms_stagnating_lines())
 
+        # Une revue par jour : le seuil déplacé joue à la revue du lendemain.
         self.Params.set_str(self.Review.STAGNATION_DAYS_PARAM, "3")
-        over = self.Review.action_run_daily_review()
+        over = self.Review._wms_run_daily_review(date=under.date + timedelta(days=1))
         self.assertTrue(
             self._mails_for(over), "4 jours au-delà d'un seuil de 3 : alerte attendue"
         )
@@ -530,8 +546,9 @@ class TestRelayStagnationActivity(TestWmsRelayZoneBase):
     def test_second_review_adds_no_activity(self):
         pallet, _package = self._stagnating_pallet(days=4)
 
-        self.Review.action_run_daily_review()
-        self.Review.action_run_daily_review()
+        review = self.Review.action_run_daily_review()
+        # Le lendemain : le même jour, la revue déjà passée est rendue telle quelle.
+        self.Review._wms_run_daily_review(date=review.date + timedelta(days=1))
 
         self.assertEqual(len(self._open_activities(pallet)), 1)
 
@@ -556,11 +573,12 @@ class TestRelayStagnationActivity(TestWmsRelayZoneBase):
 
     def test_activity_closed_by_hand_is_recreated(self):
         pallet, _package = self._stagnating_pallet(days=4)
-        self.Review.action_run_daily_review()
+        review = self.Review.action_run_daily_review()
         self._open_activities(pallet).action_feedback(feedback="vu")
         self.assertFalse(self._open_activities(pallet))
 
-        self.Review.action_run_daily_review()
+        # La revue suivante est celle du lendemain : une par jour.
+        self.Review._wms_run_daily_review(date=review.date + timedelta(days=1))
 
         self.assertEqual(len(self._open_activities(pallet)), 1)
 

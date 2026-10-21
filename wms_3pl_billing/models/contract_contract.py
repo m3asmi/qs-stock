@@ -348,6 +348,8 @@ class ContractContract(models.Model):
         sortant : le lui céder, ce serait ne le faire facturer par personne.
         Un poste qu'un autre contrat du client a déjà facturé pour la période
         ne l'est pas une seconde fois, quel que soit l'ordre des approbations.
+        Dans une fin de mois, un successeur qui ne traitera pas la période
+        (``_wms_month_end_will_process``) la laisse aussi au contrat sortant.
         """
         own = self._wms_billing_window(period_start, period_end)
         if not own:
@@ -358,9 +360,29 @@ class ContractContract(models.Model):
                 window
                 and window[0] > own[0]
                 and other._wms_can_bill(qty_type, period_start, period_end)
+                and other._wms_month_end_will_process(period_start, period_end)
             ):
                 return False
         return not self._wms_month_billed_elsewhere(period_start, period_end, qty_type)
+
+    def _wms_month_end_will_process(self, period_start, period_end):
+        """La fin de mois en cours traitera-t-elle la période pour ce contrat ?
+
+        Hors fin de mois (facture produite à la main), oui. Dans une fin de
+        mois (``wms_month_end_run_month`` en contexte, son mois révolu), un
+        contrat déjà traité reprend après son dernier mois traité, et un
+        contrat jamais traité ne commence qu'au mois révolu
+        (``_wms_month_end_periods``) : un mois rattrapé avant celui-ci n'est
+        facturé par lui à aucune exécution.
+        """
+        self.ensure_one()
+        run_month = self.env.context.get("wms_month_end_run_month")
+        if not run_month:
+            return True
+        last = self._wms_last_processed_month_end()
+        if last:
+            return last < period_end
+        return period_start >= run_month
 
     def _wms_month_billed_elsewhere(self, period_start, period_end, qty_type):
         """Un autre contrat du client a-t-il déjà facturé ``qty_type`` pour la
@@ -748,6 +770,10 @@ class ContractContract(models.Model):
         arrêté le 1er — se rattrape à la suivante au lieu d'être perdu.
         """
         period_start, period_end = self._wms_billing_period()
+        # Le partage du mois entre contrats successifs suit ce que cette
+        # exécution traitera (_wms_month_end_will_process).
+        self = self.with_context(wms_month_end_run_month=period_start)
+        contracts = contracts.with_context(wms_month_end_run_month=period_start)
 
         _logger.info(
             "wms_billing_month_end: running for %s, period %s → %s",
@@ -893,20 +919,20 @@ class ContractContract(models.Model):
         (``_wms_last_processed_month_end``), et le mois révolu seul quand aucun
         ne l'a été : la fin de mois ne remonte pas un passé qu'elle n'a jamais
         facturé (contrat repris d'un autre système, début daté d'avant sa mise
-        en service) ; le successeur d'un contrat qu'elle facturait commence à
-        son propre premier mois (``_wms_month_end_first_month``). Seuls comptent les mois que le contrat couvre ou qui lui
-        laissent des éléments arrivés en retard. Au plus
+        en service). Le dernier mois traité dont la facture a été annulée,
+        sans facture qui la remplace, est refait le premier : aucun mois
+        suivant n'a été traité. Seuls comptent les mois que le contrat couvre
+        ou qui lui laissent des éléments arrivés en retard. Au plus
         ``_WMS_MONTH_END_CATCH_UP_MAX``, les plus anciens : les autres
         attendent l'exécution suivante, et un avertissement nomme le contrat.
         """
         self.ensure_one()
         last = self._wms_last_processed_month_end()
-        if last:
-            first = last.replace(day=1) + relativedelta(months=1)
-        else:
-            first = self._wms_month_end_first_month(period_start)
+        first = last.replace(day=1) + relativedelta(months=1) if last else period_start
         months = []
-        # Un mois traité, facturé ou non, n'est jamais repris.
+        if last and self._wms_month_invoice_cancelled(last.replace(day=1), last):
+            months.append((last.replace(day=1), last))
+        # Un autre mois traité, facturé ou non, n'est jamais repris.
         month = first
         while month <= period_start:
             month_end = month + relativedelta(months=1, days=-1)
@@ -916,9 +942,8 @@ class ContractContract(models.Model):
                 months.append((month, month_end))
             month += relativedelta(months=1)
         # Le mois révolu déjà facturé reste choisi : sa facture est contrôlée
-        # (_wms_bill_contract_month), jamais refaite ; annulée, elle est
-        # refaite, aucun mois suivant n'ayant été traité. Traité sans
-        # facture, il ne l'est plus.
+        # (_wms_bill_contract_month), jamais refaite. Traité sans facture, il
+        # ne l'est plus.
         period_end = period_start + relativedelta(months=1, days=-1)
         if first > period_start and self.env["account.move"].search_count(
             [
@@ -926,6 +951,7 @@ class ContractContract(models.Model):
                 ("x_wms_contract_id", "=", self.id),
                 ("x_wms_period_start", "=", period_start),
                 ("x_wms_period_end", "=", period_end),
+                ("state", "!=", "cancel"),
             ],
             limit=1,
         ):
@@ -944,33 +970,24 @@ class ContractContract(models.Model):
             months = months[:limit]
         return months
 
-    def _wms_month_end_first_month(self, period_start):
-        """Le premier mois que la fin de mois facture à un contrat qu'elle n'a
-        jamais traité : le mois révolu (``period_start``), sauf pour un
-        successeur.
-
-        Un contrat qui succède à un autre contrat de facturation du client,
-        que la fin de mois facturait quand il a commencé — l'autre couvre la
-        veille de son premier mois, et son progrès l'atteint — commence à son
-        premier mois : le contrat sortant a pu lui céder l'entreposage et le
-        forfait de ce mois (``_wms_bills_whole_month``), qu'un départ au mois
-        révolu ne ferait facturer par personne. Le progrès lu est celui de la
-        veille du premier mois, que le contrat sortant ait été traité avant
-        ou après lui dans l'exécution. Jamais après le mois révolu. Un contrat
-        repris d'un autre système ne succède à aucun contrat facturé ici : il
-        commence au mois révolu.
-        """
+    def _wms_month_invoice_cancelled(self, period_start, period_end):
+        """La facture du mois a-t-elle été annulée, sans facture non annulée
+        qui la remplace ?"""
         self.ensure_one()
-        start = self._wms_billing_bounds(self)[0]
-        if not start or start.replace(day=1) >= period_start:
-            return period_start
-        own_first = start.replace(day=1)
-        eve = own_first - timedelta(days=1)
-        for other in self._wms_other_billing_contracts():
-            last = other._wms_last_processed_month_end()
-            if last and last >= eve and other._wms_billing_window(eve, eve):
-                return own_first
-        return period_start
+        # sudo : une facture que l'utilisateur ne lit pas compte quand même.
+        moves = (
+            self.env["account.move"]
+            .sudo()
+            .search(
+                [
+                    ("move_type", "=", "out_invoice"),
+                    ("x_wms_contract_id", "=", self.id),
+                    ("x_wms_period_start", "=", period_start),
+                    ("x_wms_period_end", "=", period_end),
+                ]
+            )
+        )
+        return bool(moves) and all(move.state == "cancel" for move in moves)
 
     def _wms_last_processed_month_end(self):
         """Le dernier jour que la facturation du contrat a traité, ou ``None``.

@@ -393,6 +393,29 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
         self._run("2026-09-01")
         self.assertEqual(self._billed_months(), [JUNE, JULY, AUGUST])
 
+    def test_a_cancelled_draft_is_rebuilt_after_the_calendar_moves_on(self):
+        """Juillet facturé le 1er août, son brouillon annulé en août, avant
+        tout mois suivant : le 2 septembre refait juillet, puis facture août,
+        dans cet ordre."""
+        self._run("2026-07-01")
+        self._run("2026-08-01")
+        self.env["account.move"].search(
+            [
+                ("x_wms_contract_id", "=", self.contract.id),
+                ("x_wms_period_start", "=", JULY),
+            ]
+        ).button_cancel()
+
+        result = self._run("2026-09-02")
+
+        self.assertEqual((result["created_count"], result["error_count"]), (2, 0))
+        self.assertEqual(self._billed_months(), [JUNE, JULY, AUGUST])
+        self.assertEqual(
+            self.contract.x_wms_month_end_done_until, datetime.date(2026, 8, 31)
+        )
+        result = self._run("2026-09-02")
+        self.assertEqual((result["created_count"], result["error_count"]), (0, 0))
+
     def test_a_malformed_invoice_of_the_elapsed_month_is_still_rejected(self):
         """Juin facturé le 1er juillet, sa facture faussée ensuite : une
         seconde exécution du 1er juillet la contrôle et la refuse."""
@@ -515,11 +538,14 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
         with patch.object(line_class, "_wms_forfait_overflow", return_value=0.0):
             return self._run(day)
 
-    def test_successor_never_processed_bills_the_missed_month_it_received(self):
+    def test_successor_never_processed_leaves_the_missed_month_to_the_ending_contract(
+        self,
+    ):
         """A traité jusqu'à fin juin, fini le 15 juillet ; B validé dès le 16,
-        jamais traité ; le 1er août manqué. Le 2 septembre, A cède l'entreposage
-        de juillet à B (le dernier contrat du mois) : B facture juillet, puis
-        août. Rien de perdu, rien deux fois, rien à une seconde exécution."""
+        jamais traité ; le 1er août manqué. Le 2 septembre, B ne commence
+        qu'en août (jamais traité, il ne remonte pas) : A ne lui cède donc pas
+        juillet et le facture en entier, puis B facture août. Rien de perdu,
+        rien deux fois, rien à une seconde exécution."""
         ending, later, _drafts = self._successive_contracts(
             "QA Catch-up successor", ("wms_storage",)
         )
@@ -532,8 +558,9 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
 
         both = ending | later
         july = self._month_lines(both, JULY, "wms_storage")
-        self.assertEqual(july.move_id.x_wms_contract_id, later)
+        self.assertEqual(july.move_id.x_wms_contract_id, ending)
         self.assertEqual(sum(july.mapped("quantity")), 3.0)
+        self.assertEqual(self._billed_months(later), [AUGUST])
         august = self._month_lines(both, AUGUST, "wms_storage")
         self.assertEqual(august.move_id.x_wms_contract_id, later)
         self.assertEqual(sum(august.mapped("quantity")), 3.0)

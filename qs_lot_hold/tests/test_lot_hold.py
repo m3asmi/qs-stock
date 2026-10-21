@@ -596,6 +596,20 @@ class TestLotHold(BaseCommon):
                 {"lot_id": received.id, "location_dest_id": self.customer_loc.id}
             )
         self.assertEqual(self._quantity(other, self.stock_loc), 1)
+        # And the lot of a quant written on the line, before any quant moves.
+        held_quant = self.env["stock.quant"].search(
+            [("lot_id", "=", received.id), ("location_id", "=", self.stock_loc.id)]
+        )
+        try:
+            other_line.write(
+                {"quant_id": held_quant.id, "location_dest_id": self.customer_loc.id}
+            )
+        except UserError:
+            pass
+        else:
+            self.fail("A held lot was taken out of stock through its quant.")
+        self.assertEqual(self._quantity(other, self.stock_loc), 1)
+        self.assertEqual(self._quantity(received, self.stock_loc), 5)
         # An available lot: the change goes through and moves the quants.
         free = self._lot("RECEIVED-FREE")
         free_line = self._done_line(free, self.supplier_loc, self.stock_loc, 4)

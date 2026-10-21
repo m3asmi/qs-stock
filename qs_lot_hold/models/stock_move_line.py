@@ -133,8 +133,10 @@ class StockMoveLine(models.Model):
             "stock.location", vals.get("location_dest_id")
         )
         new_source = self._qs_browse_value("stock.location", vals.get("location_id"))
-        # Odoo takes the source of a quant written on the line from that quant.
-        new_source |= self._qs_browse_value("stock.quant", vals.get("quant_id")).location_id
+        # Odoo takes the source and the lot of a quant written on the line from it.
+        new_quant = self._qs_browse_value("stock.quant", vals.get("quant_id"))
+        new_source |= new_quant.location_id
+        new_lot |= new_quant.lot_id
         operation_move_ids = self.env.cr.cache.get(OPERATION_KEY) or frozenset()
         for line in self.filtered(
             lambda line: line.state == "done"

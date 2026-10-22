@@ -83,6 +83,28 @@ msgid "Cannot move product '%(product)s' into zone '%(zone)s' (zone category: %(
 msgstr "Impossible de déplacer l'article « %(product)s » vers la zone « %(zone)s » (catégorie sanitaire : %(zone_cat)s) : l'article n'a pas de catégorie sanitaire. Renseignez d'abord sa catégorie sanitaire."
 
 #. module: wms_zone_constraint
+#. odoo-python
+#: code:addons/wms_zone_constraint/models/stock_location.py:0
+msgid ""
+"Cannot set the zone category '%(category)s' on '%(location)s': it holds goods incompatible with this category, without an active sanitary derogation:\n"
+"%(goods)s"
+msgstr ""
+"Impossible de classer « %(location)s » en catégorie sanitaire « %(category)s » : il contient de la marchandise incompatible avec cette catégorie, sans dérogation sanitaire active :\n"
+"%(goods)s"
+
+#. module: wms_zone_constraint
+#. odoo-python
+#: code:addons/wms_zone_constraint/models/stock_location.py:0
+msgid "- %(product)s (no pallet) in %(location)s"
+msgstr "- %(product)s (hors palette) dans %(location)s"
+
+#. module: wms_zone_constraint
+#. odoo-python
+#: code:addons/wms_zone_constraint/models/stock_location.py:0
+msgid "- pallet %(pallet)s (%(product)s) in %(location)s"
+msgstr "- palette %(pallet)s (%(product)s) dans %(location)s"
+
+#. module: wms_zone_constraint
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_category__name
 msgid "Category Name"
 msgstr "Nom de la catégorie"

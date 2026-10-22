@@ -67,3 +67,22 @@ class TestMobileErgonomics(TransactionCase):
     def test_the_mobile_action_name_is_sentence_case(self):
         action = self.env.ref("wms_reception_control.wms_reception_control_mobile_action")
         self.assertEqual(action.name, "Mobile reception controls")
+
+    def test_line_status_is_editable_on_both_line_forms(self):
+        """Le contrôleur pose « Avec réserve » ou « Non conforme » sur la ligne :
+        le statut s'édite dans le formulaire de ligne de la fiche et dans le
+        formulaire autonome qu'ouvre l'écran mobile. Le widget « badge » n'est
+        qu'un affichage, sans saisie (recette 20.0 de MKZ)."""
+        control_form = self.env.ref("wms_reception_control.wms_reception_control_form")
+        line_form = self.env.ref("wms_reception_control.wms_reception_control_line_form")
+        nested = etree.fromstring(
+            self.env["wms.reception.control"].get_view(control_form.id, "form")["arch"]
+        ).xpath("//field[@name='line_ids']/form//field[@name='line_status']")
+        standalone = etree.fromstring(
+            self.env["wms.reception.control.line"].get_view(line_form.id, "form")["arch"]
+        ).xpath("//field[@name='line_status']")
+        for label, fields in (("fiche", nested), ("ligne", standalone)):
+            with self.subTest(form=label):
+                self.assertTrue(fields, "statut absent du formulaire %s" % label)
+                self.assertEqual(fields[0].get("widget"), "badges_selection")
+                self.assertNotEqual(fields[0].get("readonly"), "1")

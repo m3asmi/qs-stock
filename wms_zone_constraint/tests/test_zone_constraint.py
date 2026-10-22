@@ -12,7 +12,7 @@ class TestZoneConstraint(TransactionCase):
 
     AC-1: incompatible categories -> ValidationError raised
     AC-2: product moved to zone with no category -> no error
-    AC-3: product with no category moved anywhere -> no error
+    AC-3: non-storable product with no category moved anywhere -> no error
     AC-4: fish product to plain (non-zone) location -> no error
     AC-5: inactive zone category bypasses constraint
     """
@@ -104,7 +104,7 @@ class TestZoneConstraint(TransactionCase):
         self.assertTrue(move)
 
     def test_ac3_product_no_category_passes(self):
-        """Uncategorised product -> categorised zone must pass."""
+        """Uncategorised non-storable product -> categorised zone must pass."""
         move = self._make_move(self.product_no_cat, self.loc_zone_produce)
         self.assertTrue(move)
 
@@ -280,6 +280,83 @@ class TestZoneConstraint(TransactionCase):
             }
         )
         self.assertTrue(line)
+
+    def _storable_without_category(self):
+        """A storable product whose category was emptied after creation."""
+        product = self.env["product.product"].create(
+            {
+                "name": "Storable Emptied Category",
+                "is_storable": True,
+                "wms_zone_category_id": self.cat_produce.id,
+            }
+        )
+        product.product_tmpl_id.wms_zone_category_id = False
+        return product
+
+    def _move_done(self, product, dest):
+        """Unpalletised stock moved into ``dest``, reserved then validated.
+
+        The header check refuses at creation without ``wms_pallet``; with it,
+        the pallet is unknown there and the line check refuses at reservation.
+        """
+        self.env["stock.quant"]._update_available_quantity(product, self.loc_root, 1.0)
+        move = self._make_move(product, dest)
+        move._action_confirm()
+        move._action_assign()
+        move.picked = True
+        move._action_done()
+        return move
+
+    def test_storable_without_category_refused_in_categorised_zone(self):
+        """Goods without category do not enter a categorised zone unchecked."""
+        product = self._storable_without_category()
+        with self.assertRaisesRegex(ValidationError, "has no storage category"):
+            self._move_done(product, self.loc_zone_produce)
+
+    def test_storable_archived_category_refused_in_categorised_zone(self):
+        """An archived product category counts as none."""
+        product = self.env["product.product"].create(
+            {
+                "name": "Storable Archived Category",
+                "is_storable": True,
+                "wms_zone_category_id": self.cat_fish.id,
+            }
+        )
+        self.cat_fish.active = False
+        with self.assertRaisesRegex(ValidationError, "has no storage category"):
+            self._move_done(product, self.loc_zone_produce)
+
+    def test_storable_without_category_passes_with_derogation(self):
+        """A valid derogation lets the uncategorised goods through."""
+        product = self._storable_without_category()
+        self.env["wms.zone.derogation"].create(
+            {
+                "product_id": product.id,
+                "location_id": self.loc_zone_produce.id,
+                "justification": "Uncategorised goods admitted while classified.",
+            }
+        )
+        move = self._move_done(product, self.loc_zone_produce)
+        self.assertEqual(move.state, "done")
+
+    def test_storable_compatible_category_unchanged(self):
+        """A storable product with a compatible category still enters."""
+        product = self.env["product.product"].create(
+            {
+                "name": "Storable Produce",
+                "is_storable": True,
+                "wms_zone_category_id": self.cat_produce.id,
+            }
+        )
+        move = self._move_done(product, self.loc_zone_produce)
+        self.assertEqual(move.state, "done")
+
+    def test_storable_without_category_accepted_without_zone_category(self):
+        """A destination without zone category still accepts it."""
+        product = self._storable_without_category()
+        for dest in (self.loc_zone_no_cat, self.loc_plain):
+            move = self._move_done(product, dest)
+            self.assertEqual(move.state, "done")
 
     def test_forced_quantity_reservation(self):
         """Odoo 20 reserves a forced quantity: ``_action_assign(force_qty=...)``.

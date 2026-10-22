@@ -77,6 +77,12 @@ msgid "Cannot move product '%(product)s' (storage category: %(prod_cat)s) into z
 msgstr "Impossible de déplacer l'article « %(product)s » (catégorie sanitaire : %(prod_cat)s) vers la zone « %(zone)s » (catégorie sanitaire : %(zone_cat)s). Ces catégories sanitaires sont incompatibles."
 
 #. module: wms_zone_constraint
+#. odoo-python
+#: code:addons/wms_zone_constraint/models/stock_move.py:0
+msgid "Cannot move product '%(product)s' into zone '%(zone)s' (zone category: %(zone_cat)s): the product has no storage category. Set its storage category first."
+msgstr "Impossible de déplacer l'article « %(product)s » vers la zone « %(zone)s » (catégorie sanitaire : %(zone_cat)s) : l'article n'a pas de catégorie sanitaire. Renseignez d'abord sa catégorie sanitaire."
+
+#. module: wms_zone_constraint
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_category__name
 msgid "Category Name"
 msgstr "Nom de la catégorie"

@@ -30,7 +30,8 @@ class StockMove(models.Model):
         exceptionnelle.
 
         Returns early (no error) when neither the destination nor its chamber
-        carries a category, or when either category is missing/inactive. Uses the symmetric
+        carries an active category, or when a non-storable product has no
+        active category (see below). Uses the symmetric
         ``is_incompatible_with`` helper so a single-sided declaration blocks both
         directions without requiring double-entry.
 
@@ -65,14 +66,26 @@ class StockMove(models.Model):
         elle en porte une, prime celle de l'article
         (``_wms_sanitary_category``), et une destination qui porte sa propre
         catégorie la fait respecter même sans être une zone.
+
+        Une marchandise stockée sans catégorie active (ni sur la palette, ni
+        sur l'article ; une catégorie archivée compte pour aucune) n'entre
+        pas dans une zone catégorisée : refusée comme un couple incompatible,
+        sauf dérogation. Un article non stocké sans catégorie passe, comme
+        avant. À l'en-tête (``any_pallet``), quand ``wms_pallet`` est
+        installé, la palette n'est pas encore connue et peut porter la
+        catégorie : les lignes décident.
         """
         product_cat = self._wms_sanitary_category(product, pallet_ref)
-        if not product_cat or not product_cat.active:
-            return
+        if not product_cat.active:
+            if not product.is_storable:
+                return
+            if any_pallet and "wms.pallet" in self.env:
+                return
+            product_cat = product_cat.browse()
         zones = self._wms_destination_zones(dest_location)
         for zone in zones:
             zone_cat = zone.wms_zone_category_id
-            if not zone_cat.is_incompatible_with(product_cat):
+            if product_cat and not zone_cat.is_incompatible_with(product_cat):
                 continue
             if not ignore_derogation and self._wms_has_active_derogation(
                 product,
@@ -81,6 +94,17 @@ class StockMove(models.Model):
                 any_pallet=any_pallet,
             ):
                 continue
+            if not product_cat:
+                raise ValidationError(
+                    _(
+                        "Cannot move product '%(product)s' into zone '%(zone)s' "
+                        "(zone category: %(zone_cat)s): the product has no "
+                        "storage category. Set its storage category first.",
+                        product=product.display_name,
+                        zone=zone.display_name,
+                        zone_cat=zone_cat.name,
+                    )
+                )
             raise ValidationError(
                 _(
                     "Cannot move product '%(product)s' (storage category: "

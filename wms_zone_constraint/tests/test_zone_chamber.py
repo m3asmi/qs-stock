@@ -400,8 +400,8 @@ class TestZoneChamberPallet(ZoneChamberCommon):
 
     def test_inner_package_leaving_its_pallet_is_judged_alone(self):
         """Seul le colis intérieur part, la palette qui le contenait reste :
-        elle n'entre pas en chambre et sa catégorie ne compte pas."""
-        self.fish.product_tmpl_id.wms_zone_category_id = False
+        elle n'entre pas en chambre et sa catégorie ne compte pas. Le colis
+        part en vrac : sa catégorie est celle de l'article, compatible."""
         pallet, outer = self._pallet("PAL-CHAMBER-STAYS")
         pallet.sanitary_category_id = self.cat_produce
         inner = self.env["stock.package"].create({"name": "PAL-CHAMBER-LEAVES"})
@@ -421,8 +421,8 @@ class TestZoneChamberPallet(ZoneChamberCommon):
 
     def test_container_assigned_after_the_line_check_is_checked_at_done(self):
         """Le colis de la ligne est rangé après coup dans une palette
-        incompatible : la validation la voit, une fois le colis rangé."""
-        self.fish.product_tmpl_id.wms_zone_category_id = False
+        incompatible : la validation la voit, une fois le colis rangé. À la
+        réservation, la ligne part en vrac : l'article, compatible, passe."""
         pallet, outer = self._pallet("PAL-CHAMBER-LATE-CONTAINER")
         pallet.sanitary_category_id = self.cat_produce
         inner = self.env["stock.package"].create({"name": "PAL-CHAMBER-LATE-INNER"})

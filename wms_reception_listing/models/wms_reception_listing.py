@@ -696,6 +696,11 @@ class WmsReceptionListing(models.Model):
                     "carton_qty": 0,
                 },
             )
+            # Une ligne sans DLC ne prive pas le lot de la palette de celle
+            # d'une ligne suivante (celle du lot quand il existait) : le
+            # contrôle reprendrait sinon la DLC du listing.
+            if not lot_vals["expiry_date"]:
+                lot_vals["expiry_date"] = expiry_date
             lot_vals["carton_qty"] += line.quantity
             line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
                 {"state": "imported", "pallet_id": pallet.id, "wms_warning": warning}

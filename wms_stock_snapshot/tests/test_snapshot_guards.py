@@ -165,8 +165,26 @@ class TestManualSnapshotForManagers(SnapshotFixtureMixin, TransactionCase):
             "le responsable logistique",
         )
 
+    def _receive_without_picking(self, qty):
+        """Un mouvement fait, hors réception : en post_install, la validation d'une
+        réception exige une fiche de contrôle (wms_reception_control)."""
+        move = self.env["stock.move"].create(
+            {
+                "product_id": self.product.id,
+                "uom_id": self.product.uom_id.id,
+                "product_uom_qty": qty,
+                "location_id": self.env.ref("stock.stock_location_suppliers").id,
+                "location_dest_id": self.location.id,
+            }
+        )
+        move._action_confirm()
+        move._action_assign()
+        move.move_line_ids.write({"quantity": qty, "owner_id": self.owner.id})
+        move.picked = True
+        move._action_done()
+
     def test_the_logistics_manager_creates_a_manual_snapshot(self):
-        self._make_done_picking(10.0)
+        self._receive_without_picking(10.0)
         day = fields.Date.today()
         wizard = (
             self.env["wms.snapshot.wizard"]

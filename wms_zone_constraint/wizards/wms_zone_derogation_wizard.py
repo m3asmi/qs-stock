@@ -55,18 +55,25 @@ class WmsZoneDerogationWizard(models.TransientModel):
 
     @api.depends("pallet_ref", "product_id", "location_id")
     def _compute_warning_message(self):
+        Move = self.env["stock.move"]
         for wiz in self:
             product = wiz.pallet_ref.product_id if wiz.pallet_ref else wiz.product_id
             if not product or not wiz.location_id:
                 wiz.warning_message = False
                 continue
-            zone_cat = wiz.location_id.wms_zone_category_id
-            product_cat = product.product_tmpl_id.wms_zone_category_id
-            if not zone_cat or not product_cat or not zone_cat.is_incompatible_with(
-                product_cat
-            ):
+            # Mêmes zones et même catégorie que le contrôle du mouvement : la
+            # destination, sa zone et sa chambre ; la palette prime l'article.
+            # Un emplacement sans catégorie d'une chambre interdite avertit
+            # comme la chambre (recette MKZ).
+            product_cat = Move._wms_sanitary_category(product, wiz.pallet_ref)
+            zone = Move._wms_destination_zones(wiz.location_id).filtered(
+                lambda loc, cat=product_cat: cat
+                and loc.wms_zone_category_id.is_incompatible_with(cat)
+            )[:1]
+            if not zone:
                 wiz.warning_message = False
                 continue
+            zone_cat = zone.wms_zone_category_id
             # Règle : « la flexibilité informatique ne doit pas être
             # interprétée comme une validation réglementaire » — le message
             # nomme les deux catégories et le dit explicitement.
@@ -79,7 +86,7 @@ class WmsZoneDerogationWizard(models.TransientModel):
                 prod_cat=product_cat.name,
                 product=product.display_name,
                 zone_cat=zone_cat.name,
-                location=wiz.location_id.display_name,
+                location=zone.display_name,
             )
 
     def action_confirm(self):
@@ -89,7 +96,13 @@ class WmsZoneDerogationWizard(models.TransientModel):
                 _("Choisissez une palette ou, à défaut, un article.")
             )
         vals = {
-            "pallet_ref": self.pallet_ref if self.pallet_ref else False,
+            # Une référence s'écrit "modèle,id" : un enregistrement passé tel
+            # quel est stocké comme "wms.pallet(4,)" (recette MKZ).
+            "pallet_ref": (
+                f"{self.pallet_ref._name},{self.pallet_ref.id}"
+                if self.pallet_ref
+                else False
+            ),
             "product_id": False if self.pallet_ref else self.product_id.id,
             "location_id": self.location_id.id,
             "justification": self.justification,

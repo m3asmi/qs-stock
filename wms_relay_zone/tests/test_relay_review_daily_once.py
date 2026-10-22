@@ -131,3 +131,11 @@ class TestRelayReviewDailyOnce(TestWmsRelayZoneBase):
         )
         self.assertTrue(tomorrow)
         self.assertFalse(tomorrow & today)
+
+    def test_review_is_named_by_its_day(self):
+        review = self.Review._wms_run_daily_review().filtered(
+            lambda rev: rev.company_id == self.company_a
+        )
+        self.assertEqual(len(review), 1)
+        self.assertNotIn("wms.relay.review", review.display_name)
+        self.assertIn(fields.Date.to_string(review.date), review.display_name)

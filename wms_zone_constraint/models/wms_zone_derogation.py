@@ -202,6 +202,24 @@ class WmsZoneDerogation(models.Model):
                 and derog.corrective_move_id.state != "done"
             )
 
+    @api.depends("pallet_ref", "product_id", "location_id", "derogation_datetime")
+    def _compute_display_name(self):
+        # Sans nom propre, le titre serait « wms.zone.derogation,5 » (recette
+        # MKZ) : la palette ou l'article, l'emplacement, le jour.
+        for derog in self:
+            subject = (
+                derog.pallet_ref.exists() if derog.pallet_ref else derog.product_id
+            )
+            parts = [subject.display_name or _("Dérogation sanitaire")]
+            if derog.location_id:
+                parts.append(derog.location_id.display_name)
+            if derog.derogation_datetime:
+                local = fields.Datetime.context_timestamp(
+                    derog, derog.derogation_datetime
+                )
+                parts.append(fields.Date.to_string(local.date()))
+            derog.display_name = " — ".join(parts)
+
     @api.depends("state", "user_id", "company_id.wms_derogation_two_hands")
     @api.depends_context("uid")
     def _compute_can_cancel(self):

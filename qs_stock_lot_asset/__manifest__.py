@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 {
     "name": "QS Stock Lot Asset",
     "summary": "Link a fixed asset to the serial number of its machine, and list the assets "
@@ -8,7 +8,7 @@
     "category": "Accounting/Accounting",
     "author": "Qamar Soft",
     "website": "https://github.com/m3asmi/qs-socle",
-    "license": "LGPL-3",
+    "license": "AGPL-3",
     "application": False,
     "installable": True,
     "depends": ["stock", "account_asset_management"],

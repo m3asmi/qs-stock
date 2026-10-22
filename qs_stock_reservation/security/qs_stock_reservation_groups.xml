@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <!-- Copyright 2026 Qamar Soft
-     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+     License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
      Own privilege, not stock.res_groups_privilege_inventory: the inventory
      groups are exclusive levels, and committing stock is not one of them. -->

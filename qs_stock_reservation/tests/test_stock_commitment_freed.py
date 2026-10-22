@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 from odoo import Command
 from odoo.exceptions import UserError
 from odoo.tests import new_test_user, tagged

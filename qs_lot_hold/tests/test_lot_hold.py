@@ -517,3 +517,120 @@ class TestLotHold(BaseCommon):
         self.assertEqual(decisions.search([]), own_decision)
         with self.assertRaises(AccessError):
             own_decision.with_user(self.releaser).write({"company_id": other.id})
+
+    # 10. a done line whose locations change cannot take a held lot out
+
+    def _done_line(self, lot, source, destination, quantity):
+        move = self.env["stock.move"].create(
+            {
+                "product_id": lot.product_id.id,
+                "uom_id": lot.product_id.uom_id.id,
+                "product_uom_qty": quantity,
+                "location_id": source.id,
+                "location_dest_id": destination.id,
+                "picked": True,
+                "move_line_ids": [
+                    Command.create(
+                        {
+                            "product_id": lot.product_id.id,
+                            "uom_id": lot.product_id.uom_id.id,
+                            "lot_id": lot.id,
+                            "quantity": quantity,
+                            "location_id": source.id,
+                            "location_dest_id": destination.id,
+                        }
+                    )
+                ],
+            }
+        )
+        move._action_done()
+        self.assertEqual(move.move_line_ids.state, "done")
+        return move.move_line_ids
+
+    def test_done_line_destination_changed(self):
+        # Odoo undoes a done line at its old destination, then redoes it at the
+        # new one: the old destination loses the lot.
+        received = self._lot("RECEIVED-HELD")
+        receipt_line = self._done_line(received, self.supplier_loc, self.stock_loc, 5)
+        self._decide(received, "hold", self.controller)
+        returned = self._lot("RETURNED-BLOCKED")
+        return_line = self._done_line(returned, self.customer_loc, self.stock_loc, 3)
+        self.assertEqual(returned.qs_hold_state, "blocked")
+        for line, dest in (
+            (receipt_line, self.customer_loc),
+            (receipt_line, self.quarantine_loc),
+            (return_line, self.customer_loc),
+        ):
+            with self.subTest(lot=line.lot_id.name, dest=dest.name):
+                with self.assertRaisesRegex(UserError, "pending or blocked"):
+                    line.location_dest_id = dest
+        self.assertEqual(self._quantity(received, self.stock_loc), 5)
+        self.assertEqual(self._quantity(returned, self.stock_loc), 3)
+        # The new destination is refused before Odoo moves any quant: a caller
+        # catching the refusal, without a savepoint, finds nothing changed.
+        shipped = self._lot("DROPSHIPPED-HELD")
+        dropship_line = self._done_line(shipped, self.supplier_loc, self.customer_loc, 2)
+        self._decide(shipped, "hold", self.controller)
+        try:
+            dropship_line.location_dest_id = self.stock_loc
+        except UserError:
+            pass
+        else:
+            self.fail("A held lot was brought into stock by a done line.")
+        self.assertEqual(self._quantity(shipped, self.stock_loc), 0)
+        self.assertEqual(self._quantity(shipped, self.customer_loc), 2)
+        # So is a new source: the line would take the held lot out of stock.
+        try:
+            dropship_line.location_id = self.stock_loc
+        except UserError:
+            pass
+        else:
+            self.fail("A held lot was taken out of stock by a done line.")
+        self.assertEqual(self._quantity(shipped, self.stock_loc), 0)
+        self.assertEqual(self._quantity(shipped, self.customer_loc), 2)
+        # The lot written with the locations is checked as well.
+        other = self._lot("RECEIVED-OTHER")
+        other_line = self._done_line(other, self.supplier_loc, self.stock_loc, 1)
+        with self.assertRaisesRegex(UserError, "pending or blocked"):
+            other_line.write(
+                {"lot_id": received.id, "location_dest_id": self.customer_loc.id}
+            )
+        self.assertEqual(self._quantity(other, self.stock_loc), 1)
+        # And the lot of a quant written on the line, before any quant moves.
+        held_quant = self.env["stock.quant"].search(
+            [("lot_id", "=", received.id), ("location_id", "=", self.stock_loc.id)]
+        )
+        try:
+            other_line.write(
+                {"quant_id": held_quant.id, "location_dest_id": self.customer_loc.id}
+            )
+        except UserError:
+            pass
+        else:
+            self.fail("A held lot was taken out of stock through its quant.")
+        self.assertEqual(self._quantity(other, self.stock_loc), 1)
+        self.assertEqual(self._quantity(received, self.stock_loc), 5)
+        # An available lot: the change goes through and moves the quants.
+        free = self._lot("RECEIVED-FREE")
+        free_line = self._done_line(free, self.supplier_loc, self.stock_loc, 4)
+        free_line.location_dest_id = self.quarantine_loc
+        self.assertEqual(self._quantity(free, self.stock_loc), 0)
+        self.assertEqual(self._quantity(free, self.quarantine_loc), 4)
+
+    # 11. a personal default never gives a lot a hold state
+
+    def test_personal_default_hold_state(self):
+        self.env["ir.default"].with_user(self.stock_manager).set(
+            "stock.lot", "qs_hold_state", "blocked", user_id=True
+        )
+        lots = self.env["stock.lot"].with_user(self.stock_manager)
+        lot = lots.create({"name": "DEFAULTED", "product_id": self.product.id})
+        self.assertEqual(lot.qs_hold_state, "available")
+        self.assertFalse(lot.qs_hold_decision_ids)
+        # A product that requires a release: pending, through its decision.
+        held = lots.create({"name": "DEFAULTED-HELD", "product_id": self.product_release.id})
+        self.assertEqual(held.qs_hold_state, "pending")
+        self.assertRecordValues(
+            held.qs_hold_decision_ids,
+            [{"decision_type": "hold", "state_from": "available", "state_to": "pending"}],
+        )

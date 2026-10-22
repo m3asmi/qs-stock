@@ -200,6 +200,33 @@ class TestLotHoldOnOperation(BaseCommon):
             delivery_b_as_b.button_validate()
         self.assertEqual(delivery_b.state, "assigned")
 
+    def test_customer_return_keeps_other_company_line(self):
+        company_b = self.env["res.company"].create({"name": "Company B"})
+        self.env.user.company_ids = [Command.link(company_b.id)]
+        warehouse_b = self.env["stock.warehouse"].search(
+            [("company_id", "=", company_b.id)], limit=1
+        )
+        # A lot without company, in the stock of B and reserved by a delivery of B.
+        lot = self._lot("LOT-RETURNED", warehouse_b.lot_stock_id, self.product_lot)
+        self.assertFalse(lot.company_id)
+        delivery_b = self._picking(
+            warehouse_b.out_type_id,
+            warehouse_b.lot_stock_id,
+            self.customer_loc,
+            self.product_lot,
+        )
+        self.assertEqual(delivery_b.move_ids.move_line_ids.lot_id, lot)
+        self.assertNotIn(company_b, self.storekeeper.company_ids)
+        # The storekeeper of A validates a customer return of the lot: it is
+        # blocked, the open line of B is left to B.
+        self._receive(lot, self.customer_loc)
+        self.assertEqual(lot.qs_hold_state, "blocked")
+        self.assertRecordValues(
+            lot.qs_hold_decision_ids,
+            [{"decision_type": "block", "reason": "Customer return."}],
+        )
+        self.assertEqual(delivery_b.move_ids.move_line_ids.lot_id, lot)
+
     def test_flag_shown_without_lots_group(self):
         # product_expiry gives the lots group to every user: the form is read
         # as written, the field under no element restricted to a group.

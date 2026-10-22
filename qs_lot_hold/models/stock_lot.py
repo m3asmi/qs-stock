@@ -74,6 +74,10 @@ class StockLot(models.Model):
             or any("qs_hold_state" in vals for vals in vals_list)
         ):
             raise AccessError(_("The hold state of a lot is set by its decisions only."))
+        if not self.env.su:
+            # Nor by a default (ir.default, personal or not): born available,
+            # then held by its decisions only.
+            vals_list = [dict(vals, qs_hold_state="available") for vals in vals_list]
         lots = super().create(vals_list)
         lots.filtered(
             lambda lot: lot.product_id.qs_lot_release_required

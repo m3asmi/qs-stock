@@ -373,6 +373,37 @@ class TestExpectedReception(ReceptionListingCase):
             ]
         )
 
+    def _two_dates_rows(self, lot_name, first, second):
+        return [
+            ["TD-A", "PA-001", "Produit A", 20, "PAL-TD", 60, lot_name, first, 400],
+            ["TD-B", "PA-001", "Produit A", 40, "PAL-TD", 60, lot_name, second, 600],
+        ]
+
+    def _assert_conflicting_dates_leave_a_gap(self, listing):
+        """Conflicting file dates: no date is prefilled, and a gap is reported."""
+        control = self._control(listing.picking_id)
+        self.assertEqual(len(control.line_ids), 1)
+        self.assertFalse(control.line_ids.expiry_date)
+        self.assertTrue(control.gap_observation)
+
+    def test_new_lot_with_two_dates_is_not_prefilled(self):
+        """As on 20.0: a new lot announced with two dates is a gap until counted."""
+        if "expiration_date" not in self.env["stock.lot"]._fields:
+            self.skipTest("product_expiry is not installed: a lot has no expiry date")
+        self.product_a.write({"use_expiration_date": True, "expiration_time": 400})
+        rows = self._two_dates_rows("L-NEW", date(2027, 3, 31), date(2027, 4, 30))
+        listing = self._import(make_xlsx([HEADER, *rows]), "r1-two-dates.xlsx")
+        listing.action_confirm()
+        self._assert_conflicting_dates_leave_a_gap(listing)
+
+    def test_existing_lot_with_two_file_dates_is_not_prefilled(self):
+        """Conflicting file dates for an existing lot: a gap, never a silent date."""
+        listing, lot = self._existing_lot_listing(
+            self._two_dates_rows("L-OLD", date(2027, 3, 31), date(2027, 4, 30))
+        )
+        self.assertEqual(listing.line_ids.pallet_id.lot_line_ids.expiry_date, date(2027, 6, 30))
+        self._assert_conflicting_dates_leave_a_gap(listing)
+
     def test_dated_row_first_keeps_the_lot_date(self):
         self._assert_one_pallet_keeps_the_lot_date(
             [

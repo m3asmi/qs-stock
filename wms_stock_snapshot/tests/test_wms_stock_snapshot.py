@@ -139,10 +139,12 @@ class SnapshotFixtureMixin:
 
         L'alerte DLC lit ``wms.pallet.lot.expiry_date`` des palettes en stock :
         le lot seul, sans palette, n'est plus alerté. ``state`` pose l'état de
-        la palette (``shipped``, ``depleted``) quand le test en a besoin ;
+        la palette (``draft``, ``shipped``, ``depleted``) quand le test en a besoin,
+        sinon elle est reçue et rangée (``stored``), seul état en stock ;
         ``company``, la société du lot et de sa palette (la courante à défaut).
         """
         company = company or self.env.company
+        state = state or "stored"
         lot = self.env["stock.lot"].create(
             {
                 "name": name,
@@ -171,9 +173,21 @@ class SnapshotFixtureMixin:
                 ],
             }
         )
-        if state:
+        if state == "stored":
+            self._wms_store_pallet(pallet)
+        else:
             pallet.state = state
         return lot
+
+    def _wms_store_pallet(self, pallet):
+        """Reçoit et range la palette : seul état où ses lots sont en stock.
+
+        Une palette rangée tient sa position de son colis (contrainte).
+        """
+        pallet.package_id = self.env["stock.package"].create(
+            {"name": "PAL-%s" % pallet.name, "location_id": self.location.id}
+        )
+        pallet.state = "stored"
 
 
 # Odoo 20 place une classe sans étiquette en post_install, où les gardes des modules

@@ -838,8 +838,8 @@ class WmsStockSnapshot(models.Model):
     def _dlc_alert_lines(self, domain=None):
         """Les lignes de lot alertées : seule sélection de l'alerte DLC.
 
-        Lignes des palettes encore en stock (ni expédiées, ni épuisées) dont la
-        DLC tombe au plus tard au seuil réglé, périmées comprises. La date lue
+        Lignes des palettes en stock (reçues et rangées : ni annoncées, ni
+        expédiées, ni épuisées, ni annulées) dont la DLC tombe au plus tard au seuil réglé, périmées comprises. La date lue
         est ``wms.pallet.lot.expiry_date``, jamais ``stock.lot.expiration_date``.
         La tâche planifiée et le rapport du tableau de bord la partagent ;
         ``domain`` restreint la sélection (le rapport la limite à un client).
@@ -849,7 +849,7 @@ class WmsStockSnapshot(models.Model):
             [
                 ("expiry_date", "!=", False),
                 ("expiry_date", "<=", horizon),
-                ("pallet_id.state", "not in", ["shipped", "depleted", "cancelled"]),
+                ("pallet_id.state", "=", "stored"),
                 *(domain or []),
             ],
             order="expiry_date, lot_id",

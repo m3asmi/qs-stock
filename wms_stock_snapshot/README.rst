@@ -25,7 +25,7 @@ virgules ; la vérification de mise en service lit ces clés telles quelles.
     Seuil de l'alerte DLC, en jours (« Seuil de l'alerte DLC », 7 par défaut ;
     une valeur absente, illisible ou nulle vaut 7). La tâche planifiée
     « Alerte quotidienne de péremption (DLC) » signale les lots dont une ligne
-    de palette encore en stock (ni expédiée, ni épuisée) porte une DLC
+    de palette en stock (reçue et rangée ; pas une palette annoncée) porte une DLC
     (``wms.pallet.lot.expiry_date``) au plus tard à ce seuil, périmés compris.
     Le rapport « Produits proches péremption, produits périmés » du tableau de
     bord lit la même sélection.

@@ -67,6 +67,18 @@ class TestInitialStockPositionAndExpiry(InitialStockCase):
             [HEADER, self._row(article="ART-IS-3", lot="LOT-OLD", dlc=dlc)]
         )
 
+    def test_a_lot_created_after_the_analysis_warns_at_confirmation(self):
+        """The confirmation qualifies again: it reads the lot as it is then."""
+        record = self._import_old_lot(date(2027, 6, 30))
+        line = self._line(record, 1)
+        self.assertFalse(line.wms_warning, "no lot yet at analysis")
+        self._existing_lot(datetime(2027, 1, 31))
+        record.with_user(self.manager).action_confirm()
+        self.assertEqual(line.state, "imported")
+        self.assertEqual(line.pallet_id.lot_line_ids.expiry_date, date(2027, 1, 31))
+        for fragment in ("LOT-OLD", "2027-01-31", "2027-06-30"):
+            self.assertIn(fragment, line.wms_warning or "")
+
     def test_an_existing_lot_keeps_its_date_on_the_pallet_with_a_warning(self):
         """The FEFO outbound reads the lot's date: the file's other date is not applied."""
         lot = self._existing_lot(datetime(2027, 1, 31))

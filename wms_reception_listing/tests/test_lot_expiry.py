@@ -119,6 +119,32 @@ class TestListingLotExpiry(ReceptionListingCase):
         self.assertEqual(allocation.announced_expiry_date, date(2027, 6, 30))
         self.assertEqual(line.pallet_id.expiry_date, date(2027, 6, 30))
 
+    def _analysed_old_lot(self, dlc):
+        return self._import(make_xlsx([HEADER, self._old_lot_row(dlc)]), "dlc.xlsx")
+
+    def test_lot_created_after_the_analysis_warns_at_confirmation(self):
+        """The confirmation reads the lot as it is then, and warns as the analysis would."""
+        listing = self._analysed_old_lot(date(2027, 3, 31))
+        line = listing.line_ids
+        self.assertFalse(line.wms_warning, "no lot yet at analysis")
+        self._existing_lot(datetime(2027, 6, 30))
+        listing.action_confirm()
+        self.assertEqual(line.state, "imported")
+        self.assertEqual(line.pallet_id.lot_line_ids.expiry_date, date(2027, 6, 30))
+        for fragment in ("L-OLD", "2027-06-30", "2027-03-31"):
+            self.assertIn(fragment, line.wms_warning or "")
+
+    def test_lot_date_changed_after_the_analysis_refreshes_the_warning(self):
+        lot = self._existing_lot(datetime(2027, 6, 30))
+        listing = self._analysed_old_lot(date(2027, 3, 31))
+        line = listing.line_ids
+        self.assertIn("2027-06-30", line.wms_warning or "")
+        lot.expiration_date = datetime(2027, 9, 30)
+        listing.action_confirm()
+        self.assertEqual(line.pallet_id.lot_line_ids.expiry_date, date(2027, 9, 30))
+        self.assertIn("2027-09-30", line.wms_warning or "")
+        self.assertNotIn("2027-06-30", line.wms_warning or "")
+
     def test_existing_lot_with_the_listing_expiry_gives_no_warning(self):
         existing = self._existing_lot(datetime(2027, 3, 31))
         listing = self._confirm([self._old_lot_row(date(2027, 3, 31))])

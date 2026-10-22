@@ -677,8 +677,12 @@ class WmsReceptionListing(models.Model):
             expiry_date = line.expiry_date
             # Un lot qui existait garde sa DLC, et la palette la porte : la
             # sortie FEFO lit celle du lot (décision de Rachid du 22/10/2026).
-            # La ligne en porte l'avertissement depuis sa qualification.
+            # L'avertissement de la ligne est relu ici, sur le lot tel qu'il
+            # est à la confirmation : il a pu naître ou changer de DLC depuis
+            # l'analyse.
+            warning = False
             if expiry_date and lot in existing_lots:
+                warning = self._wms_lot_expiry_warning(lot, expiry_date)
                 expiry_date = self._wms_lot_expiry_day(lot) or expiry_date
             # A client reference identifies a source line, not a lot.
             # Multiple refs can legitimately name the same lot on one pallet.
@@ -694,7 +698,7 @@ class WmsReceptionListing(models.Model):
             )
             lot_vals["carton_qty"] += line.quantity
             line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
-                {"state": "imported", "pallet_id": pallet.id}
+                {"state": "imported", "pallet_id": pallet.id, "wms_warning": warning}
             )
         vals_list = list(lot_quantities.values())
         allocations = lot_model.create(vals_list)

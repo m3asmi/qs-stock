@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
 
-    <!-- List view -->
+    <!-- List view.
+         Liste par défaut du modèle : l'action des relevés et celle que renvoie
+         l'assistant de relevé manuel ne nomment aucune vue. À priorité égale,
+         Odoo prend la vue primaire de plus petit nom, et la liste en lecture
+         seule de wms_3pl_billing (« wms.stock.snapshot.billing.tree ») passait
+         devant : elle ne porte pas le bouton « Créer un relevé manuel ». -->
     <record id="view_wms_stock_snapshot_list" model="ir.ui.view">
         <field name="name">wms.stock.snapshot.list</field>
         <field name="model">wms.stock.snapshot</field>
+        <field name="priority">10</field>
         <field name="arch" type="xml">
             <list string="Stock Snapshots" default_group_by="owner_id">
                 <field name="date"/>

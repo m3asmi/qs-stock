@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 {
     "name": "QS Stock Commitments",
     "summary": "Commitment of a product and its lots to an order, a file or a study, "
@@ -8,7 +8,7 @@
     "category": "Inventory",
     "author": "Qamar Soft",
     "website": "https://github.com/m3asmi/qs-socle",
-    "license": "LGPL-3",
+    "license": "AGPL-3",
     "application": False,
     "installable": True,
     "depends": ["mail", "stock", "stock_reserve", "stock_restrict_lot"],

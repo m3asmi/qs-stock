@@ -93,4 +93,4 @@ cancelled commitment can be deleted.
 
 ## License
 
-LGPL-3 (decision of 2026-10-06: LGPL-3 everywhere; the whole runs under AGPL-3 with OCA `stock_reserve`).
+AGPL-3: it depends on the OCA module `stock_reserve`, which is AGPL-3 (licence rule of 2026-10-22).

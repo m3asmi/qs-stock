@@ -63,4 +63,4 @@ with both rights sees the assets on the lot, only those of his companies on a sh
 
 ## License
 
-LGPL-3.
+AGPL-3: it depends, directly or not, on an AGPL-3 OCA module.

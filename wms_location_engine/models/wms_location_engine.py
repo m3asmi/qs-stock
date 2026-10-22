@@ -643,6 +643,12 @@ class WmsLocationEngine(models.AbstractModel):
         domain += self._wms_dimension_domain(pallet) or []
         domain += self._wms_capacity_domain(pallet) or []
         domain += self._wms_owner_reservation_domain(pallet) or []
+        # Un appelant qui doit rester dans un entrepôt (réorganisation) le
+        # filtre ici, avant le classement : filtrer après la coupe à
+        # ``limit`` laisserait sans place une palette dont l'entrepôt en a.
+        warehouse_id = self.env.context.get("wms_warehouse_id")
+        if warehouse_id:
+            domain.append(("warehouse_id", "=", warehouse_id))
         return domain
 
     @api.model

@@ -551,9 +551,13 @@ class WmsPallet(models.Model):
         Une palette annulée n'a jamais été reçue : elle garde son colis sans
         stock, et son état ne change plus. Le recalcul la laisse telle quelle,
         sans quoi il l'écrirait « épuisée » et la sélection entière échouerait.
+        De même pour une palette brouillon dont le colis est encore vide : elle
+        attend sa réception, elle n'est pas épuisée.
         """
         for pallet in self:
             if not pallet.package_id or pallet.state == "cancelled":
+                continue
+            if pallet.state == "draft" and not pallet._wms_physical_residual():
                 continue
             pallet._wms_sync_from_quants(strict=False)
 

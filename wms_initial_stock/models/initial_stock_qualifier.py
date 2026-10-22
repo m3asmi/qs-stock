@@ -66,6 +66,7 @@ class InitialStockQualifier:
         self.pallet_refs = {}
         self.identities = {}
         self.serials = {}
+        self.lots = {}
         self.accepted = defaultdict(list)
 
     def qualify(self, lines, keep_rejected=None):
@@ -106,9 +107,29 @@ class InitialStockQualifier:
                 or self._capacity_reason(line, product, location, dimension)
             )
         if reason:
-            return dict(resolved, state="rejected", rejection_reason=reason)
+            return dict(resolved, state="rejected", rejection_reason=reason, wms_warning=False)
         self._accept(line, owner, product, location)
-        return dict(resolved, state="valid", rejection_reason=False)
+        return dict(
+            resolved,
+            state="valid",
+            rejection_reason=False,
+            wms_warning=self._lot_expiry_warning(line, product),
+        )
+
+    def _lot_expiry_warning(self, line, product):
+        """Accepted: an existing lot keeps its DLC, and the pallet carries it.
+
+        The warning names the lot and both dates; the confirmation applies the
+        lot's (``wms.initial.stock.import._wms_pallet_expiry``).
+        """
+        if not (line.lot_name and line.expiry_date):
+            return False
+        key = (product.id, line.lot_name)
+        if key not in self.lots:
+            self.lots[key] = self.record._wms_find_lot(line.lot_name, product)
+        return self.env["wms.reception.listing"]._wms_lot_expiry_warning(
+            self.lots[key], line.expiry_date
+        )
 
     # ------------------------------------------------------------------
     # Values the file must carry

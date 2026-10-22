@@ -604,19 +604,25 @@ class WmsReceptionListing(models.Model):
         )
         if not dimension:
             dimension = self.env["wms.pallet.dimension"].search([], limit=1)
+        # Read before the first lot of the listing is created.
+        existing_lots = self._wms_existing_lots(
+            self.env["wms.reception.listing.line"].union(*groups)
+        )
         created_pallets = pallet_model.browse()
         for group_lines in groups:
             created_pallets |= self._materialize_pallet_group(
-                group_lines, pallet_model, lot_model, dimension
+                group_lines, pallet_model, lot_model, dimension, existing_lots
             )
         return created_pallets
 
-    def _materialize_pallet_group(self, group_lines, pallet_model, lot_model, dimension):
+    def _materialize_pallet_group(
+        self, group_lines, pallet_model, lot_model, dimension, existing_lots=None
+    ):
         """Create one pallet and the lot quantities represented by its lines."""
         self.ensure_one()
         head = group_lines[0]
         pallet = pallet_model.create(self._get_pallet_vals(head, group_lines, dimension))
-        self._materialize_pallet_lots(group_lines, pallet, lot_model)
+        self._materialize_pallet_lots(group_lines, pallet, lot_model, existing_lots)
         return pallet
 
     def _get_pallet_vals(self, head, group_lines, dimension):
@@ -654,14 +660,30 @@ class WmsReceptionListing(models.Model):
             "company_id": self.company_id.id,
         }
 
-    def _materialize_pallet_lots(self, group_lines, pallet, lot_model):
-        """Create aggregated lot allocations and mark their lines as imported."""
+    def _materialize_pallet_lots(self, group_lines, pallet, lot_model, existing_lots=None):
+        """Create aggregated lot allocations and mark their lines as imported.
+
+        ``existing_lots``: the lots that existed before the listing created
+        any (read here when not given).
+        """
         self.ensure_one()
+        if existing_lots is None:
+            existing_lots = self._wms_existing_lots(group_lines)
         lot_quantities = {}
         for line in group_lines:
             # INV-052 permits unknown lot and DLC, but every imported source
             # line must still account for its pallet cartons.
             lot = self._get_or_create_lot(line)
+            expiry_date = line.expiry_date
+            # Un lot qui existait garde sa DLC, et la palette la porte : la
+            # sortie FEFO lit celle du lot (décision de Rachid du 22/10/2026).
+            # L'avertissement de la ligne est relu ici, sur le lot tel qu'il
+            # est à la confirmation : il a pu naître ou changer de DLC depuis
+            # l'analyse.
+            warning = False
+            if expiry_date and lot in existing_lots:
+                warning = self._wms_lot_expiry_warning(lot, expiry_date)
+                expiry_date = self._wms_lot_expiry_day(lot) or expiry_date
             # A client reference identifies a source line, not a lot.
             # Multiple refs can legitimately name the same lot on one pallet.
             lot_key = lot.id if lot else (False, line.id)
@@ -670,13 +692,18 @@ class WmsReceptionListing(models.Model):
                 {
                     "pallet_id": pallet.id,
                     "lot_id": lot.id if lot else False,
-                    "expiry_date": line.expiry_date,
+                    "expiry_date": expiry_date,
                     "carton_qty": 0,
                 },
             )
+            # Une ligne sans DLC ne prive pas le lot de la palette de celle
+            # d'une ligne suivante (celle du lot quand il existait) : le
+            # contrôle reprendrait sinon la DLC du listing.
+            if not lot_vals["expiry_date"]:
+                lot_vals["expiry_date"] = expiry_date
             lot_vals["carton_qty"] += line.quantity
             line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
-                {"state": "imported", "pallet_id": pallet.id}
+                {"state": "imported", "pallet_id": pallet.id, "wms_warning": warning}
             )
         vals_list = list(lot_quantities.values())
         allocations = lot_model.create(vals_list)
@@ -853,23 +880,14 @@ class WmsReceptionListing(models.Model):
         que lorsque le fichier en porte un : la création à partir d'un nom
         vide n'aurait pas de sens.
 
-        Un lot retrouvé n'est jamais modifié : il garde sa DLC, la palette
-        porte celle du listing (``wms.pallet.lot.expiry_date``).
+        Un lot retrouvé n'est jamais modifié : il garde sa DLC, et la palette
+        porte celle-ci plutôt que celle du listing
+        (``_materialize_pallet_lots``).
         """
         self.ensure_one()
         if not line.lot_name:
             return self.env["stock.lot"]
-        lot = self.env["stock.lot"].with_company(self.company_id).search(
-            [
-                ("name", "=", line.lot_name),
-                ("product_id", "=", line.product_id.id),
-                # Odoo 19 stock lots may be global (no company) even when
-                # created in a company context. Reuse either scope so a
-                # repeated source lot never creates a second lot identity.
-                ("company_id", "in", [False, self.company_id.id]),
-            ],
-            limit=1,
-        )
+        lot = self._wms_find_lot(line.lot_name, line.product_id)
         if lot:
             return lot
         vals = {"name": line.lot_name, "product_id": line.product_id.id}
@@ -886,6 +904,61 @@ class WmsReceptionListing(models.Model):
         ):
             vals["expiration_date"] = fields.Datetime.to_datetime(line.expiry_date)
         return self.env["stock.lot"].with_company(self.company_id).create(vals)
+
+    def _wms_find_lot(self, lot_name, product):
+        """The existing lot of this name for this article, empty without one."""
+        self.ensure_one()
+        return self.env["stock.lot"].with_company(self.company_id).search(
+            [
+                ("name", "=", lot_name),
+                ("product_id", "=", product.id),
+                # Odoo 19 stock lots may be global (no company) even when
+                # created in a company context. Reuse either scope so a
+                # repeated source lot never creates a second lot identity.
+                ("company_id", "in", [False, self.company_id.id]),
+            ],
+            limit=1,
+        )
+
+    def _wms_existing_lots(self, lines):
+        """The lots the lines name that already exist (a superset, in one search)."""
+        self.ensure_one()
+        named = lines.filtered("lot_name")
+        if not named:
+            return self.env["stock.lot"]
+        return self.env["stock.lot"].with_company(self.company_id).search(
+            [
+                ("name", "in", named.mapped("lot_name")),
+                ("product_id", "in", named.product_id.ids),
+                ("company_id", "in", [False, self.company_id.id]),
+            ]
+        )
+
+    @api.model
+    def _wms_lot_expiry_day(self, lot):
+        """The expiry day of a lot, False without one.
+
+        An import writes a file date at midnight UTC
+        (``fields.Datetime.to_datetime``): the day is the date part, so a lot
+        dated by an import reads back the day of its file.
+        """
+        if not lot or "expiration_date" not in lot._fields or not lot.expiration_date:
+            return False
+        return lot.expiration_date.date()
+
+    @api.model
+    def _wms_lot_expiry_warning(self, lot, file_date):
+        """The warning of a line dated otherwise than its existing lot, else False."""
+        lot_date = self._wms_lot_expiry_day(lot)
+        if not file_date or not lot_date or lot_date == file_date:
+            return False
+        return _(
+            "Lot %(lot)s already exists with expiry date %(lot_date)s, which it "
+            "keeps; the file's expiry date %(file_date)s is not applied.",
+            lot=lot.name,
+            lot_date=fields.Date.to_string(lot_date),
+            file_date=fields.Date.to_string(file_date),
+        )
 
     def _create_incoming_picking(self):
         """Crée un brouillon entrant du fournisseur vers le stock.

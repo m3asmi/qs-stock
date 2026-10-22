@@ -82,6 +82,12 @@ motifs portent les préfixes du listing (``missing:``, ``duplicate:``,
   d'emplacement, en comptant les lignes du fichier déjà acceptées : leurs
   palettes, leur quantité et leur poids.
 
+Une ligne dont la DLC diffère de celle du lot existant qu'elle nomme est
+acceptée avec un avertissement, dans la colonne « Avertissement » : le lot garde sa DLC,
+et la palette la porte aussi (la sortie FEFO lit celle du lot) ; la date du
+fichier n'est pas appliquée. Un lot existant sans DLC n'est pas modifié, et la
+palette porte la date du fichier.
+
 Les lignes rejetées se corrigent dans l'onglet « Lignes à corriger », puis
 « Requalifier les lignes corrigées » requalifie tout le fichier. Rien n'est créé
 tant qu'une ligne est rejetée.

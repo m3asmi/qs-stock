@@ -459,7 +459,16 @@ class WmsReceptionControl(models.Model):
             # Le lot est porté par l'allocation de la palette : la ligne de
             # listing ne garde que son nom (``lot_name``).
             lots = lines.lot_id | pallet.lot_line_ids.lot_id
+            # La DLC est celle du lot de palette, comme pour une palette
+            # multi-lots : un lot qui existait y a gardé la sienne, pas celle
+            # du listing (wms.reception.listing._materialize_pallet_lots).
+            # Des DLC contradictoires dans le listing ne sont jamais tranchées
+            # en silence : aucune n'est proposée, comme avant.
             expiries = set(lines.filtered("expiry_date").mapped("expiry_date"))
+            if len(expiries) <= 1:
+                expiries = set(
+                    pallet.lot_line_ids.filtered("expiry_date").mapped("expiry_date")
+                ) or expiries
             cartons = sum(lines.mapped("quantity"))
             product = pallet.product_id
             identity = {
@@ -954,6 +963,28 @@ class WmsReceptionControl(models.Model):
             cartons[key] = cartons.get(key, 0) + line[quantity_field]
         return cartons
 
+    @api.model
+    def _wms_announced_expiries(self, pallet, listing_lines):
+        """The DLC announced for a pallet, lot by lot.
+
+        A lot announced with one date takes its pallet lot's announcement
+        (``announced_expiry_date``): the listing's date, or the one an
+        existing lot kept. A lot announced with several dates keeps them all:
+        contradictory file dates are a gap until counted, never settled in
+        silence.
+        """
+        expiries = set()
+        for lot_name, rows in listing_lines.grouped(self._lot_name).items():
+            dates = set(rows.filtered("expiry_date").mapped("expiry_date"))
+            if len(dates) <= 1:
+                allocations = pallet.lot_line_ids.filtered(
+                    lambda allocation, name=lot_name: allocation.announced_expiry_date
+                    and (allocation.announced_lot_id.name or False) == name
+                )
+                dates = set(allocations.mapped("announced_expiry_date")) or dates
+            expiries |= dates
+        return expiries
+
     def _pallet_details_differ(self, listing_lines):
         self.ensure_one()
         # Palette par palette : une palette multi-lots a une ligne par lot.
@@ -964,9 +995,7 @@ class WmsReceptionControl(models.Model):
             if not announced:
                 return True
             announced_lots = set(map(self._lot_name, announced)) - {False}
-            announced_expiries = set(
-                announced.filtered("expiry_date").mapped("expiry_date")
-            )
+            announced_expiries = self._wms_announced_expiries(pallet, announced)
             if (
                 sum(announced.mapped("quantity"))
                 != sum(lines.mapped("carton_qty"))

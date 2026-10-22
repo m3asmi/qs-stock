@@ -329,6 +329,114 @@ class TestExpectedReception(ReceptionListingCase):
         self.assertEqual(sum(control.line_ids.mapped("carton_qty")), 60)
         self.assertTrue(control.gap_observation, "cartons per lot differ")
 
+    def _existing_lot_listing(self, rows=None):
+        """A listing announcing 2027-03-31 for a lot that exists dated 2027-06-30."""
+        if "expiration_date" not in self.env["stock.lot"]._fields:
+            self.skipTest("product_expiry is not installed: a lot has no expiry date")
+        self.product_a.write({"use_expiration_date": True, "expiration_time": 400})
+        lot = self.env["stock.lot"].create(
+            {
+                "name": "L-OLD",
+                "product_id": self.product_a.id,
+                "expiration_date": datetime(2027, 6, 30),
+            }
+        )
+        rows = rows or [
+            ["EX-1", "PA-001", "Produit A", 60, "PAL-EX-1", 60, "L-OLD", date(2027, 3, 31), 1000],
+        ]
+        listing = self._import(make_xlsx([HEADER, *rows]), "r1-existing-lot.xlsx")
+        listing.action_confirm()
+        return listing, lot
+
+    def _assert_one_pallet_keeps_the_lot_date(self, rows):
+        """Two rows of one pallet and one lot, one without date: the lot's date holds."""
+        listing, lot = self._existing_lot_listing(rows)
+        pallet = listing.line_ids.pallet_id
+        self.assertEqual(len(pallet), 1)
+        allocation = pallet.lot_line_ids
+        self.assertEqual(allocation.lot_id, lot)
+        self.assertEqual(allocation.expiry_date, date(2027, 6, 30))
+        self.assertEqual(allocation.announced_expiry_date, date(2027, 6, 30))
+        control = self._control(listing.picking_id)
+        self.assertEqual(control.line_ids.expiry_date, date(2027, 6, 30))
+        self.assertFalse(control.gap_observation)
+        self._validate(listing.picking_id)
+        self.assertFalse(control.gap_observation)
+        self.assertEqual(pallet.lot_line_ids.expiry_date, date(2027, 6, 30))
+        self.assertEqual(pallet.expiry_date, date(2027, 6, 30))
+
+    def test_undated_row_first_does_not_drop_the_lot_date(self):
+        self._assert_one_pallet_keeps_the_lot_date(
+            [
+                ["EX-A", "PA-001", "Produit A", 20, "PAL-EX-2", 60, "L-OLD", None, 400],
+                ["EX-B", "PA-001", "Produit A", 40, "PAL-EX-2", 60, "L-OLD", date(2027, 3, 31), 600],
+            ]
+        )
+
+    def _two_dates_rows(self, lot_name, first, second):
+        return [
+            ["TD-A", "PA-001", "Produit A", 20, "PAL-TD", 60, lot_name, first, 400],
+            ["TD-B", "PA-001", "Produit A", 40, "PAL-TD", 60, lot_name, second, 600],
+        ]
+
+    def _assert_conflicting_dates_leave_a_gap(self, listing):
+        """Conflicting file dates: no date is prefilled, and a gap is reported."""
+        control = self._control(listing.picking_id)
+        self.assertEqual(len(control.line_ids), 1)
+        self.assertFalse(control.line_ids.expiry_date)
+        self.assertTrue(control.gap_observation)
+
+    def test_new_lot_with_two_dates_is_not_prefilled(self):
+        """As on 20.0: a new lot announced with two dates is a gap until counted."""
+        if "expiration_date" not in self.env["stock.lot"]._fields:
+            self.skipTest("product_expiry is not installed: a lot has no expiry date")
+        self.product_a.write({"use_expiration_date": True, "expiration_time": 400})
+        rows = self._two_dates_rows("L-NEW", date(2027, 3, 31), date(2027, 4, 30))
+        listing = self._import(make_xlsx([HEADER, *rows]), "r1-two-dates.xlsx")
+        listing.action_confirm()
+        self._assert_conflicting_dates_leave_a_gap(listing)
+
+    def test_existing_lot_with_two_file_dates_is_not_prefilled(self):
+        """Conflicting file dates for an existing lot: a gap, never a silent date."""
+        listing, lot = self._existing_lot_listing(
+            self._two_dates_rows("L-OLD", date(2027, 3, 31), date(2027, 4, 30))
+        )
+        self.assertEqual(listing.line_ids.pallet_id.lot_line_ids.expiry_date, date(2027, 6, 30))
+        self._assert_conflicting_dates_leave_a_gap(listing)
+
+    def test_dated_row_first_keeps_the_lot_date(self):
+        self._assert_one_pallet_keeps_the_lot_date(
+            [
+                ["EX-B", "PA-001", "Produit A", 40, "PAL-EX-2", 60, "L-OLD", date(2027, 3, 31), 600],
+                ["EX-A", "PA-001", "Produit A", 20, "PAL-EX-2", 60, "L-OLD", None, 400],
+            ]
+        )
+
+    def test_existing_lot_date_survives_the_control(self):
+        """The control counts the lot's date: the file's never comes back."""
+        listing, lot = self._existing_lot_listing()
+        control = self._control(listing.picking_id)
+        self.assertEqual(control.line_ids.expiry_date, date(2027, 6, 30))
+        self.assertFalse(control.gap_observation)
+        self._validate(listing.picking_id)
+        pallet = listing.line_ids.pallet_id
+        self.assertEqual(pallet.lot_line_ids.lot_id, lot)
+        self.assertEqual(pallet.lot_line_ids.expiry_date, date(2027, 6, 30))
+        self.assertEqual(pallet.expiry_date, date(2027, 6, 30))
+        self.assertEqual(lot.expiration_date, datetime(2027, 6, 30))
+        self.assertFalse(control.gap_observation)
+
+    def test_a_counted_date_other_than_the_lot_is_a_gap(self):
+        """Unchanged for a date the controller enters: a gap, written on the pallet."""
+        listing, lot = self._existing_lot_listing()
+        control = self._control(listing.picking_id)
+        control.line_ids.expiry_date = date(2027, 9, 30)
+        self.assertTrue(control.gap_observation)
+        self._validate(listing.picking_id)
+        pallet = listing.line_ids.pallet_id
+        self.assertEqual(pallet.lot_line_ids.expiry_date, date(2027, 9, 30))
+        self.assertEqual(lot.expiration_date, datetime(2027, 6, 30))
+
     def test_blind_multi_lot_pallet_is_counted_lot_by_lot(self):
         """À l'aveugle, la fiche d'une palette multi-lots s'enregistre avant
         le comptage ; un lot absent se compte à zéro et la réception se

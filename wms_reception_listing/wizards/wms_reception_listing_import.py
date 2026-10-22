@@ -665,7 +665,13 @@ class WmsReceptionListingImport(models.TransientModel):
                 parsed,
             )
 
-        return self._valid_vals(listing.id, seq, parsed, product)
+        vals = self._valid_vals(listing.id, seq, parsed, product)
+        if parsed["lot_name"] and parsed["expiry_date"]:
+            # Acceptée : le lot existant garde sa DLC, la palette aussi.
+            vals["wms_warning"] = listing._wms_lot_expiry_warning(
+                listing._wms_find_lot(parsed["lot_name"], product), parsed["expiry_date"]
+            )
+        return vals
 
     def _get_required_rejection_reason(self, parsed):
         """Return the first mandatory-field qualification failure, if any."""

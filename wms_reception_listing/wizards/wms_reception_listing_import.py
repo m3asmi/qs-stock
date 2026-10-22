@@ -119,6 +119,7 @@ _REASON_DUPLICATE = "duplicate:"
 _REASON_UNKNOWN_PRODUCT = "unknown_product:"
 _REASON_INCONSISTENT = "inconsistent:"
 _INVALID_NUMERIC = object()
+_NUMERIC_FIELDS = ("quantity", "cartons_per_pallet", "declared_value", "weight")
 
 
 class WmsReceptionListingImport(models.TransientModel):
@@ -235,7 +236,7 @@ class WmsReceptionListingImport(models.TransientModel):
             if not column_map:
                 raise UserError(_("No recognised column header in the file."))
             listing = self._get_or_create_listing()
-            self._qualify_rows(listing, rows, column_map)
+            self._qualify_rows(listing, rows, column_map, header)
             listing.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD})._mark_analyzed()
         except UserError:
             self._unlink_failed_listing(listing)
@@ -457,14 +458,20 @@ class WmsReceptionListingImport(models.TransientModel):
     # ------------------------------------------------------------------
     # Qualification des lignes
     # ------------------------------------------------------------------
-    def _qualify_rows(self, listing, rows, column_map):
+    def _qualify_rows(self, listing, rows, column_map, header=None):
         """Crée une ``wms.reception.listing.line`` par ligne qualifiée.
 
         Les motifs de rejet utilisent un préfixe stable
         (``missing:``, ``duplicate:``, ``unknown_product:``,
         ``inconsistent:``) : c'est ce préfixe que les compteurs du
-        rapport lisent pour ventiler les rejets.
+        rapport lisent pour ventiler les rejets. ``header`` donne aux
+        motifs le libellé de colonne que l'utilisateur lit dans son fichier.
         """
+        column_labels = {
+            field: self._normalize_text(header[idx])
+            for field, idx in column_map.items()
+            if header and idx < len(header)
+        }
         Product = self.env["product.product"]
         seen_keys = set()  # déduplication interne au fichier (INV-053)
         line_vals = []
@@ -473,7 +480,7 @@ class WmsReceptionListingImport(models.TransientModel):
             if seq > max_lines:
                 raise UserError(_("The file has more rows than permitted."))
             self._check_row_limits(row)
-            parsed = self._parse_row(row, column_map)
+            parsed = self._parse_row(row, column_map, column_labels)
             if not parsed:
                 # Ligne entièrement vide (séparateur) — silencieuse.
                 if not any(self._normalize_text(cell) for cell in row):
@@ -511,12 +518,14 @@ class WmsReceptionListingImport(models.TransientModel):
             **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
         ).create(vals_list)
 
-    def _parse_row(self, row, column_map):
+    def _parse_row(self, row, column_map, column_labels=None):
         """Extrait les valeurs du dict interne ``parsed`` à partir du mapping.
 
         Renvoie ``None`` si la ligne n'a aucune valeur exploitable —
         l'appelant distingue alors « ligne vide » (à ignorer) d'une ligne
         avec données mais mal formées (à mettre en quarantaine).
+        ``column_labels`` (champ → en-tête du fichier) nomme les colonnes
+        d'une valeur numérique invalide ; sans lui, le libellé du champ.
         """
         def _cell(field, default=""):
             idx = column_map.get(field)
@@ -567,8 +576,17 @@ class WmsReceptionListingImport(models.TransientModel):
         if "quantity" in negative_numeric_fields:
             parsed["quantity"] = numeric_defaults["quantity"]
         parsed["invalid_numeric_fields"] = invalid_numeric_fields
+        parsed["invalid_numeric_columns"] = [
+            (column_labels or {}).get(field) or self._get_field_label(field)
+            for field in invalid_numeric_fields
+        ]
         parsed["negative_numeric_fields"] = negative_numeric_fields
         return parsed
+
+    def _get_field_label(self, field):
+        """The listing line's label of ``field``, for a row read without header."""
+        Line = self.env["wms.reception.listing.line"]
+        return Line.fields_get([field], ["string"])[field]["string"]
 
     def _coerce(self, value, field, default):
         """Convertit la cellule vers le type Python attendu.
@@ -579,8 +597,14 @@ class WmsReceptionListingImport(models.TransientModel):
         doit être considérée comme non calculée — ici, on retombe sur la
         valeur par défaut du champ. Toute autre valeur est traitée
         normalement.
+
+        Une cellule numérique vide ou faite d'espaces (``""`` d'un CSV ou
+        d'un XLSX) vaut, comme ``None``, la valeur par défaut du champ :
+        la même chose qu'une colonne absente.
         """
         if value is None:
+            return default
+        if field in _NUMERIC_FIELDS and isinstance(value, str) and not value.strip():
             return default
         if field in ("quantity", "cartons_per_pallet"):
             try:
@@ -677,7 +701,7 @@ class WmsReceptionListingImport(models.TransientModel):
         """Return the first mandatory-field qualification failure, if any."""
         if parsed["invalid_numeric_fields"]:
             return _REASON_MISSING + _("numeric value is invalid for: %s.") % ", ".join(
-                parsed["invalid_numeric_fields"]
+                parsed["invalid_numeric_columns"]
             )
         if parsed["negative_numeric_fields"]:
             return _REASON_MISSING + _("value cannot be negative for: %s.") % ", ".join(

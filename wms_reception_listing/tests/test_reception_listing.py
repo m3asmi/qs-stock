@@ -606,6 +606,53 @@ class TestReceptionListing(ReceptionListingCase):
             )
         )
 
+    def test_empty_optional_numeric_cells_take_defaults(self):
+        """An empty or blank « Cartons par palette », « Valeur déclarée » or
+        « Poids » cell reads as an absent column, in CSV as in XLSX: the line
+        is valid with the field's default. The quantity stays mandatory."""
+        rows = [
+            [
+                "Référence client", "Article", "Quantité", "Cartons par palette",
+                "Valeur déclarée", "Poids",
+            ],
+            ["C-EMPTY", "PA-001", 5, "", "", ""],
+            ["C-BLANK", "PA-001", 5, " ", " ", " "],
+            ["C-NO-QTY", "PA-001", "", 10, 1, 1],
+        ]
+        for make, filename in ((_make_csv, "empty.csv"), (_make_xlsx, "empty.xlsx")):
+            with self.subTest(filename=filename):
+                listing = self._import(make(rows), filename)
+                lines = {line.client_ref: line for line in listing.line_ids}
+                for client_ref in ("C-EMPTY", "C-BLANK"):
+                    line = lines[client_ref]
+                    self.assertEqual(line.state, "valid", line.rejection_reason)
+                    self.assertEqual(line.quantity, 5)
+                    self.assertEqual(line.cartons_per_pallet, 0)
+                    self.assertEqual(line.declared_value, 0.0)
+                    self.assertEqual(line.weight, 0.0)
+                no_quantity = lines["C-NO-QTY"]
+                self.assertEqual(no_quantity.state, "rejected")
+                self.assertIn("quantity must be positive", no_quantity.rejection_reason)
+
+    def test_invalid_numeric_value_names_the_file_column(self):
+        """A value that is not a number rejects the line with the column
+        header the user reads in the file, never the technical field name."""
+        rows = [
+            ["Référence client", "Article", "Quantité", "Valeur déclarée", "Poids"],
+            ["C-ABC", "PA-001", 5, "abc", "n/a"],
+        ]
+        for make, filename in ((_make_csv, "invalid.csv"), (_make_xlsx, "invalid.xlsx")):
+            with self.subTest(filename=filename):
+                listing = self._import(make(rows), filename)
+                line = listing.line_ids
+                self.assertEqual(line.state, "rejected")
+                self.assertIn(
+                    "numeric value is invalid for: Valeur déclarée, Poids.",
+                    line.rejection_reason,
+                )
+                self.assertNotIn("declared_value", line.rejection_reason)
+                self.assertNotIn("weight", line.rejection_reason)
+
     def test_negative_numeric_values_are_quarantined(self):
         """A negative declared value, weight or carton count is refused: the
         line is quarantined with the field named and keeps the file value, the

@@ -273,7 +273,7 @@ class TestDlcAlertRecipients(SnapshotFixtureMixin, TransactionCase):
         expiry = fields.Date.today() + timedelta(days=2)
         responsibles = {}
         for company in (company_a, company_b):
-            self.env["wms.pallet"].create(
+            pallet = self.env["wms.pallet"].create(
                 {
                     "owner_id": self.owner.id,
                     "product_id": self.product_dlc.id,
@@ -285,6 +285,7 @@ class TestDlcAlertRecipients(SnapshotFixtureMixin, TransactionCase):
                     ],
                 }
             )
+            self._wms_store_pallet(pallet)
             user = new_test_user(
                 self.env,
                 login=f"responsable_dlc_{company.id}_{name.lower()}",

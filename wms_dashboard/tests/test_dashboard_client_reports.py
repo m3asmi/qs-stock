@@ -97,6 +97,14 @@ class TestDashboardClientReportsBase(TransactionCase):
                 "dimension_id": cls.dimension.id,
             }
         )
+        # The DLC alert only lists stored pallets, and a stored pallet takes
+        # its position from its package (``_check_stored_has_location``).
+        location = env.ref("stock.stock_location_stock")
+        for pallet in (cls.pallet_a, cls.pallet_b):
+            pallet.package_id = env["stock.package"].create(
+                {"name": "PAL-%s" % pallet.name, "location_id": location.id}
+            )
+            pallet.state = "stored"
 
         cls.lot_expired = env["stock.lot"].create(
             {"name": "LOT-CLIENT-EXPIRED", "product_id": cls.product.id}

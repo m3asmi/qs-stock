@@ -7,7 +7,9 @@ import barcode as barcode_lib
 from reportlab.graphics.barcode import createBarcodeDrawing
 from reportlab.graphics.barcode.qrencoder import QR8bitByte, QRECI
 
-from odoo import api, fields, models
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
+from odoo.tools import SQL
 from odoo.tools.image import image_data_uri
 
 # CE-19 note: the model was renamed from stock.quant.package to stock.package
@@ -69,7 +71,15 @@ class StockPackage(models.Model):
         The mixin pattern:
           barcode_class(custom_code).get_fullcode() → writes to item.barcode
         We redirect that write to self.name.
+
+        A package without a base draws one from its rule's sequence first: a
+        base of 0 gave every such package the same code. A code that is
+        already the reference of another package, or of another package of
+        the same batch, is refused: two labels would scan as one pallet.
         """
+        self.filtered(
+            lambda pkg: pkg.barcode_rule_id and not pkg.barcode_base
+        ).generate_base()
         for item in self:
             padding = item.barcode_rule_id.padding
             str_base = str(item.barcode_base).rjust(padding, "0")
@@ -79,7 +89,42 @@ class StockPackage(models.Model):
                 barcode_class = barcode_lib.get_barcode_class(
                     item.barcode_rule_id.encoding
                 )
-                item.name = barcode_class(custom_code).get_fullcode()
+                code = barcode_class(custom_code).get_fullcode()
+                item._wms_check_barcode_free(code)
+                item.name = code
+
+    def _wms_check_barcode_free(self, code):
+        """Refuse a code another package already carries as its reference.
+
+        The search flushes the codes written earlier in the same batch, so
+        two packages of one batch are compared too. Generations are
+        serialised: each first writes every barcode rule row (two rules may
+        share a pattern, and a rule another transaction is starting to use is
+        not visible yet), so a concurrent one waits, fails to serialize once
+        the first commits, is retried, and its search then sees the code. No
+        unique index: a reference typed by hand stays free.
+        """
+        self.ensure_one()
+        self.env.cr.execute(
+            SQL("UPDATE barcode_rule SET write_date = write_date")
+        )
+        # sudo: a code must be unique across every company, including those
+        # whose packages this user cannot read.
+        if self.sudo().search_count(
+            [("name", "=", code), ("id", "!=", self.id)], limit=1
+        ):
+            raise UserError(
+                _(
+                    "Code %(code)s is already the reference of another package: "
+                    "check the base of package %(package)s and the sequence of "
+                    "rule %(rule)s."
+                )
+                % {
+                    "code": code,
+                    "package": self.name,
+                    "rule": self.barcode_rule_id.name,
+                }
+            )
 
     # -- TASK-079: logistics-block label content (INV-120) -----------------
     # These read only core `stock` fields (quant_ids/contained_quant_ids,

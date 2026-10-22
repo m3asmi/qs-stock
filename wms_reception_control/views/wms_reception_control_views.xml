@@ -114,10 +114,7 @@
                                             <field name="expiry_date"/>
                                             <field name="weight"/>
                                             <field name="unit_price_kg"/>
-                                            <field name="line_status" widget="badge"
-                                                   decoration-success="line_status == 'conform'"
-                                                   decoration-warning="line_status in ('to_complete', 'with_reserve')"
-                                                   decoration-danger="line_status == 'non_conform'"/>
+                                            <field name="line_status" widget="badges_selection"/>
                                             <div colspan="2" class="text-warning small" role="status"
                                                  invisible="line_status != 'to_complete'">
                                                 <span invisible="not missing_lot">Lot manquant. </span>
@@ -256,10 +253,7 @@
                                     <field name="expiry_date"/>
                                     <field name="weight"/>
                                     <field name="unit_price_kg"/>
-                                    <field name="line_status" widget="badge"
-                                           decoration-success="line_status == 'conform'"
-                                           decoration-warning="line_status in ('to_complete', 'with_reserve')"
-                                           decoration-danger="line_status == 'non_conform'"/>
+                                    <field name="line_status" widget="badges_selection"/>
                                     <div colspan="2" class="text-warning small" role="status"
                                          invisible="line_status != 'to_complete'">
                                         <span invisible="not missing_lot">Lot manquant. </span>

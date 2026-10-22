@@ -180,9 +180,10 @@ class InitialStockQualifier:
                     "article %s is not stored in stock.", reference
                 )
             elif not category.active:
-                # The zone rule skips an article without an active category
-                # (stock.move._wms_check_zone_pair), and the location engine
-                # refuses to place one: placing it here would be blind.
+                # The zone rule refuses an article without an active category
+                # only in a categorised zone (stock.move._wms_check_zone_pair),
+                # and the location engine refuses to place one: placing it
+                # here would be blind.
                 reason = _REASON_INCONSISTENT + _(
                     "article %s has no sanitary category: its location cannot be "
                     "checked against the zone rules. Set its category first.",

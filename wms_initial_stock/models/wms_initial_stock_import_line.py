@@ -28,6 +28,7 @@ SERVER_FIELDS = {
     "sequence",
     "state",
     "rejection_reason",
+    "wms_warning",
     "unreadable_fields",
     "owner_id",
     "product_id",
@@ -96,6 +97,8 @@ class WmsInitialStockImportLine(models.Model):
         index=True,
     )
     rejection_reason = fields.Text(readonly=True)
+    # Une ligne valide acceptée avec réserve : son lot existant garde sa DLC.
+    wms_warning = fields.Char(string="Warning", readonly=True)
     # Une cellule illisible devient 0 ou vide sur la ligne : son nom reste ici,
     # et la ligne reste rejetée tant que l'opérateur n'a pas écrit la valeur.
     unreadable_fields = fields.Char(string="Unreadable Columns", readonly=True)

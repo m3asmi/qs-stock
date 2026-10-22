@@ -459,7 +459,12 @@ class WmsReceptionControl(models.Model):
             # Le lot est porté par l'allocation de la palette : la ligne de
             # listing ne garde que son nom (``lot_name``).
             lots = lines.lot_id | pallet.lot_line_ids.lot_id
-            expiries = set(lines.filtered("expiry_date").mapped("expiry_date"))
+            # La DLC est celle du lot de palette, comme pour une palette
+            # multi-lots : un lot qui existait y a gardé la sienne, pas celle
+            # du listing (wms.reception.listing._materialize_pallet_lots).
+            expiries = set(
+                pallet.lot_line_ids.filtered("expiry_date").mapped("expiry_date")
+            ) or set(lines.filtered("expiry_date").mapped("expiry_date"))
             cartons = sum(lines.mapped("quantity"))
             product = pallet.product_id
             identity = {
@@ -964,9 +969,12 @@ class WmsReceptionControl(models.Model):
             if not announced:
                 return True
             announced_lots = set(map(self._lot_name, announced)) - {False}
+            # L'annonce de la palette (``announced_expiry_date``) : celle du
+            # listing, ou la DLC qu'un lot existant a gardée.
+            allocations = pallet.lot_line_ids.filtered("announced_expiry_date")
             announced_expiries = set(
-                announced.filtered("expiry_date").mapped("expiry_date")
-            )
+                allocations.mapped("announced_expiry_date")
+            ) or set(announced.filtered("expiry_date").mapped("expiry_date"))
             if (
                 sum(announced.mapped("quantity"))
                 != sum(lines.mapped("carton_qty"))

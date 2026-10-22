@@ -205,6 +205,7 @@
                                     <field name="missing_lot" string="Lot ?" optional="hide"/>
                                     <field name="pallet_id" optional="hide"/>
                                     <field name="rejection_reason" optional="show"/>
+                                    <field name="wms_warning" optional="show"/>
                                 </list>
                                 <form string="Reception Listing Line">
                                     <group>

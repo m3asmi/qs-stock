@@ -130,6 +130,7 @@
                                     <field name="dimension_id" optional="show"/>
                                     <field name="pallet_id"/>
                                     <field name="rejection_reason" optional="show"/>
+                                    <field name="wms_warning" optional="show"/>
                                 </list>
                             </field>
                         </page>

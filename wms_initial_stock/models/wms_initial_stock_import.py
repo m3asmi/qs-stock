@@ -437,6 +437,8 @@ class WmsInitialStockImport(models.Model):
     def _wms_create_stock(self):
         self.ensure_one()
         lines = self.line_ids.sorted("sequence")
+        # Read before the import creates any lot.
+        existing_lots = self._wms_existing_lots(lines)
         lots = self._wms_lots(lines)
         # The opening stock was insured under the previous system (Rachid,
         # 9 October 2026): each pallet is born with its insurance invoiced.
@@ -459,7 +461,7 @@ class WmsInitialStockImport(models.Model):
                 {
                     "pallet_id": pallet.id,
                     "lot_id": lots[line.id].id,
-                    "expiry_date": line.expiry_date,
+                    "expiry_date": self._wms_pallet_expiry(line, lots[line.id], existing_lots),
                     "carton_qty": line.carton_qty,
                 }
                 for line, pallet in zip(lines, pallets, strict=True)
@@ -481,10 +483,10 @@ class WmsInitialStockImport(models.Model):
         """The lot of each line, found or created as for a listing (empty without a name).
 
         Comme pour un listing (``wms.reception.listing._get_or_create_lot``), un
-        lot retrouvé n'est jamais modifié : il garde sa DLC, la palette porte
-        celle du fichier (``wms.pallet.lot.expiry_date``). Un lot créé prend la
-        DLC du fichier, sinon product_expiry le daterait du jour plus la durée
-        de l'article, et le FEFO et les alertes natives liraient cette date.
+        lot retrouvé n'est jamais modifié : il garde sa DLC, et la palette la
+        porte (``_wms_pallet_expiry``). Un lot créé prend la DLC du fichier,
+        sinon product_expiry le daterait du jour plus la durée de l'article, et
+        le FEFO et les alertes natives liraient cette date.
         """
         lot_model = self.env["stock.lot"].with_company(self.company_id)
         lots = {}
@@ -492,16 +494,51 @@ class WmsInitialStockImport(models.Model):
         for line in lines:
             key = (line.product_id.id, line.lot_name)
             if line.lot_name and key not in found:
-                found[key] = lot_model.search(
-                    [
-                        ("name", "=", line.lot_name),
-                        ("product_id", "=", line.product_id.id),
-                        ("company_id", "in", [False, self.company_id.id]),
-                    ],
-                    limit=1,
+                found[key] = self._wms_find_lot(
+                    line.lot_name, line.product_id
                 ) or lot_model.create(self._wms_lot_vals(line))
             lots[line.id] = found.get(key, lot_model)
         return lots
+
+    def _wms_find_lot(self, lot_name, product):
+        """The existing lot of this name for this article, empty without one."""
+        self.ensure_one()
+        return self.env["stock.lot"].with_company(self.company_id).search(
+            [
+                ("name", "=", lot_name),
+                ("product_id", "=", product.id),
+                ("company_id", "in", [False, self.company_id.id]),
+            ],
+            limit=1,
+        )
+
+    def _wms_existing_lots(self, lines):
+        """The lots the lines name that already exist (a superset, in one search)."""
+        self.ensure_one()
+        named = lines.filtered("lot_name")
+        if not named:
+            return self.env["stock.lot"]
+        return self.env["stock.lot"].with_company(self.company_id).search(
+            [
+                ("name", "in", named.mapped("lot_name")),
+                ("product_id", "in", named.product_id.ids),
+                ("company_id", "in", [False, self.company_id.id]),
+            ]
+        )
+
+    @api.model
+    def _wms_pallet_expiry(self, line, lot, existing_lots):
+        """The DLC of a line's pallet: an existing lot's own, else the file's.
+
+        Un lot qui existait garde sa DLC, et la palette la porte : la sortie
+        FEFO lit celle du lot (décision de Rachid du 22/10/2026). La ligne en
+        porte l'avertissement depuis sa qualification. Un lot sans DLC, ou une
+        ligne sans DLC, laisse la palette à la date du fichier.
+        """
+        if line.expiry_date and lot in existing_lots:
+            listing = self.env["wms.reception.listing"]
+            return listing._wms_lot_expiry_day(lot) or line.expiry_date
+        return line.expiry_date
 
     @api.model
     def _wms_lot_vals(self, line):

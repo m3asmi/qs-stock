@@ -368,6 +368,11 @@ msgid "Rejection Reason"
 msgstr "Motif de rejet"
 
 #. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__wms_warning
+msgid "Warning"
+msgstr "Avertissement"
+
+#. module: wms_initial_stock
 #: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_form
 msgid "Report"
 msgstr "Rapport"

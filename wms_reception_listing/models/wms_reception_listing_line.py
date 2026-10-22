@@ -114,6 +114,8 @@ class WmsReceptionListingLine(models.Model):
         index=True,
     )
     rejection_reason = fields.Text(string="Rejection Reason")
+    # Une ligne valide acceptée avec réserve : son lot existant garde sa DLC.
+    wms_warning = fields.Char(string="Warning", readonly=True)
     missing_dlc = fields.Boolean(
         string="DLC à compléter",
         help="Indique que la ligne est importée même sans DLC.",
@@ -198,7 +200,9 @@ class WmsReceptionListingLine(models.Model):
             self._wms_check_listing_company(
                 self.env["wms.reception.listing"].browse(vals["listing_id"])
             )
-        if {"state", "pallet_id", "rejection_reason"}.intersection(vals) and not has_server_guard(self):
+        if {"state", "pallet_id", "rejection_reason", "wms_warning"}.intersection(
+            vals
+        ) and not has_server_guard(self):
             raise AccessError(_("Listing line qualification and import state are server-managed."))
         # Une ligne importée ne change plus, sauf son annulation par le serveur
         # quand sa réception est annulée ; une ligne annulée ne change plus.
@@ -414,11 +418,19 @@ class WmsReceptionListingLine(models.Model):
     def _get_requalified_vals(self, line, product):
         """Build the server-managed state update for a qualified line."""
         line.ensure_one()
+        listing = line.listing_id
+        warning = False
+        if line.lot_name and line.expiry_date:
+            # Acceptée : le lot existant garde sa DLC, la palette aussi.
+            warning = listing._wms_lot_expiry_warning(
+                listing._wms_find_lot(line.lot_name, product), line.expiry_date
+            )
         return {
             "product_id": product.id,
             "product_name": line.product_name or product.name,
             "state": "valid",
             "rejection_reason": False,
+            "wms_warning": warning,
             "missing_dlc": not bool(line.expiry_date),
             "missing_lot": not bool((line.lot_name or "").strip()),
         }

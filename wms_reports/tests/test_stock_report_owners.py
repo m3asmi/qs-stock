@@ -41,6 +41,17 @@ class TestStockReportOwners(TransactionCase):
         self.assertEqual(product.qty_available, 32)
         self.assertEqual(product.free_qty, 32)
 
+    def test_available_products_filter_finds_client_owned_stock(self):
+        """Le filtre « Produits disponibles » du rapport cherche par qty_available."""
+        action = self.env.ref("stock.action_product_stock_view")
+        context = safe_eval(action.context or "{}")
+        found = (
+            self.env["product.product"]
+            .with_context(**context)
+            .search([("id", "=", self.product.id), ("qty_available", ">", 0)])
+        )
+        self.assertEqual(found, self.product)
+
     def test_owner_restriction_still_applies_elsewhere(self):
         """Hors du rapport, la règle de l'OCA reste : stock propre seulement."""
         self.assertEqual(self.product.qty_available, 0)

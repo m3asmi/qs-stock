@@ -257,6 +257,33 @@ class TestWmsReceptionValuation(TransactionCase):
         # Et la validation d'état elle-même, que l'ORM déclenche après le calcul.
         picking._validate_fields(["state"])
 
+    def test_install_on_existing_receptions_keeps_them_as_they_are(self):
+        """Installer le module sur une base qui a des réceptions validées réussit.
+
+        À l'installation, Odoo crée la colonne de la valeur déclarée et initialise
+        ses valeurs vides (``Field._init_column_data``) ; sans ``init_storage``, il
+        les calcule toutes, puis vérifie la contrainte de valeur positive sur
+        chaque réception calculée : une réception validée avant l'installation,
+        sans valeur, faisait échouer l'installation (recette MKZ, niveau 1 b).
+        """
+        picking = self._validated_incoming()
+        # Reproduire la réception d'avant l'installation : colonne vide.
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE stock_picking SET wms_valeur_declaree = NULL WHERE id = %s",
+            (picking.id,),
+        )
+        picking.invalidate_recordset()
+
+        # Ce qu'Odoo exécute quand l'installation crée la colonne.
+        pickings = self.env["stock.picking"]
+        pickings._fields["wms_valeur_declaree"]._init_column_data(pickings)
+        self.env.flush_all()
+
+        picking.invalidate_recordset()
+        self.assertEqual(picking.state, "done")
+        self.assertFalse(picking.wms_valeur_declaree)
+
     # Le taux par défaut 0,17 est la donnée de l'exploitant : test_default_taux_assurance
     # est dans la recette du déploiement.
 

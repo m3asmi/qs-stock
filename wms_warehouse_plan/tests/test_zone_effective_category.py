@@ -66,3 +66,13 @@ class TestZoneEffectiveCategory(TransactionCase):
             )
         self.assertIn(self.chamber.display_name, str(caught.exception))
         self.assertIn(self.cat_produce.name, str(caught.exception))
+
+    def test_chamber_reclassification_sees_stock_behind_an_uncategorised_zone(self):
+        """Décision du 22 octobre 2026 : la recatégorisation d'une chambre voit
+        le stock de ses alvéoles par la même résolution que le mouvement."""
+        self.chamber.wms_zone_category_id = False
+        self.env["stock.quant"]._update_available_quantity(self.fish, self.bin, 1.0)
+        with self.assertRaises(ValidationError) as caught:
+            self.chamber.wms_zone_category_id = self.cat_produce
+        self.assertIn(self.bin.display_name, str(caught.exception))
+        self.assertIn(self.fish.display_name, str(caught.exception))

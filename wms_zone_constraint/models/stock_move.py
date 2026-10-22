@@ -75,14 +75,39 @@ class StockMove(models.Model):
         installé, la palette n'est pas encore connue et peut porter la
         catégorie : les lignes décident.
         """
+        refusal = self._wms_zone_pair_refusal(
+            product,
+            dest_location,
+            self._wms_destination_zones(dest_location),
+            pallet_ref=pallet_ref,
+            ignore_derogation=ignore_derogation,
+            any_pallet=any_pallet,
+        )
+        if refusal:
+            raise ValidationError(refusal)
+
+    def _wms_zone_pair_refusal(
+        self,
+        product,
+        dest_location,
+        zones,
+        pallet_ref=False,
+        ignore_derogation=False,
+        any_pallet=False,
+    ):
+        """Le motif du refus de ``_wms_check_zone_pair`` limité à ``zones``,
+        ou ``False`` : la règle et ses dérogations, sans lever.
+
+        La recatégorisation d'un emplacement (``stock.location.write``) la
+        reprend telle quelle pour le stock qu'il porte déjà.
+        """
         product_cat = self._wms_sanitary_category(product, pallet_ref)
         if not product_cat.active:
             if not product.is_storable:
-                return
+                return False
             if any_pallet and "wms.pallet" in self.env:
-                return
+                return False
             product_cat = product_cat.browse()
-        zones = self._wms_destination_zones(dest_location)
         for zone in zones:
             zone_cat = zone.wms_zone_category_id
             if product_cat and not zone_cat.is_incompatible_with(product_cat):
@@ -95,27 +120,24 @@ class StockMove(models.Model):
             ):
                 continue
             if not product_cat:
-                raise ValidationError(
-                    _(
-                        "Cannot move product '%(product)s' into zone '%(zone)s' "
-                        "(zone category: %(zone_cat)s): the product has no "
-                        "storage category. Set its storage category first.",
-                        product=product.display_name,
-                        zone=zone.display_name,
-                        zone_cat=zone_cat.name,
-                    )
-                )
-            raise ValidationError(
-                _(
-                    "Cannot move product '%(product)s' (storage category: "
-                    "%(prod_cat)s) into zone '%(zone)s' (zone category: "
-                    "%(zone_cat)s). These storage categories are incompatible.",
+                return _(
+                    "Cannot move product '%(product)s' into zone '%(zone)s' "
+                    "(zone category: %(zone_cat)s): the product has no "
+                    "storage category. Set its storage category first.",
                     product=product.display_name,
-                    prod_cat=product_cat.name,
                     zone=zone.display_name,
                     zone_cat=zone_cat.name,
                 )
+            return _(
+                "Cannot move product '%(product)s' (storage category: "
+                "%(prod_cat)s) into zone '%(zone)s' (zone category: "
+                "%(zone_cat)s). These storage categories are incompatible.",
+                product=product.display_name,
+                prod_cat=product_cat.name,
+                zone=zone.display_name,
+                zone_cat=zone_cat.name,
             )
+        return False
 
     def _wms_destination_zones(self, dest_location):
         """Les emplacements dont la catégorie active s'impose à ``dest_location``.
@@ -206,10 +228,15 @@ class StockMove(models.Model):
         extérieure. Aucune : ``[False]``.
         """
         container = "parent_package_id" if landed else "package_dest_id"
-        if "wms.pallet" not in self.env:
-            return [False]
-        package = line.result_package_id
-        if not package:
+        return self._wms_package_pallet_refs(line.result_package_id, container)
+
+    def _wms_package_pallet_refs(self, package, container="parent_package_id"):
+        """Les palettes que porte ``package`` et ses conteneurs (``container``),
+        de la plus proche de la marchandise à la plus extérieure, en
+        ``"wms.pallet,<id>"`` ; ``[False]`` sans colis, sans palette ou sans
+        ``wms_pallet``. Un quant en place se lit comme une ligne arrivée
+        (``parent_package_id``)."""
+        if "wms.pallet" not in self.env or not package:
             return [False]
         chain = []
         while package and package.id not in chain:

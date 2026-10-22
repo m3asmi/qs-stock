@@ -547,3 +547,156 @@ class TestZoneChamberPallet(ZoneChamberCommon):
         move.picked = True
         move._action_done()
         self.assertEqual(move.state, "done")
+
+    # Recatégorisation d'une chambre qui porte des palettes (décision du
+    # 22 octobre 2026) : la catégorie de la palette prime celle de l'article.
+
+    def _stored_pallet(self, name, location, category=None):
+        pallet, package = self._pallet(name)
+        if category:
+            pallet.sanitary_category_id = category
+        self.env["stock.quant"]._update_available_quantity(
+            self.fish, location, 1.0, package_id=package
+        )
+        return pallet
+
+    def test_reclassification_over_an_incompatible_pallet_lists_it(self):
+        pallet = self._stored_pallet("PAL-RECLASS-1", self.bin_later)
+        with self.assertRaises(ValidationError) as caught:
+            self.chamber_later.wms_zone_category_id = self.cat_produce
+        message = str(caught.exception)
+        self.assertIn(self.chamber_later.display_name, message)
+        self.assertIn(self.cat_produce.name, message)
+        self.assertIn(
+            f"pallet {pallet.display_name} ({self.fish.display_name}) "
+            f"in {self.bin_later.display_name}",
+            message,
+        )
+        self.chamber_later.invalidate_recordset()
+        self.assertFalse(self.chamber_later.wms_zone_category_id)
+
+    def test_pallet_derogation_lets_the_reclassification_through(self):
+        pallet = self._stored_pallet("PAL-RECLASS-2", self.bin_later)
+        self._derogation(self.chamber_later, pallet_ref=f"wms.pallet,{pallet.id}")
+        self.chamber_later.wms_zone_category_id = self.cat_produce
+        self.assertEqual(self.chamber_later.wms_zone_category_id, self.cat_produce)
+
+    def test_derogation_of_another_pallet_does_not_cover_it(self):
+        pallet = self._stored_pallet("PAL-RECLASS-3", self.bin_later)
+        other, _package = self._pallet("PAL-RECLASS-OTHER")
+        self._derogation(self.chamber_later, pallet_ref=f"wms.pallet,{other.id}")
+        with self.assertRaises(ValidationError) as caught:
+            self.chamber_later.wms_zone_category_id = self.cat_produce
+        self.assertIn(pallet.display_name, str(caught.exception))
+        self.assertNotIn(other.display_name, str(caught.exception))
+
+    def test_pallet_category_decides_the_reclassification(self):
+        pallet = self._stored_pallet(
+            "PAL-RECLASS-4", self.bin_later, category=self.cat_produce
+        )
+        with self.assertRaises(ValidationError) as caught:
+            self.chamber_later.wms_zone_category_id = self.cat_fish
+        self.assertIn(pallet.display_name, str(caught.exception))
+        self.chamber_later.wms_zone_category_id = self.cat_produce
+        self.assertEqual(self.chamber_later.wms_zone_category_id, self.cat_produce)
+
+
+@tagged("at_install", "-post_install")
+class TestZoneChamberReclassification(ZoneChamberCommon):
+    """Décision du 22 octobre 2026 : une chambre ne se recatégorise par-dessus
+    du stock incompatible que sous dérogation écrite, avec la règle et les
+    dérogations du contrôle des mouvements ; sans elle, le refus liste la
+    marchandise incompatible et son emplacement."""
+
+    def _store(self, location, product=None):
+        self.env["stock.quant"]._update_available_quantity(
+            product or self.fish, location, 1.0
+        )
+
+    def _raw_line(self, location, product=None):
+        product = product or self.fish
+        return f"{product.display_name} (no pallet) in {location.display_name}"
+
+    def test_reclassification_over_incompatible_stock_refused(self):
+        self._store(self.bin_later)
+        with self.assertRaises(ValidationError) as caught:
+            self.chamber_later.wms_zone_category_id = self.cat_produce
+        message = str(caught.exception)
+        self.assertIn(self.chamber_later.display_name, message)
+        self.assertIn(self.cat_produce.name, message)
+        self.assertIn(self._raw_line(self.bin_later), message)
+        self.chamber_later.invalidate_recordset()
+        self.assertFalse(self.chamber_later.wms_zone_category_id)
+
+    def test_stock_on_the_chamber_itself_is_checked(self):
+        self._store(self.chamber_compatible)
+        with self.assertRaises(ValidationError) as caught:
+            self.chamber_compatible.write(
+                {"wms_zone_category_id": self.cat_produce.id}
+            )
+        self.assertIn(self._raw_line(self.chamber_compatible), str(caught.exception))
+
+    def test_product_derogation_lets_the_reclassification_through(self):
+        self._store(self.bin_later)
+        self._derogation(self.chamber_later, product_id=self.fish.id)
+        self.chamber_later.wms_zone_category_id = self.cat_produce
+        self.assertEqual(self.chamber_later.wms_zone_category_id, self.cat_produce)
+
+    def test_draft_derogation_does_not_count(self):
+        self._store(self.bin_later)
+        requester = new_test_user(
+            self.env,
+            login="wms_chamber_request",
+            groups="stock.group_stock_user,wms_security.group_derogation_request",
+        )
+        draft = self.env(user=requester)["wms.zone.derogation"].create(
+            {
+                "product_id": self.fish.id,
+                "location_id": self.chamber_later.id,
+                "justification": "Pending request.",
+            }
+        )
+        self.assertEqual(draft.state, "draft")
+        with self.assertRaises(ValidationError):
+            self.chamber_later.wms_zone_category_id = self.cat_produce
+
+    def test_compatible_category_accepted(self):
+        self._store(self.bin_later)
+        self.chamber_later.wms_zone_category_id = self.cat_fish
+        self.assertEqual(self.chamber_later.wms_zone_category_id, self.cat_fish)
+
+    def test_empty_chamber_accepted(self):
+        self.chamber_compatible.wms_zone_category_id = self.cat_produce
+        self.assertEqual(
+            self.chamber_compatible.wms_zone_category_id, self.cat_produce
+        )
+
+    def test_category_removed_accepted(self):
+        self._store(self.bin_forbidden)
+        self.chamber_forbidden.wms_zone_category_id = False
+        self.assertFalse(self.chamber_forbidden.wms_zone_category_id)
+
+    def test_archived_category_counts_as_none(self):
+        archived = create_zone_category(
+            self.env, "Archived (chamber)", "TEST_CH_ARCHIVED", self.cat_fish
+        )
+        archived.active = False
+        self._store(self.bin_later)
+        self.chamber_later.wms_zone_category_id = archived
+        self.assertEqual(self.chamber_later.wms_zone_category_id, archived)
+
+    def test_other_fields_unchanged(self):
+        self._store(self.bin_forbidden)
+        self.chamber_forbidden.name = "Chamber Forbidden (renamed)"
+        self.assertEqual(self.chamber_forbidden.name, "Chamber Forbidden (renamed)")
+
+    def test_storable_goods_without_category_follow_the_move_rule(self):
+        """Même règle que le mouvement : une marchandise stockée sans catégorie
+        active n'entre pas dans une zone catégorisée."""
+        bare = self.env["product.product"].create(
+            {"name": "Bare (chamber)", "is_storable": True}
+        )
+        self._store(self.bin_later, product=bare)
+        with self.assertRaises(ValidationError) as caught:
+            self.chamber_later.wms_zone_category_id = self.cat_fish
+        self.assertIn(self._raw_line(self.bin_later, bare), str(caught.exception))

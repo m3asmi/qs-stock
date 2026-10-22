@@ -125,13 +125,30 @@ class TestReorgPlanExecutionWarehouses(TransactionCase):
                 }
             )
 
-    def test_build_lines_skips_suggestion_of_another_warehouse(self):
+    def test_engine_ranks_only_the_requested_warehouse(self):
+        pallet = self._pallet(self.locs[self.wh_a][0], "WHT-PK-D")
+        engine = self.env["wms.location.engine"]
+        self.assertNotIn(
+            ("warehouse_id", "=", self.wh_a.id), engine._wms_hard_filter_domain(pallet)
+        )
+        self.assertIn(
+            ("warehouse_id", "=", self.wh_a.id),
+            engine.with_context(wms_warehouse_id=self.wh_a.id)._wms_hard_filter_domain(
+                pallet
+            ),
+        )
+
+    def test_build_lines_asks_the_engine_for_the_source_warehouse(self):
         source, bin_a = self.locs[self.wh_a]
         bin_b = self.locs[self.wh_b][0]
         pallet = self._pallet(source, "WHT-PK-S")
         engine = self.env["wms.location.engine"]
+        wh_a_id = self.wh_a.id
 
-        def suggest_locations(_engine, _pallet, limit=5):
+        def suggest_locations(engine_self, _pallet, limit=5):
+            # The engine filters before ranking: other warehouses never come back.
+            if engine_self.env.context.get("wms_warehouse_id") == wh_a_id:
+                return bin_a
             return bin_b | bin_a
 
         self.patch(type(engine), "suggest_locations", suggest_locations)

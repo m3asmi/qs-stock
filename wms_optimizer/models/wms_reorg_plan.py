@@ -501,9 +501,10 @@ class WmsReorgPlan(models.Model):
                 sequence += 10
                 continue
 
-            suggestions = engine.suggest_locations(
-                pallet, limit=self._WMS_SUGGESTION_LIMIT
-            )
+            # Une réorganisation reste dans l'entrepôt de la palette.
+            suggestions = engine.with_context(
+                wms_warehouse_id=source.warehouse_id.id
+            ).suggest_locations(pallet, limit=self._WMS_SUGGESTION_LIMIT)
             if exclude_chamber:
                 suggestions = suggestions.filtered(
                     lambda location, chamber=exclude_chamber: location.wms_chamber_id
@@ -512,12 +513,6 @@ class WmsReorgPlan(models.Model):
             suggestions = suggestions.filtered(
                 lambda location: location.id not in claimed_location_ids
             )
-            # Une réorganisation reste dans l'entrepôt de la palette.
-            if source.warehouse_id:
-                suggestions = suggestions.filtered(
-                    lambda location, wh=source.warehouse_id: not location.warehouse_id
-                    or location.warehouse_id == wh
-                )
             dest = suggestions[:1]
 
             if dest and dest.id != source.id:

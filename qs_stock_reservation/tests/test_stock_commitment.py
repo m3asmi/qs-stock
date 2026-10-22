@@ -473,3 +473,89 @@ class TestStockCommitment(BaseCommon):
         line.write({"state": "handed_over", "handover_move_id": move.id})
         self.assertEqual(line.state, "handed_over")
         self.assertEqual(line.handover_move_id, move)
+
+    # 5. personal defaults and default_* context keys
+
+    def _set_personal_default(self, model, field_name, value):
+        # The committer sets it for himself, as the interface lets every internal user do.
+        self.env["ir.default"].with_user(self.committer).set(
+            model, field_name, value, user_id=True
+        )
+
+    def test_personal_default_state_gives_a_draft(self):
+        self._set_personal_default("qs.stock.commitment", "state", "committed")
+        self._set_personal_default("qs.stock.commitment", "name", "REF-INVENTED")
+        self._set_personal_default("qs.stock.commitment.line", "state", "committed")
+        env = self.env(user=self.committer)
+        defaults = env["qs.stock.commitment"].default_get(["state", "name"])
+        self.assertEqual(defaults["state"], "draft")
+        self.assertNotEqual(defaults["name"], "REF-INVENTED")
+        commitment = self._commitment(env=env)
+        self.assertEqual(commitment.state, "draft")
+        self.assertTrue(commitment.name.startswith("COMMIT/"))
+        self.assertEqual(set(commitment.line_ids.mapped("state")), {"draft"})
+        self.assertFalse(commitment.line_ids.reservation_id)
+        # The workflow still commits it, and reserves its stock.
+        commitment.action_commit()
+        self.assertEqual(commitment.state, "committed")
+        self.assertEqual(set(commitment.line_ids.mapped("state")), {"committed"})
+        self.assertEqual(
+            set(commitment.line_ids.reservation_id.mapped("state")), {"assigned"}
+        )
+
+    def test_context_default_state_gives_a_draft(self):
+        env = self.env(
+            user=self.committer,
+            context=dict(
+                self.env.context, default_state="committed", default_name="REF-INVENTED"
+            ),
+        )
+        commitment = self._commitment(env=env)
+        self.assertEqual(commitment.state, "draft")
+        self.assertTrue(commitment.name.startswith("COMMIT/"))
+        self.assertEqual(set(commitment.line_ids.mapped("state")), {"draft"})
+        # The commit and the release run under the same context: its
+        # default_* keys never reach the reservations and their stock moves.
+        commitment.action_commit()
+        self.assertEqual(commitment.state, "committed")
+        reservations = commitment.line_ids.reservation_id
+        self.assertEqual(len(reservations), 2)
+        self.assertEqual(set(reservations.mapped("state")), {"assigned"})
+        commitment.action_release()
+        self.assertEqual(commitment.state, "released")
+        self.assertEqual(set(reservations.mapped("state")), {"cancel"})
+
+    def test_line_system_fields_never_from_defaults(self):
+        other = self._commitment()
+        other.action_commit()
+        reservation = other.line_ids[0].reservation_id
+        move = self._handover_move()
+        line_model = "qs.stock.commitment.line"
+        self._set_personal_default(line_model, "reservation_id", reservation.id)
+        self._set_personal_default(line_model, "handover_move_id", move.id)
+        commitment = self._commitment(env=self.env(user=self.committer))
+        self.assertRecordValues(
+            commitment.line_ids,
+            [{"state": "draft", "reservation_id": False, "handover_move_id": False}] * 2,
+        )
+        env = self.env(
+            user=self.committer,
+            context=dict(
+                self.env.context,
+                default_reservation_id=reservation.id,
+                default_handover_move_id=move.id,
+            ),
+        )
+        line = env[line_model].create(
+            {
+                "commitment_id": commitment.id,
+                "product_id": self.product.id,
+                "location_id": self.stock_loc.id,
+                "quantity": 1,
+            }
+        )
+        self.assertFalse(line.reservation_id)
+        self.assertFalse(line.handover_move_id)
+        # The other commitment's reservation is left alone.
+        commitment.action_cancel()
+        self.assertEqual(reservation.state, "assigned")

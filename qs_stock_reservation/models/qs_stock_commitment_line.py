@@ -9,6 +9,7 @@ from .qs_stock_commitment import (
     COMMITMENT_STATES,
     check_commitment_state_change,
     check_commitment_write_rights,
+    reset_workflow_defaults,
 )
 
 # What a commitment reserves: frozen once it leaves draft (to change it,
@@ -162,6 +163,13 @@ class QsStockCommitmentLine(models.Model):
                         location=line.location_id.display_name,
                     )
                 )
+
+    @api.model
+    def default_get(self, fields):
+        defaults = super().default_get(fields)
+        return reset_workflow_defaults(
+            self, defaults, (_SYSTEM_FIELDS | {"state"}) & set(fields)
+        )
 
     @api.model_create_multi
     def create(self, vals_list):

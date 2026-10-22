@@ -2,6 +2,7 @@
 # License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
+from odoo.tools.misc import clean_context
 
 COMMITMENT_STATES = [
     ("draft", "Draft"),
@@ -18,6 +19,22 @@ _TRANSITIONS = {
     "draft": {"committed", "cancelled"},
     "committed": {"handed_over", "released", "cancelled"},
 }
+
+# Set by the sequence and the workflow only.
+_WORKFLOW_FIELDS = {"name", "state"}
+
+
+def reset_workflow_defaults(model, defaults, fnames):
+    """Give each of ``fnames`` its field's own default, or none: neither a
+    ``default_*`` context key nor a personal ir.default of the caller fills a
+    field that only the workflow sets."""
+    for fname in fnames:
+        field = model._fields[fname]
+        if field.default:
+            defaults[fname] = field.default(model)
+        else:
+            defaults.pop(fname, None)
+    return defaults
 
 
 def check_commitment_state_change(records, new_state):
@@ -142,6 +159,11 @@ class QsStockCommitment(models.Model):
         "qs.stock.commitment.line", "commitment_id", string="Lines", copy=True
     )
 
+    @api.model
+    def default_get(self, fields):
+        defaults = super().default_get(fields)
+        return reset_workflow_defaults(self, defaults, _WORKFLOW_FIELDS & set(fields))
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
@@ -187,11 +209,14 @@ class QsStockCommitment(models.Model):
                     )
                 )
             check_commitment_state_change(lines, new_state)
-            # The stock follows the state, whatever path wrote it.
+            # The stock follows the state, whatever path wrote it. The caller's
+            # default_* keys (default_state of a commitment action) never reach
+            # the reservations and their stock moves.
+            stock_side = changing.with_context(clean_context(self.env.context))
             if new_state == "committed":
-                changing._reserve_stock()
+                stock_side._reserve_stock()
             elif new_state in ("released", "cancelled"):
-                changing._release_stock()
+                stock_side._release_stock()
         res = super().write(vals)
         if "state" in vals:
             lines.write({"state": new_state})

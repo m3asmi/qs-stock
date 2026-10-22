@@ -20,6 +20,9 @@ module.
   the handover stock move, and a state. Product, lot and location are checked on the server, not
   only by the form's domains. The reservation and the handover move are set only by code running
   as superuser (next versions), and must belong to the line's company.
+- The reference and state of a commitment, and the state, reservation and handover move of a line,
+  never come from a `default_*` context key or a personal default of the user: a commitment and
+  its lines are always created in draft, with a reference from the sequence.
 
 ## States
 

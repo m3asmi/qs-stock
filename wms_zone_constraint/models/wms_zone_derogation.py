@@ -203,6 +203,7 @@ class WmsZoneDerogation(models.Model):
             )
 
     @api.depends("pallet_ref", "product_id", "location_id", "derogation_datetime")
+    @api.depends_context("tz", "uid")
     def _compute_display_name(self):
         # Sans nom propre, le titre serait « wms.zone.derogation,5 » (recette
         # MKZ) : la palette ou l'article, l'emplacement, le jour.

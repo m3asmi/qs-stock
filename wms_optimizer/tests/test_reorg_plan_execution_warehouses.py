@@ -6,6 +6,8 @@ Un plan est propre à une société, pas à un entrepôt : chaque mouvement pass
 par le type d'opération interne de l'entrepôt de son emplacement source, dans
 un transfert par entrepôt.
 """
+from odoo import Command
+from odoo.exceptions import ValidationError
 from odoo.tests.common import TransactionCase, tagged
 
 
@@ -101,3 +103,40 @@ class TestReorgPlanExecutionWarehouses(TransactionCase):
             )
             self.assertEqual(line.move_id.picking_id.location_id, line.source_location_id)
         self.assertEqual(plan.state, "in_progress")
+
+    def test_line_refuses_destination_in_another_warehouse(self):
+        source = self.locs[self.wh_a][0]
+        dest = self.locs[self.wh_b][0]
+        pallet = self._pallet(source, "WHT-PK-X")
+        with self.assertRaisesRegex(ValidationError, "Entrepôt B"):
+            self.env["wms.reorg.plan"].create(
+                {
+                    "plan_type": "release_room",
+                    "line_ids": [
+                        Command.create(
+                            {
+                                "pallet_id": pallet.id,
+                                "source_location_id": source.id,
+                                "dest_location_id": dest.id,
+                                "reason": "test",
+                            }
+                        )
+                    ],
+                }
+            )
+
+    def test_build_lines_skips_suggestion_of_another_warehouse(self):
+        source, bin_a = self.locs[self.wh_a]
+        bin_b = self.locs[self.wh_b][0]
+        pallet = self._pallet(source, "WHT-PK-S")
+        engine = self.env["wms.location.engine"]
+
+        def suggest_locations(_engine, _pallet, limit=5):
+            return bin_b | bin_a
+
+        self.patch(type(engine), "suggest_locations", suggest_locations)
+        lines, _truncated = self.env["wms.reorg.plan"]._wms_build_lines(
+            pallet, reason="test"
+        )
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(lines[0]["dest_location_id"], bin_a.id)

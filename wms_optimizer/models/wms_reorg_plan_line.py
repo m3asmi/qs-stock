@@ -39,9 +39,18 @@ class WmsReorgPlanLine(models.Model):
         string="Emplacement actuel",
         required=True,
     )
+    source_warehouse_id = fields.Many2one(
+        comodel_name="stock.warehouse",
+        string="Entrepôt source",
+        related="source_location_id.warehouse_id",
+    )
     dest_location_id = fields.Many2one(
         comodel_name="stock.location",
         string="Emplacement proposé",
+        # Une réorganisation reste dans l'entrepôt de la palette : le stock
+        # par entrepôt compte le transfert dans l'entrepôt d'arrivée.
+        domain="[('warehouse_id', '=', source_warehouse_id)] "
+        "if source_warehouse_id else []",
         help="Vide lorsqu'aucune destination compatible et disponible n'a été "
         "trouvée : le plan reste partiel plutôt que d'en inventer une.",
     )
@@ -101,5 +110,22 @@ class WmsReorgPlanLine(models.Model):
                         "vers son propre emplacement (%(location)s).",
                         pallet=line.pallet_id.display_name,
                         location=line.source_location_id.display_name,
+                    )
+                )
+
+    @api.constrains("source_location_id", "dest_location_id")
+    def _check_dest_same_warehouse(self):
+        for line in self:
+            source_warehouse = line.source_location_id.warehouse_id
+            dest_warehouse = line.dest_location_id.warehouse_id
+            if source_warehouse and dest_warehouse and source_warehouse != dest_warehouse:
+                raise ValidationError(
+                    _(
+                        "La palette %(pallet)s ne peut pas quitter l'entrepôt "
+                        "%(source)s pour l'entrepôt %(dest)s : une "
+                        "réorganisation reste dans l'entrepôt de la palette.",
+                        pallet=line.pallet_id.display_name,
+                        source=source_warehouse.display_name,
+                        dest=dest_warehouse.display_name,
                     )
                 )

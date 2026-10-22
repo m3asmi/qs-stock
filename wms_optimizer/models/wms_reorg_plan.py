@@ -512,6 +512,12 @@ class WmsReorgPlan(models.Model):
             suggestions = suggestions.filtered(
                 lambda location: location.id not in claimed_location_ids
             )
+            # Une réorganisation reste dans l'entrepôt de la palette.
+            if source.warehouse_id:
+                suggestions = suggestions.filtered(
+                    lambda location, wh=source.warehouse_id: not location.warehouse_id
+                    or location.warehouse_id == wh
+                )
             dest = suggestions[:1]
 
             if dest and dest.id != source.id:

@@ -210,6 +210,9 @@ class TestCompanyScope(TransactionCase):
             self._as_storekeeper(own, self.company_3pl).write({"state": "done"})
         with self.assertRaisesRegex(UserError, "Only a stock manager can finish"):
             self._as_storekeeper(own, both).write({"company_id": self.company_other.id})
+        # Déjà terminé hors 3PL, il n'y entre pas sans responsable.
+        with self.assertRaisesRegex(UserError, "Only a stock manager can finish"):
+            self._as_storekeeper(other, both).write({"company_id": self.company_3pl.id})
         # Terminé en passant dans la société 3PL : jugé sur la société d'arrivée.
         draft = adjustment(self.company_other)
         with self.assertRaisesRegex(UserError, "Only a stock manager can finish"):

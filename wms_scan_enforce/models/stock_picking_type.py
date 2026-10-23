@@ -113,7 +113,8 @@ class StockPickingType(models.Model):
         ]
         if companies is not None:
             domain.append(("company_id", "in", companies.ids))
-        unarmed = self.search(domain)
+        # Archivés compris : réactivé, un type reviendrait désarmé.
+        unarmed = self.with_context(active_test=False).search(domain)
         if unarmed:
             unarmed.write({"wms_scan_required": True})
             _logger.info(

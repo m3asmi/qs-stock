@@ -155,11 +155,14 @@ class TestScanEnforceCompanyScope(TransactionCase):
         types, ni ceux d'une autre société hors 3PL."""
         company_c = self.env["res.company"].create({"name": "Société C hors 3PL (scan)"})
         warehouse_c = self._warehouse(company_c)
+        archived = self.warehouse_b.out_type_id.copy({"name": "Sortie archivée B"})
+        archived.active = False
 
         self.company_b.wms_3pl = True
 
         self.assertTrue(self.warehouse_b.out_type_id.wms_scan_required)
         self.assertFalse(self.warehouse_b.in_type_id.wms_scan_required)
+        self.assertTrue(archived.wms_scan_required)
         self.assertFalse(warehouse_c.out_type_id.wms_scan_required)
 
     def test_outgoing_in_3pl_is_still_refused_without_scan(self):

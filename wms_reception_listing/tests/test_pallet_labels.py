@@ -178,10 +178,12 @@ class TestPalletLabelsAtReception(ReceptionListingCase):
         package = pallet.package_id
         stock = self.env.ref("stock.stock_location_stock")
         quants = self.env["stock.quant"]
-        # Réception : les 40 cartons entrent dans le colis de la palette.
+        # Réception : les 40 cartons entrent dans le colis de la palette, et la
+        # validation de la réception range la palette, comme le flux réel.
         quants._update_available_quantity(
             pallet.product_id, stock, 40, package_id=package, owner_id=pallet.owner_id
         )
+        pallet._wms_store_received()
         pallet._recompute_open_state()
         self.env.invalidate_all()
         self.assertEqual([row["quantity"] for row in package._wms_label_lines()], [40])

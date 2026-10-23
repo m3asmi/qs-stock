@@ -47,7 +47,12 @@ class StockInventory(models.Model):
         )
         if vals.get("state") == "done" or leaves_3pl:
             self._wms_check_can_finish()
-        return super().write(vals)
+        result = super().write(vals)
+        # Et sur la société d'arrivée : terminé en passant dans une société
+        # 3PL, il y entrerait sans responsable.
+        if vals.get("state") == "done":
+            self._wms_check_can_finish()
+        return result
 
     def action_state_to_done(self):
         self._wms_check_can_finish()

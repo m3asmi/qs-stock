@@ -27,19 +27,16 @@ class StockLot(models.Model):
 
     def write(self, vals):
         # Passé dans une société hors 3PL, un lot gardé se supprimerait sans
-        # responsable.
-        if (
-            vals.get("company_id")
-            and not self.env["res.company"].browse(vals["company_id"]).wms_3pl
-            and self._wms_guarded_lots()
-            and not self._wms_may_delete()
-        ):
+        # responsable. Jugé après l'écriture : sa société suit aussi son article.
+        guarded = self._wms_guarded_lots()
+        result = super().write(vals)
+        if guarded - guarded._wms_guarded_lots() and not self._wms_may_delete():
             raise UserError(
                 self.env._(
                     "Only a stock manager can move a lot out of a 3PL company."
                 )
             )
-        return super().write(vals)
+        return result
 
     @api.ondelete(at_uninstall=False)
     def _unlink_except_traced_wms(self):

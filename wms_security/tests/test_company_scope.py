@@ -191,6 +191,26 @@ class TestCompanyScope(TransactionCase):
             self._as_storekeeper(own, self.company_3pl).write({"state": "done"})
         with self.assertRaisesRegex(UserError, "Only a stock manager can finish"):
             self._as_storekeeper(own, both).write({"company_id": self.company_other.id})
+        # Terminé en passant dans la société 3PL : jugé sur la société d'arrivée.
+        draft = adjustment(self.company_other)
+        with self.assertRaisesRegex(UserError, "Only a stock manager can finish"):
+            self._as_storekeeper(draft, both).write(
+                {"company_id": self.company_3pl.id, "state": "done"}
+            )
+
+    def test_stock_user_cannot_move_a_3pl_lot_out_through_its_product(self):
+        lot = self._lot(self.company_3pl, "LOT-3PL-ARTICLE")
+        product = self.env["product.product"].create(
+            _product_vals(
+                self.env,
+                "Article lots hors 3PL",
+                tracking="lot",
+                company_id=self.company_other.id,
+            )
+        )
+        both = self.company_3pl | self.company_other
+        with self.assertRaisesRegex(UserError, "Only a stock manager can move a lot"):
+            self._as_storekeeper(lot, both).write({"product_id": product.id})
 
     def test_stock_user_applies_inventory_outside_3pl_only(self):
         quant = self._counted_quant(self.company_other)

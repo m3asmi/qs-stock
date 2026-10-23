@@ -169,6 +169,17 @@ class TestCompanyScope(TransactionCase):
                 {"location_dest_id": self._stock(self.company_3pl).id}
             )
 
+    def test_done_line_outside_3pl_cannot_take_a_3pl_quant(self):
+        stock = self._stock(self.company_3pl)
+        self.env["stock.quant"]._update_available_quantity(self.product, stock, 10)
+        quant = self.env["stock.quant"].search(
+            [("product_id", "=", self.product.id), ("location_id", "=", stock.id)]
+        )
+        line = self._done_line(self.company_other)
+        both = self.company_3pl | self.company_other
+        with self.assertRaisesRegex(AccessError, MESSAGE):
+            self._as_storekeeper(line, both).write({"quant_id": quant.id})
+
     def test_done_move_is_not_reopened_outside_3pl_either(self):
         """Rouvert, un mouvement fait se supprimerait : le refus vaut pour
         toute société."""

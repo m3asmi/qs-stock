@@ -105,8 +105,17 @@ class StockMoveLine(models.Model):
         done = self.filtered(lambda line: line.move_id.state == "done")
         # Une ligne faite d'une autre société qui touche un emplacement 3PL,
         # avant ou après l'écriture, réécrirait les quants de la société 3PL.
-        locations = self.env["stock.location"].browse(
-            [vals[key] for key in ("location_id", "location_dest_id") if vals.get(key)]
+        # Un quant ou un colis désigné y mène aussi : le cœur en recopie
+        # l'emplacement (``_copy_quant_info``).
+        env = self.sudo().env
+        locations = (
+            env["stock.location"].browse(
+                [vals[key] for key in ("location_id", "location_dest_id") if vals.get(key)]
+            )
+            | env["stock.quant"].browse(vals.get("quant_id")).location_id
+            | env["stock.package"]
+            .browse([vals[key] for key in ("package_id", "result_package_id") if vals.get(key)])
+            .location_id
         )
         companies = (
             done.company_id

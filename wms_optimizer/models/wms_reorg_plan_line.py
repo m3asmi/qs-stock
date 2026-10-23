@@ -100,6 +100,12 @@ class WmsReorgPlanLine(models.Model):
             else:
                 line.state = "in_progress"
 
+    @api.constrains("plan_id")
+    def _check_locations_company(self):
+        # Moved to another plan, the line takes its company: its locations
+        # are checked again against it.
+        self._check_company()
+
     @api.constrains("source_location_id", "dest_location_id")
     def _check_source_dest_differ(self):
         for line in self:

@@ -124,6 +124,11 @@ class WmsReorgPlan(models.Model):
         "(Observability Impact).",
     )
 
+    @api.constrains("company_id")
+    def _check_lines_company(self):
+        # The lines take the plan's company: their locations follow it.
+        self.line_ids._check_company()
+
     @api.depends("line_ids.dest_location_id")
     def _compute_line_counts(self):
         for plan in self:

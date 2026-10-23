@@ -101,6 +101,14 @@ class TestWmsReorgPlanCompanyIsolation(TransactionCase):
         with self.assertRaises(UserError):
             self.plan_a.line_ids.write({"dest_location_id": stock_b.id})
 
+    def test_lines_follow_the_company_of_their_plan(self):
+        """Une ligne ne garde pas un emplacement de la société A quand son plan,
+        ou la ligne elle-même, passe dans la société B."""
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self.plan_a.write({"company_id": self.company_b.id})
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self.plan_a.line_ids.write({"plan_id": self.plan_b.id})
+
     def test_own_plan_still_moves_forward(self):
         self.plan_a.with_user(self.manager_a).action_accept()
         self.assertEqual(self.plan_a.state, "accepted")

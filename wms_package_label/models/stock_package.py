@@ -38,6 +38,20 @@ WMS_LABEL_QR_PIXELS = 300
 _WMS_LABEL_QR_ECI_UTF8 = 26
 
 
+class _WmsQrEci(QRECI):
+    """The ECI designator, counted when the QR version is chosen.
+
+    reportlab's `QRECI` declares no bits, so `QRCode.calculate_version`
+    counts its mode but not the 8 bits of its value, which `QRECI.write`
+    then adds: a payload whose UTF-8 bytes fill the last byte of a version
+    raised "code length overflow". A designator up to 127 takes one byte.
+    """
+
+    @property
+    def bitlength(self):
+        return 8
+
+
 def _wms_qr_value(value):
     """A detail value on one line, without a character that ends a scan."""
     return " ".join(_WMS_LABEL_QR_BREAKS.sub(" ", str(value)).split())
@@ -256,7 +270,7 @@ class StockPackage(models.Model):
         payload = self._wms_label_qr_payload()
         value = payload
         if not payload.isascii():
-            value = [QRECI(_WMS_LABEL_QR_ECI_UTF8), QR8bitByte(payload.encode("utf-8"))]
+            value = [_WmsQrEci(_WMS_LABEL_QR_ECI_UTF8), QR8bitByte(payload.encode("utf-8"))]
         drawing = createBarcodeDrawing(
             "QR",
             value=value,

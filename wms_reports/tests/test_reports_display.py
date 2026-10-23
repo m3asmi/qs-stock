@@ -387,16 +387,21 @@ class TestClientReportMailDisplay(TransactionCase):
 
         mail_a = self._mail(owner_a)
         self.assertEqual(len(mail_a), 1)
-        self.assertFalse(self._mail(owner_b), "seule la société courante envoie")
         for partner in (only_a, a_and_b, shared):
             self.assertIn(partner, mail_a.recipient_ids, partner.name)
         for partner in (only_b, contact_b, shared_ab):
             self.assertNotIn(partner, mail_a.recipient_ids, partner.name)
+        # B envoie aussi à ses clients, avec ses propres copies.
+        mail_b = self._mail(owner_b)
+        self.assertEqual(len(mail_b), 1, "chaque société envoie à ses clients")
+        for partner in (only_b, a_and_b, shared, contact_b):
+            self.assertIn(partner, mail_b.recipient_ids, partner.name)
+        for partner in (only_a, shared_ab):
+            self.assertNotIn(partner, mail_b.recipient_ids, partner.name)
 
     def test_the_report_of_a_company_shows_only_its_stock(self):
-        """Un client stocké chez A et chez B : la tâche planifiée voit toutes
-        les sociétés, mais le rapport que A lui envoie ne montre que le stock
-        de A."""
+        """Un client stocké chez A et chez B reçoit deux rapports : celui de A
+        ne montre que le stock de A, celui de B que le stock de B."""
         main = self.env.company
         owner = self._owner_with_stock("Client Deux Sociétés", main)
         self._owner_with_stock("Client Deux Sociétés", self.company_b, owner=owner)
@@ -416,8 +421,12 @@ class TestClientReportMailDisplay(TransactionCase):
 
         self.Mailer.action_send_monthly_client_reports()
 
-        mail = self._mail(owner)
-        self.assertEqual(len(mail), 1)
-        content = mail.attachment_ids.raw.decode()
-        self.assertIn(stock_a.complete_name, content)
-        self.assertNotIn(stock_b.name, content)
+        mails = self._mail(owner)
+        self.assertEqual(len(mails), 2)
+        contents = [mail.attachment_ids.raw.decode() for mail in mails]
+        content_a = [content for content in contents if stock_a.complete_name in content]
+        content_b = [content for content in contents if stock_b.name in content]
+        self.assertEqual(len(content_a), 1)
+        self.assertEqual(len(content_b), 1)
+        self.assertNotIn(stock_b.name, content_a[0])
+        self.assertNotIn(stock_a.complete_name, content_b[0])

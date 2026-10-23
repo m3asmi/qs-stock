@@ -172,6 +172,11 @@ class WmsClientReportMailer(models.AbstractModel):
         des tiers : il n'est permis qu'au superutilisateur (la tâche tourne en
         ``base.user_root``) et à l'administrateur, et ne prend aucun argument —
         la date du rapport est celle du serveur, jamais celle de l'appelant.
+
+        Une tâche planifiée tourne sans sociétés autorisées : ``env.company``
+        n'y est que la société principale de son utilisateur. Chaque société
+        qui stocke des palettes envoie donc ses rapports sous elle seule ;
+        rend le nombre total de courriels mis en file.
         """
         if not (self.env.su or self.env.user._is_system()):
             raise AccessError(
@@ -180,7 +185,20 @@ class WmsClientReportMailer(models.AbstractModel):
                     "seule : il ne s'envoie pas à la main."
                 )
             )
-        return self._wms_send_monthly_client_reports()
+        return sum(
+            self.with_context(allowed_company_ids=company.ids)
+            .with_company(company)
+            ._wms_send_monthly_client_reports()
+            for company in self._wms_report_companies()
+        )
+
+    @api.model
+    def _wms_report_companies(self):
+        """Les sociétés des palettes stockées visibles ; à défaut, la courante."""
+        if "wms.pallet" not in self.env:
+            return self.env.company
+        pallets = self.env["wms.pallet"].search([("state", "=", "stored")])
+        return pallets.company_id.sorted("id") or self.env.company
 
     @api.model
     def _wms_send_monthly_client_reports(self, report_date=None):

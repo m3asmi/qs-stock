@@ -50,3 +50,13 @@ class TestStateLabels(TestWmsInvoiceGenerationBase):
         message = self._refusal(move.action_wms_invoice_validate)
         self.assertIn("« Validé (Resp. Admin) »", message)
         self.assertNotIn("validated", message)
+
+    def test_tariff_config_name_reads_the_model_label(self):
+        """A tariff configuration is named by its tariff model as the user reads it."""
+        config = self.env["wms.tariff.config"].search(
+            [("contract_id", "=", self.contract.id), ("tariff_model", "=", "storage")], limit=1
+        )
+        self.assertEqual(
+            config.with_context(lang="fr_FR").display_name,
+            f"{self.contract.name} / Entreposage (palette/mois)",
+        )

@@ -155,23 +155,15 @@ msgstr "Assistant rapport mouvements (entrées / sorties / mouvements)"
 
 #. module: wms_dashboard
 #: model:ir.actions.report,name:wms_dashboard.action_report_wms_dashboard_movement
-msgid "Movements (PDF)"
-msgstr "Mouvements (PDF)"
-
-#. module: wms_dashboard
 #: model:ir.actions.report,name:wms_dashboard.action_report_wms_dashboard_movement_xlsx
-msgid "Movements (XLSX)"
-msgstr "Mouvements (XLSX)"
+msgid "Movements"
+msgstr "Mouvements"
 
 #. module: wms_dashboard
 #: model:ir.actions.report,name:wms_dashboard.action_report_wms_dashboard_pallet_situation
-msgid "Pallet / Lot Situation (PDF)"
-msgstr "Situation palettes / lots (PDF)"
-
-#. module: wms_dashboard
 #: model:ir.actions.report,name:wms_dashboard.action_report_wms_dashboard_pallet_situation_xlsx
-msgid "Pallet / Lot Situation (XLSX)"
-msgstr "Situation palettes / lots (XLSX)"
+msgid "Pallet / Lot Situation"
+msgstr "Situation palettes / lots"
 
 #. module: wms_dashboard
 #: model:ir.model,name:wms_dashboard.model_report_wms_dashboard_report_wms_dashboard_pallet_situation

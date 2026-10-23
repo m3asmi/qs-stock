@@ -210,7 +210,8 @@ class WmsTariffConfig(models.Model):
 
     # ── Display name ───────────────────────────────────────────────────────
     def _compute_display_name(self):
-        labels = dict(self._fields["tariff_model"].selection)
+        # The tariff model's label in the user's language
+        labels = dict(self._fields["tariff_model"]._description_selection(self.env))
         for rec in self:
             model_label = labels.get(rec.tariff_model, rec.tariff_model)
             contract_name = rec.contract_id.name or ""

@@ -161,6 +161,14 @@ class TestCompanyScope(TransactionCase):
         with self.assertRaisesRegex(AccessError, "Only a stock user"):
             line.write({"company_id": self.company_3pl.id})
 
+    def test_done_line_outside_3pl_cannot_reach_a_3pl_location(self):
+        line = self._done_line(self.company_other)
+        both = self.company_3pl | self.company_other
+        with self.assertRaisesRegex(AccessError, MESSAGE):
+            self._as_storekeeper(line, both).write(
+                {"location_dest_id": self._stock(self.company_3pl).id}
+            )
+
     def test_done_move_is_not_reopened_outside_3pl_either(self):
         """Rouvert, un mouvement fait se supprimerait : le refus vaut pour
         toute société."""

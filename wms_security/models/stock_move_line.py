@@ -102,8 +102,19 @@ class StockMoveLine(models.Model):
             move = self.env["stock.move"].browse(vals["move_id"])
             if move.state == "done" and move.company_id.wms_3pl:
                 raise self._wms_done_correction_error()
-        done = self._wms_3pl_lines().filtered(lambda line: line.move_id.state == "done")
-        if not done:
+        done = self.filtered(lambda line: line.move_id.state == "done")
+        # Une ligne faite d'une autre société qui touche un emplacement 3PL,
+        # avant ou après l'écriture, réécrirait les quants de la société 3PL.
+        locations = self.env["stock.location"].browse(
+            [vals[key] for key in ("location_id", "location_dest_id") if vals.get(key)]
+        )
+        companies = (
+            done.company_id
+            | done.location_id.company_id
+            | done.location_dest_id.company_id
+            | locations.company_id
+        )
+        if not done or not any(company.wms_3pl for company in companies):
             return
         if _DONE_STOCK_FIELDS.intersection(vals) or (
             "quantity" in vals

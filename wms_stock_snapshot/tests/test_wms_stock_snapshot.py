@@ -1641,6 +1641,15 @@ class TestWmsSnapshotCompanyIsolation(TransactionCase):
         with self.assertRaises(AccessError):
             self._as_a().browse(self.row_b.id).read(["qty"])
 
+    def test_a_row_cites_only_a_location_of_its_company(self):
+        """Un relevé de A ne compte pas un emplacement de B, même écrit par le
+        serveur."""
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self._daily_row(self.company_a, self.location_b, 5.0)
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self.row_a.write({"location_id": self.location_b.id})
+        self.assertEqual(self.row_a.location_id, self.location_a)
+
     def test_read_group_does_not_leak_another_company(self):
         """Un agrégat est la fuite la plus discrète : la somme dirait tout."""
         groups = self._as_a()._read_group(

@@ -212,6 +212,24 @@ class TestCompanyScope(TransactionCase):
         with self.assertRaisesRegex(UserError, "Only a stock manager can move a lot"):
             self._as_storekeeper(lot, both).write({"product_id": product.id})
 
+    def test_shared_location_count_follows_the_current_company(self):
+        """Sans société, le quant d'un emplacement partagé est corrigé dans la
+        société courante : 3PL, la règle s'applique."""
+        shared = self.env["stock.location"].create(
+            {"name": "Emplacement partagé", "usage": "internal", "company_id": False}
+        )
+        self.env["stock.quant"]._update_available_quantity(self.product, shared, 10)
+        quant = self.env["stock.quant"].search(
+            [("product_id", "=", self.product.id), ("location_id", "=", shared.id)]
+        )
+        self.assertFalse(quant.company_id)
+        quant = self._as_storekeeper(quant, self.company_3pl).with_context(
+            inventory_mode=True
+        )
+        quant.inventory_quantity = 7
+        with self.assertRaisesRegex(UserError, MESSAGE):
+            quant._apply_inventory()
+
     def test_stock_user_applies_inventory_outside_3pl_only(self):
         quant = self._counted_quant(self.company_other)
         quant._apply_inventory()

@@ -4,6 +4,8 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.tools.misc import clean_context
 
+from .company_sequence import next_company_number
+
 COMMITMENT_STATES = [
     ("draft", "Draft"),
     ("committed", "Committed"),
@@ -173,9 +175,9 @@ class QsStockCommitment(models.Model):
                 company = self.env["res.company"].browse(
                     vals.get("company_id") or self.env.company.id
                 )
-                vals["name"] = self.env["ir.sequence"].with_company(
-                    company
-                ).next_by_code("qs.stock.commitment") or _("New")
+                vals["name"] = next_company_number(
+                    self.env, "qs.stock.commitment", company
+                ) or _("New")
         return super().create(vals_list)
 
     def write(self, vals):

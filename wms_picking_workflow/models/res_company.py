@@ -108,5 +108,8 @@ class ResCompany(models.Model):
         untouched = self.sudo().search(
             [("wms_n3_mode", "=", "toujours"), ("wms_seuil_n3", "<=", 0.0)]
         )
-        untouched.write({"wms_n3_mode": mode, "wms_seuil_n3": threshold})
+        # One company at a time: the threshold is monetary, and a single write
+        # on companies of different currencies raises "Got multiple currencies".
+        for company in untouched:
+            company.write({"wms_n3_mode": mode, "wms_seuil_n3": threshold})
         return untouched

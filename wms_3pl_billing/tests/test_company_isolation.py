@@ -233,6 +233,11 @@ class TestBillingCompanyIsolation(TransactionCase):
         with self.assertRaisesRegex(UserError, "company inconsistencies"):
             self.event_a.write({"contract_id": self.contract_b.id})
         self.assertEqual(self.event_a.contract_id, self.contract_a)
+        # Ni quand c'est le contrat qui passe dans la société B.
+        # Le message nomme la palette : le refus vient bien de la prestation.
+        with self.assertRaisesRegex(UserError, r"company inconsistencies[\s\S]*pallet_id"):
+            self.contract_a.write({"company_id": self.company_b.id})
+        self.assertEqual(self.event_a.company_id, self.company_a)
 
     def test_a_contract_does_not_move_to_a_company_out_of_reach(self):
         """Un contrat brouillon ne passe pas dans une société où son auteur ne

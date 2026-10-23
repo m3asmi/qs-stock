@@ -235,8 +235,15 @@ class TestBillingCompanyIsolation(TransactionCase):
         self.assertEqual(self.event_a.contract_id, self.contract_a)
         # Ni quand c'est le contrat qui passe dans la société B.
         # Le message nomme la palette : le refus vient bien de la prestation.
+        # La devise de B suit le contrat, sinon la garde des devises refuse
+        # avant.
         with self.assertRaisesRegex(UserError, r"company inconsistencies[\s\S]*pallet_id"):
-            self.contract_a.write({"company_id": self.company_b.id})
+            self.contract_a.write(
+                {
+                    "company_id": self.company_b.id,
+                    "manual_currency_id": self.company_b.currency_id.id,
+                }
+            )
         self.assertEqual(self.event_a.company_id, self.company_a)
 
     def test_a_contract_does_not_move_to_a_company_out_of_reach(self):

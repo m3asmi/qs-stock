@@ -46,6 +46,16 @@ msgstr ""
 
 #. module: wms_security
 #. odoo-python
+#: code:addons/wms_security/models/stock_inventory.py:0
+msgid ""
+"Only a stock manager can finish an inventory adjustment: the storekeeper "
+"counts, a manager applies the counts."
+msgstr ""
+"Seul un responsable de stock termine un ajustement d'inventaire : le "
+"magasinier compte, un responsable applique les comptages."
+
+#. module: wms_security
+#. odoo-python
 #: code:addons/wms_security/models/stock_lot.py:0
 msgid "Only a stock manager can delete a lot."
 msgstr "Seul un responsable de stock peut supprimer un lot."

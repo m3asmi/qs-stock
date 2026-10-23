@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Inventaire > Analyse > Stock compte le stock des clients.
+         stock_owner_restriction (OCA) ne compte par défaut que le stock sans
+         propriétaire ; chez un 3PL, tout le stock appartient aux clients et le
+         rapport affichait 0. Le contexte skip_restricted_owner, prévu par ce
+         module, rend le calcul standard : tous propriétaires confondus. -->
+    <record id="stock.action_product_stock_view" model="ir.actions.act_window">
+        <field name="context">{'default_is_storable': True, 'skip_restricted_owner': True}</field>
+    </record>
+</odoo>

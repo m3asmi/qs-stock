@@ -75,6 +75,16 @@ class TestOwnerAccountingCompanyScope(TransactionCase):
         picking.button_validate()
         self.assertEqual(picking.state, "done")
 
+    def test_leaving_3pl_releases_its_warehouses(self):
+        self.company_b.wms_3pl = True
+        self.company_b.wms_3pl = False
+        self.assertEqual(
+            self.warehouse_b.in_type_id.owner_restriction, "standard_behavior"
+        )
+        self.assertEqual(
+            self.warehouse_b.out_type_id.owner_restriction, "standard_behavior"
+        )
+
     def test_becoming_3pl_restricts_its_warehouses_only(self):
         company_c = self.env["res.company"].create({"name": "Société C hors 3PL"})
         warehouse_c = self.env["stock.warehouse"].search(

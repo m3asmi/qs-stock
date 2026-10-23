@@ -161,6 +161,21 @@ class TestCompanyScope(TransactionCase):
         with self.assertRaisesRegex(AccessError, "Only a stock user"):
             line.write({"company_id": self.company_3pl.id})
 
+    def test_done_move_is_not_reopened_outside_3pl_either(self):
+        """Rouvert, un mouvement fait se supprimerait : le refus vaut pour
+        toute société."""
+        line = self._done_line(self.company_other)
+        with self.assertRaisesRegex(AccessError, MESSAGE):
+            self._as_storekeeper(line.move_id, self.company_other).write(
+                {"state": "draft"}
+            )
+
+    def test_stock_user_cannot_move_a_3pl_lot_out_of_its_company(self):
+        lot = self._lot(self.company_3pl, "LOT-3PL-SORTANT")
+        both = self.company_3pl | self.company_other
+        with self.assertRaisesRegex(UserError, "Only a stock manager can move a lot"):
+            self._as_storekeeper(lot, both).write({"company_id": self.company_other.id})
+
     def test_stock_user_applies_inventory_outside_3pl_only(self):
         quant = self._counted_quant(self.company_other)
         quant._apply_inventory()

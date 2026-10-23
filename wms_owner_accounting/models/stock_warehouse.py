@@ -39,3 +39,13 @@ class StockWarehouse(models.Model):
         for type_field in self._get_owner_restricted_picking_type_fields():
             picking_types |= self.filtered("company_id.wms_3pl").mapped(type_field)
         picking_types.write({"owner_restriction": "picking_partner"})
+
+    def _release_client_picking_types(self):
+        """Hors société 3PL, les types restreints par ce module reprennent le
+        comportement d'Odoo ; un autre choix d'un administrateur reste."""
+        picking_types = self.env["stock.picking.type"]
+        for type_field in self._get_owner_restricted_picking_type_fields():
+            picking_types |= self.mapped(type_field)
+        picking_types.filtered(
+            lambda picking_type: picking_type.owner_restriction == "picking_partner"
+        ).write({"owner_restriction": "standard_behavior"})

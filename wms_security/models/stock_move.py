@@ -22,17 +22,24 @@ class StockMove(models.Model):
         change le bon que de mouvements pas encore faits (reliquat, rattachement
         à un bon).
 
-        Seulement pour les mouvements d'une société logistique 3PL
-        (``res.company.wms_3pl``) ; un tel mouvement fait garde aussi sa
-        société, sans quoi il sortirait de la garde.
+        Le refus de rouvrir vaut pour toute société : aucun chemin d'Odoo ne
+        rouvre un mouvement fait, et rouvert, il se supprimerait malgré
+        ``_unlink_except_done_wms``. Le reste ne vaut que pour les mouvements
+        d'une société logistique 3PL (``res.company.wms_3pl``) ; un tel
+        mouvement fait garde aussi sa société, sans quoi il sortirait de la
+        garde.
         """
         lines = self.env["stock.move.line"]
         if not lines._wms_may_correct_done():
+            if (
+                "state" in vals
+                and vals["state"] != "done"
+                and any(move.state == "done" for move in self)
+            ):
+                raise lines._wms_done_correction_error()
             done = self.filtered(
                 lambda move: move.state == "done" and move.company_id.wms_3pl
             )
-            if done and "state" in vals and vals["state"] != "done":
-                raise lines._wms_done_correction_error()
             if "company_id" in vals and any(
                 move.company_id.id != vals["company_id"] for move in done
             ):

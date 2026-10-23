@@ -13,14 +13,6 @@ def migrate(cr, version):
     administrateur reste en place.
     """
     env = api.Environment(cr, SUPERUSER_ID, {})
-    warehouses = (
-        env["stock.warehouse"]
-        .with_context(active_test=False)
-        .search([("company_id.wms_3pl", "=", False)])
-    )
-    picking_types = env["stock.picking.type"]
-    for type_field in warehouses._get_owner_restricted_picking_type_fields():
-        picking_types |= warehouses.mapped(type_field)
-    picking_types.filtered(
-        lambda picking_type: picking_type.owner_restriction == "picking_partner"
-    ).write({"owner_restriction": "standard_behavior"})
+    env["stock.warehouse"].with_context(active_test=False).search(
+        [("company_id.wms_3pl", "=", False)]
+    )._release_client_picking_types()

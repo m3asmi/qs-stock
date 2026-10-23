@@ -84,6 +84,23 @@ class TestCompanyScope(TransactionCase):
         picking.wms_n3_verrouille = True
         self.assertTrue(picking.wms_n3_requis)
 
+    def test_leaving_3pl_releases_open_reviews(self):
+        """Décochée, la société voit ses réceptions ouvertes libérées des
+        demandes d'approbation en attente ; elles se valident comme avec Odoo
+        seul."""
+        company = self.env["res.company"].create(
+            {"name": "Société quittant le 3PL", "wms_3pl": True}
+        )
+        picking = self._make_reception(company)
+        picking.request_validation()
+        self.assertTrue(picking.review_ids)
+        company.wms_3pl = False
+        self.assertFalse(picking.review_ids)
+        picking.move_ids.quantity = 1.0
+        picking.move_ids.picked = True
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+
     def test_reception_of_3pl_company_keeps_the_circuit(self):
         picking = self._make_reception(self.company_3pl)
         self.assertTrue(picking.need_validation)

@@ -176,6 +176,22 @@ class TestCompanyScope(TransactionCase):
         with self.assertRaisesRegex(UserError, "Only a stock manager can move a lot"):
             self._as_storekeeper(lot, both).write({"company_id": self.company_other.id})
 
+    def test_stock_user_finishes_an_adjustment_outside_3pl_only(self):
+        def adjustment(company):
+            return self._env(company)["stock.inventory"].create(
+                {"name": f"Ajustement {company.name}", "company_id": company.id}
+            )
+
+        other = adjustment(self.company_other)
+        self._as_storekeeper(other, self.company_other).write({"state": "done"})
+        self.assertEqual(other.state, "done")
+        both = self.company_3pl | self.company_other
+        own = adjustment(self.company_3pl)
+        with self.assertRaisesRegex(UserError, "Only a stock manager can finish"):
+            self._as_storekeeper(own, self.company_3pl).write({"state": "done"})
+        with self.assertRaisesRegex(UserError, "Only a stock manager can finish"):
+            self._as_storekeeper(own, both).write({"company_id": self.company_other.id})
+
     def test_stock_user_applies_inventory_outside_3pl_only(self):
         quant = self._counted_quant(self.company_other)
         quant._apply_inventory()

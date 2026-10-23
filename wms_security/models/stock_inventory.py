@@ -9,13 +9,19 @@ class StockInventory(models.Model):
 
     OCA ``stock_inventory`` laisse tout utilisateur du stock clore un ajustement.
     Même règle que ``stock.quant._apply_inventory`` : le magasinier compte, un
-    responsable applique les comptages puis termine.
+    responsable applique les comptages puis termine. Seulement pour un
+    ajustement d'une société logistique 3PL (``res.company.wms_3pl``) ou sans
+    société ; les autres sociétés suivent Odoo.
     """
 
     _inherit = "stock.inventory"
 
     def _wms_check_can_finish(self):
         if self.env.su or self.env.uid == SUPERUSER_ID:
+            return
+        if not self.filtered(
+            lambda inventory: not inventory.company_id or inventory.company_id.wms_3pl
+        ):
             return
         if not self.env.user.has_group("stock.group_stock_manager"):
             raise UserError(
@@ -31,12 +37,15 @@ class StockInventory(models.Model):
     def create(self, vals_list):
         records = super().create(vals_list)
         # Checked on the created records: a context default can set the state.
-        if any(record.state == "done" for record in records):
-            self._wms_check_can_finish()
+        records.filtered(lambda record: record.state == "done")._wms_check_can_finish()
         return records
 
     def write(self, vals):
-        if vals.get("state") == "done":
+        # Passé dans une société hors 3PL, l'ajustement sortirait de la règle.
+        leaves_3pl = vals.get("company_id") and not (
+            self.env["res.company"].browse(vals["company_id"]).wms_3pl
+        )
+        if vals.get("state") == "done" or leaves_3pl:
             self._wms_check_can_finish()
         return super().write(vals)
 

@@ -40,18 +40,6 @@ def migrate(cr, version):
         if tier and tier.definition_domain == old_domain:
             tier.write({"company_id": False, "definition_domain": new_domain})
             migrated |= tier
-    if not migrated:
-        return
-    reviews = env["tier.review"].search(
-        [
-            ("definition_id", "in", migrated.ids),
-            ("model", "=", "stock.picking"),
-            ("status", "in", ("waiting", "pending", "rejected")),
-        ]
-    )
-    pickings = env["stock.picking"].browse(reviews.mapped("res_id")).exists()
-    released = pickings.filtered(
-        lambda picking: not picking.company_id.wms_3pl
-        and picking.state not in ("done", "cancel")
-    )
-    reviews.filtered(lambda review: review.res_id in released.ids).unlink()
+    env["res.company"].with_context(active_test=False).search(
+        [("wms_3pl", "=", False)]
+    )._wms_release_tier_reviews(migrated)

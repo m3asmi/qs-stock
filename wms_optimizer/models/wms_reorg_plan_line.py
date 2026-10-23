@@ -28,6 +28,7 @@ class WmsReorgPlanLine(models.Model):
         required=True,
         ondelete="restrict",
         index=True,
+        check_company=True,
     )
     owner_id = fields.Many2one(
         comodel_name="res.partner",

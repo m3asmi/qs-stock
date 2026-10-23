@@ -51,6 +51,7 @@ class WmsStockSnapshot(models.Model):
     _name = "wms.stock.snapshot"
     _description = "Stock Snapshot"
     _order = "date desc, owner_id, location_id, product_id"
+    _check_company_auto = True
 
     # Horizon de rétention des snapshots quotidiens (TASK-019). Les lignes
     # `daily` sont reproductibles depuis l'historique des mouvements ; les
@@ -86,6 +87,7 @@ class WmsStockSnapshot(models.Model):
         string="Location",
         required=True,
         domain=[("usage", "in", ["internal", "transit"])],
+        check_company=True,
     )
     product_id = fields.Many2one(
         "product.product",
@@ -96,6 +98,7 @@ class WmsStockSnapshot(models.Model):
         "stock.lot",
         string="Lot/Serial",
         help="Optional — set when product is tracked by lot or serial number.",
+        check_company=True,
     )
     qty = fields.Float(
         string="Quantity",

@@ -32,6 +32,7 @@ class WmsOutboundRequestLine(models.Model):
     _name = "wms.outbound.request.line"
     _description = "Outbound Request Line"
     _order = "request_id, sequence, id"
+    _check_company_auto = True
 
     request_id = fields.Many2one(
         comodel_name="wms.outbound.request",
@@ -82,7 +83,9 @@ class WmsOutboundRequestLine(models.Model):
     )
     pallet_ref = fields.Char(string="Pallet Reference")
     lot_name = fields.Char(string="Lot")
-    lot_id = fields.Many2one(comodel_name="stock.lot", string="Stock Lot")
+    lot_id = fields.Many2one(
+        comodel_name="stock.lot", string="Stock Lot", check_company=True
+    )
     expiry_date = fields.Date(string="DLC")
 
     # ── Qualification ────────────────────────────────────────────────────

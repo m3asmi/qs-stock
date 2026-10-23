@@ -11,7 +11,7 @@ société du contrat.
 import datetime
 
 from odoo import Command
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests import new_test_user, tagged
 from odoo.tests.common import TransactionCase
 
@@ -207,6 +207,51 @@ class TestBillingCompanyIsolation(TransactionCase):
         # Le superutilisateur garde la main.
         self.event_a.write({"contract_id": self.contract_b.id})
         self.assertEqual(self.event_a.company_id, self.company_b)
+
+    def test_a_service_cites_only_pallets_and_pickings_of_its_company(self):
+        """Une prestation de A ne cite ni une palette ni un bon de B, même écrite
+        par le serveur."""
+        Pallet = self.env["wms.pallet"]
+        pallet_a = Pallet.search([("company_id", "=", self.company_a.id)], limit=1)
+        pallet_b = Pallet.search([("company_id", "=", self.company_b.id)], limit=1)
+        picking_type_b = self.env["stock.picking.type"].search(
+            [("code", "=", "incoming"), ("company_id", "=", self.company_b.id)], limit=1
+        )
+        picking_b = self.env["stock.picking"].create(
+            {"picking_type_id": picking_type_b.id, "company_id": self.company_b.id}
+        )
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self.event_a.write({"pallet_id": pallet_b.id})
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self.event_a.write({"picking_id": picking_b.id})
+        vals = {"catalog_id": self.catalog.id, "contract_id": self.contract_a.id}
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self.env["wms.service.event"].create(dict(vals, pallet_id=pallet_b.id))
+        self.event_a.write({"pallet_id": pallet_a.id})
+        self.assertEqual(self.event_a.pallet_id, pallet_a)
+        # Passée au contrat de B, la prestation emporterait la palette de A.
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self.event_a.write({"contract_id": self.contract_b.id})
+        self.assertEqual(self.event_a.contract_id, self.contract_a)
+        # Ni quand c'est le contrat qui passe dans la société B. Un brouillon
+        # d'un autre client, pour que ni la devise ni le chevauchement des
+        # contrats ne refusent avant ; le message nomme la palette : le refus
+        # vient bien de la prestation.
+        owner_d = self.env["res.partner"].create({"name": "Client D"})
+        contract_d = self.env["contract.contract"].create(
+            {"name": "Contrat D", "partner_id": owner_d.id, "company_id": self.company_a.id}
+        )
+        event_d = self.env["wms.service.event"].create(
+            {"catalog_id": self.catalog.id, "contract_id": contract_d.id, "pallet_id": pallet_a.id}
+        )
+        with self.assertRaisesRegex(UserError, r"company inconsistencies[\s\S]*pallet_id"):
+            contract_d.write(
+                {
+                    "company_id": self.company_b.id,
+                    "manual_currency_id": self.company_b.currency_id.id,
+                }
+            )
+        self.assertEqual(event_d.company_id, self.company_a)
 
     def test_a_contract_does_not_move_to_a_company_out_of_reach(self):
         """Un contrat brouillon ne passe pas dans une société où son auteur ne

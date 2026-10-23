@@ -478,7 +478,14 @@ class TestWmsStockSnapshotUniqueness(TransactionCase):
     def test_distinct_company_is_accepted(self):
         """Une société distincte reste acceptée — la contrainte est multi-société."""
         other = self.env["res.company"].create({"name": "Snapshot Unicité SA"})
-        self._assert_pair_accepted(self._vals(), self._vals(company_id=other.id))
+        # Un emplacement sans société : un relevé ne cite que celui de sa société.
+        shared = self.env["stock.location"].create(
+            {"name": "Emplacement commun", "usage": "internal", "company_id": False}
+        )
+        self._assert_pair_accepted(
+            self._vals(location_id=shared.id),
+            self._vals(location_id=shared.id, company_id=other.id),
+        )
 
     def _assert_pair_accepted(self, first_vals, second_vals):
         """Deux lignes ne différant que par un champ de la clé doivent coexister."""
@@ -1179,10 +1186,14 @@ class TestWmsSnapshotTypeIsPartOfIdentity(SnapshotFixtureMixin, TransactionCase)
     def test_two_companies_stay_separated(self):
         day = fields.Date.today()
         other = self.env["res.company"].create({"name": "Snapshot Société B"})
+        # Un emplacement sans société : un relevé ne cite que celui de sa société.
+        shared = self.env["stock.location"].create(
+            {"name": "Emplacement commun", "usage": "internal", "company_id": False}
+        )
         vals = {
             "date": day,
             "owner_id": self.owner.id,
-            "location_id": self.location.id,
+            "location_id": shared.id,
             "product_id": self.product.id,
             "qty": 1.0,
             "snapshot_type": "monthly",
@@ -1640,6 +1651,15 @@ class TestWmsSnapshotCompanyIsolation(TransactionCase):
     def test_reading_another_company_row_is_refused(self):
         with self.assertRaises(AccessError):
             self._as_a().browse(self.row_b.id).read(["qty"])
+
+    def test_a_row_cites_only_a_location_of_its_company(self):
+        """Un relevé de A ne compte pas un emplacement de B, même écrit par le
+        serveur."""
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self._daily_row(self.company_a, self.location_b, 5.0)
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self.row_a.write({"location_id": self.location_b.id})
+        self.assertEqual(self.row_a.location_id, self.location_a)
 
     def test_read_group_does_not_leak_another_company(self):
         """Un agrégat est la fuite la plus discrète : la somme dirait tout."""

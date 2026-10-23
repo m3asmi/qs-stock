@@ -62,6 +62,7 @@ class WmsPallet(models.Model):
     ]
     _order = "name desc"
     _rec_name = "name"
+    _check_company_auto = True
 
     name = fields.Char(
         string="Pallet Reference",
@@ -152,6 +153,7 @@ class WmsPallet(models.Model):
         ondelete="restrict",
         index=True,
         copy=False,
+        check_company=True,
     )
     location_id = fields.Many2one(
         related="package_id.location_id",

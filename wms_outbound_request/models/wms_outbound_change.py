@@ -66,6 +66,7 @@ class WmsOutboundChange(models.Model):
     _description = "Outbound Request Urgent Change"
     _inherit = ["mail.thread"]
     _order = "id desc"
+    _check_company_auto = True
     # L'approbateur n'a que la lecture de la modification ; il commente
     # pourtant sa décision dans le fil.
     _mail_post_access = "read"
@@ -153,7 +154,7 @@ class WmsOutboundChange(models.Model):
         comodel_name="wms.pallet", string="Old Specific Pallet", readonly=True
     )
     new_strategy_pallet_id = fields.Many2one(
-        comodel_name="wms.pallet", string="New Specific Pallet"
+        comodel_name="wms.pallet", string="New Specific Pallet", check_company=True
     )
     line_ids = fields.One2many(
         comodel_name="wms.outbound.change.line",

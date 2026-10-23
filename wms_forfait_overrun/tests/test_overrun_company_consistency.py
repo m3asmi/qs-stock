@@ -29,8 +29,13 @@ class TestOverrunCompanyConsistency(TestWmsOccupancyRecordBase):
         self.own_pallet, self.foreign_pallet = self._create_stored_pallets(
             self.owner, 2, datetime(2026, 5, 1)
         )
-        # Même client, palette passée dans l'autre société.
-        self.foreign_pallet.sudo().company_id = self.other_company
+        # Même client, palette de l'autre société. Écrite en SQL : son colis
+        # est rangé dans le stock de la première, ce que l'ORM refuse.
+        self.env.cr.execute(
+            "UPDATE wms_pallet SET company_id = %s WHERE id = %s",
+            (self.other_company.id, self.foreign_pallet.id),
+        )
+        self.foreign_pallet.invalidate_recordset(["company_id"])
 
     def _reading_vals(self, pallet):
         return {

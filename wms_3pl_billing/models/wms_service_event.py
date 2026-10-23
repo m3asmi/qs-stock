@@ -46,6 +46,7 @@ class WmsServiceEvent(models.Model):
     _name = "wms.service.event"
     _description = "Accessory Service Event"
     _order = "date desc, id desc"
+    _check_company_auto = True
 
     catalog_id = fields.Many2one(
         comodel_name="wms.service.catalog",
@@ -114,12 +115,14 @@ class WmsServiceEvent(models.Model):
         string="Pallet",
         ondelete="set null",
         index=True,
+        check_company=True,
     )
     picking_id = fields.Many2one(
         comodel_name="stock.picking",
         string="Picking",
         ondelete="set null",
         index=True,
+        check_company=True,
     )
     motif = fields.Selection(
         selection=WMS_REPALLETISATION_MOTIFS,
@@ -153,6 +156,7 @@ class WmsServiceEvent(models.Model):
         copy=False,
         index=True,
         ondelete="set null",
+        check_company=True,
         help="Invoice line that billed this service, set by billing only. "
         "While its invoice is not cancelled, the service is billed and can "
         "no longer be changed.",
@@ -212,6 +216,10 @@ class WmsServiceEvent(models.Model):
         res = super().write(vals)
         if "company_id" in vals:
             self._wms_check_company_follows_contract()
+        if "contract_id" in vals:
+            # La société suit le contrat sans figurer dans ``vals`` : le contrôle
+            # d'Odoo ne relirait pas la palette ni le bon déjà cités.
+            self._check_company(["pallet_id", "picking_id", "invoice_line_id"])
         return res
 
     def unlink(self):

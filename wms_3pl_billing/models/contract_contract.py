@@ -633,6 +633,12 @@ class ContractContract(models.Model):
             archived = self.filtered("active")
         result = super().write(vals)
         archived._wms_check_archivable()
+        if "company_id" in vals:
+            # Les prestations suivent le contrat par leur société liée, sans
+            # écriture : leurs palette, bon et ligne de facture se relisent ici.
+            self.env["wms.service.event"].sudo().search(
+                [("contract_id", "in", self.ids)]
+            )._check_company(["pallet_id", "picking_id", "invoice_line_id"])
         # Les champs de contract_termination (dépendance facultative) ne
         # peuvent pas figurer dans @api.constrains : lever une résiliation ou
         # la reculer peut créer un chevauchement, vérifié ici.

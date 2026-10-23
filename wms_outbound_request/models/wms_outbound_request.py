@@ -58,6 +58,7 @@ class WmsOutboundRequest(models.Model):
     _inherit = ["mail.thread", "mail.activity.mixin"]
     _order = "id desc"
     _rec_name = "name"
+    _check_company_auto = True
 
     name = fields.Char(
         required=True,
@@ -101,6 +102,7 @@ class WmsOutboundRequest(models.Model):
         comodel_name="wms.pallet",
         string="Palette précise",
         help="Palette nommément désignée en mode « Palette précise ».",
+        check_company=True,
     )
     filename = fields.Char(string="Filename", readonly=True)
     raw_file = fields.Binary(

@@ -76,6 +76,34 @@ class TestRequestOwnerLock(OutboundRequestCase):
         request.write({"company_id": other.id})
         self.assertEqual(request.company_id, other)
 
+    def test_request_cites_only_a_pallet_and_lot_of_its_company(self):
+        """Une demande de A ne désigne ni une palette ni un lot de B, même
+        écrite par le serveur."""
+        other = self.env["res.company"].create({"name": "Autre société"})
+        pallet_b = self.env["wms.pallet"].create(
+            {
+                "owner_id": self.alpha.id,
+                "product_id": self.product_a.id,
+                "sanitary_category_id": self.category.id,
+                "carton_qty": 10,
+                "dimension_id": self.dimension.id,
+                "company_id": other.id,
+            }
+        )
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self._make_request(owner=self.alpha, strategy="palette_precise", pallet=pallet_b)
+        request = self._make_request(
+            owner=self.alpha, strategy="palette_precise", pallet=self.alpha_pallets_a[0]
+        )
+        self.assertEqual(request.strategy_pallet_id, self.alpha_pallets_a[0])
+        line = self._imported_request().line_ids[:1]
+        lot_b = self.env["stock.lot"].create(
+            {"name": "LOT-SOCIETE-B", "product_id": self.product_a.id, "company_id": other.id}
+        )
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            with_server_guard(line).write({"lot_id": lot_b.id})
+        self.assertFalse(line.lot_id)
+
     def test_frozen_fields_of_a_closed_request_are_refused(self):
         generated = self._imported_request()
         generated.action_generate_picking()

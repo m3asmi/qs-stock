@@ -45,7 +45,9 @@ class ProductProduct(models.Model):
             values, move_ids = accounting[product.id]
             for fname, value in values.items():
                 product[fname] = value
-            product.stock_fifo_real_time_aml_ids = self.env["account.move.line"]
+            # Even an empty Many2many write checks read on journal items
+            # (orm/fields_relational.py:1588-1594): set it through sudo.
+            product.sudo().stock_fifo_real_time_aml_ids = self.env["account.move.line"]
             product.valuation_move_ids = (
                 self.env["stock.move"].browse(move_ids)._filtered_access("read")
             )

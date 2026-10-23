@@ -19,6 +19,7 @@ class WmsZoneDerogationWizard(models.TransientModel):
     """
 
     _name = "wms.zone.derogation.wizard"
+    _check_company_auto = True
     _description = "Assistant de dérogation sanitaire"
 
     pallet_ref = fields.Reference(
@@ -35,6 +36,7 @@ class WmsZoneDerogationWizard(models.TransientModel):
     )
     location_id = fields.Many2one(
         comodel_name="stock.location",
+        check_company=True,
         string="Emplacement visé",
         required=True,
     )

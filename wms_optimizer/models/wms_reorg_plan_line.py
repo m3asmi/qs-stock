@@ -8,6 +8,7 @@ from odoo.exceptions import ValidationError
 
 class WmsReorgPlanLine(models.Model):
     _name = "wms.reorg.plan.line"
+    _check_company_auto = True
     _description = "Ligne de plan de réorganisation"
     _order = "plan_id, sequence, id"
 
@@ -36,6 +37,7 @@ class WmsReorgPlanLine(models.Model):
     )
     source_location_id = fields.Many2one(
         comodel_name="stock.location",
+        check_company=True,
         string="Emplacement actuel",
         required=True,
     )
@@ -46,6 +48,7 @@ class WmsReorgPlanLine(models.Model):
     )
     dest_location_id = fields.Many2one(
         comodel_name="stock.location",
+        check_company=True,
         string="Emplacement proposé",
         # Une réorganisation reste dans l'entrepôt de la palette : le stock
         # par entrepôt compte le transfert dans l'entrepôt d'arrivée.

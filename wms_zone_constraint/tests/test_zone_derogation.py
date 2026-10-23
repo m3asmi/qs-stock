@@ -10,7 +10,7 @@ installable without wms_pallet; the pallet-specific tests below skip
 cleanly, they never error, when it isn't installed).
 """
 from odoo import Command, fields
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests.common import TransactionCase, new_test_user, tagged
 
 
@@ -809,12 +809,42 @@ class TestZoneDerogationCompany(TestZoneDerogationBase):
         )
         self.assertEqual(derog.corrective_dest_location_id, self.loc_compatible)
 
-    def test_superuser_changes_the_company_of_a_derogation(self):
+    def test_superuser_keeps_the_company_of_the_location(self):
         # Créée par l'utilisateur, elle porte son environnement : reprise en
-        # superutilisateur.
+        # superutilisateur. L'emplacement, fixé à la création, reste dans la
+        # société A : la dérogation ne passe pas dans la société B.
         derog = self._active().with_env(self.env)
-        derog.write({"company_id": self.company_b.id})
-        self.assertEqual(derog.company_id, self.company_b)
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            derog.write({"company_id": self.company_b.id})
+        derog.invalidate_recordset()
+        self.assertEqual(derog.company_id, self.company_a)
+
+    def _location_b(self):
+        return self.env["stock.warehouse"].search(
+            [("company_id", "=", self.company_b.id)], limit=1
+        ).lot_stock_id
+
+    def test_location_of_another_company_is_refused(self):
+        """Même pour qui travaille dans les deux sociétés, une dérogation de la
+        société A ne vise pas un emplacement de la société B."""
+        env_ab = self.env(
+            user=self.authorizer_ab,
+            context=dict(self.env.context, allowed_company_ids=(self.company_a | self.company_b).ids),
+        )
+        location_b = self._location_b()
+        self.assertTrue(location_b)
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            env_ab["wms.zone.derogation"].create(
+                {
+                    "product_id": self.product_fish.id,
+                    "location_id": location_b.id,
+                    "company_id": self.company_a.id,
+                    "justification": "Emplacement d'une autre société.",
+                }
+            )
+        derog = self._active()
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            derog.with_env(env_ab).write({"corrective_dest_location_id": location_b.id})
 
 
 class TestZoneDerogationWizard(TestZoneDerogationBase):

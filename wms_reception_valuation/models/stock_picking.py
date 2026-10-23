@@ -41,6 +41,7 @@ class StockPicking(models.Model):
         compute="_compute_wms_valeur_declaree",
         inverse="_inverse_wms_valeur_declaree",
         store=True,
+        init_storage="_init_wms_valeur_declaree",
         tracking=True,
         help="Somme des valeurs déclarées des palettes de la réception. Sans "
         "palette liée, conserve la valeur historique saisie (reprise de "
@@ -143,6 +144,19 @@ class StockPicking(models.Model):
         return self.sudo().wms_pallet_ids.filtered(
             lambda pallet: pallet.state != "cancelled"
         )
+
+    def _init_wms_valeur_declaree(self):
+        """À la création de la colonne, l'installation ne calcule rien.
+
+        Sans cela, Odoo calcule le champ sur toutes les réceptions existantes
+        et vérifie la contrainte ci-dessus après le calcul : une réception
+        validée avant l'installation, sans valeur déclarée, fait échouer
+        l'installation. Le calcul ne donnerait d'ailleurs que la valeur
+        actuelle, vide : aucune palette n'est encore liée, le lien naît avec
+        ce module. Les réceptions existantes restent sans valeur, comme les
+        réceptions héritées décrites plus haut.
+        """
+        return False
 
     @api.depends("wms_pallet_ids.declared_value", "wms_pallet_ids.state")
     def _compute_wms_valeur_declaree(self):

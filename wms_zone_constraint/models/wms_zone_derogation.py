@@ -88,6 +88,7 @@ class WmsZoneDerogation(models.Model):
     """
 
     _name = "wms.zone.derogation"
+    _check_company_auto = True
     _description = "Dérogation sanitaire"
     _inherit = ["mail.thread", "mail.activity.mixin"]
     _order = "derogation_datetime desc"
@@ -111,6 +112,7 @@ class WmsZoneDerogation(models.Model):
     )
     location_id = fields.Many2one(
         comodel_name="stock.location",
+        check_company=True,
         string="Emplacement",
         required=True,
         index=True,
@@ -169,6 +171,7 @@ class WmsZoneDerogation(models.Model):
     )
     corrective_dest_location_id = fields.Many2one(
         comodel_name="stock.location",
+        check_company=True,
         string="Chambre corrective visée",
         help="Destination du transfert correctif. Doit être "
         "compatible : le transfert ferme l'anomalie, il ne la déplace pas "

@@ -558,6 +558,31 @@ class TestWmsStorageBillableStock(common.TransactionCase):
                     }
                 )
 
+    def test_basis_refuses_a_pallet_of_another_company(self):
+        """Une ligne d'assiette de A ne cite jamais une palette de B, même
+        écrite par le serveur en sudo (audit multisociété, point 24)."""
+        other_company = self.env["res.company"].create({"name": "Basis Other Company"})
+        own, foreign = self._pallets(2, received_on=self.in_period)
+        foreign.sudo().company_id = other_company
+        Basis = self.env["wms.billing.stock.basis"].sudo()
+
+        def vals(pallet):
+            return {
+                "company_id": self.env.company.id,
+                "owner_id": self.partner.id,
+                "contract_id": self.contract.id,
+                "period_start": self.period_start,
+                "period_end": self.period_end,
+                "pallet_id": pallet.id,
+                "pallet_name": pallet.name,
+                "reason": "receipt",
+                "reception_datetime": pallet.reception_datetime,
+            }
+
+        with self.assertRaises(UserError):
+            Basis.create(vals(foreign))
+        self.assertEqual(Basis.create(vals(own)).pallet_id, own)
+
     # ── Le piège de conception du Stock facturable ────────────────────────
 
     def test_palette_partie_avant_le_debut_de_periode_nest_pas_facturee(self):

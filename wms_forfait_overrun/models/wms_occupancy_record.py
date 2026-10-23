@@ -44,6 +44,7 @@ class WmsOccupancyRecord(models.Model):
     _name = "wms.occupancy.record"
     _description = "Relevé d'Occupation forfaitaire"
     _order = "record_datetime desc, owner_id"
+    _check_company_auto = True
 
     owner_id = fields.Many2one(
         comodel_name="res.partner",
@@ -55,6 +56,7 @@ class WmsOccupancyRecord(models.Model):
     )
     contract_id = fields.Many2one(
         comodel_name="contract.contract",
+        check_company=True,
         string="Contrat",
         required=True,
         index=True,
@@ -106,6 +108,7 @@ class WmsOccupancyRecord(models.Model):
     )
     overrun_pallet_ids = fields.Many2many(
         comodel_name="wms.pallet",
+        check_company=True,
         relation="wms_occupancy_record_pallet_rel",
         column1="record_id",
         column2="pallet_id",

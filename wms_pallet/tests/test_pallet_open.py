@@ -647,6 +647,31 @@ class TestPalletOpen(TransactionCase):
         self.assertEqual(stored.residual_carton_qty, 50)
         self.assertTrue(stored.is_open)
 
+    def test_recompute_leaves_draft_pallet_not_yet_received(self):
+        """Une palette annoncée, pas encore reçue, a un colis sans stock : le
+        recalcul la laisse en brouillon avec ses cartons annoncés, au lieu de
+        l'écrire « épuisée » (recette 20.0 de MKZ)."""
+        product = self._product("Article Brouillon Recalcul")
+        empty_package = self.env["stock.package"].create({"name": "PACK-BROUILLON"})
+        draft = self.env["wms.pallet"].create(
+            {
+                "owner_id": self.owner.id,
+                "product_id": product.id,
+                "sanitary_category_id": self.category.id,
+                "carton_qty": 72,
+                "dimension_id": self.dimension.id,
+                "package_id": empty_package.id,
+            }
+        )
+        self.assertEqual(draft.state, "draft")
+
+        draft._recompute_open_state()
+        draft.invalidate_recordset()
+
+        self.assertEqual(draft.state, "draft")
+        self.assertEqual(draft.residual_carton_qty, 72)
+        self.assertFalse(draft.is_open)
+
     # ------------------------------------------------------------------
     # B-4 — le volet interface : filtre et tri de FLOW-005
     # ------------------------------------------------------------------

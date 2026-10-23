@@ -9,7 +9,7 @@ wms_pallet integration (Test Requirement 7 — this module must stay
 installable without wms_pallet; the pallet-specific tests below skip
 cleanly, they never error, when it isn't installed).
 """
-from odoo import Command
+from odoo import Command, fields
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tests.common import TransactionCase, new_test_user, tagged
 
@@ -849,6 +849,55 @@ class TestZoneDerogationWizard(TestZoneDerogationBase):
         with self.assertRaises(ValidationError):
             wizard.action_confirm()
 
+    def test_63_wizard_warns_on_a_position_of_a_forbidden_zone(self):
+        """Un emplacement sans catégorie d'une zone interdite avertit comme
+        la zone : l'assistant lit les zones du contrôle du mouvement."""
+        position = self.env["stock.location"].create(
+            {
+                "name": "Position (derogation)",
+                "location_id": self.loc_zone_produce.id,
+                "usage": "internal",
+            }
+        )
+        compatible_position = self.env["stock.location"].create(
+            {
+                "name": "Position compatible (derogation)",
+                "location_id": self.loc_compatible.id,
+                "usage": "internal",
+            }
+        )
+        self.assertFalse(position.wms_zone_category_id)
+        Wizard = self.env(user=self.user_authorize)["wms.zone.derogation.wizard"]
+        wizard = Wizard.create(
+            {
+                "product_id": self.product_fish.id,
+                "location_id": position.id,
+                "justification": "Position d'une zone interdite.",
+            }
+        )
+        self.assertTrue(wizard.warning_message)
+        self.assertIn(self.cat_fish.name, wizard.warning_message)
+        self.assertIn(self.cat_produce.name, wizard.warning_message)
+        self.assertIn(self.loc_zone_produce.display_name, wizard.warning_message)
+        wizard.location_id = compatible_position
+        self.assertFalse(wizard.warning_message)
+
+    def test_64_derogation_is_named_by_its_couple_and_day(self):
+        env_auth = self.env(user=self.user_authorize)
+        derog = env_auth["wms.zone.derogation"].create(
+            {
+                "product_id": self.product_fish.id,
+                "location_id": self.loc_zone_produce.id,
+                "justification": "Nom lisible.",
+            }
+        )
+        name = derog.display_name
+        self.assertNotIn("wms.zone.derogation", name)
+        self.assertIn(self.product_fish.display_name, name)
+        self.assertIn(self.loc_zone_produce.display_name, name)
+        day = fields.Datetime.context_timestamp(derog, derog.derogation_datetime)
+        self.assertIn(fields.Date.to_string(day.date()), name)
+
     def test_62_wizard_button_gated_like_its_model(self):
         """Le bouton de l'assistant n'est offert qu'aux profils que l'ACL autorise.
 
@@ -961,3 +1010,28 @@ class TestZoneDerogationPalletOptional(TestZoneDerogationBase):
                     "justification": "Ne doit jamais porter les deux à la fois (INV-017).",
                 }
             )
+
+    def test_72_wizard_creates_a_pallet_derogation(self):
+        """L'assistant renseigné d'une palette crée la dérogation de cette
+        palette, sa référence stockée sous la forme « wms.pallet,<id> »."""
+        if "wms.pallet" not in self.env:
+            self.skipTest("wms_pallet not installed in this database")
+        pallet_ref = f"wms.pallet,{self.pallet.id}"
+        env_auth = self.env(user=self.user_authorize)
+        wizard = env_auth["wms.zone.derogation.wizard"].create(
+            {
+                "pallet_ref": pallet_ref,
+                "location_id": self.loc_zone_produce.id,
+                "justification": "Dérogation d'une palette par l'assistant.",
+            }
+        )
+        action = wizard.action_confirm()
+        derog = self.env["wms.zone.derogation"].browse(action["res_id"])
+        self.assertEqual(derog.state, "active")
+        self.assertEqual(derog.pallet_ref, self.pallet)
+        self.assertFalse(derog.product_id)
+        self.assertEqual(
+            self.env["wms.zone.derogation"].search([("pallet_ref", "=", pallet_ref)]),
+            derog,
+        )
+        self.assertIn(self.pallet.display_name, derog.display_name)

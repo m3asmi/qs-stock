@@ -35,6 +35,7 @@ _logger = logging.getLogger(__name__)
 
 class WmsReorgPlan(models.Model):
     _name = "wms.reorg.plan"
+    _check_company_auto = True
     _description = "Plan de réorganisation"
     _order = "date desc, id desc"
 
@@ -92,6 +93,7 @@ class WmsReorgPlan(models.Model):
     )
     room_id = fields.Many2one(
         comodel_name="stock.location",
+        check_company=True,
         domain="[('wms_is_chamber', '=', True)]",
         string="Chambre à libérer",
         help="Renseigné uniquement pour un plan de type 'release_room' : la "
@@ -121,6 +123,11 @@ class WmsReorgPlan(models.Model):
         "plan : le troncage doit être visible, jamais silencieux "
         "(Observability Impact).",
     )
+
+    @api.constrains("company_id")
+    def _check_lines_company(self):
+        # The lines take the plan's company: their locations follow it.
+        self.line_ids._check_company()
 
     @api.depends("line_ids.dest_location_id")
     def _compute_line_counts(self):

@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 {
     "name": "3PL Dashboard",
     "summary": (
@@ -9,7 +9,7 @@
     "version": "20.0.2.0.0",
     "author": "Qamar Soft",
     "category": "Warehouse Management",
-    "license": "LGPL-3",
+    "license": "AGPL-3",
     "depends": [
         "stock",
         "report_xlsx",

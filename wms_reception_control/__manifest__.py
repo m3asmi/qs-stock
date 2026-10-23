@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 {
     "name": "Reception Control",
     "summary": "Fiche digitale de contrôle de réception avec statuts par "
@@ -7,7 +7,7 @@
     "version": "20.0.2.3.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
-    "license": "LGPL-3",
+    "license": "AGPL-3",
     # wms_reception_valuation, wms_picking_workflow et wms_location_engine
     # restent optionnels (TASK-062). La surcharge compose avec leur chaîne
     # quand ils sont installés, sans rendre la configuration réduite invalide.

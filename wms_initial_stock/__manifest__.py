@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 {
     "name": "Initial Stock Import",
     "summary": "Reprise du stock à la mise en service : une ligne par palette, "
@@ -7,7 +7,7 @@
     "version": "20.0.1.0.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
-    "license": "LGPL-3",
+    "license": "AGPL-3",
     # Décision de Rachid du 9 octobre 2026. Aucun module ne dépend de celui-ci,
     # mais il reste installé après la mise en service : le désinstaller
     # supprimerait les imports confirmés, trace du stock d'ouverture.

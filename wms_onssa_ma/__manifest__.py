@@ -4,7 +4,7 @@
     "version": "20.0.2.0.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
-    "license": "LGPL-3",
+    "license": "AGPL-3",
     "depends": ["wms_zone_constraint"],
     "data": [
         "data/wms_onssa_data.xml",

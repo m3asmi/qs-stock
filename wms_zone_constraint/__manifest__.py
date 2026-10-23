@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 {
     "name": "Zone Constraint",
     "version": "20.0.2.1.0",
@@ -34,5 +34,5 @@
         'security/ir.access.csv',
     ],
     "installable": True,
-    "license": "LGPL-3",
+    "license": "AGPL-3",
 }

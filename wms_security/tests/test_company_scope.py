@@ -114,6 +114,21 @@ class TestCompanyScope(TransactionCase):
         with self.assertRaisesRegex(AccessError, MESSAGE):
             self._as_storekeeper(line, self.company_3pl).write({"quantity": 3.0})
 
+    def test_done_3pl_stock_cannot_leave_its_company(self):
+        """Passée dans une société hors 3PL, une ligne faite sortirait de la
+        garde : son changement de société est lui-même refusé, et celui de son
+        mouvement aussi."""
+        line = self._done_line(self.company_3pl)
+        both = self.company_3pl | self.company_other
+        with self.assertRaisesRegex(AccessError, MESSAGE):
+            self._as_storekeeper(line, both).write(
+                {"company_id": self.company_other.id}
+            )
+        with self.assertRaisesRegex(AccessError, MESSAGE):
+            self._as_storekeeper(line.move_id, both).write(
+                {"company_id": self.company_other.id}
+            )
+
     def test_stock_user_applies_inventory_outside_3pl_only(self):
         quant = self._counted_quant(self.company_other)
         quant._apply_inventory()

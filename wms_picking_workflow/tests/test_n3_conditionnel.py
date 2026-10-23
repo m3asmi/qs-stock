@@ -216,11 +216,14 @@ class TestN3Conditionnel(TransactionCase):
         self.assertIn(("picking_type_code", "=", "incoming"), domain)
 
     def test_the_reception_validation_tier_is_untouched(self):
-        """La validation de la réception reste obligatoire sur toute réception,
-        sans condition."""
+        """La validation de la réception reste obligatoire sur toute réception
+        d'une société logistique 3PL, sans condition N3."""
         tier = self.env.ref("wms_picking_workflow.tier_def_incoming_n2")
         domain = literal_eval(tier.definition_domain)
-        self.assertEqual(domain, [("picking_type_code", "=", "incoming")])
+        self.assertEqual(
+            domain,
+            [("picking_type_code", "=", "incoming"), ("company_id.wms_3pl", "=", True)],
+        )
 
     # ------------------------------------------------------------------
     # Le pari central : le circuit compose réellement les paliers d'après

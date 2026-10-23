@@ -167,7 +167,11 @@ class StockPicking(models.Model):
         new_type = self.env["stock.picking.type"].browse(picking_type_id)
         if new_type.wms_scan_required:
             return
-        armed = self.filtered(lambda picking: picking.picking_type_id.wms_scan_required)
+        # Hors société logistique 3PL, le scan ne bloque pas : rien à garder.
+        armed = self.filtered(
+            lambda picking: picking.picking_type_id.wms_scan_required
+            and picking.company_id.wms_3pl
+        )
         if armed:
             raise AccessError(
                 self.env._(

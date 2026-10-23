@@ -69,7 +69,12 @@ class StockPicking(models.Model):
         renseigné.
         """
         for picking in self:
-            if not picking._is_client_owned_receipt_type():
+            # Hors société logistique 3PL, la réception n'appartient à aucun
+            # client : Odoo seul.
+            if (
+                not picking.company_id.wms_3pl
+                or not picking._is_client_owned_receipt_type()
+            ):
                 continue
             company_partner = picking.company_id.partner_id
             # Odoo writes the header owner onto every line when it validates:

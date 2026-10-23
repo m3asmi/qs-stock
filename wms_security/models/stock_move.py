@@ -23,7 +23,8 @@ class StockMove(models.Model):
         à un bon).
 
         Seulement pour les mouvements d'une société logistique 3PL
-        (``res.company.wms_3pl``).
+        (``res.company.wms_3pl``) ; un tel mouvement fait garde aussi sa
+        société, sans quoi il sortirait de la garde.
         """
         lines = self.env["stock.move.line"]
         if not lines._wms_may_correct_done():
@@ -31,6 +32,10 @@ class StockMove(models.Model):
                 lambda move: move.state == "done" and move.company_id.wms_3pl
             )
             if done and "state" in vals and vals["state"] != "done":
+                raise lines._wms_done_correction_error()
+            if "company_id" in vals and any(
+                move.company_id.id != vals["company_id"] for move in done
+            ):
                 raise lines._wms_done_correction_error()
             if "picking_id" in vals and any(
                 move.picking_id.id != (vals["picking_id"] or False) for move in done

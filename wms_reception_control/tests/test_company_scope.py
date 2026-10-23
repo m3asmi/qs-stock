@@ -19,7 +19,9 @@ class TestCompanyScope(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.company_b = cls.env["res.company"].create({"name": "Société B sans contrôle"})
+        cls.company_b = cls.env["res.company"].create(
+            {"name": "Société B sans contrôle"}
+        )
         cls.warehouse_b = cls.env["stock.warehouse"].search(
             [("company_id", "=", cls.company_b.id)], limit=1
         )
@@ -36,25 +38,33 @@ class TestCompanyScope(TransactionCase):
         )
 
     def _make_picking(self, picking_type):
-        """Une réception de dix unités, sans valeur déclarée ni fiche."""
-        return self.env["stock.picking"].create(
-            {
-                "picking_type_id": picking_type.id,
-                "owner_id": self.owner.id,
-                "move_ids": [
-                    (
-                        0,
-                        0,
-                        {
-                            "product_id": self.product.id,
-                            "product_uom_qty": 10.0,
-                            "uom_id": self.product.uom_id.id,
-                            "location_id": picking_type.default_location_src_id.id,
-                            "location_dest_id": picking_type.default_location_dest_id.id,
-                        },
-                    )
-                ],
-            }
+        """Une réception de dix unités, sans valeur déclarée ni fiche.
+
+        La société du type d'abord : les mouvements prennent la société
+        courante."""
+        company = picking_type.company_id | self.env.company
+        return (
+            self.env["stock.picking"]
+            .with_context(allowed_company_ids=company.ids)
+            .create(
+                {
+                    "picking_type_id": picking_type.id,
+                    "owner_id": self.owner.id,
+                    "move_ids": [
+                        (
+                            0,
+                            0,
+                            {
+                                "product_id": self.product.id,
+                                "product_uom_qty": 10.0,
+                                "uom_id": self.product.uom_id.id,
+                                "location_id": picking_type.default_location_src_id.id,
+                                "location_dest_id": picking_type.default_location_dest_id.id,
+                            },
+                        )
+                    ],
+                }
+            )
         )
 
     def test_b_receives_without_control_sheet(self):

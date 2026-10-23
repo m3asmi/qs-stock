@@ -64,7 +64,14 @@ class TestCompanyScope(TransactionCase):
             ],
         }
         vals.update(extra)
-        return self.env["stock.picking"].create(vals)
+        # La société du type d'abord : les mouvements prennent la société
+        # courante.
+        company = picking_type.company_id
+        return (
+            self.env["stock.picking"]
+            .with_context(allowed_company_ids=(company | self.company_a).ids)
+            .create(vals)
+        )
 
     def test_the_flag_is_set_on_a_only(self):
         self.assertTrue(self.company_a.wms_3pl)

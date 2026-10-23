@@ -25,9 +25,31 @@ def migrate(cr, version):
     """Les données des paliers sont ``noupdate`` : la mise à niveau ne les
     réécrit pas. Un palier dont le domaine est encore celui livré passe au
     nouveau, sans société ; un palier qu'un responsable a modifié reste tel
-    quel."""
+    quel.
+
+    Les demandes d'approbation non approuvées de ces paliers, sur un bon non
+    fait d'une société qui n'est pas 3PL, sont retirées : tant qu'elles
+    existent, stock_picking_tier_validation refuse la validation du bon.
+    """
     env = api.Environment(cr, SUPERUSER_ID, {})
+    migrated = env["tier.definition"]
     for name, (old_domain, new_domain) in _TIERS.items():
         tier = env.ref(f"wms_picking_workflow.{name}", raise_if_not_found=False)
         if tier and tier.definition_domain == old_domain:
             tier.write({"company_id": False, "definition_domain": new_domain})
+            migrated |= tier
+    if not migrated:
+        return
+    reviews = env["tier.review"].search(
+        [
+            ("definition_id", "in", migrated.ids),
+            ("model", "=", "stock.picking"),
+            ("status", "in", ("waiting", "pending", "rejected")),
+        ]
+    )
+    pickings = env["stock.picking"].browse(reviews.mapped("res_id")).exists()
+    released = pickings.filtered(
+        lambda picking: not picking.company_id.wms_3pl
+        and picking.state not in ("done", "cancel")
+    )
+    reviews.filtered(lambda review: review.res_id in released.ids).unlink()

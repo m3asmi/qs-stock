@@ -8,9 +8,11 @@ from odoo.exceptions import AccessError
 # compris : il en recopie l'emplacement, le lot, le colis et le propriétaire.
 # ``move_id`` et ``state`` aussi : l'état de la ligne est celui de son
 # mouvement, stocké ; une ligne détachée ou remise en brouillon, qui n'est plus
-# faite, se supprimerait.
+# faite, se supprimerait. ``company_id`` enfin : passée dans une société qui
+# n'est pas 3PL, la ligne sortirait de la garde, qui suit sa société.
 _DONE_STOCK_FIELDS = frozenset(
     (
+        "company_id",
         "move_id",
         "state",
         "location_id",
@@ -52,9 +54,26 @@ class StockMoveLine(models.Model):
     def _wms_3pl_lines(self):
         return self.filtered(lambda line: line.company_id.wms_3pl)
 
-    def _wms_check_stock_user(self):
+    @api.model
+    def _wms_companies_to_create(self, vals_list):
+        """La société de chaque ``vals`` : la sienne, celle de son mouvement ou
+        de son bon, ou la société courante."""
+        env = self.sudo().env
+        companies = env["res.company"]
+        for vals in vals_list:
+            company = env["res.company"].browse(vals.get("company_id"))
+            if not company and vals.get("move_id"):
+                company = env["stock.move"].browse(vals["move_id"]).company_id
+            if not company and vals.get("picking_id"):
+                company = env["stock.picking"].browse(vals["picking_id"]).company_id
+            companies |= company or self.env.company
+        return companies
+
+    def _wms_check_stock_user(self, companies=None):
+        if companies is None:
+            companies = self.company_id
         if (
-            self._wms_3pl_lines()
+            any(company.wms_3pl for company in companies)
             and not self.env.su
             and not self.env.user.has_group("stock.group_stock_user")
         ):
@@ -106,6 +125,9 @@ class StockMoveLine(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        # Avant le cœur, qui refuserait sinon avec son propre message : la
+        # société que désignent les valeurs, à défaut la société courante.
+        self._wms_check_stock_user(self._wms_companies_to_create(vals_list))
         lines = super().create(vals_list)
         # Jugé sur les lignes créées : leur société, et le mouvement fait qui
         # peut venir de ``vals``, d'un ``default_move_id`` du contexte, ou être

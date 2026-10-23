@@ -34,6 +34,9 @@ def next_company_number(env, code, company):
         )
         own = sequences.search(own_domain, limit=1)
         if not own:
+            # The counters as PostgreSQL has them now, not as cached before a shared number.
+            shared.invalidate_recordset(["number_next_actual"])
+            shared.date_range_ids.invalidate_recordset(["number_next_actual"])
             # number_next_actual, whose inverse sets the counter, else its default 1 would.
             own = shared.copy(
                 {

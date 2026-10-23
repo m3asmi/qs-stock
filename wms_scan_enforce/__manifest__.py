@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 {
     "name": "Scan Enforce",
     "summary": "Scan bloquant à la sortie et contrôle au chargement : match "
@@ -7,7 +7,7 @@
     "version": "20.0.2.3.0",
     "category": "Warehouse Management",
     "author": "Qamar Soft",
-    "license": "LGPL-3",
+    "license": "AGPL-3",
     "website": "",
     "depends": [
         "stock",

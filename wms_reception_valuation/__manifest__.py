@@ -1,12 +1,12 @@
 # Copyright 2026 Qamar Soft
-# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 {
     "name": "Reception Valuation",
     "summary": "Declared value and insurance estimation on incoming pickings",
     "version": "20.0.3.2.0",
     "category": "Inventory/Warehouse",
     "author": "Qamar Soft",
-    "license": "LGPL-3",
+    "license": "AGPL-3",
     # TASK-055 : dépendance additive — wms_valeur_declaree/wms_montant_assurance
     # deviennent des agrégats des palettes de la réception (INV-034).
     # wms_security : profil d'exception (group_tariff_validate) de la

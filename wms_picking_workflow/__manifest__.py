@@ -1,11 +1,11 @@
 # Copyright 2026 Qamar Soft
-# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 {
     "name": "Picking Workflow — Reception and Shipment Validation",
     "version": "20.0.2.1.0",
     "author": "Qamar Soft",
     "category": "Inventory/Warehouse",
-    "license": "LGPL-3",
+    "license": "AGPL-3",
     "summary": (
         "One approval per reception or shipment, plus the final reception "
         "validation above a threshold, using OCA base_tier_validation."

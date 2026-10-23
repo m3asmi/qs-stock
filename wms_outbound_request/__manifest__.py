@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
+# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 {
     "name": "Outbound Request",
     "summary": "Demande de sortie client : import Excel, cloisonnement par "
@@ -7,7 +7,7 @@
     "version": "20.0.2.3.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
-    "license": "LGPL-3",
+    "license": "AGPL-3",
     "depends": [
         # Le picking de sortie et son lien vers la demande.
         "stock",

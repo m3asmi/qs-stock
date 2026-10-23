@@ -97,6 +97,16 @@ class WmsRelayReview(models.Model):
             raise UserError(_("La société d'une revue des zones relais ne change pas."))
         return super().write(vals)
 
+    @api.depends("date")
+    def _compute_display_name(self):
+        # Sans nom propre, le titre serait « wms.relay.review,1 » (recette
+        # MKZ) : une revue par société et par jour, nommée par son jour.
+        for review in self:
+            review.display_name = _(
+                "Revue des zones relais du %(date)s",
+                date=fields.Date.to_string(review.date),
+            )
+
     @api.depends("line_ids")
     def _compute_totals(self):
         for review in self:

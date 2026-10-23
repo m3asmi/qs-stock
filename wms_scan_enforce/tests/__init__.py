@@ -14,3 +14,4 @@ from . import test_putaway_scan
 from . import test_reception_putaway_scan
 from . import test_reception_control_putaway_scan
 from . import test_owner_segregation_scan
+from . import test_company_scope

@@ -41,12 +41,23 @@ class StockMoveLine(models.Model):
     groupe ni le verrou : un opérateur y déplacerait du stock fait, sans scan
     ni contrôle de zone. La garde suit le cœur : le mouvement est fait, et le
     changement est l'un de ceux qui réécrivent les quants.
+
+    Les deux règles ne valent que pour les lignes d'une société logistique 3PL
+    (``res.company.wms_3pl``) : les autres sociétés de la base gardent les
+    droits d'Odoo.
     """
 
     _inherit = "stock.move.line"
 
+    def _wms_3pl_lines(self):
+        return self.filtered(lambda line: line.company_id.wms_3pl)
+
     def _wms_check_stock_user(self):
-        if not self.env.su and not self.env.user.has_group("stock.group_stock_user"):
+        if (
+            self._wms_3pl_lines()
+            and not self.env.su
+            and not self.env.user.has_group("stock.group_stock_user")
+        ):
             raise AccessError(
                 self.env._("Only a stock user can create, change or delete a move line.")
             )
@@ -64,11 +75,11 @@ class StockMoveLine(models.Model):
             return
         # Rattachée à un mouvement fait, une ligne entrerait dans l'historique
         # sans que le stock bouge : ``move_id`` ne réécrit pas les quants.
-        if vals.get("move_id") and (
-            self.env["stock.move"].browse(vals["move_id"]).state == "done"
-        ):
-            raise self._wms_done_correction_error()
-        done = self.filtered(lambda line: line.move_id.state == "done")
+        if vals.get("move_id"):
+            move = self.env["stock.move"].browse(vals["move_id"])
+            if move.state == "done" and move.company_id.wms_3pl:
+                raise self._wms_done_correction_error()
+        done = self._wms_3pl_lines().filtered(lambda line: line.move_id.state == "done")
         if not done:
             return
         if _DONE_STOCK_FIELDS.intersection(vals) or (
@@ -95,13 +106,13 @@ class StockMoveLine(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        self._wms_check_stock_user()
         lines = super().create(vals_list)
-        # Jugé sur les lignes créées : le mouvement fait peut venir de
-        # ``vals``, d'un ``default_move_id`` du contexte, ou être créé par le
-        # cœur pour une ligne posée sur un bon fait. L'erreur annule la
-        # transaction, quants compris.
-        if not self._wms_may_correct_done() and lines.filtered(
+        # Jugé sur les lignes créées : leur société, et le mouvement fait qui
+        # peut venir de ``vals``, d'un ``default_move_id`` du contexte, ou être
+        # créé par le cœur pour une ligne posée sur un bon fait. L'erreur
+        # annule la transaction, quants compris.
+        lines._wms_check_stock_user()
+        if not self._wms_may_correct_done() and lines._wms_3pl_lines().filtered(
             lambda line: line.move_id.state == "done"
         ):
             raise self._wms_done_correction_error()

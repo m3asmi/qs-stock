@@ -21,10 +21,15 @@ class StockMove(models.Model):
         l'historique du bon d'origine (décision du 18 octobre 2026). Le cœur ne
         change le bon que de mouvements pas encore faits (reliquat, rattachement
         à un bon).
+
+        Seulement pour les mouvements d'une société logistique 3PL
+        (``res.company.wms_3pl``).
         """
         lines = self.env["stock.move.line"]
         if not lines._wms_may_correct_done():
-            done = self.filtered(lambda move: move.state == "done")
+            done = self.filtered(
+                lambda move: move.state == "done" and move.company_id.wms_3pl
+            )
             if done and "state" in vals and vals["state"] != "done":
                 raise lines._wms_done_correction_error()
             if "picking_id" in vals and any(

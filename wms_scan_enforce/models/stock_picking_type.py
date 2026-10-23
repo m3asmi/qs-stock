@@ -29,9 +29,11 @@ class StockPickingType(models.Model):
             "est refusée. À la réception, la palette est le colis de "
             "destination : le groupe d'options de l'écran doit lire le colis "
             "de destination et l'emplacement de destination. "
-            "ARMÉ PAR DÉFAUT sur les types de sortie seulement : un nouveau "
-            "type d'opération de sortie, l'installation du module et sa mise à "
-            "jour arment automatiquement le blocage ; un type interne ou de "
+            "ARMÉ PAR DÉFAUT sur les types de sortie d'une société logistique "
+            "3PL seulement : un nouveau type d'opération de sortie, "
+            "l'installation du module et le passage de la société en 3PL "
+            "arment automatiquement le blocage ; hors société 3PL, il est sans "
+            "effet ; un type interne ou de "
             "réception s'arme à la main. Un responsable d'entrepôt peut décocher cette case à tout "
             "moment, depuis la fiche du type d'opération, pour rouvrir la "
             "validation sans scan."
@@ -82,30 +84,36 @@ class StockPickingType(models.Model):
         for record, vals in zip(records, vals_list):
             if context_default or "wms_scan_required" in vals:
                 continue
-            if record.code in _WMS_SCAN_ARMED_CODES:
+            if record.code in _WMS_SCAN_ARMED_CODES and record.company_id.wms_3pl:
                 to_arm |= record
         if to_arm:
             to_arm.write({"wms_scan_required": True})
         return records
 
     @api.model
-    def _wms_arm_outgoing_scan(self):
+    def _wms_arm_outgoing_scan(self, companies=None):
         """Armer idempotemment les types de sortie qui ne le sont pas.
 
         `@api.model` : la méthode cherche globalement et ignore le contenu de
         `self` — appelée sur un recordset non vide elle armerait quand même
         tous les types de sortie, ce que la décoration rend explicite.
 
-        Corps unique appelé par le ``post_init_hook`` (installation) ; le parc
-        déjà déployé l'a été par une migration retirée au renommage des
-        modules, consultable dans l'historique.
+        Seulement dans les sociétés logistiques 3PL (``res.company.wms_3pl``),
+        ou parmi elles dans ``companies`` : les autres sociétés valident leurs
+        sorties comme dans Odoo.
+
+        Appelé par le ``post_init_hook`` (installation) et quand une société
+        devient 3PL ; le parc déjà déployé l'a été par une migration retirée au
+        renommage des modules, consultable dans l'historique.
         """
-        unarmed = self.search(
-            [
-                ("code", "in", list(_WMS_SCAN_ARMED_CODES)),
-                ("wms_scan_required", "=", False),
-            ]
-        )
+        domain = [
+            ("code", "in", list(_WMS_SCAN_ARMED_CODES)),
+            ("wms_scan_required", "=", False),
+            ("company_id.wms_3pl", "=", True),
+        ]
+        if companies is not None:
+            domain.append(("company_id", "in", companies.ids))
+        unarmed = self.search(domain)
         if unarmed:
             unarmed.write({"wms_scan_required": True})
             _logger.info(

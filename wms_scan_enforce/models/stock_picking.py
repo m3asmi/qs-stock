@@ -232,8 +232,10 @@ class StockPicking(models.Model):
         """
         self.ensure_one()
         # Le rangement (interne, ou réception en une étape) est jugé plus
-        # tard, sur les lignes finales : ``_pre_action_done_hook``.
-        if self.picking_type_code != "outgoing":
+        # tard, sur les lignes finales : ``_pre_action_done_hook``. Hors
+        # société logistique 3PL, une sortie se valide comme dans Odoo, même
+        # sur un type armé.
+        if self.picking_type_code != "outgoing" or not self.company_id.wms_3pl:
             return
         picking_type = self.picking_type_id
         if not picking_type.wms_scan_required:
@@ -1062,10 +1064,12 @@ class StockPicking(models.Model):
 
     @api.model
     def _wms_unscanned_pickings(self):
-        """Sorties prêtes, attendues avant ce jour, dont des lignes restent à scanner."""
+        """Sorties prêtes, attendues avant ce jour, dont des lignes restent à
+        scanner, des sociétés logistiques 3PL."""
         pickings = self.search(
             [
                 ("picking_type_code", "=", "outgoing"),
+                ("company_id.wms_3pl", "=", True),
                 ("picking_type_id.wms_scan_required", "=", True),
                 ("state", "=", "assigned"),
                 ("scheduled_date", "<", fields.Datetime.now()),

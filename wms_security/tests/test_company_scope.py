@@ -1,0 +1,152 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+"""Les gardes du stock fait ne valent que pour une société logistique 3PL.
+
+Une base peut porter des sociétés d'autres métiers : une société dont
+``res.company.wms_3pl`` n'est pas coché corrige son stock fait, applique son
+inventaire et supprime ses lots comme avec Odoo seul. La société principale de
+la base de test, cochée par l'installation, garde les gardes.
+"""
+
+from odoo import Command
+from odoo.exceptions import AccessError, UserError
+from odoo.tests.common import TransactionCase, new_test_user
+
+MESSAGE = "Only a stock manager"
+
+
+def _product_vals(env, name, **vals):
+    vals = {"name": name, "is_storable": True, **vals}
+    # `wms_onssa_ma`, quand il est installé, exige la catégorie sanitaire de
+    # toute marchandise stockable.
+    if "wms_zone_category_id" in env["product.product"]._fields:
+        category = env["wms.zone.category"].search([], limit=1)
+        if not category:
+            category = env["wms.zone.category"].create(
+                {"name": "Catégorie Société Test", "code": "SOCIETE_TEST"}
+            )
+        vals["wms_zone_category_id"] = category.id
+    return vals
+
+
+class TestCompanyScope(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company_3pl = cls.env.company
+        # Odoo crée l'entrepôt, ses emplacements et ses types d'opération à la
+        # création de la société.
+        cls.company_other = cls.env["res.company"].create({"name": "Société hors 3PL"})
+        cls.storekeeper = new_test_user(
+            cls.env,
+            login="magasinier_societes",
+            groups="stock.group_stock_user",
+            company_id=cls.company_3pl.id,
+            company_ids=[Command.set((cls.company_3pl | cls.company_other).ids)],
+        )
+        cls.product = cls.env["product.product"].create(
+            _product_vals(cls.env, "Article sociétés")
+        )
+        cls.lot_product = cls.env["product.product"].create(
+            _product_vals(cls.env, "Article lots sociétés", tracking="lot")
+        )
+        cls.supplier = cls.env.ref("stock.stock_location_suppliers")
+
+    def _env(self, company):
+        return self.env(context=dict(self.env.context, allowed_company_ids=company.ids))
+
+    def _as_storekeeper(self, records, company):
+        return records.with_user(self.storekeeper).with_context(
+            allowed_company_ids=company.ids
+        )
+
+    def _stock(self, company):
+        return (
+            self.env["stock.warehouse"]
+            .search([("company_id", "=", company.id)], limit=1)
+            .lot_stock_id
+        )
+
+    def _done_line(self, company):
+        move = self._env(company)["stock.move"].create(
+            {
+                "product_id": self.product.id,
+                "uom_id": self.product.uom_id.id,
+                "product_uom_qty": 4.0,
+                "reference": "Réception sociétés",
+                "company_id": company.id,
+                "location_id": self.supplier.id,
+                "location_dest_id": self._stock(company).id,
+            }
+        )
+        move._action_confirm()
+        move.quantity = 4.0
+        move.picked = True
+        move._action_done()
+        line = move.move_line_ids
+        line.ensure_one()
+        return line
+
+    def _counted_quant(self, company, quantity=7):
+        stock = self._stock(company)
+        self.env["stock.quant"]._update_available_quantity(self.product, stock, 10)
+        quant = self.env["stock.quant"].search(
+            [("product_id", "=", self.product.id), ("location_id", "=", stock.id)]
+        )
+        quant = self._as_storekeeper(quant, company).with_context(inventory_mode=True)
+        quant.inventory_quantity = quantity
+        return quant
+
+    def _lot(self, company, name):
+        return self._env(company)["stock.lot"].create(
+            {"name": name, "product_id": self.lot_product.id, "company_id": company.id}
+        )
+
+    def test_companies_are_flagged_as_expected(self):
+        self.assertTrue(self.company_3pl.wms_3pl)
+        self.assertFalse(self.company_other.wms_3pl)
+
+    def test_stock_user_corrects_a_done_line_outside_3pl_only(self):
+        line = self._done_line(self.company_other)
+        self._as_storekeeper(line, self.company_other).write({"quantity": 3.0})
+        self.assertEqual(line.quantity, 3.0)
+        line = self._done_line(self.company_3pl)
+        with self.assertRaisesRegex(AccessError, MESSAGE):
+            self._as_storekeeper(line, self.company_3pl).write({"quantity": 3.0})
+
+    def test_stock_user_applies_inventory_outside_3pl_only(self):
+        quant = self._counted_quant(self.company_other)
+        quant._apply_inventory()
+        self.assertEqual(quant.quantity, 7)
+        quant = self._counted_quant(self.company_3pl)
+        with self.assertRaisesRegex(UserError, MESSAGE):
+            quant._apply_inventory()
+
+    def test_stock_user_deletes_a_lot_outside_3pl_only(self):
+        lot = self._lot(self.company_other, "LOT-HORS-3PL")
+        self._as_storekeeper(lot, self.company_other).unlink()
+        self.assertFalse(lot.exists())
+        lot = self._lot(self.company_3pl, "LOT-3PL")
+        with self.assertRaisesRegex(UserError, "Only a stock manager can delete a lot"):
+            self._as_storekeeper(lot, self.company_3pl).unlink()
+
+
+class TestMark3plCompanies(TransactionCase):
+    """``_wms_mark_3pl_companies``, appelée à l'installation et à la mise à
+    niveau : la société unique devient 3PL, une société de plus sans activité
+    d'entrepôt ne l'est pas."""
+
+    def test_single_company_is_flagged(self):
+        companies = self.env["res.company"].with_context(active_test=False).search([])
+        if len(companies) != 1:
+            self.skipTest("La base porte plusieurs sociétés : cas non applicable.")
+        companies.wms_3pl = False
+        marked = self.env["res.company"]._wms_mark_3pl_companies()
+        self.assertEqual(marked, companies)
+        self.assertTrue(companies.wms_3pl)
+
+    def test_new_company_without_activity_stays_unflagged(self):
+        other = self.env["res.company"].create({"name": "Société sans entrepôt 3PL"})
+        marked = self.env["res.company"]._wms_mark_3pl_companies()
+        self.assertNotIn(other, marked)
+        self.assertFalse(other.wms_3pl)

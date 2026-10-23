@@ -106,6 +106,7 @@ class StockPicking(models.Model):
         "picking_type_code",
         "wms_valeur_declaree",
         "wms_n3_verrouille",
+        "company_id.wms_3pl",
         "company_id.wms_n3_mode",
         "company_id.wms_seuil_n3",
         "company_id.wms_taux_ecart_n3",
@@ -120,12 +121,15 @@ class StockPicking(models.Model):
         """La règle N3, dans l'ordre où le métier l'énonce.
 
         Hors réception, le palier n'a pas lieu d'être : les paliers de sortie
-        ont leurs propres définitions et ne passent pas par ici.
+        ont leurs propres définitions et ne passent pas par ici. Hors société
+        logistique 3PL (``res.company.wms_3pl``), aucun palier ne s'applique.
         """
         self.ensure_one()
         if self.picking_type_code != "incoming":
             return False
         company = self.company_id or self.env.company
+        if not company.wms_3pl:
+            return False
         # INV-146 : tant que le mode n'a pas été basculé délibérément, toute
         # réception exige N3 — le comportement d'avant cette tâche.
         if company.wms_n3_mode != "conditionnel":

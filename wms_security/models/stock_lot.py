@@ -25,9 +25,12 @@ class StockLot(models.Model):
                     lots=", ".join(traced.mapped("display_name")),
                 )
             )
-        # sudo() et le superutilisateur (installation, tâches planifiées) passent.
+        # sudo() et le superutilisateur (installation, tâches planifiées)
+        # passent. Un lot sans société peut servir une société 3PL : il reste
+        # gardé ; celui d'une autre société suit Odoo.
         if (
-            not self.env.su
+            self.filtered(lambda lot: not lot.company_id or lot.company_id.wms_3pl)
+            and not self.env.su
             and self.env.uid != SUPERUSER_ID
             and not self.env.user.has_group("stock.group_stock_manager")
         ):

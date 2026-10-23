@@ -173,7 +173,13 @@ class TestRelayReviewCompany(TestWmsRelayZoneBase):
         """Une palette de B posée dans une zone relais de A : ni son client ni
         son nombre n'entrent dans la revue de A ; elle est journalisée."""
         pallet, _package = self._place_pallet(self.reception, owner=self.owner_b)
-        pallet.company_id = self.company_b
+        # Écrite en SQL : l'ORM refuse une palette de B dont le colis est rangé
+        # chez A ; la revue doit tenir face à une donnée d'avant ce contrôle.
+        self.env.cr.execute(
+            "UPDATE wms_pallet SET company_id = %s WHERE id = %s",
+            (self.company_b.id, pallet.id),
+        )
+        pallet.invalidate_recordset(["company_id"])
 
         with self.assertLogs(
             "odoo.addons.wms_relay_zone.models.wms_relay_review", "WARNING"

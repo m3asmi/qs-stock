@@ -229,6 +229,10 @@ class TestBillingCompanyIsolation(TransactionCase):
             self.env["wms.service.event"].create(dict(vals, pallet_id=pallet_b.id))
         self.event_a.write({"pallet_id": pallet_a.id})
         self.assertEqual(self.event_a.pallet_id, pallet_a)
+        # Passée au contrat de B, la prestation emporterait la palette de A.
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self.event_a.write({"contract_id": self.contract_b.id})
+        self.assertEqual(self.event_a.contract_id, self.contract_a)
 
     def test_a_contract_does_not_move_to_a_company_out_of_reach(self):
         """Un contrat brouillon ne passe pas dans une société où son auteur ne

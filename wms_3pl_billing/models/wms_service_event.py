@@ -216,6 +216,10 @@ class WmsServiceEvent(models.Model):
         res = super().write(vals)
         if "company_id" in vals:
             self._wms_check_company_follows_contract()
+        if "contract_id" in vals:
+            # La société suit le contrat sans figurer dans ``vals`` : le contrôle
+            # d'Odoo ne relirait pas la palette ni le bon déjà cités.
+            self._check_company(["pallet_id", "picking_id", "invoice_line_id"])
         return res
 
     def unlink(self):

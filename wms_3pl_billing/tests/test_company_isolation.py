@@ -233,18 +233,25 @@ class TestBillingCompanyIsolation(TransactionCase):
         with self.assertRaisesRegex(UserError, "company inconsistencies"):
             self.event_a.write({"contract_id": self.contract_b.id})
         self.assertEqual(self.event_a.contract_id, self.contract_a)
-        # Ni quand c'est le contrat qui passe dans la société B.
-        # Le message nomme la palette : le refus vient bien de la prestation.
-        # La devise de B suit le contrat, sinon la garde des devises refuse
-        # avant.
+        # Ni quand c'est le contrat qui passe dans la société B. Un brouillon
+        # d'un autre client, pour que ni la devise ni le chevauchement des
+        # contrats ne refusent avant ; le message nomme la palette : le refus
+        # vient bien de la prestation.
+        owner_d = self.env["res.partner"].create({"name": "Client D"})
+        contract_d = self.env["contract.contract"].create(
+            {"name": "Contrat D", "partner_id": owner_d.id, "company_id": self.company_a.id}
+        )
+        event_d = self.env["wms.service.event"].create(
+            {"catalog_id": self.catalog.id, "contract_id": contract_d.id, "pallet_id": pallet_a.id}
+        )
         with self.assertRaisesRegex(UserError, r"company inconsistencies[\s\S]*pallet_id"):
-            self.contract_a.write(
+            contract_d.write(
                 {
                     "company_id": self.company_b.id,
                     "manual_currency_id": self.company_b.currency_id.id,
                 }
             )
-        self.assertEqual(self.event_a.company_id, self.company_a)
+        self.assertEqual(event_d.company_id, self.company_a)
 
     def test_a_contract_does_not_move_to_a_company_out_of_reach(self):
         """Un contrat brouillon ne passe pas dans une société où son auteur ne

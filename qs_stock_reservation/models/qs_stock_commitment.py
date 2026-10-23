@@ -4,7 +4,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.tools.misc import clean_context
 
-from .company_sequence import next_company_number
+from .company_sequence import next_company_number, with_defaults
 
 COMMITMENT_STATES = [
     ("draft", "Draft"),
@@ -172,9 +172,8 @@ class QsStockCommitment(models.Model):
             if vals.get("state", "draft") != "draft":
                 raise UserError(_("A stock commitment is created in draft."))
             if not vals.get("name") or vals["name"] == _("New"):
-                company = self.env["res.company"].browse(
-                    vals.get("company_id") or self.env.company.id
-                )
+                company_id = with_defaults(self, vals, ["company_id"]).get("company_id")
+                company = self.env["res.company"].browse(company_id) or self.env.company
                 vals["name"] = next_company_number(
                     self.env, "qs.stock.commitment", company
                 ) or _("New")

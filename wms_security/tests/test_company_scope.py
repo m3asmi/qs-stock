@@ -129,6 +129,38 @@ class TestCompanyScope(TransactionCase):
                 {"company_id": self.company_other.id}
             )
 
+    def test_office_user_line_follows_its_destination_company(self):
+        """Un profil sans rôle de stock, société 3PL active, crée une ligne
+        destinée par le contexte à la société hors 3PL ; il ne peut pas la
+        faire passer ensuite dans la société 3PL."""
+        both = self.company_3pl | self.company_other
+        office = new_test_user(
+            self.env,
+            login="bureau_societes",
+            groups="base.group_user",
+            company_id=self.company_3pl.id,
+            company_ids=[Command.set(both.ids)],
+        )
+        stock = self._stock(self.company_other)
+        lines = (
+            self.env["stock.move.line"]
+            .with_user(office)
+            .with_context(
+                allowed_company_ids=both.ids, default_company_id=self.company_other.id
+            )
+        )
+        line = lines.create(
+            {
+                "product_id": self.product.id,
+                "location_id": stock.id,
+                "location_dest_id": stock.id,
+                "quantity": 1.0,
+            }
+        )
+        self.assertEqual(line.company_id, self.company_other)
+        with self.assertRaisesRegex(AccessError, "Only a stock user"):
+            line.write({"company_id": self.company_3pl.id})
+
     def test_stock_user_applies_inventory_outside_3pl_only(self):
         quant = self._counted_quant(self.company_other)
         quant._apply_inventory()

@@ -74,6 +74,16 @@ class TestCompanyScope(TransactionCase):
         self.assertEqual(picking.state, "done")
         self.assertFalse(picking.review_ids)
 
+    def test_lock_set_before_requires_nothing_outside_3pl(self):
+        """Un verrou N3 posé avant que la société soit hors 3PL n'exige plus
+        la validation finale ; dans la société 3PL, il l'exige toujours."""
+        picking = self._make_reception(self.company_other)
+        picking.wms_n3_verrouille = True
+        self.assertFalse(picking.wms_n3_requis)
+        picking = self._make_reception(self.company_3pl)
+        picking.wms_n3_verrouille = True
+        self.assertTrue(picking.wms_n3_requis)
+
     def test_reception_of_3pl_company_keeps_the_circuit(self):
         picking = self._make_reception(self.company_3pl)
         self.assertTrue(picking.need_validation)

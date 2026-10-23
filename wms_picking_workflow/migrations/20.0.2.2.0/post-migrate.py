@@ -29,7 +29,9 @@ def migrate(cr, version):
 
     Les demandes d'approbation non approuvées de ces paliers, sur un bon non
     fait d'une société qui n'est pas 3PL, sont retirées : tant qu'elles
-    existent, stock_picking_tier_validation refuse la validation du bon.
+    existent, stock_picking_tier_validation refuse la validation du bon. Son
+    verrou N3, lui, reste inscrit : hors société 3PL, il n'exige plus rien
+    (``_compute_wms_n3_requis``).
     """
     env = api.Environment(cr, SUPERUSER_ID, {})
     migrated = env["tier.definition"]

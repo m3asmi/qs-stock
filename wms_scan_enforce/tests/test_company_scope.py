@@ -112,6 +112,44 @@ class TestScanEnforceCompanyScope(TransactionCase):
         picking.button_validate()
         self.assertEqual(picking.state, "done")
 
+    def test_receipt_outside_3pl_validates_without_putaway_scan_even_armed(self):
+        """Hors 3PL, une réception non scannée se valide, même sur un type de
+        réception armé à la main."""
+        in_type = self.warehouse_b.in_type_id
+        in_type.wms_scan_required = True
+        supplier = self.env.ref("stock.stock_location_suppliers")
+        stock_location = self.warehouse_b.lot_stock_id
+        picking = (
+            self.env["stock.picking"]
+            .with_context(allowed_company_ids=[self.company_b.id, self.company_a.id])
+            .create(
+                {
+                    "picking_type_id": in_type.id,
+                    "location_id": supplier.id,
+                    "location_dest_id": stock_location.id,
+                    "move_ids": [
+                        (
+                            0,
+                            0,
+                            {
+                                "product_id": self.product.id,
+                                "product_uom_qty": 1.0,
+                                "uom_id": self.product.uom_id.id,
+                                "location_id": supplier.id,
+                                "location_dest_id": stock_location.id,
+                            },
+                        )
+                    ],
+                }
+            )
+        )
+        self.assertEqual(picking.company_id, self.company_b)
+        picking.action_confirm()
+        picking.move_ids.quantity = 1.0
+        picking.move_ids.picked = True
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+
     def test_becoming_3pl_arms_only_its_outgoing_types(self):
         """Cocher la société en 3PL arme ses types de sortie, pas ses autres
         types, ni ceux d'une autre société hors 3PL."""

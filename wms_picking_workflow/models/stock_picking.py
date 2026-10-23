@@ -112,10 +112,12 @@ class StockPicking(models.Model):
         "company_id.wms_taux_ecart_n3",
     )
     def _compute_wms_n3_requis(self):
+        # Hors société logistique 3PL, ni la règle ni un verrou posé avant ne
+        # l'exigent : aucun palier ne s'y applique.
         for picking in self:
             picking.wms_n3_requis = (
                 picking.wms_n3_verrouille or picking._wms_n3_is_required()
-            )
+            ) and (picking.company_id or self.env.company).wms_3pl
 
     def _wms_n3_is_required(self):
         """La règle N3, dans l'ordre où le métier l'énonce.

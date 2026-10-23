@@ -56,17 +56,21 @@ class StockMoveLine(models.Model):
 
     @api.model
     def _wms_companies_to_create(self, vals_list):
-        """La société de chaque ``vals`` : la sienne, celle de son mouvement ou
-        de son bon, ou la société courante."""
+        """La société de chaque ``vals``, dans l'ordre où le cœur la fixe :
+        celle de son mouvement, de son bon, la sienne, celle du contexte, ou
+        la société courante."""
         env = self.sudo().env
+        default = env["res.company"].browse(
+            self.env.context.get("default_company_id")
+        ) or self.env.company
         companies = env["res.company"]
         for vals in vals_list:
-            company = env["res.company"].browse(vals.get("company_id"))
-            if not company and vals.get("move_id"):
-                company = env["stock.move"].browse(vals["move_id"]).company_id
-            if not company and vals.get("picking_id"):
-                company = env["stock.picking"].browse(vals["picking_id"]).company_id
-            companies |= company or self.env.company
+            company = env["stock.move"].browse(vals.get("move_id")).company_id
+            if not company:
+                company = env["stock.picking"].browse(vals.get("picking_id")).company_id
+            if not company:
+                company = env["res.company"].browse(vals.get("company_id"))
+            companies |= company or default
         return companies
 
     def _wms_check_stock_user(self, companies=None):
@@ -141,7 +145,11 @@ class StockMoveLine(models.Model):
         return lines
 
     def write(self, vals):
-        self._wms_check_stock_user()
+        # La société d'arrivée aussi : passée dans une société 3PL, la ligne
+        # entrerait dans la garde sans l'avoir subie.
+        self._wms_check_stock_user(
+            self.company_id | self.env["res.company"].browse(vals.get("company_id"))
+        )
         self._wms_check_done_correction(vals)
         return super().write(vals)
 

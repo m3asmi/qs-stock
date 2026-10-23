@@ -9,7 +9,12 @@ scanning either code finds the same pallet.
 """
 
 from reportlab.graphics.barcode import createBarcodeDrawing
-from reportlab.graphics.barcode.qrencoder import QR8bitByte, QRECI
+from reportlab.graphics.barcode.qrencoder import (
+    QR8bitByte,
+    QRECI,
+    QRErrorCorrectLevel,
+    QRRSBlock,
+)
 
 from odoo.fields import Command
 from odoo.tests.common import TransactionCase, tagged
@@ -136,6 +141,38 @@ class TestPalletLabelQrCode(TransactionCase):
         )
         self.assertEqual(package._wms_label_qr_src(), expected)
         self.assertIn(expected, self._render(package))
+
+    def test_accented_payload_filling_a_qr_version_prints(self):
+        """An accented code whose UTF-8 bytes would fill a QR version but for
+        the 8 bits of the ECI designator: reportlab chose that version without
+        them and raised "code length overflow" (MKZ sheets A.2, A.6)."""
+
+        def bytes_filling(version):
+            """Payload bytes that fill `version` at level L when only the
+            modes (4 + 4 bits) and the byte count are counted, not the ECI
+            designator's 8 bits: one byte more than the version holds."""
+            capacity = 8 * sum(
+                block.dataCount
+                for block in QRRSBlock.getRSBlocks(version, QRErrorCorrectLevel.L)
+            )
+            length_bits = 8 if version < 10 else 16
+            return (capacity - 4 - 4 - length_bits) // 8
+
+        owner = self.env["res.partner"].create({"name": "Société des Pêches"})
+        package = self._package("PAL-QR-008", [(self.product, 3.0, self.lot_1)], owner=owner)
+        size = len(package._wms_label_qr_payload().encode("utf-8"))
+        target = next(
+            bytes_filling(version)
+            for version in range(1, 40)
+            if bytes_filling(version) >= size
+        )
+        owner.name += "e" * (target - size)
+        payload = package._wms_label_qr_payload()
+        self.assertFalse(payload.isascii())
+        self.assertEqual(len(payload.encode("utf-8")), target, "the payload fills its version")
+        src = package._wms_label_qr_src()
+        self.assertTrue(src.startswith("data:image/png;base64,"))
+        self.assertIn(src, self._render(package))
 
     def test_template_without_qr_prints_none(self):
         self.env["wms.label.template"].create(

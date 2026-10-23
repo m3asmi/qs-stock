@@ -43,3 +43,17 @@ class TestN3PolicyApply(TransactionCase):
         company.wms_seuil_n3 = 600000.0
         self._apply_policy()
         self.assertEqual(company.wms_seuil_n3, 600000.0)
+
+    def test_companies_of_different_currencies_all_receive_the_policy(self):
+        """One base, several companies in their own currency: the policy is
+        posed on each, without "Got multiple currencies"."""
+        companies = self._company(
+            "Société en euros", currency_id=self.env.ref("base.EUR").id
+        ) | self._company(
+            "Société en dollars", currency_id=self.env.ref("base.USD").id
+        )
+        self.assertEqual(len(companies.currency_id), 2)
+        self._apply_policy()
+        for company in companies:
+            self.assertEqual(company.wms_n3_mode, "conditionnel")
+            self.assertEqual(company.wms_seuil_n3, 777000.0)

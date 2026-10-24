@@ -44,6 +44,10 @@ class TraceabilityCommon(TransactionCase):
         )
         cls.stock = cls.env.ref("stock.stock_location_stock")
         cls.customers = cls.env.ref("stock.stock_location_customers")
+        # Les gardes ne valent que dans une société logistique 3PL : une base à
+        # plusieurs sociétés installée à neuf n'en coche aucune
+        # (`_wms_mark_3pl_companies`), et ces tests tourneraient sans garde.
+        cls.stock.company_id.wms_3pl = True
         cls.product = cls.env["product.product"].create(
             _product_vals(cls.env, "Article traçabilité")
         )

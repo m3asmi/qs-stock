@@ -20,7 +20,9 @@ class TestTask035Red(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.warehouse = cls.env["stock.warehouse"].search([], limit=1)
+        cls.warehouse = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.env.company.id)], limit=1
+        )
         # Create an owner partner and force its lang to fr_FR via raw SQL
         # (fr_FR is in res_lang table but inactive — ORM would reject it)
         cls.owner_fr = cls.env["res.partner"].create(

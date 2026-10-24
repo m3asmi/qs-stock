@@ -55,7 +55,9 @@ class TestWmsCarrierNote(TransactionCase):
                 "phone": "+212 522 00 00 00",
             }
         )
-        cls.warehouse = cls.env["stock.warehouse"].search([], limit=1)
+        cls.warehouse = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.env.company.id)], limit=1
+        )
         cls.location_stock = cls.warehouse.lot_stock_id
         cls.location_output = cls.env["stock.location"].search(
             [("usage", "=", "customer")], limit=1
@@ -356,7 +358,9 @@ class TestWmsClientReportMailer(TransactionCase):
         cls.Mailer = cls.env["wms.client.report.mailer"]
         cls.Mail = cls.env["mail.mail"]
         cls.Params = cls.env["ir.config_parameter"].sudo()
-        cls.warehouse = cls.env["stock.warehouse"].search([], limit=1)
+        cls.warehouse = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.env.company.id)], limit=1
+        )
         cls.dimension = cls.env.ref("wms_pallet.pallet_dimension_euro")
         cls.product = cls.env["product.product"].create(
             {

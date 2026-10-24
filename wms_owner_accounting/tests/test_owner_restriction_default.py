@@ -130,12 +130,22 @@ class TestOwnerRestrictionDefault(TransactionCase):
     # 1. Installation : entrepôts existants
     # ------------------------------------------------------------------
     def test_existing_warehouses_restrict_receipts_and_deliveries(self):
-        warehouses = (
+        # Le hook ne restreint que les entrepôts d'une société 3PL
+        # (``res.company.wms_3pl``) : ailleurs, Odoo garde son comportement.
+        all_warehouses = (
             self.env["stock.warehouse"].with_context(active_test=False).search([])
         )
+        warehouses = all_warehouses.filtered("company_id.wms_3pl")
         self.assertTrue(warehouses)
         for warehouse in warehouses:
             self._assert_client_types_restricted(warehouse)
+        for warehouse in all_warehouses - warehouses:
+            self.assertEqual(
+                warehouse.in_type_id.owner_restriction, "standard_behavior"
+            )
+            self.assertEqual(
+                warehouse.out_type_id.owner_restriction, "standard_behavior"
+            )
 
     # ------------------------------------------------------------------
     # 2. Entrepôt créé après l'installation

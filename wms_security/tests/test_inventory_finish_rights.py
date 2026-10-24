@@ -85,6 +85,7 @@ class TestInventoryFinishRights(TransactionCase):
                 self.assertEqual(self.adjustment.state, "in_progress")
                 self.assertEqual(self.quant.current_inventory_id, self.adjustment)
                 self.assertEqual(self.quant.inventory_quantity, 7)
+                self.assertEqual(self.quant.quantity, 10)
 
     def test_lower_levels_cannot_write_the_done_state(self):
         for user in self.lower_levels:
@@ -122,3 +123,63 @@ class TestInventoryFinishRights(TransactionCase):
         self.adjustment.with_user(self.manager).action_state_to_done()
         self.assertEqual(self.adjustment.state, "done")
         self.assertFalse(self.quant.current_inventory_id)
+        # Rien de compté : rien d'appliqué.
+        self.assertEqual(self.quant.quantity, 10)
+        self.assertFalse(self.adjustment.stock_move_ids)
+
+    def test_manager_finish_applies_the_counted_difference(self):
+        # Recette MKZ E.1 : 72 en stock, 70 comptés, « Terminer » laissait 72.
+        self._counted(7)
+        self.adjustment.with_user(self.manager).action_state_to_done()
+        self.assertEqual(self.adjustment.state, "done")
+        self.assertEqual(self.quant.quantity, 7)
+        self.assertFalse(self.quant.inventory_quantity_set)
+        self.assertFalse(self.quant.current_inventory_id)
+        self.assertEqual(self.adjustment.stock_move_ids.quantity, 3)
+        self.assertEqual(
+            self.adjustment.stock_move_ids.inventory_adjustment_id, self.adjustment
+        )
+
+    def test_manager_finish_links_each_owner_count_to_the_adjustment(self):
+        # Même article, même position, deux propriétaires : chaque écart a sa
+        # ligne, rattachée une seule fois à l'ajustement.
+        owner = self.env["res.partner"].create({"name": "Client propriétaire"})
+        self.adjustment.action_state_to_draft()
+        self.env["stock.quant"]._update_available_quantity(
+            self.product, self.location, 5, owner_id=owner
+        )
+        owner_quant = self.env["stock.quant"].search(
+            [
+                ("product_id", "=", self.product.id),
+                ("location_id", "=", self.location.id),
+                ("owner_id", "=", owner.id),
+            ]
+        )
+        self.adjustment.action_state_to_in_progress()
+        self.assertEqual(self.adjustment.stock_quant_ids, self.quant | owner_quant)
+        self._counted(7)
+        owner_quant.with_context(inventory_mode=True).inventory_quantity = 4
+        self.adjustment.with_user(self.manager).action_state_to_done()
+        self.assertEqual(self.adjustment.state, "done")
+        self.assertEqual(self.quant.quantity, 7)
+        self.assertEqual(owner_quant.quantity, 4)
+        lines = self.adjustment.stock_move_ids
+        self.assertEqual(sorted(lines.mapped("quantity")), [1, 3])
+        self.assertEqual(lines.mapped("owner_id"), owner)
+        for reference in lines.move_id.mapped("reference"):
+            self.assertTrue(reference.startswith("Inventaire position: "))
+            self.assertNotIn("Inventaire position: Inventaire position", reference)
+
+    def test_manager_finish_with_an_outdated_count_opens_the_conflict(self):
+        self._counted(7)
+        # L'écart est lu au comptage, comme dans l'interface ; calculé plus
+        # tard, il suivrait la nouvelle quantité.
+        self.assertEqual(self.quant.inventory_diff_quantity, -3)
+        # Du stock bouge après le comptage : Odoo demande quel chiffre garder.
+        self.quant.quantity = 12
+        self.assertTrue(self.quant.is_outdated)
+        action = self.adjustment.with_user(self.manager).action_state_to_done()
+        self.assertEqual(action["res_model"], "stock.inventory.conflict")
+        self.assertEqual(self.adjustment.state, "in_progress")
+        self.assertEqual(self.quant.quantity, 12)
+        self.assertEqual(self.quant.current_inventory_id, self.adjustment)

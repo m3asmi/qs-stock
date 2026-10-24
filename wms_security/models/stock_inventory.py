@@ -9,7 +9,7 @@ class StockInventory(models.Model):
 
     OCA ``stock_inventory`` laisse tout utilisateur du stock clore un ajustement.
     Même règle que ``stock.quant._apply_inventory`` : le magasinier compte, un
-    responsable applique les comptages puis termine. Seulement pour un
+    responsable termine, ce qui applique les comptages. Seulement pour un
     ajustement d'une société logistique 3PL (``res.company.wms_3pl``) ou sans
     société ; les autres sociétés suivent Odoo.
     """
@@ -55,5 +55,66 @@ class StockInventory(models.Model):
         return result
 
     def action_state_to_done(self):
+        self.ensure_one()
         self._wms_check_can_finish()
+        conflict = self._wms_apply_counted_quants()
+        if conflict:
+            return conflict
         return super().action_state_to_done()
+
+    def _wms_get_counted_quants(self):
+        self.ensure_one()
+        return self.stock_quant_ids.filtered(
+            lambda quant: quant.current_inventory_id == self
+            and quant.inventory_quantity_set
+        )
+
+    def _wms_apply_counted_quants(self):
+        """« Terminer » applique les écarts comptés (recette MKZ, fiche E.1).
+
+        OCA ``stock_inventory`` ne fait que clore l'ajustement : la quantité
+        comptée resterait en attente et le stock inchangé. Dans une société 3PL
+        (ou sans société), le responsable termine donc en appliquant les lignes
+        comptées, par le chemin d'Odoo : un comptage dépassé par un mouvement
+        ouvre l'assistant de conflit, et l'ajustement reste en cours.
+        """
+        self.ensure_one()
+        if self.company_id and not self.company_id.wms_3pl:
+            return False
+        quants = self._wms_get_counted_quants()
+        if not quants:
+            return False
+        if quants.filtered("is_outdated"):
+            # L'assistant de conflit d'Odoo : rien n'est encore appliqué.
+            return quants.action_apply_inventory()
+        self._wms_apply_and_link(quants)
+        return False
+
+    def _wms_apply_and_link(self, quants):
+        """Applique les quants comptés et rattache leurs mouvements à l'ajustement.
+
+        OCA rattache chaque quant appliqué à la dernière ligne de son article,
+        lot et emplacement, sans regarder le propriétaire ni le colis : sur
+        plusieurs quants, deux propriétaires reçoivent la même ligne, l'autre
+        n'est rattachée à rien. Les quants sont donc détachés de l'ajustement
+        avant l'application, et l'ajustement reprend les mouvements créés.
+        """
+        self.ensure_one()
+        moves = self.env["stock.move"]
+        # Le plus grand id, lu hors règles d'accès : un mouvement d'une autre
+        # société invisible ne doit pas abaisser la borne.
+        last_move_id = moves.sudo().search([], order="id desc", limit=1).id or 0
+        quants.write({"current_inventory_id": False, "to_do": False})
+        quants.action_apply_inventory()
+        moves = moves.search(
+            [
+                ("id", ">", last_move_id),
+                ("is_inventory", "=", True),
+                ("product_id", "in", quants.product_id.ids),
+            ]
+        )
+        for move in moves:
+            move.reference = (
+                f"{self.name}: {move.reference}" if move.reference else self.name
+            )
+        moves.move_line_ids.inventory_adjustment_id = self

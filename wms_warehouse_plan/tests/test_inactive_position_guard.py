@@ -19,7 +19,9 @@ class TestInactivePositionGuard(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.Location = cls.env["stock.location"]
-        warehouse = cls.env["stock.warehouse"].search([], limit=1)
+        warehouse = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.env.company.id)], limit=1
+        )
         cls.cat_frozen = neutral_zone_categories(cls.env)[0]
         cls.product = cls.env["product.product"].create(
             {

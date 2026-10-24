@@ -28,7 +28,9 @@ class TestZoneDerogationBase(TransactionCase):
         cls.cat_fish = cls.env["wms.zone.category"].create({"name": "fish_d", "code": "FISH_D"})
         cls.cat_produce.incompatible_category_ids = cls.cat_fish
 
-        warehouse = cls.env["stock.warehouse"].search([], limit=1)
+        warehouse = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.env.company.id)], limit=1
+        )
         cls.loc_root = warehouse.lot_stock_id
 
         cls.loc_zone_produce = cls.env["stock.location"].create(

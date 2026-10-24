@@ -78,22 +78,7 @@ class StockMoveLine(models.Model):
             if not company:
                 company = env["res.company"].browse(vals.get("company_id"))
             companies |= company or default
-        return companies | self._wms_location_companies(vals_list)
-
-    @api.model
-    def _wms_location_companies(self, vals_list):
-        """Les sociétés des emplacements que désignent les valeurs : le cœur
-        y réserve ou y réécrit les quants quelle que soit la société de la
-        ligne."""
-        locations = self.sudo().env["stock.location"].browse(
-            [
-                vals[key]
-                for vals in vals_list
-                for key in ("location_id", "location_dest_id")
-                if vals.get(key)
-            ]
-        )
-        return locations.company_id
+        return companies
 
     def _wms_check_stock_user(self, companies=None):
         if companies is None:
@@ -130,25 +115,9 @@ class StockMoveLine(models.Model):
             if move.state == "done" and move.company_id.wms_3pl:
                 raise self._wms_done_correction_error()
         done = self.filtered(lambda line: line.move_id.state == "done")
-        # Une ligne faite d'une autre société qui touche un emplacement 3PL,
-        # avant ou après l'écriture, réécrirait les quants de la société 3PL.
-        # Un quant ou un colis désigné y mène aussi : le cœur en recopie
-        # l'emplacement (``_copy_quant_info``).
-        env = self.sudo().env
-        locations = (
-            env["stock.location"].browse(
-                [vals[key] for key in ("location_id", "location_dest_id") if vals.get(key)]
-            )
-            | env["stock.quant"].browse(vals.get("quant_id")).location_id
-            | env["stock.package"]
-            .browse([vals[key] for key in ("package_id", "result_package_id") if vals.get(key)])
-            .location_id
-        )
-        if not done or not (
-            done._wms_3pl_lines()
-            or any(company.wms_3pl for company in locations.company_id)
-            or env["res.company"].browse(vals.get("company_id")).wms_3pl
-        ):
+        # Avant l'écriture : la ligne telle qu'elle est. Où elle arrive est
+        # jugé après, par ``_wms_check_done_result``.
+        if not done._wms_3pl_lines():
             return
         if _DONE_STOCK_FIELDS.intersection(vals) or (
             "quantity" in vals
@@ -189,19 +158,31 @@ class StockMoveLine(models.Model):
             raise self._wms_done_correction_error()
         return lines
 
+    def _wms_check_done_result(self, vals):
+        """Après l'écriture, la ligne là où le cœur l'a mise : une société, un
+        emplacement, un quant ou un colis désigné la font entrer dans une
+        société 3PL sans que les valeurs le disent (``_copy_quant_info``)."""
+        if self._wms_may_correct_done() or not _DONE_STOCK_FIELDS.intersection(vals):
+            return
+        done = self.exists().filtered(lambda line: line.move_id.state == "done")
+        if done._wms_3pl_lines():
+            raise self._wms_done_correction_error()
+
     def write(self, vals):
-        # La société d'arrivée aussi : passée dans une société 3PL, la ligne
-        # entrerait dans la garde sans l'avoir subie.
-        lines = self.sudo()
+        # Avant le cœur, la ligne telle qu'elle est et la société d'arrivée ;
+        # après, la ligne telle qu'il l'a écrite. L'erreur annule la
+        # transaction, quants et réservations compris.
         self._wms_check_stock_user(
-            lines.company_id
-            | lines.location_id.company_id
-            | lines.location_dest_id.company_id
+            self.sudo().company_id
+            | self.sudo().location_id.company_id
+            | self.sudo().location_dest_id.company_id
             | self.env["res.company"].browse(vals.get("company_id"))
-            | self._wms_location_companies([vals])
         )
         self._wms_check_done_correction(vals)
-        return super().write(vals)
+        result = super().write(vals)
+        self._wms_check_stock_user()
+        self._wms_check_done_result(vals)
+        return result
 
     def unlink(self):
         self._wms_check_stock_user()

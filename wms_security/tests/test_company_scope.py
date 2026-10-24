@@ -205,6 +205,46 @@ class TestCompanyScope(TransactionCase):
                 }
             )
 
+    def test_office_user_cannot_reserve_3pl_stock_through_a_quant(self):
+        """Le quant désigné mène la ligne dans un emplacement 3PL : elle est
+        jugée là où le cœur l'a écrite."""
+        both = self.company_3pl | self.company_other
+        office = new_test_user(
+            self.env,
+            login="bureau_quant",
+            groups="base.group_user",
+            company_id=self.company_3pl.id,
+            company_ids=[Command.set(both.ids)],
+        )
+        stock = self._stock(self.company_3pl)
+        self.env["stock.quant"]._update_available_quantity(self.product, stock, 5)
+        quant = self.env["stock.quant"].search(
+            [("product_id", "=", self.product.id), ("location_id", "=", stock.id)]
+        )
+        other_stock = self._stock(self.company_other)
+        move = self._env(self.company_other)["stock.move"].create(
+            {
+                "product_id": self.product.id,
+                "uom_id": self.product.uom_id.id,
+                "product_uom_qty": 1.0,
+                "company_id": self.company_other.id,
+                "location_id": other_stock.id,
+                "location_dest_id": self.supplier.id,
+            }
+        )
+        line = self._env(self.company_other)["stock.move.line"].create(
+            {
+                "move_id": move.id,
+                "product_id": self.product.id,
+                "location_id": other_stock.id,
+                "location_dest_id": self.supplier.id,
+            }
+        )
+        with self.assertRaisesRegex(AccessError, "Only a stock user"):
+            line.with_user(office).with_context(allowed_company_ids=both.ids).write(
+                {"quant_id": quant.id}
+            )
+
     def test_done_line_outside_3pl_cannot_reach_a_3pl_location(self):
         line = self._done_line(self.company_other)
         both = self.company_3pl | self.company_other

@@ -1,7 +1,7 @@
 {
     "name": "3PL Security",
     "summary": "Niveaux Exploitation et Facturation (logique Odoo) et groupes d'acte",
-    "version": "20.0.3.4.0",
+    "version": "20.0.3.5.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     # AGPL-3: depends on stock_account_valuation_report (AGPL-3).
@@ -18,7 +18,9 @@
         "views/wms_menus.xml",
         "views/stock_inventory_views.xml",
         "views/product_product_views.xml",
+        "views/res_company_views.xml",
         'security/ir.access.csv',
     ],
+    "post_init_hook": "post_init_hook",
     "installable": True,
 }

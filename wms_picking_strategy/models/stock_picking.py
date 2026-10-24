@@ -103,10 +103,12 @@ class StockPicking(models.Model):
         changement invalide une réservation, elles sont rendues, et la
         réservation suivante suit le nouveau client. Une ligne déjà prélevée
         ne se rend pas (``_do_unreserve`` la saute) : le changement est alors
-        refusé.
+        refusé. Hors société logistique 3PL, la réservation ne suit pas le
+        client : rien ne tombe.
         """
         changed = self.filtered(
             lambda picking: picking.picking_type_code == "outgoing"
+            and picking.company_id.wms_3pl
             and picking.state not in ("done", "cancel")
             and picking._wms_expected_owner() != clients_before[picking.id]
             and picking.move_ids.move_line_ids

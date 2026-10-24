@@ -14,6 +14,30 @@ class StockLot(models.Model):
 
     _inherit = "stock.lot"
 
+    def _wms_guarded_lots(self):
+        # Un lot sans société peut servir une société 3PL : il reste gardé.
+        return self.filtered(lambda lot: not lot.company_id or lot.company_id.wms_3pl)
+
+    def _wms_may_delete(self):
+        return (
+            self.env.su
+            or self.env.uid == SUPERUSER_ID
+            or self.env.user.has_group("stock.group_stock_manager")
+        )
+
+    def write(self, vals):
+        # Passé dans une société hors 3PL, un lot gardé se supprimerait sans
+        # responsable. Jugé après l'écriture : sa société suit aussi son article.
+        guarded = self._wms_guarded_lots()
+        result = super().write(vals)
+        if guarded - guarded._wms_guarded_lots() and not self._wms_may_delete():
+            raise UserError(
+                self.env._(
+                    "Only a stock manager can move a lot out of a 3PL company."
+                )
+            )
+        return result
+
     @api.ondelete(at_uninstall=False)
     def _unlink_except_traced_wms(self):
         traced = self._wms_traced_lots()
@@ -25,12 +49,9 @@ class StockLot(models.Model):
                     lots=", ".join(traced.mapped("display_name")),
                 )
             )
-        # sudo() et le superutilisateur (installation, tâches planifiées) passent.
-        if (
-            not self.env.su
-            and self.env.uid != SUPERUSER_ID
-            and not self.env.user.has_group("stock.group_stock_manager")
-        ):
+        # sudo() et le superutilisateur (installation, tâches planifiées)
+        # passent ; un lot d'une société hors 3PL suit Odoo.
+        if self._wms_guarded_lots() and not self._wms_may_delete():
             raise UserError(self.env._("Only a stock manager can delete a lot."))
 
     def _wms_traced_lots(self):

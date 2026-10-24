@@ -27,12 +27,25 @@ class StockWarehouse(models.Model):
 
     def _get_picking_type_create_values(self, max_sequence):
         values, max_sequence = super()._get_picking_type_create_values(max_sequence)
-        for type_field in self._get_owner_restricted_picking_type_fields():
-            values[type_field]["owner_restriction"] = "picking_partner"
+        # Seulement dans une société logistique 3PL (``res.company.wms_3pl``) :
+        # ailleurs, réceptions et livraisons gardent le comportement d'Odoo.
+        if self.company_id.wms_3pl:
+            for type_field in self._get_owner_restricted_picking_type_fields():
+                values[type_field]["owner_restriction"] = "picking_partner"
         return values, max_sequence
 
     def _restrict_client_picking_types_to_owner(self):
         picking_types = self.env["stock.picking.type"]
         for type_field in self._get_owner_restricted_picking_type_fields():
-            picking_types |= self.mapped(type_field)
+            picking_types |= self.filtered("company_id.wms_3pl").mapped(type_field)
         picking_types.write({"owner_restriction": "picking_partner"})
+
+    def _release_client_picking_types(self):
+        """Hors société 3PL, les types restreints par ce module reprennent le
+        comportement d'Odoo ; un autre choix d'un administrateur reste."""
+        picking_types = self.env["stock.picking.type"]
+        for type_field in self._get_owner_restricted_picking_type_fields():
+            picking_types |= self.mapped(type_field)
+        picking_types.filtered(
+            lambda picking_type: picking_type.owner_restriction == "picking_partner"
+        ).write({"owner_restriction": "standard_behavior"})

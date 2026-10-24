@@ -13,6 +13,14 @@ N3_MODE_SELECTION = [
 ]
 
 
+#: Les paliers livrés par ce module (data/tier_definition_data.xml).
+TIERS = (
+    "wms_picking_workflow.tier_def_incoming_n2",
+    "wms_picking_workflow.tier_def_incoming_n3",
+    "wms_picking_workflow.tier_def_outgoing_n2",
+)
+
+
 class ResCompany(models.Model):
     """Réglages du troisième niveau de validation des réceptions.
 
@@ -95,6 +103,45 @@ class ResCompany(models.Model):
                         company=company.display_name,
                     )
                 )
+
+    def write(self, vals):
+        """Une société qui cesse d'être 3PL voit ses transferts ouverts libérés
+        des demandes d'approbation des paliers livrés."""
+        leaving = self.browse()
+        if "wms_3pl" in vals and not vals["wms_3pl"]:
+            leaving = self.filtered("wms_3pl")
+        result = super().write(vals)
+        if leaving:
+            tiers = self.env["tier.definition"]
+            for name in TIERS:
+                tiers |= self.env.ref(name, raise_if_not_found=False) or tiers.browse()
+            leaving._wms_release_tier_reviews(tiers)
+        return result
+
+    def _wms_release_tier_reviews(self, tiers):
+        """Retire les demandes non approuvées de ces paliers sur les transferts
+        non faits de ces sociétés : tant qu'elles existent,
+        stock_picking_tier_validation refuse la validation du bon. Les
+        approbations déjà données restent dans l'historique."""
+        if not self or not tiers:
+            return
+        reviews = (
+            self.env["tier.review"]
+            .sudo()
+            .search(
+                [
+                    ("definition_id", "in", tiers.ids),
+                    ("model", "=", "stock.picking"),
+                    ("status", "in", ("waiting", "pending", "rejected")),
+                ]
+            )
+        )
+        pickings = self.env["stock.picking"].sudo().browse(reviews.mapped("res_id"))
+        released = pickings.exists().filtered(
+            lambda picking: picking.company_id in self
+            and picking.state not in ("done", "cancel")
+        )
+        reviews.filtered(lambda review: review.res_id in released.ids).unlink()
 
     @api.model
     def _wms_apply_n3_policy(self, mode, threshold):

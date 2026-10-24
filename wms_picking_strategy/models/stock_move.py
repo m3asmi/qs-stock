@@ -112,12 +112,13 @@ class StockMove(models.Model):
         Le propriétaire attendu est l'id du client d'une sortie de stock
         client, ou ``False`` pour une sortie de stock propre
         (``unassigned_owner``), qui n'admet alors que le stock sans
-        propriétaire effectif. ``None`` hors sortie : la réservation reste
-        celle d'Odoo et de ``stock_owner_restriction``.
+        propriétaire effectif. ``None`` hors sortie, ou hors société
+        logistique 3PL (``res.company.wms_3pl``) : la réservation reste celle
+        d'Odoo et de ``stock_owner_restriction``.
         """
         self.ensure_one()
         picking = self.picking_id
-        if picking.picking_type_code != "outgoing":
+        if picking.picking_type_code != "outgoing" or not picking.company_id.wms_3pl:
             return None
         restriction = picking.picking_type_id.owner_restriction
         if restriction == "unassigned_owner":
@@ -148,10 +149,12 @@ class StockMove(models.Model):
         réservation prendrait le stock de tous les clients. Un type de sortie
         de stock propre (``unassigned_owner`` de ``stock_owner_restriction``)
         n'a pas de client par construction, et un mouvement qu'Odoo ne
-        réserve pas (article non stocké) ne prend rien.
+        réserve pas (article non stocké) ne prend rien. Hors société
+        logistique 3PL, une sortie n'a pas de déposant.
         """
         return self.filtered(
             lambda move: move.picking_id.picking_type_code == "outgoing"
+            and move.picking_id.company_id.wms_3pl
             and move.picking_id.picking_type_id.owner_restriction != "unassigned_owner"
             and not move._wms_expected_owner()
             and not move._should_bypass_reservation()
@@ -180,7 +183,11 @@ class StockMove(models.Model):
         ):
             return
         picking = self.picking_id
-        if not picking or picking.picking_type_code != "outgoing":
+        if (
+            not picking
+            or picking.picking_type_code != "outgoing"
+            or not picking.company_id.wms_3pl
+        ):
             return
         mode = picking.wms_picking_strategy
         if mode == "lot_impose":

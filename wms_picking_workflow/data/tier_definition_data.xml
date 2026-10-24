@@ -22,6 +22,12 @@
     higher sequence (20) and the final validation the lower one (10). Ranks
     the other way round asked the last step first (seen on the acceptance
     database, 2026-09-23).
+
+    The tiers carry no company and apply to the pickings of every company
+    flagged as a 3PL logistics company (res.company.wms_3pl, wms_security): the
+    other companies of the database receive and ship as with Odoo alone.
+    tier.definition defaults company_id to the installing company, hence the
+    explicit False. The 20.0.2.2.0 migration does the same on an existing base.
 -->
 <odoo noupdate="1">
 
@@ -34,7 +40,8 @@
         <field name="reviewer_group_id" ref="wms_picking_workflow.group_n2_chef_entrepot"/>
         <field name="sequence">20</field>
         <field name="approve_sequence" eval="True"/>
-        <field name="definition_domain">[('picking_type_code', '=', 'incoming')]</field>
+        <field name="company_id" eval="False"/>
+        <field name="definition_domain">[('picking_type_code', '=', 'incoming'), ('company_id.wms_3pl', '=', True)]</field>
     </record>
 
     <record id="tier_def_incoming_n3" model="tier.definition">
@@ -49,7 +56,8 @@
              `filtered_domain` au moment où le circuit se compose. Son défaut
              vaut True sur toute réception : la règle ne s'applique qu'une fois
              le mode basculé et le seuil saisi (INV-146). -->
-        <field name="definition_domain">[('picking_type_code', '=', 'incoming'), ('wms_n3_requis', '=', True)]</field>
+        <field name="company_id" eval="False"/>
+        <field name="definition_domain">[('picking_type_code', '=', 'incoming'), ('company_id.wms_3pl', '=', True), ('wms_n3_requis', '=', True)]</field>
     </record>
 
     <!-- ── OUTGOING pickings ─────────────────────────────────────────── -->
@@ -61,7 +69,8 @@
         <field name="reviewer_group_id" ref="wms_picking_workflow.group_shipping_second_check"/>
         <field name="sequence">10</field>
         <field name="approve_sequence" eval="True"/>
-        <field name="definition_domain">[('picking_type_code', '=', 'outgoing')]</field>
+        <field name="company_id" eval="False"/>
+        <field name="definition_domain">[('picking_type_code', '=', 'outgoing'), ('company_id.wms_3pl', '=', True)]</field>
     </record>
 
 </odoo>

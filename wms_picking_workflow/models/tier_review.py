@@ -15,6 +15,7 @@ class TierReview(models.Model):
     _inherit = "tier.review"
 
     company_id = fields.Many2one(
+        comodel_name="res.company",
         related=False,
         compute="_compute_company_id",
         store=True,

@@ -105,6 +105,24 @@ class TestCompanyScope(TransactionCase):
         picking = self._make_reception(self.company_3pl)
         self.assertTrue(picking.need_validation)
 
+    def test_review_carries_the_company_of_its_reception(self):
+        """Le palier n'a pas de société ; sa demande prend celle du bon, que
+        la règle multisociété cache aux autres sociétés."""
+        company = self.env["res.company"].create(
+            {"name": "Seconde société 3PL", "wms_3pl": True}
+        )
+        picking = self._make_reception(company)
+        picking.request_validation()
+        self.assertTrue(picking.review_ids)
+        self.assertEqual(picking.review_ids.company_id, company)
+        # Hors du mode superutilisateur, qui passe les règles.
+        reviews = (
+            self.env["tier.review"]
+            .with_user(self.env.ref("base.user_admin"))
+            .with_context(allowed_company_ids=self.company_3pl.ids)
+        )
+        self.assertFalse(reviews.search([("id", "in", picking.review_ids.ids)]))
+
     def test_tier_definitions_carry_no_company(self):
         for xmlid in TIERS:
             with self.subTest(tier=xmlid):

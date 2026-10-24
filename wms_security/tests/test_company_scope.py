@@ -212,7 +212,8 @@ class TestCompanyScope(TransactionCase):
         office = new_test_user(
             self.env,
             login="bureau_quant",
-            groups="base.group_user",
+            # Un profil qui lit les mouvements sans rôle de stock (facturation).
+            groups="base.group_user,account.group_account_invoice",
             company_id=self.company_3pl.id,
             company_ids=[Command.set(both.ids)],
         )

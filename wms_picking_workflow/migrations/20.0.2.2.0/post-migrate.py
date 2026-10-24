@@ -43,3 +43,6 @@ def migrate(cr, version):
     env["res.company"].with_context(active_test=False).search(
         [("wms_3pl", "=", False)]
     )._wms_release_tier_reviews(migrated)
+    # Les demandes restantes de ces paliers prennent la société de leur bon.
+    reviews = env["tier.review"].search([("definition_id", "in", migrated.ids)])
+    env.add_to_compute(reviews._fields["company_id"], reviews)

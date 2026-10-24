@@ -15,10 +15,14 @@ allée, chacune son colis et son quant.
 """
 
 from datetime import date
+from unittest.mock import patch
 
 from odoo.fields import Command
 from odoo.tests import tagged
 
+from odoo.addons.stock_barcodes.wizard.stock_barcodes_read_picking import (
+    WizStockBarcodesReadPicking as StockBarcodesReadPicking,
+)
 from odoo.addons.wms_outbound_request.tests.common import OutboundRequestCase
 
 
@@ -525,6 +529,123 @@ class TestPartialPalletScan(OutboundRequestCase):
             },
         )
         self.assertEqual(self.pallet_multi.residual_carton_qty, 0)
+
+    def test_a_two_lot_pallet_leaves_whole_on_one_scan(self):
+        """Recette MKZ C.3 : la palette à deux lots, scannée une fois, part
+        entière ; aucun lot à choisir, chaque lot garde sa ligne."""
+        picking = self._outgoing_picking([(self.product_multi, 40)])
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_multi)
+        self.assertFalse(screen.lot_id)
+        self.assertEqual(screen.product_qty, 40, "la palette entière est proposée")
+        self.assertTrue(screen.action_confirm(), screen.message)
+        package = self.pallet_multi.package_id
+        self.assertEqual(
+            sorted(
+                (line.lot_id.name, line.package_id, line.result_package_id, line.quantity)
+                for line in picking.move_line_ids
+                if line.quantity
+            ),
+            [
+                ("LOT-105-A", package, package, 20),
+                ("LOT-105-B", package, package, 20),
+            ],
+        )
+        self.assertTrue(
+            all(picking.move_line_ids.filtered("quantity").mapped("barcode_scanned"))
+        )
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(
+            set(self._pallet_quants(self.pallet_multi)),
+            {
+                (self.customer_loc, self.alpha, self.lot_a, 20),
+                (self.customer_loc, self.alpha, self.lot_b, 20),
+            },
+        )
+
+    def test_two_two_lot_pallets_each_leave_whole_on_one_scan(self):
+        """Écran qui garde ses valeurs : la seconde palette à deux lots part
+        aussi entière d'un seul scan."""
+        self.picking_type_out.barcode_option_group_id.keep_screen_values = True
+        second = self._make_multi_lot_pallet(
+            self.product_multi, [(self.lot_a, 20), (self.lot_b, 20)], "PML2"
+        )
+        picking = self._outgoing_picking([(self.product_multi, 80)])
+        screen = self._scan_screen(picking)
+        for pallet in (self.pallet_multi, second):
+            self._scan(screen, pallet)
+            self.assertEqual(screen.product_qty, 40, pallet.package_id.name)
+            self.assertTrue(screen.action_confirm(), screen.message)
+            self.assertFalse(screen.lot_id, "aucun lot ne reste sur l'écran")
+        self.assertEqual(
+            sorted(
+                (line.package_id.name, line.lot_id.name, line.quantity)
+                for line in picking.move_line_ids
+                if line.barcode_scanned
+            ),
+            [
+                ("PACK-105-PML", "LOT-105-A", 20),
+                ("PACK-105-PML", "LOT-105-B", 20),
+                ("PACK-105-PML2", "LOT-105-A", 20),
+                ("PACK-105-PML2", "LOT-105-B", 20),
+            ],
+        )
+
+    def test_a_pallet_already_partly_scanned_is_not_taken_whole_again(self):
+        """Un lot de la palette déjà pris : la palette n'est plus entière, le
+        lot pris n'est pas compté deux fois."""
+        picking = self._outgoing_picking([(self.product_multi, 60)])
+        screen = self._scan_screen(picking)
+        self._take(screen, self.pallet_multi, 20, lot=self.lot_a)
+        self._scan(screen, self.pallet_multi)
+        self.assertFalse(screen.product_qty, "le reste n'est pas proposé en entier")
+        screen.product_qty = 20
+        self.assertFalse(screen.action_confirm(), "sans lot, rien n'est pris")
+        self.assertEqual(
+            sorted(
+                (line.lot_id.name, line.quantity)
+                for line in picking.move_line_ids
+                if line.barcode_scanned
+            ),
+            [("LOT-105-A", 20)],
+        )
+
+    def test_a_whole_pallet_refused_on_one_lot_takes_none(self):
+        """Un lot refusé à la confirmation : aucun lot de la palette n'est pris,
+        l'écran garde le refus."""
+        picking = self._outgoing_picking([(self.product_multi, 40)])
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_multi)
+        original = StockBarcodesReadPicking._process_stock_move_line
+        calls = []
+
+        def refuse_second_lot(wizard):
+            calls.append(wizard.lot_id)
+            if len(calls) == 2:
+                wizard._set_messagge_info("more_match", "Lot refusé")
+                return False
+            return original(wizard)
+
+        with patch.object(
+            StockBarcodesReadPicking, "_process_stock_move_line", refuse_second_lot
+        ):
+            self.assertFalse(screen.action_confirm())
+        self.assertEqual(len(calls), 2)
+        self.assertIn("Lot refusé", screen.message)
+        self.assertFalse(screen.lot_id)
+        self.assertEqual(screen.product_qty, 40)
+        self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))
+
+    def test_a_two_lot_pallet_beyond_the_demand_still_asks_its_lot(self):
+        """La demande ne prend pas toute la palette : le lot reste à choisir."""
+        picking = self._outgoing_picking([(self.product_multi, 20)])
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_multi)
+        self.assertFalse(screen.product_qty)
+        screen.product_qty = 20
+        self.assertFalse(screen.action_confirm(), "sans lot, rien n'est pris")
+        self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))
 
     def test_only_the_outgoing_screen_changes(self):
         """Réception, transfert interne : le scan pose toujours la palette en destination."""

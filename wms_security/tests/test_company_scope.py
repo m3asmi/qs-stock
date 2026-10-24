@@ -161,6 +161,36 @@ class TestCompanyScope(TransactionCase):
         with self.assertRaisesRegex(AccessError, "Only a stock user"):
             line.write({"company_id": self.company_3pl.id})
 
+    def test_office_user_cannot_reserve_3pl_stock_through_another_company(self):
+        """Déclarée dans la société hors 3PL, une ligne sans mouvement
+        réserverait le stock d'un emplacement 3PL : le rôle de stock est exigé
+        par la société de l'emplacement aussi."""
+        both = self.company_3pl | self.company_other
+        office = new_test_user(
+            self.env,
+            login="bureau_reservation",
+            groups="base.group_user",
+            company_id=self.company_3pl.id,
+            company_ids=[Command.set(both.ids)],
+        )
+        stock = self._stock(self.company_3pl)
+        self.env["stock.quant"]._update_available_quantity(self.product, stock, 5)
+        lines = (
+            self.env["stock.move.line"]
+            .with_user(office)
+            .with_context(allowed_company_ids=both.ids)
+        )
+        with self.assertRaisesRegex(AccessError, "Only a stock user"):
+            lines.create(
+                {
+                    "company_id": self.company_other.id,
+                    "product_id": self.product.id,
+                    "location_id": stock.id,
+                    "location_dest_id": self._stock(self.company_other).id,
+                    "quantity": 1.0,
+                }
+            )
+
     def test_done_line_outside_3pl_cannot_reach_a_3pl_location(self):
         line = self._done_line(self.company_other)
         both = self.company_3pl | self.company_other

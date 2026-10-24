@@ -78,11 +78,31 @@ class StockMoveLine(models.Model):
             if not company:
                 company = env["res.company"].browse(vals.get("company_id"))
             companies |= company or default
-        return companies
+        return companies | self._wms_location_companies(vals_list)
+
+    @api.model
+    def _wms_location_companies(self, vals_list):
+        """Les sociétés des emplacements que désignent les valeurs : le cœur
+        y réserve ou y réécrit les quants quelle que soit la société de la
+        ligne."""
+        locations = self.sudo().env["stock.location"].browse(
+            [
+                vals[key]
+                for vals in vals_list
+                for key in ("location_id", "location_dest_id")
+                if vals.get(key)
+            ]
+        )
+        return locations.company_id
 
     def _wms_check_stock_user(self, companies=None):
         if companies is None:
-            companies = self.company_id
+            lines = self.sudo()
+            companies = (
+                lines.company_id
+                | lines.location_id.company_id
+                | lines.location_dest_id.company_id
+            )
         if (
             any(company.wms_3pl for company in companies)
             and not self.env.su
@@ -171,8 +191,13 @@ class StockMoveLine(models.Model):
     def write(self, vals):
         # La société d'arrivée aussi : passée dans une société 3PL, la ligne
         # entrerait dans la garde sans l'avoir subie.
+        lines = self.sudo()
         self._wms_check_stock_user(
-            self.company_id | self.env["res.company"].browse(vals.get("company_id"))
+            lines.company_id
+            | lines.location_id.company_id
+            | lines.location_dest_id.company_id
+            | self.env["res.company"].browse(vals.get("company_id"))
+            | self._wms_location_companies([vals])
         )
         self._wms_check_done_correction(vals)
         return super().write(vals)

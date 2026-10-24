@@ -1,12 +1,15 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+import logging
 from datetime import timedelta
+from unittest.mock import patch
 
 from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import new_test_user, tagged
 
 from odoo.addons.base.tests.common import BaseCommon
+from odoo.addons.qs_lot_hold.models.stock_lot import StockLot
 
 
 @tagged("post_install", "-at_install")
@@ -485,6 +488,40 @@ class TestLotHold(BaseCommon):
         )
         self.assertEqual(fresh.qs_hold_state, "available")
         self.assertFalse(fresh.qs_hold_decision_ids)
+
+    def test_cron_skips_refused_lot(self):
+        """A lot whose block another module refuses is skipped and logged; the
+        other expired lots are still blocked in the same run."""
+        product = self.env["product.product"].create(
+            {
+                "name": "Varnish",
+                "is_storable": True,
+                "tracking": "lot",
+                "use_expiration_date": True,
+            }
+        )
+        past = fields.Datetime.now() - timedelta(days=1)
+        refused = self._lot("REFUSED", product, removal_date=past)
+        expired = self._lot("EXPIRED-TOO", product, removal_date=past)
+        self._stock(refused, 5)
+        self._stock(expired, 5)
+        original = StockLot._qs_apply_decision
+
+        def refusing(lots, decision_type, reason, own_companies=False):
+            # Stands for another module's guard refusing this lot's block.
+            if refused in lots:
+                raise UserError("Refused by another module")
+            return original(lots, decision_type, reason, own_companies)
+
+        with (
+            patch.object(StockLot, "_qs_apply_decision", refusing),
+            self.assertLogs("odoo.addons.qs_lot_hold.models.stock_lot", logging.WARNING) as logs,
+        ):
+            self.env["stock.lot"]._cron_qs_block_expired()
+        self.assertIn("REFUSED", "\n".join(logs.output))
+        self.assertEqual(refused.qs_hold_state, "available")
+        self.assertFalse(refused.qs_hold_decision_ids)
+        self.assertEqual(expired.qs_hold_state, "blocked")
 
     # 9. company rule on decisions
 

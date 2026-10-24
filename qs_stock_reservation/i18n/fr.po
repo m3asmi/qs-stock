@@ -562,6 +562,13 @@ msgstr "Origine"
 #. module: qs_stock_reservation
 #. odoo-python
 #: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
+msgid "Part of the stock reserved by this commitment was freed: %(reason)s"
+msgstr ""
+"Une partie du stock réservé par cet engagement a été libérée : %(reason)s"
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
 msgid ""
 "Part of the stock reserved by this commitment was freed: release it and "
 "commit again, or keep what it still holds."

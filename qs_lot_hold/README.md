@@ -55,7 +55,9 @@ link with stock commitments (`qs_stock_reservation`), recalls.
   line with no quantity holds nothing. A pending or blocked lot keeps its state; a lot also
   returned from a customer is blocked, not held. Release as for any held lot.
 - A daily cron blocks a lot in stock whose removal date (`product_expiry`) has passed, once: a
-  lot blocked after its removal date and released since is not blocked again.
+  lot blocked after its removal date and released since is not blocked again. It blocks lot
+  by lot: a lot whose block another module refuses is left alone and logged as a warning,
+  the others are blocked.
 
 ## Guard on a pending or blocked lot
 

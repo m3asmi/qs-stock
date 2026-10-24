@@ -4,7 +4,7 @@
     "name": "QS Stock Commitments",
     "summary": "Commitment of a product and its lots to an order, a file or a study, "
     "weeks before the manufacturing order that takes it over.",
-    "version": "20.0.1.2.3",
+    "version": "20.0.1.2.4",
     "category": "Inventory",
     "author": "Qamar Soft",
     "website": "https://github.com/m3asmi/qs-socle",

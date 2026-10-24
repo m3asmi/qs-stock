@@ -244,12 +244,13 @@ class QsStockCommitmentLine(models.Model):
             "origin": self.commitment_id.name,
         }
 
-    def _qs_notify_freed_reservation(self):
+    def _qs_notify_freed_reservation(self, reason=None):
         """Odoo freed part of the reservation of these committed lines (a
-        forced validation or an inventory count elsewhere): each commitment
-        still short of stock posts what it holds now and asks its author, once
-        while the activity is open, to look at it. The commitment stays
-        committed: releasing it is the author's decision."""
+        forced validation or an inventory count elsewhere), or another module
+        did for `reason`: each commitment still short of stock posts what it
+        holds now and asks its author, once while the activity is open, to
+        look at it. The commitment stays committed: releasing it is the
+        author's decision."""
         short = self.filtered(
             lambda line: line.state == "committed"
             and line.uom_id.compare(line.reserved_quantity, line.quantity) < 0
@@ -270,6 +271,16 @@ class QsStockCommitmentLine(models.Model):
             ]
         )
         alerted = set(open_alerts.mapped("res_id"))
+        if reason:
+            intro = _(
+                "Part of the stock reserved by this commitment was freed: %(reason)s",
+                reason=reason,
+            )
+        else:
+            intro = _(
+                "Odoo freed part of the stock reserved by this commitment, "
+                "which the stock no longer covers:"
+            )
         for commitment in commitments:
             details = [
                 _(
@@ -286,10 +297,7 @@ class QsStockCommitmentLine(models.Model):
             commitment.message_post(
                 body=Markup("<p>%s</p><ul>%s</ul>")
                 % (
-                    _(
-                        "Odoo freed part of the stock reserved by this commitment, "
-                        "which the stock no longer covers:"
-                    ),
+                    intro,
                     Markup().join(Markup("<li>%s</li>") % detail for detail in details),
                 )
             )

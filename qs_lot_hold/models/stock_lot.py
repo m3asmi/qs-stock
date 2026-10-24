@@ -145,6 +145,15 @@ class StockLot(models.Model):
     @api.model
     def _cron_qs_block_expired(self):
         """Block, once, the lots in stock whose removal date has passed."""
+        self._qs_expired_lots_to_block()._qs_apply_decision(
+            "block", _("Removal date passed.")
+        )
+
+    @api.model
+    def _qs_expired_lots_to_block(self):
+        """Lots the removal-date cron blocks. The cron runs as the superuser:
+        another module's guard on the lines it deletes does not apply, a module
+        that must keep a lot out of it filters it here."""
         lots = self.search(
             [
                 ("removal_date", "<=", fields.Datetime.now()),
@@ -153,9 +162,8 @@ class StockLot(models.Model):
             ]
         )
         # A lot blocked after its removal date and released since stays released.
-        lots = lots.filtered(
+        return lots.filtered(
             lambda lot: not lot.qs_hold_decision_ids.filtered(
                 lambda d: d.decision_type == "block" and d.date >= lot.removal_date
             )
         )
-        lots._qs_apply_decision("block", _("Removal date passed."))

@@ -6,6 +6,7 @@ from datetime import date, datetime
 from psycopg2 import IntegrityError
 
 from odoo.exceptions import AccessError, ValidationError
+from odoo.tests import new_test_user
 from odoo.tests.common import TransactionCase
 from odoo.tools import mute_logger
 
@@ -244,6 +245,51 @@ class TestWmsPallet(TransactionCase):
             ],
         })
         self.assertTrue(pallet.is_multi_lot)
+
+    def test_lot_line_is_named_and_found_by_its_lot(self):
+        """Un champ « Lot de palette » affiche le lot, pas « wms.pallet.lot,16 »,
+        et la recherche du many2one trouve la ligne par le nom de son lot."""
+        pallet = self._create(
+            carton_qty=30,
+            lot_line_ids=[
+                (0, 0, {"lot_id": self.lot_a.id, "carton_qty": 20}),
+                (0, 0, {"lot_id": self.lot_b.id, "carton_qty": 10}),
+            ],
+        )
+        line_a = pallet.lot_line_ids.filtered(lambda line: line.lot_id == self.lot_a)
+        self.assertEqual(line_a.display_name, "LOT-A")
+        found = self.env["wms.pallet.lot"].name_search(
+            "LOT-A", [("pallet_id", "=", pallet.id)]
+        )
+        self.assertEqual([line_id for line_id, _name in found], [line_a.id])
+
+    def test_lot_line_name_for_finance_and_without_lot(self):
+        """La Finance lit les lignes sans droit sur stock.lot ; une ligne sans
+        lot montre sa palette plutôt qu'un libellé vide."""
+        pallet = self._create(
+            carton_qty=30,
+            lot_line_ids=[
+                (0, 0, {"lot_id": self.lot_a.id, "carton_qty": 20}),
+                (0, 0, {"carton_qty": 10}),
+            ],
+        )
+        finance = new_test_user(
+            self.env, login="pallet_lot_finance", groups="wms_security.group_finance"
+        )
+        self.env.invalidate_all()
+        lines = pallet.lot_line_ids.with_user(finance)
+        self.assertCountEqual(lines.mapped("display_name"), ["LOT-A", pallet.name])
+        Line = self.env["wms.pallet.lot"].with_user(finance)
+        in_pallet = [("pallet_id", "=", pallet.id)]
+        line_a = lines.filtered("lot_id")
+        self.assertEqual(Line.search(in_pallet + [("display_name", "ilike", "LOT-A")]), line_a)
+        self.assertEqual(
+            Line.search(in_pallet + [("display_name", "not ilike", "LOT-A")]),
+            lines - line_a,
+        )
+        self.assertEqual(
+            Line.search(in_pallet + [("display_name", "ilike", pallet.name)]), lines
+        )
 
     # ------------------------------------------------------------------
     # 5-6. Lot d'appel et DLC la plus proche (INV-063)

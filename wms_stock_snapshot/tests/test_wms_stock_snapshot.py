@@ -64,7 +64,9 @@ class SnapshotFixtureMixin:
     def _wms_setup_fixture(cls):
         cls._wms_disable_tier_validation()
         # Basic warehouse / location setup
-        warehouse = cls.env["stock.warehouse"].search([], limit=1)
+        warehouse = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.env.company.id)], limit=1
+        )
         cls.location = warehouse.lot_stock_id
 
         # Owner (3PL client)
@@ -86,7 +88,9 @@ class SnapshotFixtureMixin:
 
     def _make_done_picking(self, qty, picking_type_code="incoming", owner=None):
         """Helper: create and validate a stock picking to produce done move lines."""
-        warehouse = self.env["stock.warehouse"].search([], limit=1)
+        warehouse = self.env["stock.warehouse"].search(
+            [("company_id", "=", self.env.company.id)], limit=1
+        )
         if picking_type_code == "incoming":
             picking_type = warehouse.in_type_id
             loc_src = self.env.ref("stock.stock_location_suppliers")
@@ -326,7 +330,9 @@ class TestWmsStockSnapshotUniqueness(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.owner = cls.env["res.partner"].create({"name": "Snapshot Owner"})
-        warehouse = cls.env["stock.warehouse"].search([], limit=1)
+        warehouse = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.env.company.id)], limit=1
+        )
         cls.location = warehouse.lot_stock_id
         cls.product = cls.env["product.product"].create(
             {

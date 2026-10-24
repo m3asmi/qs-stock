@@ -160,7 +160,8 @@ class TestWmsInvoiceGenerationBase(AccountTestInvoicingCommon):
         tests existants restent identiques au centime.
         """
         cls.internal_loc = cls.env["stock.location"].search(
-            [("usage", "=", "internal")], limit=1
+            [("usage", "=", "internal"), ("company_id", "=", cls.env.company.id)],
+            limit=1,
         )
         with_snapshot_creation_capability(cls.env["wms.stock.snapshot"]).create(
             {

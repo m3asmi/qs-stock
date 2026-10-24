@@ -44,7 +44,9 @@ class TestWmsBlDocumentaryFields(TransactionCase):
         cls.owner = cls.env["res.partner"].create(
             {"name": "Client TASK-084", "is_company": True}
         )
-        cls.warehouse = cls.env["stock.warehouse"].search([], limit=1)
+        cls.warehouse = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.env.company.id)], limit=1
+        )
         cls.location_stock = cls.warehouse.lot_stock_id
         cls.location_output = cls.env["stock.location"].search(
             [("usage", "=", "customer")], limit=1

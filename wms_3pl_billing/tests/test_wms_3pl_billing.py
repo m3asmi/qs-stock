@@ -585,7 +585,9 @@ class TestWmsBillingQuantity(common.TransactionCase):
         )
 
         # Resolve locations based on picking type
-        WH = self.env["stock.warehouse"].search([], limit=1)
+        WH = self.env["stock.warehouse"].search(
+            [("company_id", "=", self.env.company.id)], limit=1
+        )
         if not WH:
             self.fail("No warehouse found — cannot create pickings in test.")
 
@@ -1043,7 +1045,8 @@ class TestWmsBillingLateEntryReceptionAnchor(common.TransactionCase):
         """
         supplier_loc = self.env.ref("stock.stock_location_suppliers")
         picking_type = self.env["stock.picking.type"].search(
-            [("code", "=", "incoming")], limit=1
+            [("code", "=", "incoming"), ("company_id", "=", self.env.company.id)],
+            limit=1,
         )
         picking = self.env["stock.picking"].create(
             {

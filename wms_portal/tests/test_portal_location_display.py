@@ -55,7 +55,8 @@ class TestPortalLocationDisplay(HttpCase):
         )
 
         parent = env["stock.location"].search(
-            [("usage", "=", "internal")], limit=1
+            [("usage", "=", "internal"), ("company_id", "=", env.company.id)],
+            limit=1,
         )
         if not parent:
             parent = env["stock.location"].create(

@@ -40,7 +40,10 @@ class TestPortalDisplayFormat(HttpCase):
                 "password": "portal_format_238_pw",
             }
         )
-        location = env["stock.location"].search([("usage", "=", "internal")], limit=1)
+        location = env["stock.location"].search(
+            [("usage", "=", "internal"), ("company_id", "=", env.company.id)],
+            limit=1,
+        )
         env["stock.quant"].sudo().create(
             {
                 "product_id": _wms_produit_stockable(env, "ProduitFormat238").id,

@@ -1,9 +1,12 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+import logging
 from contextlib import contextmanager
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
+
+_logger = logging.getLogger(__name__)
 
 HOLD_STATES = [
     ("available", "Available"),
@@ -145,9 +148,19 @@ class StockLot(models.Model):
     @api.model
     def _cron_qs_block_expired(self):
         """Block, once, the lots in stock whose removal date has passed."""
-        self._qs_expired_lots_to_block()._qs_apply_decision(
-            "block", _("Removal date passed.")
-        )
+        reason = _("Removal date passed.")
+        for lot in self._qs_expired_lots_to_block():
+            # Lot by lot: a module that refuses one lot's block leaves that lot
+            # alone, reported, instead of undoing the whole run, every run.
+            try:
+                with self.env.cr.savepoint():
+                    lot._qs_apply_decision("block", reason)
+            except UserError as error:
+                _logger.warning(
+                    "Lot %s is past its removal date but was not blocked: %s",
+                    lot.display_name,
+                    error,
+                )
 
     @api.model
     def _qs_expired_lots_to_block(self):

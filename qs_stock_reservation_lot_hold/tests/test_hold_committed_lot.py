@@ -129,6 +129,44 @@ class TestHoldCommittedLot(BaseCommon):
         self.assertEqual(commitment.line_ids.reserved_quantity, 4)
         self.assertFalse(commitment.activity_ids)
 
+    def test_customer_return_blocks_committed_lot(self):
+        """An automatic block (customer return) frees the commitment too."""
+        lot = self._stocked_lot("LOT-RETURN")
+        commitment = self._commitment(lot)
+        stock_user = new_test_user(
+            self.env, login="qs_hold_stock_user", groups="stock.group_stock_user"
+        )
+        customers = self.env.ref("stock.stock_location_customers")
+        move = (
+            self.env["stock.move"]
+            .with_user(stock_user)
+            .create(
+                {
+                    "product_id": self.product.id,
+                    "product_uom_qty": 1,
+                    "location_id": customers.id,
+                    "location_dest_id": self.stock_loc.id,
+                    "picked": True,
+                    "move_line_ids": [
+                        Command.create(
+                            {
+                                "product_id": self.product.id,
+                                "lot_id": lot.id,
+                                "quantity": 1,
+                                "location_id": customers.id,
+                                "location_dest_id": self.stock_loc.id,
+                                "picked": True,
+                            }
+                        )
+                    ],
+                }
+            )
+        )
+        move._action_done()
+        self.assertEqual(move.state, "done")
+        self.assertEqual(lot.qs_hold_state, "blocked")
+        self._assert_freed_and_recorded(commitment, lot, "Customer return.")
+
     def test_cron_skips_committed_lot(self):
         committed_lot = self._stocked_lot("LOT-COMMITTED")
         commitment = self._commitment(committed_lot)

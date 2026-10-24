@@ -13,23 +13,23 @@ _logger = logging.getLogger(__name__)
 class StockLot(models.Model):
     _inherit = "stock.lot"
 
-    def _qs_decide(self, decision_type, reason):
-        """A user's hold or block (also a recall) of a lot a stock commitment
-        reserves: the decision frees the commitment's reservation of the lot as
-        Odoo frees one the stock no longer covers, and the commitment records
-        it. The removal-date cron is no user decision: it leaves a committed
-        lot alone (_qs_expired_lots_to_block)."""
-        _allowed, target, _group = DECISION_RULES[decision_type]
-        if target == "available":
-            return super()._qs_decide(decision_type, reason)
-        # sudo: whoever holds the lot may not read the commitments.
-        committed = self._qs_committed_lines()
+    def _qs_apply_decision(self, decision_type, reason, own_companies=False):
+        """A hold or block of a lot a stock commitment reserves, by a user (also
+        a recall) or automatic (customer return, operation type, missing
+        certificates): the decision frees the commitment's reservation of the
+        lot as Odoo frees one the stock no longer covers, and the commitment
+        records it. The removal-date cron leaves a committed lot alone
+        (_qs_expired_lots_to_block)."""
+        allowed, target, _group = DECISION_RULES[decision_type]
+        # Only the lots this decision changes (as qs_lot_hold filters them).
+        lots = self.filtered(lambda lot: lot.qs_hold_state in allowed)
+        committed = lots._qs_committed_lines() if target != "available" else None
         if not committed:
-            return super()._qs_decide(decision_type, reason)
-        # The decision deletes only the lines of these lots (qs_lot_hold);
+            return super()._qs_apply_decision(decision_type, reason, own_companies)
+        # The decision deletes only the open lines of these lots (qs_lot_hold);
         # the commitment's own path lets them go.
         with _odoo_own_path(self.env.cr):
-            res = super()._qs_decide(decision_type, reason)
+            res = super()._qs_apply_decision(decision_type, reason, own_companies)
         label = dict(
             self.env["qs.stock.lot.hold.decision"]._fields["decision_type"]
             ._description_selection(self.env)

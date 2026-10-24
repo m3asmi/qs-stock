@@ -29,7 +29,9 @@ class TestZoneConstraint(TransactionCase):
         cls.cat_produce.incompatible_category_ids = cls.cat_fish
 
         # Warehouse / locations
-        warehouse = cls.env["stock.warehouse"].search([], limit=1)
+        warehouse = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.env.company.id)], limit=1
+        )
         cls.loc_root = warehouse.lot_stock_id
 
         # Zone location (is_zone = True, from stock_location_zone)

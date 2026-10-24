@@ -134,8 +134,10 @@ class TestWmsStorageBillableStock(common.TransactionCase):
         # base de démonstration) : le test FLOW-081/déplacement a besoin d'au
         # moins 3 chambres internes distinctes pour prouver l'insensibilité de
         # l'assiette à la répartition entre emplacements (table, lignes 3/4/5).
-        stock_loc = cls.env.ref("stock.stock_location_stock", raise_if_not_found=False) or (
-            cls.env["stock.location"].search([("usage", "=", "internal")], limit=1)
+        stock_loc = (
+            cls.env["stock.warehouse"]
+            .search([("company_id", "=", cls.env.company.id)], limit=1)
+            .lot_stock_id
         )
         cls.internal_locations = cls.env["stock.location"].create(
             [

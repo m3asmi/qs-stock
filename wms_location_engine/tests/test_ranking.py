@@ -28,7 +28,9 @@ class TestLocationRanking(TransactionCase):
         cls.Engine = cls.env["wms.location.engine"]
         cls.Location = cls.env["stock.location"]
 
-        warehouse = cls.env["stock.warehouse"].search([], limit=1)
+        warehouse = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.env.company.id)], limit=1
+        )
         # Les zones de cette suite (R10, etc.) sont créées sous WH/Stock et
         # portent elles-mêmes is_zone : WH/Stock n'a donc pas à être une zone.
         # Le marquer en ferait la zone de stockage parente des zones relais,

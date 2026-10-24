@@ -49,7 +49,8 @@ class TestPortalOrmIsolation(TransactionCase):
 
         # Internal location
         cls.location = env["stock.location"].search(
-            [("usage", "=", "internal")], limit=1
+            [("usage", "=", "internal"), ("company_id", "=", env.company.id)],
+            limit=1,
         )
         if not cls.location:
             cls.location = env["stock.location"].create(

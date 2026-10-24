@@ -43,10 +43,13 @@ class TestSnapshotClosingDay(TransactionCase):
         )
 
     def test_le_releve_mensuel_du_1er_date_le_mois_clos(self):
+        # Le relevé tourne pour chaque société qui a un stock ; une autre
+        # société de la base date le sien dans son propre fuseau.
         dates = []
 
         def espion(soi, snapshot_date, snapshot_type="monthly"):
-            dates.append(snapshot_date)
+            if soi.env.company == self.company:
+                dates.append(snapshot_date)
             return 0
 
         self.patch(type(self.Snapshot), "_create_snapshot", espion)

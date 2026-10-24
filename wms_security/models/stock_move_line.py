@@ -147,6 +147,7 @@ class StockMoveLine(models.Model):
         if not done or not (
             done._wms_3pl_lines()
             or any(company.wms_3pl for company in locations.company_id)
+            or env["res.company"].browse(vals.get("company_id")).wms_3pl
         ):
             return
         if _DONE_STOCK_FIELDS.intersection(vals) or (

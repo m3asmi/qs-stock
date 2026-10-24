@@ -129,6 +129,20 @@ class TestCompanyScope(TransactionCase):
                 {"company_id": self.company_other.id}
             )
 
+    def test_done_stock_outside_3pl_cannot_enter_a_3pl_company(self):
+        """Entrés dans la société 3PL, un mouvement fait et sa ligne y seraient
+        corrigés sans responsable : leur passage y est lui-même refusé."""
+        line = self._done_line(self.company_other)
+        both = self.company_3pl | self.company_other
+        with self.assertRaisesRegex(AccessError, MESSAGE):
+            self._as_storekeeper(line.move_id, both).write(
+                {"company_id": self.company_3pl.id}
+            )
+        with self.assertRaisesRegex(AccessError, MESSAGE):
+            self._as_storekeeper(line, both).write(
+                {"company_id": self.company_3pl.id, "quantity": 3.0}
+            )
+
     def test_office_user_line_follows_its_destination_company(self):
         """Un profil sans rôle de stock, société 3PL active, crée une ligne
         destinée par le contexte à la société hors 3PL ; il ne peut pas la

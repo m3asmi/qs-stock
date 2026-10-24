@@ -40,8 +40,14 @@ class StockMove(models.Model):
             done = self.filtered(
                 lambda move: move.state == "done" and move.company_id.wms_3pl
             )
+            # Ni hors d'une société 3PL, ni vers elle : entré, il y serait
+            # corrigé sans responsable.
+            target = self.env["res.company"].sudo().browse(vals.get("company_id"))
             if "company_id" in vals and any(
-                move.company_id.id != vals["company_id"] for move in done
+                move.state == "done"
+                and move.company_id.id != vals["company_id"]
+                and (move.company_id.wms_3pl or target.wms_3pl)
+                for move in self
             ):
                 raise lines._wms_done_correction_error()
             if "picking_id" in vals and any(

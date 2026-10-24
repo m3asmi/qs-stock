@@ -26,15 +26,29 @@ class StockLot(models.Model):
         committed = lots._qs_committed_lines() if target != "available" else None
         if not committed:
             return super()._qs_apply_decision(decision_type, reason, own_companies)
+        # The reserved lines of these lots, by their move: with own_companies,
+        # qs_lot_hold leaves those of other companies in place.
+        reserved = committed.reservation_id.move_id.move_line_ids.filtered(
+            lambda line: line.lot_id in lots
+        )
+        move_of_line = {line.id: line.move_id.id for line in reserved}
         # The decision deletes only the open lines of these lots (qs_lot_hold);
         # the commitment's own path lets them go.
         with _odoo_own_path(self.env.cr):
             res = super()._qs_apply_decision(decision_type, reason, own_companies)
-        label = dict(
-            self.env["qs.stock.lot.hold.decision"]._fields["decision_type"]
-            ._description_selection(self.env)
-        )[decision_type]
-        committed._qs_notify_freed_reservation(reason=f"{label}: {reason}")
+        freed_move_ids = {
+            move_of_line[line_id] for line_id in set(reserved.ids) - set(reserved.exists().ids)
+        }
+        # Only the commitments this decision freed record it.
+        freed = committed.filtered(
+            lambda line: line.reservation_id.move_id.id in freed_move_ids
+        )
+        if freed:
+            label = dict(
+                self.env["qs.stock.lot.hold.decision"]._fields["decision_type"]
+                ._description_selection(self.env)
+            )[decision_type]
+            freed._qs_notify_freed_reservation(reason=f"{label}: {reason}")
         return res
 
     @api.model

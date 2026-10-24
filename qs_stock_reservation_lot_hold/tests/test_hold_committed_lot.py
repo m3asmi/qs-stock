@@ -136,10 +136,87 @@ class TestHoldCommittedLot(BaseCommon):
         stock_user = new_test_user(
             self.env, login="qs_hold_stock_user", groups="stock.group_stock_user"
         )
+        self._customer_return(lot, stock_user)
+        self.assertEqual(lot.qs_hold_state, "blocked")
+        self._assert_freed_and_recorded(commitment, lot, "Customer return.")
+
+    def test_return_in_another_company_leaves_commitment_alone(self):
+        """A customer return in company A blocks a lot shared with company B
+        but deletes A's lines only: B's commitment keeps its reservation and
+        records nothing."""
+        company_a = self.env.company
+        company_b = self.env["res.company"].create({"name": "QS Hold Company B"})
+        stock_b = self.env["stock.warehouse"].search(
+            [("company_id", "=", company_b.id)], limit=1
+        ).lot_stock_id
+        lot = self.env["stock.lot"].create(
+            {
+                "name": "LOT-SHARED",
+                "product_id": self.product.id,
+                "company_id": False,
+                "removal_date": fields.Datetime.now() + timedelta(days=30),
+            }
+        )
+        self.env["stock.quant"]._update_available_quantity(
+            self.product, stock_b, 10, lot_id=lot
+        )
+        committer_b = new_test_user(
+            self.env,
+            login="qs_hold_committer_b",
+            groups="qs_stock_reservation.group_stock_commitment",
+            company_id=company_b.id,
+            company_ids=[Command.set([company_a.id, company_b.id])],
+        )
+        commitment = (
+            self.env["qs.stock.commitment"]
+            .with_user(committer_b)
+            .with_company(company_b)
+            .create(
+                {
+                    "line_ids": [
+                        Command.create(
+                            {
+                                "product_id": self.product.id,
+                                "lot_id": lot.id,
+                                "location_id": stock_b.id,
+                                "quantity": 4,
+                            }
+                        )
+                    ],
+                }
+            )
+        )
+        commitment.action_commit()
+        self.assertEqual(commitment.company_id, company_b)
+        # A count in B leaves 2: Odoo frees part of B's commitment, now short.
+        quant = self.env["stock.quant"].search(
+            [("lot_id", "=", lot.id), ("location_id", "=", stock_b.id)]
+        ).with_company(company_b)
+        quant.inventory_quantity = 2
+        quant.action_apply_inventory()
+        commitment.line_ids.invalidate_recordset()
+        self.assertEqual(commitment.line_ids.reserved_quantity, 2)
+        stock_user_a = new_test_user(
+            self.env, login="qs_hold_stock_user_a", groups="stock.group_stock_user"
+        )
+        self._customer_return(lot, stock_user_a)
+        self.assertEqual(lot.qs_hold_state, "blocked")
+        commitment.invalidate_recordset()
+        commitment.line_ids.invalidate_recordset()
+        # Not freed by A's return, and not told it was.
+        self.assertEqual(commitment.line_ids.reserved_quantity, 2)
+        self.assertNotIn(
+            "Customer return.", " ".join(commitment.message_ids.mapped("body"))
+        )
+
+    def _customer_return(self, lot, user):
+        """Validate, as ``user``, a return of one unit of the lot from a
+        customer into the stock of the current company: qs_lot_hold blocks it
+        for the user's companies."""
         customers = self.env.ref("stock.stock_location_customers")
         move = (
             self.env["stock.move"]
-            .with_user(stock_user)
+            .with_user(user)
             .create(
                 {
                     "product_id": self.product.id,
@@ -164,8 +241,6 @@ class TestHoldCommittedLot(BaseCommon):
         )
         move._action_done()
         self.assertEqual(move.state, "done")
-        self.assertEqual(lot.qs_hold_state, "blocked")
-        self._assert_freed_and_recorded(commitment, lot, "Customer return.")
 
     def test_cron_skips_committed_lot(self):
         committed_lot = self._stocked_lot("LOT-COMMITTED")

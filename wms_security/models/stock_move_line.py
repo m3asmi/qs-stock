@@ -52,7 +52,14 @@ class StockMoveLine(models.Model):
     _inherit = "stock.move.line"
 
     def _wms_3pl_lines(self):
-        return self.filtered(lambda line: line.company_id.wms_3pl)
+        """Les lignes qui touchent une société 3PL : la leur, ou celle d'un de
+        leurs emplacements, dont le cœur réécrit les quants sans vérifier la
+        cohérence des sociétés."""
+        return self.filtered(
+            lambda line: line.company_id.wms_3pl
+            or line.location_id.company_id.wms_3pl
+            or line.location_dest_id.company_id.wms_3pl
+        )
 
     @api.model
     def _wms_companies_to_create(self, vals_list):
@@ -117,13 +124,10 @@ class StockMoveLine(models.Model):
             .browse([vals[key] for key in ("package_id", "result_package_id") if vals.get(key)])
             .location_id
         )
-        companies = (
-            done.company_id
-            | done.location_id.company_id
-            | done.location_dest_id.company_id
-            | locations.company_id
-        )
-        if not done or not any(company.wms_3pl for company in companies):
+        if not done or not (
+            done._wms_3pl_lines()
+            or any(company.wms_3pl for company in locations.company_id)
+        ):
             return
         if _DONE_STOCK_FIELDS.intersection(vals) or (
             "quantity" in vals

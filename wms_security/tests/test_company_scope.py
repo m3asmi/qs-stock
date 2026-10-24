@@ -169,6 +169,21 @@ class TestCompanyScope(TransactionCase):
                 {"location_dest_id": self._stock(self.company_3pl).id}
             )
 
+    def test_line_on_a_done_move_outside_3pl_cannot_reach_a_3pl_location(self):
+        move = self._done_line(self.company_other).move_id
+        both = self.company_3pl | self.company_other
+        lines = self._as_storekeeper(self.env["stock.move.line"], both)
+        with self.assertRaisesRegex(AccessError, MESSAGE):
+            lines.create(
+                {
+                    "move_id": move.id,
+                    "product_id": self.product.id,
+                    "quantity": 1.0,
+                    "location_id": self.supplier.id,
+                    "location_dest_id": self._stock(self.company_3pl).id,
+                }
+            )
+
     def test_done_line_outside_3pl_cannot_take_a_3pl_quant(self):
         stock = self._stock(self.company_3pl)
         self.env["stock.quant"]._update_available_quantity(self.product, stock, 10)

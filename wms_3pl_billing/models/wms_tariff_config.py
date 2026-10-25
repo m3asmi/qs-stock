@@ -209,6 +209,8 @@ class WmsTariffConfig(models.Model):
     )
 
     # ── Display name ───────────────────────────────────────────────────────
+    @api.depends("tariff_model", "contract_id.name")
+    @api.depends_context("lang")
     def _compute_display_name(self):
         # The tariff model's label in the user's language
         labels = dict(self._fields["tariff_model"]._description_selection(self.env))

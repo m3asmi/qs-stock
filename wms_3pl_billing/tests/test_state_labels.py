@@ -60,3 +60,15 @@ class TestStateLabels(TestWmsInvoiceGenerationBase):
             config.with_context(lang="fr_FR").display_name,
             f"{self.contract.name} / Entreposage (palette/mois)",
         )
+
+    def test_tariff_config_name_follows_each_reader_language(self):
+        """A name read in one language is not served to a reader of another."""
+        config = self.env["wms.tariff.config"].search(
+            [("contract_id", "=", self.contract.id), ("tariff_model", "=", "storage")], limit=1
+        )
+        english = config.with_context(lang="en_US").display_name
+        self.assertEqual(
+            config.with_context(lang="fr_FR").display_name,
+            f"{self.contract.name} / Entreposage (palette/mois)",
+        )
+        self.assertNotEqual(english, config.with_context(lang="fr_FR").display_name)

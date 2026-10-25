@@ -111,10 +111,14 @@ msgstr "Palettes"
 #. module: wms_reception_valuation
 #. odoo-python
 #: code:addons/wms_reception_valuation/models/wms_pallet.py:0
-#: model_terms:ir.ui.view,arch_db:wms_reception_valuation.wms_pallet_view_form_picking
 #: model_terms:ir.ui.view,arch_db:wms_reception_valuation.wms_pallet_view_search_picking
 msgid "Reception"
 msgstr "Réception"
+
+#. module: wms_reception_valuation
+#: model_terms:ir.ui.view,arch_db:wms_reception_valuation.wms_pallet_view_form_picking
+msgid "<span class=\"o_stat_text\">Reception</span>"
+msgstr "<span class=\"o_stat_text\">Réception</span>"
 
 #. module: wms_reception_valuation
 #: model:ir.model.fields,field_description:wms_reception_valuation.field_stock_picking__wms_valeur_saisie

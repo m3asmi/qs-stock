@@ -1,6 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 from odoo import api, fields, models
+from odoo.tools import format_datetime
 
 
 class TierReview(models.Model):
@@ -31,3 +32,15 @@ class TierReview(models.Model):
                 if record and hasattr(record, "_get_company"):
                     company = record._get_company()
             review.company_id = company
+
+    @api.depends_context("tz", "lang")
+    def _compute_reviewed_formated_date(self):
+        # OCA affiche la date au format ISO (« 2026-10-24 14:32:00 », recette
+        # MKZ du 24 octobre 2026) : elle suit ici la langue du lecteur.
+        tz = self.env.context.get("tz") or self.env.user.partner_id.tz or "UTC"
+        for review in self:
+            review.reviewed_formated_date = (
+                format_datetime(self.env, review.reviewed_date, tz=tz, dt_format="short")
+                if review.reviewed_date
+                else False
+            )

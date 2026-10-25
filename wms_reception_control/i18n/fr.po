@@ -48,6 +48,16 @@ msgid "Finish the control sheet"
 msgstr "Terminer la fiche de contrôle"
 
 #. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__stock_picking__wms_reception_next_step__await_approval
+msgid "Await the approval"
+msgstr "Attendre l'approbation"
+
+#. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__stock_picking__wms_reception_next_step__validate
+msgid "Validate the reception"
+msgstr "Valider la réception"
+
+#. module: wms_reception_control
 #. odoo-python
 #: code:addons/wms_reception_control/models/stock_picking.py:0
 msgid "Reception Control"

@@ -21,7 +21,7 @@
                         type="object"
                         string="Ouvrir la fiche de contrôle"
                         class="btn-primary"
-                        invisible="wms_reception_next_step != 'finish_control'"/>
+                        invisible="wms_reception_next_step not in ('finish_control', 'await_approval', 'validate')"/>
                 <!-- Les étiquettes des palettes annoncées ou contrôlées. -->
                 <button name="action_wms_print_pallet_labels"
                         type="object"
@@ -87,6 +87,19 @@
                     contrôle, demandez la validation, puis validez la
                     réception. Les lignes d'opérations naissent du contrôle à
                     la validation.
+                </div>
+                <div class="alert alert-info mb-0" role="status"
+                     invisible="wms_reception_next_step != 'await_approval'">
+                    <strong>Étape suivante :</strong> la validation est
+                    demandée ; elle attend l'approbation du valideur indiqué
+                    dans les validations de la réception. Une fois approuvée,
+                    validez la réception.
+                </div>
+                <div class="alert alert-info mb-0" role="status"
+                     invisible="wms_reception_next_step != 'validate'">
+                    <strong>Étape suivante :</strong> la validation est
+                    approuvée : cliquez sur « Valider » pour recevoir les
+                    palettes contrôlées.
                 </div>
             </xpath>
         </field>

@@ -22,6 +22,7 @@ import logging
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.tools import format_date
 
 _logger = logging.getLogger(__name__)
 
@@ -98,13 +99,15 @@ class WmsRelayReview(models.Model):
         return super().write(vals)
 
     @api.depends("date")
+    @api.depends_context("lang")
     def _compute_display_name(self):
         # Sans nom propre, le titre serait « wms.relay.review,1 » (recette
-        # MKZ) : une revue par société et par jour, nommée par son jour.
+        # MKZ) : une revue par société et par jour, nommée par son jour, au
+        # format de la langue du lecteur.
         for review in self:
             review.display_name = _(
                 "Revue des zones relais du %(date)s",
-                date=fields.Date.to_string(review.date),
+                date=format_date(self.env, review.date),
             )
 
     @api.depends("line_ids")

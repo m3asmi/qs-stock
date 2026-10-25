@@ -138,4 +138,10 @@ class TestRelayReviewDailyOnce(TestWmsRelayZoneBase):
         )
         self.assertEqual(len(review), 1)
         self.assertNotIn("wms.relay.review", review.display_name)
-        self.assertIn(fields.Date.to_string(review.date), review.display_name)
+        # Le jour au format de la langue du lecteur, pas en ISO (recette MKZ
+        # du 24 octobre 2026).
+        self.env["res.lang"]._activate_lang("fr_FR")
+        self.assertEqual(
+            review.with_context(lang="fr_FR").display_name,
+            "Revue des zones relais du %s" % review.date.strftime("%d/%m/%Y"),
+        )

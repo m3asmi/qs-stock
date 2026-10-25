@@ -4,6 +4,7 @@ import logging
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
+from odoo.tools import format_date
 
 _logger = logging.getLogger(__name__)
 
@@ -206,7 +207,7 @@ class WmsZoneDerogation(models.Model):
             )
 
     @api.depends("pallet_ref", "product_id", "location_id", "derogation_datetime")
-    @api.depends_context("tz", "uid")
+    @api.depends_context("tz", "uid", "lang")
     def _compute_display_name(self):
         # Sans nom propre, le titre serait « wms.zone.derogation,5 » (recette
         # MKZ) : la palette ou l'article, l'emplacement, le jour.
@@ -221,7 +222,8 @@ class WmsZoneDerogation(models.Model):
                 local = fields.Datetime.context_timestamp(
                     derog, derog.derogation_datetime
                 )
-                parts.append(fields.Date.to_string(local.date()))
+                # Le jour au format de la langue du lecteur, pas en ISO.
+                parts.append(format_date(self.env, local.date()))
             derog.display_name = " — ".join(parts)
 
     @api.depends("state", "user_id", "company_id.wms_derogation_two_hands")

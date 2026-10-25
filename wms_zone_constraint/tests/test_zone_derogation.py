@@ -928,7 +928,11 @@ class TestZoneDerogationWizard(TestZoneDerogationBase):
         self.assertIn(self.product_fish.display_name, name)
         self.assertIn(self.loc_zone_produce.display_name, name)
         day = fields.Datetime.context_timestamp(derog, derog.derogation_datetime)
-        self.assertIn(fields.Date.to_string(day.date()), name)
+        # Le jour au format de la langue du lecteur, pas en ISO (recette MKZ
+        # du 24 octobre 2026).
+        self.env["res.lang"]._activate_lang("fr_FR")
+        french = derog.with_context(lang="fr_FR").display_name
+        self.assertTrue(french.endswith(" — " + day.strftime("%d/%m/%Y")), french)
 
     def test_62_wizard_button_gated_like_its_model(self):
         """Le bouton de l'assistant n'est offert qu'aux profils que l'ACL autorise.

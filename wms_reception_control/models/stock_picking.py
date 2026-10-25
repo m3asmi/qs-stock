@@ -50,6 +50,8 @@ class StockPicking(models.Model):
         selection=[
             ("control", "Control the reception"),
             ("finish_control", "Finish the control sheet"),
+            ("await_approval", "Await the approval"),
+            ("validate", "Validate the reception"),
         ],
         string="Next Step",
         compute="_compute_wms_reception_guidance",
@@ -145,8 +147,16 @@ class StockPicking(models.Model):
             stage = picking.wms_reception_stage
             if stage == "announced":
                 picking.wms_reception_next_step = "control"
-            elif stage in ("at_dock", "to_approve"):
+            elif stage == "at_dock":
                 picking.wms_reception_next_step = "finish_control"
+            elif stage == "to_approve":
+                # Le bandeau suit le circuit (recette MKZ du 24 octobre
+                # 2026) : approbation attendue, puis la réception à valider.
+                picking.wms_reception_next_step = (
+                    "validate"
+                    if picking.validation_status == "validated"
+                    else "await_approval"
+                )
             else:
                 picking.wms_reception_next_step = False
 

@@ -473,6 +473,48 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             self.wms_swap_reason = False
         return move_lines_dic
 
+    def _wms_announced_lot_rank(self, move):
+        """Rang d'un mouvement pour le lot scanné : celui qui l'annonce, puis un
+        mouvement sans lot annoncé, puis les autres."""
+        return (
+            move.wms_announced_lot_id != self.lot_id,
+            bool(move.wms_announced_lot_id),
+        )
+
+    def _get_candidate_stock_move_lines(self, moves_todo, sml_vals):
+        """Seules les lignes du mouvement qui annonce le lot scanné, s'il y en a.
+
+        ``stock_barcodes`` remplit les lignes en attente dans l'ordre des
+        mouvements, et répartit un surplus sur les suivantes : sur une palette
+        déjà posée, le lot scanné se comptait sur la ligne du premier mouvement
+        de l'article, ou débordait sur celle d'un autre lot annoncé. Aucune
+        ligne du mouvement du lot : une ligne nouvelle lui est rattachée
+        (``create_new_stock_move_line``). Sans mouvement qui l'annonce, les
+        mouvements sans lot annoncé passent d'abord.
+        """
+        lines = super()._get_candidate_stock_move_lines(moves_todo, sml_vals)
+        if not self.lot_id or len(moves_todo) < 2:
+            return lines
+        announcing = moves_todo.filtered(
+            lambda move: move.wms_announced_lot_id == self.lot_id
+        )
+        if announcing:
+            return lines.filtered(lambda line: line.move_id in announcing)
+        return lines.sorted(lambda line: self._wms_announced_lot_rank(line.move_id))
+
+    def create_new_stock_move_line(self, moves_todo, available_qty):
+        """Rattacher la ligne nouvelle au mouvement qui annonce le lot scanné.
+
+        ``stock_barcodes`` la rattache au premier mouvement de l'article. Un
+        listing pose un mouvement par (article, lot) annoncé
+        (``wms_reception_listing``) : chaque lot scanné y était compté sur le
+        premier, les autres restaient attendus (recette MKZ du 25 octobre
+        2026).
+        """
+        if self.lot_id and len(moves_todo) > 1:
+            moves_todo = moves_todo.sorted(self._wms_announced_lot_rank)
+        return super().create_new_stock_move_line(moves_todo, available_qty)
+
     def _wms_take_whole_pallet(self, quants):
         """Prendre chaque lot de la palette comme un scan de ce lot, pour tout
         son contenu ; ``False`` si l'un n'est pas pris, comme ``stock_barcodes``.

@@ -2,9 +2,11 @@
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 from datetime import timedelta
 
+from lxml import etree
+
 from odoo import Command, fields
 from odoo.exceptions import UserError
-from odoo.tests import new_test_user, tagged
+from odoo.tests import Form, new_test_user, tagged
 
 from odoo.addons.base.tests.common import BaseCommon
 
@@ -458,3 +460,19 @@ class TestStockCommitmentEngagement(BaseCommon):
         self.assertEqual(self._quant_reserved(self.product, self.lot_a), 60)
         commitment.action_release()
         self.assertEqual(self._quant_reserved(self.product, self.lot_a), 0)
+
+    def test_availability_row_opens_read_only_form(self):
+        """A row of the availability list opens its line in a form that refuses create,
+        edit and delete (level 1 of 25 October 2026: without it a row opened nothing)."""
+        action = self.env.ref("qs_stock_reservation.qs_stock_commitment_availability_action")
+        self.assertEqual(action.view_mode.split(","), ["list", "form"])
+        Availability = self.env["qs.stock.commitment.availability"]
+        arch = etree.fromstring(Availability.get_view(view_type="form")["arch"])
+        for flag in ("create", "edit", "delete"):
+            self.assertEqual(arch.get(flag), "false", flag)
+        self._stock(self.product, 100, self.lot_a)
+        self._commitment([(self.product, 60, self.lot_a)]).action_commit()
+        form = Form(self._availability(self.product, self.lot_a))
+        self.assertEqual(form.lot_id, self.lot_a)
+        self.assertEqual(form.committed_qty, 60)
+        self.assertEqual(form.available_qty, 40)

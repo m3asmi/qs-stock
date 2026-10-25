@@ -20,6 +20,33 @@
         </field>
     </record>
 
+    <!-- A row of the list opens its line, read only. -->
+    <record id="qs_stock_commitment_availability_view_form" model="ir.ui.view">
+        <field name="name">qs.stock.commitment.availability.form</field>
+        <field name="model">qs.stock.commitment.availability</field>
+        <field name="arch" type="xml">
+            <form create="false" edit="false" delete="false">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="product_id" />
+                            <field name="lot_id" />
+                            <field name="location_id" />
+                            <field name="company_id" groups="base.group_multi_company" />
+                        </group>
+                        <group>
+                            <field name="physical_qty" />
+                            <field name="committed_qty" />
+                            <field name="other_reserved_qty" />
+                            <field name="available_qty" />
+                            <field name="uom_id" />
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
     <record id="qs_stock_commitment_availability_view_search" model="ir.ui.view">
         <field name="name">qs.stock.commitment.availability.search</field>
         <field name="model">qs.stock.commitment.availability</field>
@@ -52,7 +79,7 @@
     <record id="qs_stock_commitment_availability_action" model="ir.actions.act_window">
         <field name="name">Committed Stock Availability</field>
         <field name="res_model">qs.stock.commitment.availability</field>
-        <field name="view_mode">list</field>
+        <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="qs_stock_commitment_availability_view_search" />
     </record>
 

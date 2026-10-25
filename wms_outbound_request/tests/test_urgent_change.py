@@ -233,6 +233,36 @@ class TestUrgentChange(OutboundRequestCase):
             )
         self.assertFalse(request.urgent_change_ids)
 
+    def test_the_availability_keeps_its_own_reservation_not_another_one(self):
+        """Audit logistics, point 4 : les 25 cartons qu'une autre sortie réserve
+        ne sont pas disponibles ; les 5 que ce bon réserve lui restent acquis."""
+        request = self._generated_request()
+        other = self._make_request()
+        rows = [
+            list(HEADER),
+            ["REF-S", "PS-082", "Article S", 25, "carton", "", "", ""],
+        ]
+        self._import(other, rows)
+        other.action_generate_picking()
+        line_s = self._line(request, self.product_shared)
+        with self.assertRaisesRegex(UserError, "has 5 carton"):
+            self._propose(
+                request,
+                line_ids=[
+                    Command.create({"request_line_id": line_s.id, "new_quantity": 6})
+                ],
+            )
+        line_a = self._line(request, self.product_a)
+        change = self._propose(
+            request,
+            line_ids=[
+                Command.create({"request_line_id": line_a.id, "new_quantity": 11})
+            ],
+        )
+        change.with_user(self.approver).action_approve()
+        self.assertEqual(change.state, "applied")
+        self.assertEqual(self._line(request, self.product_shared).quantity, 5)
+
     def test_a_change_that_changes_nothing_is_refused(self):
         request = self._generated_request()
         with self.assertRaises(UserError):

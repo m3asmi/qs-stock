@@ -197,6 +197,24 @@ class TestStockCommitment(BaseCommon):
         commitment.action_cancel()
         self.assertEqual(commitment.state, "cancelled")
 
+    def test_commitment_group_deletes_draft_or_cancelled(self):
+        # Acceptance replay of 25 October 2026: no group could delete a commitment.
+        as_committer = self.env(user=self.committer)
+        draft = self._commitment(env=as_committer)
+        cancelled = self._commitment(env=as_committer)
+        cancelled.action_cancel()
+        committed = self._commitment(env=as_committer)
+        committed.action_commit()
+        (draft | cancelled).unlink()
+        self.assertFalse((draft | cancelled).exists())
+        with self.assertRaisesRegex(UserError, "draft or cancelled"):
+            committed.unlink()
+        self.assertTrue(committed.exists())
+        other = self._commitment(env=as_committer)
+        with self.assertRaises(AccessError):
+            other.with_user(self.stock_manager).unlink()
+        self.assertTrue(other.exists())
+
     def test_stock_user_reads_only(self):
         commitment = self._commitment()
         as_user = commitment.with_user(self.stock_user)

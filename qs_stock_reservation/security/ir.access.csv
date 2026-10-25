@@ -1,6 +1,6 @@
 id,name,model_id,group_id/id,operation,domain
 access_commitment_stock_user,stock.commitment.stock.user,qs.stock.commitment,stock.group_stock_user,r,
-access_commitment_commitment_user,stock.commitment.commitment.user,qs.stock.commitment,qs_stock_reservation.group_stock_commitment,cru,
+access_commitment_commitment_user,stock.commitment.commitment.user,qs.stock.commitment,qs_stock_reservation.group_stock_commitment,crud,
 access_commitment_stock_manager,stock.commitment.stock.manager,qs.stock.commitment,stock.group_stock_manager,ru,
 access_commitment_line_stock_user,stock.commitment.line.stock.user,qs.stock.commitment.line,stock.group_stock_user,r,
 access_commitment_line_commitment_user,stock.commitment.line.commitment.user,qs.stock.commitment.line,qs_stock_reservation.group_stock_commitment,crud,

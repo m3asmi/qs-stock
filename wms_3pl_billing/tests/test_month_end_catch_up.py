@@ -416,6 +416,270 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
         result = self._run("2026-09-02")
         self.assertEqual((result["created_count"], result["error_count"]), (0, 0))
 
+    def test_a_cancelled_draft_of_an_older_month_is_rebuilt_once(self):
+        """Juillet et août facturés ; le brouillon de juillet, qui attendait
+        son approbation, est annulé après la facture d'août : le 1er octobre
+        refait juillet, puis facture septembre, dans cet ordre ; une seconde
+        exécution ne refait rien."""
+        self._run("2026-07-01")
+        self._run("2026-08-01")
+        self._run("2026-09-01")
+        self.env["account.move"].search(
+            [
+                ("x_wms_contract_id", "=", self.contract.id),
+                ("x_wms_period_start", "=", JULY),
+            ]
+        ).button_cancel()
+
+        result = self._run("2026-10-01")
+
+        self.assertEqual((result["created_count"], result["error_count"]), (2, 0))
+        self.assertEqual(self._billed_months(), [JUNE, AUGUST, JULY, SEPTEMBER])
+        rebuilt = self.env["account.move"].search(
+            [
+                ("x_wms_contract_id", "=", self.contract.id),
+                ("x_wms_period_start", "=", JULY),
+                ("state", "!=", "cancel"),
+            ]
+        )
+        self.assertEqual(rebuilt.invoice_line_ids.quantity, 21.0)
+        result = self._run("2026-10-01")
+        self.assertEqual((result["created_count"], result["error_count"]), (0, 0))
+        self.assertEqual(self._billed_months(), [JUNE, AUGUST, JULY, SEPTEMBER])
+
+    def test_a_cancelled_older_month_keeps_the_contract_from_archiving(self):
+        """Fini le 31 août et facturé jusque-là, le brouillon de juillet
+        annulé : l'archivage attend que la fin de mois refasse juillet."""
+        self.contract.write({"wms_date_end": datetime.date(2026, 8, 31)})
+        self._run("2026-08-01")
+        self._run("2026-09-01")
+        self.env["account.move"].search(
+            [
+                ("x_wms_contract_id", "=", self.contract.id),
+                ("x_wms_period_start", "=", JULY),
+            ]
+        ).button_cancel()
+
+        with self.assertRaisesRegex(UserError, "cannot be archived"):
+            self.contract.sudo(False).action_archive()
+        self.assertTrue(self.contract.active)
+
+        self._run("2026-09-02")
+        self.contract.sudo(False).action_archive()
+        self.assertFalse(self.contract.active)
+
+    def test_a_cancelled_month_of_late_items_only_is_not_left_pending(self):
+        """Prestations seules, fini le 31 août : juin facture sa prestation,
+        juillet une seconde prestation de juin saisie en retard. Les deux
+        brouillons annulés, le 1er octobre refait juin avec les deux
+        prestations ; juillet, qui n'avait rien de son mois, ne reste pas à
+        refaire, et le contrat s'archive."""
+        contract = self._services_only("QA Cancelled late only")
+        contract.wms_date_end = datetime.date(2026, 8, 31)
+        film = self._catalog("QA_CANC_LATE_FILM", "Filmage")
+        self._service_line(contract, film, 40.0)
+        first = self._service_event(contract, film, date=datetime.date(2026, 6, 5))
+        self._run("2026-07-01")
+        late = self._service_event(contract, film, date=datetime.date(2026, 6, 20))
+        self._run("2026-08-01")
+        self._run("2026-09-01")
+        self.assertEqual(self._billed_months(contract), [JUNE, JULY])
+        self.env["account.move"].search(
+            [("x_wms_contract_id", "=", contract.id)]
+        ).button_cancel()
+
+        self._run("2026-10-01")
+
+        self.assertEqual(self._billed_months(contract), [JUNE])
+        june = (first | late).invoice_line_id.move_id
+        self.assertEqual(june.x_wms_period_start, JUNE)
+        self.assertEqual(len(june), 1)
+        self.assertFalse(
+            contract._wms_cancelled_processed_months(datetime.date(2026, 8, 31))
+        )
+        contract.sudo(False).action_archive()
+        self.assertFalse(contract.active)
+
+    def test_a_cancelled_older_month_of_late_items_only_is_rebuilt(self):
+        """Le même contrat, juillet seul annulé après août : le 2 septembre
+        refait juillet avec la prestation de juin arrivée en retard, et le
+        contrat s'archive."""
+        contract = self._services_only("QA Cancelled late alone")
+        contract.wms_date_end = datetime.date(2026, 8, 31)
+        film = self._catalog("QA_CANC_ALONE_FILM", "Filmage")
+        self._service_line(contract, film, 40.0)
+        self._service_event(contract, film, date=datetime.date(2026, 6, 5))
+        self._run("2026-07-01")
+        late = self._service_event(contract, film, date=datetime.date(2026, 6, 20))
+        self._run("2026-08-01")
+        self._run("2026-09-01")
+        self.env["account.move"].search(
+            [
+                ("x_wms_contract_id", "=", contract.id),
+                ("x_wms_period_start", "=", JULY),
+            ]
+        ).button_cancel()
+
+        self._run("2026-09-02")
+
+        self.assertEqual(self._billed_months(contract), [JUNE, JULY])
+        self.assertEqual(late.invoice_line_id.move_id.x_wms_period_start, JULY)
+        self.assertEqual(late.invoice_line_id.wms_origin_month, JUNE)
+        contract.sudo(False).action_archive()
+        self.assertFalse(contract.active)
+
+    def test_a_cancelled_month_whose_services_were_rebilled_is_not_pending(self):
+        """Prestations seules, fini le 31 août : juin facturé, son brouillon
+        annulé, sa prestation refacturée en retard par la facture d'août.
+        Juin n'a plus rien à facturer : il n'est pas à refaire, et le
+        contrat s'archive."""
+        contract = self._services_only("QA Cancelled rebilled")
+        contract.wms_date_end = datetime.date(2026, 8, 31)
+        film = self._catalog("QA_CANC_REBILL_FILM", "Filmage")
+        self._service_line(contract, film, 40.0)
+        event = self._service_event(contract, film, date=datetime.date(2026, 6, 5))
+        self._run("2026-07-01")
+        self._run("2026-08-01")
+        self.env["account.move"].search(
+            [("x_wms_contract_id", "=", contract.id)]
+        ).button_cancel()
+        august = self._generate(contract, (AUGUST, datetime.date(2026, 8, 31)))
+        self.assertEqual(event.invoice_line_id.move_id, august)
+
+        self.assertFalse(
+            contract._wms_cancelled_processed_months(datetime.date(2026, 8, 31))
+        )
+        contract.sudo(False).action_archive()
+        self.assertFalse(contract.active)
+
+    def test_a_cancelled_month_of_an_untracked_late_line_stays_to_redo(self):
+        """Une ligne d'un mois d'origine que _wms_has_late_items ne retrouve
+        pas (un dépassement reporté ; ici l'entreposage, rattaché à juin) :
+        juillet annulé après août reste à refaire."""
+        self._run("2026-07-01")
+        self._run("2026-08-01")
+        self._run("2026-09-01")
+        july = self.env["account.move"].search(
+            [
+                ("x_wms_contract_id", "=", self.contract.id),
+                ("x_wms_period_start", "=", JULY),
+            ]
+        )
+        july.button_cancel()
+        # Le mois d'origine est un champ verrouillé de la preuve financière :
+        # le test pose directement l'état qu'il veut lire.
+        self.env.cr.execute(
+            "UPDATE account_move_line SET wms_origin_month = %s WHERE id IN %s",
+            (JUNE, tuple(july.invoice_line_ids.ids)),
+        )
+        july.invoice_line_ids.invalidate_recordset(["wms_origin_month"])
+        self.assertEqual(july.invoice_line_ids.mapped("wms_origin_month"), [JUNE])
+
+        self.assertEqual(
+            self.contract._wms_cancelled_processed_months(
+                datetime.date(2026, 8, 31)
+            ),
+            [(JULY, datetime.date(2026, 7, 31))],
+        )
+
+    def test_a_cancelled_month_stays_pending_until_month_end_redoes_it(self):
+        """Juillet annulé après août : il reste à refaire tant que la fin de
+        mois ne l'a pas refait ; refait, sa facture annulée le note. La
+        facture qui le remplace, annulée à son tour, le laisse à refaire."""
+        self._run("2026-07-01")
+        self._run("2026-08-01")
+        self._run("2026-09-01")
+        july = self.env["account.move"].search(
+            [
+                ("x_wms_contract_id", "=", self.contract.id),
+                ("x_wms_period_start", "=", JULY),
+            ]
+        )
+        july.button_cancel()
+        july_month = [(JULY, datetime.date(2026, 7, 31))]
+        last = datetime.date(2026, 8, 31)
+        self.assertFalse(july.x_wms_month_redone)
+        self.assertEqual(self.contract._wms_cancelled_processed_months(last), july_month)
+        # Personne ne cache un mois à la fin de mois.
+        with self.assertRaisesRegex(UserError, "month-end billing records"):
+            july.sudo(False).write({"x_wms_month_redone": True})
+
+        # Ni par une valeur par défaut du contexte : aucune facture ne naît
+        # refaite.
+        with freeze_time("2026-09-02 10:00:00"):
+            self.Contract.with_context(
+                default_x_wms_month_redone=True
+            ).action_wms_billing_month_end()
+
+        self.assertTrue(july.x_wms_month_redone)
+        self.assertFalse(self.contract._wms_cancelled_processed_months(last))
+        replacement = self.env["account.move"].search(
+            [
+                ("x_wms_contract_id", "=", self.contract.id),
+                ("x_wms_period_start", "=", JULY),
+                ("state", "!=", "cancel"),
+            ]
+        )
+        self.assertEqual(len(replacement), 1)
+        self.assertFalse(replacement.x_wms_month_redone)
+        replacement.button_cancel()
+        self.assertEqual(self.contract._wms_cancelled_processed_months(last), july_month)
+
+    def test_a_cancelled_month_left_with_nothing_to_bill_is_not_pending(self):
+        """A fini le 15 juillet, B dès le 16 facture le forfait de juillet ; la
+        facture de juillet de A ne porte qu'un dépassement. Les brouillons de
+        juin et de juillet de A annulés, la fin de mois refait juin ; juillet
+        n'a plus rien à facturer : il n'est pas repris à l'exécution suivante,
+        rien n'est facturé deux fois, et A s'archive."""
+        ending, later, _drafts = self._successive_contracts(
+            "QA Cancelled nothing left", ("wms_forfait",)
+        )
+        self._run_without_overflow("2026-07-01")
+        line_class = type(self.env["contract.line"])
+        with patch.object(line_class, "_wms_forfait_overflow", return_value=3.0):
+            self._run("2026-08-01")
+        both = ending | later
+        cancelled = self.env["account.move"].search(
+            [("x_wms_contract_id", "=", ending.id)]
+        )
+        self.assertEqual(
+            sorted(cancelled.mapped("x_wms_period_start")), [JUNE, JULY]
+        )
+        july_of_a = cancelled.filtered(lambda move: move.x_wms_period_start == JULY)
+        self.assertTrue(july_of_a.invoice_line_ids)
+        self.assertFalse(
+            july_of_a.invoice_line_ids.filtered(
+                lambda line: line.wms_forfait_portion == "forfait"
+            )
+        )
+        self.assertEqual(
+            self._month_lines(both, JULY, "wms_forfait").move_id.x_wms_contract_id,
+            later,
+        )
+        cancelled.button_cancel()
+        july_end = datetime.date(2026, 7, 31)
+        self.assertEqual(
+            ending._wms_cancelled_processed_months(july_end),
+            [(JUNE, datetime.date(2026, 6, 30)), (JULY, july_end)],
+        )
+
+        result = self._run_without_overflow("2026-08-02")
+
+        self.assertEqual(result["error_count"], 0)
+        self.assertEqual(self._billed_months(ending), [JUNE])
+        self.assertFalse(ending._wms_cancelled_processed_months(july_end))
+        result = self._run_without_overflow("2026-08-02")
+        self.assertEqual((result["created_count"], result["error_count"]), (0, 0))
+        self.assertEqual(self._billed_months(ending), [JUNE])
+        june_forfait = self._month_lines(both, JUNE, "wms_forfait")
+        self.assertEqual(june_forfait.move_id.x_wms_contract_id, ending)
+        self.assertEqual(sum(june_forfait.mapped("price_subtotal")), FORFAIT)
+        july_forfait = self._month_lines(both, JULY, "wms_forfait")
+        self.assertEqual(july_forfait.move_id.x_wms_contract_id, later)
+        self.assertEqual(sum(july_forfait.mapped("price_subtotal")), FORFAIT)
+        ending.sudo(False).action_archive()
+        self.assertFalse(ending.active)
+
     def test_a_malformed_invoice_of_the_elapsed_month_is_still_rejected(self):
         """Juin facturé le 1er juillet, sa facture faussée ensuite : une
         seconde exécution du 1er juillet la contrôle et la refuse."""
@@ -624,6 +888,48 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
         self.assertEqual(sum(august_forfait.mapped("price_subtotal")), FORFAIT)
         self.assertEqual(
             later.x_wms_month_end_done_until, datetime.date(2026, 8, 31)
+        )
+
+    def test_cancelled_older_month_of_successive_contracts_stays_with_the_successor(
+        self,
+    ):
+        """A fini le 15 juillet avec une prestation de juillet, B dès le 16 :
+        B facture l'entreposage de juillet en entier. Août facturé, les deux
+        brouillons de juillet annulés : la fin de mois du 1er octobre sait que
+        B refait juillet, et A ne le lui reprend pas."""
+        ending, later, _drafts = self._successive_contracts(
+            "QA Cancelled successive", ("wms_storage",)
+        )
+        film = self._catalog("QA_CANC_SUCC_FILM", "Filmage")
+        self._service_line(ending, film, 40.0)
+        self._service_event(ending, film, date=datetime.date(2026, 7, 10))
+        self._run("2026-07-01")
+        self._run("2026-08-01")
+        self._run("2026-09-01")
+        both = ending | later
+        july_storage = self._month_lines(both, JULY, "wms_storage")
+        self.assertEqual(july_storage.move_id.x_wms_contract_id, later)
+        self.env["account.move"].search(
+            [
+                ("x_wms_contract_id", "in", both.ids),
+                ("x_wms_period_start", "=", JULY),
+            ]
+        ).button_cancel()
+
+        july_end = datetime.date(2026, 7, 31)
+        self.assertTrue(
+            later.with_context(
+                wms_month_end_run_month=SEPTEMBER
+            )._wms_month_end_will_process(JULY, july_end)
+        )
+        self._run("2026-10-01")
+
+        storage = self._month_lines(both, JULY, "wms_storage")
+        self.assertEqual(storage.move_id.x_wms_contract_id, later)
+        self.assertEqual(sum(storage.mapped("quantity")), 3.0)
+        self.assertEqual(
+            self._month_lines(both, JULY, "wms_service").move_id.x_wms_contract_id,
+            ending,
         )
 
     # ── Contrats successifs archivés ──────────────────────────────────────

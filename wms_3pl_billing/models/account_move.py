@@ -413,6 +413,15 @@ class AccountMove(models.Model):
         string="Billing Period End",
         copy=False,
     )
+    # Set by the month-end billing on the cancelled invoices of a month it
+    # processed again, replacement or not: such an invoice no longer leaves
+    # its month to redo (contract._wms_cancelled_processed_months). Written by
+    # the billing alone, as hiding a month from the month-end skips its billing.
+    x_wms_month_redone = fields.Boolean(
+        string="Month Redone by Month-End",
+        readonly=True,
+        copy=False,
+    )
     # Stored and sticky: computed once (install, upgrade, creation), then only
     # ever raised by _wms_mark_needs_approval, never lowered but by the
     # superuser. Recomputed from the lines, it would fall back to False as soon
@@ -561,6 +570,9 @@ class AccountMove(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         identity_fields = ("x_wms_contract_id", "x_wms_period_start", "x_wms_period_end")
+        # No invoice is born redone, whatever its values or a context default
+        # say: the month-end billing marks a cancelled invoice, by write.
+        vals_list = [{**vals, "x_wms_month_redone": False} for vals in vals_list]
         replacements = [
             index
             for index, vals in enumerate(vals_list)
@@ -1691,6 +1703,14 @@ class AccountMove(models.Model):
         if "x_wms_needs_approval" in vals and not self.env.su:
             raise UserError(
                 _("The 3PL approval requirement of an invoice cannot be lifted.")
+            )
+        if (
+            "x_wms_month_redone" in vals
+            and not self.env.su
+            and not has_evidence_write_capability(self)
+        ):
+            raise UserError(
+                _("Only the month-end billing records that it redid a month.")
             )
         # Checked before anything is written: the lines of a month-end draft
         # refuse any other change themselves, whichever invoice's write

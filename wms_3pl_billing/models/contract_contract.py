@@ -370,10 +370,11 @@ class ContractContract(models.Model):
 
         Hors fin de mois (facture produite à la main), oui. Dans une fin de
         mois (``wms_month_end_run_month`` en contexte, son mois révolu), un
-        contrat déjà traité reprend après son dernier mois traité, et un
-        contrat jamais traité ne commence qu'au mois révolu
-        (``_wms_month_end_periods``) : un mois rattrapé avant celui-ci n'est
-        facturé par lui à aucune exécution.
+        contrat déjà traité reprend après son dernier mois traité, et refait
+        d'abord ses mois traités dont la facture est annulée
+        (``_wms_cancelled_processed_months``) ; un contrat jamais traité ne
+        commence qu'au mois révolu (``_wms_month_end_periods``) : un mois
+        rattrapé avant celui-ci n'est facturé par lui à aucune exécution.
         """
         self.ensure_one()
         run_month = self.env.context.get("wms_month_end_run_month")
@@ -381,7 +382,10 @@ class ContractContract(models.Model):
             return True
         last = self._wms_last_processed_month_end()
         if last:
-            return last < period_end
+            return last < period_end or (
+                period_start,
+                period_end,
+            ) in self._wms_cancelled_processed_months(last)
         return period_start >= run_month
 
     def _wms_month_billed_elsewhere(self, period_start, period_end, qty_type):
@@ -914,6 +918,25 @@ class ContractContract(models.Model):
             )
             move = self._generate_invoice_draft(contract, period_start, period_end)
         contract._wms_mark_month_processed(period_end)
+        # Ses factures annulées ne laissent plus le mois à refaire, qu'il ait
+        # produit une facture ou rien (_wms_cancelled_processed_months).
+        # sudo : une facture que l'utilisateur ne lit pas compte quand même.
+        redone = (
+            self.env["account.move"]
+            .sudo()
+            .search(
+                [
+                    ("move_type", "=", "out_invoice"),
+                    ("x_wms_contract_id", "=", contract.id),
+                    ("x_wms_period_start", "=", period_start),
+                    ("x_wms_period_end", "=", period_end),
+                    ("state", "=", "cancel"),
+                    ("x_wms_month_redone", "=", False),
+                ]
+            )
+        )
+        if redone:
+            with_evidence_write_capability(redone).write({"x_wms_month_redone": True})
         return move
 
     def _wms_month_lacks_tariff(self, period_start, period_end):
@@ -943,9 +966,10 @@ class ContractContract(models.Model):
         ne l'a été : la fin de mois ne remonte pas un passé qu'elle n'a jamais
         facturé (contrat repris d'un autre système, début daté d'avant sa mise
         en service) ; un premier mois en échec est repris, la fin de mois
-        notant le contrat traité jusqu'à sa veille. Le dernier mois traité
-        dont la facture a été annulée, sans facture qui la remplace, est
-        refait le premier : aucun mois suivant n'a été traité. Seuls comptent les mois que le contrat couvre
+        notant le contrat traité jusqu'à sa veille. Les mois traités dont la
+        facture a été annulée, sans facture qui la remplace
+        (``_wms_cancelled_processed_months``), sont refaits les premiers,
+        même quand des mois suivants l'ont été. Seuls comptent les mois que le contrat couvre
         ou qui lui laissent des éléments arrivés en retard. Au plus
         ``_WMS_MONTH_END_CATCH_UP_MAX``, les plus anciens : les autres
         attendent l'exécution suivante, et un avertissement nomme le contrat.
@@ -953,9 +977,7 @@ class ContractContract(models.Model):
         self.ensure_one()
         last = self._wms_last_processed_month_end()
         first = last.replace(day=1) + relativedelta(months=1) if last else period_start
-        months = []
-        if last and self._wms_month_invoice_cancelled(last.replace(day=1), last):
-            months.append((last.replace(day=1), last))
+        months = self._wms_cancelled_processed_months(last) if last else []
         # Un autre mois traité, facturé ou non, n'est jamais repris.
         month = first
         while month <= period_start:
@@ -993,6 +1015,53 @@ class ContractContract(models.Model):
             )
             months = months[:limit]
         return months
+
+    def _wms_cancelled_processed_months(self, last):
+        """Les mois traités jusqu'au ``last`` dont la facture a été annulée,
+        sans facture non annulée qui la remplace, du plus ancien au plus
+        récent : la fin de mois les refait, une fois. Une facture annulée
+        qu'elle a déjà refaite (``x_wms_month_redone``) ne compte plus, même
+        si son mois n'a rien produit. Les prestations et la
+        couverture du risque se jugent sur leurs éléments, non sur la facture
+        annulée : le mois compte s'il en reste de non facturés datés jusqu'à
+        sa fin, et non s'ils l'ont été ailleurs depuis l'annulation (refait,
+        il ne produirait aucune facture et resterait à refaire). Toute autre
+        ligne annulée (entreposage, forfait, dépassement reporté) le fait
+        refaire tant que le contrat le couvre."""
+        self.ensure_one()
+        # sudo : une facture que l'utilisateur ne lit pas compte quand même.
+        cancelled = (
+            self.env["account.move"]
+            .sudo()
+            .search(
+                [
+                    ("move_type", "=", "out_invoice"),
+                    ("x_wms_contract_id", "=", self.id),
+                    ("x_wms_period_start", "!=", False),
+                    ("x_wms_period_end", "<=", last),
+                    ("state", "=", "cancel"),
+                    ("x_wms_month_redone", "=", False),
+                ]
+            )
+        )
+        rebuilt_lines = {}
+        for move in cancelled:
+            period = (move.x_wms_period_start, move.x_wms_period_end)
+            rebuilt_lines[period] = rebuilt_lines.get(period, False) or any(
+                line.contract_line_id
+                and line.contract_line_id.qty_type
+                not in ("wms_service", "wms_insurance")
+                for line in move.invoice_line_ids
+            )
+        return [
+            (start, end)
+            for (start, end), rebuilt in sorted(rebuilt_lines.items())
+            if self._wms_month_invoice_cancelled(start, end)
+            and (
+                (rebuilt and self._wms_billing_window(start, end))
+                or self._wms_has_late_items(end + timedelta(days=1))
+            )
+        ]
 
     def _wms_month_invoice_cancelled(self, period_start, period_end):
         """La facture du mois a-t-elle été annulée, sans facture non annulée
@@ -1083,9 +1152,9 @@ class ContractContract(models.Model):
                 continue
             last = contract._wms_last_processed_month_end()
             if end and last:
-                # Le dernier mois dont la facture est annulée sera refait.
-                done = last >= end and not contract._wms_month_invoice_cancelled(
-                    last.replace(day=1), last
+                # Un mois dont la facture est annulée sera refait.
+                done = last >= end and not contract._wms_cancelled_processed_months(
+                    last
                 )
             else:
                 done = bool(end) and end < self._wms_billing_period(today)[0]

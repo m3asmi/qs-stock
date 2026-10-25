@@ -901,7 +901,7 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
             "QA Cancelled successive", ("wms_storage",)
         )
         film = self._catalog("QA_CANC_SUCC_FILM", "Filmage")
-        self._service_line(ending, film, 40.0)
+        self._dated_service_line(ending, film, 40.0)
         self._service_event(ending, film, date=datetime.date(2026, 7, 10))
         self._run("2026-07-01")
         self._run("2026-08-01")

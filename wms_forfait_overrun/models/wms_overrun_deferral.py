@@ -21,9 +21,11 @@ class WmsOverrunDeferral(models.Model):
     _description = "Dépassement reporté (trou dans la série d'Occupation)"
     _order = "date_start desc, id desc"
     _rec_name = "contract_id"
+    _check_company_auto = True
 
     contract_id = fields.Many2one(
         comodel_name="contract.contract",
+        check_company=True,
         string="Contrat",
         required=True,
         index=True,
@@ -68,6 +70,7 @@ class WmsOverrunDeferral(models.Model):
     )
     invoice_line_ids = fields.Many2many(
         comodel_name="account.move.line",
+        check_company=True,
         relation="wms_overrun_deferral_invoice_line_rel",
         column1="deferral_id",
         column2="invoice_line_id",

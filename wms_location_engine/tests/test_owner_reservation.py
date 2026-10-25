@@ -26,7 +26,9 @@ class TestOwnerReservation(TransactionCase):
         cls.Engine = cls.env["wms.location.engine"]
         cls.Location = cls.env["stock.location"]
 
-        warehouse = cls.env["stock.warehouse"].search([], limit=1)
+        warehouse = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.env.company.id)], limit=1
+        )
         cls.stock_loc = warehouse.lot_stock_id
         cls.cat_frozen = neutral_zone_categories(cls.env)[0]
         cls.dim_euro = cls.env.ref("wms_pallet.pallet_dimension_euro")

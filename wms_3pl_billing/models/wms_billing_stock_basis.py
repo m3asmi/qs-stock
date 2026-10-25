@@ -113,6 +113,7 @@ class WmsBillingStockBasis(models.Model):
     _name = "wms.billing.stock.basis"
     _description = "Assiette du Stock facturable"
     _order = "period_start desc, owner_id, reason, pallet_name"
+    _check_company_auto = True
 
     company_id = fields.Many2one(
         comodel_name="res.company",
@@ -133,6 +134,7 @@ class WmsBillingStockBasis(models.Model):
     )
     contract_id = fields.Many2one(
         comodel_name="contract.contract",
+        check_company=True,
         string="Contrat",
         required=True,
         index=True,
@@ -147,6 +149,7 @@ class WmsBillingStockBasis(models.Model):
     )
     pallet_id = fields.Many2one(
         comodel_name="wms.pallet",
+        check_company=True,
         string="Palette",
         required=True,
         index=True,
@@ -192,6 +195,7 @@ class WmsBillingStockBasis(models.Model):
     )
     invoice_line_id = fields.Many2one(
         comodel_name="account.move.line",
+        check_company=True,
         string="Ligne de facture",
         readonly=True,
         copy=False,

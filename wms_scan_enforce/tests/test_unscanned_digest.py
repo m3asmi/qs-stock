@@ -234,7 +234,11 @@ class TestUnscannedDigest(TransactionCase):
 
     def _company_b(self):
         """Une société B, son entrepôt prêt à expédier et son coordinateur."""
-        company_b = self.env["res.company"].create({"name": "Société B Relevé Scan"})
+        # B est une société logistique 3PL : ses sorties non scannées sont
+        # bloquées, donc à relever.
+        company_b = self.env["res.company"].create(
+            {"name": "Société B Relevé Scan", "wms_3pl": True}
+        )
         warehouse_b = self.env["stock.warehouse"].search(
             [("company_id", "=", company_b.id)], limit=1
         )

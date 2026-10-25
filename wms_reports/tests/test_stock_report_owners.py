@@ -29,7 +29,9 @@ class TestStockReportOwners(TransactionCase):
                 "wms_zone_category_id": categorie.id,
             }
         )
-        stock = cls.env["stock.warehouse"].search([], limit=1).lot_stock_id
+        stock = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.env.company.id)], limit=1
+        ).lot_stock_id
         cls.env["stock.quant"]._update_available_quantity(
             cls.product, stock, 32, owner_id=cls.owner
         )

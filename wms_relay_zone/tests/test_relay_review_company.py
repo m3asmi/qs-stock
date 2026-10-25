@@ -92,7 +92,20 @@ class TestRelayReviewCompany(TestWmsRelayZoneBase):
         reviews = self.Review.action_run_daily_review()
 
         by_company = self._reviews_by_company(reviews)
-        self.assertEqual(set(by_company), {self.company_a, self.company_b})
+        # Une revue par société à zones relais, ou à palette en zone relais
+        # sans société : A, B, et celles qu'une couche client livre avec leurs
+        # propres zones.
+        zones = self.env["stock.location"].search([("wms_is_relay_zone", "=", True)])
+        in_shared_zones = self.env["wms.pallet"].search(
+            [
+                ("location_id.wms_is_relay_zone", "=", True),
+                ("location_id.company_id", "=", False),
+            ]
+        )
+        reviewed = zones.company_id | in_shared_zones.company_id
+        self.assertLessEqual(self.company_a | self.company_b, reviewed)
+        self.assertEqual(len(reviews), len(by_company), "une seule par société")
+        self.assertEqual(set(by_company), set(reviewed))
         review_a, review_b = by_company[self.company_a], by_company[self.company_b]
         self.assertEqual(review_b.line_ids.location_id, self.zone_b)
         self.assertEqual(review_b.line_ids.owner_id, self.owner_b)
@@ -173,7 +186,13 @@ class TestRelayReviewCompany(TestWmsRelayZoneBase):
         """Une palette de B posée dans une zone relais de A : ni son client ni
         son nombre n'entrent dans la revue de A ; elle est journalisée."""
         pallet, _package = self._place_pallet(self.reception, owner=self.owner_b)
-        pallet.company_id = self.company_b
+        # Écrite en SQL : l'ORM refuse une palette de B dont le colis est rangé
+        # chez A ; la revue doit tenir face à une donnée d'avant ce contrôle.
+        self.env.cr.execute(
+            "UPDATE wms_pallet SET company_id = %s WHERE id = %s",
+            (self.company_b.id, pallet.id),
+        )
+        pallet.invalidate_recordset(["company_id"])
 
         with self.assertLogs(
             "odoo.addons.wms_relay_zone.models.wms_relay_review", "WARNING"

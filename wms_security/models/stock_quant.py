@@ -13,14 +13,21 @@ class StockQuant(models.Model):
     ``_apply_inventory`` : la règle s'y pose, avant toute écriture. Elle juge
     l'utilisateur réel, que ``sudo()`` conserve ; seul le superutilisateur
     (installation, tâches planifiées, données de démonstration) passe sans être
-    responsable de stock.
+    responsable de stock. La règle ne vaut que pour les quants d'une société
+    logistique 3PL (``res.company.wms_3pl``) : celle du quant, ou, pour un
+    emplacement partagé sans société, la société courante, à laquelle le cœur
+    attribue alors le mouvement (``_get_inventory_move_values``).
     """
 
     _inherit = "stock.quant"
 
     def _apply_inventory(self, date=None):
-        if self.env.uid != SUPERUSER_ID and not self.env.user.has_group(
-            "stock.group_stock_manager"
+        if (
+            self.env.uid != SUPERUSER_ID
+            and self.filtered(
+                lambda quant: (quant.company_id or self.env.company).wms_3pl
+            )
+            and not self.env.user.has_group("stock.group_stock_manager")
         ):
             raise UserError(
                 self.env._(

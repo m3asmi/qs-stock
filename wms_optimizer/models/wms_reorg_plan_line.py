@@ -8,6 +8,7 @@ from odoo.exceptions import ValidationError
 
 class WmsReorgPlanLine(models.Model):
     _name = "wms.reorg.plan.line"
+    _check_company_auto = True
     _description = "Ligne de plan de réorganisation"
     _order = "plan_id, sequence, id"
 
@@ -27,6 +28,7 @@ class WmsReorgPlanLine(models.Model):
         required=True,
         ondelete="restrict",
         index=True,
+        check_company=True,
     )
     owner_id = fields.Many2one(
         comodel_name="res.partner",
@@ -36,6 +38,7 @@ class WmsReorgPlanLine(models.Model):
     )
     source_location_id = fields.Many2one(
         comodel_name="stock.location",
+        check_company=True,
         string="Emplacement actuel",
         required=True,
     )
@@ -46,6 +49,7 @@ class WmsReorgPlanLine(models.Model):
     )
     dest_location_id = fields.Many2one(
         comodel_name="stock.location",
+        check_company=True,
         string="Emplacement proposé",
         # Une réorganisation reste dans l'entrepôt de la palette : le stock
         # par entrepôt compte le transfert dans l'entrepôt d'arrivée.
@@ -96,6 +100,12 @@ class WmsReorgPlanLine(models.Model):
                 line.state = "cancelled"
             else:
                 line.state = "in_progress"
+
+    @api.constrains("plan_id")
+    def _check_locations_company(self):
+        # Moved to another plan, the line takes its company: its locations
+        # are checked again against it.
+        self._check_company()
 
     @api.constrains("source_location_id", "dest_location_id")
     def _check_source_dest_differ(self):

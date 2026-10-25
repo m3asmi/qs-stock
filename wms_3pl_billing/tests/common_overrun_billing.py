@@ -177,7 +177,10 @@ class TestWmsOverrunBillingBase(AccountTestInvoicingCommon):
         packages = self.env["stock.package"].create(
             [{"name": "%s-%s" % (name_prefix, index)} for index in range(count)]
         )
-        location = self.env.ref("stock.stock_location_stock")
+        # Le stock de la société des palettes : le colis donne la sienne.
+        location = self.env["stock.warehouse"].search(
+            [("company_id", "=", self.env.company.id)], limit=1
+        ).lot_stock_id
         # Test fixture only: quant creation is a stock-manager operation.
         self.env["stock.quant"].sudo().create(
             [

@@ -21,11 +21,34 @@ class StockMove(models.Model):
         l'historique du bon d'origine (décision du 18 octobre 2026). Le cœur ne
         change le bon que de mouvements pas encore faits (reliquat, rattachement
         à un bon).
+
+        Le refus de rouvrir vaut pour toute société : aucun chemin d'Odoo ne
+        rouvre un mouvement fait, et rouvert, il se supprimerait malgré
+        ``_unlink_except_done_wms``. Le reste ne vaut que pour les mouvements
+        d'une société logistique 3PL (``res.company.wms_3pl``) ; un tel
+        mouvement fait garde aussi sa société, sans quoi il sortirait de la
+        garde.
         """
         lines = self.env["stock.move.line"]
         if not lines._wms_may_correct_done():
-            done = self.filtered(lambda move: move.state == "done")
-            if done and "state" in vals and vals["state"] != "done":
+            if (
+                "state" in vals
+                and vals["state"] != "done"
+                and any(move.state == "done" for move in self)
+            ):
+                raise lines._wms_done_correction_error()
+            done = self.filtered(
+                lambda move: move.state == "done" and move.company_id.wms_3pl
+            )
+            # Ni hors d'une société 3PL, ni vers elle : entré, il y serait
+            # corrigé sans responsable.
+            target = self.env["res.company"].sudo().browse(vals.get("company_id"))
+            if "company_id" in vals and any(
+                move.state == "done"
+                and move.company_id.id != vals["company_id"]
+                and (move.company_id.wms_3pl or target.wms_3pl)
+                for move in self
+            ):
                 raise lines._wms_done_correction_error()
             if "picking_id" in vals and any(
                 move.picking_id.id != (vals["picking_id"] or False) for move in done

@@ -3,7 +3,7 @@
 """Un utilisateur ne voit les plans de réorganisation, et leurs lignes, que des
 sociétés qui lui sont permises."""
 from odoo import Command
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests import new_test_user
 from odoo.tests.common import TransactionCase, tagged
 
@@ -88,6 +88,33 @@ class TestWmsReorgPlanCompanyIsolation(TransactionCase):
         self.assertEqual(Line.search([("id", "in", lines.ids)]), self.plan_a.line_ids)
         with self.assertRaises(AccessError):
             self.plan_b.line_ids.with_user(self.manager_a).read(["reason"])
+
+    def test_locations_of_another_company_are_refused(self):
+        """Un plan de la société A ne relie ni chambre ni emplacement de la société B."""
+        stock_b = self.plan_b.line_ids.source_location_id
+        self.assertEqual(stock_b.company_id, self.company_b)
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self.plan_a.write({"room_id": stock_b.id})
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self.plan_a.line_ids.write({"source_location_id": stock_b.id})
+        # La destination est déjà tenue dans l'entrepôt de la palette.
+        with self.assertRaises(UserError):
+            self.plan_a.line_ids.write({"dest_location_id": stock_b.id})
+
+    def test_a_line_cites_only_a_pallet_of_its_company(self):
+        """Une ligne du plan de A ne déplace pas une palette de B."""
+        pallet_b = self.plan_b.line_ids.pallet_id
+        self.assertEqual(pallet_b.company_id, self.company_b)
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self.plan_a.line_ids.write({"pallet_id": pallet_b.id})
+
+    def test_lines_follow_the_company_of_their_plan(self):
+        """Une ligne ne garde pas un emplacement de la société A quand son plan,
+        ou la ligne elle-même, passe dans la société B."""
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self.plan_a.write({"company_id": self.company_b.id})
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self.plan_a.line_ids.write({"plan_id": self.plan_b.id})
 
     def test_own_plan_still_moves_forward(self):
         self.plan_a.with_user(self.manager_a).action_accept()

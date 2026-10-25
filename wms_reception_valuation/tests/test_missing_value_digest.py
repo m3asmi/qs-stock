@@ -182,8 +182,11 @@ class TestMissingValueDigest(TransactionCase):
     # ── Un relevé par société ────────────────────────────────────────────
 
     def _company_b(self):
-        """Une société B, son type de réception et son responsable."""
-        company_b = self.env["res.company"].create({"name": "Société B Relevé Valeur"})
+        """Une société B, logistique 3PL comme A, son type de réception et son
+        responsable."""
+        company_b = self.env["res.company"].create(
+            {"name": "Société B Relevé Valeur", "wms_3pl": True}
+        )
         picking_type_b = self.env["stock.warehouse"].search(
             [("company_id", "=", company_b.id)], limit=1
         ).in_type_id

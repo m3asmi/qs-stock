@@ -5,6 +5,7 @@
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
+from odoo.fields import Domain
 
 _TRACEABILITY_AUDIT_TOKEN = object()
 _ANNOUNCED_FIELDS = frozenset(
@@ -61,6 +62,29 @@ class WmsPalletLot(models.Model):
         "CHECK(residual_carton_qty >= 0)",
         "Une ligne de lot ne peut pas porter un reste négatif.",
     )
+
+    @api.depends("lot_id.name", "pallet_id.name")
+    def _compute_display_name(self):
+        """Un champ « Lot de palette » montre le lot, la palette à défaut de lot.
+
+        sudo : la Finance lit les lignes sans droit sur stock.lot, comme le
+        many2one lui-même montre son lot (Many2one.convert_to_read)."""
+        for line in self:
+            line.display_name = line.lot_id.sudo().name or line.pallet_id.name
+
+    @api.model
+    def _search_display_name(self, operator, value):
+        """Chercher ce que l'affichage montre : le lot, ou la palette.
+
+        any! : le lot se cherche sans droit sur stock.lot, comme il s'affiche ;
+        les lignes trouvées restent filtrées par les droits sur wms.pallet.lot."""
+        positive = Domain.NEGATIVE_OPERATORS.get(operator, operator)
+        if positive.endswith("like") and not value and "=" not in positive:
+            return Domain.FALSE if positive != operator else Domain.TRUE
+        domain = Domain("lot_id", "any!", Domain("name", positive, value)) | Domain(
+            "pallet_id.name", positive, value
+        )
+        return ~domain if positive != operator else domain
 
     @api.model_create_multi
     def create(self, vals_list):

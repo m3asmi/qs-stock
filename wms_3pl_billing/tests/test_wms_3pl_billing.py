@@ -262,6 +262,17 @@ class TestWmsBillingQuantity(common.TransactionCase):
         cls.contract.action_wms_validate()
         cls.period_start = datetime.date(2026, 5, 1)
         cls.period_end = datetime.date(2026, 5, 31)
+        # Une base 3PL tient plusieurs sociétés (la recette MKZ en a deux) : un
+        # emplacement interne d'une autre société, trié avant ceux de la
+        # société courante, ne doit pas servir aux relevés de celle-ci.
+        other_company = cls.env["res.company"].create({"name": "Other 3PL company"})
+        cls.env["stock.location"].create(
+            {
+                "name": "AAA other company stock",
+                "usage": "internal",
+                "company_id": other_company.id,
+            }
+        )
 
     def _make_line(self, qty_type):
         return self.env["contract.line"].create(
@@ -336,7 +347,8 @@ class TestWmsBillingQuantity(common.TransactionCase):
             product = self.product
         if location is None:
             location = self.env["stock.location"].search(
-                [("usage", "=", "internal")], limit=1
+                [("usage", "=", "internal"), ("company_id", "=", self.env.company.id)],
+                limit=1,
             )
         return with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(
             {
@@ -573,7 +585,9 @@ class TestWmsBillingQuantity(common.TransactionCase):
         )
 
         # Resolve locations based on picking type
-        WH = self.env["stock.warehouse"].search([], limit=1)
+        WH = self.env["stock.warehouse"].search(
+            [("company_id", "=", self.env.company.id)], limit=1
+        )
         if not WH:
             self.fail("No warehouse found — cannot create pickings in test.")
 
@@ -1031,7 +1045,8 @@ class TestWmsBillingLateEntryReceptionAnchor(common.TransactionCase):
         """
         supplier_loc = self.env.ref("stock.stock_location_suppliers")
         picking_type = self.env["stock.picking.type"].search(
-            [("code", "=", "incoming")], limit=1
+            [("code", "=", "incoming"), ("company_id", "=", self.env.company.id)],
+            limit=1,
         )
         picking = self.env["stock.picking"].create(
             {

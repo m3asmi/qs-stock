@@ -356,7 +356,78 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # Un motif donné pour une palette ne vaut pas pour la suivante.
         if self.package_id != previous_package:
             self.wms_swap_reason = False
+        # La palette à plusieurs lots que la sortie prend entière : sa quantité
+        # est proposée, aucun lot n'est à choisir (recette MKZ C.3).
+        whole = self._wms_whole_pallet_lot_quants()
+        if whole:
+            self.product_qty = sum(whole.mapped("quantity"))
         return res
+
+    def _wms_whole_pallet_lot_quants(self):
+        """Les quants de la palette scannée quand la sortie la prend entière
+        sans qu'un lot soit à choisir ; vide sinon.
+
+        ``stock_barcodes`` ne pose le lot que si la palette n'en porte qu'un :
+        avec deux lots, il attend un lot que l'écran de sortie ne lit pas, et la
+        confirmation ne prend rien. Ici, la palette ne porte que l'article
+        scanné, en plusieurs lots, et tient dans ce qui reste à prendre de cet
+        article sur le bon : la confirmation prend chaque lot sur sa ligne.
+        Une palette dont une ligne du bon est déjà scannée n'est plus entière :
+        ses lots se prennent un à un, comme avant.
+        """
+        self.ensure_one()
+        quants = self.env["stock.quant"]
+        product = self.product_id
+        if (
+            self.picking_id.picking_type_id.code != "outgoing"
+            or not self.package_id
+            or not product.tracking
+            or self.lot_id
+        ):
+            return quants
+        quants = self.package_id.quant_ids.filtered(
+            lambda quant: quant.quantity > 0 and quant.location_id.usage == "internal"
+        )
+        if (
+            quants.product_id != product
+            or len(quants.lot_id) < 2
+            or self.picking_id.move_line_ids.filtered(
+                lambda line: line.package_id == self.package_id
+                and line.barcode_scanned
+            )
+        ):
+            return self.env["stock.quant"]
+        moves = self.picking_id.move_ids.filtered(
+            lambda move: move.product_id == product
+            and move.state not in ("done", "cancel")
+        )
+        remaining = sum(moves.mapped("product_qty")) - sum(
+            line.quantity_product_uom
+            for line in moves.move_line_ids
+            if line.barcode_scanned
+        )
+        if product.uom_id.compare(sum(quants.mapped("quantity")), remaining) > 0:
+            return self.env["stock.quant"]
+        return quants
+
+    def _wms_whole_pallet_taken(self):
+        """Les quants de la palette entière, si l'écran la prend toute."""
+        quants = self._wms_whole_pallet_lot_quants()
+        if quants and not self.product_id.uom_id.compare(
+            sum(quants.mapped("quantity")), self.product_qty
+        ):
+            return quants
+        return self.env["stock.quant"]
+
+    def _option_required_hook(self, option_required):
+        if option_required.field_name == "lot_id" and self._wms_whole_pallet_taken():
+            return True
+        return super()._option_required_hook(option_required)
+
+    def check_lot_contidion(self):
+        if self._wms_whole_pallet_taken():
+            return True
+        return super().check_lot_contidion()
 
     def _get_candidate_line_domain(self):
         domain = super()._get_candidate_line_domain()
@@ -383,7 +454,11 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # Une palette restée d'une confirmation précédente emporterait ces
         # cartons avec elle.
         self._wms_drop_stored_destination()
-        move_lines_dic = super()._process_stock_move_line()
+        whole = self._wms_whole_pallet_taken()
+        if whole:
+            move_lines_dic = self._wms_take_whole_pallet(whole)
+        else:
+            move_lines_dic = super()._process_stock_move_line()
         lines = self.env["stock.move.line"].browse(list(move_lines_dic or ()))
         if self.picking_type_code == "outgoing" and package and lines:
             self._wms_settle_pallet_destination(package, lines.picking_id)
@@ -396,6 +471,41 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 and not line.wms_swap_reason
             )._wms_record_pallet_swap(replaced, reason)
             self.wms_swap_reason = False
+        return move_lines_dic
+
+    def _wms_take_whole_pallet(self, quants):
+        """Prendre chaque lot de la palette comme un scan de ce lot, pour tout
+        son contenu ; ``False`` si l'un n'est pas pris, comme ``stock_barcodes``.
+
+        La palette part entière ou pas du tout : un lot refusé (numéro de série
+        déjà pris, quantité au-delà de la ligne guidée) annule les lots déjà
+        pris, et l'écran garde le message du refus."""
+        move_lines_dic = {}
+        refused = None
+        with self.env.cr.savepoint() as savepoint:
+            for lot in quants.lot_id:
+                self.lot_id = lot
+                self.product_qty = sum(
+                    quants.filtered(
+                        lambda quant, lot=lot: quant.lot_id == lot
+                    ).mapped("quantity")
+                )
+                taken = super()._process_stock_move_line()
+                if not taken:
+                    refused = (self.message_type, self.message)
+                    # Base et cache reviennent à l'écran d'avant la confirmation.
+                    savepoint.close(rollback=True)
+                    break
+                for line_id, qty in taken.items():
+                    move_lines_dic[line_id] = move_lines_dic.get(line_id, 0.0) + qty
+        if refused:
+            self.message_type, self.message = refused
+            return False
+        # L'écran revient à la palette scannée, sans lot : gardé d'une
+        # confirmation à l'autre, le dernier lot pris fermerait la palette
+        # suivante au scan unique.
+        self.lot_id = False
+        self.product_qty = sum(quants.mapped("quantity"))
         return move_lines_dic
 
     def _wms_settle_pallet_destination(self, package, pickings):

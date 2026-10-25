@@ -23,7 +23,9 @@ class TestEmptyLocationAwaited(TransactionCase):
         super().setUpClass()
         cls.Engine = cls.env["wms.location.engine"]
         cls.Location = cls.env["stock.location"]
-        warehouse = cls.env["stock.warehouse"].search([], limit=1)
+        warehouse = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.env.company.id)], limit=1
+        )
         cls.zone = cls.Location.create(
             {
                 "name": "Zone vide seulement (tests)",

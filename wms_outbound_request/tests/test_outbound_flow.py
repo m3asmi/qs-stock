@@ -74,6 +74,26 @@ class TestOutboundFlow(OutboundRequestCase):
         self.assertEqual(line.quantity, 30)
         self.assertTrue(line.is_partial)
 
+    def test_cartons_reserved_by_another_delivery_are_not_available(self):
+        """Audit logistics, point 4 : la palette de 30 cartons dont 20 sont déjà
+        réservés par une première sortie n'en offre que 10 à la seconde."""
+        first = self._shared_request(quantity=20)
+        picking = first.action_generate_picking()
+        self.assertEqual(sum(picking.move_ids.mapped("quantity")), 20)
+        second = self._shared_request(quantity=30)
+        line = second.line_ids
+        self.assertEqual(second._wms_available_cartons(self.product_shared), 10)
+        self.assertEqual(line.quantity_available, 10)
+        self.assertEqual(line.quantity, 10)
+        self.assertTrue(line.is_partial)
+
+    def test_a_fractional_reservation_takes_a_whole_carton(self):
+        first = self._shared_request(quantity=20)
+        picking = first.action_generate_picking()
+        picking.move_line_ids.quantity = 20.5
+        second = self._make_request(owner=self.alpha)
+        self.assertEqual(second._wms_available_cartons(self.product_shared), 9)
+
     def test_quarantined_pallet_is_neither_proposed_nor_available(self):
         """Décision du 11 octobre 2026 : la palette non conforme reçue en
         quarantaine n'est servie à aucune sortie, même à DLC plus courte."""

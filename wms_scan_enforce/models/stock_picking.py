@@ -167,7 +167,11 @@ class StockPicking(models.Model):
         new_type = self.env["stock.picking.type"].browse(picking_type_id)
         if new_type.wms_scan_required:
             return
-        armed = self.filtered(lambda picking: picking.picking_type_id.wms_scan_required)
+        # Hors société logistique 3PL, le scan ne bloque pas : rien à garder.
+        armed = self.filtered(
+            lambda picking: picking.picking_type_id.wms_scan_required
+            and picking.company_id.wms_3pl
+        )
         if armed:
             raise AccessError(
                 self.env._(
@@ -232,8 +236,10 @@ class StockPicking(models.Model):
         """
         self.ensure_one()
         # Le rangement (interne, ou réception en une étape) est jugé plus
-        # tard, sur les lignes finales : ``_pre_action_done_hook``.
-        if self.picking_type_code != "outgoing":
+        # tard, sur les lignes finales : ``_pre_action_done_hook``. Hors
+        # société logistique 3PL, une sortie se valide comme dans Odoo, même
+        # sur un type armé.
+        if self.picking_type_code != "outgoing" or not self.company_id.wms_3pl:
             return
         picking_type = self.picking_type_id
         if not picking_type.wms_scan_required:
@@ -446,9 +452,9 @@ class StockPicking(models.Model):
         du même article est comptée en deçà du listing
         (``_wms_short_announced_pallets``) : la validation sans son scan est
         alors refusée en nommant l'article et la palette annoncée. Les points de contrôle manutentionnaire et réceptionniste ne concernent
-        que la sortie.
+        que la sortie. Hors société logistique 3PL, rien n'est exigé.
         """
-        if not self.picking_type_id.wms_scan_required:
+        if not self.picking_type_id.wms_scan_required or not self.company_id.wms_3pl:
             return
         unreserved = self.move_ids.filtered(
             lambda move: self.picking_type_code == "internal"
@@ -1062,10 +1068,12 @@ class StockPicking(models.Model):
 
     @api.model
     def _wms_unscanned_pickings(self):
-        """Sorties prêtes, attendues avant ce jour, dont des lignes restent à scanner."""
+        """Sorties prêtes, attendues avant ce jour, dont des lignes restent à
+        scanner, des sociétés logistiques 3PL."""
         pickings = self.search(
             [
                 ("picking_type_code", "=", "outgoing"),
+                ("company_id.wms_3pl", "=", True),
                 ("picking_type_id.wms_scan_required", "=", True),
                 ("state", "=", "assigned"),
                 ("scheduled_date", "<", fields.Datetime.now()),

@@ -95,6 +95,14 @@ class TestWmsRelayZoneBase(TransactionCase):
         )
         return pallet, package
 
+    def _own_review(self, reviews):
+        """La revue de la société des tests parmi celles du cron, qui en fait
+        une par société à zones relais : une couche client peut en livrer une
+        autre, avec ses propres zones."""
+        review = reviews.filtered(lambda rev: rev.company_id == self.env.company)
+        self.assertEqual(len(review), 1, "une revue de la société des tests")
+        return review
+
 
 class TestRelayZonesData(TestWmsRelayZoneBase):
     # Les cinq zones livrées et leur forme (pas des `bin`) sont la donnée de
@@ -219,7 +227,7 @@ class TestDailyReview(TestWmsRelayZoneBase):
         pallet_b, _p = self._place_pallet(self.reception, owner=self.other_owner)
         pallet_c, _p = self._place_pallet(self.dlc, owner=self.owner)
 
-        review = self.env["wms.relay.review"].action_run_daily_review()
+        review = self._own_review(self.env["wms.relay.review"].action_run_daily_review())
 
         self.assertTrue(review)
         self.assertEqual(review.date, datetime.now().date())
@@ -245,7 +253,7 @@ class TestDailyReview(TestWmsRelayZoneBase):
         pallet, _p = self._place_pallet(self.reception)
         pallet.wms_relay_entered_at = datetime.now() - timedelta(days=4)
 
-        review = self.env["wms.relay.review"].action_run_daily_review()
+        review = self._own_review(self.env["wms.relay.review"].action_run_daily_review())
         line = review.line_ids.filtered(
             lambda ln: ln.location_id == self.reception
             and ln.owner_id == self.owner
@@ -255,13 +263,19 @@ class TestDailyReview(TestWmsRelayZoneBase):
         self.assertEqual(line.oldest_relay_since, 4)
 
     def test_empty_relay_zones_get_zero_line(self):
-        review = self.env["wms.relay.review"].action_run_daily_review()
+        review = self._own_review(self.env["wms.relay.review"].action_run_daily_review())
         zones = set(review.line_ids.mapped("location_id"))
-        # Toutes les zones relais de la base, les cinq vides de la fixture
-        # comprises ; que ce soient exactement les cinq zones de l'exploitant est
-        # vérifié avec la donnée, dans la recette du déploiement.
+        # Toutes les zones relais de la société, et celles sans société, les
+        # cinq vides de la fixture comprises ; que ce soient exactement les cinq
+        # zones de l'exploitant est vérifié avec la donnée, dans la recette du
+        # déploiement.
         relay_zones = set(
-            self.env["stock.location"].search([("wms_is_relay_zone", "=", True)])
+            self.env["stock.location"].search(
+                [
+                    ("wms_is_relay_zone", "=", True),
+                    ("company_id", "in", [self.env.company.id, False]),
+                ]
+            )
         )
         self.assertLessEqual(
             {self.reception, self.transfert, self.quarantaine, self.dlc, self.entame},
@@ -333,7 +347,7 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
     def test_review_freezes_the_threshold_in_force(self):
         """Un seuil déplacé plus tard ne réécrit pas ce qu'on a signalé hier."""
         self.Params.set_str(self.Review.STAGNATION_DAYS_PARAM, "3")
-        review = self.Review.action_run_daily_review()
+        review = self._own_review(self.Review.action_run_daily_review())
         self.assertEqual(review.stagnation_threshold_days, 3)
 
         self.Params.set_str(self.Review.STAGNATION_DAYS_PARAM, "9")
@@ -375,7 +389,7 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
         self.Params.set_str(self.Review.STAGNATION_RECIPIENTS_PARAM, str(chef.id))
         self._stagnating_pallet(days=4)
 
-        review = self.Review.action_run_daily_review()
+        review = self._own_review(self.Review.action_run_daily_review())
 
         mails = self._mails_for(review)
         self.assertEqual(len(mails), 1, "une alerte par revue qui relève une stagnation")
@@ -387,7 +401,7 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
         """Une alerte quotidienne systématique cesse d'être lue."""
         self._stagnating_pallet(days=0)
 
-        review = self.Review.action_run_daily_review()
+        review = self._own_review(self.Review.action_run_daily_review())
 
         self.assertFalse(self._mails_for(review))
 
@@ -395,7 +409,7 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
         self._stagnating_pallet(days=4)
 
         self.Params.set_str(self.Review.STAGNATION_DAYS_PARAM, "5")
-        under = self.Review.action_run_daily_review()
+        under = self._own_review(self.Review.action_run_daily_review())
         self.assertFalse(
             self._mails_for(under), "4 jours sous un seuil de 5 : rien à signaler"
         )
@@ -403,7 +417,9 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
 
         # Une revue par jour : le seuil déplacé joue à la revue du lendemain.
         self.Params.set_str(self.Review.STAGNATION_DAYS_PARAM, "3")
-        over = self.Review._wms_run_daily_review(date=under.date + timedelta(days=1))
+        over = self._own_review(
+            self.Review._wms_run_daily_review(date=under.date + timedelta(days=1))
+        )
         self.assertTrue(
             self._mails_for(over), "4 jours au-delà d'un seuil de 3 : alerte attendue"
         )
@@ -411,7 +427,7 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
 
     def test_empty_zones_never_raise_an_alert(self):
         """Une zone relais vide a un âge de 0 : elle ne stagne pas."""
-        review = self.Review.action_run_daily_review()
+        review = self._own_review(self.Review.action_run_daily_review())
         self.assertTrue(review.line_ids, "les zones vides sont bien passées en revue")
         self.assertFalse(review.wms_stagnating_lines())
         self.assertFalse(self._mails_for(review))
@@ -421,7 +437,7 @@ class TestRelayStagnationAlert(TestWmsRelayZoneBase):
         self._stagnating_pallet(days=4)
         self.env.ref("wms_relay_zone.mail_template_relay_stagnation").unlink()
 
-        review = self.Review.action_run_daily_review()
+        review = self._own_review(self.Review.action_run_daily_review())
 
         self.assertEqual(review._wms_notify_stagnation(), 0)
         self.assertTrue(review.line_ids)
@@ -546,7 +562,7 @@ class TestRelayStagnationActivity(TestWmsRelayZoneBase):
     def test_second_review_adds_no_activity(self):
         pallet, _package = self._stagnating_pallet(days=4)
 
-        review = self.Review.action_run_daily_review()
+        review = self._own_review(self.Review.action_run_daily_review())
         # Le lendemain : le même jour, la revue déjà passée est rendue telle quelle.
         self.Review._wms_run_daily_review(date=review.date + timedelta(days=1))
 
@@ -573,7 +589,7 @@ class TestRelayStagnationActivity(TestWmsRelayZoneBase):
 
     def test_activity_closed_by_hand_is_recreated(self):
         pallet, _package = self._stagnating_pallet(days=4)
-        review = self.Review.action_run_daily_review()
+        review = self._own_review(self.Review.action_run_daily_review())
         self._open_activities(pallet).action_feedback(feedback="vu")
         self.assertFalse(self._open_activities(pallet))
 
@@ -593,7 +609,7 @@ class TestRelayStagnationActivity(TestWmsRelayZoneBase):
         pallet, _package = self._stagnating_pallet(days=4)
 
         with self.assertLogs(self.LOGGER, "WARNING") as logs:
-            review = self.Review.action_run_daily_review()
+            review = self._own_review(self.Review.action_run_daily_review())
 
         self.assertFalse(self._open_activities(pallet))
         self.assertTrue(

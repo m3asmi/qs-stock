@@ -95,13 +95,15 @@ class StockPicking(models.Model):
         Odoo 19 exécute les contraintes en ``sudo()``, si bien qu'elles ne
         savent plus qui écrit. Le code serveur exécuté en superutilisateur
         (données, migrations, tâches internes) n'est pas soumis à la règle :
-        elle vise la saisie.
+        elle vise la saisie. Une sortie d'une société qui n'est pas logistique
+        3PL (``res.company.wms_3pl``) n'a pas de demande client à suivre.
         """
         if self.env.su:
             return
         for picking in self.sudo():
             if (
                 picking.picking_type_code == "outgoing"
+                and picking.company_id.wms_3pl
                 and not picking._wms_has_legitimate_origin()
             ):
                 raise ValidationError(

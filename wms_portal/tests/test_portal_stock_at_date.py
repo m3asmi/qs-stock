@@ -32,7 +32,9 @@ class TestPortalStockAtDate(TransactionCase):
         cls.product = _wms_produit_stockable(
             cls.env, "Article Portail Historique"
         )
-        cls.warehouse = cls.env["stock.warehouse"].search([], limit=1)
+        cls.warehouse = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.env.company.id)], limit=1
+        )
         cls.location_stock = cls.warehouse.lot_stock_id
         cls.location_supplier = cls.env["stock.location"].search(
             [("usage", "=", "supplier")], limit=1

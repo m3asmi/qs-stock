@@ -11,7 +11,7 @@ l'assiette facturable de A, et une ligne de lot passe sur une palette de B.
 from datetime import datetime
 
 from odoo import Command
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests import new_test_user, tagged
 from odoo.tests.common import TransactionCase
 
@@ -88,6 +88,34 @@ class TestPalletCompanyMove(TransactionCase):
             allowed_company_ids=(self.company_a | self.company_b).ids
         ).write({"company_id": self.company_b.id})
         self.assertEqual(self.pallet_a.company_id, self.company_b)
+
+    def _package_in_stock_of(self, company, name):
+        """Un colis posé dans le stock de ``company`` : sa société est la sienne."""
+        stock = self.env["stock.warehouse"].search(
+            [("company_id", "=", company.id)], limit=1
+        ).lot_stock_id
+        package = self.env["stock.package"].create({"name": name})
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": stock.id,
+                "quantity": 10,
+                "package_id": package.id,
+            }
+        )
+        self.assertEqual(package.company_id, company)
+        return package
+
+    def test_pallet_cites_only_a_package_of_its_company(self):
+        """Le colis donne son emplacement à la palette : une palette de A ne
+        prend pas un colis rangé chez B, même écrite par le serveur."""
+        package_b = self._package_in_stock_of(self.company_b, "PACK-SOCIETE-B")
+        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+            self.pallet_a.write({"package_id": package_b.id})
+        self.assertFalse(self.pallet_a.package_id)
+        package_a = self._package_in_stock_of(self.company_a, "PACK-SOCIETE-A")
+        self.pallet_a.write({"package_id": package_a.id})
+        self.assertEqual(self.pallet_a.package_id, package_a)
 
     def test_superuser_moves_a_pallet_to_another_company(self):
         self.pallet_a.write({"company_id": self.company_b.id})

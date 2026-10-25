@@ -21,6 +21,7 @@ Trois invariants tiennent ce modèle :
 """
 
 import logging
+import math
 from datetime import UTC, datetime, time
 from zoneinfo import ZoneInfo
 
@@ -58,6 +59,7 @@ class WmsOutboundRequest(models.Model):
     _inherit = ["mail.thread", "mail.activity.mixin"]
     _order = "id desc"
     _rec_name = "name"
+    _check_company_auto = True
 
     name = fields.Char(
         required=True,
@@ -101,6 +103,7 @@ class WmsOutboundRequest(models.Model):
         comodel_name="wms.pallet",
         string="Palette précise",
         help="Palette nommément désignée en mode « Palette précise ».",
+        check_company=True,
     )
     filename = fields.Char(string="Filename", readonly=True)
     raw_file = fields.Binary(
@@ -465,11 +468,42 @@ class WmsOutboundRequest(models.Model):
 
     @api.model
     def _wms_pallet_available(self, pallet, lot=None):
-        """Cartons disponibles sur une palette, éventuellement pour un lot."""
-        if not lot:
-            return pallet.residual_carton_qty
-        lot_lines = pallet.lot_line_ids.filtered(lambda line: line.lot_id == lot)
-        return sum(lot_lines.mapped("residual_carton_qty"))
+        """Cartons disponibles sur une palette, éventuellement pour un lot.
+
+        Le reste physique moins ce que les autres sorties y réservent déjà
+        (audit logistics, point 4) : sans cela, deux demandes acceptaient
+        chacune toute la palette. La réservation du bon de cette demande lui
+        reste acquise, pour qu'une modification urgente la retrouve.
+        """
+        if lot:
+            lot_lines = pallet.lot_line_ids.filtered(lambda line: line.lot_id == lot)
+            residual = sum(lot_lines.mapped("residual_carton_qty"))
+        else:
+            residual = pallet.residual_carton_qty
+        return max(residual - self._wms_reserved_by_others(pallet, lot), 0)
+
+    @api.model
+    def _wms_reserved_by_others(self, pallet, lot=None):
+        """Cartons de la palette réservés par un autre bon que le sien."""
+        if not pallet.package_id:
+            return 0
+        domain = [
+            ("package_id", "=", pallet.package_id.id),
+            ("product_id", "=", pallet.product_id.id),
+            ("location_id.usage", "=", "internal"),
+            ("state", "not in", ("done", "cancel")),
+        ]
+        if lot:
+            domain.append(("lot_id", "=", lot.id))
+        if self.picking_id:
+            domain.append(("picking_id", "!=", self.picking_id.id))
+        lines = self.env["stock.move.line"].search(domain)
+        reserved = pallet.product_id.uom_id.round(
+            sum(lines.mapped("quantity_product_uom"))
+        )
+        # Un carton entamé par une réservation n'est plus un carton entier
+        # disponible : arrondi au carton supérieur.
+        return math.ceil(reserved)
 
     def _wms_available_cartons(self, product, lot=None):
         self.ensure_one()

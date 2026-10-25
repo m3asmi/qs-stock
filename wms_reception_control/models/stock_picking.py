@@ -251,7 +251,12 @@ class StockPicking(models.Model):
         for picking in self:
             picking.lock_for_update()
             picking.invalidate_recordset()
-            if picking.picking_type_id.code != "incoming":
+            # Fiche de contrôle et circuit : la réception d'une société
+            # logistique 3PL seulement ; les autres reçoivent comme dans Odoo.
+            if (
+                picking.picking_type_id.code != "incoming"
+                or not picking.company_id.wms_3pl
+            ):
                 continue
             controls = picking.wms_reception_control_ids
             if not controls:

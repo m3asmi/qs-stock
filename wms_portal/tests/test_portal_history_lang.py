@@ -93,7 +93,8 @@ class TestPortalHistoryLang(HttpCase):
         )
 
         location = env["stock.location"].search(
-            [("usage", "=", "internal")], limit=1
+            [("usage", "=", "internal"), ("company_id", "=", env.company.id)],
+            limit=1,
         )
         if not location:
             location = env["stock.location"].create(

@@ -36,7 +36,9 @@ class TestLocationEngine(TransactionCase):
         cls.Engine = cls.env["wms.location.engine"]
         cls.Location = cls.env["stock.location"]
 
-        warehouse = cls.env["stock.warehouse"].search([], limit=1)
+        warehouse = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.env.company.id)], limit=1
+        )
 
         # F5: les emplacements de test doivent avoir location_kind='bin'
         # (exigé par le domaine de base), donc descendre d'une zone. On crée
@@ -609,11 +611,16 @@ class TestLocationEngine(TransactionCase):
         #    une reevaluation de contraintes sur TOUS les pickings du
         #    test (cross-module wms_reception_valuation).
         picking_type = self.env["stock.picking.type"].search(
-            [("code", "=", "internal")], limit=1
+            [("code", "=", "internal"), ("company_id", "=", self.env.company.id)],
+            limit=1,
         )
         if not picking_type:
             picking_type = self.env["stock.picking.type"].search(
-                [("warehouse_id", "!=", False)], limit=1
+                [
+                    ("warehouse_id", "!=", False),
+                    ("company_id", "=", self.env.company.id),
+                ],
+                limit=1,
             )
         picking = self.env["stock.picking"].create(
             {

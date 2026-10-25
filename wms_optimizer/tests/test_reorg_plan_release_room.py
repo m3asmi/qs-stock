@@ -36,7 +36,9 @@ class TestWmsReorgPlanReleaseRoom(TransactionCase):
         super().setUpClass()
         cls.Location = cls.env["stock.location"]
         cls.Plan = cls.env["wms.reorg.plan"]
-        warehouse = cls.env["stock.warehouse"].search([], limit=1)
+        warehouse = cls.env["stock.warehouse"].search(
+            [("company_id", "=", cls.env.company.id)], limit=1
+        )
         cls.wh_stock = warehouse.lot_stock_id
 
         # wms_onssa_ma n'est pas une dépendance : sans lui, une catégorie propre.

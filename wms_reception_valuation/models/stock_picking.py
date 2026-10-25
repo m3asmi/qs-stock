@@ -92,11 +92,17 @@ class StockPicking(models.Model):
     # (`_action_assign` → `_recompute_state`), une seule de ces lignes
     # interrompait le planificateur pour la base entière. Le passage
     # brouillon → confirmé est donc gardé explicitement dans `action_confirm()`.
-    @api.constrains("wms_valeur_declaree", "picking_type_id")
+    def _wms_requires_declared_value(self):
+        """Une réception d'une société logistique 3PL porte une valeur déclarée ;
+        celle d'une autre société de la base reçoit comme dans Odoo."""
+        self.ensure_one()
+        return self.picking_type_id.code == "incoming" and self.company_id.wms_3pl
+
+    @api.constrains("wms_valeur_declaree", "picking_type_id", "company_id")
     def _check_wms_valeur_declaree(self):
         for picking in self:
             if (
-                picking.picking_type_id.code == "incoming"
+                picking._wms_requires_declared_value()
                 and picking.state not in ("draft", "cancel")
                 and picking.wms_valeur_declaree <= 0
             ):
@@ -110,7 +116,7 @@ class StockPicking(models.Model):
         # corriger sans saisir la valeur.
         for picking in self:
             if (
-                picking.picking_type_id.code == "incoming"
+                picking._wms_requires_declared_value()
                 and picking.state == "draft"
                 and picking.wms_valeur_declaree <= 0
             ):
@@ -209,7 +215,7 @@ class StockPicking(models.Model):
     def button_validate(self):
         for picking in self:
             if (
-                picking.picking_type_code == "incoming"
+                picking._wms_requires_declared_value()
                 and picking.wms_valeur_declaree <= 0
             ):
                 raise UserError(
@@ -475,10 +481,12 @@ class StockPicking(models.Model):
 
     @api.model
     def _wms_missing_value_pickings(self):
-        """Réceptions en brouillon, sans valeur déclarée, attendues avant ce jour."""
+        """Réceptions en brouillon, sans valeur déclarée, attendues avant ce
+        jour, des sociétés logistiques 3PL."""
         return self.search(
             [
                 ("picking_type_code", "=", "incoming"),
+                ("company_id.wms_3pl", "=", True),
                 ("state", "=", "draft"),
                 ("wms_valeur_declaree", "<=", 0),
                 ("scheduled_date", "<", fields.Datetime.now()),

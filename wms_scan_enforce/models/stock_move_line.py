@@ -182,6 +182,7 @@ class StockMoveLine(models.Model):
     def _action_done(self):
         loose = self.filtered(
             lambda line: line.picking_code == "outgoing"
+            and line.company_id.wms_3pl
             and line.package_id
             and not line.result_package_id
         )

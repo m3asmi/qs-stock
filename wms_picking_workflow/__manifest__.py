@@ -2,7 +2,7 @@
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 {
     "name": "Picking Workflow — Reception and Shipment Validation",
-    "version": "20.0.2.1.0",
+    "version": "20.0.2.2.0",
     "author": "Qamar Soft",
     "category": "Inventory/Warehouse",
     "license": "AGPL-3",

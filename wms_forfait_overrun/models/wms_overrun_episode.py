@@ -108,6 +108,7 @@ class WmsOverrunEpisode(models.Model):
     _name = "wms.overrun.episode"
     _description = "Épisode de dépassement forfaitaire"
     _order = "start_datetime desc"
+    _check_company_auto = True
 
     owner_id = fields.Many2one(
         comodel_name="res.partner",
@@ -118,6 +119,7 @@ class WmsOverrunEpisode(models.Model):
     )
     contract_id = fields.Many2one(
         comodel_name="contract.contract",
+        check_company=True,
         string="Contrat",
         required=True,
         index=True,
@@ -184,6 +186,7 @@ class WmsOverrunEpisode(models.Model):
     )
     invoice_line_id = fields.Many2one(
         comodel_name="account.move.line",
+        check_company=True,
         string="Ligne de facture",
         readonly=True,
         copy=False,
@@ -194,6 +197,7 @@ class WmsOverrunEpisode(models.Model):
     )
     surplus_pallet_ids = fields.Many2many(
         comodel_name="wms.pallet",
+        check_company=True,
         relation="wms_overrun_episode_pallet_rel",
         column1="episode_id",
         column2="pallet_id",

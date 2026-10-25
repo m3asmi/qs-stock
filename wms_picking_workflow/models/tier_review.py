@@ -22,6 +22,17 @@ class TierReview(models.Model):
         store=True,
         readonly=True,
     )
+    # OCA le stocke : « À faire par » restait dans la langue de celui qui avait
+    # demandé l'approbation (« Groupe Reception validation », recette MKZ du
+    # 25 octobre 2026) ; il suit ici la langue du lecteur. Calculé en
+    # superutilisateur comme le champ stocké d'OCA : le lecteur n'a pas
+    # forcément accès à chaque approbateur.
+    todo_by = fields.Char(store=False, compute_sudo=True)
+
+    @api.depends("reviewer_ids")
+    @api.depends_context("lang")
+    def _compute_todo_by(self):
+        return super()._compute_todo_by()
 
     @api.depends("definition_id.company_id", "model", "res_id")
     def _compute_company_id(self):

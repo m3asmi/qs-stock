@@ -20,7 +20,7 @@ class TestFrenchReviews(TransactionCase):
         super().setUpClass()
         cls.env["res.lang"]._activate_lang("fr_FR")
         cls.env["ir.module.module"]._load_module_terms(
-            ["wms_picking_workflow"], ["fr_FR"]
+            ["base_tier_validation", "wms_picking_workflow"], ["fr_FR"]
         )
 
     def test_shipped_tiers_named_in_french(self):
@@ -47,3 +47,20 @@ class TestFrenchReviews(TransactionCase):
         self.assertFalse(
             self.env["tier.review"].new({"definition_id": tier.id}).reviewed_formated_date
         )
+
+    def test_todo_by_in_reader_language(self):
+        # Recette MKZ du 25 octobre 2026, A.8 : « À faire par » restait
+        # « Groupe Reception validation », figé à la demande dans la langue
+        # de celui qui l'avait faite.
+        tier = self.env.ref("wms_picking_workflow.tier_def_incoming_n2")
+        group = tier.reviewer_group_id
+        review = self.env["tier.review"].create(
+            {"definition_id": tier.id, "model": "stock.picking", "res_id": 1}
+        )
+        english = review.with_context(lang="en_US")
+        self.assertEqual(english.todo_by, "Group %s" % group.with_context(lang="en_US").name)
+        french = review.with_context(lang="fr_FR")
+        self.assertEqual(
+            french.todo_by, "Groupe %s" % group.with_context(lang="fr_FR").name
+        )
+        self.assertNotEqual(french.todo_by, english.todo_by)

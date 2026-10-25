@@ -647,6 +647,82 @@ class TestPartialPalletScan(OutboundRequestCase):
         self.assertFalse(screen.action_confirm(), "sans lot, rien n'est pris")
         self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))
 
+    def test_a_pallet_with_an_unreserved_lot_is_not_taken_whole(self):
+        """Rejeu MKZ du 25 octobre 2026 : la palette porte un lot que le bon ne
+        réserve pas sur elle ; elle ne part pas entière, le lot réservé se
+        prend seul, et la palette suivante de la réservation reste prise."""
+        lot_x, lot_y = self.env["stock.lot"].create(
+            [
+                {"name": name, "product_id": self.product_multi.id}
+                for name in ("LOT-338-X", "LOT-338-Y")
+            ]
+        )
+        mixed = self._make_multi_lot_pallet(
+            self.product_multi, [(lot_x, 10), (lot_y, 30)], "P338"
+        )
+        other = self._make_multi_lot_pallet(self.product_multi, [(lot_y, 30)], "Q338")
+        # La demande impose le lot Y : 30 sur chaque palette, rien du lot X.
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.picking_type_out.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+                "partner_id": self.alpha.id,
+                "owner_id": self.alpha.id,
+                "move_ids": [
+                    Command.create(
+                        {
+                            "product_id": self.product_multi.id,
+                            "product_uom_qty": 60,
+                            "uom_id": self.product_multi.uom_id.id,
+                            "location_id": self.stock.id,
+                            "location_dest_id": self.customer_loc.id,
+                        }
+                    )
+                ],
+            }
+        )
+        picking.action_confirm()
+        # La confirmation réserve d'elle-même, sans le lot imposé.
+        picking.do_unreserve()
+        move = picking.move_ids
+        for pallet in (mixed, other):
+            move._update_reserved_quantity(
+                30,
+                self.shelf,
+                lot_id=lot_y,
+                package_id=pallet.package_id,
+                owner_id=self.alpha,
+            )
+        move._recompute_state()
+        self.assertEqual(
+            sorted(
+                (line.package_id.name, line.lot_id.name, line.quantity)
+                for line in picking.move_line_ids
+            ),
+            [("PACK-105-P338", "LOT-338-Y", 30), ("PACK-105-Q338", "LOT-338-Y", 30)],
+        )
+        screen = self._scan_screen(picking)
+        self._scan(screen, mixed)
+        self.assertFalse(screen.product_qty, "la palette n'est pas proposée entière")
+        screen.lot_id = lot_y
+        screen.product_qty = 30
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self._take(screen, other, 30)
+        self.assertEqual(
+            sorted(
+                (line.package_id.name, line.lot_id.name, line.quantity)
+                for line in picking.move_line_ids
+                if line.barcode_scanned
+            ),
+            [("PACK-105-P338", "LOT-338-Y", 30), ("PACK-105-Q338", "LOT-338-Y", 30)],
+        )
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(
+            self._pallet_quants(mixed), [(self.shelf, self.alpha, lot_x, 10)]
+        )
+
     def test_only_the_outgoing_screen_changes(self):
         """Réception, transfert interne : le scan pose toujours la palette en destination."""
         package = self.pallet_40.package_id

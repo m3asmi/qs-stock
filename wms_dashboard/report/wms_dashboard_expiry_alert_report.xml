@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <record id="action_report_wms_dashboard_expiry_alert" model="ir.actions.report">
-        <field name="name">Alerte péremption (PDF)</field>
+        <field name="name">Alerte péremption</field>
         <field name="model">wms.dashboard.expiry.alert.wizard</field>
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">wms_dashboard.report_wms_dashboard_expiry_alert</field>
     </record>
 
     <record id="action_report_wms_dashboard_expiry_alert_xlsx" model="ir.actions.report">
-        <field name="name">Alerte péremption (XLSX)</field>
+        <field name="name">Alerte péremption</field>
         <field name="model">wms.dashboard.expiry.alert.wizard</field>
         <field name="report_type">xlsx</field>
         <field name="report_name">wms_dashboard.report_wms_dashboard_expiry_alert</field>

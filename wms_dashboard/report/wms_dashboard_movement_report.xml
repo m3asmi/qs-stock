@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <record id="action_report_wms_dashboard_movement" model="ir.actions.report">
-        <field name="name">Movements (PDF)</field>
+        <field name="name">Movements</field>
         <field name="model">wms.dashboard.movement.wizard</field>
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">wms_dashboard.report_wms_dashboard_movement</field>
     </record>
 
     <record id="action_report_wms_dashboard_movement_xlsx" model="ir.actions.report">
-        <field name="name">Movements (XLSX)</field>
+        <field name="name">Movements</field>
         <field name="model">wms.dashboard.movement.wizard</field>
         <field name="report_type">xlsx</field>
         <field name="report_name">wms_dashboard.report_wms_dashboard_movement</field>
@@ -20,7 +20,7 @@
                 <div class="page">
                     <h2>Mouvements</h2>
                     <p><strong>Client :</strong> <span t-out="owner_name"/></p>
-                    <p><strong>Période :</strong> <span t-out="date_from"/> — <span t-out="date_to"/></p>
+                    <p><strong>Période :</strong> <span t-out="period_from"/> — <span t-out="period_to"/></p>
                     <table class="table table-sm table-bordered mt-4">
                         <thead>
                             <tr>

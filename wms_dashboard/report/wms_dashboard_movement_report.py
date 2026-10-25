@@ -17,10 +17,16 @@ import logging
 from datetime import timedelta
 
 from odoo import fields, models
+from odoo.tools.misc import format_date
 
 _logger = logging.getLogger(__name__)
 
 _DIRECTION_CODE = {"in": "incoming", "out": "outgoing"}
+
+
+def _period_date(env, value):
+    # The period reads in the date format of the user's language
+    return format_date(env, value) if value else ""
 
 
 class WmsDashboardMovementReport(models.AbstractModel):
@@ -68,6 +74,8 @@ class WmsDashboardMovementReport(models.AbstractModel):
             "owner_name": owner_name,
             "date_from": date_from,
             "date_to": date_to,
+            "period_from": _period_date(self.env, date_from),
+            "period_to": _period_date(self.env, date_to),
             "direction": direction,
             # Les heures s'affichent dans le fuseau qui borne les jours.
             "day_tz": self.env["wms.stock.snapshot"]._wms_snapshot_tz(),
@@ -96,7 +104,12 @@ class WmsDashboardMovementReport(models.AbstractModel):
 
         row = 0
         sheet.write(row, 0, f"Mouvements — Client: {owner_name}", bold)
-        sheet.write(row, 3, f"Du: {date_from or ''} Au: {date_to or ''}", bold)
+        sheet.write(
+            row,
+            3,
+            f"Du: {_period_date(self.env, date_from)} Au: {_period_date(self.env, date_to)}",
+            bold,
+        )
         row += 2
 
         headers = ["Date", "Sens", "Référence", "Produit", "Quantité", "Destination"]

@@ -373,7 +373,10 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         scanné, en plusieurs lots, et tient dans ce qui reste à prendre de cet
         article sur le bon : la confirmation prend chaque lot sur sa ligne.
         Une palette dont une ligne du bon est déjà scannée n'est plus entière :
-        ses lots se prennent un à un, comme avant.
+        ses lots se prennent un à un, comme avant. Une palette dont un lot
+        n'est pas réservé sur elle par le bon ne l'est pas non plus : la
+        prendre toute sortirait ce lot hors de la réservation, et la palette
+        réservée suivante serait refusée (rejeu MKZ du 25 octobre 2026).
         """
         self.ensure_one()
         quants = self.env["stock.quant"]
@@ -396,6 +399,15 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 and line.barcode_scanned
             )
         ):
+            return self.env["stock.quant"]
+        # L'écran ouvert a remis à zéro la quantité des lignes réservées
+        # (``_barcodes_reset_reservation``) : la réservation se lit à ses
+        # lignes, un lot de la palette sans la sienne n'est pas réservé.
+        reserved = self.picking_id.move_line_ids.filtered(
+            lambda line: line.package_id == self.package_id
+            and line.state not in ("done", "cancel")
+        )
+        if quants.lot_id - reserved.lot_id:
             return self.env["stock.quant"]
         moves = self.picking_id.move_ids.filtered(
             lambda move: move.product_id == product

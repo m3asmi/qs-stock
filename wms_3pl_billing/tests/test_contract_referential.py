@@ -238,6 +238,29 @@ class TestContractReferential(common.TransactionCase):
         with self.assertRaises(ValidationError):
             version.action_validate()
 
+    def test_forfait_version_requires_pallet_threshold(self):
+        """Exemple du CDC (170 000 DH, 900 palettes incluses, 260 DH au-delà),
+        seuil laissé à zéro → refus : tout le volume partirait en dépassement
+        en plus du forfait. Saisi, le même tarif est accepté."""
+        contract = self._new_contract(
+            name="Contrat Forfait sans seuil", wms_contract_type="forfaitaire"
+        )
+        version = self._forfait_version(
+            contract, forfait_amount=170000.0, forfait_threshold=0.0, rate_overflow=260.0
+        )
+        with self.assertRaisesRegex(ValidationError, "pallet threshold"):
+            version.action_validate()
+        version.forfait_threshold = 900.0
+        version.action_validate()
+        self.assertEqual(version.validation_state, "validated")
+
+    def test_switching_to_forfait_without_threshold_is_refused(self):
+        """La bascule vers Forfaitaire vérifie aussi le seuil."""
+        contract = self._new_contract(name="Contrat qui bascule sans seuil")
+        self._forfait_version(contract, forfait_threshold=0.0).action_validate()
+        with self.assertRaises(ValidationError):
+            contract.write({"wms_contract_type": "forfaitaire"})
+
     def test_complete_forfait_version_is_accepted(self):
         """Forfaitaire et tarif forfait complet → accepté."""
         contract = self._new_contract(

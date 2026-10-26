@@ -1331,6 +1331,12 @@ msgstr "tarif de dépassement"
 
 #. module: wms_3pl_billing
 #. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "pallet threshold"
+msgstr "seuil de palettes"
+
+#. module: wms_3pl_billing
+#. odoo-python
 #: code:addons/wms_3pl_billing/models/account_move.py:0
 msgid "partner"
 msgstr "partenaire"

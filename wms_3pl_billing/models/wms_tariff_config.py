@@ -317,12 +317,16 @@ class WmsTariffConfig(models.Model):
                     )
                 )
 
-    @api.constrains("validation_state", "tariff_model", "forfait_amount", "rate_overflow")
+    @api.constrains(
+        "validation_state", "tariff_model", "forfait_amount", "forfait_threshold", "rate_overflow"
+    )
     def _check_wms_forfait_completeness(self):
         """INV-106 — la version forfait validée d'un contrat Forfaitaire porte
-        le montant mensuel et le tarif de dépassement que la facturation lit
-        (``contract.line._qty_forfait``). La bascule du contrat vers
-        Forfaitaire est vérifiée côté contrat."""
+        le montant mensuel, le seuil de palettes et le tarif de dépassement que
+        la facturation lit (``contract.line._qty_forfait``). Un seuil laissé à
+        zéro ferait facturer tout le volume en dépassement en plus du forfait :
+        le cahier des charges ne lui donne aucun sens. La bascule du contrat
+        vers Forfaitaire est vérifiée côté contrat."""
         self._wms_check_forfait_amounts()
 
     def _wms_check_forfait_amounts(self):
@@ -336,6 +340,8 @@ class WmsTariffConfig(models.Model):
             missing = []
             if not version.forfait_amount:
                 missing.append(_("monthly amount"))
+            if not version.forfait_threshold:
+                missing.append(_("pallet threshold"))
             if not version.rate_overflow:
                 missing.append(_("overrun tariff"))
             if missing:

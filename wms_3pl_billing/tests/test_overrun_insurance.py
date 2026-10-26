@@ -312,7 +312,14 @@ class TestWmsOverrunInsuranceEdgeCases(TestWmsOverrunInsuranceBase):
         )
 
     def test_zero_contractual_pallets_avoids_division_by_zero(self):
-        self._forfait_tariff(forfait_threshold=0.0)
+        # La validation refuse désormais un seuil nul : seule une version
+        # validée avant cette règle peut encore le porter.
+        tariff = self._forfait_tariff()
+        self.env.cr.execute(
+            "UPDATE wms_tariff_config SET forfait_threshold = 0 WHERE id = %s",
+            (tariff.id,),
+        )
+        tariff.invalidate_recordset(["forfait_threshold"])
         self._overrun_insurance_line()
         # Seuil nul : tout le stock est en dépassement, mais le dénominateur
         # du prorata est nul — la couverture ne peut pas estimer.

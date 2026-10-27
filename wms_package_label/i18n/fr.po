@@ -40,27 +40,6 @@ msgid "Active"
 msgstr "Actif"
 
 #. module: wms_package_label
-#: model:ir.model.fields,help:wms_package_label.field_stock_package__generate_type
-msgid "Allow to generate barcode, including a number  (a base) in the final barcode.\n\n - 'Base Set Manually' : User should set manually the value of the barcode base\n - 'Base managed by Sequence': System will generate the base via a sequence"
-msgstr "Permet de générer un code-barres incluant un numéro (une base) dans le code-barres final.\n\n - « Base indiquée manuellement » : l'utilisateur doit indiquer lui-même la valeur de la base du code-barres\n - « Base gérée par séquence » : le système génère la base via une séquence"
-
-#. module: wms_package_label
-#: model:ir.model.fields,field_description:wms_package_label.field_stock_package__barcode_base
-msgid "Barcode Base"
-msgstr "Base du code-barres"
-
-#. module: wms_package_label
-#: model_terms:ir.ui.view,arch_db:wms_package_label.view_stock_package_form_wms_barcode
-msgid "Barcode Generation"
-msgstr "Génération du code-barres"
-
-#. module: wms_package_label
-#: model:ir.model,name:wms_package_label.model_barcode_rule
-#: model:ir.model.fields,field_description:wms_package_label.field_stock_package__barcode_rule_id
-msgid "Barcode Rule"
-msgstr "Règle de code-barres"
-
-#. module: wms_package_label
 #: model:ir.model,name:wms_package_label.model_wms_package_label_print_wizard
 msgid "Batch pallet label print, ordered by racking depth"
 msgstr "Impression en lot des étiquettes palette, triée par profondeur de rangement"
@@ -69,12 +48,6 @@ msgstr "Impression en lot des étiquettes palette, triée par profondeur de rang
 #: model_terms:ir.ui.view,arch_db:wms_package_label.view_wms_package_label_print_wizard_form
 msgid "Cancel"
 msgstr "Annuler"
-
-#. module: wms_package_label
-#. odoo-python
-#: code:addons/wms_package_label/models/stock_package.py:0
-msgid "Code %(code)s is already the reference of another package: check the base of package %(package)s and the sequence of rule %(rule)s."
-msgstr "Le code %(code)s est déjà la référence d'un autre colis : vérifiez la base du colis %(package)s et la séquence de la règle %(rule)s."
 
 #. module: wms_package_label
 #: model:ir.model.fields,help:wms_package_label.field_wms_label_template__onssa_category_code
@@ -109,7 +82,6 @@ msgid "Declared on an ancestor or a location assigned to the chamber. The batch 
 msgstr "Déclaré sur un ancêtre ou sur un emplacement affecté à la chambre. L'assistant d'impression groupée des étiquettes palette résout d'abord le réglage de la chambre, puis parcourt les ancêtres de l'emplacement du colis, et retient « Mur vers couloir » par défaut si aucun des deux chemins n'en déclare un."
 
 #. module: wms_package_label
-#: model:ir.model.fields,field_description:wms_package_label.field_barcode_rule__display_name
 #: model:ir.model.fields,field_description:wms_package_label.field_wms_label_template__display_name
 #: model:ir.model.fields,field_description:wms_package_label.field_wms_package_label_print_wizard__display_name
 #: model:ir.model.fields,field_description:wms_package_label.field_res_company__display_name
@@ -119,29 +91,9 @@ msgid "Display Name"
 msgstr "Nom d'affichage"
 
 #. module: wms_package_label
-#: model:ir.model.fields,field_description:wms_package_label.field_barcode_rule__encoding
-msgid "Encoding"
-msgstr "Encodage"
-
-#. module: wms_package_label
 #: model:ir.model.fields,help:wms_package_label.field_wms_label_template__sequence
 msgid "Explicit tie-break when two templates are equally specific for the same context. Lower resolves first. Never the record id or the order records were created in."
 msgstr "Départage explicite lorsque deux modèles sont aussi spécifiques l'un que l'autre pour le même contexte. La valeur la plus basse est résolue en premier. Jamais l'identifiant de l'enregistrement ni son ordre de création."
-
-#. module: wms_package_label
-#: model_terms:ir.ui.view,arch_db:wms_package_label.view_stock_package_form_wms_barcode
-msgid "Generate Barcode"
-msgstr "Générer le code-barres"
-
-#. module: wms_package_label
-#: model_terms:ir.ui.view,arch_db:wms_package_label.view_stock_package_form_wms_barcode
-msgid "Generate Base"
-msgstr "Générer la base"
-
-#. module: wms_package_label
-#: model:ir.model.fields,field_description:wms_package_label.field_stock_package__generate_type
-msgid "Generate Type"
-msgstr "Type de génération"
 
 #. module: wms_package_label
 #: model_terms:ir.ui.view,arch_db:wms_package_label.wms_label_template_view_form
@@ -273,11 +225,6 @@ msgid "Protected default template: it cannot be archived or\n                   
 msgstr "Modèle par défaut protégé : il ne peut être ni archivé ni supprimé."
 
 #. module: wms_package_label
-#: model:ir.model.fields,help:wms_package_label.field_stock_package__barcode_rule_id
-msgid "Select a rule to generate a barcode"
-msgstr "Sélectionnez une règle pour générer un code-barres."
-
-#. module: wms_package_label
 #. odoo-python
 #: code:addons/wms_package_label/wizard/wms_package_label_print_wizard.py:0
 msgid "Select at least one package to print."
@@ -334,16 +281,6 @@ msgstr "Le modèle d'étiquette par défaut ne peut pas être archivé : une ét
 #: code:addons/wms_package_label/models/wms_label_template.py:0
 msgid "The default label template cannot be deleted: a pallet label must always resolve a template (INV-121)."
 msgstr "Le modèle d'étiquette par défaut ne peut pas être supprimé : une étiquette palette doit toujours pouvoir résoudre un modèle."
-
-#. module: wms_package_label
-#: model:ir.model.fields,help:wms_package_label.field_barcode_rule__encoding
-msgid "This rule will apply only if the barcode is encoded with the specified encoding"
-msgstr "Cette règle s'appliquera uniquement si le code-barres est encodé avec l'encodage spécifié"
-
-#. module: wms_package_label
-#: model:ir.model.fields,help:wms_package_label.field_stock_package__barcode_base
-msgid "This value is used to generate barcode according to the setting of the barcode rule."
-msgstr "Cette valeur est utilisée pour générer le code-barres selon le paramétrage de la règle de code-barres."
 
 #. module: wms_package_label
 #: model:ir.model.fields.selection,name:wms_package_label.selection__stock_location__wms_print_direction__mur_vers_couloir

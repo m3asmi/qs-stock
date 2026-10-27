@@ -92,14 +92,19 @@
         <field name="sequence">10</field>
     </record>
 
-    <!-- Commercial — propose les tarifs.
+    <!-- Commercial — propose les tarifs et invite les clients au portail
+         (groupe standard « Contacts : création », qui porte les droits de
+         l'assistant d'accès au portail ; décision de l'exploitant du 2026-10-27).
          ÉCART n°2 : pas de lecture du stock. Odoo n'offre pas de groupe stock
          en lecture seule ; une lecture filtrée par client relève du portail. -->
     <record id="group_commercial" model="res.groups">
         <field name="name">Commercial</field>
         <field name="privilege_id" ref="privilege_facturation"/>
         <field name="sequence">20</field>
-        <field name="implied_ids" eval="[Command.link(ref('group_tariff_propose'))]"/>
+        <field name="implied_ids" eval="[
+            Command.link(ref('group_tariff_propose')),
+            Command.link(ref('base.group_partner_manager')),
+        ]"/>
     </record>
 
     <!-- Finance — Commercial + validation des tarifs + facturation Odoo

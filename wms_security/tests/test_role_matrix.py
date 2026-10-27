@@ -182,6 +182,58 @@ class TestRoleMatrix(TransactionCase):
         )
 
     # ------------------------------------------------------------------
+    # Invitation au portail : Commercial et au-dessus (2026-10-27)
+    # ------------------------------------------------------------------
+    def test_only_billing_levels_from_commercial_invite_to_the_portal(self):
+        for profile in PROFILES:
+            self.assertEqual(
+                self._has(profile, "base.group_partner_manager"),
+                profile in ("group_commercial", "group_finance"),
+                f"{profile} : invitation au portail",
+            )
+
+    def test_an_operation_level_cannot_open_the_portal_invitation(self):
+        responsable = self.users["group_responsable_logistique"]
+        with self.assertRaises(AccessError):
+            self.env["portal.wizard"].with_user(responsable).create({})
+
+    # ------------------------------------------------------------------
+    # Écran Contacts : d'où le commercial invite un client (2026-10-27)
+    # ------------------------------------------------------------------
+    def test_a_commercial_invites_a_customer_found_through_contacts(self):
+        customer = self.env["res.partner"].create({
+            "name": "Client à inviter",
+            "email": "client.invite@wms.test",
+        })
+        # Utilisateur interne ordinaire, comme ceux que crée la fiche utilisateur.
+        commercial = self.env["res.users"].create({
+            "name": "Commercial ordinaire",
+            "login": "commercial.ordinaire@wms.test",
+            "group_ids": [(6, 0, [
+                self.env.ref("base.group_user_regular").id,
+                self._group("group_commercial").id,
+            ])],
+        })
+        menus = self.env["ir.ui.menu"].with_user(commercial)._visible_menu_ids()
+        self.assertIn(self.env.ref("contacts.menu_contacts").id, menus)
+        self.assertIn(self.env.ref("contacts.res_partner_menu_contacts").id, menus)
+        action = self.env.ref("contacts.action_contacts")
+        self.assertEqual(action.res_model, "res.partner")
+        found = self.env["res.partner"].with_user(commercial).search(
+            [("id", "=", customer.id)]
+        )
+        self.assertEqual(found.read(["name"])[0]["name"], "Client à inviter")
+        # Action > Donner accès au portail, ouverte sur la fiche trouvée.
+        wizard = (
+            self.env["portal.wizard"]
+            .with_user(commercial)
+            .with_context(active_model="res.partner", active_ids=found.ids)
+            .create({})
+        )
+        wizard.user_ids.action_grant_access()
+        self.assertTrue(customer.user_ids._is_portal())
+
+    # ------------------------------------------------------------------
     # Portail et administration technique hors de l'échelle
     # ------------------------------------------------------------------
     def test_portal_reaches_no_internal_group(self):

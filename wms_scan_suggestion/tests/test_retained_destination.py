@@ -117,6 +117,23 @@ class TestRetainedDestination(TransactionCase):
             self.assertEqual(wizard.wms_suggested_location_id, engine_choice)
             self.assertEqual(wizard.wms_suggestion_reason, "Classement")
 
+    def test_the_engine_proposes_only_in_the_reception_warehouse(self):
+        """Recette du 27 octobre 2026 : la case proposée doit pouvoir être
+        validée, donc rester dans l'entrepôt de la réception."""
+        seen = []
+        engine_class = self.engine_class
+
+        def suggest(engine, pallet, limit=None):
+            seen.append(engine.env.context.get("wms_warehouse_id"))
+            return self.env["stock.location"]
+
+        explain = patch.object(engine_class, "explain", return_value=False)
+        with self._retained_hook(self.env["stock.location"], False), patch.object(
+            engine_class, "suggest_locations", autospec=True, side_effect=suggest
+        ), explain:
+            self._wizard().wms_suggested_location_id  # noqa: B018
+        self.assertEqual(seen, [self.stock.warehouse_id.id])
+
     def _send_other_pallet(self, location):
         """Une autre palette en route vers ``location`` : une ligne ouverte."""
         source = self.env["stock.location"].create(

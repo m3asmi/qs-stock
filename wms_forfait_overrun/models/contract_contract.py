@@ -16,12 +16,12 @@ class ContractContract(models.Model):
     _inherit = "contract.contract"
 
     @api.model
-    def action_wms_billing_month_end(self):
-        result = super().action_wms_billing_month_end()
+    def action_wms_billing_month_end(self, companies=None):
+        result = super().action_wms_billing_month_end(companies=companies)
         # Comme la notification de fin de mois : prévenir ne doit jamais
         # défaire les factures déjà écrites.
         try:
-            notified = self._wms_notify_overrun_deferrals()
+            notified = self._wms_notify_overrun_deferrals(companies=companies)
         except Exception:  # noqa: BLE001
             notified = 0
             _logger.exception(
@@ -75,13 +75,19 @@ class ContractContract(models.Model):
         return users.partner_id or company.partner_id
 
     @api.model
-    def _wms_notify_overrun_deferrals(self):
-        """Un courriel par société listant ses reports ouverts ; rend leur nombre."""
+    def _wms_notify_overrun_deferrals(self, companies=None):
+        """Un courriel par société listant ses reports ouverts ; rend leur nombre.
+
+        ``companies`` : celles d'une fin de mois lancée à la main, seules
+        prévenues ; la tâche planifiée n'en passe pas et les prévient toutes."""
         # sudo : la fin de mois tourne en service ; le report se lit seulement
         # par le responsable administratif. Chaque société reçoit ses seuls
         # reports, à ses seuls responsables.
+        domain = [("state", "=", "open")]
+        if companies is not None:
+            domain.append(("company_id", "in", companies.ids))
         deferrals = self.env["wms.overrun.deferral"].sudo().search(
-            [("state", "=", "open")], order="date_start, id"
+            domain, order="date_start, id"
         )
         if not deferrals:
             return 0

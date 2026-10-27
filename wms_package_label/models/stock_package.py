@@ -3,20 +3,14 @@
 
 import re
 
-import barcode as barcode_lib
 from reportlab.graphics.barcode import createBarcodeDrawing
 from reportlab.graphics.barcode.qrencoder import QR8bitByte, QRECI
 
-from odoo import _, api, fields, models
-from odoo.exceptions import UserError
-from odoo.tools import SQL
+from odoo import api, fields, models
 from odoo.tools.image import image_data_uri
 
-# CE-19 note: the model was renamed from stock.quant.package to stock.package
-# in Odoo 19. The barcode/reference field on stock.package is 'name'
-# (Package Reference). There is no separate 'barcode' or 'package_barcode' field.
-# We override generate_barcode() to write the generated code into 'name' instead
-# of 'self.barcode' (which the abstract mixin targets for generic consumers).
+# The package reference ('name') is the pallet number: qs_stock_pallet gives
+# a package of a pallet type its SSCC; this module adds no numbering.
 
 # The label QR code (decision of 8 October 2026): the package name on the first
 # line, then one "Name: value" line per detail. The names are the words of the
@@ -63,82 +57,7 @@ def _wms_qr_quantity(quantity):
 
 
 class StockPackage(models.Model):
-    _name = "stock.package"
-    _inherit = ["stock.package", "barcode.generate.mixin"]
-
-    # barcode_rule_id and barcode_base are provided by barcode.generate.mixin.
-    # generate_type is a related on barcode_rule_id.generate_type (from mixin).
-
-    @api.onchange("barcode_rule_id")
-    def onchange_barcode_rule_id(self):
-        """Mirror pattern from barcodes_generator_product: update generate_type
-        when the user selects a different rule."""
-        for pkg in self:
-            if pkg.barcode_rule_id:
-                pkg.generate_type = pkg.barcode_rule_id.generate_type
-
-    def generate_barcode(self):
-        """Override mixin to write the generated barcode into 'name'
-        (the Package Reference / barcode scan field on stock.package in CE 19)
-        instead of the generic 'barcode' attribute used by the abstract mixin.
-
-        The mixin pattern:
-          barcode_class(custom_code).get_fullcode() → writes to item.barcode
-        We redirect that write to self.name.
-
-        A package without a base draws one from its rule's sequence first: a
-        base of 0 gave every such package the same code. A code that is
-        already the reference of another package, or of another package of
-        the same batch, is refused: two labels would scan as one pallet.
-        """
-        self.filtered(
-            lambda pkg: pkg.barcode_rule_id and not pkg.barcode_base
-        ).generate_base()
-        for item in self:
-            padding = item.barcode_rule_id.padding
-            str_base = str(item.barcode_base).rjust(padding, "0")
-            custom_code = self._get_custom_barcode(item)
-            if custom_code:
-                custom_code = custom_code.replace("." * padding, str_base)
-                barcode_class = barcode_lib.get_barcode_class(
-                    item.barcode_rule_id.encoding
-                )
-                code = barcode_class(custom_code).get_fullcode()
-                item._wms_check_barcode_free(code)
-                item.name = code
-
-    def _wms_check_barcode_free(self, code):
-        """Refuse a code another package already carries as its reference.
-
-        The search flushes the codes written earlier in the same batch, so
-        two packages of one batch are compared too. Generations are
-        serialised: each first writes every barcode rule row (two rules may
-        share a pattern, and a rule another transaction is starting to use is
-        not visible yet), so a concurrent one waits, fails to serialize once
-        the first commits, is retried, and its search then sees the code. No
-        unique index: a reference typed by hand stays free.
-        """
-        self.ensure_one()
-        self.env.cr.execute(
-            SQL("UPDATE barcode_rule SET write_date = write_date")
-        )
-        # sudo: a code must be unique across every company, including those
-        # whose packages this user cannot read.
-        if self.sudo().search_count(
-            [("name", "=", code), ("id", "!=", self.id)], limit=1
-        ):
-            raise UserError(
-                _(
-                    "Code %(code)s is already the reference of another package: "
-                    "check the base of package %(package)s and the sequence of "
-                    "rule %(rule)s."
-                )
-                % {
-                    "code": code,
-                    "package": self.name,
-                    "rule": self.barcode_rule_id.name,
-                }
-            )
+    _inherit = "stock.package"
 
     # -- TASK-079: logistics-block label content (INV-120) -----------------
     # These read only core `stock` fields (quant_ids/contained_quant_ids,

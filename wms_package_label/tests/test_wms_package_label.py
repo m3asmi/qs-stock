@@ -63,10 +63,10 @@ class _InstallSplit:
 class TestWmsPackageLabel(TransactionCase):
     """Tests for wms_package_label.
 
-    Test contract (TASK-024):
-    1. create stock.package, assign SSCC barcode.rule, call generate_base() then
-       generate_barcode() → package name is non-empty and matches rule encoding.
-    2. generate_base() on a rule with generate_type != 'sequence' raises UserError.
+    Test contract (TASK-024, numbering moved to qs_stock_pallet on 27/10):
+    1. a package of a pallet type created without a name is numbered by the
+       socle (GS1 SSCC), the module adding no numbering of its own.
+    2. the barcode generator fields are gone from stock.package.
     3. grep check: no product.packaging / packaging_id / packaging_ids in module.
     """
 
@@ -74,48 +74,32 @@ class TestWmsPackageLabel(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.Package = cls.env["stock.package"]
-        # Locate the SSCC pallet barcode rule installed by this module's data.
-        cls.sscc_rule = cls.env.ref(
-            "wms_package_label.barcode_rule_sscc_pallet", raise_if_not_found=True
+
+    def test_pallet_is_numbered_by_the_socle(self):
+        """TC-1: the pallet number is the socle's 18-digit SSCC."""
+        self.env.company.qs_gs1_company_prefix = "6111234"
+        pallet_type = self.env["stock.package.type"].create(
+            {"name": "Pallet (label test)", "qs_is_pallet": True}
         )
+        pkg = self.Package.create({"package_type_id": pallet_type.id})
+        self.assertEqual(len(pkg.name), 18, pkg.name)
+        self.assertTrue(pkg.name.startswith("06111234"), pkg.name)
+        self.assertTrue(pkg.valid_sscc)
 
-    def test_generate_barcode_sequence(self):
-        """TC-1: generate_base() + generate_barcode() populates package.name."""
-        pkg = self.Package.create({"name": "TEST-PKG-001"})
-        pkg.barcode_rule_id = self.sscc_rule
-
-        # generate_base: sets barcode_base from the rule's ir.sequence
-        self.assertEqual(pkg.barcode_base, 0, "barcode_base should be 0 before generate_base")
-        pkg.generate_base()
-        self.assertGreater(pkg.barcode_base, 0, "barcode_base should be > 0 after generate_base")
-
-        # generate_barcode: renders barcode into package.name
-        pkg.generate_barcode()
-        self.assertTrue(pkg.name, "package.name must be non-empty after generate_barcode")
-        # The rule uses code128 encoding with pattern '00..........';
-        # the generated name must start with '00' (prefix) and be a valid Code128 string.
-        self.assertTrue(
-            pkg.name.startswith("00"),
-            "Generated package name should start with '00' per SSCC pattern",
+    def test_an_explicit_pallet_name_is_kept(self):
+        """TC-1b: a pallet named by its creator (a reception's WMS pallet
+        number) keeps that name; the SSCC only fills a missing one."""
+        self.env.company.qs_gs1_company_prefix = "6111234"
+        pallet_type = self.env["stock.package.type"].create(
+            {"name": "Pallet (named)", "qs_is_pallet": True}
         )
+        pkg = self.Package.create({"name": "PAL-000042", "package_type_id": pallet_type.id})
+        self.assertEqual(pkg.name, "PAL-000042")
 
-    def test_generate_base_non_sequence_raises(self):
-        """TC-2: generate_base() on a non-sequence rule raises UserError."""
-        # Create a rule with generate_type='manual' (non-sequence)
-        manual_rule = self.env["barcode.rule"].create(
-            {
-                "name": "Test Manual Rule",
-                "type": "product",
-                "encoding": "code128",
-                "pattern": "99.....{NNNDD}",
-                "generate_type": "manual",
-                "alias": "0",
-            }
-        )
-        pkg = self.Package.create({"name": "TEST-PKG-002"})
-        pkg.barcode_rule_id = manual_rule
-        with self.assertRaises(UserError):
-            pkg.generate_base()
+    def test_barcode_generator_is_gone(self):
+        """TC-2: the package no longer carries the OCA generator fields."""
+        for field in ("barcode_rule_id", "barcode_base"):
+            self.assertNotIn(field, self.Package._fields)
 
     def test_no_product_packaging_reference(self):
         """TC-3: Static check — non-test source files must not reference the

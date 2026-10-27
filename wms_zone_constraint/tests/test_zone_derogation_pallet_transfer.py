@@ -250,6 +250,36 @@ class TestZoneDerogationPalletTransfer(TestZoneDerogationBase):
         self.assertTrue(self.derog.corrective_transfer_open)
         self.assertEqual(self.derog.state, "active")
 
+    def test_flag_follows_the_transfer_when_its_first_move_is_cancelled(self):
+        """The flag of a regularized derogation follows its transfer: the
+        first move cancelled and replaced, the goods carried out by the other,
+        the derogation is regularized and no longer flagged."""
+        self.derog.action_plan_corrective_transfer()
+        picking = self.derog.corrective_picking_id
+        first = self.derog.corrective_move_id
+        replacement = self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": self.fish_storable.id,
+                "product_uom_qty": 10.0,
+                "uom_id": self.fish_storable.uom_id.id,
+                "location_id": self.loc_zone_produce.id,
+                "location_dest_id": self.loc_compatible.id,
+            }
+        )
+        first._action_cancel()
+        replacement._action_confirm()
+        replacement._action_assign()
+        self.assertEqual(replacement.quantity, 10.0)
+
+        picking.button_validate()
+
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(self.derog.corrective_move_id.state, "cancel")
+        self.assertEqual(self.derog.state, "regularized")
+        self.derog.invalidate_recordset(["is_flagged"])
+        self.assertFalse(self.derog.is_flagged)
+
     def _nested_pallet(self, parent_qty, child_owner):
         """A pallet whose package holds ``parent_qty`` of its own and a
         contained package of ``child_owner``."""

@@ -203,6 +203,31 @@ class TestLotRecallAlert(LotRecallAlertCommon):
         self._send(notification)
         self.assertNotIn("Lot L1 ", notification.traceability_info)
 
+    def test_identification_follows_the_lots_at_the_sending(self):
+        """CM-13: a draft prepared for L1 whose alert's lots become L2 is sent with the
+        identification of L2, as its dossiers and traceability rubric."""
+        alert = self._alert()
+        notification = self._notification(alert)
+        self.assertIn("lot L1", notification.product_identification)
+        lot_2 = self._lot("L2", self.flour, ref="MILL-78")
+        self._receive(lot_2, 10, self.supplier_1, at(8))
+        alert.with_user(self.clerk).lot_ids = [Command.set(lot_2.ids)]
+        self._send(notification)
+        self.assertIn("lot L2", notification.product_identification)
+        self.assertNotIn("lot L1", notification.product_identification)
+        self.assertEqual(notification.dossier_ids.lot_id, lot_2)
+
+    def test_rewritten_identification_is_kept(self):
+        """CM-13: an identification the user rewrote is sent as written."""
+        alert = self._alert()
+        notification = self._notification(alert)
+        notification.with_user(self.deputy).product_identification = "Flour, lot L1 only."
+        lot_2 = self._lot("L2", self.flour, ref="MILL-78")
+        self._receive(lot_2, 10, self.supplier_1, at(8))
+        alert.with_user(self.clerk).lot_ids = [Command.set(lot_2.ids)]
+        self._send(notification)
+        self.assertEqual(notification.product_identification, "Flour, lot L1 only.")
+
     def test_followers_get_no_email_of_the_sending(self):
         """CM-13: only the recipients get the notification; a follower subscribed to
         the notes of the notification gets no email of its sending."""

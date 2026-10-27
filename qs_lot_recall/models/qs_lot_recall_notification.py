@@ -80,6 +80,7 @@ class QsLotRecallNotification(models.Model):
                 "channel",
                 "dispatch_file",
                 "dispatch_filename",
+                "identification_prefill",
                 "traceability_prefill",
                 *RUBRICS,
             }
@@ -111,6 +112,9 @@ class QsLotRecallNotification(models.Model):
         string="Identification of the Product or Lot",
         help="Exact identification of the product or of the lot.",
     )
+    # The identification as prepared from the alert's lots: while the user leaves it so,
+    # the sending replaces it by the identification of the alert's lots at that time.
+    identification_prefill = fields.Text(readonly=True)
     risk_description = fields.Text(
         string="Description of the Risk", help="Complete description of the risk."
     )
@@ -312,8 +316,10 @@ class QsLotRecallNotification(models.Model):
         sending assembles them again)."""
         alert._qs_ensure_dossiers()
         traceability = self._qs_traceability_info(alert)
+        identification = self._qs_product_identification(alert)
         return {
-            "product_identification": self._qs_product_identification(alert),
+            "product_identification": identification,
+            "identification_prefill": identification,
             "risk_description": alert.risk_description,
             "traceability_info": traceability,
             "traceability_prefill": traceability,
@@ -415,10 +421,13 @@ class QsLotRecallNotification(models.Model):
         alert = self.alert_id
         proof = self.with_context(**{PROOF_WRITE_KEY: PROOF_WRITE})
         # The dossiers sent are assembled now, whatever was assembled before (a preview).
-        # The traceability rubric follows them, unless the user rewrote it: then it is
-        # his text that leaves.
+        # The traceability rubric follows them, and the identification follows the
+        # alert's lots, unless the user rewrote it: then it is his text that leaves.
         prepared = (self.traceability_info or "").strip() == (
             self.traceability_prefill or ""
+        ).strip()
+        identification_prepared = (self.product_identification or "").strip() == (
+            self.identification_prefill or ""
         ).strip()
         dossiers = alert._qs_assemble_dossiers(alert.lot_ids)
         values = {
@@ -431,6 +440,10 @@ class QsLotRecallNotification(models.Model):
         if prepared:
             values["traceability_info"] = values["traceability_prefill"] = (
                 self._qs_traceability_info(alert)
+            )
+        if identification_prepared:
+            values["product_identification"] = values["identification_prefill"] = (
+                self._qs_product_identification(alert)
             )
         proof.write(values)
         content, kind = self.env["ir.actions.report"]._render_qweb_pdf(

@@ -1147,6 +1147,11 @@ msgstr ""
 "pour aucun. Il ne remplace jamais l'obligation de notifier aussitôt."
 
 #. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__identification_prefill
+msgid "Identification Prefill"
+msgstr "Identification préparée"
+
+#. module: qs_lot_recall
 #: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__product_identification
 msgid "Identification of the Product or Lot"
 msgstr "Identification du produit ou du lot"

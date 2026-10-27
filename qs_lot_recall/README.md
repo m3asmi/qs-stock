@@ -151,8 +151,9 @@ To*), the failure is posted on it, a new draft with the same content is prepared
 others and the sender gets an activity on the alert to send it. It assembles the
 traceability dossier of each lot of the alert again, at that time, and links these
 *Dossiers Sent* to the notification: the dossiers built when the notification was prepared
-are a preview only; the traceability rubric follows them, unless the user rewrote it, in
-which case his text leaves. It freezes the proof: the time
+are a preview only; the traceability rubric follows them, and the identification rubric
+follows the alert's lots at that time, unless the user rewrote it, in which case his text
+leaves. It freezes the proof: the time
 the risk became known (from the alert), the time of sending (the server's clock, never
 entered), the sender, and a snapshot of the complementary fields (definition and values), so
 that a later change of the company's definition leaves the notification and its print as

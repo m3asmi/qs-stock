@@ -18,6 +18,16 @@ _INTERNAL_WRITE = object()
 _ALERT_ACTIVITY_NAME = "Dérogation sanitaire"
 
 
+def _package_ancestor_ids(packages):
+    """The ids of these packages and of every package holding them."""
+    return {
+        int(pid)
+        for path in packages.mapped("parent_path")
+        for pid in (path or "").split("/")
+        if pid
+    }
+
+
 class ResCompany(models.Model):
     _inherit = "res.company"
 
@@ -170,6 +180,22 @@ class WmsZoneDerogation(models.Model):
         readonly=True,
         copy=False,
     )
+    # Stockée, et non reliée au mouvement : Odoo laisse supprimer un mouvement
+    # annulé, et la dérogation perdait alors son transfert encore ouvert.
+    corrective_picking_id = fields.Many2one(
+        comodel_name="stock.picking",
+        string="Opération corrective",
+        readonly=True,
+        copy=False,
+        index="btree_not_null",
+        ondelete="set null",
+    )
+    corrective_transfer_open = fields.Boolean(
+        string="Transfert correctif en cours",
+        compute="_compute_corrective_transfer_open",
+        help="Vrai tant que le transfert correctif, ou l'un de ses reliquats, "
+        "n'est ni fait ni annulé : un second transfert ne se planifie pas.",
+    )
     corrective_dest_location_id = fields.Many2one(
         comodel_name="stock.location",
         check_company=True,
@@ -205,6 +231,14 @@ class WmsZoneDerogation(models.Model):
                 and bool(derog.corrective_move_id)
                 and derog.corrective_move_id.state != "done"
             )
+
+    @api.depends(
+        "corrective_picking_id.state",
+        "corrective_picking_id.backorder_ids.state",
+    )
+    def _compute_corrective_transfer_open(self):
+        for derog in self:
+            derog.corrective_transfer_open = derog._wms_corrective_transfer_open()
 
     @api.depends("pallet_ref", "product_id", "location_id", "derogation_datetime")
     @api.depends_context("tz", "uid", "lang")
@@ -329,16 +363,19 @@ class WmsZoneDerogation(models.Model):
             # signalement (is_flagged) qui ne doit retomber qu'en passant
             # par action_plan_corrective_transfer(). Les transitions d'état
             # restent atteignables uniquement via action_confirm(),
-            # action_cancel(), action_plan_corrective_transfer() et
-            # create() — chacune pose ce contexte interne avant d'écrire.
+            # action_cancel(), action_plan_corrective_transfer(), la
+            # validation du transfert correctif (stock.picking._action_done)
+            # et create() — chacun pose ce contexte interne avant d'écrire.
             # corrective_move_id en est : le vider faisait tomber is_flagged
             # d'une dérogation régularisée sans transfert validé (sonde des
-            # droits du 2026-10-21).
+            # droits du 2026-10-21) ; corrective_picking_id de même, qui tient
+            # la règle d'un seul transfert ouvert.
             for guarded_field in (
                 "state",
                 "confirmed_by_id",
                 "confirmed_datetime",
                 "corrective_move_id",
+                "corrective_picking_id",
             ):
                 if guarded_field in vals:
                     raise ValidationError(
@@ -457,17 +494,34 @@ class WmsZoneDerogation(models.Model):
         )
 
     def action_plan_corrective_transfer(self):
-        """Planifie un mouvement interne vers une chambre
-        compatible et régularise la dérogation dès la planification — c'est
-        la lecture littérale du Scope/Inclus de TASK-054 (« créant un
-        mouvement interne ... et passant la dérogation en regularized »).
-        Le tag (``is_flagged``), lui, ne retombe qu'à la validation du
-        mouvement (FLOW-012), via la dépendance de calcul sur
-        ``corrective_move_id.state``."""
+        """Crée le transfert correctif : une opération interne de l'entrepôt,
+        de là où se trouve la marchandise vers la chambre compatible choisie —
+        la palette entière avec son colis et son propriétaire, ou l'article.
+
+        La dérogation reste active tant que ce transfert est ouvert (la
+        marchandise est toujours dans la zone interdite : l'alerte quotidienne
+        continue) ; elle passe en ``regularized`` quand le transfert est
+        complet (``_wms_corrective_transfer_complete``), vérifié à chaque
+        validation de lui ou de ses reliquats (``stock.picking._action_done``).
+        Tant que le transfert ou l'un de ses reliquats est ouvert, un second ne
+        se planifie pas ; un transfert annulé, ou fait mais incomplet, se
+        replanifie."""
         self.ensure_one()
+        # Deux planifications simultanées passeraient toutes deux le contrôle
+        # du transfert ouvert : la ligne de la dérogation se verrouille d'abord.
+        self.lock_for_update()
         if self.state != "active":
             raise ValidationError(
                 _("Seule une dérogation active peut être régularisée.")
+            )
+        if self._wms_corrective_transfer_open():
+            raise ValidationError(
+                _(
+                    "A corrective transfer is already planned for this "
+                    "derogation (%s): validate it, or cancel it before planning "
+                    "another one.",
+                    self.corrective_picking_id.display_name,
+                )
             )
         if not self.corrective_dest_location_id:
             raise ValidationError(
@@ -487,27 +541,251 @@ class WmsZoneDerogation(models.Model):
         self.env["stock.move"]._wms_check_zone_pair(
             product, dest, pallet_ref=self.pallet_ref or False, ignore_derogation=True
         )
-        move_vals = {
-            # Odoo 19 removed stock.move.name (19.0 migration hazard,
-            # verified in TASK-051) — passing it raises ValueError.
-            "product_id": product.id,
-            "product_uom_qty": self._wms_couple_qty(),
-            "uom_id": product.uom_id.id,
-            "location_id": source.id,
-            "location_dest_id": dest.id,
-            "company_id": self.company_id.id,
-        }
-        move = self.env["stock.move"].create(move_vals)
+        package = self._wms_corrective_package()
+        quants = self._wms_corrective_quants(package)
+        if quants.filtered("reserved_quantity"):
+            raise ValidationError(
+                _(
+                    "%s is reserved by another transfer: unreserve it first, "
+                    "then plan the corrective transfer.",
+                    self.pallet_ref.display_name
+                    if package
+                    else product.display_name,
+                )
+            )
+        if not package and not quants:
+            raise ValidationError(
+                _(
+                    "There is no stock of %(product)s under %(location)s: there "
+                    "is nothing to transfer.",
+                    product=product.display_name,
+                    location=self.location_id.display_name,
+                )
+            )
+        picking = self.env["stock.picking"].create(
+            self._wms_corrective_picking_vals(source, dest)
+        )
+        if package:
+            self._wms_fill_corrective_pallet(picking, package)
+        else:
+            self._wms_fill_corrective_product(picking, quants)
         self.with_context(wms_zone_derogation_internal_write=_INTERNAL_WRITE).write(
-            {"state": "regularized", "corrective_move_id": move.id}
+            {
+                "corrective_picking_id": picking.id,
+                "corrective_move_id": picking.move_ids[:1].id,
+            }
         )
         return {
             "type": "ir.actions.act_window",
-            "res_model": "stock.move",
+            "res_model": "stock.picking",
             "view_mode": "form",
-            "res_id": move.id,
+            "res_id": picking.id,
             "target": "current",
         }
+
+    def _wms_corrective_package(self):
+        """The package of the derogated pallet, which the transfer takes whole.
+
+        False for a product derogation; refused for a pallet without one."""
+        self.ensure_one()
+        pallet = self.pallet_ref
+        if not pallet:
+            return False
+        package = pallet.package_id if "package_id" in pallet._fields else False
+        if not package:
+            raise ValidationError(
+                _(
+                    "Pallet %s has no package: there are no goods to "
+                    "transfer.",
+                    pallet.display_name,
+                )
+            )
+        return package
+
+    def _wms_corrective_quants(self, package=False):
+        """The stock the corrective transfer must carry out: the quants of the
+        pallet's package and its contained packages, or those of the product
+        under the derogated location, save the goods of a pallet: a product
+        derogation covers the stock without a pallet, never a client's pallet,
+        which its own derogation covers."""
+        self.ensure_one()
+        if package:
+            domain = [("package_id", "child_of", package.id)]
+        else:
+            domain = [
+                ("product_id", "=", self.product_id.id),
+                ("location_id", "child_of", self.location_id.id),
+            ]
+        quants = self.env["stock.quant"].search(domain + [("quantity", ">", 0)])
+        if package:
+            return quants
+        pallet_ids = set(self._wms_pallet_packages(quants.package_id).ids)
+        return quants.filtered(
+            lambda quant: not _package_ancestor_ids(quant.package_id) & pallet_ids
+        )
+
+    def _wms_pallet_packages(self, packages):
+        """Those of these packages, or of the packages holding them, that are
+        the package of a pallet."""
+        if not packages or "wms.pallet" not in self.env:
+            return self.env["stock.package"]
+        # sudo : reconnaître une palette n'est pas la lire ; le magasinier qui
+        # planifie ne voit pas forcément toutes les palettes.
+        return (
+            self.env["wms.pallet"]
+            .sudo()
+            .search([("package_id", "in", list(_package_ancestor_ids(packages)))])
+            .package_id
+        )
+
+    def _wms_fill_corrective_pallet(self, picking, package):
+        """Put the pallet's package whole in the transfer, then confirm it.
+
+        Odoo's own tool makes one line per quant of the package and of its
+        contained packages (package_id = result_package_id, the quant's owner),
+        reserved, and the line's creation opens its move — with a demand of 0
+        on a transfer not yet done (``stock.move.line._prepare_stock_move_vals``),
+        which ``action_confirm`` answers with the zero-demand wizard outside
+        tests. The demand is therefore set from the lines before confirming."""
+        self.ensure_one()
+        picking.action_add_entire_packs(package.ids)
+        if not any(picking.move_line_ids.mapped("quantity")):
+            # L'erreur annule la transaction : l'opération vide avec.
+            raise ValidationError(
+                _(
+                    "Pallet %s has no goods in stock: there is nothing to "
+                    "transfer.",
+                    self.pallet_ref.display_name,
+                )
+            )
+        for move in picking.move_ids:
+            move.product_uom_qty = sum(
+                line.uom_id._compute_quantity(line.quantity, move.uom_id)
+                for line in move.move_line_ids
+            )
+        self._wms_set_corrective_owner(picking)
+        picking.action_confirm()
+
+    def _wms_fill_corrective_product(self, picking, quants):
+        """One move for the product's stock without a pallet, and one line per
+        quant, reserved on that very quant (lot, owner, package); goods in a
+        package are taken out of it, the package staying in place.
+
+        The lines are made before confirming, as for a pallet: the
+        confirmation's own reservation, given no package, could take the
+        product from a client's pallet; with the move already reserved in
+        full, it reserves nothing more."""
+        self.ensure_one()
+        move = self.env["stock.move"].create(
+            {
+                # Odoo 19 removed stock.move.name (19.0 migration hazard,
+                # verified in TASK-051) — passing it raises ValueError.
+                "product_id": self.product_id.id,
+                "product_uom_qty": sum(quants.mapped("quantity")),
+                "uom_id": self.product_id.uom_id.id,
+                "location_id": picking.location_id.id,
+                "location_dest_id": picking.location_dest_id.id,
+                "company_id": self.company_id.id,
+                "picking_id": picking.id,
+            }
+        )
+        self.env["stock.move.line"].create(
+            [
+                {
+                    "move_id": move.id,
+                    "picking_id": picking.id,
+                    "product_id": quant.product_id.id,
+                    "uom_id": quant.product_id.uom_id.id,
+                    "quantity": quant.quantity,
+                    "location_id": quant.location_id.id,
+                    "location_dest_id": picking.location_dest_id.id,
+                    "lot_id": quant.lot_id.id,
+                    "package_id": quant.package_id.id,
+                    "owner_id": quant.owner_id.id,
+                    "company_id": self.company_id.id,
+                }
+                for quant in quants
+            ]
+        )
+        picking.action_confirm()
+
+    def _wms_corrective_picking_vals(self, source, dest):
+        self.ensure_one()
+        return {
+            "picking_type_id": self._wms_corrective_picking_type(source).id,
+            "location_id": source.id,
+            "location_dest_id": dest.id,
+            "company_id": self.company_id.id,
+            "origin": self.display_name,
+        }
+
+    def _wms_set_corrective_owner(self, picking):
+        """Set the pallet's owner on the transfer when every line is his.
+
+        The transfer's owner is written over every line at validation
+        (``stock.picking._action_done``): set when the lines carry another
+        owner, or none (stock older than the owner rules, a contained package
+        of another client), it would move their goods under the pallet
+        client's name."""
+        self.ensure_one()
+        pallet = self.pallet_ref
+        owner = pallet.owner_id if "owner_id" in pallet._fields else False
+        if owner and picking.move_line_ids.owner_id == owner and all(
+            picking.move_line_ids.mapped("owner_id")
+        ):
+            picking.owner_id = owner
+
+    def _wms_corrective_picking_type(self, source):
+        """The internal operation type of the source location's warehouse."""
+        self.ensure_one()
+        picking_type = source.warehouse_id.int_type_id
+        if not picking_type:
+            raise ValidationError(
+                _(
+                    "Location %s belongs to no warehouse with an internal "
+                    "operation type: the corrective transfer cannot be created.",
+                    source.display_name,
+                )
+            )
+        return picking_type
+
+    def _wms_corrective_pickings(self):
+        """The corrective transfer and all its backorders, recursively."""
+        self.ensure_one()
+        pickings = self.corrective_picking_id
+        backorders = pickings.backorder_ids
+        while backorders - pickings:
+            pickings |= backorders
+            backorders = pickings.backorder_ids
+        return pickings
+
+    def _wms_corrective_transfer_open(self):
+        """True while the corrective transfer, or one of its backorders, is
+        neither done nor cancelled."""
+        self.ensure_one()
+        return any(
+            picking.state not in ("done", "cancel")
+            for picking in self._wms_corrective_pickings()
+        )
+
+    def _wms_corrective_transfer_complete(self):
+        """True when the corrective transfer has carried all the goods out.
+
+        The transfer and every backorder are done, and no goods are left under
+        the derogated location: those of the pallet's package (contained
+        packages included), or those of the product off a pallet. A move
+        cancelled or done short leaves its goods in the zone, which this last
+        check sees."""
+        self.ensure_one()
+        pickings = self._wms_corrective_pickings()
+        if not pickings or any(p.state != "done" for p in pickings):
+            return False
+        pallet = self.pallet_ref
+        package = pallet.package_id if pallet and "package_id" in pallet._fields else False
+        left = self._wms_corrective_quants(package).filtered(
+            lambda quant: quant.location_id._child_of(self.location_id)
+        )
+        return not left
 
     def _wms_cancel_refusal(self):
         """Why the current user may not cancel this derogation, or False.
@@ -551,12 +829,6 @@ class WmsZoneDerogation(models.Model):
         if self.pallet_ref:
             return self.pallet_ref.location_id
         return self.location_id
-
-    def _wms_couple_qty(self):
-        self.ensure_one()
-        if self.pallet_ref and "residual_carton_qty" in self.pallet_ref._fields:
-            return self.pallet_ref.residual_carton_qty or 1.0
-        return 1.0
 
     def _wms_notify_active(self):
         """Trace lisible au chatter dès l'activation. N'ajoute aucun

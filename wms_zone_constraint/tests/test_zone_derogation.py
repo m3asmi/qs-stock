@@ -97,6 +97,23 @@ class TestZoneDerogationBase(TransactionCase):
             groups="wms_security.group_finance",
         )
 
+    def _fish_in_zone(self, qty=10.0):
+        """A storable fish product with ``qty`` units already in the produce
+        zone, as the stock a corrective transfer has to carry out."""
+        product = self.env["product.template"].create(
+            {
+                "name": "Fish in the wrong zone (derogation)",
+                "type": "consu",
+                "is_storable": True,
+                "uom_id": self.env.ref("uom.product_uom_unit").id,
+                "wms_zone_category_id": self.cat_fish.id,
+            }
+        ).product_variant_id
+        self.env["stock.quant"]._update_available_quantity(
+            product, self.loc_zone_produce, qty
+        )
+        return product
+
     def _make_move(self, product, dest, env=None):
         Move = (env or self.env)["stock.move"]
         return Move.create(
@@ -686,54 +703,82 @@ class TestZoneDerogationAlertCron(TestZoneDerogationBase):
         )
         self.assertEqual(len(activity), len(activity_after))
 
+    def _alerts(self, derog):
+        return self.env["mail.activity"].search(
+            [("res_model", "=", "wms.zone.derogation"), ("res_id", "=", derog.id)]
+        )
+
     def test_41_regularized_and_confirmed_move_no_longer_alerted(self):
         env_auth = self.env(user=self.user_authorize)
         derog = env_auth["wms.zone.derogation"].create(
             {
-                "product_id": self.product_fish.id,
+                "product_id": self._fish_in_zone().id,
                 "location_id": self.loc_zone_produce.id,
                 "justification": "Sera régularisée avant le cron.",
             }
         )
         derog.corrective_dest_location_id = self.loc_compatible
         derog.action_plan_corrective_transfer()
+        # Planned only: the goods are still in the wrong zone, the alert fires.
+        self.assertEqual(derog.state, "active")
+        self.env["wms.zone.derogation"].action_run_derogation_alert()
+        self.assertTrue(self._alerts(derog))
+        self._alerts(derog).unlink()
+        derog.corrective_picking_id.button_validate()
         self.assertEqual(derog.state, "regularized")
         self.env["wms.zone.derogation"].action_run_derogation_alert()
-        activity = self.env["mail.activity"].search(
-            [("res_model", "=", "wms.zone.derogation"), ("res_id", "=", derog.id)]
-        )
-        self.assertFalse(activity)
+        self.assertFalse(self._alerts(derog))
 
 
 class TestZoneDerogationCorrectiveTransfer(TestZoneDerogationBase):
     def test_50_flow012_corrective_transfer_regularizes_and_untags_on_done(self):
         env_auth = self.env(user=self.user_authorize)
+        fish = self._fish_in_zone()
         derog = env_auth["wms.zone.derogation"].create(
             {
-                "product_id": self.product_fish.id,
+                "product_id": fish.id,
                 "location_id": self.loc_zone_produce.id,
                 "justification": "FLOW-012 : transfert correctif.",
             }
         )
         self.assertTrue(derog.is_flagged)
         derog.corrective_dest_location_id = self.loc_compatible
-        derog.action_plan_corrective_transfer()
-        self.assertEqual(derog.state, "regularized")
-        move = derog.corrective_move_id
-        self.assertTrue(move)
-        # Tag persists until the move is actually validated (FLOW-012) —
-        # planning alone is not enough to clear it.
+        action = derog.action_plan_corrective_transfer()
+        # Planning alone neither regularizes nor clears the tag (FLOW-012).
+        self.assertEqual(derog.state, "active")
         self.assertTrue(derog.is_flagged)
-        move._action_confirm()
-        move._action_assign()
-        move.picked = True
-        for line in move.move_line_ids:
-            line.quantity = move.product_uom_qty or 1.0
-            line.picked = True
-        move._action_done()
-        self.assertEqual(move.state, "done")
+        picking = derog.corrective_picking_id
+        self.assertTrue(picking)
+        self.assertEqual(action["res_model"], "stock.picking")
+        self.assertEqual(action["res_id"], picking.id)
+        warehouse = self.loc_zone_produce.warehouse_id
+        self.assertRecordValues(
+            picking,
+            [
+                {
+                    "picking_type_id": warehouse.int_type_id.id,
+                    "location_id": self.loc_zone_produce.id,
+                    "location_dest_id": self.loc_compatible.id,
+                    "origin": derog.display_name,
+                }
+            ],
+        )
+        self.assertEqual(derog.corrective_move_id, picking.move_ids)
+        # The whole stock under the derogated location, not a single unit.
+        self.assertRecordValues(
+            picking.move_ids,
+            [{"product_id": fish.id, "product_uom_qty": 10.0, "quantity": 10.0}],
+        )
+        # A stock user without any derogation right (read only on the
+        # derogation) validates: the regularization follows all the same.
+        picking.with_user(self.user_no_group).button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(derog.state, "regularized")
         derog.invalidate_recordset(["is_flagged"])
         self.assertFalse(derog.is_flagged)
+        self.assertEqual(
+            fish.with_context(location=self.loc_compatible.id).qty_available, 10.0
+        )
 
     def test_51_corrective_transfer_rejects_incompatible_destination(self):
         env_auth = self.env(user=self.user_authorize)
@@ -747,6 +792,173 @@ class TestZoneDerogationCorrectiveTransfer(TestZoneDerogationBase):
         derog.corrective_dest_location_id = self.loc_zone_produce
         with self.assertRaises(ValidationError):
             derog.action_plan_corrective_transfer()
+
+    def test_52_open_corrective_transfer_blocks_a_second_one(self):
+        env_auth = self.env(user=self.user_authorize)
+        derog = env_auth["wms.zone.derogation"].create(
+            {
+                "product_id": self._fish_in_zone().id,
+                "location_id": self.loc_zone_produce.id,
+                "justification": "Un seul transfert correctif ouvert à la fois.",
+                "corrective_dest_location_id": self.loc_compatible.id,
+            }
+        )
+        derog.action_plan_corrective_transfer()
+        first = derog.corrective_picking_id
+        with self.assertRaises(ValidationError):
+            derog.action_plan_corrective_transfer()
+        first.action_cancel()
+        derog.action_plan_corrective_transfer()
+        self.assertNotEqual(derog.corrective_picking_id, first)
+        self.assertEqual(derog.state, "active")
+
+    def _derogation(self, product):
+        return self.env(user=self.user_authorize)["wms.zone.derogation"].create(
+            {
+                "product_id": product.id,
+                "location_id": self.loc_zone_produce.id,
+                "justification": "Transfert correctif en plusieurs fois.",
+                "corrective_dest_location_id": self.loc_compatible.id,
+            }
+        )
+
+    def _planned_derogation(self):
+        derog = self._derogation(self._fish_in_zone())
+        derog.action_plan_corrective_transfer()
+        return derog, derog.corrective_picking_id
+
+    def _validate_four_of_ten(self, picking, cancel_backorder=False):
+        """Ten units asked, four carried: the rest goes to a backorder, or is
+        dropped with ``cancel_backorder``."""
+        move = picking.move_ids
+        self.assertEqual(move.product_uom_qty, 10.0)
+        move.quantity = 4.0
+        move.picked = True
+        picking.with_context(cancel_backorder=cancel_backorder)._action_done()
+        self.assertEqual(picking.state, "done")
+
+    def _assert_still_active(self, derog):
+        self.assertEqual(derog.state, "active")
+        derog.invalidate_recordset(["is_flagged"])
+        self.assertTrue(derog.is_flagged)
+
+    def test_53_partial_validation_regularizes_only_with_its_backorder(self):
+        derog, picking = self._planned_derogation()
+        self._validate_four_of_ten(picking)
+        backorder = picking.backorder_ids
+        self.assertTrue(backorder)
+        self._assert_still_active(derog)
+        self.assertTrue(derog.corrective_transfer_open)
+        with self.assertRaises(ValidationError):
+            derog.action_plan_corrective_transfer()
+        self.assertEqual(backorder.move_ids.quantity, 6.0)
+        backorder.move_ids.picked = True
+        backorder._action_done()
+        self.assertEqual(derog.state, "regularized")
+
+    def test_54_cancelled_backorder_leaves_the_derogation_active(self):
+        derog, picking = self._planned_derogation()
+        self._validate_four_of_ten(picking)
+        picking.backorder_ids.action_cancel()
+        self._assert_still_active(derog)
+        # Done but incomplete: a new transfer may carry the rest.
+        self.assertFalse(derog.corrective_transfer_open)
+        derog.action_plan_corrective_transfer()
+        self.assertNotEqual(derog.corrective_picking_id, picking)
+
+    def test_55_rest_dropped_without_backorder_leaves_the_derogation_active(self):
+        derog, picking = self._planned_derogation()
+        self._validate_four_of_ten(picking, cancel_backorder=True)
+        self.assertFalse(picking.backorder_ids)
+        self._assert_still_active(derog)
+
+    def test_56_cancelled_first_move_with_another_open_blocks_a_new_plan(self):
+        derog, picking = self._planned_derogation()
+        other = self.env["stock.move"].create(
+            {
+                "product_id": derog.product_id.id,
+                "product_uom_qty": 1.0,
+                "uom_id": derog.product_id.uom_id.id,
+                "location_id": self.loc_zone_produce.id,
+                "location_dest_id": self.loc_compatible.id,
+                "picking_id": picking.id,
+            }
+        )
+        other._action_confirm(merge=False)
+        derog.corrective_move_id._action_cancel()
+        self.assertEqual(derog.corrective_move_id.state, "cancel")
+        self.assertNotIn(picking.state, ("done", "cancel"))
+        with self.assertRaises(ValidationError):
+            derog.action_plan_corrective_transfer()
+
+    def test_57_no_stock_under_the_location_is_refused(self):
+        derog = self._derogation(self.product_fish)  # not stored in stock
+        with self.assertRaises(ValidationError):
+            derog.action_plan_corrective_transfer()
+        self.assertFalse(derog.corrective_move_id)
+
+    def test_58_stock_reserved_by_another_transfer_is_refused(self):
+        fish = self._fish_in_zone()
+        other = self.env["stock.move"].create(
+            {
+                "product_id": fish.id,
+                "product_uom_qty": 3.0,
+                "uom_id": fish.uom_id.id,
+                "location_id": self.loc_zone_produce.id,
+                "location_dest_id": self.loc_compatible.id,
+            }
+        )
+        other._action_confirm()
+        other._action_assign()
+        self.assertEqual(other.quantity, 3.0)
+        derog = self._derogation(fish)
+        with self.assertRaisesRegex(ValidationError, "reserved by another transfer"):
+            derog.action_plan_corrective_transfer()
+        self.assertFalse(derog.corrective_move_id)
+
+    def test_59_goods_in_a_package_that_is_no_pallet_are_carried_out(self):
+        """Goods of the product in a package that is no pallet are in the
+        derogation's scope: taken out of their package and carried out, and
+        the derogation is regularized only once they have left too."""
+        fish = self._fish_in_zone()
+        package = self.env["stock.package"].create({"name": "CARTON-DEROG-59"})
+        self.env["stock.quant"]._update_available_quantity(
+            fish, self.loc_zone_produce, 7.0, package_id=package
+        )
+        derog = self._derogation(fish)
+        derog.action_plan_corrective_transfer()
+        picking = derog.corrective_picking_id
+        self.assertEqual(picking.move_ids.product_uom_qty, 17.0)
+        self.assertEqual(
+            sorted(picking.move_line_ids.mapped("quantity")), [7.0, 10.0]
+        )
+        picking.button_validate()
+
+        self.assertEqual(derog.state, "regularized")
+        self.assertFalse(package.quant_ids.filtered("quantity"))
+
+    def test_60_cancelled_extra_move_does_not_hold_back_regularization(self):
+        """A move cancelled on the corrective transfer does not keep the
+        derogation active once its goods have left the zone."""
+        derog = self._derogation(self._fish_in_zone())
+        derog.action_plan_corrective_transfer()
+        picking = derog.corrective_picking_id
+        extra = self.env["stock.move"].create(
+            {
+                "product_id": self.product_fish.id,
+                "product_uom_qty": 1.0,
+                "uom_id": self.product_fish.uom_id.id,
+                "location_id": picking.location_id.id,
+                "location_dest_id": picking.location_dest_id.id,
+                "picking_id": picking.id,
+            }
+        )
+        extra._action_cancel()
+        picking.button_validate()
+
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(extra.state, "cancel")
+        self.assertEqual(derog.state, "regularized")
 
 
 class TestZoneDerogationCompany(TestZoneDerogationBase):

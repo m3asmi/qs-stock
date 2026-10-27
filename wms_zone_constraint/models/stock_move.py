@@ -377,4 +377,7 @@ class StockMove(models.Model):
         res = super()._action_done(cancel_backorder=cancel_backorder)
         for line in self.mapped("move_line_ids"):
             line.move_id._wms_check_zone_line(line, landed=True)
+        # Ici et non sur stock.picking._action_done : un mouvement validé seul
+        # achève aussi le transfert correctif d'une dérogation.
+        res.picking_id._wms_regularize_corrective_derogations()
         return res

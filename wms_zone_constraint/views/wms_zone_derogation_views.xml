@@ -32,8 +32,9 @@
                             class="oe_highlight" invisible="state != 'draft'"/>
                     <button name="action_plan_corrective_transfer" type="object"
                             string="Planifier le transfert correctif"
-                            confirm="Un mouvement interne vers la chambre choisie sera créé et la dérogation régularisée. Continuer ?"
-                            class="oe_highlight" invisible="state != 'active'"/>
+                            confirm="Un transfert interne vers la chambre choisie sera créé. La dérogation reste active jusqu'à la validation de ce transfert, puis passe régularisée. Continuer ?"
+                            class="oe_highlight"
+                            invisible="state != 'active' or corrective_transfer_open"/>
                     <field name="can_cancel" invisible="1"/>
                     <button name="action_cancel" type="object" string="Annuler"
                             invisible="not can_cancel"/>
@@ -65,7 +66,10 @@
                     <group string="Transfert correctif"
                            invisible="state not in ('active', 'regularized')">
                         <field name="corrective_dest_location_id" invisible="state != 'active'"/>
-                        <field name="corrective_move_id" invisible="not corrective_move_id"/>
+                        <field name="corrective_picking_id" invisible="not corrective_picking_id"/>
+                        <field name="corrective_move_id"
+                               invisible="not corrective_move_id or corrective_picking_id"/>
+                        <field name="corrective_transfer_open" invisible="1"/>
                         <field name="is_flagged"/>
                     </group>
                 </sheet>

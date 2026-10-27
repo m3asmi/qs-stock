@@ -25,6 +25,18 @@ msgid "A move into a zone whose storage category is incompatible with the produc
 msgstr "Un mouvement vers une zone dont la catégorie sanitaire est incompatible avec l'article est refusé ; il est consigné ici, même si l'opération refusée est annulée."
 
 #. module: wms_zone_constraint
+#. odoo-python
+#: code:addons/wms_zone_constraint/models/wms_zone_derogation.py:0
+msgid "%s is reserved by another transfer: unreserve it first, then plan the corrective transfer."
+msgstr "%s est réservé par un autre transfert : annulez d'abord cette réservation, puis planifiez le transfert correctif."
+
+#. module: wms_zone_constraint
+#. odoo-python
+#: code:addons/wms_zone_constraint/models/wms_zone_derogation.py:0
+msgid "A corrective transfer is already planned for this derogation (%s): validate it, or cancel it before planning another one."
+msgstr "Un transfert correctif est déjà planifié pour cette dérogation (%s) : validez-le, ou annulez-le avant d'en planifier un autre."
+
+#. module: wms_zone_constraint
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__message_needaction
 msgid "Action Needed"
 msgstr "Nécessite une action"
@@ -281,6 +293,12 @@ msgid "Last Updated on"
 msgstr "Mis à jour le"
 
 #. module: wms_zone_constraint
+#. odoo-python
+#: code:addons/wms_zone_constraint/models/wms_zone_derogation.py:0
+msgid "Location %s belongs to no warehouse with an internal operation type: the corrective transfer cannot be created."
+msgstr "L'emplacement %s n'appartient à aucun entrepôt doté d'un type d'opération interne : le transfert correctif ne peut pas être créé."
+
+#. module: wms_zone_constraint
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__lot_name
 msgid "Lot"
 msgstr "Lot"
@@ -378,6 +396,18 @@ msgstr "Seuls les contacts d'utilisateurs internes peuvent recevoir les refus en
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_refusal__pallet_name
 msgid "Pallet"
 msgstr "Palette"
+
+#. module: wms_zone_constraint
+#. odoo-python
+#: code:addons/wms_zone_constraint/models/wms_zone_derogation.py:0
+msgid "Pallet %s has no goods in stock: there is nothing to transfer."
+msgstr "La palette %s n'a aucune marchandise en stock : il n'y a rien à transférer."
+
+#. module: wms_zone_constraint
+#. odoo-python
+#: code:addons/wms_zone_constraint/models/wms_zone_derogation.py:0
+msgid "Pallet %s has no package: there are no goods to transfer."
+msgstr "La palette %s n'a aucun colis : il n'y a aucune marchandise à transférer."
 
 #. module: wms_zone_constraint
 #: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_refusal__pallet_name
@@ -495,6 +525,12 @@ msgstr "Catégorie sanitaire de cette zone. Les mouvements de stock vers cette z
 #: model:ir.model.fields,help:wms_zone_constraint.field_wms_zone_refusal__reason
 msgid "The refusal message shown to the user."
 msgstr "Le message de refus affiché à l'utilisateur."
+
+#. module: wms_zone_constraint
+#. odoo-python
+#: code:addons/wms_zone_constraint/models/wms_zone_derogation.py:0
+msgid "There is no stock of %(product)s under %(location)s: there is nothing to transfer."
+msgstr "Il n'y a aucun stock de %(product)s sous %(location)s : il n'y a rien à transférer."
 
 #. module: wms_zone_constraint
 #. odoo-python

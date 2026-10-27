@@ -722,8 +722,11 @@ class ContractContract(models.Model):
         return period_end.replace(day=1), period_end
 
     @api.model
-    def action_wms_billing_month_end(self):
+    def action_wms_billing_month_end(self, companies=None):
         """Month-end billing cron entry point.
+
+        ``companies`` borne la fin de mois à ces sociétés (lancement à la main
+        par le DG) ; la tâche planifiée n'en passe pas et les traite toutes.
 
         Facture le mois **révolu**, conformément au `post-paid` que déclarent
         les lignes de contrat : lancée en octobre, elle couvre septembre. Elle
@@ -753,16 +756,17 @@ class ContractContract(models.Model):
                 )
             )
 
-        contracts = self.search(
-            [
-                ("active", "=", True),
-                # Un contrat de facturation : un tarif ou une ligne wms_*
-                # (un contrat de prestations seules n'a pas de tarif).
-                "|",
-                ("wms_tariff_config_ids", "!=", False),
-                ("contract_line_ids.qty_type", "in", list(WMS_QTY_TYPE_KEYS)),
-            ]
-        )
+        domain = [
+            ("active", "=", True),
+            # Un contrat de facturation : un tarif ou une ligne wms_*
+            # (un contrat de prestations seules n'a pas de tarif).
+            "|",
+            ("wms_tariff_config_ids", "!=", False),
+            ("contract_line_ids.qty_type", "in", list(WMS_QTY_TYPE_KEYS)),
+        ]
+        if companies is not None:
+            domain.append(("company_id", "in", companies.ids))
+        contracts = self.search(domain)
         result = {"created_count": 0, "error_count": 0, "notified": 0}
         for company, company_contracts in contracts.grouped("company_id").items():
             company_result = self.with_company(
@@ -777,6 +781,53 @@ class ContractContract(models.Model):
             result["notified"],
         )
         return result
+
+    @api.model
+    def action_wms_billing_month_end_manual(self):
+        """La fin de mois lancée à la main par le DG, depuis son menu.
+
+        Le DG n'a pas les droits de stock du relevé de fin de mois : une fois
+        son groupe contrôlé, la fin de mois tourne comme la tâche planifiée,
+        en superutilisateur, mais bornée aux sociétés auxquelles il a accès ; la
+        garde d'un contrat déjà facturé pour le mois reste celle de
+        ``action_wms_billing_month_end``.
+        """
+        if not self.env.user.has_group("wms_3pl_billing.group_dg"):
+            raise AccessError(
+                _(
+                    "Only Billing DG or the configured system service may "
+                    "run month-end billing."
+                )
+            )
+        # Toutes les sociétés où le DG travaille, pas seulement celles cochées
+        # dans le sélecteur : la tâche planifiée est désactivée par défaut,
+        # une société décochée resterait sans facture.
+        companies = self.env.user.company_ids
+        _logger.info(
+            "wms_billing_month_end: run by hand by %s for %s",
+            self.env.user.login,
+            ", ".join(companies.mapped("name")),
+        )
+        result = self.sudo().action_wms_billing_month_end(companies=companies)
+        errors = result["error_count"]
+        return {
+            "type": "ir.actions.client",
+            "tag": "display_notification",
+            "params": {
+                "title": _("Month-end billing"),
+                "message": _(
+                    "%(created)s invoice(s) created, %(errors)s contract(s) in "
+                    "error, for %(companies)s."
+                )
+                % {
+                    "created": result["created_count"],
+                    "errors": errors,
+                    "companies": ", ".join(companies.mapped("name")),
+                },
+                "type": "warning" if errors else "success",
+                "sticky": bool(errors),
+            },
+        }
 
     @api.model
     def _wms_billing_month_end_company(self, contracts):

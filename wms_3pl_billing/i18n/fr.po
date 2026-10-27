@@ -1739,3 +1739,21 @@ msgstr ""
 "La palette %(name)s a une valeur déclarée nulle : sa couverture du risque "
 "serait facturée à zéro. Saisissez sa valeur déclarée, ou passez-la en mode "
 "« Poids »."
+
+#. module: wms_3pl_billing
+#: model:ir.actions.server,name:wms_3pl_billing.action_wms_billing_month_end_manual
+#: model:ir.ui.menu,name:wms_3pl_billing.menu_wms_billing_month_end_manual
+msgid "Run Month-end Billing"
+msgstr "Lancer la facturation de fin de mois"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Month-end billing"
+msgstr "Facturation de fin de mois"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "%(created)s invoice(s) created, %(errors)s contract(s) in error, for %(companies)s."
+msgstr "%(created)s facture(s) créée(s), %(errors)s contrat(s) en erreur, pour %(companies)s."

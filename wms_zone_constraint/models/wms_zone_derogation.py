@@ -223,14 +223,29 @@ class WmsZoneDerogation(models.Model):
         "jamais les deux ni aucun des deux (INV-017).",
     )
 
-    @api.depends("state", "corrective_move_id.state")
+    @api.depends(
+        "state",
+        "corrective_move_id.state",
+        "corrective_picking_id.state",
+        "corrective_picking_id.backorder_ids.state",
+    )
     def _compute_is_flagged(self):
         for derog in self:
-            derog.is_flagged = derog.state == "active" or (
-                derog.state == "regularized"
-                and bool(derog.corrective_move_id)
-                and derog.corrective_move_id.state != "done"
-            )
+            if derog.state == "active":
+                derog.is_flagged = True
+            elif derog.state != "regularized":
+                derog.is_flagged = False
+            elif derog.corrective_picking_id:
+                # The transfer and its backorders, not its first move, which
+                # may have been cancelled and replaced.
+                derog.is_flagged = any(
+                    picking.state != "done"
+                    for picking in derog._wms_corrective_pickings()
+                )
+            else:
+                derog.is_flagged = bool(derog.corrective_move_id) and (
+                    derog.corrective_move_id.state != "done"
+                )
 
     @api.depends(
         "corrective_picking_id.state",

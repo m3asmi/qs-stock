@@ -14,7 +14,10 @@
     Le domaine reprend exactement celui de
     `rule_auditlog_log_wms_billing_scope` (security/wms_audit_rules.xml) :
     défense en profondeur et cohérence d'affichage, la restriction réelle
-    tient côté serveur dans l'`ir.rule`.
+    tient côté serveur dans l'`ir.rule`. Il filtre sur le nom technique
+    stocké sur la trace (`model_model`), pas sur `model_id.model` : ce chemin
+    lit `ir.model`, que la finance ne lit pas (recette du 27 octobre 2026,
+    l'écran retombait sur l'accueil).
 -->
 <odoo>
 
@@ -22,7 +25,7 @@
         <field name="name">Audit Log</field>
         <field name="res_model">auditlog.log</field>
         <field name="view_mode">list,form</field>
-        <field name="domain">[('model_id.model', 'in', [
+        <field name="domain">[('model_model', 'in', [
             'wms.tariff.config',
             'account.move',
             'wms.occupancy.record',

@@ -334,6 +334,147 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             return self.result_package_id
         return self.package_id
 
+    def _wms_retained_putaway_destination(self):
+        """L'emplacement que la fiche de contrôle retient pour la palette
+        scannée sur une réception armée : la quarantaine d'une palette non
+        conforme, sinon l'emplacement validé ; vide sans emplacement retenu.
+
+        ``wms_reception_control``, quand il est installé, le donne
+        (``stock.picking._wms_retained_destination``) : la validation
+        n'accepte que lui."""
+        self.ensure_one()
+        picking = self.picking_id
+        package = self.wms_scanned_package_id
+        retained = getattr(picking, "_wms_retained_destination", None)
+        if (
+            not package
+            or retained is None
+            or picking.picking_type_id.code != "incoming"
+            or not picking.picking_type_id.wms_scan_required
+        ):
+            return self.env["stock.location"]
+        pallet = picking.wms_reception_control_ids.line_ids.pallet_id.filtered(
+            lambda pallet: pallet.package_id == package
+        )[:1]
+        if not pallet:
+            return self.env["stock.location"]
+        return retained(pallet)[0]
+
+    def _wms_astray_putaway_lines(self):
+        """Les lignes de la palette scannée notées ailleurs qu'à l'emplacement
+        retenu, quand l'écran la scanne à cet emplacement ; vide sinon."""
+        self.ensure_one()
+        location = self.wms_scanned_location_dest_id
+        retained = self._wms_retained_putaway_destination()
+        if not retained or location != retained or location != self.location_dest_id:
+            return self.env["stock.move.line"]
+        package = self.wms_scanned_package_id
+        return self.picking_id.move_line_ids.filtered(
+            lambda line: line.wms_scan_package_id == package
+            and line.wms_scan_location_dest_id
+            and line.wms_scan_location_dest_id != location
+            and line.state not in ("done", "cancel")
+        )
+
+    def _wms_pallet_scanned_qty(self):
+        """La quantité de l'article (et du lot) de l'écran déjà scannée sur la
+        palette, où qu'elle ait été scannée : un nouveau scan de la palette la
+        compte, au lieu de l'ajouter."""
+        package = self.wms_scanned_package_id
+        return sum(
+            self.picking_id.move_line_ids.filtered(
+                lambda line: line.wms_scan_package_id == package
+                and line.state not in ("done", "cancel")
+                and line.product_id == self.product_id
+                and (not self.lot_id or line.lot_id == self.lot_id)
+            ).mapped("quantity")
+        )
+
+    def _wms_put_right_astray(self, lines):
+        """Ranger à l'emplacement retenu les ``lines`` de la palette scannées
+        ailleurs (recette MKZ du 27 octobre 2026) : le nouveau scan de la
+        palette remplace le précédent."""
+        location = self.wms_scanned_location_dest_id
+        lines.write({"location_dest_id": location.id})
+        lines._wms_record_putaway_scan(self.wms_scanned_package_id, location)
+        return {line.id: line.quantity for line in lines}
+
+    def _wms_rescan_astray_pallet(self, astray):
+        """Le nouveau scan, à l'emplacement retenu, d'une palette scannée
+        ailleurs. La quantité déjà scannée sur la palette compte dans celle de
+        l'écran ; seul le reste passe par le scan ordinaire. Les lignes ne
+        changent d'emplacement qu'une fois ce scan accepté : stock_barcodes
+        refuse en rendant ``False``, sans lever d'erreur qui annulerait une
+        écriture faite avant."""
+        asked = self.product_qty
+        scanned = self._wms_pallet_scanned_qty()
+        rest = asked - scanned
+        compare = self.product_id.uom_id.compare(rest, 0)
+        if compare < 0:
+            # La palette passe entière : une quantité moindre ne dirait pas
+            # ce que le nouveau scan range.
+            self._set_messagge_info(
+                "more_match",
+                _(
+                    "Pallet %(pallet)s already holds %(qty)s scanned: confirm "
+                    "at least that quantity to store the whole pallet here.",
+                    pallet=self.wms_scanned_package_id.name,
+                    qty=scanned,
+                ),
+            )
+            self._set_focus_on_qty_input("product_qty")
+            return False
+        if compare == 0:
+            return self._wms_put_right_astray(astray)
+        self.product_qty = rest
+        # Le contexte ne fait que sauter cette reprise : forgé, il rend le
+        # scan ordinaire.
+        res = self.with_context(
+            wms_pallet_rescan_counted=True
+        )._process_stock_move_line()
+        if not res:
+            self.product_qty = asked
+            return res
+        self._wms_put_right_astray(astray)
+        return res
+
+    def action_confirm(self):
+        """Dire où ranger une palette scannée ailleurs qu'à l'emplacement que
+        sa fiche retient, et qu'un nouveau scan l'y a rangée : la validation
+        refuserait sinon sans que l'écran l'ait dit."""
+        if len(self) != 1:
+            return super().action_confirm()
+        # Lus avant : la confirmation vide la palette et la destination.
+        package = self.wms_scanned_package_id
+        location = self.location_dest_id
+        retained = self._wms_retained_putaway_destination()
+        put_right = retained and self._wms_astray_putaway_lines()
+        res = super().action_confirm()
+        if not res or not retained:
+            return res
+        if location != retained:
+            self._set_messagge_info(
+                "info_page",
+                _(
+                    "Pallet %(pallet)s must be stored at %(location)s, the "
+                    "location its control sheet retains: store it there, then "
+                    "scan it again at that location.",
+                    pallet=package.name,
+                    location=retained.display_name,
+                ),
+            )
+        elif put_right:
+            self._set_messagge_info(
+                "info_page",
+                _(
+                    "Pallet %(pallet)s scanned again: it is now stored at "
+                    "%(location)s.",
+                    pallet=package.name,
+                    location=retained.display_name,
+                ),
+            )
+        return res
+
     def _wms_drop_stored_destination(self):
         """Écarter un colis de destination qui contient du stock, à la sortie."""
         destination = self.result_package_id
@@ -458,6 +599,12 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         return domain
 
     def _process_stock_move_line(self):
+        astray = (
+            not self.env.context.get("wms_pallet_rescan_counted")
+            and self._wms_astray_putaway_lines()
+        )
+        if astray:
+            return self._wms_rescan_astray_pallet(astray)
         package = self.package_id
         # Lu avant que le scan ne pose sa ligne : la palette scannée y serait.
         reserved = self._wms_swap_reserved_packages()

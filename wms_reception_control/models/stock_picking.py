@@ -401,12 +401,26 @@ class StockPicking(models.Model):
         """Emplacement où entre la palette d'une ligne de contrôle.
 
         Une palette non conforme entre en quarantaine, quel que soit
-        l'emplacement choisi au contrôle ; les autres là où il a été choisi.
+        l'emplacement choisi au contrôle ; les autres là où il a été choisi,
+        sinon là où elle a été scannée (``_wms_scanned_destination``), sinon à
+        la destination de la réception. Toutes les validations lisent cette
+        seule règle : alignement, contrôle des quantités, palette multi-lots et
+        garde du scan s'accordent ainsi (recette du 27 octobre 2026).
         """
         self.ensure_one()
         if line.pallet_id in self._wms_quarantine_pallets():
             return self._wms_quarantine_zone()
-        return line.validated_location_id or self.location_dest_id
+        return (
+            line.validated_location_id
+            or self._wms_scanned_destination(line.pallet_id)
+            or self.location_dest_id
+        )
+
+    def _wms_scanned_destination(self, pallet):
+        """Emplacement unique où ``pallet`` a été scannée au rangement, sous la
+        destination de la réception ; vide sans scan. Le scan est noté par
+        ``wms_scan_enforce``, qui complète cette méthode."""
+        return self.env["stock.location"]
 
     def _wms_retained_destination(self, pallet):
         """``(emplacement, motif)`` que la fiche de contrôle de cette réception

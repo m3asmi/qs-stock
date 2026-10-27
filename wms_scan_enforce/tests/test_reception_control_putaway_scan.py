@@ -5,8 +5,10 @@
 Avec ``wms_reception_control``, la validation aligne la réception sur sa
 fiche de contrôle : la ligne de chaque palette prend l'emplacement validé au
 contrôle. L'emplacement saisi qui fait foi est donc celui de la fiche ; la
-palette doit y avoir été scannée (décision du 17 octobre 2026). La garde juge
-les lignes finales, après cet alignement.
+palette doit y avoir été scannée (décision du 17 octobre 2026). Sans
+emplacement choisi au contrôle, l'emplacement où la palette est scannée suffit
+(recette du 27 octobre 2026). La garde juge les lignes finales, après cet
+alignement.
 
 Réception annoncée par un listing : sa confirmation donne à chaque palette son
 colis, que l'écran de scan lit comme palette de destination.
@@ -138,7 +140,8 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         form.arrival_datetime = datetime(2026, 9, 23, 8, 0)
         control = form.save()
         self.assertEqual(len(control.line_ids), 1)
-        control.line_ids.write({"validated_location_id": location.id})
+        if location:
+            control.line_ids.write({"validated_location_id": location.id})
         return control
 
     def _read(self, screen, barcode):
@@ -200,6 +203,66 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         picking, pallet = self._announced_reception()
         self._control(picking, self.bin)
         self._scan(picking, pallet, self.other_bin)
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            self._validate(picking)
+        self.assertNotEqual(picking.state, "done")
+
+    def test_pallet_scanned_without_a_retained_location_passes(self):
+        """Recette du 27 octobre 2026 : sans emplacement choisi au contrôle,
+        la palette rangée là où l'écran la propose et où elle est scannée
+        entre à cet emplacement, pas à la destination de la réception."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, None)
+        self.assertFalse(control.line_ids.validated_location_id)
+        self._scan(picking, pallet, self.bin)
+        self.assertIs(self._validate(picking, self.picker), True)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(pallet.package_id.location_id, self.bin)
+        self.assertEqual(pallet.package_id.quant_ids.location_id, self.bin)
+
+    def _location_under(self, parent, barcode):
+        return self.env["stock.location"].create(
+            {
+                "name": barcode,
+                "usage": "internal",
+                "location_id": parent.id,
+                "barcode": barcode,
+            }
+        )
+
+    def test_pallet_scanned_in_the_warehouse_outside_the_destination_passes(self):
+        """Le moteur peut proposer une case de l'entrepôt hors de la
+        destination de la réception (réception en quai) : scannée, elle
+        suffit."""
+        picking, pallet = self._announced_reception()
+        warehouse = picking.location_dest_id.warehouse_id
+        dock_bin = self._location_under(warehouse.view_location_id, "LOC-CTL-QUAI")
+        self.assertFalse(dock_bin._child_of(picking.location_dest_id))
+        self._control(picking, None)
+        self._scan(picking, pallet, dock_bin)
+        self.assertIs(self._validate(picking, self.picker), True)
+        self.assertEqual(pallet.package_id.location_id, dock_bin)
+
+    def test_pallet_scanned_in_another_warehouse_is_refused(self):
+        """Le code d'un emplacement d'un autre entrepôt ne devient pas la
+        destination du stock reçu."""
+        picking, pallet = self._announced_reception()
+        other = self.env["stock.warehouse"].create(
+            {"name": "Entrepôt voisin", "code": "VSN"}
+        )
+        foreign_bin = self._location_under(other.lot_stock_id, "LOC-CTL-VSN")
+        self._control(picking, None)
+        self._scan(picking, pallet, foreign_bin)
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            self._validate(picking)
+        self.assertNotEqual(picking.state, "done")
+
+    def test_pallet_scanned_at_two_locations_without_a_retained_one_is_refused(self):
+        """Deux emplacements scannés pour une palette n'en désignent aucun."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, None)
+        self._scan(picking, pallet, self.bin, qty=20)
+        self._scan(picking, pallet, self.other_bin, qty=40)
         with self.assertRaisesRegex(UserError, _REFUSAL):
             self._validate(picking)
         self.assertNotEqual(picking.state, "done")

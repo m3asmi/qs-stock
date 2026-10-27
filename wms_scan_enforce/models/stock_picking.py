@@ -393,6 +393,30 @@ class StockPicking(models.Model):
                     shortages[product] = known | pallet
         return shortages
 
+    def _wms_scanned_destination(self, pallet):
+        """L'emplacement où l'écran de scan a posé la palette, s'il est unique
+        et interne à l'entrepôt de la réception : l'emplacement proposé par
+        l'écran et scanné suffit, sans emplacement choisi au contrôle. Le
+        moteur peut proposer hors de la destination (réception en quai, case
+        du stock), pas hors de l'entrepôt : l'écran lit tout code
+        d'emplacement, celui d'un autre entrepôt ou d'un client ne devient
+        pas la destination du stock. Deux emplacements scannés pour une
+        palette n'en donnent aucun : la garde refuse alors la validation."""
+        self.ensure_one()
+        package = pallet.package_id
+        if not package:
+            return super()._wms_scanned_destination(pallet)
+        scanned = self.move_line_ids.filtered(
+            lambda line: line.wms_scan_package_id == package
+        ).wms_scan_location_dest_id
+        if (
+            len(scanned) != 1
+            or scanned.usage != "internal"
+            or scanned.warehouse_id != self.location_dest_id.warehouse_id
+        ):
+            return super()._wms_scanned_destination(pallet)
+        return scanned
+
     def _wms_align_expected_moves_on_control(self):
         """Un scan ne se perd pas dans l'alignement sur la fiche de contrôle.
 

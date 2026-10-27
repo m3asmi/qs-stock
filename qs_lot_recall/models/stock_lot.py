@@ -2,7 +2,7 @@
 # License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
 from collections import defaultdict
 
-from odoo import api, fields, models
+from odoo import Command, api, fields, models
 from odoo.exceptions import UserError
 from odoo.fields import Domain
 from odoo.tools.mail import html2plaintext
@@ -77,6 +77,21 @@ class StockLot(models.Model):
         """Assemble the traceability dossier of the lot now and open it."""
         self.ensure_one()
         return self.env["qs.lot.recall.dossier"]._qs_assemble(self)._qs_action_open()
+
+    def action_qs_lot_recall_alert(self):
+        """A new alert on the lot, in its company, the lot being its source (CM-13)."""
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": self.env._("Alert"),
+            "res_model": "qs.lot.recall.alert",
+            "views": [(False, "form")],
+            "context": {
+                "default_lot_ids": [Command.set(self.ids)],
+                "default_source_type": "lot",
+                "default_company_id": (self.company_id or self.env.company).id,
+            },
+        }
 
     def action_qs_lot_recall_dossiers(self):
         """The dossiers already assembled for the lot."""
@@ -271,7 +286,8 @@ class StockLot(models.Model):
             if "value" not in prop:
                 return False
             return self.env._("Yes") if value else self.env._("No")
-        if value in (None, False, "", []):
+        # Not `value in (...)`: 0 == False, and a number 0 is a value.
+        if value is None or value is False or value in ("", []):
             return False
         if kind == "many2one":
             return value[1] if isinstance(value, (list, tuple)) else False

@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="qs_lot_recall_alert_view_list" model="ir.ui.view">
+        <field name="name">qs.lot.recall.alert.list</field>
+        <field name="model">qs.lot.recall.alert</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name" decoration-bf="1" />
+                <field name="date_known" />
+                <field name="lot_ids" widget="many2many_tags" />
+                <field name="source_type" optional="show" />
+                <field name="risk_description" optional="hide" />
+                <field name="user_id" widget="many2one_avatar_user" optional="show" />
+                <field name="notified" widget="boolean" />
+                <field name="date_notified" optional="show" />
+                <field name="company_id" groups="base.group_multi_company" optional="show" />
+            </list>
+        </field>
+    </record>
+
+    <record id="qs_lot_recall_alert_view_form" model="ir.ui.view">
+        <field name="name">qs.lot.recall.alert.form</field>
+        <field name="model">qs.lot.recall.alert</field>
+        <field name="arch" type="xml">
+            <form string="Alert">
+                <header>
+                    <button
+                        name="action_notify"
+                        type="object"
+                        string="Notify"
+                        class="btn-primary"
+                        groups="qs_lot_recall.group_lot_recall_notification"
+                        invisible="not id"
+                    />
+                    <button
+                        name="action_assemble_dossiers"
+                        type="object"
+                        string="Assemble Dossiers"
+                        invisible="not id"
+                    />
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button
+                            name="action_open_dossiers"
+                            type="object"
+                            class="oe_stat_button"
+                            icon="account_tree"
+                            invisible="not dossier_ids"
+                        >
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Dossiers</span>
+                            </div>
+                        </button>
+                        <button
+                            name="action_open_notifications"
+                            type="object"
+                            class="oe_stat_button"
+                            icon="campaign"
+                            groups="qs_lot_recall.group_lot_recall_notification"
+                            invisible="not notification_ids"
+                        >
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Notifications</span>
+                            </div>
+                        </button>
+                    </div>
+                    <widget
+                        name="web_ribbon"
+                        title="Notified"
+                        bg_color="text-bg-success"
+                        invisible="not notified"
+                    />
+                    <div class="oe_title">
+                        <h1>
+                            <field name="name" />
+                        </h1>
+                    </div>
+                    <group>
+                        <group name="alert">
+                            <field name="lot_ids" widget="many2many_tags" />
+                            <field name="date_known" readonly="notified" />
+                            <field name="user_id" widget="many2one_avatar_user" />
+                            <field
+                                name="company_id"
+                                groups="base.group_multi_company"
+                                readonly="id"
+                            />
+                        </group>
+                        <group name="source">
+                            <field name="source_type" />
+                            <field
+                                name="source_info"
+                                invisible="source_type != 'external'"
+                                required="source_type == 'external'"
+                            />
+                            <field
+                                name="source_ref"
+                                invisible="source_type != 'document'"
+                                required="source_type == 'document'"
+                            />
+                            <field name="notified" invisible="1" />
+                            <field name="date_notified" invisible="not notified" />
+                        </group>
+                    </group>
+                    <field name="risk_description" placeholder="Description of the risk..." />
+                    <notebook>
+                        <page name="affected" string="Affected">
+                            <group>
+                                <field name="affected_lot_ids" widget="many2many_tags" />
+                                <field name="supplier_ids" widget="many2many_tags" />
+                                <field name="customer_ids" widget="many2many_tags" />
+                            </group>
+                        </page>
+                        <page name="dossiers" string="Traceability Dossiers">
+                            <field name="dossier_ids">
+                                <list>
+                                    <field name="date" />
+                                    <field name="lot_id" />
+                                    <field name="product_id" />
+                                    <field name="qty_received" />
+                                    <field name="qty_delivered" />
+                                    <field name="qty_in_stock" />
+                                    <field name="user_id" widget="many2one_avatar_user" />
+                                </list>
+                            </field>
+                        </page>
+                        <page
+                            name="notifications"
+                            string="Notifications"
+                            groups="qs_lot_recall.group_lot_recall_notification"
+                        >
+                            <field name="notification_ids" readonly="1">
+                                <list>
+                                    <field name="state" />
+                                    <field name="channel" />
+                                    <field name="partner_ids" widget="many2many_tags" />
+                                    <field name="date_sent" />
+                                    <field name="ack_date" />
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter />
+            </form>
+        </field>
+    </record>
+
+    <record id="qs_lot_recall_alert_view_search" model="ir.ui.view">
+        <field name="name">qs.lot.recall.alert.search</field>
+        <field name="model">qs.lot.recall.alert</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" />
+                <field name="lot_ids" />
+                <field name="risk_description" />
+                <field name="user_id" />
+                <filter name="not_notified" string="Not Notified" domain="[('notified', '=', False)]" />
+                <filter name="notified" string="Notified" domain="[('notified', '=', True)]" />
+                <filter name="date_known" string="Known Since" date="date_known" />
+                <group>
+                    <filter name="group_source" string="Source" context="{'group_by': 'source_type'}" />
+                    <filter name="group_user" string="Author" context="{'group_by': 'user_id'}" />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="qs_lot_recall_alert_action" model="ir.actions.act_window">
+        <field name="name">Alerts</field>
+        <field name="res_model">qs.lot.recall.alert</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No alert yet</p>
+            <p>Record the time a risk on lots became known, then notify it, before or without any recall.</p>
+        </field>
+    </record>
+</odoo>

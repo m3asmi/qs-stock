@@ -16,6 +16,13 @@
                     groups="stock.group_stock_user"
                     invisible="not id"
                 />
+                <button
+                    name="action_qs_lot_recall_alert"
+                    type="object"
+                    string="Raise Alert"
+                    groups="stock.group_stock_user"
+                    invisible="not id"
+                />
             </xpath>
             <div name="button_box" position="inside">
                 <button

@@ -10,6 +10,8 @@
                 <field name="owner_id"/>
                 <field name="partner_id" optional="hide"/>
                 <field name="requested_date"/>
+                <field name="warehouse_id" optional="show"
+                       groups="stock.group_stock_multi_warehouses"/>
                 <field name="wms_picking_strategy"/>
                 <field name="state" widget="badge"
                        decoration-info="state == 'proposed'"
@@ -82,6 +84,15 @@
                             <field name="company_id" groups="base.group_multi_company"/>
                         </group>
                         <group string="Preparation">
+                            <!-- Une société à un seul entrepôt n'a rien à choisir :
+                                 le champ s'y remplit seul, et Odoo n'active le
+                                 groupe qu'au second entrepôt. Gelé une fois choisi
+                                 si la demande a des lignes ou a quitté le
+                                 brouillon, comme le serveur le refuse ; une
+                                 demande antérieure sans entrepôt le reçoit une fois. -->
+                            <field name="warehouse_id"
+                                   groups="stock.group_stock_multi_warehouses"
+                                   readonly="state in ('done', 'cancel') or (warehouse_id and (line_ids or state != 'draft'))"/>
                             <field name="wms_picking_strategy"
                                    readonly="state not in ('draft', 'proposed')"/>
                             <field name="strategy_pallet_id"

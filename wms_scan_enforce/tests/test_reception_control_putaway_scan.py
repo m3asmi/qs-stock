@@ -213,6 +213,32 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
             self._validate(picking)
         self.assertNotEqual(picking.state, "done")
 
+    def test_line_counted_by_the_plus_n_button_is_refused(self):
+        """Recette du 27 octobre 2026 : le bouton « + N » d'une ligne en
+        attente compte la ligne comme scannée, sans palette ni emplacement
+        lus ; la validation la refuse."""
+        picking, _pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        action = picking.with_user(self.picker).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+        # La ligne en attente qui affiche « + N » : il lui reste à compter.
+        todo = screen.todo_line_ids.filtered(
+            lambda line: line.product_id == self.product_a and line.qty_done_rest > 0
+        )[:1]
+        self.assertTrue(todo, screen.todo_line_ids.mapped("qty_done_rest"))
+        todo.operation_quantities()
+        counted = picking.move_line_ids.filtered("barcode_scanned")
+        self.assertTrue(counted, "le bouton compte la ligne comme scannée")
+        self.assertFalse(counted.wms_scan_package_id)
+        self.assertFalse(counted.wms_scan_location_dest_id)
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            self._validate(picking)
+        self.assertNotEqual(picking.state, "done")
+
     def test_announced_pallet_with_cleared_package_is_not_exempt(self):
         """Une palette annoncée reste à scanner, même privée de son colis.
 

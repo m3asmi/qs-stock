@@ -334,6 +334,56 @@ class TestCompanyScope(TransactionCase):
         with self.assertRaisesRegex(UserError, "Only a stock manager can move a lot"):
             self._as_storekeeper(lot, both).write({"product_id": product.id})
 
+    def test_product_manager_cannot_move_a_3pl_lot_out_through_the_product_company(
+        self,
+    ):
+        """Le lot suit la société de son article sans passer par son écriture :
+        changer la société de l'article ne le fait pas sortir de la société 3PL
+        sans responsable de stock (relecture 14 de la tâche 321)."""
+        product = self.env["product.product"].create(
+            _product_vals(
+                self.env,
+                "Article lots société 3PL",
+                tracking="lot",
+                company_id=self.company_3pl.id,
+            )
+        )
+        lot = self._env(self.company_3pl)["stock.lot"].create(
+            {"name": "LOT-3PL-SOCIETE-ARTICLE", "product_id": product.id}
+        )
+        self.assertEqual(lot.company_id, self.company_3pl)
+        both = self.company_3pl | self.company_other
+        product_manager = new_test_user(
+            self.env,
+            login="gestionnaire_articles_societes",
+            groups="product.group_product_manager,stock.group_stock_user",
+            company_id=self.company_3pl.id,
+            company_ids=[Command.set(both.ids)],
+        )
+        template = product.product_tmpl_id
+        with self.assertRaisesRegex(UserError, "Only a stock manager can move a lot"):
+            template.with_user(product_manager).with_context(
+                allowed_company_ids=both.ids
+            ).write({"company_id": self.company_other.id})
+        self.assertEqual(lot.company_id, self.company_3pl)
+        # Un responsable de stock le peut, comme sur le lot lui-même.
+        manager = new_test_user(
+            self.env,
+            login="responsable_stock_societes",
+            groups="product.group_product_manager,stock.group_stock_manager",
+            company_id=self.company_3pl.id,
+            company_ids=[Command.set(both.ids)],
+        )
+        template.with_user(manager).with_context(allowed_company_ids=both.ids).write(
+            {"company_id": self.company_other.id}
+        )
+        self.assertEqual(lot.company_id, self.company_other)
+        # Hors 3PL, l'article change de société comme avec Odoo seul.
+        template.with_user(product_manager).with_context(
+            allowed_company_ids=both.ids
+        ).write({"company_id": False})
+        self.assertFalse(lot.company_id)
+
     def test_shared_location_count_follows_the_current_company(self):
         """Sans société, le quant d'un emplacement partagé est corrigé dans la
         société courante : 3PL, la règle s'applique."""

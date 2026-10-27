@@ -17,4 +17,18 @@
         sequence="103"
         groups="stock.group_production_lot"
     />
+    <menuitem
+        id="qs_lot_recall_alert_menu"
+        action="qs_lot_recall_alert_action"
+        parent="stock.menu_stock_inventory_control"
+        sequence="104"
+        groups="stock.group_production_lot"
+    />
+    <menuitem
+        id="qs_lot_recall_notification_menu"
+        action="qs_lot_recall_notification_action"
+        parent="stock.menu_stock_inventory_control"
+        sequence="105"
+        groups="qs_lot_recall.group_lot_recall_notification"
+    />
 </odoo>

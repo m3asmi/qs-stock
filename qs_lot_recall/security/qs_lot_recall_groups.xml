@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+
+     Own privilege, in the category of qs_lot_hold's (supply chain): the three groups do not
+     form one chain (the executive does not get the manager's rights), and the lot hold
+     privilege keeps its own hold / release choice. -->
+<odoo>
+    <record id="res_groups_privilege_lot_recall" model="res.groups.privilege">
+        <field name="name">Lot recall</field>
+        <field name="category_id" ref="base.module_category_supply_chain" />
+    </record>
+
+    <record id="group_lot_recall_notification" model="res.groups">
+        <field name="name">Recalls: Notification</field>
+        <field name="sequence">10</field>
+        <field name="privilege_id" ref="res_groups_privilege_lot_recall" />
+        <field name="implied_ids" eval="[(4, ref('stock.group_stock_user'))]" />
+        <field
+            name="comment"
+        >Notifies a risk from an alert, before or without a recall (deputy of the quality manager).</field>
+    </record>
+
+    <record id="group_lot_recall_manager" model="res.groups">
+        <field name="name">Recalls: Manager</field>
+        <field name="sequence">20</field>
+        <field name="privilege_id" ref="res_groups_privilege_lot_recall" />
+        <field
+            name="implied_ids"
+            eval="[(4, ref('group_lot_recall_notification')), (4, ref('qs_lot_hold.group_lot_hold'))]"
+        />
+        <field
+            name="comment"
+        >Notifies a risk, and opens and conducts a recall (quality manager).</field>
+    </record>
+
+    <record id="group_lot_recall_direction" model="res.groups">
+        <field name="name">Recalls: Executive</field>
+        <field name="sequence">30</field>
+        <field name="privilege_id" ref="res_groups_privilege_lot_recall" />
+        <field name="implied_ids" eval="[(4, ref('group_lot_recall_notification'))]" />
+        <field
+            name="comment"
+        >Notifies a risk, reads the recalls and closes them (management).</field>
+    </record>
+</odoo>

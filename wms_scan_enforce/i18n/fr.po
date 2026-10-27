@@ -241,3 +241,30 @@ msgstr "Impossible de valider le rangement %(picking)s : scannez la palette, pui
 #: code:addons/wms_scan_enforce/models/stock_picking.py:0
 msgid "Cannot validate the putaway %(picking)s: an announced pallet of the same product as its extra pallets is counted short of the listing (%(shortages)s). The extra pallets have no package to scan before validation: have a stock manager validate."
 msgstr "Impossible de valider le rangement %(picking)s : une palette annoncée du même article que ses palettes en plus est comptée en deçà du listing (%(shortages)s). Les palettes en plus n'ont pas de colis à scanner avant la validation : faites valider par un responsable de stock."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid ""
+"Pallet %(pallet)s must be stored at %(location)s, the location its control "
+"sheet retains: store it there, then scan it again at that location."
+msgstr ""
+"La palette %(pallet)s doit être rangée en %(location)s, l'emplacement que "
+"retient sa fiche de contrôle : rangez-la là, puis scannez-la de nouveau à "
+"cet emplacement."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid ""
+"Pallet %(pallet)s already holds %(qty)s scanned: confirm at least that "
+"quantity to store the whole pallet here."
+msgstr ""
+"La palette %(pallet)s compte déjà %(qty)s scannés : confirmez au moins "
+"cette quantité pour la ranger entière ici."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Pallet %(pallet)s scanned again: it is now stored at %(location)s."
+msgstr "Palette %(pallet)s scannée de nouveau : elle est désormais rangée en %(location)s."

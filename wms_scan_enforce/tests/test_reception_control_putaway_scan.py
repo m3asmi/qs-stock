@@ -150,7 +150,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         screen._on_barcode_scanned()
         screen.dummy_on_barcode_scanned()
 
-    def _scan(self, picking, pallet, location, qty=60):
+    def _scan(self, picking, pallet, location, qty=60, accepted=True):
         action = picking.with_user(self.picker).action_barcode_scan()
         screen = (
             self.env["wiz.stock.barcodes.read.picking"]
@@ -170,12 +170,16 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
             screen.message,
         )
         screen.product_qty = qty
+        if not accepted:
+            self.assertFalse(screen.action_confirm(), screen.message)
+            return screen
         self.assertTrue(screen.action_confirm(), screen.message)
         scanned = picking.move_line_ids.filtered(
             lambda line: line.wms_scan_location_dest_id == location
         )
         self.assertTrue(scanned)
         self.assertEqual(scanned.wms_scan_package_id, pallet.package_id)
+        return screen
 
     def _validate(self, picking, user=None):
         if not picking.review_ids:
@@ -427,6 +431,113 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         with self.assertRaisesRegex(UserError, _REFUSAL):
             self._validate(picking)
         self.assertNotEqual(picking.state, "done")
+
+    def test_pallet_rescanned_at_the_controlled_location_is_put_right(self):
+        """Recette du 27 octobre 2026 : la palette scannée ailleurs qu'à
+        l'emplacement de la fiche se corrige à l'écran de scan. L'écran dit
+        où la ranger ; scannée de nouveau à cet emplacement, elle y passe
+        avec sa quantité, au lieu d'être refusée comme au-delà de la
+        prévision."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        screen = self._scan(picking, pallet, self.other_bin)
+        self.assertIn(self.bin.display_name, screen.message or "")
+        screen = self._scan(picking, pallet, self.bin)
+        self.assertIn(pallet.package_id.name, screen.message or "")
+        lines = self._pallet_lines(picking, pallet)
+        self.assertEqual(lines.location_dest_id, self.bin)
+        self.assertEqual(lines.wms_scan_location_dest_id, self.bin)
+        self.assertEqual(sum(lines.mapped("quantity")), 60)
+        self.assertIs(self._validate(picking, self.picker), True)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(pallet.package_id.location_id, self.bin)
+        self.assertEqual(sum(pallet.package_id.quant_ids.mapped("quantity")), 60)
+
+    def test_part_scanned_elsewhere_moves_with_the_rest(self):
+        """Une part de la palette scannée ailleurs suit le reste scanné à
+        l'emplacement de la fiche : la palette n'y entre qu'une fois, entière."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        self._scan(picking, pallet, self.other_bin, qty=20)
+        self._scan(picking, pallet, self.bin, qty=60)
+        lines = self._pallet_lines(picking, pallet)
+        self.assertEqual(lines.location_dest_id, self.bin)
+        self.assertEqual(sum(lines.mapped("quantity")), 60)
+        self.assertIs(self._validate(picking, self.picker), True)
+        self.assertEqual(pallet.package_id.location_id, self.bin)
+
+    def test_pallet_partly_at_its_location_rescanned_there_is_put_right(self):
+        """Une part déjà scannée à l'emplacement de la fiche compte aussi : la
+        palette entière scannée de nouveau là n'y est pas comptée deux fois."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        self._scan(picking, pallet, self.bin, qty=20)
+        self._scan(picking, pallet, self.other_bin, qty=40)
+        self._scan(picking, pallet, self.bin, qty=60)
+        lines = self._pallet_lines(picking, pallet)
+        self.assertEqual(lines.location_dest_id, self.bin)
+        self.assertEqual(sum(lines.mapped("quantity")), 60)
+        self.assertIs(self._validate(picking, self.picker), True)
+        self.assertEqual(pallet.package_id.location_id, self.bin)
+
+    def test_refused_rescan_leaves_the_pallet_where_it_was_scanned(self):
+        """Un nouveau scan refusé (quantité au-delà de la prévision) ne
+        déplace rien : la palette reste notée où elle avait été scannée."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        self._scan(picking, pallet, self.other_bin)
+        screen = self._scan(picking, pallet, self.bin, qty=70, accepted=False)
+        self.assertEqual(screen.product_qty, 70)
+        lines = self._pallet_lines(picking, pallet)
+        self.assertEqual(lines.location_dest_id, self.other_bin)
+        self.assertEqual(lines.wms_scan_location_dest_id, self.other_bin)
+        self.assertEqual(sum(lines.mapped("quantity")), 60)
+
+    def test_rescan_below_the_scanned_quantity_is_refused(self):
+        """Un nouveau scan confirmé à une quantité moindre que celle déjà
+        scannée sur la palette est refusé, et ne déplace rien : l'écran dit la
+        quantité à confirmer."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        self._scan(picking, pallet, self.other_bin)
+        screen = self._scan(picking, pallet, self.bin, qty=1, accepted=False)
+        self.assertIn("60", screen.message or "")
+        lines = self._pallet_lines(picking, pallet)
+        self.assertEqual(lines.location_dest_id, self.other_bin)
+        self.assertEqual(lines.wms_scan_location_dest_id, self.other_bin)
+
+    def test_non_conform_pallet_rescanned_into_quarantine_is_put_right(self):
+        """Recette du 27 octobre 2026 (MKZ/IN/00003) : la palette non conforme
+        scannée hors de la quarantaine que l'écran proposait. L'écran nomme la
+        quarantaine ; la palette y est scannée de nouveau, et la réception se
+        valide, palette en quarantaine."""
+        if "wms_relay_kind" not in self.env["stock.location"]._fields:
+            self.skipTest("wms_relay_zone n'est pas installé")
+        picking, pallet = self._announced_reception()
+        quarantine = self._location_under(picking.location_dest_id, "LOC-CTL-QUAR")
+        quarantine.write({"wms_is_relay_zone": True, "wms_relay_kind": "quarantaine"})
+        control = self._control(picking, None)
+        control.line_ids.write({"line_status": "non_conform", "observation": "Cassée"})
+        screen = self._scan(picking, pallet, self.bin)
+        self.assertIn(quarantine.display_name, screen.message or "")
+        self._scan(picking, pallet, quarantine)
+        lines = self._pallet_lines(picking, pallet)
+        self.assertEqual(lines.location_dest_id, quarantine)
+        self.assertEqual(sum(lines.mapped("quantity")), 60)
+        self.assertIs(self._validate(picking, self.picker), True)
+        self.assertEqual(pallet.package_id.location_id, quarantine)
+
+    def test_rescan_elsewhere_than_the_controlled_location_moves_nothing(self):
+        """Seul l'emplacement de la fiche reprend un scan : la palette scannée
+        à sa place puis ailleurs reste refusée à la validation."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        self._scan(picking, pallet, self.bin, qty=20)
+        self._scan(picking, pallet, self.other_bin, qty=40)
+        lines = self._pallet_lines(picking, pallet)
+        self.assertEqual(lines.location_dest_id, self.bin | self.other_bin)
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            self._validate(picking)
 
     def test_extra_unannounced_pallet_stays_exempt(self):
         """Une palette en plus du listing n'a de colis qu'à la validation : la

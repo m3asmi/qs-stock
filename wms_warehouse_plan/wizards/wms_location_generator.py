@@ -261,6 +261,10 @@ class WmsLocationGenerator(models.TransientModel):
         )
         if existing.usage == "internal":
             return existing
+        if not existing:
+            holder = self._wms_rack_holding(rack)
+            if holder:
+                return holder
         if existing:
             raise UserError(
                 _(
@@ -279,6 +283,43 @@ class WmsLocationGenerator(models.TransientModel):
                 "company_id": chamber.company_id.id,
             }
         )
+
+    def _wms_rack_holding(self, rack):
+        """The rack renamed by hand, known by the rack code its positions carry.
+
+        A rack is found by name first; once someone renames it, only its
+        positions still say which rack it is. Two racks of the chamber holding
+        the same code cannot be told apart: generation stops and names them,
+        rather than guess or build a third, empty one.
+        """
+        chamber = self.chamber_id
+        positions = (
+            self.env["stock.location"]
+            .with_context(active_test=False)
+            .search(
+                [
+                    ("wms_chamber_id", "=", chamber.id),
+                    ("usage", "=", "internal"),
+                    ("location_kind", "=", "bin"),
+                    ("rack", "=", self._wms_rack_code(rack)),
+                ]
+            )
+        )
+        holders = positions.location_id.filtered(
+            lambda loc: loc.location_id == chamber and loc.usage == "internal"
+        )
+        if len(holders) > 1:
+            raise UserError(
+                _(
+                    "Rack %(rack)s of chamber %(chamber)s is held by several "
+                    "locations: %(locations)s. Gather its positions under one of "
+                    "them before generating.",
+                    rack=self._wms_rack_code(rack),
+                    chamber=chamber.wms_chamber_code,
+                    locations=", ".join(holders.sorted("id").mapped("display_name")),
+                )
+            )
+        return holders
 
     def _wms_position_values(self, rack_location, rack, level, depth, name):
         # `wms_chamber_id` n'est pas posé : il se calcule depuis l'arbre, et la

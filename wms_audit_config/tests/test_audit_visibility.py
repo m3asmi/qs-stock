@@ -539,6 +539,25 @@ class TestAuditVisibility(TransactionCase):
         domain = ast.literal_eval(
             self.env.ref("wms_audit_config.action_wms_audit_log").domain
         )
-        leaves = [leaf for leaf in domain if leaf[0] == "model_id.model"]
+        leaves = [leaf for leaf in domain if leaf[0] == "model_model"]
         self.assertEqual(len(leaves), 1)
         self.assertEqual(set(leaves[0][2]), set(AUDITED_MODELS))
+
+    def test_finance_opens_the_menu_action(self):
+        """Recette du 27 octobre 2026 : le domaine du menu ne lit pas
+        ``ir.model``, que la finance ne lit pas ; il filtre sur le nom
+        technique stocké sur la trace."""
+        finance = self.env["res.users"].create(
+            {
+                "name": "QA Finance Audit",
+                "login": "qa_finance_audit",
+                "email": "qa_finance_audit@example.com",
+                "group_ids": [(6, 0, [self.env.ref("wms_security.group_finance").id])],
+            }
+        )
+        domain = ast.literal_eval(
+            self.env.ref("wms_audit_config.action_wms_audit_log").domain
+        )
+        found = self.env["auditlog.log"].with_user(finance).search(domain)
+        self.assertTrue(set(self.in_scope_logs.ids) <= set(found.ids))
+        self.assertNotIn(self.oos_log, found)

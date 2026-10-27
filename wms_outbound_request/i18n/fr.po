@@ -221,6 +221,12 @@ msgid "Cancelled"
 msgstr "Annulé"
 
 #. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Choose the warehouse of request %(name)s: company %(company)s has several warehouses."
+msgstr "Choisissez l'entrepôt de la demande %(name)s : la société %(company)s a plusieurs entrepôts."
+
+#. module: wms_outbound_request
 #: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__owner_id
 #: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_import__owner_id
 #: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__owner_id
@@ -864,6 +870,29 @@ msgstr "Articles inconnus"
 #: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
 msgid "Unsupported file type '%s'. Expected .xlsx or .csv."
 msgstr "Type de fichier non pris en charge : '%s'. Attendu : .xlsx ou .csv."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "The warehouse of request %s can no longer change: its lines were checked against this warehouse's stock. Cancel it and create a new request from the other warehouse."
+msgstr "L'entrepôt de la demande %s ne peut plus changer : ses lignes ont été vérifiées contre le stock de cet entrepôt. Annulez-la et créez une nouvelle demande depuis l'autre entrepôt."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__warehouse_id
+msgid "Warehouse"
+msgstr "Entrepôt"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Warehouse %(warehouse)s cannot serve request %(name)s: %(lines)s. Choose another warehouse, or cancel the request and create a new one."
+msgstr "L'entrepôt %(warehouse)s ne peut pas servir la demande %(name)s : %(lines)s. Choisissez un autre entrepôt, ou annulez la demande et créez-en une nouvelle."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "line %(sequence)s (%(product)s): %(asked)s cartons asked, %(available)s available"
+msgstr "ligne %(sequence)s (%(product)s) : %(asked)s cartons demandés, %(available)s disponibles"
 
 #. module: wms_outbound_request
 #: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__website_message_ids

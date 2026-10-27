@@ -15,3 +15,4 @@ from . import test_line_add_french
 from . import test_request_owner_lock
 from . import test_unowned_pallet_delivery
 from . import test_company_scope
+from . import test_outbound_warehouse

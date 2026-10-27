@@ -50,6 +50,7 @@ _FROZEN_FIELDS = {
     "wms_picking_strategy",
     "strategy_pallet_id",
     "company_id",
+    "warehouse_id",
 }
 
 
@@ -161,6 +162,22 @@ class WmsOutboundRequest(models.Model):
         required=True,
         index=True,
     )
+    # Audit, point 7 (décision du 26 octobre 2026) : avec deux entrepôts, la
+    # sortie partait toujours du premier. Vide sur une demande antérieure :
+    # l'unique entrepôt de la société la sert (_wms_warehouse).
+    warehouse_id = fields.Many2one(
+        comodel_name="stock.warehouse",
+        string="Warehouse",
+        compute="_compute_warehouse_id",
+        store=True,
+        readonly=False,
+        precompute=True,
+        index=True,
+        tracking=True,
+        check_company=True,
+        help="Entrepôt d'où part la sortie : seules ses palettes sont "
+        "proposées, et le bon prend son type d'opération sortant.",
+    )
     urgent_change_ids = fields.One2many(
         comodel_name="wms.outbound.change",
         inverse_name="request_id",
@@ -257,13 +274,23 @@ class WmsOutboundRequest(models.Model):
             self._wms_check_owner_change(vals["owner_id"])
         if "company_id" in vals:
             self._wms_check_company_change(vals["company_id"])
+        newly_placed = self.browse()
+        if "warehouse_id" in vals:
+            self._wms_check_warehouse_change(vals["warehouse_id"])
+            if vals["warehouse_id"]:
+                newly_placed = self.filtered(
+                    lambda request: not request.warehouse_id and request.line_ids
+                )
         if "company_id" in vals and self.env["res.company"].browse(
             vals["company_id"]
         ) not in self.env.companies:
             raise AccessError(
                 _("You cannot move an outbound request to another company.")
             )
-        return super().write(vals)
+        result = super().write(vals)
+        # Après l'écriture, comme une contrainte : le refus annule la transaction.
+        newly_placed._wms_check_lines_fit_warehouse()
+        return result
 
     def _wms_check_owner_change(self, owner_id):
         """Le client d'une demande est gelé dès qu'elle porte des lignes.
@@ -305,6 +332,75 @@ class WmsOutboundRequest(models.Model):
                 )
                 % ", ".join(locked.mapped("name"))
             )
+
+    def _wms_check_warehouse_change(self, warehouse_id):
+        """L'entrepôt choisi est gelé dès que la demande a des lignes ou a quitté
+        le brouillon (revue de la tâche 340).
+
+        Lignes et palettes proposées ont été qualifiées contre son stock : en
+        changer laisserait des quantités et une proposition d'un autre entrepôt.
+        Une demande antérieure au champ, sans entrepôt, le reçoit une fois.
+        """
+        locked = self.filtered(
+            lambda request: request.warehouse_id
+            and request.warehouse_id.id != warehouse_id
+            and (request.line_ids or request.state != "draft")
+        )
+        if locked:
+            raise UserError(
+                _(
+                    "The warehouse of request %s can no longer change: its lines "
+                    "were checked against this warehouse's stock. Cancel it and "
+                    "create a new request from the other warehouse."
+                )
+                % ", ".join(locked.mapped("name"))
+            )
+
+    def _wms_check_lines_fit_warehouse(self):
+        """Une demande antérieure reçoit son entrepôt : ses lignes doivent y tenir.
+
+        Elles ont été qualifiées sur le stock de toute la société (revue de la
+        tâche 340, second tour). Même décompte que l'import, lignes servies dans
+        leur ordre ; aucune quantité n'est réduite en silence : le choix est
+        refusé et nomme les lignes qui dépassent.
+        """
+        importer = self.env["wms.outbound.request.import"]
+        for request in self:
+            committed_product, committed_lot, cache = {}, {}, {}
+            excess = []
+            for line in request._wms_change_lines().sorted("sequence"):
+                product, lot = line.product_id, line.lot_id
+                available = importer._remaining_available(
+                    request, product, lot, committed_product, committed_lot, cache
+                )
+                if line.quantity > available:
+                    excess.append(
+                        _(
+                            "line %(sequence)s (%(product)s): %(asked)s cartons "
+                            "asked, %(available)s available",
+                            sequence=line.sequence,
+                            product=product.default_code or product.display_name,
+                            asked=line.quantity,
+                            available=available,
+                        )
+                    )
+                committed_product[product.id] = (
+                    committed_product.get(product.id, 0) + line.quantity
+                )
+                if lot:
+                    key = (product.id, lot.id)
+                    committed_lot[key] = committed_lot.get(key, 0) + line.quantity
+            if excess:
+                raise UserError(
+                    _(
+                        "Warehouse %(warehouse)s cannot serve request %(name)s: "
+                        "%(lines)s. Choose another warehouse, or cancel the "
+                        "request and create a new one.",
+                        warehouse=request.warehouse_id.display_name,
+                        name=request.name,
+                        lines="; ".join(excess),
+                    )
+                )
 
     # ------------------------------------------------------------------
     # Contrôles
@@ -411,6 +507,22 @@ class WmsOutboundRequest(models.Model):
             ]
             request.import_report = "\n".join(header + [""] + details)
 
+    @api.depends("company_id")
+    def _compute_warehouse_id(self):
+        """L'unique entrepôt de la société ; rien à deviner s'il y en a plusieurs."""
+        for request in self:
+            if request.warehouse_id.company_id == request.company_id:
+                request.warehouse_id = request.warehouse_id
+            else:
+                request.warehouse_id = self._wms_single_warehouse(request.company_id)
+
+    @api.model
+    def _wms_single_warehouse(self, company):
+        warehouses = self.env["stock.warehouse"].search(
+            [("company_id", "=", company.id)], limit=2
+        )
+        return warehouses if len(warehouses) == 1 else warehouses.browse()
+
     @api.depends("line_ids.proposed_location_ids")
     def _compute_proposed_location_ids(self):
         for request in self:
@@ -435,18 +547,23 @@ class WmsOutboundRequest(models.Model):
            marchandise, c'est le cas où l'on ne sert pas.
         """
         self.ensure_one()
-        pallets = self.env["wms.pallet"].search(
-            [
-                ("owner_id", "=", self.owner_id.id),
-                ("product_id", "=", product.id),
-                ("company_id", "=", self.company_id.id),
-                ("state", "=", "stored"),
-                # Décision du 11 octobre 2026 : une palette en quarantaine
-                # n'est servie à aucune sortie.
-                ("wms_quarantined", "=", False),
-                ("residual_carton_qty", ">", 0),
-            ]
-        )
+        domain = [
+            ("owner_id", "=", self.owner_id.id),
+            ("product_id", "=", product.id),
+            ("company_id", "=", self.company_id.id),
+            ("state", "=", "stored"),
+            # Décision du 11 octobre 2026 : une palette en quarantaine
+            # n'est servie à aucune sortie.
+            ("wms_quarantined", "=", False),
+            ("residual_carton_qty", ">", 0),
+        ]
+        # Audit, point 7 : seul le stock de l'entrepôt de départ. Sans entrepôt
+        # dans une société qui en a plusieurs, toute disponibilité est refusée
+        # (import, ajout de ligne, modification urgente, proposition).
+        warehouse = self._wms_required_warehouse()
+        if warehouse:
+            domain.append(("location_id", "child_of", warehouse.view_location_id.id))
+        pallets = self.env["wms.pallet"].search(domain)
         pallets = pallets.filtered(
             lambda pallet: not self._wms_has_foreign_quant_owner(pallet)
         )
@@ -587,6 +704,7 @@ class WmsOutboundRequest(models.Model):
                 )
                 % {"name": self.name, "state": self._wms_state_label()}
             )
+        self._wms_required_warehouse()
         for line in self.line_ids.filtered(lambda line: line.state == "accepted"):
             chosen = self.env["wms.pallet"]
             remaining = line.quantity
@@ -608,14 +726,40 @@ class WmsOutboundRequest(models.Model):
     # ------------------------------------------------------------------
     # Génération du picking (INV-129)
     # ------------------------------------------------------------------
+    def _wms_warehouse(self):
+        """L'entrepôt de départ : celui de la demande, sinon celui de son bon,
+        sinon l'unique de la société.
+
+        Une demande créée avant le champ n'en porte pas : générée, son bon dit
+        d'où elle part (et elle ne peut plus recevoir d'entrepôt) ; sinon, dans
+        une société à un seul entrepôt, elle part de celui-là comme avant.
+        """
+        self.ensure_one()
+        return (
+            self.warehouse_id
+            or self.picking_id.picking_type_id.warehouse_id
+            or self._wms_single_warehouse(self.company_id)
+        )
+
+    def _wms_required_warehouse(self):
+        self.ensure_one()
+        warehouse = self._wms_warehouse()
+        if not warehouse and self.env["stock.warehouse"].search_count(
+            [("company_id", "=", self.company_id.id)], limit=2
+        ) > 1:
+            raise UserError(
+                _(
+                    "Choose the warehouse of request %(name)s: company "
+                    "%(company)s has several warehouses."
+                )
+                % {"name": self.name, "company": self.company_id.display_name}
+            )
+        return warehouse
+
     def _wms_out_picking_type(self):
         self.ensure_one()
         company = self.company_id
-        warehouse = (
-            self.env["stock.warehouse"]
-            .with_company(company)
-            .search([("company_id", "=", company.id)], limit=1)
-        )
+        warehouse = self._wms_required_warehouse()
         picking_type = warehouse.out_type_id if warehouse else False
         if not picking_type or picking_type.company_id != company:
             raise UserError(

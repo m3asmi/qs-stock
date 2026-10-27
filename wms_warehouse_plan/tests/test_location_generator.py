@@ -174,6 +174,36 @@ class TestLocationGenerator(TransactionCase):
         self.assertFalse(again, "Nothing is generated twice after the rename")
         self.assertEqual(skipped, 9)
 
+    def test_a_rack_renamed_by_hand_is_found_by_its_positions(self):
+        """The rack is known by what it holds, not by the name it was given."""
+        created, _skipped = self._generate(self.c1)
+        rack = created.location_id
+        rack.name = "Allée nord"
+
+        more, skipped = self._generate(self.c1, level_count=2)
+
+        self.assertEqual(skipped, 9, "Level 1 is already there")
+        self.assertEqual(len(more), 9, "Level 2 is created")
+        self.assertEqual(more.location_id, rack, "Under the renamed rack")
+        self.assertEqual(rack.name, "Allée nord", "The rack keeps its name")
+        racks = self.Location.with_context(active_test=False).search(
+            [("location_id", "=", self.c1.id)]
+        )
+        self.assertEqual(racks, rack, "No empty duplicate rack")
+
+    def test_two_racks_holding_the_same_rack_code_are_refused(self):
+        """Two candidates: the generator names them instead of choosing one."""
+        created, _skipped = self._generate(self.c1)
+        rack = created.location_id
+        rack.name = "Allée nord"
+        other = self.Location.create(
+            {"name": "Allée sud", "usage": "internal", "location_id": self.c1.id}
+        )
+        created[-1].location_id = other
+
+        with self.assertRaisesRegex(UserError, "Allée nord.*Allée sud|Allée sud.*Allée nord"):
+            self._generate(self.c1, level_count=2)
+
     def test_a_legacy_rack_beside_its_hyphen_twin_is_left_alone(self):
         """C1_R10 cannot become C1-R10 when C1-R10 exists: nothing moves.
 

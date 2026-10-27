@@ -268,6 +268,12 @@ msgid "Racks"
 msgstr "Nombre de rayonnages"
 
 #. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/wizards/wms_location_generator.py:0
+msgid "Rack %(rack)s of chamber %(chamber)s is held by several locations: %(locations)s. Gather its positions under one of them before generating."
+msgstr "Le rayonnage %(rack)s de la chambre %(chamber)s est porté par plusieurs emplacements : %(locations)s. Regroupez ses positions sous l'un d'eux avant de générer."
+
+#. module: wms_warehouse_plan
 #: model:ir.model.fields,help:wms_warehouse_plan.field_wms_location_generator__rack_start
 msgid "Racks already generated are kept: raise this to extend a chamber."
 msgstr "Les rayonnages déjà générés sont conservés : augmentez cette valeur pour agrandir une chambre."

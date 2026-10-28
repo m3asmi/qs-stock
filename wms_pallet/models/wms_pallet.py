@@ -1127,3 +1127,32 @@ class WmsPallet(models.Model):
                         pallet.name,
                     )
                 )
+
+    def action_view_history(self):
+        """Historique de la palette (CDC §3.3) : les mouvements de son colis.
+
+        Un scan de rangement ou de sortie valide une ligne de mouvement du
+        colis : il figure dans cette liste. Les événements et pièces jointes
+        restent dans le fil de discussion de la palette.
+        """
+        self.ensure_one()
+        package = self.package_id
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("History of %s", self.name),
+            "res_model": "stock.move.line",
+            "view_mode": "list,form",
+            "views": [
+                (self.env.ref("wms_pallet.wms_pallet_history_move_line_list").id, "list"),
+                (False, "form"),
+            ],
+            # Sans colis, aucune ligne : « = False » lirait les lignes sans colis.
+            "domain": [
+                "|",
+                ("package_id", "=", package.id),
+                ("result_package_id", "=", package.id),
+            ]
+            if package
+            else [("id", "in", [])],
+            "context": {"search_default_done": 1, "create": 0},
+        }

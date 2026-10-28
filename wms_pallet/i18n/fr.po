@@ -812,3 +812,14 @@ msgstr "Impossible d'ouvrir les alertes de traçabilité pour ce client."
 #: code:addons/wms_pallet/models/wms_pallet_traceability.py:0
 msgid "You cannot open traceability alerts for this company."
 msgstr "Impossible d'ouvrir les alertes de traçabilité pour cette société."
+
+#. module: wms_pallet
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_form
+msgid "History"
+msgstr "Historique"
+
+#. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "History of %s"
+msgstr "Historique de %s"

@@ -2,14 +2,15 @@
 
 Traceability of a lot for a recall: the traceability dossier of a lot assembled on the server
 and kept, the lots of a transfer, the lots exposed in a location over a period (put on hold at
-once through `qs_lot_hold`), lots with done moves protected from deletion, and the alert on a
-risk with its notification, before or without any recall (CM-13, MA-4).
+once through `qs_lot_hold`), lots with done moves protected from deletion, the alert on a
+risk with its notification, before or without any recall (CM-13, MA-4), and the recall itself:
+its lots blocked, returns, destructions at customers, unrecovered quantities, costs and
+closing (CM-13, MA-3).
 
 Depends on `qs_lot_hold` only (so on `stock`, `mail` and `product_expiry`): no `mrp`, `sale`
-nor `account`. Out of this version: the recall itself, withdrawal, costs and closing (task
-`lot-recall-closing`, same module), manufacturing orders, work orders and work centres in the
+nor `account`. Out of this module: manufacturing orders, work orders and work centres in the
 dossier (`qs_lot_recall_mrp`), operations, teams, quality controls and documents (lot 2). The
-Moroccan recipient and form of a notification (DPCSMQ, ONSSA) belong to `l10n_ma`
+Moroccan recipient, form and content of a notification (DPCSMQ, ONSSA) belong to `l10n_ma`
 (`l10n_ma_qs_product_safety`, `l10n_ma_qs_onssa_recall`): nothing of a country here.
 
 ## Traceability dossier (`qs.lot.recall.dossier`)
@@ -180,6 +181,69 @@ the recipients, the channel and the proof); alerts and notifications export to a
 Extension points for a localization, without any country value here: `_qs_default_recipients`,
 `_qs_prefill_values` and `_qs_check_before_send` on the notification.
 
+## Recall (`qs.lot.recall`, CM-13, MA-3)
+
+*Open a Recall* in the header of an alert (*Recalls: Manager*) opens a recall from it; the
+opening sets everything, a client gives the alert only (`_qs_open_fields`, the superuser
+included). Its lots are those of the alert that are neither in a recall of this alert nor in an
+open recall of its company; the lots left out are named in the recall's journal, and the opening
+is refused when none is left. The server assembles the traceability dossier of each lot now,
+writes one line per lot with its dossier, and blocks the lots not blocked yet
+(`qs_lot_hold`, reason *Recall … opened.*). *Inventory > Products > Recalls*, or *Recalls* on
+the alert.
+
+The lots and their figures at the opening are frozen: a line is created by the opening and
+written by the closing only, which records the figures it closes on; nobody, the superuser
+included, adds or removes a line or changes anything else on it; the alert, reference, company,
+dates and authors of a recall are never written either, the superuser writing its state only,
+and alone: a write of the state with any other value is refused before anything is written;
+the company, users, lots, dossiers and customers a recall and its records point to cannot be
+deleted while they do; and the database holds one open recall per lot and company. A line keeps the date and the
+figures of its dossier, whatever happens to the dossier later. Each line gives, for its lot:
+
+- *Distributed*: delivered to customers net of their returns, at the opening (the dossier).
+- *Returned*: the done moves of the lot from a customer location into a warehouse of the
+  company dated after the dossier, whatever made them (a return of a delivery, a receipt from
+  the customer...).
+- *Destroyed*: the scrap moves of the recall's destructions. *Record a Destruction*
+  (*Recalls: Manager*) destroys a quantity of a lot at a customer the dossier names, with its
+  attestation, never more than is left to account for: a native scrap move from the
+  customer's location to the company's scrap location, and the destruction that points to it.
+  Nobody, the superuser included, records a destruction otherwise, changes or deletes one;
+  its attestation is kept in the destruction itself, not as an attachment that could be
+  deleted apart.
+- *Unrecovered*: the quantities a manager records as not recovered, each with its
+  justification.
+- *Left to Account For*: distributed less the three, compared at the decimal precision
+  *Product Unit*: a gap of one unit of that precision (0.01 by default) is a gap.
+
+Nothing else counts a quantity: the figures are read from the moves and records now, with the
+company of the recall, the same for every reader. Limit: within one transaction, the figures
+shown can stay those read before a return done in it; the closing reads them again.
+
+*Close the Recall* (*Recalls: Executive*) closes it. The rule sits in `write`, the one point
+every change of the state passes, the superuser's included: a recall goes from open to closed
+only, once, by *Recalls: Executive* (the superuser aside), and only when each lot has nothing
+left to account for, the superuser included. A localization adds its own conditions by
+extending `_qs_check_closing`. The figures at the closing are recorded on the lines and posted
+to the journal with the date and who closed; a closed recall reads them, whatever moves later,
+and no longer changes: its unrecovered quantities, costs and destructions neither, the
+superuser included. Each of their changes updates the recall's row, as the closing does, so a
+closing and such a change made at the same time never both commit: the later fails and is
+retried, then sees the other. A user without the right is refused for it before a closed
+recall is refused for its state. A destruction, an unrecovered quantity or a cost never
+changes its recall. A recall is never deleted, and an alert with a recall neither.
+
+The costs (transport, storage, analyses, destruction, other) are read by
+the recall groups only, never posted to the journal. *Lots at the Same Risk* shows the lots
+made from the recalled lots or from the materials they consumed, as the moves the user reads
+show them, in the company of the recall only, for the superuser too; to recall them, add them
+to the alert and open a recall from it again.
+
+Extension point for a localization: `_qs_notification_values` on the recalls gives the values a
+notification prepared from an alert starts with. It is called once, on all the open recalls of
+the alert (possibly none), so the localization combines their content; none here.
+
 ## Internal delay and deputies
 
 *Inventory > Configuration > Settings > Traceability > Notification of a Risk*: the internal
@@ -200,6 +264,13 @@ became known, is over; once per alert. It never replaces the duty to notify at o
   and *Lots: Hold*) and *Recalls: Executive* (implies Notification, not Manager). Notifying,
   reading notifications and recording an acknowledgement need *Recalls: Notification*: a
   storekeeper or a quality controller alone is refused on the server.
+- Recalls: inventory users read the recalls of their companies, their lots, destructions and
+  unrecovered quantities, not their costs. *Recalls: Manager* opens a recall, records the
+  destructions, the unrecovered quantities and the costs; *Recalls: Executive* closes it and
+  reads the costs; *Recalls: Notification* (the deputy) reads the costs too. Nobody changes a
+  cost or an unrecovered quantity of a closed recall. Every recall model, the *Record a
+  Destruction* wizard and its attestation included, is limited to the companies the user works
+  in.
 - Alerts and notifications belong to a company and a company rule limits them to the user's
   companies; a user open to two companies cannot put a lot or a document of one in an alert of
   the other.

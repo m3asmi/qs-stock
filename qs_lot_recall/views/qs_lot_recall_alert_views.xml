@@ -40,6 +40,14 @@
                         string="Assemble Dossiers"
                         invisible="not id"
                     />
+                    <button
+                        name="action_open_recall"
+                        type="object"
+                        string="Open a Recall"
+                        groups="qs_lot_recall.group_lot_recall_manager"
+                        invisible="not id"
+                        confirm="Open a recall of the lots of this alert not recalled yet? They are blocked."
+                    />
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
@@ -64,6 +72,17 @@
                         >
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Notifications</span>
+                            </div>
+                        </button>
+                        <button
+                            name="action_open_recalls"
+                            type="object"
+                            class="oe_stat_button"
+                            icon="undo"
+                            invisible="not recall_ids"
+                        >
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Recalls</span>
                             </div>
                         </button>
                     </div>
@@ -102,6 +121,7 @@
                                 required="source_type == 'document'"
                             />
                             <field name="notified" invisible="1" />
+                            <field name="recall_ids" invisible="1" />
                             <field name="date_notified" invisible="not notified" />
                         </group>
                     </group>

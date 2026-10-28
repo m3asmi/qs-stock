@@ -439,11 +439,15 @@ class StockPicking(models.Model):
                 != destinations[line.wms_scan_package_id]
             )
             if astray:
+                # A plan position has no barcode: its level label, or the
+                # proposal taken, proves it.
                 raise UserError(
                     self.env._(
-                        "Cannot validate the putaway %(picking)s: scan the pallet, then "
-                        "its destination location, on the scan screen for these "
-                        "lines: %(lines)s.",
+                        "Cannot validate the putaway %(picking)s: these pallets are "
+                        "not proven at the location their control sheet retains: "
+                        "%(lines)s. On the scan screen, scan the pallet, then that "
+                        "location or the label of its level, or tap « Utiliser la "
+                        "proposition ».",
                         picking=self.name,
                         lines=", ".join(
                             "%s → %s"

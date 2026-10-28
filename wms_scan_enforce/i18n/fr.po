@@ -239,6 +239,12 @@ msgstr "Impossible de valider le rangement %(picking)s : scannez la palette, pui
 #. module: wms_scan_enforce
 #. odoo-python
 #: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Cannot validate the putaway %(picking)s: these pallets are not proven at the location their control sheet retains: %(lines)s. On the scan screen, scan the pallet, then that location or the label of its level, or tap « Utiliser la proposition »."
+msgstr "Impossible de valider le rangement %(picking)s : ces palettes ne sont pas prouvées à l'emplacement que retient leur fiche de contrôle : %(lines)s. Sur l'écran de scan, scannez la palette, puis cet emplacement ou l'étiquette de son niveau, ou touchez « Utiliser la proposition »."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
 msgid "Cannot validate the putaway %(picking)s: an announced pallet of the same product as its extra pallets is counted short of the listing (%(shortages)s). The extra pallets have no package to scan before validation: have a stock manager validate."
 msgstr "Impossible de valider le rangement %(picking)s : une palette annoncée du même article que ses palettes en plus est comptée en deçà du listing (%(shortages)s). Les palettes en plus n'ont pas de colis à scanner avant la validation : faites valider par un responsable de stock."
 
@@ -247,11 +253,13 @@ msgstr "Impossible de valider le rangement %(picking)s : une palette annoncée d
 #: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
 msgid ""
 "Pallet %(pallet)s must be stored at %(location)s, the location its control "
-"sheet retains: store it there, then scan it again at that location."
+"sheet retains: store it there, then scan the pallet again and scan that "
+"location or the label of its level, or tap « Utiliser la proposition »."
 msgstr ""
 "La palette %(pallet)s doit être rangée en %(location)s, l'emplacement que "
-"retient sa fiche de contrôle : rangez-la là, puis scannez-la de nouveau à "
-"cet emplacement."
+"retient sa fiche de contrôle : rangez-la là, puis scannez de nouveau la "
+"palette, puis cet emplacement ou l'étiquette de son niveau, ou touchez "
+"« Utiliser la proposition »."
 
 #. module: wms_scan_enforce
 #. odoo-python

@@ -52,6 +52,25 @@ class StockLocation(models.Model):
             return self.browse()
         return bins
 
+    @api.model
+    def _wms_level_of(self, location):
+        """The bins of the level ``location`` belongs to, or an empty recordset
+        when it is not a level bin."""
+        if (
+            location.location_kind != "bin"
+            or not location.level
+            or location.wms_depth_position <= 0
+        ):
+            return self.browse()
+        return self.search(
+            [
+                ("location_id", "=", location.location_id.id),
+                ("level", "=", location.level),
+                ("location_kind", "=", "bin"),
+                ("wms_depth_position", ">", 0),
+            ]
+        )
+
     # ------------------------------------------------------------------
     # The position chosen in a level
     # ------------------------------------------------------------------
@@ -144,22 +163,15 @@ class StockLocation(models.Model):
         return not location.wms_inactive_reason and location.fill_state == "empty"
 
     @api.model
-    def _wms_first_free_depth(self, level_bins, owner, product, lot):
-        """The bin a pallet of ``owner``, ``product``, ``lot`` goes to.
+    def _wms_reachable_free_bins(self, level_bins):
+        """The free bins reached from the corridor, shallowest first.
 
         Walks the lane from the corridor: each bin must sit at the next depth
         and be free (not neutralised, ``fill_state`` empty); the walk stops at
         the first that is not, so nothing behind an occupied, neutralised or
-        missing bin is ever chosen. Raises ``UserError`` when the level holds
-        other goods or when no bin is reachable.
+        missing bin is ever reached.
         """
-        if not level_bins:
-            return self.browse()
-        self._wms_lock_level(level_bins)
-        # Read the bins as they are now, after the lock, not as cached.
-        level_bins.invalidate_recordset()
-        self._wms_check_level_goods(level_bins, owner, product, lot)
-        chosen = self.browse()
+        reachable = self.browse()
         for depth, location in enumerate(
             level_bins.sorted("wms_depth_position"), start=1
         ):
@@ -167,8 +179,46 @@ class StockLocation(models.Model):
                 location
             ):
                 break
-            chosen = location
-        if not chosen:
+            reachable |= location
+        return reachable
+
+    @api.model
+    def _wms_check_single_lot_pallet(self, pallet):
+        """Rule (i), strict reading of « one level, one lot » (28 October
+        2026): a pallet carrying several live lots enters no plan level."""
+        if not pallet:
+            return
+        # As the call lot reads them: the lines with cartons left, else all.
+        lines = pallet.lot_line_ids
+        lots = (lines.filtered(lambda line: line.residual_carton_qty > 0) or lines).lot_id
+        if len(lots) > 1:
+            raise UserError(
+                _(
+                    "Pallet %(pallet)s carries several lots (%(lots)s): a plan "
+                    "level holds one lot only. Store it in a relay zone or at a "
+                    "location chosen by hand outside the plan.",
+                    pallet=pallet.display_name,
+                    lots=", ".join(sorted(lots.mapped("name"))),
+                )
+            )
+
+    @api.model
+    def _wms_level_choice(
+        self, level_bins, owner, product, lot, retained=None, pallet=None
+    ):
+        """The bin a pallet of ``owner``, ``product``, ``lot`` goes to, read
+        without the rack lock: the proposal uses it as it stands.
+
+        The deepest reachable free bin; ``retained``, the position a control
+        sheet retains, instead: the only one validation accepts. Raises
+        ``UserError`` when the level holds other goods, when no bin is
+        reachable, or when ``retained`` is no longer a reachable free bin;
+        and for a ``pallet`` of several lots (rule (i)).
+        """
+        self._wms_check_single_lot_pallet(pallet)
+        self._wms_check_level_goods(level_bins, owner, product, lot)
+        reachable = self._wms_reachable_free_bins(level_bins)
+        if not reachable:
             raise UserError(
                 _(
                     "Level %(level)s is full: no free position can be reached "
@@ -176,4 +226,31 @@ class StockLocation(models.Model):
                     level=self._wms_level_label(level_bins),
                 )
             )
-        return chosen
+        if not retained:
+            return reachable[-1:]
+        if retained not in reachable:
+            raise UserError(
+                _(
+                    "Position %(position)s is taken or can no longer be reached "
+                    "from the corridor of level %(level)s: scan the level label, "
+                    "or have the control sheet retain another location.",
+                    position=retained.display_name,
+                    level=self._wms_level_label(level_bins),
+                )
+            )
+        return retained
+
+    @api.model
+    def _wms_first_free_depth(
+        self, level_bins, owner, product, lot, retained=None, pallet=None
+    ):
+        """``_wms_level_choice`` under the rack lock, for the bin the operator
+        is about to store into (rule 5)."""
+        if not level_bins:
+            return self.browse()
+        self._wms_lock_level(level_bins)
+        # Read the bins as they are now, after the lock, not as cached.
+        level_bins.invalidate_recordset()
+        return self._wms_level_choice(
+            level_bins, owner, product, lot, retained=retained, pallet=pallet
+        )

@@ -898,8 +898,6 @@ class WmsReceptionControlLine(models.Model):
             candidates = engine.suggest_locations(
                 pallet, limit=self._WMS_SUGGESTION_SLOTS
             )
-            if not candidates:
-                continue
             line.write(self._wms_suggestion_values(engine, pallet, candidates))
 
     @api.model

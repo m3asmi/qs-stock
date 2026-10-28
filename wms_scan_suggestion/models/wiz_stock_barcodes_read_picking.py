@@ -38,7 +38,15 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         package = self.result_package_id or self.package_id
         return package.wms_pallet_id[:1]
 
-    @api.depends("picking_type_code", "picking_id", "package_id", "result_package_id")
+    @api.depends(
+        "picking_type_code",
+        "picking_id",
+        "package_id",
+        "result_package_id",
+        "owner_id",
+        "product_id",
+        "lot_id",
+    )
     def _compute_wms_suggestion(self):
         engine = self.env["wms.location.engine"]
         for wizard in self:
@@ -54,6 +62,12 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 )
                 continue
             location, reason = wizard._wms_retained_destination(pallet)
+            refusal = location and wizard._wms_retained_level_refusal(location)
+            if refusal:
+                # Taken, it would count as the scan of a position the level
+                # scan refuses.
+                wizard.wms_suggestion_reason = refusal
+                continue
             if not location:
                 # Seulement dans l'entrepôt de la réception : la validation
                 # n'accepte pas un emplacement scanné ailleurs
@@ -65,6 +79,28 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 reason = engine.explain(pallet, location)
             wizard.wms_suggested_location_id = location
             wizard.wms_suggestion_reason = reason
+
+    def _wms_retained_level_refusal(self, location):
+        """Why the level of ``location``, a retained plan position, no longer
+        takes the pallet there, or ``False`` (not a level bin, or still
+        reachable and free for these goods)."""
+        Location = self.env["stock.location"]
+        level_bins = Location._wms_level_of(location)
+        if not level_bins:
+            return False
+        owner, product, lot = self._wms_level_goods()
+        try:
+            Location._wms_level_choice(
+                level_bins,
+                owner,
+                product,
+                lot or self._wms_scanned_pallet().lot_id,
+                retained=location,
+                pallet=self._wms_scanned_pallet(),
+            )
+        except UserError as error:
+            return error.args[0]
+        return False
 
     def _wms_retained_destination(self, pallet):
         """``(emplacement, motif)`` que la fiche de contrôle de la réception
@@ -181,10 +217,23 @@ class WizStockBarcodesReadPicking(models.TransientModel):
 
     def _wms_resolve_level(self, level_bins):
         """Set the position Odoo chooses in ``level_bins``; ``False`` and the
-        refusal shown on the scan screen when the level takes no pallet."""
+        refusal shown on the scan screen when the level takes no pallet.
+
+        The position the control sheet retains for the scanned pallet is
+        given when it lies in the level and is still reachable and free: it
+        is the one validation accepts."""
+        pallet = self._wms_scanned_pallet()
+        retained = None
+        if pallet:
+            location = self._wms_retained_destination(pallet)[0]
+            if location and location in level_bins:
+                retained = location
         try:
             location = self.env["stock.location"]._wms_first_free_depth(
-                level_bins, *self._wms_level_goods()
+                level_bins,
+                *self._wms_level_goods(),
+                retained=retained,
+                pallet=pallet,
             )
         except UserError as error:
             self._set_messagge_info("more_match", error.args[0])
@@ -198,7 +247,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         operator may have taken it (rule 5). A destination changed by hand
         since the scan is kept. ``False`` when the level now refuses."""
         if not self.wms_level_label:
-            return True
+            return self._wms_confirm_level_bin()
         level_bins = self.env["stock.location"]._wms_level_bins(self.wms_level_label)
         shown = self.location_dest_id
         if shown not in level_bins:
@@ -219,6 +268,28 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                     new=self.location_dest_id.display_name,
                 ),
             )
+            return False
+        return True
+
+    def _wms_confirm_level_bin(self):
+        """A plan position set without its level label (the proposal taken)
+        is checked again under the rack lock, kept as the retained one: the
+        level may have been filled or given other goods since. ``False``
+        and the refusal shown when the level no longer takes it there."""
+        shown = self.location_dest_id
+        Location = self.env["stock.location"]
+        level_bins = Location._wms_level_of(shown) if shown else Location
+        if not level_bins:
+            return True
+        try:
+            Location._wms_first_free_depth(
+                level_bins,
+                *self._wms_level_goods(),
+                retained=shown,
+                pallet=self._wms_scanned_pallet(),
+            )
+        except UserError as error:
+            self._set_messagge_info("more_match", error.args[0])
             return False
         return True
 

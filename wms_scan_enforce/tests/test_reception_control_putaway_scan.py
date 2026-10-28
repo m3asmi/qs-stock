@@ -211,6 +211,46 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
             self._validate(picking)
         self.assertNotEqual(picking.state, "done")
 
+    def test_the_retained_location_taken_as_proposed_passes(self):
+        """Recette du 28 octobre 2026 : une position du plan n'a pas de
+        code-barres ; la palette, l'article et le lot scannés, « Utiliser la
+        proposition » vaut le scan de la position retenue."""
+        screen_class = type(self.env["wiz.stock.barcodes.read.picking"])
+        if not hasattr(screen_class, "action_wms_use_suggestion"):
+            self.skipTest("wms_scan_suggestion n'est pas installé")
+        picking, pallet = self._announced_reception()
+        self.bin.barcode = False
+        self._control(picking, self.bin)
+        action = picking.with_user(self.picker).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+        for barcode in (pallet.package_id.name, self.product_a.barcode, "L-PUT-1"):
+            self._read(screen, barcode)
+        self.assertEqual(screen.wms_suggested_location_id, self.bin, screen.message)
+        screen.action_wms_use_suggestion()
+        screen.product_qty = 60
+        self.assertTrue(screen.action_confirm(), screen.message)
+        line = picking.move_line_ids.filtered("wms_scan_location_dest_id")
+        self.assertEqual(
+            (line.wms_scan_package_id, line.wms_scan_location_dest_id, line.lot_id.name),
+            (pallet.package_id, self.bin, "L-PUT-1"),
+        )
+        self.assertIs(self._validate(picking, self.picker), True)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(pallet.package_id.location_id, self.bin)
+
+    def test_the_astray_refusal_names_the_ways_to_prove_a_position(self):
+        """Une position du plan ne se scanne pas : le refus renvoie au
+        libellé du niveau et à « Utiliser la proposition »."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        self._scan(picking, pallet, self.other_bin)
+        with self.assertRaisesRegex(UserError, "Use the proposal|Utiliser la proposition"):
+            self._validate(picking)
+
     def test_pallet_scanned_without_a_retained_location_passes(self):
         """Recette du 27 octobre 2026 : sans emplacement choisi au contrôle,
         la palette rangée là où l'écran la propose et où elle est scannée

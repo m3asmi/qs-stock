@@ -458,7 +458,8 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 _(
                     "Pallet %(pallet)s must be stored at %(location)s, the "
                     "location its control sheet retains: store it there, then "
-                    "scan it again at that location.",
+                    "scan the pallet again and scan that location or the label "
+                    "of its level, or tap « Utiliser la proposition ».",
                     pallet=package.name,
                     location=retained.display_name,
                 ),

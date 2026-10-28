@@ -101,13 +101,13 @@ class TestWmsReorgPlanReleaseRoom(TransactionCase):
         cls.env.flush_all()
 
     @classmethod
-    def _wms_chamber(cls, code, name, wall=999, category=None):
+    def _wms_chamber(cls, code, name, wall=999, category=None, parent=None):
         """Une chambre est un emplacement-zone : les bacs naissent dessous."""
         return cls.Location.create(
             {
                 "name": name,
                 "usage": "internal",
-                "location_id": cls.wh_stock.id,
+                "location_id": (parent or cls.wh_stock).id,
                 "is_zone": True,
                 "wms_is_chamber": True,
                 "wms_chamber_code": code,
@@ -181,6 +181,26 @@ class TestWmsReorgPlanReleaseRoom(TransactionCase):
     def test_flow_084_release_room_produces_50_lines(self):
         """Libération de C1 -> plan de 50 lignes vers des destinations
         compatibles et disponibles, état 'proposed' (INV-122)."""
+        # Un autre entrepôt offre 60 bacs compatibles et libres, que le moteur
+        # classe devant ceux de C2 (plus profonds) : une réorganisation reste
+        # dans l'entrepôt de la palette, ils ne doivent pas compter.
+        neighbour = self.env["stock.warehouse"].create(
+            {"name": "Entrepôt voisin (test)", "code": "ANX"}
+        )
+        chamber_anx = self._wms_chamber(
+            "TEST-ANX", "Chambre voisine (test)", parent=neighbour.lot_stock_id
+        )
+        zone_anx = self.Location.create(
+            {
+                "name": "Zone voisine (test)",
+                "usage": "internal",
+                "location_id": chamber_anx.id,
+                "is_zone": True,
+            }
+        )
+        self._wms_create_bins(zone_anx, chamber_anx, 60).write({"posy": 9})
+        self.env.flush_all()
+
         plan = self._wms_release_wizard(self.chamber_c1)
 
         self.assertEqual(plan.plan_type, "release_room")
@@ -201,8 +221,11 @@ class TestWmsReorgPlanReleaseRoom(TransactionCase):
             )
             # INV-123 : la destination retenue est une destination que le
             # moteur proposerait encore aujourd'hui pour cette palette
-            # (rien n'a bougé physiquement entre temps).
-            suggestions = engine.suggest_locations(line.pallet_id, limit=60)
+            # (rien n'a bougé physiquement entre temps), interrogé comme le
+            # plan l'interroge : dans l'entrepôt de la palette.
+            suggestions = engine.with_context(
+                wms_warehouse_id=line.source_location_id.warehouse_id.id
+            ).suggest_locations(line.pallet_id, limit=60)
             self.assertIn(line.dest_location_id, suggestions)
             self.assertEqual(line.state, "proposed")
             dest_ids.add(line.dest_location_id.id)

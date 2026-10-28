@@ -250,6 +250,8 @@ class TestRejectionReasonFrench(ReceptionListingCase):
         """Une liste blanche, pas une liste noire : un champ futur est couvert."""
         listing = self._french_listing()
         listing.action_confirm()
+        # De quoi écrire une autre valeur dans chaque champ relationnel.
+        self._french_listing()
         self.env["res.company"].create({"name": "Autre société"})
         self.env["res.partner"].create({"name": "Autre client"})
         operator = self.env["res.users"].create({

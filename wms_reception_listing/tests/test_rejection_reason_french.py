@@ -30,8 +30,8 @@ class TestRejectionReasonFrench(ReceptionListingCase):
             ["wms_reception_listing"], ["fr_FR"]
         )
 
-    def _french_listing(self):
-        self.env = self.env(context=dict(self.env.context, lang="fr_FR"))
+    def _french_listing(self, lang="fr_FR"):
+        self.env = self.env(context=dict(self.env.context, lang=lang))
         rows = [
             HEADER,
             ["", "PA-001", 10, "PAL-1", 10, "LOT-1", DLC],
@@ -91,9 +91,58 @@ class TestRejectionReasonFrench(ReceptionListingCase):
         listing = self._french_listing()
         line = listing.line_ids.filtered(lambda l: l.state == "rejected")[:1]
         line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
-            {"rejection_reason": "Motif saisi sans catégorie."}
+            {"rejection_reason": "Motif saisi sans catégorie.", "rejection_detail": False}
         )
         self.assertEqual(line.rejection_message, "Motif saisi sans catégorie.")
+
+    def test_an_english_import_is_read_in_french(self):
+        """Le détail suit la langue du lecteur, pas celle de l'import."""
+        listing = self._french_listing(lang="en_US")
+        rejected = listing.line_ids.filtered(lambda l: l.state == "rejected")
+        self.assertIn(
+            "client reference is required.",
+            rejected.filtered(lambda l: not l.client_ref).rejection_reason,
+        )
+        by_ref = {
+            line.client_ref or "": line.rejection_message
+            for line in rejected.with_context(lang="fr_FR")
+        }
+        self.assertEqual(
+            by_ref, {
+                "": "Donnée manquante : référence client obligatoire.",
+                "CLI-2": "Article inconnu : article 'ZZ-404' absent du catalogue "
+                         "(la catégorie ONSSA est obligatoire et ne peut pas être "
+                         "déduite).",
+                "CLI-3": "Doublon : doublon d'une ligne précédente du même fichier.",
+                "CT-1": "Incohérence : la palette 'PAL-CT' présente des totaux de "
+                        "cartons déclarés contradictoires.",
+                "CT-2": "Incohérence : la palette 'PAL-CT' présente des totaux de "
+                        "cartons déclarés contradictoires.",
+            },
+        )
+
+    def test_a_requalified_line_is_read_in_the_reader_language(self):
+        listing = self._french_listing(lang="en_US")
+        listing.action_requalify_rejected_lines()
+        line = listing.line_ids.filtered(lambda l: not l.client_ref)
+        self.assertEqual(line.state, "rejected")
+        self.assertEqual(
+            line.with_context(lang="fr_FR").rejection_message,
+            "Donnée manquante : référence client obligatoire.",
+        )
+
+    def test_a_line_stored_before_the_detail_keeps_its_text(self):
+        """Limite assumée, sans migration : le texte enregistré reste affiché."""
+        listing = self._french_listing(lang="en_US")
+        line = listing.line_ids.filtered(lambda l: not l.client_ref)
+        line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
+            {"rejection_reason": "missing: client reference is required.",
+             "rejection_detail": False}
+        )
+        self.assertEqual(
+            line.with_context(lang="fr_FR").rejection_message,
+            "Donnée manquante : client reference is required.",
+        )
 
     def test_listing_views_show_the_french_reason(self):
         arch = self.env["wms.reception.listing"].get_view(

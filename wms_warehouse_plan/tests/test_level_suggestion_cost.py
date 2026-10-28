@@ -190,11 +190,18 @@ class TestLevelSuggestionCost(TransactionCase):
         self.assertNotIn("un seul lot par niveau", reason)
 
     def test_no_proposal_reason_names_both_rules(self):
-        """Some levels hold another lot, the capacity refuses the others: the
-        reason names both rules."""
-        self._occupy(self.levels[:3])
+        """Each level keeps only its deepest free position, which the capacity
+        refuses; the capacity admits the shallower ones the level rule removed:
+        the reason names both rules."""
+        deepest = max(
+            position for level in self.levels for position in level.mapped("wms_depth_position")
+        )
         engine_class = type(self.engine)
-        with patch.object(engine_class, "_wms_capacity_allows", return_value=False):
+        with patch.object(
+            engine_class,
+            "_wms_capacity_allows",
+            side_effect=lambda pallet, location: location.wms_depth_position != deepest,
+        ):
             reason = self._no_proposal_reason()
         self.assertIn("un seul lot par niveau", reason)
         self.assertIn("capacité réelle", reason)

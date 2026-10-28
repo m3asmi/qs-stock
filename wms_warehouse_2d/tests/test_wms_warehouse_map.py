@@ -152,8 +152,22 @@ class TestWmsWarehouseMap(TransactionCase):
             )
 
     def test_fill_state_normalized_values(self):
-        """fill_state values are one of the four normalised variants."""
-        valid_states = {"empty", "partial", "full", "unknown"}
+        """fill_state values are one of the five normalised variants."""
+        # Une position mise hors service, comme en porte le plan d'adressage
+        # d'un client : sans elle, la base de la porte n'en a aucune et
+        # l'état « blocked » n'est jamais lu ici.
+        blocked = self.env["stock.location"].create(
+            {
+                "name": "A-03",
+                "usage": "internal",
+                "location_id": self.parent_loc.id,
+                "corridor": "A",
+                "rack": "03",
+                "wms_inactive_reason": "maintenance",
+            }
+        )
+        # Les états que `_wms_fill_bucket` produit, et rien d'autre.
+        valid_states = {"empty", "partial", "full", "blocked", "unknown"}
         result = self.MapService.get_map_data()
         for loc in result["locations"]:
             self.assertIn(
@@ -161,6 +175,10 @@ class TestWmsWarehouseMap(TransactionCase):
                 valid_states,
                 msg=f"Unexpected fill_state '{loc['fill_state']}' for {loc['name']}",
             )
+        produced = {
+            loc["fill_state"] for loc in result["locations"] if loc["id"] == blocked.id
+        }
+        self.assertEqual(produced, {"blocked"})
 
     def test_meta_corridors_and_racks_sorted(self):
         """Meta lists corridors and racks in sorted order."""

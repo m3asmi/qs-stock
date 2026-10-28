@@ -111,6 +111,7 @@ class QsLotRecallAlert(models.Model):
         help="A notification of the alert was sent.",
     )
     date_notified = fields.Datetime(string="First Notified On", readonly=True, copy=False)
+    recall_ids = fields.One2many("qs.lot.recall", "alert_id", string="Recalls", readonly=True)
     deputies_alerted = fields.Boolean(
         readonly=True,
         copy=False,
@@ -290,6 +291,15 @@ class QsLotRecallAlert(models.Model):
         if sent or any(alert.notified for alert in self):
             raise UserError(self.env._("A notified alert cannot be deleted."))
 
+    @api.ondelete(at_uninstall=False)
+    def _unlink_except_recalled(self):
+        """The alert a recall was opened from is never deleted, whoever asks."""
+        # sudo: a recall the user cannot read protects the alert too.
+        if self.env["qs.lot.recall"].sudo().search_count(
+            [("alert_id", "in", self.ids)], limit=1
+        ):
+            raise UserError(self.env._("An alert a recall was opened from cannot be deleted."))
+
     # Extension points
 
     @api.model
@@ -329,6 +339,18 @@ class QsLotRecallAlert(models.Model):
         self.env["qs.lot.recall.notification"]._qs_check_notify_right()
         notification = self.env["qs.lot.recall.notification"].create({"alert_id": self.id})
         return notification._qs_action_open()
+
+    def action_open_recall(self):
+        """Open a recall of the alert's lots not recalled yet (Recalls: Manager)."""
+        self.ensure_one()
+        recall = self.env["qs.lot.recall"].create({"alert_id": self.id})
+        return recall._qs_action_open()
+
+    def action_open_recalls(self):
+        self.ensure_one()
+        action = self.env["ir.actions.actions"]._for_xml_id("qs_lot_recall.qs_lot_recall_action")
+        action["domain"] = [("alert_id", "=", self.id)]
+        return action
 
     def action_open_notifications(self):
         self.ensure_one()

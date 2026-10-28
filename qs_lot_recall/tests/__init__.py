@@ -7,3 +7,5 @@ from . import test_rights
 from . import test_walk_earlier_start
 from . import test_alert
 from . import test_alert_rights
+from . import test_recall
+from . import test_recall_rights

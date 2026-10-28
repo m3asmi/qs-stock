@@ -31,4 +31,11 @@
         sequence="105"
         groups="qs_lot_recall.group_lot_recall_notification"
     />
+    <menuitem
+        id="qs_lot_recall_menu"
+        action="qs_lot_recall_action"
+        parent="stock.menu_stock_inventory_control"
+        sequence="106"
+        groups="stock.group_production_lot"
+    />
 </odoo>

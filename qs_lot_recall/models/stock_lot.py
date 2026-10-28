@@ -115,13 +115,17 @@ class StockLot(models.Model):
         only through its lines done from its start, a lot met on the way from the date
         of the earliest line that brought it: a lot met again through an earlier line
         is followed again from it. Starts only decrease, over a finite set of lines, so
-        a cycle still ends the walk. `date_to`: only the lines done up to that date."""
+        a cycle still ends the walk. `date_to`: only the lines done up to that date.
+        Only the lines of the companies of the context (`env.companies`), by an explicit
+        domain: in sudo or as the superuser too, which no company rule restricts."""
         MoveLine = self.env["stock.move.line"]
         link, back = ("consume_line_ids", "produce_line_ids")
         if not upstream:
             link, back = back, link
         starts = dict(starts) if starts is not None else None
-        cutoff = [("date", "<=", date_to)] if date_to else []
+        bounds = [("company_id", "in", self.env.companies.ids)]
+        if date_to:
+            bounds.append(("date", "<=", date_to))
         seen = set(self.ids)
         frontier = self
         sources = linked = MoveLine
@@ -130,7 +134,7 @@ class StockLot(models.Model):
                 ("lot_id", "in", frontier.ids),
                 ("state", "=", "done"),
                 (link, "!=", False),
-                *cutoff,
+                *bounds,
             ]
             if starts is not None:
                 domain.append(("date", ">=", min(starts[lot_id] for lot_id in frontier.ids)))
@@ -145,7 +149,7 @@ class StockLot(models.Model):
                         (back, "in", lines.ids),
                         ("state", "=", "done"),
                         ("lot_id", "!=", False),
-                        *cutoff,
+                        *bounds,
                     ]
                 )
                 - linked

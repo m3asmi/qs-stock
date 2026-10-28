@@ -4,6 +4,9 @@ from . import qs_lot_recall_dossier
 from . import qs_lot_recall_dossier_line
 from . import qs_lot_recall_alert
 from . import qs_lot_recall_notification
+from . import qs_lot_recall
+from . import qs_lot_recall_line
+from . import qs_lot_recall_record
 from . import mail_message
 from . import stock_location
 from . import stock_lot

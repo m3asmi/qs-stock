@@ -317,13 +317,18 @@ class QsLotRecallNotification(models.Model):
         alert._qs_ensure_dossiers()
         traceability = self._qs_traceability_info(alert)
         identification = self._qs_product_identification(alert)
-        return {
+        values = {
             "product_identification": identification,
             "identification_prefill": identification,
             "risk_description": alert.risk_description,
             "traceability_info": traceability,
             "traceability_prefill": traceability,
         }
+        # The values of its open recalls, asked once of them all, none included: the
+        # localization that fills them combines every recall (none here).
+        open_recalls = alert.recall_ids.filtered(lambda recall: recall.state == "open")
+        values.update(open_recalls._qs_notification_values())
+        return values
 
     def _qs_check_before_send(self):
         """Refuse the sending of an incomplete notification: no recipient, a rubric

@@ -221,6 +221,22 @@ class TestRejectionReasonFrench(ReceptionListingCase):
         self.assertTrue(refused)
         self.assertEqual((line.client_ref, line.product_ref), ("CLI-2", "ZZ-404"))
 
+    def test_a_line_never_moves_to_another_listing(self):
+        """Déplacée vers un listing analysé, la ligne échapperait à la règle."""
+        listing = self._french_listing()
+        listing.action_confirm()
+        line = listing.line_ids.filtered(lambda l: l.client_ref == "CLI-2")
+        other = self._french_listing()
+        self.assertEqual(other.state, "analyzed")
+        refused = False
+        try:
+            line.write({"listing_id": other.id})
+        except AccessError:
+            refused = True
+        line.invalidate_recordset()
+        self.assertTrue(refused)
+        self.assertEqual(line.listing_id, listing)
+
     def test_an_old_english_line_reads_in_french_after_the_upgrade(self):
         listing = self._french_listing(lang="en_US")
         rejected = listing.line_ids.filtered(lambda l: l.state == "rejected")

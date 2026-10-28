@@ -521,6 +521,38 @@ class TestLotRecall(LotRecallCaseCommon):
         self.assertFalse(recall.closed_by_id)
         self.assertEqual(len(recall.message_ids), messages)
 
+    def test_a_line_is_written_on_an_open_recall_only(self):
+        """Even with the module's marker, the superuser neither writes the figures of a line
+        of a closed recall nor adds a line to it: the line's create and write check the
+        recall open in the database and lock it first; refused, even caught without a
+        savepoint, they leave nothing written."""
+        recall = self._open(self._alert(lots=self.lot_f1)).with_env(self.env)
+        self._unrecovered(recall, 700, "Consumed.")
+        self._close(recall)
+        line = self._line(recall)
+        marker = {RECALL_WRITE_KEY: RECALL_WRITE}
+        error = self._refused(
+            UserError, lambda: line.with_context(**marker).write({"closed_qty_returned": 5})
+        )
+        self.assertIs(type(error), UserError)
+        error = self._refused(
+            UserError,
+            lambda: self.env["qs.lot.recall.line"]
+            .with_context(**marker)
+            .create(
+                {
+                    "recall_id": recall.id,
+                    "lot_id": self.lot_f2.id,
+                    "dossier_id": line.dossier_id.id,
+                    "dossier_date": line.dossier_date,
+                }
+            ),
+        )
+        self.assertIs(type(error), UserError)
+        self.env.invalidate_all()
+        self.assertEqual(line.closed_qty_returned, 0)
+        self.assertEqual(recall.line_ids, line)
+
     def test_the_state_is_written_alone(self):
         """A write of the state carries no other value: combined with a change of its
         unrecovered quantities or its costs, it is refused before anything is written, even

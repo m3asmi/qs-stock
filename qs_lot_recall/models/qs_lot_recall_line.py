@@ -4,6 +4,7 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
 from .qs_lot_recall import RECALL_WRITE, RECALL_WRITE_KEY
+from .qs_lot_recall_record import _touch_before_create
 
 
 class QsLotRecallLine(models.Model):
@@ -121,6 +122,8 @@ class QsLotRecallLine(models.Model):
     def create(self, vals_list):
         if self.env.context.get(RECALL_WRITE_KEY) is not RECALL_WRITE:
             raise AccessError(self.env._("The lots of a recall are those of its opening."))
+        # Whoever holds the marker, the recall is checked open and locked before the INSERT.
+        _touch_before_create(self, vals_list)
         return super().create(vals_list)
 
     def write(self, vals):
@@ -135,6 +138,9 @@ class QsLotRecallLine(models.Model):
                     "closing."
                 )
             )
+        # Whoever holds the marker, the recall is checked open and locked before the write:
+        # the closing writes its lines before its state.
+        self.recall_id._qs_touch_open()
         return super().write(vals)
 
     @api.ondelete(at_uninstall=False)

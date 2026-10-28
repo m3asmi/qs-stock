@@ -10,7 +10,8 @@ import importlib.util
 from datetime import date
 from pathlib import Path
 
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.orm.models import MAGIC_COLUMNS
 from odoo.tests import Form
 
 from ..models.security import SERVER_GUARD, SERVER_GUARD_CONTEXT_KEY
@@ -220,6 +221,76 @@ class TestRejectionReasonFrench(ReceptionListingCase):
         line.invalidate_recordset()
         self.assertTrue(refused)
         self.assertEqual((line.client_ref, line.product_ref), ("CLI-2", "ZZ-404"))
+
+    def _other_value(self, line, name):
+        """Une valeur valide différente de celle de ``line`` pour ``name``."""
+        field = line._fields[name]
+        current = line[name]
+        if field.type == "many2one":
+            other = self.env[field.comodel_name].search(
+                [("id", "!=", current.id)], limit=1
+            )
+            self.assertTrue(other, "no other %s to write" % field.comodel_name)
+            return other.id
+        if field.type == "selection":
+            values = [key for key, _label in field._description_selection(self.env)]
+            return next(key for key in values if key != current)
+        if field.type == "boolean":
+            return not current
+        if field.type in ("integer", "float"):
+            return (current or 0) + 1
+        if field.type == "date":
+            return date(2028, 6, 30)
+        if field.type == "json":
+            return {"key": "unknown_product", "args": ["X"]}
+        self.assertIn(field.type, ("char", "text"), name)
+        return "CHANGED"
+
+    def test_a_closed_rejected_line_refuses_every_stored_field(self):
+        """Une liste blanche, pas une liste noire : un champ futur est couvert."""
+        listing = self._french_listing()
+        listing.action_confirm()
+        self.env["res.company"].create({"name": "Autre société"})
+        self.env["res.partner"].create({"name": "Autre client"})
+        operator = self.env["res.users"].create({
+            "name": "Magasinier motifs",
+            "login": "rejection_operator",
+            "group_ids": [(6, 0, [self.env.ref("stock.group_stock_user").id])],
+        })
+        line = listing.line_ids.filtered(lambda l: l.client_ref == "CLI-2")
+        as_operator = line.with_user(operator)
+        names = [
+            name for name, field in line._fields.items()
+            if field.store and name not in MAGIC_COLUMNS
+        ]
+        self.assertIn("owner_id", names)
+        passed = []
+        for name in names:
+            before = line[name]
+            value = self._other_value(line, name)
+            try:
+                with self.env.cr.savepoint():
+                    as_operator.write({name: value})
+                    self.env.flush_all()
+            except (AccessError, UserError, ValidationError):
+                pass
+            line.invalidate_recordset()
+            if line[name] != before:
+                passed.append(name)
+        self.assertEqual(passed, [])
+        # Seul le détail du motif, réservé au serveur, s'écrit encore : la mise
+        # à jour 20.0.2.2.0 le rebâtit sur les lignes des listings confirmés.
+        guarded = line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD})
+        guarded.write({"rejection_detail": {"key": "unknown_product", "args": ["X"]}})
+        self.assertEqual(line.rejection_detail["args"], ["X"])
+        refused = False
+        try:
+            guarded.write({"owner_id": self._other_value(line, "owner_id")})
+        except AccessError:
+            refused = True
+        line.invalidate_recordset()
+        self.assertTrue(refused)
+        self.assertEqual(line.owner_id, listing.owner_id)
 
     def test_a_correction_waits_for_its_listing_lock(self):
         """Une confirmation en cours tient le listing : la correction n'écrit rien."""

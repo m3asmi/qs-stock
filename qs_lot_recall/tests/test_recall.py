@@ -481,6 +481,46 @@ class TestLotRecall(LotRecallCaseCommon):
                 {"recall_id": recall.id, "move_id": destruction.move_id.id}
             )
 
+    def test_the_wizard_locks_the_recall_before_its_scrap_move(self):
+        """The destruction wizard checks its recall open in the database and locks it before
+        it writes anything: on a recall another transaction closed after this one read it
+        open, the refusal, even caught without a savepoint, leaves no stock move behind."""
+        recall = self._open(self._alert(lots=self.lot_f1))
+        wizard = (
+            self.env["qs.lot.recall.destroy"]
+            .with_user(self.manager)
+            .create(
+                {
+                    "recall_id": recall.id,
+                    "line_id": self._line(recall).id,
+                    "partner_id": self.customer_3.id,
+                    "quantity": 50,
+                    "attestation": ATTESTATION,
+                    "attestation_name": "attestation.pdf",
+                }
+            )
+        )
+        self._closed_elsewhere(recall)
+        moves = self.env["stock.move"].search_count([])
+        error = self._refused(UserError, wizard.action_confirm)
+        self.assertIs(type(error), UserError)
+        self.assertEqual(self.env["stock.move"].search_count([]), moves)
+        self.assertFalse(recall.destruction_ids)
+
+    def test_the_closing_locks_the_recall_before_its_figures(self):
+        """The closing checks its recall open in the database and locks it before it writes
+        the figures of its lines: a recall another transaction closed after this one read it
+        open is refused, even caught without a savepoint, its lines and journal untouched."""
+        recall = self._open(self._alert(lots=self.lot_f1))
+        self._unrecovered(recall, 700, "Consumed.")
+        messages = len(recall.message_ids)
+        self._closed_elsewhere(recall)
+        error = self._refused(UserError, lambda: self._close(recall))
+        self.assertIs(type(error), UserError)
+        self.assertFalse(self._line(recall).closed_qty_unrecovered)
+        self.assertFalse(recall.closed_by_id)
+        self.assertEqual(len(recall.message_ids), messages)
+
     def test_the_state_is_written_alone(self):
         """A write of the state carries no other value: combined with a change of its
         unrecovered quantities or its costs, it is refused before anything is written, even

@@ -92,6 +92,12 @@ class LotRecallCaseCommon(LotRecallAlertCommon):
             line.qty_gap,
         )
 
+    def _closed_elsewhere(self, recall):
+        """Stands for a closing another transaction committed after this one read `recall`
+        open: its row in the database says closed, what this transaction read says open."""
+        self.assertEqual(recall.state, "open")
+        self.env.cr.execute("UPDATE qs_lot_recall SET state = 'closed' WHERE id = %s", [recall.id])
+
     def _refused(self, exception, call):
         """Run `call` without a savepoint: what it wrote before failing stays visible to
         the assertions that follow (assertRaises would roll it back and hide it)."""

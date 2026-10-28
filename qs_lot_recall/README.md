@@ -228,9 +228,11 @@ left to account for, the superuser included. A localization adds its own conditi
 extending `_qs_check_closing`. The figures at the closing are recorded on the lines and posted
 to the journal with the date and who closed; a closed recall reads them, whatever moves later,
 and no longer changes: its unrecovered quantities, costs and destructions neither, the
-superuser included. Each of their changes updates the recall's row, as the closing does, so a
-closing and such a change made at the same time never both commit: the later fails and is
-retried, then sees the other. A user without the right is refused for it before a closed
+superuser included. Each of their changes, *Record a Destruction* and the closing check the
+recall open in the database and update its row before they write anything (*Record a
+Destruction* before its scrap move), so a refusal leaves nothing behind, and a closing and
+such a change made at the same time never both commit: the later fails and is retried, then
+sees the other. A user without the right is refused for it before a closed
 recall is refused for its state. A destruction, an unrecovered quantity or a cost never
 changes its recall. A recall is never deleted, and an alert with a recall neither.
 

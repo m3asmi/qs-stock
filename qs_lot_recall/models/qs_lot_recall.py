@@ -267,6 +267,9 @@ class QsLotRecall(models.Model):
             return super().write(vals)
         # Every write of the state passes here, the superuser's included.
         self._qs_check_closing(vals["state"])
+        # Checked open in the database and locked before the first write, its rights and
+        # state checked first: a recall another transaction closed is refused here.
+        self._qs_touch_open()
         figures = self.line_ids._qs_live_figures()
         # sudo: lines are written by the opening and the closing only, nobody has the right.
         for line, (returned, destroyed, unrecovered) in figures.items():
@@ -333,12 +336,13 @@ class QsLotRecall(models.Model):
         )
 
     def _qs_touch_open(self):
-        """Called by every change of an unrecovered quantity, a cost or a destruction of
-        these recalls, the superuser's included: refused once a recall is closed, and the
-        recall's row updated in the database. The closing updates that row too, so of a
-        closing and such a change running at the same time, the later to write fails
-        under the repeatable read of Odoo's transactions (and is retried, then sees the
-        other) instead of both committing on figures the closing did not check."""
+        """Called before its first write by every entry point that changes a record of
+        these recalls or makes a stock move for them (an unrecovered quantity, a cost, a
+        destruction and its wizard, the closing), the superuser's included: refused once a
+        recall is closed in the database, and the recall's row updated. Of a closing and
+        such a change running at the same time, the later to write fails under the
+        repeatable read of Odoo's transactions (and is retried, then sees the other)
+        instead of both committing on figures the closing did not check."""
         if not self:
             return
         self.flush_recordset(["state"])

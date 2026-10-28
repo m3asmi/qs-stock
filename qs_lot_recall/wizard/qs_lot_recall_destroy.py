@@ -47,6 +47,11 @@ class QsLotRecallDestroy(models.TransientModel):
         self.ensure_one()
         if not self.env.su and not self.env.user.has_group(MANAGER_GROUP):
             raise AccessError(self.env._("Only Recalls: Manager records a destruction."))
+        # The recall checked open in the database and locked before anything is read or
+        # written: a refusal leaves no stock move behind, and a closing running at the same
+        # time is serialized with this destruction (`_qs_touch_open`). The right first.
+        self.recall_id.check_access("read")
+        self.recall_id._qs_touch_open()
         self._qs_check()
         self._qs_destroy()
         return {"type": "ir.actions.act_window_close"}

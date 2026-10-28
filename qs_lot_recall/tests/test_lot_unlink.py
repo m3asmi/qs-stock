@@ -3,7 +3,7 @@
 import psycopg2
 
 from odoo import Command
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests import freeze_time, tagged
 from odoo.tools import mute_logger
 
@@ -166,6 +166,10 @@ class TestDoneMovesKept(LotRecallCommon):
         other = self._move(self.bag, 1, self.supplier_loc, self.stock_loc, done=False)
         line.with_user(self.clerk).move_id = other
         self.assertFalse(receipt.move_line_ids)
+        # His rights refuse him first: the guard's message is for those who may delete.
+        error = self._delete(receipt.with_user(self.clerk))
+        self.assertIsInstance(error, AccessError)
+        self.assertNotIn("is done", str(error))
         admin = self.env.ref("base.user_admin")
         for user in (self.stock_manager, admin):
             error = self._delete(receipt.with_user(user))
@@ -176,6 +180,22 @@ class TestDoneMovesKept(LotRecallCommon):
             receipt,
             [{"state": "done", "partner_id": self.supplier_1.id, "product_uom_qty": 10}],
         )
+
+    def test_refused_batch_deletes_nothing(self):
+        """A batch holding a done move is refused before anything is deleted: the line
+        of a pending move of the same batch stays (Odoo deletes the lines of the moves
+        before their ondelete methods run)."""
+        receipt = self._move(self.bag, 10, self.supplier_loc, self.stock_loc, self.supplier_1)
+        other = self._move(self.bag, 1, self.supplier_loc, self.stock_loc, done=False)
+        receipt.move_line_ids.move_id = other
+        pending = self._move(self.bag, 2, self.supplier_loc, self.stock_loc, done=False)
+        pending.quantity = 2
+        pending_lines = pending.move_line_ids
+        self.assertTrue(pending_lines)
+        error = self._delete((receipt | pending).sudo())
+        self.assertIn("is done", str(error))
+        self.assertEqual((receipt | pending).exists(), receipt | pending)
+        self.assertEqual(pending_lines.exists(), pending_lines)
 
     def test_draft_move_deleted(self):
         """A move not done is deleted as before."""

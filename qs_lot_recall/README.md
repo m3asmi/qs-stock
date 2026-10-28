@@ -115,6 +115,8 @@ included: so nothing under the five years of MA-2 is. Archiving stays allowed.
   dossiers.
 - **Done move.** A done move is never deleted. Odoo held it only while it kept a done line or a
   chained move: the move of a done line can be changed, after which the move could be deleted.
+  A deletion holding a done move is refused before anything is deleted, the lines of its other
+  moves included, and after the user's own rights.
 - **Done move line.** Odoo already refuses it.
 - **Product.** Odoo deletes a product's moves and move lines with it (`ondelete="cascade"`),
   in the database, past every check above: an input without lot whose quants are back to zero

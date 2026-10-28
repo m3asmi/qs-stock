@@ -227,6 +227,10 @@ class TestLevelScan(TransactionCase):
             self.assertFalse(found)
             self.assertFalse(wizard.location_dest_id)
             self.assertIn(self.p03.display_name, wizard.message)
+            # Scanning the label again gives the same refusal: the only way
+            # out is another location retained by the control sheet.
+            self.assertNotIn("scan the level label", wizard.message)
+            self.assertIn("control sheet retain another location", wizard.message)
             # Nor is it proposed: « Utiliser la proposition » would prove it.
             self.assertFalse(wizard.wms_suggested_location_id)
             self.assertIn(self.p03.display_name, wizard.wms_suggestion_reason)

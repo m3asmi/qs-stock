@@ -232,8 +232,9 @@ class StockLocation(models.Model):
             raise UserError(
                 _(
                     "Position %(position)s is taken or can no longer be reached "
-                    "from the corridor of level %(level)s: scan the level label, "
-                    "or have the control sheet retain another location.",
+                    "from the corridor of level %(level)s: have the control sheet "
+                    "retain another location (« Suggérer » on the pallet's "
+                    "control line).",
                     position=retained.display_name,
                     level=self._wms_level_label(level_bins),
                 )

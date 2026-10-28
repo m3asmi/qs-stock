@@ -1,9 +1,11 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
+import re
+
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
-from .security import has_server_guard
+from .security import SERVER_GUARD, SERVER_GUARD_CONTEXT_KEY, has_server_guard
 
 
 _BUSINESS_FIELDS = {
@@ -25,6 +27,53 @@ _BUSINESS_FIELDS = {
     "missing_dlc",
     "missing_lot",
 }
+
+# Ce qu'une ligne rejetée d'un listing qui n'est plus analysé laisse écrire :
+# son détail de motif, réservé au serveur (mise à jour 20.0.2.2.0), qui ne
+# change pas le rapport d'import.
+_CLOSED_REJECTED_WRITABLE = frozenset({"rejection_detail"})
+
+# La catégorie de chaque clé de motif : le préfixe que lisent les compteurs.
+_REJECTION_CODES = {
+    "row_not_interpretable": "missing: ",
+    "invalid_numeric": "missing: ",
+    "negative_value": "missing: ",
+    "client_ref_required": "missing: ",
+    "product_ref_required": "missing: ",
+    "quantity_not_positive": "missing: ",
+    "unknown_product": "unknown_product: ",
+    "duplicate_in_file": "duplicate: ",
+    "duplicate_in_listing": "duplicate: ",
+    "already_imported": "duplicate: ",
+    "pallet_several_products": "inconsistent: ",
+    "pallet_conflicting_totals": "inconsistent: ",
+    "pallet_total_mismatch": "inconsistent: ",
+    "pallet_several_lots": "inconsistent: ",
+}
+
+
+def _template_pattern(template):
+    """Le motif rendu par ``template``, ses arguments en groupes."""
+    regex = ""
+    for part in re.split(r"(%s|%\(\w+\)s)", template):
+        if part == "%s":
+            regex += "(.+)"
+        elif part.startswith("%("):
+            regex += "(?P<%s>.+)" % part[2:-2]
+        else:
+            regex += re.escape(part)
+    return re.compile(regex, re.DOTALL)
+
+
+def _match_rejection(reason, patterns):
+    """La clé et les arguments d'un motif enregistré, ou rien."""
+    for key, code, pattern in patterns:
+        if not reason.startswith(code):
+            continue
+        match = pattern.fullmatch(reason[len(code):].lstrip())
+        if match:
+            return {"key": key, "args": match.groupdict() or list(match.groups())}
+    return False
 
 
 class WmsReceptionListingLine(models.Model):
@@ -51,6 +100,9 @@ class WmsReceptionListingLine(models.Model):
         index=True,
         check_company=True,
     )
+    # La correction d'une ligne ouverte seule suit celle de l'onglet du
+    # listing : une ligne rejetée, tant que le listing est analysé.
+    listing_state = fields.Selection(related="listing_id.state", string="Listing Status")
     company_id = fields.Many2one(
         related="listing_id.company_id", store=True, readonly=True, index=True,
     )
@@ -113,7 +165,16 @@ class WmsReceptionListingLine(models.Model):
         default="valid",
         index=True,
     )
-    rejection_reason = fields.Text(string="Rejection Reason")
+    rejection_reason = fields.Text(string="Rejection Code and Reason")
+    # Le motif sans langue : sa clé et ses arguments, relus dans la langue du
+    # lecteur. Une ligne rejetée avant ce champ n'en a pas, sans migration :
+    # elle affiche son texte enregistré, dans la langue de son import.
+    rejection_detail = fields.Json(string="Rejection Detail")
+    # Le motif affiché : la catégorie en clair à la place du code, que le
+    # motif enregistré garde pour les compteurs du listing.
+    rejection_message = fields.Text(
+        string="Rejection Reason", compute="_compute_rejection_message"
+    )
     # Une ligne valide acceptée avec réserve : son lot existant garde sa DLC.
     wms_warning = fields.Char(string="Warning", readonly=True)
     missing_dlc = fields.Boolean(
@@ -200,7 +261,7 @@ class WmsReceptionListingLine(models.Model):
             self._wms_check_listing_company(
                 self.env["wms.reception.listing"].browse(vals["listing_id"])
             )
-        if {"state", "pallet_id", "rejection_reason", "wms_warning"}.intersection(
+        if {"state", "pallet_id", "rejection_reason", "rejection_detail", "wms_warning"}.intersection(
             vals
         ) and not has_server_guard(self):
             raise AccessError(_("Listing line qualification and import state are server-managed."))
@@ -220,6 +281,22 @@ class WmsReceptionListingLine(models.Model):
                     "Only rejected lines may be corrected and requalified."
                 )
             )
+        # La règle de la fiche, pour toute écriture : une ligne rejetée ne se
+        # corrige que dans un listing analysé (guide MKZ, fiche A.2). Hors de
+        # là, seule la liste blanche s'écrit, tout autre champ, futur ou lié
+        # stocké (owner_id), est refusé. Déplacée, la ligne doit quitter un
+        # listing analysé et entrer dans un autre. Le verrou du listing, celui
+        # de la confirmation, rend l'état lu sûr.
+        rejected = self.filtered(lambda line: line.state == "rejected")
+        if rejected and set(vals) - _CLOSED_REJECTED_WRITABLE:
+            listings = rejected.listing_id
+            if "listing_id" in vals:
+                listings |= self.env["wms.reception.listing"].browse(vals["listing_id"])
+            listings._wms_lock_for_edit()
+            if listings.filtered(lambda listing: listing.state != "analyzed"):
+                raise AccessError(
+                    _("A rejected listing line can only be corrected while its listing is analyzed.")
+                )
         # Corriger une ligne en quarantaine ne peut pas y écrire un négatif.
         for field in self._negative_value_labels():
             if (vals.get(field) or 0) < 0:
@@ -266,6 +343,103 @@ class WmsReceptionListingLine(models.Model):
                 line.client_ref or "?",
             )
 
+    @api.depends("rejection_reason", "rejection_detail")
+    @api.depends_context("lang")
+    def _compute_rejection_message(self):
+        categories = {
+            "missing:": _("Missing data: "),
+            "duplicate:": _("Duplicate: "),
+            "unknown_product:": _("Unknown product: "),
+            "inconsistent:": _("Inconsistency: "),
+        }
+        templates = self._rejection_templates()
+        for line in self:
+            reason = line.rejection_reason or ""
+            code = next((c for c in categories if reason.startswith(c)), None)
+            if not code:
+                line.rejection_message = reason or False
+                continue
+            detail = line.rejection_detail or {}
+            template = templates.get(detail.get("key"))
+            if template:
+                args = detail.get("args") or ()
+                text = template % (args if isinstance(args, dict) else tuple(args))
+            else:
+                text = reason[len(code):].lstrip()
+            line.rejection_message = categories[code] + text
+
+    def _rejection_templates(self):
+        """Le texte de chaque clé de motif, dans la langue de l'environnement."""
+        return {
+            "row_not_interpretable": _(
+                "row is not interpretable (no value in any recognised column)."
+            ),
+            "invalid_numeric": _("numeric value is invalid for: %s."),
+            "negative_value": _("value cannot be negative for: %s."),
+            "client_ref_required": _("client reference is required."),
+            "product_ref_required": _("product reference is required."),
+            "quantity_not_positive": _("quantity must be positive."),
+            "unknown_product": _(
+                "article '%s' is not in the catalogue "
+                "(ONSSA category is required and cannot be inferred)."
+            ),
+            "duplicate_in_file": _("duplicate of an earlier line in the same file."),
+            "duplicate_in_listing": _("duplicate of another line in this listing."),
+            "already_imported": _("already imported in another listing."),
+            "pallet_several_products": _(
+                "pallet '%s' contains multiple products; a pallet "
+                "can contain only one article."
+            ),
+            "pallet_conflicting_totals": _(
+                "pallet '%s' has conflicting declared carton totals."
+            ),
+            "pallet_total_mismatch": _(
+                "lines for pallet '%(ref)s' sum %(total)s cartons "
+                "but declared total is %(declared)s (INV-064)."
+            ),
+            "pallet_several_lots": _(
+                "pallet '%s' announces several lots; this company does not "
+                "accept multi-lot pallets."
+            ),
+        }
+
+    @api.model
+    def _rejection_vals(self, key, *args, **kwargs):
+        """Le motif enregistré (code et texte) et son détail sans langue."""
+        detail = {"key": key, "args": kwargs or list(args)}
+        template = self._rejection_templates()[key]
+        text = template % (kwargs or args)
+        return {
+            "rejection_reason": _REJECTION_CODES[key] + text,
+            "rejection_detail": detail,
+        }
+
+    @api.model
+    def _wms_rebuild_rejection_details(self):
+        """Donne son détail à un motif enregistré avant lui (mise à jour 20.0.2.2.0).
+
+        Le texte est comparé aux modèles rendus en anglais, la langue des
+        imports d'avant ; un motif qu'aucun modèle ne décrit garde son texte.
+        """
+        patterns = [
+            (key, _REJECTION_CODES[key].strip(), _template_pattern(template))
+            for key, template in self.with_context(lang="en_US")._rejection_templates().items()
+        ]
+        lines = self.search([
+            ("state", "=", "rejected"),
+            ("rejection_reason", "!=", False),
+            ("rejection_detail", "=", False),
+        ])
+        rebuilt = self.browse()
+        for line in lines:
+            detail = _match_rejection(line.rejection_reason, patterns)
+            if detail:
+                line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
+                    {"rejection_detail": detail}
+                )
+                rebuilt |= line
+        return rebuilt
+
     @api.depends("lot_name", "client_ref")
     def _compute_duplicate_keys(self):
         """Store canonical duplicate keys without changing displayed values."""
@@ -306,9 +480,7 @@ class WmsReceptionListingLine(models.Model):
             ]
             existing = Line.search(key_domain, limit=1)
             if existing:
-                conflicts.append(
-                    (line, "duplicate: %s" % self.env._("already imported in another listing."))
-                )
+                conflicts.append((line, self._rejection_vals("already_imported")))
         return conflicts
 
     def _lock_duplicate_keys(self):
@@ -332,30 +504,21 @@ class WmsReceptionListingLine(models.Model):
         """Requalify one line after preserving its rejection when still invalid."""
         line.ensure_one()
         self._check_requalifiable(line)
-        reason = self._get_requalification_missing_reason(line)
-        if reason:
-            line._set_rejected_reason(reason)
+        rejection = self._get_requalification_missing_reason(line)
+        if rejection:
+            line._set_rejected_reason(rejection)
             return
         product = self._find_requalification_product(line)
         if not product:
             line._set_rejected_reason(
-                "unknown_product: "
-                + _(
-                    "article '%s' is not in the catalogue "
-                    "(ONSSA category is required and cannot be inferred)."
-                )
-                % line.product_ref
+                self._rejection_vals("unknown_product", line.product_ref)
             )
             return
         if self._has_requalification_duplicate(line, product):
-            line._set_rejected_reason(
-                "duplicate: " + _("duplicate of another line in this listing.")
-            )
+            line._set_rejected_reason(self._rejection_vals("duplicate_in_listing"))
             return
         if line._check_db_duplicates(line.listing_id.owner_id, lines=line):
-            line._set_rejected_reason(
-                "duplicate: " + _("already imported in another listing.")
-            )
+            line._set_rejected_reason(self._rejection_vals("already_imported"))
             return
         line.write(self._get_requalified_vals(line, product))
 
@@ -368,17 +531,16 @@ class WmsReceptionListingLine(models.Model):
             raise UserError(_("Only lines of an analyzed listing can be requalified."))
 
     def _get_requalification_missing_reason(self, line):
-        """Return the first mandatory-field rejection reason, if any."""
+        """Return the first mandatory-field rejection values, if any."""
         line.ensure_one()
-        # Mêmes fragments que le chemin d'import (`_REASON_MISSING + _(…)`) :
-        # sans `_()`, la requalification affichait le motif en anglais alors
-        # que le rejet initial l'affichait en français.
+        # Mêmes clés que le chemin d'import : la requalification et le rejet
+        # initial se relisent dans la même langue.
         if not line.client_ref:
-            return "missing: " + _("client reference is required.")
+            return self._rejection_vals("client_ref_required")
         if not line.product_ref:
-            return "missing: " + _("product reference is required.")
+            return self._rejection_vals("product_ref_required")
         if line.quantity <= 0:
-            return "missing: " + _("quantity must be positive.")
+            return self._rejection_vals("quantity_not_positive")
         # Une ligne en quarantaine garde le négatif du fichier (ou d'une
         # saisie) : elle n'en sort qu'une fois corrigée, même refus que l'import.
         negative = [
@@ -387,7 +549,7 @@ class WmsReceptionListingLine(models.Model):
             if line[field] < 0
         ]
         if negative:
-            return "missing: " + _("value cannot be negative for: %s.") % ", ".join(negative)
+            return self._rejection_vals("negative_value", ", ".join(negative))
         return False
 
     def _find_requalification_product(self, line):
@@ -430,11 +592,12 @@ class WmsReceptionListingLine(models.Model):
             "product_name": line.product_name or product.name,
             "state": "valid",
             "rejection_reason": False,
+            "rejection_detail": False,
             "wms_warning": warning,
             "missing_dlc": not bool(line.expiry_date),
             "missing_lot": not bool((line.lot_name or "").strip()),
         }
 
-    def _set_rejected_reason(self, reason):
+    def _set_rejected_reason(self, rejection):
         self.ensure_one()
-        self.write({"state": "rejected", "rejection_reason": reason})
+        self.write({"state": "rejected", **rejection})

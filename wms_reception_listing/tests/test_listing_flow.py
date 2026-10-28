@@ -247,7 +247,7 @@ class TestListingFlow(ReceptionListingCase):
         )
         pages = arch.xpath("//notebook/page")
         self.assertEqual(pages[0].get("name"), "rejected_lines", "à corriger d'abord")
-        self.assertTrue(pages[0].xpath(".//field[@name='rejection_reason']"))
+        self.assertTrue(pages[0].xpath(".//field[@name='rejection_message']"))
 
     def test_rejected_lines_button_opens_them(self):
         rows = [

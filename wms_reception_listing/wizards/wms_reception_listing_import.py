@@ -473,6 +473,7 @@ class WmsReceptionListingImport(models.TransientModel):
             if header and idx < len(header)
         }
         Product = self.env["product.product"]
+        Line = self.env["wms.reception.listing.line"]
         seen_keys = set()  # déduplication interne au fichier (INV-053)
         line_vals = []
         max_lines = self._get_max_lines()
@@ -489,15 +490,7 @@ class WmsReceptionListingImport(models.TransientModel):
                     self._rejected_vals(
                         listing.id,
                         seq,
-                        # Le préfixe reste HORS de `_()` : traduit avec le
-                        # message, il ne serait plus reconnu par le comptage
-                        # des motifs dès qu'une autre langue est active, et
-                        # la ligne échapperait à `missing_data_count`.
-                        _REASON_MISSING
-                        + _(
-                            "row is not interpretable (no value in any "
-                            "recognised column)."
-                        ),
+                        Line._rejection_vals("row_not_interpretable"),
                     )
                 )
             else:
@@ -659,34 +652,28 @@ class WmsReceptionListingImport(models.TransientModel):
         ``@api.constrains`` ne verrait qu'un état final et perdrait
         la sémantique du rapport d'import.
         """
-        reason = self._get_required_rejection_reason(parsed)
-        if reason:
-            return self._rejected_vals(listing.id, seq, reason, parsed)
+        Line = self.env["wms.reception.listing.line"]
+        rejection = self._get_required_rejection_reason(parsed)
+        if rejection:
+            return self._rejected_vals(listing.id, seq, rejection, parsed)
         product = self._find_product_from_reference(Product, parsed["product_ref"])
         if not product:
             return self._rejected_vals(
                 listing.id, seq,
-                _REASON_UNKNOWN_PRODUCT + _(
-                    "article '%s' is not in the catalogue "
-                    "(ONSSA category is required and cannot be inferred)."
-                ) % parsed["product_ref"], parsed,
+                Line._rejection_vals("unknown_product", parsed["product_ref"]), parsed,
             )
         # Doublon interne au fichier (INV-053) : quadruplet normalisé.
         dup_key = self._get_file_duplicate_key(listing, product, parsed)
         if dup_key in seen_keys:
             return self._rejected_vals(
-                listing.id, seq, _REASON_DUPLICATE + _(
-                    "duplicate of an earlier line in the same file."
-                ), parsed,
+                listing.id, seq, Line._rejection_vals("duplicate_in_file"), parsed,
             )
         seen_keys.add(dup_key)
         # Doublon contre la base (INV-053) : on interroge les lignes déjà
         # importées (state=imported) appartenant au même owner.
         if self._has_imported_duplicate(listing, product, parsed):
             return self._rejected_vals(
-                listing.id, seq,
-                _REASON_DUPLICATE + _("already imported in another listing."),
-                parsed,
+                listing.id, seq, Line._rejection_vals("already_imported"), parsed,
             )
 
         vals = self._valid_vals(listing.id, seq, parsed, product)
@@ -699,20 +686,21 @@ class WmsReceptionListingImport(models.TransientModel):
 
     def _get_required_rejection_reason(self, parsed):
         """Return the first mandatory-field qualification failure, if any."""
+        Line = self.env["wms.reception.listing.line"]
         if parsed["invalid_numeric_fields"]:
-            return _REASON_MISSING + _("numeric value is invalid for: %s.") % ", ".join(
-                parsed["invalid_numeric_columns"]
+            return Line._rejection_vals(
+                "invalid_numeric", ", ".join(parsed["invalid_numeric_columns"])
             )
         if parsed["negative_numeric_fields"]:
-            return _REASON_MISSING + _("value cannot be negative for: %s.") % ", ".join(
-                parsed["negative_numeric_fields"]
+            return Line._rejection_vals(
+                "negative_value", ", ".join(parsed["negative_numeric_fields"])
             )
         if not parsed["client_ref"]:
-            return _REASON_MISSING + _("client reference is required.")
+            return Line._rejection_vals("client_ref_required")
         if not parsed["product_ref"]:
-            return _REASON_MISSING + _("product reference is required.")
+            return Line._rejection_vals("product_ref_required")
         if not parsed["quantity"] or parsed["quantity"] <= 0:
-            return _REASON_MISSING + _("quantity must be positive.")
+            return Line._rejection_vals("quantity_not_positive")
         return False
 
     def _find_product_from_reference(self, Product, product_ref):
@@ -781,12 +769,12 @@ class WmsReceptionListingImport(models.TransientModel):
             "missing_lot": missing_lot,
         }
 
-    def _rejected_vals(self, listing_id, seq, reason, parsed=None):
+    def _rejected_vals(self, listing_id, seq, rejection, parsed=None):
         vals = {
             "listing_id": listing_id,
             "sequence": seq,
             "state": "rejected",
-            "rejection_reason": reason,
+            **rejection,
         }
         if parsed:
             vals.update(

@@ -162,7 +162,7 @@
                             <field name="rejected_line_ids">
                                 <list create="0" delete="0" decoration-danger="1">
                                     <field name="sequence" string="#"/>
-                                    <field name="rejection_reason"/>
+                                    <field name="rejection_message"/>
                                     <field name="client_ref"/>
                                     <field name="product_ref"/>
                                     <field name="quantity" sum="Quantité totale"/>
@@ -174,7 +174,7 @@
                                 <form string="Reception Listing Line">
                                     <group>
                                         <field name="state" readonly="1"/>
-                                        <field name="rejection_reason" readonly="1"/>
+                                        <field name="rejection_message" readonly="1"/>
                                         <field name="client_ref" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
                                         <field name="product_ref" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
                                         <field name="quantity" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
@@ -204,13 +204,13 @@
                                     <field name="missing_dlc" string="DLC ?" optional="hide"/>
                                     <field name="missing_lot" string="Lot ?" optional="hide"/>
                                     <field name="pallet_id" optional="hide"/>
-                                    <field name="rejection_reason" optional="show"/>
+                                    <field name="rejection_message" optional="show"/>
                                     <field name="wms_warning" optional="show"/>
                                 </list>
                                 <form string="Reception Listing Line">
                                     <group>
                                         <field name="state" readonly="1"/>
-                                        <field name="rejection_reason" readonly="1"/>
+                                        <field name="rejection_message" readonly="1"/>
                                         <field name="client_ref" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
                                         <field name="product_ref" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
                                         <field name="quantity" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
@@ -225,6 +225,59 @@
                     </notebook>
                 </sheet>
                 <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <!-- Lignes ouvertes seules (« Lignes à corriger », rapport d'import) :
+         le motif affiché, sans le code enregistré. -->
+    <record id="wms_reception_listing_line_view_list" model="ir.ui.view">
+        <field name="name">wms.reception.listing.line.list</field>
+        <field name="model">wms.reception.listing.line</field>
+        <field name="arch" type="xml">
+            <list create="0" delete="0" decoration-danger="state == 'rejected'"
+                  decoration-success="state == 'imported'">
+                <field name="listing_id"/>
+                <field name="sequence" string="#"/>
+                <field name="state" widget="badge"/>
+                <field name="client_ref"/>
+                <field name="product_ref"/>
+                <field name="product_id"/>
+                <field name="product_name" optional="hide"/>
+                <field name="quantity" sum="Quantité totale"/>
+                <field name="pallet_ref"/>
+                <field name="lot_name"/>
+                <field name="expiry_date"/>
+                <field name="pallet_id" optional="hide"/>
+                <field name="rejection_message"/>
+                <field name="wms_warning" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="wms_reception_listing_line_view_form" model="ir.ui.view">
+        <field name="name">wms.reception.listing.line.form</field>
+        <field name="model">wms.reception.listing.line</field>
+        <field name="arch" type="xml">
+            <form string="Reception Listing Line" create="0" delete="0">
+                <sheet>
+                    <group>
+                        <field name="listing_state" invisible="1"/>
+                        <field name="listing_id" readonly="1"/>
+                        <field name="state" readonly="1"/>
+                        <field name="rejection_message" invisible="not rejection_message"/>
+                        <field name="wms_warning" invisible="not wms_warning"/>
+                        <field name="client_ref" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
+                        <field name="product_ref" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
+                        <field name="product_id" readonly="1"/>
+                        <field name="quantity" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
+                        <field name="pallet_ref" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
+                        <field name="cartons_per_pallet" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
+                        <field name="lot_name" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
+                        <field name="expiry_date" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
+                        <field name="pallet_id" readonly="1"/>
+                    </group>
+                </sheet>
             </form>
         </field>
     </record>

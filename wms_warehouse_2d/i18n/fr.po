@@ -38,6 +38,16 @@ msgstr "Nom d'affichage"
 
 #. module: wms_warehouse_2d
 #. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid ""
+"Each rack: its overall state, then one column per level and one row per "
+"depth, from the corridor."
+msgstr ""
+"Chaque rayonnage : son état d'ensemble, puis une colonne par niveau et une "
+"ligne par profondeur, depuis l'allée."
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
 #. odoo-python
 #: code:addons/wms_warehouse_2d/models/wms_warehouse_map.py:0
 #: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
@@ -51,12 +61,6 @@ msgstr "Vide"
 #: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
 msgid "Full"
 msgstr "Complet"
-
-#. module: wms_warehouse_2d
-#. odoo-javascript
-#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
-msgid "Full positions:"
-msgstr "Positions complètes :"
 
 #. module: wms_warehouse_2d
 #. odoo-javascript

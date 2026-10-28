@@ -781,6 +781,151 @@ class TestWmsWarehouseMap(TransactionCase):
         )
 
     # ------------------------------------------------------------------
+    # Une case par position, dans le bloc de son rayonnage
+    # ------------------------------------------------------------------
+
+    def _rack_grid(self, rack, levels, depths, skip=()):
+        """Positions d'un rayonnage repérées par niveau et profondeur.
+
+        Une profondeur n'existe que dans une chambre : les positions sont
+        rangées sous une chambre dont le mur est la dernière profondeur.
+        """
+        chamber = self.env["stock.location"].create(
+            {
+                "name": "Chambre %s" % rack,
+                "usage": "internal",
+                "location_id": self.env.ref("stock.stock_location_stock").id,
+                "is_zone": True,
+                "wms_is_chamber": True,
+                "wms_chamber_code": "CH-%s" % rack,
+                "wms_chamber_type": "storage",
+                "wms_wall_position": depths,
+                **_wms_chamber_category_vals(self.env),
+            }
+        )
+        return self.env["stock.location"].create(
+            [
+                {
+                    "name": "%s-E%d-P%02d" % (rack, level, depth),
+                    "usage": "internal",
+                    "location_id": chamber.id,
+                    "corridor": "T",
+                    "rack": rack,
+                    "level": "E%d" % level,
+                    "wms_depth_position": depth,
+                }
+                for level in range(1, levels + 1)
+                for depth in range(1, depths + 1)
+                if (level, depth) not in skip
+            ]
+        )
+
+    def _position_tiles(self, rack):
+        """Cases des positions du rayonnage, indexées par emplacement."""
+        tile = self._tile(rack)
+        return tile, {
+            position["location_id"]: position
+            for position in tile.get("positions", [])
+        }
+
+    def test_each_position_is_a_tile_coloured_by_its_own_state(self):
+        """Décision du 28/10 : une case par position, à la couleur de son état.
+
+        Le plan regroupait les positions d'un rayonnage dans une seule case :
+        l'état d'une position ne se lisait qu'au clic, dans la fenêtre de
+        détail.
+        """
+        positions = self._rack_grid("R93", levels=2, depths=2)
+        self._put_pallet(positions[0])
+        entries = {
+            entry["id"]: entry for entry in self.MapService.get_map_data()["locations"]
+        }
+        tile, by_location = self._position_tiles("R93")
+        self.assertEqual(
+            sorted(by_location),
+            sorted(positions.ids),
+            "chaque position du rayonnage doit avoir sa propre case",
+        )
+        for position in positions:
+            self.assertEqual(
+                by_location[position.id]["fill_state"],
+                entries[position.id]["fill_state"],
+                "la case de %s doit porter l'état de cette seule position"
+                % position.name,
+            )
+        self.assertEqual(by_location[positions[0].id]["fill_state"], "full")
+        self.assertEqual(
+            {by_location[p.id]["fill_state"] for p in positions[1:]}, {"empty"}
+        )
+        self.assertEqual(
+            tile["fill_state"],
+            "partial",
+            "le rayonnage garde sa propre case, à l'état de l'ensemble",
+        )
+
+    def test_rack_block_lays_positions_out_by_level_and_depth(self):
+        """Le rayonnage reste un bloc : un niveau par colonne, une profondeur par ligne.
+
+        Une position absente laisse sa place vide : aucune autre ne la prend,
+        sans quoi P03 se lirait à la hauteur de P02.
+        """
+        positions = self._rack_grid("R95", levels=2, depths=3, skip={(2, 2)})
+        tile, by_location = self._position_tiles("R95")
+        self.assertEqual(tile.get("levels"), ["E1", "E2"])
+        self.assertEqual(tile.get("depth_count"), 3)
+        for position in positions:
+            level = int(position.level[1:])
+            self.assertEqual(
+                (
+                    by_location[position.id]["level_index"],
+                    by_location[position.id]["depth_index"],
+                ),
+                (level - 1, position.wms_depth_position - 1),
+                "%s mal placée dans son rayonnage" % position.name,
+            )
+
+    def test_a_position_without_depth_leaves_the_others_on_their_depth(self):
+        """Une position sans profondeur ne déplace pas les autres de leur ligne.
+
+        Elle prend une ligne après la plus profonde du rayonnage : P03 reste
+        sur la troisième ligne, même quand P02 manque.
+        """
+        placed = self._rack_grid(
+            "R96", levels=2, depths=3, skip={(1, 1), (1, 2), (1, 3), (2, 2)}
+        )
+        loose = self.env["stock.location"].create(
+            {
+                "name": "R96-E1",
+                "usage": "internal",
+                "location_id": placed[0].location_id.id,
+                "corridor": "T",
+                "rack": "R96",
+                "level": "E1",
+            }
+        )
+        tile, by_location = self._position_tiles("R96")
+        for position in placed:
+            self.assertEqual(
+                by_location[position.id]["depth_index"],
+                position.wms_depth_position - 1,
+                "%s a quitté la ligne de sa profondeur" % position.name,
+            )
+        self.assertEqual(by_location[loose.id]["depth_index"], 3)
+        self.assertEqual(tile["depth_count"], 4)
+
+    def test_positions_without_level_or_depth_each_keep_a_tile(self):
+        """Sans niveau ni profondeur, les positions ne s'empilent pas sur une case."""
+        positions = self._rack_positions("R94", 3)
+        tile, by_location = self._position_tiles("R94")
+        self.assertEqual(sorted(by_location), sorted(positions.ids))
+        slots = {
+            (position["level_index"], position["depth_index"])
+            for position in by_location.values()
+        }
+        self.assertEqual(len(slots), 3, "deux positions sur la même case")
+        self.assertEqual(tile.get("depth_count"), 3)
+
+    # ------------------------------------------------------------------
     # TASK-032 -- distinguer grille vide "rien de configure" de
     # grille vide "rien ne correspond au filtre"
     # ------------------------------------------------------------------

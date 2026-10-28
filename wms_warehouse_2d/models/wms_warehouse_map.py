@@ -1,5 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
+import re
+
 from odoo import api, models
 from odoo.tools.misc import format_date, formatLang
 
@@ -37,6 +39,14 @@ def fill_state_label(env, code):
         "blocked": env._("Blocked"),
         "unknown": env._("Unknown"),
     }.get(code, env._("Unknown"))
+
+
+def _natural_key(value):
+    """Clé de tri d'un code : « E10 » vient après « E9 », pas après « E1 »."""
+    return [
+        int(part) if part.isdigit() else part
+        for part in re.split(r"(\d+)", value or "")
+    ]
 
 
 class WmsWarehouseMap(models.AbstractModel):
@@ -78,7 +88,8 @@ class WmsWarehouseMap(models.AbstractModel):
         :param product_category_id: optional int (product.category id), content filter
         :returns: dict with keys:
             - locations: list of location dicts
-            - tiles: one dict per corridor × rack cell, aggregating its positions
+            - tiles: one dict per corridor × rack cell, aggregating its
+              positions, with one tile per position laid out levels × depth
             - meta: grid dimensions for CSS grid layout
         """
         Location = self.env["stock.location"]
@@ -115,6 +126,7 @@ class WmsWarehouseMap(models.AbstractModel):
             row = loc.row or ""
             rack = loc.rack or ""
             level = loc.level or ""
+            depth = loc.wms_depth_position or 0
 
             # Skip locations with no meaningful position data
             if not corridor and not rack:
@@ -146,6 +158,7 @@ class WmsWarehouseMap(models.AbstractModel):
                     "row": row,
                     "rack": rack,
                     "level": level,
+                    "depth": depth,
                     "fill_state": bucket,
                     "fill_state_label": fill_state_label(self.env, bucket),
                     "fill_percent": fill_percent,
@@ -199,13 +212,16 @@ class WmsWarehouseMap(models.AbstractModel):
 
     @api.model
     def _wms_build_tiles(self, locations):
-        """Cases du plan : une par couple allée × rayonnage.
+        """Cases du plan : une par couple allée × rayonnage, et une par position.
 
-        Le plan dessine une case par rayonnage, et un rayonnage porte
-        plusieurs positions (niveaux, profondeurs). La case dit l'état du
-        rayonnage entier : n'en montrer que la position la plus pleine
-        annonçait « Complet 100 % » sur un rayonnage dont une palette
+        Un rayonnage porte plusieurs positions (niveaux, profondeurs). Sa case
+        dit l'état du rayonnage entier : n'en montrer que la position la plus
+        pleine annonçait « Complet 100 % » sur un rayonnage dont une palette
         occupait une seule des dix positions.
+
+        Chaque position a aussi sa propre case, à la couleur de son seul état,
+        rangée dans le bloc de son rayonnage (``positions``) : l'état d'une
+        position ne se lisait qu'au clic.
         """
         grouped = {}
         for entry in locations:
@@ -232,9 +248,69 @@ class WmsWarehouseMap(models.AbstractModel):
                     ),
                     "fill_state": bucket,
                     "fill_state_label": fill_state_label(self.env, bucket),
+                    **self._wms_rack_layout(entries),
                 }
             )
         return tiles
+
+    @api.model
+    def _wms_rack_layout(self, entries):
+        """Cases des positions d'un rayonnage, rangées en bloc niveaux × profondeurs.
+
+        Chaque case porte l'indice de son niveau et celui de sa profondeur,
+        comptés à partir de zéro : le composant en fait une colonne et une
+        ligne du bloc.
+        """
+        levels = sorted({entry["level"] for entry in entries}, key=_natural_key)
+        level_index = {level: index for index, level in enumerate(levels)}
+        slots = self._wms_depth_slots(entries)
+        return {
+            "levels": levels,
+            "depth_count": max(slots.values()),
+            "positions": [
+                {
+                    "location_id": entry["id"],
+                    "level_index": level_index[entry["level"]],
+                    "depth_index": slots[entry["id"]] - 1,
+                    "fill_state": entry["fill_state"],
+                }
+                for entry in entries
+            ],
+        }
+
+    @api.model
+    def _wms_depth_slots(self, entries):
+        """Ligne de chaque position dans le bloc de son rayonnage, à partir de 1.
+
+        La ligne est la profondeur : P01, côté allée, en tête, et une position
+        absente laisse sa ligne vide plutôt que de faire remonter les
+        suivantes. Une position dont la profondeur ne la distingue pas dans
+        son niveau (non renseignée, ou déjà prise par une autre) ne déplace
+        aucune autre : elle prend une ligne après la plus profonde du
+        rayonnage, niveau par niveau, dans l'ordre de sa profondeur puis de
+        son nom. Aucune ne recouvre une autre.
+        """
+        slots = {}
+        taken = set()
+        loose = []
+        for entry in sorted(
+            entries, key=lambda e: (_natural_key(e["name"]), e["id"])
+        ):
+            coordinate = (entry["level"], entry["depth"])
+            if entry["depth"] > 0 and coordinate not in taken:
+                taken.add(coordinate)
+                slots[entry["id"]] = entry["depth"]
+            else:
+                loose.append(entry)
+        deepest = max(slots.values(), default=0)
+        rank_by_level = {}
+        for entry in sorted(
+            loose, key=lambda e: (e["depth"], _natural_key(e["name"]), e["id"])
+        ):
+            rank = rank_by_level.get(entry["level"], 0) + 1
+            rank_by_level[entry["level"]] = rank
+            slots[entry["id"]] = deepest + rank
+        return slots
 
     @api.model
     def _wms_tile_fill_bucket(self, states):

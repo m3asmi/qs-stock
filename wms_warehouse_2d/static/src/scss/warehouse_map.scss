@@ -125,23 +125,44 @@ $wms-grayed-opacity: 0.35;
         }
     }
 
-    .wms-location-cell {
+    // Le bloc d'un rayonnage : sa propre case, l'état d'ensemble, puis une
+    // case par position — un niveau par colonne, une profondeur par ligne,
+    // P01 (côté allée) en tête.
+    .wms-rack-block {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
         min-width: 56px;
-        min-height: 48px;
-        border-radius: 4px;
+        padding: 1px;
         border: 2px solid transparent;
-        cursor: pointer;
+        border-radius: 4px;
+
+        &.highlighted {
+            border-color: $wms-highlighted-border;
+            box-shadow: 0 0 0 2px rgba(21, 101, 192, 0.5);
+        }
+
+        // Rayonnage entièrement hors du filtre : le surlignage de la
+        // recherche s'estompe avec ses cases, comme l'ancienne case grisée.
+        &.highlighted.grayed-out {
+            border-color: rgba($wms-highlighted-border, $wms-grayed-opacity);
+            box-shadow: none;
+        }
+    }
+
+    .wms-rack-tile {
+        min-height: 28px;
+        border-radius: 3px;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        transition: opacity 0.2s, border-color 0.15s, transform 0.1s;
-        position: relative;
+        transition: opacity 0.2s;
         font-size: 0.68rem;
         font-weight: 500;
         color: #fff;
         text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-        padding: 2px;
+        padding: 1px 2px;
         text-align: center;
         line-height: 1.2;
 
@@ -151,35 +172,57 @@ $wms-grayed-opacity: 0.35;
         &.fill-blocked  { background: $wms-blocked-color; }
         &.fill-unknown  { background: $wms-unknown-color; }
 
-        &.highlighted {
-            border-color: $wms-highlighted-border;
-            box-shadow: 0 0 0 2px rgba(21, 101, 192, 0.5);
-        }
-
         &.grayed-out {
-            // Estompée, pas désactivée : la cellule reste cliquable (le
-            // filtre de contenu ne retire jamais de cellule), donc
-            // elle garde le curseur pointeur hérité de .wms-location-cell.
             opacity: $wms-grayed-opacity;
-        }
-
-        &:hover:not(.grayed-out) {
-            transform: scale(1.06);
-            z-index: 10;
-            border-color: rgba(255, 255, 255, 0.7);
         }
 
         .wms-cell-name {
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
-            max-width: 52px;
+            max-width: 100%;
             font-size: 0.66rem;
         }
 
         .wms-cell-fill {
             font-size: 0.6rem;
             opacity: 0.88;
+        }
+    }
+
+    .wms-rack-positions {
+        display: grid;
+        gap: 1px;
+    }
+
+    .wms-position-cell {
+        border-radius: 1px;
+        cursor: pointer;
+
+        &.fill-empty    { background: $wms-empty-color; }
+        &.fill-partial  { background: $wms-partial-color; }
+        &.fill-full     { background: $wms-full-color; }
+        &.fill-blocked  { background: $wms-blocked-color; }
+        &.fill-unknown  { background: $wms-unknown-color; }
+
+        &.highlighted {
+            outline: 2px solid $wms-highlighted-border;
+            position: relative;
+            z-index: 1;
+        }
+
+        &.grayed-out {
+            // Estompée, pas désactivée : la case reste cliquable (le
+            // filtre de contenu ne retire jamais de case), donc
+            // elle garde le curseur pointeur.
+            opacity: $wms-grayed-opacity;
+        }
+
+        &:hover,
+        &:focus-visible {
+            outline: 2px solid #212121;
+            position: relative;
+            z-index: 2;
         }
     }
 
@@ -201,15 +244,10 @@ $wms-grayed-opacity: 0.35;
         min-width: 240px;
         max-width: 340px;
         font-size: 0.88rem;
-        // Une case porte toutes les positions de son rayonnage : la liste
-        // peut dépasser l'écran, elle défile dans le popover.
+        // Le contenu d'une position (articles, propriétaires, palettes) peut
+        // dépasser l'écran : il défile dans le popover.
         max-height: calc(100vh - 16px);
         overflow-y: auto;
-
-        .wms-popover-position {
-            border-top: 1px solid #eee;
-            margin-top: 6px;
-        }
 
         .wms-popover-header {
             font-weight: 700;
@@ -297,9 +335,9 @@ $wms-grayed-opacity: 0.35;
     }
 
     // Terminal de poche (téléphone en portrait). La barre de filtres
-    // s'empile pour rester lisible, les cellules gardent une cible tactile
-    // d'au moins 44px (WCAG 2.5.5), et le popover de détail ne dépasse
-    // jamais la largeur de l'écran.
+    // s'empile pour rester lisible, les cases de position gardent une cible
+    // tactile d'au moins 44px (WCAG 2.5.5), et le popover de détail ne
+    // dépasse jamais la largeur de l'écran.
     @media (max-width: 576px) {
         .wms-map-toolbar {
             flex-direction: column;
@@ -319,7 +357,7 @@ $wms-grayed-opacity: 0.35;
             }
         }
 
-        .wms-location-cell {
+        .wms-position-cell {
             min-width: 44px;
             min-height: 44px;
         }

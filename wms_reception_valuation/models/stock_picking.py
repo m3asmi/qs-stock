@@ -77,9 +77,19 @@ class StockPicking(models.Model):
 
     @staticmethod
     def _wms_valeur_declaree_error(picking):
+        # Recette MKZ (MKZ/IN/00003) : le refus dit où la valeur se saisit.
+        # Avec des palettes, celle de la réception est leur somme, en lecture
+        # seule dans l'onglet (même condition que la vue).
+        if picking.wms_pallet_ids:
+            return _(
+                "La valeur déclarée doit être positive pour la réception '%s'. "
+                "Elle est la somme de ses palettes : ouvrez le bouton "
+                "« Palettes » de la réception et saisissez la valeur déclarée "
+                "de chaque palette."
+            ) % picking.name
         return _(
             "La valeur déclarée doit être positive pour la réception '%s'. "
-            "Vous devez saisir une valeur déclarée supérieure à zéro."
+            "Saisissez-la dans l'onglet « Valeur & Assurance » de la réception."
         ) % picking.name
 
     # `state` a été retiré des déclencheurs : la règle porte sur la *sortie* du

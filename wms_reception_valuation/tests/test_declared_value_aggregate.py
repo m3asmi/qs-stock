@@ -10,7 +10,8 @@ pas de perte de donnée).
 import contextlib
 
 from odoo.exceptions import UserError, ValidationError
-from odoo.tests.common import TransactionCase
+from odoo.tests import Form
+from odoo.tests.common import TransactionCase, new_test_user
 
 
 def _wms_category_vals(env):
@@ -326,3 +327,51 @@ class TestDeclaredValueAggregate(TransactionCase):
         )
         with self.assertRaises(ValidationError):
             picking.action_confirm()
+
+    # ── Recette MKZ (MKZ/IN/00003) : le refus dit où saisir la valeur ──────
+
+    def _line(self, picking):
+        self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": self.product.id,
+                "uom_id": self.product.uom_id.id,
+                "product_uom_qty": 1.0,
+                "location_id": self.supplier_location.id,
+                "location_dest_id": self.stock_location.id,
+            }
+        )
+
+    def test_refusal_with_pallets_sends_to_each_pallet(self):
+        """La valeur d'une réception palettisée est leur somme, en lecture
+        seule : le refus envoie aux palettes, que le coordinateur modifie
+        depuis le bouton « Palettes »."""
+        picking = self._picking()
+        self._line(picking)
+        pallet = self._pallet(picking, 0.0)
+        with self.assertRaises(ValidationError) as refusal:
+            picking.action_confirm()
+        message = str(refusal.exception.args[0])
+        self.assertIn("« Palettes »", message)
+        self.assertIn("chaque palette", message)
+        self.assertNotIn("Valeur & Assurance", message)
+
+        coordinator = new_test_user(
+            self.env, "coord.valeur",
+            groups="wms_security.group_coordinateur_logistique",
+        )
+        action = picking.with_user(coordinator).action_view_wms_pallets()
+        self.assertEqual(self.env["wms.pallet"].search(action["domain"]), pallet)
+        with Form(pallet.with_user(coordinator)) as form:
+            form.declared_value = 1500.0
+        picking.action_confirm()
+        self.assertNotEqual(picking.state, "draft")
+
+    def test_refusal_without_pallets_sends_to_its_tab(self):
+        picking = self._picking(valeur_declaree=0.0)
+        self._line(picking)
+        with self.assertRaises(ValidationError) as refusal:
+            picking.action_confirm()
+        message = str(refusal.exception.args[0])
+        self.assertIn("« Valeur & Assurance »", message)
+        self.assertNotIn("« Palettes »", message)

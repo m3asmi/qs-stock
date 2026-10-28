@@ -83,6 +83,45 @@ class WmsLocationEngine(models.AbstractModel):
         return candidates - (level_candidates & refused)
 
     @api.model
+    def _wms_post_filter_empty_message(self, pallet, label):
+        """Name the level rule when it refuses the remaining locations: the
+        scan screen blamed the real capacity for levels that each held another
+        lot (load test of 28 October 2026).
+
+        Runs only when there is no proposal. The capacity is checked on the
+        level prefilter's survivors up to the first one it admits.
+        """
+        candidates = self.env["stock.location"].search(
+            self._wms_hard_filter_domain(pallet)
+        )
+        survivors = self._wms_level_prefilter(pallet, candidates)
+        capacity_admits = False
+        for location in survivors:
+            # The post-filter without the level rule: the real capacity.
+            if super()._wms_post_filter(pallet, location):
+                capacity_admits = True
+                break
+        if capacity_admits or not survivors:
+            return _(
+                "Aucun emplacement compatible %s : la règle d'un seul lot par "
+                "niveau (un niveau ne prend qu'un lot, à la position libre la "
+                "plus profonde accessible depuis l'allée) écarte tous les "
+                "emplacements restants."
+            ) % label
+        # A free level keeps one bin: only a level with no bin left is refused.
+        def levels(locations):
+            return {(loc.location_id.id, loc.level) for loc in locations if loc.level}
+
+        if levels(candidates) - levels(survivors):
+            return _(
+                "Aucun emplacement compatible %s : la règle d'un seul lot par "
+                "niveau et la capacité réelle (règle de produit de la catégorie "
+                "de stockage, poids, quantité ou places par format de palette) "
+                "écartent tous les emplacements restants."
+            ) % label
+        return super()._wms_post_filter_empty_message(pallet, label)
+
+    @api.model
     def _wms_level_rejection_reason(self, pallet, location, choices=None):
         """Why the level rule refuses ``location`` for ``pallet``, or ``""``.
 

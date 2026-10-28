@@ -165,6 +165,40 @@ class TestLevelSuggestionCost(TransactionCase):
             reason, "Aucun emplacement actif disponible dans l'entrepôt."
         )
 
+    def _no_proposal_reason(self):
+        location, reason = self.engine.suggest_location_with_reason(self.pallet)
+        self.assertFalse(location)
+        self.assertEqual(reason, self.engine.explain(self.pallet, location))
+        return reason
+
+    def test_no_proposal_reason_names_the_level_rule(self):
+        """Every level holds another lot: the level rule, not the real
+        capacity, refuses the remaining locations (load test of 28 October
+        2026)."""
+        self._occupy(self.levels)
+        reason = self._no_proposal_reason()
+        self.assertIn("un seul lot par niveau", reason)
+        self.assertNotIn("capacité réelle", reason)
+
+    def test_no_proposal_reason_names_the_capacity(self):
+        """No level refuses the pallet, the capacity refuses every location:
+        the reason stays the capacity's."""
+        engine_class = type(self.engine)
+        with patch.object(engine_class, "_wms_capacity_allows", return_value=False):
+            reason = self._no_proposal_reason()
+        self.assertIn("capacité réelle", reason)
+        self.assertNotIn("un seul lot par niveau", reason)
+
+    def test_no_proposal_reason_names_both_rules(self):
+        """Some levels hold another lot, the capacity refuses the others: the
+        reason names both rules."""
+        self._occupy(self.levels[:3])
+        engine_class = type(self.engine)
+        with patch.object(engine_class, "_wms_capacity_allows", return_value=False):
+            reason = self._no_proposal_reason()
+        self.assertIn("un seul lot par niveau", reason)
+        self.assertIn("capacité réelle", reason)
+
     def test_explain_gives_the_reason_of_the_location_asked(self):
         """``explain`` on a location other than the proposal, in the scan
         screen's flow, gives that location's own reason."""

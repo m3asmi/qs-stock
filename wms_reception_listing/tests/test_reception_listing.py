@@ -982,7 +982,7 @@ class TestReceptionListing(ReceptionListingCase):
         self.assertEqual(listing.valid_count, 2)
         self.assertEqual(listing.rejected_count, 0)
 
-    def test_only_raw_file_attachment_is_reparented(self):
+    def test_only_raw_file_attachment_is_copied_to_the_reception(self):
         rows = [
             ["client_ref", "product_ref", "quantity", "lot"],
             ["C-ATT", "PA-001", 1, "LOT-ATT"],
@@ -1000,12 +1000,61 @@ class TestReceptionListing(ReceptionListingCase):
         listing.action_confirm()
         note.invalidate_recordset()
         self.assertEqual(note.res_model, "wms.reception.listing")
-        raw = self.env["ir.attachment"].search([
+        self.assertEqual(note.res_id, listing.id)
+        on_picking = self.env["ir.attachment"].search([
             ("res_model", "=", "stock.picking"),
             ("res_id", "=", listing.picking_id.id),
-            ("res_field", "=", "raw_file"),
         ])
-        self.assertEqual(len(raw), 1)
+        self.assertEqual(on_picking.mapped("name"), ["attachment.csv"])
+        self.assertFalse(
+            self.env["ir.attachment"].search_count([
+                ("res_model", "=", "stock.picking"),
+                ("res_field", "=", "raw_file"),
+            ]),
+            "aucune pièce jointe de champ n'est rattachée à une réception",
+        )
+
+    def test_upgrade_gives_a_moved_file_back_to_its_listing(self):
+        """Migration 20.0.2.3.0 : un fichier déplacé par une ancienne
+        confirmation revient à son listing, la réception en garde une copie."""
+        rows = [
+            ["client_ref", "product_ref", "quantity", "lot"],
+            ["C-MOV", "PA-001", 1, "LOT-MOV"],
+        ]
+        listing = self._import(_make_csv(rows), "moved.csv")
+        content = listing.raw_file.content
+        listing.action_confirm()
+        picking = listing.picking_id
+        attachment_model = self.env["ir.attachment"]
+        # L'état laissé par une confirmation d'avant 20.0.2.3.0.
+        attachment_model.search(
+            [("res_model", "=", "stock.picking"), ("res_id", "=", picking.id)]
+        ).unlink()
+        attachment_model.search([
+            ("res_model", "=", "wms.reception.listing"),
+            ("res_id", "=", listing.id),
+            ("res_field", "=", "raw_file"),
+        ]).write({"res_model": "stock.picking", "res_id": picking.id})
+        listing.invalidate_recordset(["raw_file"])
+        self.assertFalse(listing.raw_file)
+
+        restore = self.env["wms.reception.listing"]._wms_restore_moved_raw_files
+        self.assertEqual(restore(), listing)
+        listing.invalidate_recordset(["raw_file"])
+        self.assertEqual(listing.raw_file.content, content)
+        on_picking = attachment_model.search(
+            [("res_model", "=", "stock.picking"), ("res_id", "=", picking.id)]
+        )
+        self.assertEqual(on_picking.mapped("name"), ["moved.csv"])
+        self.assertEqual(on_picking.raw.content, content)
+        # Rejouable : rien ne bouge à la seconde passe.
+        self.assertFalse(restore())
+        self.assertEqual(
+            attachment_model.search_count(
+                [("res_model", "=", "stock.picking"), ("res_id", "=", picking.id)]
+            ),
+            1,
+        )
 
     # ------------------------------------------------------------------
     # Un menu qui porte une action et un enfant n'est plus cliquable

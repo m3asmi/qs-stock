@@ -553,12 +553,12 @@ class WmsReceptionListing(models.Model):
         # être confirmé pendant que celui-ci attendait.
         conflicts = valid_lines._check_db_duplicates(self.owner_id)
         if conflicts:
-            for line, reason in conflicts:
+            for line, rejection in conflicts:
                 line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
-                    {"state": "rejected", "rejection_reason": reason}
+                    {"state": "rejected", **rejection}
                 )
             valid_lines -= self.env["wms.reception.listing.line"].browse(
-                [line.id for line, reason in conflicts]
+                [line.id for line, rejection in conflicts]
             )
         # Raising here would roll the quarantine back and lose the import report.
         if not valid_lines:
@@ -569,9 +569,9 @@ class WmsReceptionListing(models.Model):
                 return self._materialize_listing(valid_lines)
         except IntegrityError:
             conflicts = valid_lines._check_db_duplicates(self.owner_id)
-            for line, reason in conflicts:
+            for line, rejection in conflicts:
                 line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
-                    {"state": "rejected", "rejection_reason": reason}
+                    {"state": "rejected", **rejection}
                 )
             if conflicts:
                 remaining_lines = self.line_ids.filtered(
@@ -834,42 +834,30 @@ class WmsReceptionListing(models.Model):
             # palette donnerait deux affectations (cf. _materialize_pallet_lots).
             lot_names = set(line.lot_name or "" for line in group)
             if len(product_ids) > 1:
-                # Le préfixe est concaténé HORS de ``_()`` (comme ``missing:``,
-                # ``duplicate:`` et ``unknown_product:`` ailleurs dans ce
-                # module) : sinon la traduction du message emporte aussi le
-                # préfixe (ex. « incohérent : » en français) et le compteur
-                # ``inconsistent_count`` ne reconnaît plus la ligne.
-                reason = "inconsistent: " + _(
-                    "pallet '%s' contains multiple products; a pallet "
-                    "can contain only one article."
-                ) % pallet_ref
+                # La clé porte le préfixe ``inconsistent:`` hors traduction :
+                # le compteur ``inconsistent_count`` reconnaît la ligne dans
+                # toutes les langues.
+                rejection = Line._rejection_vals("pallet_several_products", pallet_ref)
             elif len(declared_quantities) > 1:
-                reason = "inconsistent: " + _(
-                    "pallet '%s' has conflicting declared carton totals."
-                ) % pallet_ref
+                rejection = Line._rejection_vals("pallet_conflicting_totals", pallet_ref)
             elif declared_quantities and sum(group.mapped("quantity")) != next(
                 iter(declared_quantities)
             ):
-                reason = "inconsistent: " + _(
-                    "lines for pallet '%(ref)s' sum %(total)s cartons "
-                    "but declared total is %(declared)s (INV-064)."
-                ) % {
-                    "ref": pallet_ref,
-                    "total": sum(group.mapped("quantity")),
-                    "declared": next(iter(declared_quantities)),
-                }
+                rejection = Line._rejection_vals(
+                    "pallet_total_mismatch",
+                    ref=pallet_ref,
+                    total=sum(group.mapped("quantity")),
+                    declared=next(iter(declared_quantities)),
+                )
             elif len(lot_names) > 1 and not accept_multi_lot:
                 # Décision du 11 octobre 2026 : réglage de la société du
                 # listing. Testé en dernier : un groupe déjà incohérent garde
                 # le motif qu'il portait avant ce réglage.
-                reason = "inconsistent: " + _(
-                    "pallet '%s' announces several lots; this company does not "
-                    "accept multi-lot pallets."
-                ) % pallet_ref
+                rejection = Line._rejection_vals("pallet_several_lots", pallet_ref)
             else:
                 continue
             group.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
-                {"state": "rejected", "rejection_reason": reason}
+                {"state": "rejected", **rejection}
             )
 
     def _get_or_create_lot(self, line):

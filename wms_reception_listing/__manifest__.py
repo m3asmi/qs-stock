@@ -1,7 +1,7 @@
 {
     "name": "Reception Listing",
     "summary": "Import du Listing client et rapport d'import",
-    "version": "20.0.2.1.1",
+    "version": "20.0.2.2.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "AGPL-3",

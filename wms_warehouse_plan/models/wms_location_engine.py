@@ -88,24 +88,36 @@ class WmsLocationEngine(models.AbstractModel):
         scan screen blamed the real capacity for levels that each held another
         lot (load test of 28 October 2026).
 
-        The level rule takes part when it refuses a position the real capacity
-        admits: a prefilter survivor (refused by the full level rule), or a
-        position the prefilter removed. Otherwise the capacity alone refuses
-        everything. Runs only when there is no proposal; the removed positions
-        are checked up to the first one the capacity admits.
+        The level rule alone: the level prefilter removes every candidate, or
+        the capacity admits a prefilter survivor (the full level rule refused
+        it). Both rules: the capacity refuses every survivor, and the level rule
+        refused a whole level or a position the capacity admits (a free level
+        keeps only its deepest position). Otherwise the capacity alone. Runs
+        only when there is no proposal; each loop stops at the first position
+        the capacity admits.
         """
         candidates = self.env["stock.location"].search(
             self._wms_hard_filter_domain(pallet)
         )
         survivors = self._wms_level_prefilter(pallet, candidates)
+        level_message = _(
+            "Aucun emplacement compatible %s : la règle d'un seul lot par "
+            "niveau (un niveau ne prend qu'un lot, à la position libre la "
+            "plus profonde accessible depuis l'allée) écarte tous les "
+            "emplacements restants."
+        ) % label
+        if not survivors:
+            return level_message
         # ``super()._wms_post_filter``: the post-filter without the level
         # rule, that is the real capacity.
-        level_refuses = capacity_refuses = False
         for location in survivors:
             if super()._wms_post_filter(pallet, location):
-                level_refuses = True
-            else:
-                capacity_refuses = True
+                return level_message
+
+        def levels(locations):
+            return {(loc.location_id.id, loc.level) for loc in locations if loc.level}
+
+        level_refuses = bool(levels(candidates) - levels(survivors))
         if not level_refuses:
             for location in candidates - survivors:
                 if super()._wms_post_filter(pallet, location):
@@ -113,13 +125,6 @@ class WmsLocationEngine(models.AbstractModel):
                     break
         if not level_refuses:
             return super()._wms_post_filter_empty_message(pallet, label)
-        if not capacity_refuses:
-            return _(
-                "Aucun emplacement compatible %s : la règle d'un seul lot par "
-                "niveau (un niveau ne prend qu'un lot, à la position libre la "
-                "plus profonde accessible depuis l'allée) écarte tous les "
-                "emplacements restants."
-            ) % label
         return _(
             "Aucun emplacement compatible %s : la règle d'un seul lot par "
             "niveau et la capacité réelle (règle de produit de la catégorie "

@@ -189,6 +189,49 @@ class TestLevelSuggestionCost(TransactionCase):
         self.assertIn("capacité réelle", reason)
         self.assertNotIn("un seul lot par niveau", reason)
 
+    def test_no_proposal_reason_names_the_level_rule_when_it_refuses_all(self):
+        """Every level holds another lot and the capacity refuses everything:
+        the level rule removed every candidate, the reason names it."""
+        self._occupy(self.levels)
+        engine_class = type(self.engine)
+        with patch.object(engine_class, "_wms_capacity_allows", return_value=False):
+            reason = self._no_proposal_reason()
+        self.assertIn("un seul lot par niveau", reason)
+
+    def test_no_proposal_reason_names_the_level_rule_for_a_survivor(self):
+        """A pallet of two lots: the full level rule refuses every level. The
+        capacity admits the first level's position and refuses the others:
+        the level rule alone refuses the location the capacity admits."""
+        second_lot = self.env["stock.lot"].create(
+            {"name": "LOT-COST-SECOND", "product_id": self.product.id}
+        )
+        self.pallet.write(
+            {
+                "carton_qty": 2,
+                "lot_line_ids": [(0, 0, {"lot_id": second_lot.id, "carton_qty": 1})],
+            }
+        )
+        first_level = self.levels[0]
+        engine_class = type(self.engine)
+        with patch.object(
+            engine_class,
+            "_wms_capacity_allows",
+            side_effect=lambda pallet, location: location in first_level,
+        ):
+            reason = self._no_proposal_reason()
+        self.assertIn("un seul lot par niveau", reason)
+        self.assertNotIn("capacité réelle", reason)
+
+    def test_no_proposal_reason_names_both_when_whole_levels_are_refused(self):
+        """Some levels hold another lot, the capacity refuses every other
+        position: both rules."""
+        self._occupy(self.levels[:3])
+        engine_class = type(self.engine)
+        with patch.object(engine_class, "_wms_capacity_allows", return_value=False):
+            reason = self._no_proposal_reason()
+        self.assertIn("un seul lot par niveau", reason)
+        self.assertIn("capacité réelle", reason)
+
     def test_no_proposal_reason_names_both_rules(self):
         """Each level keeps only its deepest free position, which the capacity
         refuses; the capacity admits the shallower ones the level rule removed:

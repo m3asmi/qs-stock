@@ -221,21 +221,28 @@ class TestRejectionReasonFrench(ReceptionListingCase):
         self.assertTrue(refused)
         self.assertEqual((line.client_ref, line.product_ref), ("CLI-2", "ZZ-404"))
 
-    def test_a_line_never_moves_to_another_listing(self):
-        """Déplacée vers un listing analysé, la ligne échapperait à la règle."""
-        listing = self._french_listing()
-        listing.action_confirm()
-        line = listing.line_ids.filtered(lambda l: l.client_ref == "CLI-2")
-        other = self._french_listing()
-        self.assertEqual(other.state, "analyzed")
+    def _move_is_refused(self, line, listing):
         refused = False
         try:
-            line.write({"listing_id": other.id})
+            line.write({"listing_id": listing.id})
         except AccessError:
             refused = True
         line.invalidate_recordset()
-        self.assertTrue(refused)
-        self.assertEqual(line.listing_id, listing)
+        return refused
+
+    def test_a_rejected_line_moves_only_between_analyzed_listings(self):
+        """Déplacée, la ligne échapperait à la règle ou changerait un rapport clos."""
+        confirmed = self._french_listing()
+        confirmed.action_confirm()
+        line = confirmed.line_ids.filtered(lambda l: l.client_ref == "CLI-2")
+        analyzed = self._french_listing()
+        self.assertEqual(analyzed.state, "analyzed")
+        self.assertTrue(self._move_is_refused(line, analyzed))
+        self.assertEqual(line.listing_id, confirmed)
+        other_line = analyzed.line_ids.filtered(lambda l: l.client_ref == "CLI-2")
+        self.assertEqual(other_line.state, "rejected")
+        self.assertTrue(self._move_is_refused(other_line, confirmed))
+        self.assertEqual(other_line.listing_id, analyzed)
 
     def test_an_old_english_line_reads_in_french_after_the_upgrade(self):
         listing = self._french_listing(lang="en_US")

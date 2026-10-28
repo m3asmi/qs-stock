@@ -277,10 +277,17 @@ class WmsReceptionListingLine(models.Model):
                 )
             )
         # La règle de la fiche, pour toute écriture : une ligne rejetée ne se
-        # corrige que dans un listing analysé (guide MKZ, fiche A.2).
-        if self.filtered(
-            lambda line: line.state == "rejected" and line.listing_id.state != "analyzed"
-        ) and _BUSINESS_FIELDS.intersection(vals):
+        # corrige que dans un listing analysé (guide MKZ, fiche A.2). Déplacée,
+        # elle doit quitter un listing analysé et entrer dans un autre.
+        rejected = self.filtered(lambda line: line.state == "rejected")
+        listings = rejected.listing_id
+        if "listing_id" in vals:
+            listings |= self.env["wms.reception.listing"].browse(vals["listing_id"])
+        if (
+            rejected
+            and (_BUSINESS_FIELDS | {"listing_id"}).intersection(vals)
+            and listings.filtered(lambda listing: listing.state != "analyzed")
+        ):
             raise AccessError(
                 _("A rejected listing line can only be corrected while its listing is analyzed.")
             )

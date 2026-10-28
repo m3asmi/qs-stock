@@ -28,6 +28,11 @@ _BUSINESS_FIELDS = {
     "missing_lot",
 }
 
+# Ce qu'une ligne rejetée d'un listing qui n'est plus analysé laisse écrire :
+# son détail de motif, réservé au serveur (mise à jour 20.0.2.2.0), qui ne
+# change pas le rapport d'import.
+_CLOSED_REJECTED_WRITABLE = frozenset({"rejection_detail"})
+
 # La catégorie de chaque clé de motif : le préfixe que lisent les compteurs.
 _REJECTION_CODES = {
     "row_not_interpretable": "missing: ",
@@ -277,11 +282,13 @@ class WmsReceptionListingLine(models.Model):
                 )
             )
         # La règle de la fiche, pour toute écriture : une ligne rejetée ne se
-        # corrige que dans un listing analysé (guide MKZ, fiche A.2). Déplacée,
-        # elle doit quitter un listing analysé et entrer dans un autre. Le
-        # verrou du listing, celui de la confirmation, rend l'état lu sûr.
+        # corrige que dans un listing analysé (guide MKZ, fiche A.2). Hors de
+        # là, seule la liste blanche s'écrit, tout autre champ, futur ou lié
+        # stocké (owner_id), est refusé. Déplacée, la ligne doit quitter un
+        # listing analysé et entrer dans un autre. Le verrou du listing, celui
+        # de la confirmation, rend l'état lu sûr.
         rejected = self.filtered(lambda line: line.state == "rejected")
-        if rejected and (_BUSINESS_FIELDS | {"listing_id"}).intersection(vals):
+        if rejected and set(vals) - _CLOSED_REJECTED_WRITABLE:
             listings = rejected.listing_id
             if "listing_id" in vals:
                 listings |= self.env["wms.reception.listing"].browse(vals["listing_id"])

@@ -254,5 +254,5 @@ msgstr "Aucun emplacement ne correspond aux filtres en cours."
 #. module: wms_warehouse_2d
 #. odoo-javascript
 #: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.js:0
-msgid "%(name)s, %(fill)s%%"
-msgstr "%(name)s, %(fill)s %%"
+msgid "%(name)s, %(fill)s%"
+msgstr "%(name)s, %(fill)s %"

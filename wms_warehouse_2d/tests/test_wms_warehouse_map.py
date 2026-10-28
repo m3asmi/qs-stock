@@ -7,6 +7,7 @@ These are Python-only unit tests; JS/OWL behaviour is validated manually
 in Chromium per the task spec (no headless JS test harness available).
 """
 from odoo.tests.common import TransactionCase
+from odoo.tools.translate import code_translations
 
 
 def _wms_category_vals(env):
@@ -677,6 +678,30 @@ class TestWmsWarehouseMap(TransactionCase):
         )
         self.assertIn("19/10/2026", html)
         self.assertNotIn("2026-10-19", html)
+
+    def test_french_tile_label_keeps_the_space_before_percent(self):
+        """« 100 % » sur la case en français, clé du catalogue = texte du code.
+
+        Le libellé de la case est traduit côté navigateur
+        (`cellAriaLabel`, `_t("%(name)s, %(fill)s%")`) : le client reçoit les
+        traductions telles qu'Odoo les lit dans le fr.po du module. Une entrée
+        restée sur l'ancien texte (« %% ») ne correspond à aucune clé, et la
+        case affiche « 100% » sans l'espace français.
+        """
+        messages = {
+            message["id"]: message["string"]
+            for message in code_translations.get_web_translations(
+                "wms_warehouse_2d", "fr_FR"
+            )["messages"]
+        }
+        self.assertEqual(
+            messages.get("%(name)s, %(fill)s%"), "%(name)s, %(fill)s %"
+        )
+        self.assertNotIn(
+            "%(name)s, %(fill)s%%",
+            messages,
+            "l'ancien texte du libellé n'est plus dans le code : son entrée est morte",
+        )
 
     def test_stock_outside_packages_never_shows_as_empty(self):
         """Un emplacement plafonne mais rempli hors colis ne doit pas verdir.

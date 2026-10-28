@@ -290,19 +290,20 @@ class TestPutawayProof(TransactionCase):
         self.option_group.is_manual_confirm = True
         picking = self._putaway()
         screen = self._screen(picking)
+        # The deepest bin of the empty level: the one the level rule takes.
         with (
-            patch.object(self.engine_class, "suggest_locations", return_value=self.p01),
+            patch.object(self.engine_class, "suggest_locations", return_value=self.p03),
             patch.object(self.engine_class, "explain", return_value="proposée"),
         ):
             self._read(screen, self.package.name)
             # Le rangement interne armé montre la proposition.
-            self.assertEqual(screen.wms_suggested_location_id, self.p01)
+            self.assertEqual(screen.wms_suggested_location_id, self.p03)
             self.assertEqual(screen.wms_suggestion_reason, "proposée")
             screen.action_wms_use_suggestion()
-        self.assertEqual(screen.location_dest_id, self.p01)
+        self.assertEqual(screen.location_dest_id, self.p03)
         screen.product_qty = 50
         self.assertTrue(screen.action_confirm(), screen.message)
-        self._assert_proven_and_validated(picking, self.p01)
+        self._assert_proven_and_validated(picking, self.p03)
 
     def test_no_suggestion_on_an_unarmed_internal_transfer(self):
         self._require_enforce()

@@ -359,6 +359,30 @@ msgstr ""
 #. module: wms_warehouse_plan
 #. odoo-python
 #: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid ""
+"Pallet %(pallet)s carries several lots (%(lots)s): a plan level holds one lot "
+"only. Store it in a relay zone or at a location chosen by hand outside the "
+"plan."
+msgstr ""
+"La palette %(pallet)s porte plusieurs lots (%(lots)s) : un niveau du plan ne "
+"garde qu'un seul lot. Rangez-la dans une zone relais ou à un emplacement "
+"choisi à la main hors du plan."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid ""
+"Position %(position)s is taken or can no longer be reached from the corridor "
+"of level %(level)s: scan the level label, or have the control sheet retain "
+"another location."
+msgstr ""
+"La position %(position)s est prise ou n'est plus accessible depuis l'allée "
+"du niveau %(level)s : scannez l'étiquette du niveau, ou faites retenir un "
+"autre emplacement à la fiche de contrôle."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
 msgid "none"
 msgstr "aucun"
 

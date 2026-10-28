@@ -2,6 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 
 from odoo import _, api, models
+from odoo.exceptions import UserError
 
 
 class WmsLocationEngine(models.AbstractModel):
@@ -18,6 +19,61 @@ class WmsLocationEngine(models.AbstractModel):
         return super()._wms_base_domain() + [
             ("wms_inactive_reason", "=", False)
         ]
+
+    @api.model
+    def _wms_post_filter(self, pallet, candidates):
+        """A level bin survives only as the bin the level scan would choose
+        for the pallet's goods (decision of 15 October 2026)."""
+        candidates = super()._wms_post_filter(pallet, candidates)
+        choices = {}
+        return candidates.filtered(
+            lambda loc: not self._wms_level_rejection_reason(pallet, loc, choices)
+        )
+
+    @api.model
+    def _wms_level_rejection_reason(self, pallet, location, choices=None):
+        """Why the level rule refuses ``location`` for ``pallet``, or ``""``.
+
+        ``choices`` caches each level's answer within one filtering pass.
+        """
+        Location = self.env["stock.location"]
+        level_bins = Location._wms_level_of(location)
+        if not level_bins:
+            return ""
+        key = (location.location_id.id, location.level)
+        if choices is None or key not in choices:
+            try:
+                answer = Location._wms_level_choice(
+                    level_bins,
+                    pallet.owner_id,
+                    pallet.product_id,
+                    pallet.lot_id,
+                    pallet=pallet,
+                )
+            except UserError as error:
+                answer = error.args[0]
+            if choices is not None:
+                choices[key] = answer
+        else:
+            answer = choices[key]
+        if answer == location:
+            return ""
+        if isinstance(answer, str):
+            return answer
+        return _(
+            "le niveau %(level)s prend cette palette en %(position)s, la "
+            "position la plus profonde accessible depuis l'allée",
+            level=Location._wms_level_label(answer),
+            position=answer.display_name,
+        )
+
+    @api.model
+    def _wms_rejection_reasons(self, pallet, location):
+        reasons = super()._wms_rejection_reasons(pallet, location)
+        level_reason = self._wms_level_rejection_reason(pallet, location)
+        if level_reason:
+            reasons.append(level_reason)
+        return reasons
 
     @api.model
     def _wms_sanitary_domain(self, pallet):

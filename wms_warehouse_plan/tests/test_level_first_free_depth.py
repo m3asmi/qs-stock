@@ -75,6 +75,16 @@ class TestLevelFirstFreeDepth(TransactionCase):
         cls.other_lot = cls.env["stock.lot"].create(
             {"name": "LOT-LEVEL-B", "product_id": cls.product.id}
         )
+        cls.pallet = cls.env["wms.pallet"].create(
+            {
+                "owner_id": cls.owner.id,
+                "product_id": cls.product.id,
+                "sanitary_category_id": category.id,
+                "dimension_id": cls.env.ref("wms_pallet.pallet_dimension_euro").id,
+                "carton_qty": 1,
+                "lot_line_ids": [(0, 0, {"lot_id": cls.lot.id, "carton_qty": 1})],
+            }
+        )
 
     def _store(self, location, product=None, lot=None, owner=None):
         self.Quant._update_available_quantity(
@@ -199,3 +209,82 @@ class TestLevelFirstFreeDepth(TransactionCase):
         self.p01.wms_inactive_reason = "maintenance"
         with self.assertRaises(UserError):
             self._choose()
+
+    # ------------------------------------------------------------------
+    # The proposal follows the same rules (replay of 28 October 2026)
+    # ------------------------------------------------------------------
+
+    def _proposed_in_level(self):
+        proposed = self.env["wms.location.engine"].suggest_locations(
+            self.pallet, limit=20
+        )
+        return proposed & self.level
+
+    def test_the_proposal_on_an_empty_level_is_the_wall_position(self):
+        self.assertEqual(self._proposed_in_level(), self.p04)
+
+    def test_no_bin_behind_an_occupied_one_is_proposed(self):
+        self._store(self.p02)
+        self.assertEqual(self._proposed_in_level(), self.p01)
+        self.assertIn(
+            "LV-R01-E1",
+            self.env["wms.location.engine"].explain(self.pallet, self.p03),
+        )
+
+    def test_a_level_holding_other_goods_proposes_nothing(self):
+        self._store(self.p01, product=self.other_product, lot=self.env["stock.lot"])
+        self.assertFalse(self._proposed_in_level())
+        self.assertIn(
+            self.other_product.display_name,
+            self.env["wms.location.engine"].explain(self.pallet, self.p04),
+        )
+
+    def test_a_depth_zero_bin_beside_the_level_lets_no_bin_through(self):
+        # Read first, a bin outside the lane must not answer for the level.
+        self.p01.copy({"name": "LV-R01-E1-P00", "wms_depth_position": 0})
+        self._store(self.p02)
+        self.assertEqual(self._proposed_in_level(), self.p01)
+
+    def _two_lot_pallet(self):
+        return self.pallet.copy(
+            {
+                "lot_line_ids": [
+                    (0, 0, {"lot_id": self.lot.id, "carton_qty": 1}),
+                    (0, 0, {"lot_id": self.other_lot.id, "carton_qty": 1}),
+                ],
+                "carton_qty": 2,
+            }
+        )
+
+    def test_a_pallet_of_several_lots_is_refused_on_every_level(self):
+        # Rule (i), 28 October 2026: one level, one lot, even on an empty
+        # level and even when one of its lots is already there.
+        self._store(self.p04)
+        pallet = self._two_lot_pallet()
+        engine = self.env["wms.location.engine"]
+        proposed = engine.suggest_locations(pallet, limit=20)
+        self.assertFalse(proposed & self.level)
+        self.assertFalse(proposed & self.Location._wms_level_bins("LV-R01-E2"))
+        reason = engine.explain(pallet, self.p03)
+        self.assertIn(self.other_lot.name, reason)
+        with self.assertRaises(UserError) as caught:
+            self.Location._wms_first_free_depth(
+                self.level, self.owner, self.product, self.lot, pallet=pallet
+            )
+        self.assertIn(pallet.name, str(caught.exception))
+
+    def test_a_pallet_whose_other_lots_are_used_up_is_single_lot(self):
+        pallet = self._two_lot_pallet()
+        pallet.lot_line_ids.filtered(
+            lambda line: line.lot_id == self.other_lot
+        ).residual_carton_qty = 0
+        self.assertEqual(
+            self.Location._wms_first_free_depth(
+                self.level, self.owner, self.product, self.lot, pallet=pallet
+            ),
+            self.p04,
+        )
+
+    def test_a_level_with_its_corridor_bin_taken_proposes_nothing(self):
+        self._store(self.p01)
+        self.assertFalse(self._proposed_in_level())

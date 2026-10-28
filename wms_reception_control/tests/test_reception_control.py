@@ -1693,6 +1693,26 @@ class TestReceptionControl(TransactionCase):
             "Le métier exige les trois meilleurs emplacements, pas le premier",
         )
 
+    def test_no_candidate_clears_the_previous_suggestion(self):
+        """Recette du 28 octobre 2026 : le niveau proposé hier ne prend plus la
+        palette ; « Suggérer » ne laisse pas l'ancienne position affichée."""
+        if "wms.location.engine" not in self.env:
+            self.skipTest("wms_location_engine absent de cette installation")
+        line = self._add_line(self._make_control())
+        stale = self._make_compatible_location("Ancienne proposition")
+        line.write(
+            line._wms_suggestion_values(self._StubEngine, line.pallet_id, [stale])
+        )
+        engine = self.env["wms.location.engine"]
+        self.patch(
+            type(engine),
+            "suggest_locations",
+            lambda self_engine, pallet, limit=5: self.env["stock.location"],
+        )
+        line.action_suggest_location()
+        self.assertFalse(line.suggested_location_id)
+        self.assertFalse(line.suggested_capacity)
+
     # ------------------------------------------------------------------
     # Le fil d'ariane doit nommer la ligne, pas le modèle
     # ------------------------------------------------------------------

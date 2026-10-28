@@ -51,6 +51,9 @@ class WmsReceptionListingLine(models.Model):
         index=True,
         check_company=True,
     )
+    # La correction d'une ligne ouverte seule suit celle de l'onglet du
+    # listing : une ligne rejetée, tant que le listing est analysé.
+    listing_state = fields.Selection(related="listing_id.state", string="Listing Status")
     company_id = fields.Many2one(
         related="listing_id.company_id", store=True, readonly=True, index=True,
     )

@@ -706,6 +706,11 @@ msgid "Rejection Code and Reason"
 msgstr "Motif de rejet (code)"
 
 #. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__listing_state
+msgid "Listing Status"
+msgstr "État du listing"
+
+#. module: wms_reception_listing
 #. odoo-python
 #: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
 msgid "Missing data: "

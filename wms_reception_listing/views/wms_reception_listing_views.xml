@@ -262,18 +262,19 @@
             <form string="Reception Listing Line" create="0" delete="0">
                 <sheet>
                     <group>
+                        <field name="listing_state" invisible="1"/>
                         <field name="listing_id" readonly="1"/>
                         <field name="state" readonly="1"/>
                         <field name="rejection_message" invisible="not rejection_message"/>
                         <field name="wms_warning" invisible="not wms_warning"/>
-                        <field name="client_ref"/>
-                        <field name="product_ref"/>
+                        <field name="client_ref" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
+                        <field name="product_ref" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
                         <field name="product_id" readonly="1"/>
-                        <field name="quantity"/>
-                        <field name="pallet_ref"/>
-                        <field name="cartons_per_pallet"/>
-                        <field name="lot_name"/>
-                        <field name="expiry_date"/>
+                        <field name="quantity" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
+                        <field name="pallet_ref" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
+                        <field name="cartons_per_pallet" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
+                        <field name="lot_name" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
+                        <field name="expiry_date" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
                         <field name="pallet_id" readonly="1"/>
                     </group>
                 </sheet>

@@ -8,6 +8,8 @@ enregistré, que les compteurs du listing lisent ; seul l'affichage change.
 """
 from datetime import date
 
+from odoo.tests import Form
+
 from ..models.security import SERVER_GUARD, SERVER_GUARD_CONTEXT_KEY
 from .common import ReceptionListingCase, make_csv
 
@@ -112,3 +114,28 @@ class TestRejectionReasonFrench(ReceptionListingCase):
                 arch = Line.get_view(view_type=view_type)["arch"]
                 self.assertNotIn('name="rejection_reason"', arch, view_type)
                 self.assertIn('name="rejection_message"', arch, view_type)
+
+    def _line_form(self, line):
+        return Form(
+            line, view="wms_reception_listing.wms_reception_listing_line_view_form"
+        )
+
+    def test_rejected_line_is_corrected_while_its_listing_is_analyzed(self):
+        listing = self._french_listing()
+        line = listing.line_ids.filtered(lambda l: l.client_ref == "CLI-2")
+        with self._line_form(line) as form:
+            form.product_ref = "PA-001"
+        self.assertEqual(line.product_ref, "PA-001")
+
+    def test_confirmed_listing_lines_cannot_be_changed_from_their_form(self):
+        """Le rapport d'import d'un listing confirmé ne change plus (fiche A.2)."""
+        listing = self._french_listing()
+        listing.action_confirm()
+        self.assertNotEqual(listing.state, "analyzed")
+        line = listing.line_ids.filtered(lambda l: l.client_ref == "CLI-2")
+        self.assertEqual(line.state, "rejected")
+        form = self._line_form(line)
+        for name in ("client_ref", "product_ref", "quantity", "pallet_ref",
+                     "cartons_per_pallet", "lot_name", "expiry_date"):
+            with self.assertRaises(AssertionError, msg=name):
+                setattr(form, name, False)

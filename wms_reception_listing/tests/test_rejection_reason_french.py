@@ -6,8 +6,11 @@ Recette MKZ (guide, parties A) : l'onglet « Lignes à corriger » montrait
 « missing:référence client obligatoire. ». Le code reste dans le motif
 enregistré, que les compteurs du listing lisent ; seul l'affichage change.
 """
+import importlib.util
 from datetime import date
+from pathlib import Path
 
+from odoo.exceptions import AccessError
 from odoo.tests import Form
 
 from ..models.security import SERVER_GUARD, SERVER_GUARD_CONTEXT_KEY
@@ -19,6 +22,18 @@ HEADER = [
 ]
 DLC = date(2027, 1, 31)
 CODES = ("missing:", "duplicate:", "unknown_product:", "inconsistent:")
+_POST_MIGRATE = (
+    Path(__file__).parents[1] / "migrations" / "20.0.2.2.0" / "post-migrate.py"
+)
+
+
+def _post_migrate(cr):
+    spec = importlib.util.spec_from_file_location(
+        "wms_reception_listing_post_migrate_2_2", _POST_MIGRATE
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.migrate(cr, "20.0.2.1.0")
 
 
 class TestRejectionReasonFrench(ReceptionListingCase):
@@ -188,3 +203,56 @@ class TestRejectionReasonFrench(ReceptionListingCase):
                      "cartons_per_pallet", "lot_name", "expiry_date"):
             with self.assertRaises(AssertionError, msg=name):
                 setattr(form, name, False)
+
+    def test_a_confirmed_listing_line_is_refused_on_the_server(self):
+        """La règle de la fiche vaut pour toute écriture, pas seulement le formulaire."""
+        listing = self._french_listing()
+        listing.action_confirm()
+        line = listing.line_ids.filtered(lambda l: l.client_ref == "CLI-2")
+        self.assertEqual(line.state, "rejected")
+        refused = False
+        # Lu après un try/except nu : un assertRaises rejouerait son point de
+        # sauvegarde et cacherait une écriture partielle.
+        try:
+            line.write({"client_ref": "CHANGED", "product_ref": "PA-001"})
+        except AccessError:
+            refused = True
+        line.invalidate_recordset()
+        self.assertTrue(refused)
+        self.assertEqual((line.client_ref, line.product_ref), ("CLI-2", "ZZ-404"))
+
+    def test_an_old_english_line_reads_in_french_after_the_upgrade(self):
+        listing = self._french_listing(lang="en_US")
+        rejected = listing.line_ids.filtered(lambda l: l.state == "rejected")
+        guard = {SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+        rejected.with_context(**guard).write({"rejection_detail": False})
+        # Le texte tel que l'import l'enregistrait avant : code sans espace.
+        rejected.filtered(lambda l: not l.client_ref).with_context(**guard).write(
+            {"rejection_reason": "missing:client reference is required."}
+        )
+        rejected.filtered(lambda l: l.client_ref == "CLI-3").with_context(
+            **guard
+        ).write({"rejection_reason": "duplicate: typed by hand."})
+        self.env.flush_all()
+        _post_migrate(self.env.cr)
+        rejected.invalidate_recordset()
+        by_ref = {
+            line.client_ref or "": line.rejection_message
+            for line in rejected.with_context(lang="fr_FR")
+        }
+        self.assertEqual(by_ref[""], "Donnée manquante : référence client obligatoire.")
+        self.assertEqual(
+            by_ref["CLI-2"],
+            "Article inconnu : article 'ZZ-404' absent du catalogue (la "
+            "catégorie ONSSA est obligatoire et ne peut pas être déduite).",
+        )
+        self.assertEqual(
+            by_ref["CT-1"],
+            "Incohérence : la palette 'PAL-CT' présente des totaux de cartons "
+            "déclarés contradictoires.",
+        )
+        # Aucun modèle ne correspond : la ligne garde son texte.
+        self.assertEqual(by_ref["CLI-3"], "Doublon : typed by hand.")
+        self.assertFalse(
+            rejected.filtered(lambda l: l.client_ref == "CLI-3").rejection_detail
+        )

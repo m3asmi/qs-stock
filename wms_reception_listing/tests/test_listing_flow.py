@@ -138,6 +138,32 @@ class TestListingFlow(ReceptionListingCase):
         self.assertTrue(listing.picking_id)
         self.assertEqual(len(pallets.package_id), 2, "un colis par palette")
 
+    def test_confirmed_listing_keeps_its_file_and_reception_gets_a_copy(self):
+        """Le fichier d'origine reste sur le listing confirmé, et la réception
+        en montre une copie à ses lecteurs habituels (guide MKZ, listing, étape 5).
+        """
+        self._sample_products()
+        listing = self._import_as_operator()
+        original = listing.raw_file.content
+        listing.action_confirm()
+        self.assertEqual(listing.state, "confirmed")
+        # Relu depuis la base, comme au rechargement du formulaire.
+        listing.invalidate_recordset(["raw_file"])
+        self.assertTrue(listing.raw_file, "le listing garde son fichier d'origine")
+        self.assertEqual(listing.raw_file.content, original)
+        attachments = self.op_env["ir.attachment"].search(
+            [
+                ("res_model", "=", "stock.picking"),
+                ("res_id", "=", listing.picking_id.id),
+            ]
+        )
+        self.assertEqual(
+            len(attachments), 1, "la réception montre le fichier dans ses pièces jointes"
+        )
+        self.assertFalse(attachments.res_field)
+        self.assertEqual(attachments.name, "exemple_listing_reception.xlsx")
+        self.assertEqual(attachments.raw.content, original, "le magasinier lit la copie")
+
     # ------------------------------------------------------------------
     # Réception annulée (décision du 11 octobre 2026)
     # ------------------------------------------------------------------

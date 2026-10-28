@@ -1,5 +1,6 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
+import logging
 import math
 
 from odoo import _, api, fields, models
@@ -8,6 +9,8 @@ from psycopg2 import IntegrityError
 
 from .limits import check_file_size
 from .security import SERVER_GUARD, SERVER_GUARD_CONTEXT_KEY, has_server_guard
+
+_logger = logging.getLogger(__name__)
 
 
 class WmsReceptionListing(models.Model):
@@ -720,7 +723,7 @@ class WmsReceptionListing(models.Model):
             )
 
     def _finalize_materialization(self):
-        """Create the forecast receipt, transfer the source file, and confirm."""
+        """Create the forecast receipt, copy the source file to it, and confirm."""
         self.ensure_one()
         # Réception prévisionnelle : brouillon entrant, sans mouvement de stock
         # (la création des palettes se suffit ; TASK-062 liera le contrôle
@@ -733,24 +736,93 @@ class WmsReceptionListing(models.Model):
         if "picking_id" in pallets._fields:
             pallets._wms_link_reception(picking)
         self._create_expected_moves(picking, pallets)
-        # Attache le fichier d'origine (règle : « le document d'origine
-        # est attaché à la réception »).
-        if self.raw_file:
-            attachment = self.env["ir.attachment"].search(
-                [("res_model", "=", "wms.reception.listing"),
-                 ("res_id", "=", self.id), ("res_field", "=", "raw_file"),
-                 ("type", "=", "binary")], limit=1
-            )
-            if attachment:
-                attachment.write(
-                    {
-                        "res_model": "stock.picking",
-                        "res_id": picking.id,
-                    }
-                )
+        self._attach_raw_file_to_picking(picking)
         self.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
             {"state": "confirmed", "picking_id": picking.id}
         )
+
+    def _attach_raw_file_to_picking(self, picking):
+        """Attach a copy of the original file to the reception.
+
+        Rule: « le document d'origine est attaché à la réception ». The
+        listing keeps its own file (« Fichier d'origine »): a binary field is
+        read on its own model only (``res_model``/``res_field``/``res_id``).
+        The reception gets a plain attachment (no ``res_field``), listed with
+        its attachments and readable by whoever reads the reception.
+        """
+        self.ensure_one()
+        attachment = self.env["ir.attachment"].search(
+            [
+                ("res_model", "=", self._name),
+                ("res_id", "=", self.id),
+                ("res_field", "=", "raw_file"),
+                ("type", "=", "binary"),
+            ],
+            limit=1,
+        )
+        if not attachment:
+            return self.env["ir.attachment"]
+        return attachment.copy(
+            {
+                "name": self.filename or attachment.name,
+                "res_model": "stock.picking",
+                "res_id": picking.id,
+                "res_field": False,
+            }
+        )
+
+    @api.model
+    def _wms_restore_moved_raw_files(self):
+        """Give listings back the original file an older confirmation moved.
+
+        Before 20.0.2.3.0, confirming moved the ``raw_file`` attachment to the
+        reception and kept its ``res_field``: the listing lost its file and
+        the reception could not show it. ``stock.picking`` has no
+        ``raw_file`` field, so such an attachment can only come from that
+        move. It goes back to its listing, and the reception gets its copy.
+        A reception that is not the picking of exactly one listing, or a
+        listing that has a file again, is left as it is and logged.
+        Rerunnable: a restored attachment no longer matches.
+        """
+        attachment_model = self.env["ir.attachment"]
+        moved = attachment_model.search(
+            [
+                ("res_model", "=", "stock.picking"),
+                ("res_field", "=", "raw_file"),
+                ("type", "=", "binary"),
+            ]
+        )
+        if not moved:
+            return self.browse()
+        listings = self.search([("picking_id", "in", moved.mapped("res_id"))])
+        listings_by_picking = {}
+        for listing in listings:
+            listings_by_picking.setdefault(listing.picking_id.id, []).append(listing)
+        with_file = set(
+            attachment_model.search(
+                [
+                    ("res_model", "=", self._name),
+                    ("res_field", "=", "raw_file"),
+                    ("res_id", "in", listings.ids),
+                ]
+            ).mapped("res_id")
+        )
+        restored = self.browse()
+        for attachment in moved:
+            owners = listings_by_picking.get(attachment.res_id, [])
+            if len(owners) != 1 or owners[0].id in with_file:
+                _logger.warning(
+                    "wms_reception_listing: attachment %s of reception %s left "
+                    "in place (%s listing(s) for it, or the listing has a file)",
+                    attachment.id, attachment.res_id, len(owners),
+                )
+                continue
+            listing = owners[0]
+            attachment.write({"res_model": self._name, "res_id": listing.id})
+            listing._attach_raw_file_to_picking(listing.picking_id)
+            with_file.add(listing.id)
+            restored |= listing
+        return restored
 
     def _create_expected_moves(self, picking, pallets):
         """La réception montre ce qu'elle attend dès la confirmation.

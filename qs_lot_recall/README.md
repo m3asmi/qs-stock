@@ -2,10 +2,10 @@
 
 Traceability of a lot for a recall: the traceability dossier of a lot assembled on the server
 and kept, the lots of a transfer, the lots exposed in a location over a period (put on hold at
-once through `qs_lot_hold`), lots with done moves protected from deletion, the alert on a
-risk with its notification, before or without any recall (CM-13, MA-4), and the recall itself:
-its lots blocked, returns, destructions at customers, unrecovered quantities, costs and
-closing (CM-13, MA-3).
+once through `qs_lot_hold`), lots with done moves and done moves protected from deletion, the
+alert on a risk with its notification, before or without any recall (CM-13, MA-4), and the
+recall itself: its lots blocked, returns, destructions at customers, unrecovered quantities,
+costs and closing (CM-13, MA-3).
 
 Depends on `qs_lot_hold` only (so on `stock`, `mail` and `product_expiry`): no `mrp`, `sale`
 nor `account`. Out of this module: manufacturing orders, work orders and work centres in the
@@ -102,13 +102,28 @@ results are written by the search only, without the caller's `default_*` context
 other creation or change of a line is refused, a line's links showing the names of the records
 it points to.
 
-## Lots with done moves (CM-15)
+## Lots and done moves kept (CM-15, MA-2)
 
-A lot carrying a done move line is never deleted, whoever asks, the stock manager, the
-administrator and the superuser included. Odoo refuses only while a quant holds the lot; once a
-lot received and entirely returned to its supplier has its zero quants cleaned
-(`stock.quant._unlink_zero_quants`), Odoo would delete it and its done lines would lose their
-lot. A lot created by mistake, without a done move, is deleted as before, with its dossiers.
+Until the retention engine (`qs_dms_retention`, lot 2) brings dated durations, a validated
+record is never deleted, whoever asks, the stock manager, the administrator and the superuser
+included: so nothing under the five years of MA-2 is. Archiving stays allowed.
+
+- **Lot.** A lot carrying a done move line is never deleted. Odoo refuses only while a quant
+  holds the lot; once a lot received and entirely returned to its supplier has its zero quants
+  cleaned (`stock.quant._unlink_zero_quants`), Odoo would delete it and its done lines would
+  lose their lot. A lot created by mistake, without a done move, is deleted as before, with its
+  dossiers.
+- **Done move.** A done move is never deleted. Odoo held it only while it kept a done line or a
+  chained move: the move of a done line can be changed, after which the move could be deleted.
+- **Done move line.** Odoo already refuses it.
+- **Product.** Odoo deletes a product's moves and move lines with it (`ondelete="cascade"`),
+  in the database, past every check above: an input without lot whose quants are back to zero
+  and cleaned lost its receipts that way. Here the database refuses to delete a product that
+  any move or move line points to, draft or cancelled too (`ondelete="restrict"`): archive it
+  instead, as Odoo's message says. A variant dropped by an attribute change is archived.
+
+Manufacturing orders are kept by `qs_lot_recall_mrp`. Modifying a validated record (undoing a
+done manufacturing order, writing a done move's state) is not covered here.
 
 ## Alert (`qs.lot.recall.alert`, CM-13)
 

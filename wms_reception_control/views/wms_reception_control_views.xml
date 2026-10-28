@@ -98,6 +98,9 @@
                                            decoration-success="line_status == 'conform'"
                                            decoration-warning="line_status in ('to_complete', 'with_reserve')"
                                            decoration-danger="line_status == 'non_conform'"/>
+                                    <!-- Ce qui manque à une ligne « À compléter ». -->
+                                    <field name="missing_reason" class="text-warning"
+                                           invisible="line_status != 'to_complete'"/>
                                 </list>
                                 <form string="Control Line">
                                     <group>

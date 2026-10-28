@@ -77,9 +77,14 @@
                      invisible="wms_reception_next_step != 'control'">
                     <strong>Étape suivante :</strong> à l'arrivée du camion,
                     cliquez sur « Enregistrer l'arrivée » et saisissez
-                    l'immatriculation. La fiche de contrôle s'ouvre déjà remplie
-                    des palettes annoncées par le listing : corrigez seulement
-                    ce qui diffère.
+                    l'immatriculation.
+                    <span invisible="not wms_reception_listing_id">La fiche de
+                    contrôle s'ouvre déjà remplie des palettes annoncées par le
+                    listing : corrigez seulement ce qui diffère.</span>
+                    <!-- Arrivage non annoncé, saisi à la main : rien à reprendre. -->
+                    <span invisible="wms_reception_listing_id">Cette réception n'a
+                    pas de listing : la fiche de contrôle s'ouvre vide, ajoutez une
+                    ligne par palette reçue.</span>
                 </div>
                 <div class="alert alert-info mb-0" role="status"
                      invisible="wms_reception_next_step != 'finish_control'">

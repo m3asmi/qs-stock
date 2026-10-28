@@ -1013,6 +1013,13 @@ msgstr "valeur négative interdite pour : %s."
 
 #. module: wms_reception_listing
 #. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "A rejected listing line can only be corrected while its listing is analyzed."
+msgstr ""
+"Une ligne rejetée ne se corrige que tant que son listing est analysé."
+
+#. module: wms_reception_listing
+#. odoo-python
 #: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
 msgid "product reference is required."
 msgstr "référence article obligatoire."

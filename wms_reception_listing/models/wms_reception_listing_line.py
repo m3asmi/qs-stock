@@ -1,9 +1,11 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
+import re
+
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
-from .security import has_server_guard
+from .security import SERVER_GUARD, SERVER_GUARD_CONTEXT_KEY, has_server_guard
 
 
 _BUSINESS_FIELDS = {
@@ -43,6 +45,30 @@ _REJECTION_CODES = {
     "pallet_total_mismatch": "inconsistent: ",
     "pallet_several_lots": "inconsistent: ",
 }
+
+
+def _template_pattern(template):
+    """Le motif rendu par ``template``, ses arguments en groupes."""
+    regex = ""
+    for part in re.split(r"(%s|%\(\w+\)s)", template):
+        if part == "%s":
+            regex += "(.+)"
+        elif part.startswith("%("):
+            regex += "(?P<%s>.+)" % part[2:-2]
+        else:
+            regex += re.escape(part)
+    return re.compile(regex, re.DOTALL)
+
+
+def _match_rejection(reason, patterns):
+    """La clé et les arguments d'un motif enregistré, ou rien."""
+    for key, code, pattern in patterns:
+        if not reason.startswith(code):
+            continue
+        match = pattern.fullmatch(reason[len(code):].lstrip())
+        if match:
+            return {"key": key, "args": match.groupdict() or list(match.groups())}
+    return False
 
 
 class WmsReceptionListingLine(models.Model):
@@ -250,6 +276,14 @@ class WmsReceptionListingLine(models.Model):
                     "Only rejected lines may be corrected and requalified."
                 )
             )
+        # La règle de la fiche, pour toute écriture : une ligne rejetée ne se
+        # corrige que dans un listing analysé (guide MKZ, fiche A.2).
+        if self.filtered(
+            lambda line: line.state == "rejected" and line.listing_id.state != "analyzed"
+        ) and _BUSINESS_FIELDS.intersection(vals):
+            raise AccessError(
+                _("A rejected listing line can only be corrected while its listing is analyzed.")
+            )
         # Corriger une ligne en quarantaine ne peut pas y écrire un négatif.
         for field in self._negative_value_labels():
             if (vals.get(field) or 0) < 0:
@@ -366,6 +400,32 @@ class WmsReceptionListingLine(models.Model):
             "rejection_reason": _REJECTION_CODES[key] + text,
             "rejection_detail": detail,
         }
+
+    @api.model
+    def _wms_rebuild_rejection_details(self):
+        """Donne son détail à un motif enregistré avant lui (mise à jour 20.0.2.2.0).
+
+        Le texte est comparé aux modèles rendus en anglais, la langue des
+        imports d'avant ; un motif qu'aucun modèle ne décrit garde son texte.
+        """
+        patterns = [
+            (key, _REJECTION_CODES[key].strip(), _template_pattern(template))
+            for key, template in self.with_context(lang="en_US")._rejection_templates().items()
+        ]
+        lines = self.search([
+            ("state", "=", "rejected"),
+            ("rejection_reason", "!=", False),
+            ("rejection_detail", "=", False),
+        ])
+        rebuilt = self.browse()
+        for line in lines:
+            detail = _match_rejection(line.rejection_reason, patterns)
+            if detail:
+                line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
+                    {"rejection_detail": detail}
+                )
+                rebuilt |= line
+        return rebuilt
 
     @api.depends("lot_name", "client_ref")
     def _compute_duplicate_keys(self):

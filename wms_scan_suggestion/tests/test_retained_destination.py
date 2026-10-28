@@ -97,7 +97,7 @@ class TestRetainedDestination(TransactionCase):
 
     def test_the_location_retained_by_the_control_sheet_is_proposed(self):
         """PAL-00012 : la fiche retient une position, l'écran la propose."""
-        suggest = patch.object(self.engine_class, "suggest_locations")
+        suggest = patch.object(self.engine_class, "suggest_location_with_reason")
         with self._retained_hook(self.retained, RETAINED_REASON) as hook, suggest as engine:
             wizard = self._wizard()
             self.assertEqual(wizard.wms_suggested_location_id, self.retained)
@@ -108,11 +108,12 @@ class TestRetainedDestination(TransactionCase):
     def test_without_a_retained_location_the_engine_proposes(self):
         engine_choice = self._position("engine", "mixed")
         suggest = patch.object(
-            self.engine_class, "suggest_locations", return_value=engine_choice
+            self.engine_class,
+            "suggest_location_with_reason",
+            return_value=(engine_choice, "Classement"),
         )
-        explain = patch.object(self.engine_class, "explain", return_value="Classement")
         empty = self.env["stock.location"]
-        with self._retained_hook(empty, False), suggest, explain:
+        with self._retained_hook(empty, False), suggest:
             wizard = self._wizard()
             self.assertEqual(wizard.wms_suggested_location_id, engine_choice)
             self.assertEqual(wizard.wms_suggestion_reason, "Classement")
@@ -123,14 +124,16 @@ class TestRetainedDestination(TransactionCase):
         seen = []
         engine_class = self.engine_class
 
-        def suggest(engine, pallet, limit=None):
+        def suggest(engine, pallet):
             seen.append(engine.env.context.get("wms_warehouse_id"))
-            return self.env["stock.location"]
+            return self.env["stock.location"], False
 
-        explain = patch.object(engine_class, "explain", return_value=False)
         with self._retained_hook(self.env["stock.location"], False), patch.object(
-            engine_class, "suggest_locations", autospec=True, side_effect=suggest
-        ), explain:
+            engine_class,
+            "suggest_location_with_reason",
+            autospec=True,
+            side_effect=suggest,
+        ):
             self._wizard().wms_suggested_location_id  # noqa: B018
         self.assertEqual(seen, [self.stock.warehouse_id.id])
 

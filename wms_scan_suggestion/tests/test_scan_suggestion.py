@@ -54,10 +54,13 @@ class TestScanSuggestion(TransactionCase):
 
     def _patched_engine(self):
         suggest = patch.object(
-            self.engine_class, "suggest_locations", return_value=self.target
+            self.engine_class,
+            "suggest_location_with_reason",
+            return_value=(self.target, "zone réservée au client"),
         )
+        # The screen asks the engine once: no second ``explain``.
         explain = patch.object(
-            self.engine_class, "explain", return_value="zone réservée au client"
+            self.engine_class, "explain", side_effect=AssertionError("explain")
         )
         return suggest, explain
 

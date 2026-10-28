@@ -24,11 +24,63 @@ class WmsLocationEngine(models.AbstractModel):
     def _wms_post_filter(self, pallet, candidates):
         """A level bin survives only as the bin the level scan would choose
         for the pallet's goods (decision of 15 October 2026)."""
+        candidates = self._wms_level_prefilter(pallet, candidates)
         candidates = super()._wms_post_filter(pallet, candidates)
         choices = {}
         return candidates.filtered(
             lambda loc: not self._wms_level_rejection_reason(pallet, loc, choices)
         )
+
+    @api.model
+    def _wms_level_prefilter(self, pallet, candidates):
+        """Drop, for the whole window at once, the level bins the level rule
+        refuses for sure: not the deepest reachable free bin of their level,
+        or in a level that stores other goods than the pallet's.
+
+        The per-position capacity checks cost several queries each; without
+        this pass a warehouse full of levels holding other lots was checked
+        position by position before the rule refused it (load test of
+        28 October 2026). The survivors still go through the full rule.
+        """
+        Location = self.env["stock.location"]
+        level_candidates = candidates.filtered(
+            lambda loc: loc.location_kind == "bin"
+            and loc.level
+            and loc.wms_depth_position > 0
+        )
+        if not level_candidates:
+            return candidates
+        # The bins ``_wms_level_of`` would read, for every level at once.
+        siblings = Location.search(
+            [
+                ("location_id", "in", level_candidates.location_id.ids),
+                ("level", "in", list(set(level_candidates.mapped("level")))),
+                ("location_kind", "=", "bin"),
+                ("wms_depth_position", ">", 0),
+            ]
+        )
+        levels = {}
+        for location in siblings:
+            key = (location.location_id.id, location.level)
+            levels[key] = levels.get(key, Location) | location
+        # sudo: as ``_wms_level_contents``, the stock of every owner.
+        quants = self.env["stock.quant"].sudo().search(
+            [("location_id", "in", siblings.ids), ("quantity", ">", 0)]
+        )
+        goods = (pallet.owner_id, pallet.product_id, pallet.lot_id)
+        foreign = {
+            (quant.location_id.location_id.id, quant.location_id.level)
+            for quant in quants
+            if (quant.owner_id, quant.product_id, quant.lot_id) != goods
+        }
+        refused = Location
+        for key, level_bins in levels.items():
+            if key in foreign:
+                refused |= level_bins
+            else:
+                chosen = Location._wms_reachable_free_bins(level_bins)[-1:]
+                refused |= level_bins - chosen
+        return candidates - (level_candidates & refused)
 
     @api.model
     def _wms_level_rejection_reason(self, pallet, location, choices=None):
@@ -56,10 +108,10 @@ class WmsLocationEngine(models.AbstractModel):
                 choices[key] = answer
         else:
             answer = choices[key]
-        if answer == location:
-            return ""
         if isinstance(answer, str):
             return answer
+        if answer == location:
+            return ""
         return _(
             "le niveau %(level)s prend cette palette en %(position)s, la "
             "position la plus profonde accessible depuis l'allée",

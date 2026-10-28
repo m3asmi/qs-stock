@@ -6,3 +6,4 @@ from . import test_location_generator
 from . import test_inactive_position_guard
 from . import test_level_first_free_depth
 from . import test_zone_effective_category
+from . import test_level_suggestion_cost

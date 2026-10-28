@@ -73,10 +73,9 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 # n'accepte pas un emplacement scanné ailleurs
                 # (``wms_scan_enforce``).
                 warehouse = wizard.picking_id.location_dest_id.warehouse_id
-                location = engine.with_context(
+                location, reason = engine.with_context(
                     wms_warehouse_id=warehouse.id
-                ).suggest_locations(pallet, limit=1)[:1]
-                reason = engine.explain(pallet, location)
+                ).suggest_location_with_reason(pallet)
             wizard.wms_suggested_location_id = location
             wizard.wms_suggestion_reason = reason
 

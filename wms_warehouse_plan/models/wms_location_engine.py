@@ -90,11 +90,10 @@ class WmsLocationEngine(models.AbstractModel):
 
         The level rule alone: the level prefilter removes every candidate, or
         the capacity admits a prefilter survivor (the full level rule refused
-        it). Both rules: the capacity refuses every survivor, and the level rule
-        refused a whole level or a position the capacity admits (a free level
-        keeps only its deepest position). Otherwise the capacity alone. Runs
-        only when there is no proposal; each loop stops at the first position
-        the capacity admits.
+        it). Both rules: the capacity refuses every survivor and the prefilter
+        removed some candidates. The capacity alone: the prefilter removed
+        nothing. Runs only when there is no proposal; the loop stops at the
+        first survivor the capacity admits.
         """
         candidates = self.env["stock.location"].search(
             self._wms_hard_filter_domain(pallet)
@@ -113,17 +112,7 @@ class WmsLocationEngine(models.AbstractModel):
         for location in survivors:
             if super()._wms_post_filter(pallet, location):
                 return level_message
-
-        def levels(locations):
-            return {(loc.location_id.id, loc.level) for loc in locations if loc.level}
-
-        level_refuses = bool(levels(candidates) - levels(survivors))
-        if not level_refuses:
-            for location in candidates - survivors:
-                if super()._wms_post_filter(pallet, location):
-                    level_refuses = True
-                    break
-        if not level_refuses:
+        if not candidates - survivors:
             return super()._wms_post_filter_empty_message(pallet, label)
         return _(
             "Aucun emplacement compatible %s : la règle d'un seul lot par "

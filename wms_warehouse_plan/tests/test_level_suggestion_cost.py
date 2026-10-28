@@ -181,13 +181,30 @@ class TestLevelSuggestionCost(TransactionCase):
         self.assertNotIn("capacité réelle", reason)
 
     def test_no_proposal_reason_names_the_capacity(self):
-        """No level refuses the pallet, the capacity refuses every location:
-        the reason stays the capacity's."""
+        """The level prefilter removes nothing, the capacity refuses every
+        location: the reason stays the capacity's."""
         engine_class = type(self.engine)
-        with patch.object(engine_class, "_wms_capacity_allows", return_value=False):
+        with patch.object(
+            engine_class, "_wms_capacity_allows", return_value=False
+        ), patch.object(
+            engine_class,
+            "_wms_level_prefilter",
+            side_effect=lambda pallet, candidates: candidates,
+        ):
             reason = self._no_proposal_reason()
         self.assertIn("capacité réelle", reason)
         self.assertNotIn("un seul lot par niveau", reason)
+
+    def test_no_proposal_reason_names_both_when_removed_positions_are_refused(self):
+        """No level holds another lot, the capacity refuses every location:
+        each free level keeps only its deepest position, so the prefilter
+        removed the shallower ones, which the capacity refuses too. The level
+        rule removed candidates: the reason is not the capacity's alone."""
+        engine_class = type(self.engine)
+        with patch.object(engine_class, "_wms_capacity_allows", return_value=False):
+            reason = self._no_proposal_reason()
+        self.assertIn("un seul lot par niveau", reason)
+        self.assertIn("capacité réelle", reason)
 
     def test_no_proposal_reason_names_the_level_rule_when_it_refuses_all(self):
         """Every level holds another lot and the capacity refuses everything:

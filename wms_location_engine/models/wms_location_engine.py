@@ -1280,10 +1280,17 @@ class WmsLocationEngine(models.AbstractModel):
         if Location.search_count(
             self._wms_hard_filter_domain(pallet), limit=1
         ) and (searched or not self._wms_compute_candidates(pallet, limit=1)):
-            return _(
-                "Aucun emplacement compatible %s : la capacité réelle (règle "
-                "de produit de la catégorie de stockage, poids, quantité ou "
-                "places par format de palette) écarte tous les emplacements "
-                "restants."
-            ) % label
+            return self._wms_post_filter_empty_message(pallet, label)
         return _("Un emplacement compatible existe.")
+
+    @api.model
+    def _wms_post_filter_empty_message(self, pallet, label):
+        """Des emplacements passent les étapes SQL, le post-filtre les écarte
+        tous : il ne connaît ici que la capacité réelle. Un module qui ajoute
+        sa règle au post-filtre la nomme en surchargeant ce message."""
+        return _(
+            "Aucun emplacement compatible %s : la capacité réelle (règle "
+            "de produit de la catégorie de stockage, poids, quantité ou "
+            "places par format de palette) écarte tous les emplacements "
+            "restants."
+        ) % label

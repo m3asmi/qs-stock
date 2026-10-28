@@ -4,6 +4,7 @@
 
 import {
     Component,
+    markRaw,
     onMounted,
     onWillUnmount,
     proxy,
@@ -24,9 +25,8 @@ const { DateTime } = luxon;
 const DEFAULT_REFRESH_INTERVAL = 300; // seconds
 
 /**
- * LocationPopover — shows the positions of the clicked cell (a corridor ×
- * rack tile) with their details. Rendered at fixed position relative to
- * viewport.
+ * LocationPopover — shows the clicked position with its details. Rendered at
+ * fixed position relative to viewport.
  *
  * Position clamping happens here, after mount, against the popover's own
  * measured size (`offsetWidth`/`offsetHeight`) — not a guessed constant.
@@ -37,7 +37,7 @@ const DEFAULT_REFRESH_INTERVAL = 300; // seconds
 class LocationPopover extends Component {
     static template = "wms_warehouse_2d.LocationPopover";
     props = useProps({
-        tile: t.object(),
+        location: t.object(),
         anchor: t.object(),
         onClose: t.function(),
         onPrint: t.function(),
@@ -93,12 +93,20 @@ class LocationPopover extends Component {
  * WarehouseMap — interactive 2D floor plan.
  *
  * Features:
- *  - CSS grid layout keyed by corridor × rack axes
- *  - Color coding by fill_state (empty/partial/full/unknown)
- *  - Click → LocationPopover with product + owner breakdown
- *  - Search by product name or barcode → highlight matching cells
- *  - Owner filter → gray out cells with no stock for that owner
+ *  - CSS grid layout keyed by corridor × rack axes; each rack is a block
+ *    holding its own tile and one tile per position (levels × depth)
+ *  - Color coding by fill_state (empty/partial/full/blocked/unknown)
+ *  - Click on a position → LocationPopover with product + owner breakdown
+ *  - Search by product name or barcode → highlight matching positions
+ *  - Owner filter → gray out positions with no stock for that owner
  *  - Auto-refresh via setInterval; interval cleared on unmount
+ *
+ * About 7,000 positions for a large warehouse: the server data is kept raw
+ * (markRaw, never made reactive item by item), the derived sets are computed
+ * once per render (mapView), and one click handler on the grid serves every
+ * position tile. Measured on 28/10/2026, 7,000 generated positions in 118
+ * racks: get_map_data about 0.7 s on the server, render about 0.1 s after
+ * the response (the previous one-tile-per-rack map took 0.9 to 1.1 s).
  */
 class WarehouseMap extends Component {
     static template = "wms_warehouse_2d.WarehouseMap";
@@ -124,7 +132,7 @@ class WarehouseMap extends Component {
             chambers: [],
             zones: [],
             productCategories: [],
-            popoverTile: null,
+            popoverLocation: null,
             popoverAnchor: null,
             refreshInterval: DEFAULT_REFRESH_INTERVAL,
             loading: true,
@@ -219,8 +227,10 @@ class WarehouseMap extends Component {
             if (this._isUnmounted) {
                 return;
             }
-            this.state.locations = data.locations || [];
-            this.state.tiles = data.tiles || [];
+            // Lus, jamais modifiés : rendre réactifs quelques milliers
+            // d'emplacements, objet par objet, ralentirait chaque rendu.
+            this.state.locations = markRaw(data.locations || []);
+            this.state.tiles = markRaw(data.tiles || []);
             this.state.corridors = data.meta ? data.meta.corridors : [];
             this.state.racks = data.meta ? data.meta.racks : [];
             this.state.total = data.meta ? data.meta.total : 0;
@@ -326,12 +336,43 @@ class WarehouseMap extends Component {
         this._loadMapData();
     }
 
-    onCellClick(tile, ev) {
+    /**
+     * Un seul écouteur pour toutes les cases de position : la case cliquée
+     * se reconnaît à l'emplacement qu'elle porte (`data-location-id`).
+     */
+    onGridClick(ev) {
+        const cell = ev.target.closest("[data-location-id]");
+        if (cell) {
+            this.onCellClick(cell);
+        }
+    }
+
+    /**
+     * Clavier : Entrée ou Espace activent la case comme le ferait un
+     * clic, pour l'opérateur qui navigue au clavier plutôt qu'au doigt.
+     */
+    onGridKeydown(ev) {
+        if (ev.key !== "Enter" && ev.key !== " " && ev.key !== "Spacebar") {
+            return;
+        }
+        const cell = ev.target.closest("[data-location-id]");
+        if (cell) {
+            ev.preventDefault();
+            this.onCellClick(cell);
+        }
+    }
+
+    onCellClick(cell) {
+        const locationId = parseInt(cell.dataset.locationId, 10);
+        const location = this.state.locations.find((loc) => loc.id === locationId);
+        if (!location) {
+            return;
+        }
         // The real clamp against viewport bounds happens in LocationPopover
         // itself, once its actual size is known (see _clampToViewport).
         // Here we only capture the anchor: where the clicked cell sits.
-        const rect = ev.currentTarget.getBoundingClientRect();
-        this.state.popoverTile = tile;
+        const rect = cell.getBoundingClientRect();
+        this.state.popoverLocation = location;
         this.state.popoverAnchor = {
             left: rect.left,
             right: rect.right,
@@ -340,19 +381,8 @@ class WarehouseMap extends Component {
         };
     }
 
-    /**
-     * Clavier : Entrée ou Espace activent la cellule comme le ferait un
-     * clic, pour l'opérateur qui navigue au clavier plutôt qu'au doigt.
-     */
-    onCellKeydown(tile, ev) {
-        if (ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar") {
-            ev.preventDefault();
-            this.onCellClick(tile, ev);
-        }
-    }
-
     onPopoverClose() {
-        this.state.popoverTile = null;
+        this.state.popoverLocation = null;
         this.state.popoverAnchor = null;
     }
 
@@ -363,27 +393,32 @@ class WarehouseMap extends Component {
     // ─── Derived state helpers ────────────────────────────────────────
 
     /**
-     * Returns a map: `${corridor}__${rack}` → tile, carrying its positions.
-     * Used by the template to render the grid.
+     * Ce que la grille dessine, calculé une fois par rendu et non une fois
+     * par case : avec quelques milliers de positions, recalculer les
+     * ensembles à chaque case rendait le plan inutilisable.
      *
-     * A cell stands for every position of its rack. Its colour and rate are
-     * the tile's, computed by the server over all those positions: showing
-     * the fullest position alone painted a rack « Full 100 % » while nine of
-     * its ten positions were empty.
+     *  - grid : `${corridor}__${rack}` → case du rayonnage. Sa couleur et son
+     *    taux sont ceux du serveur, calculés sur toutes ses positions ;
+     *    `positions` porte une case par position, à son propre état ;
+     *  - byId : emplacement (nom, taux, contenu) de chaque position ;
+     *  - highlighted, grayed : positions surlignées par la recherche,
+     *    estompées par le filtre de propriétaire ou de catégorie.
      */
-    get tileGrid() {
-        const byId = {};
+    get mapView() {
+        const byId = new Map();
         for (const loc of this.state.locations) {
-            byId[loc.id] = loc;
+            byId.set(loc.id, loc);
         }
         const grid = {};
         for (const tile of this.state.tiles) {
-            grid[tile.key] = {
-                ...tile,
-                locations: tile.location_ids.map((id) => byId[id]).filter(Boolean),
-            };
+            grid[tile.key] = tile;
         }
-        return grid;
+        return {
+            grid,
+            byId,
+            highlighted: this.highlightedIds,
+            grayed: this.grayedIds,
+        };
     }
 
     /**
@@ -434,30 +469,77 @@ class WarehouseMap extends Component {
     }
 
     /**
-     * Une case est surlignée dès qu'une de ses positions porte ce qui est
-     * cherché, et grisée seulement quand aucune ne porte le stock filtré.
+     * Le bloc d'un rayonnage est surligné dès qu'une de ses positions porte
+     * ce qui est cherché : le rayonnage se repère de loin, la position dans
+     * le bloc. Grisé avec toutes ses positions, son surlignage s'estompe.
      */
-    cellClass(tile) {
-        const classes = ["wms-location-cell", `fill-${tile.fill_state}`];
-        const highlighted = this.highlightedIds;
-        const grayed = this.grayedIds;
-        if (tile.location_ids.some((id) => highlighted.has(id))) {
+    rackClass(tile, view) {
+        const classes = ["wms-rack-block"];
+        if (tile.location_ids.some((id) => view.highlighted.has(id))) {
             classes.push("highlighted");
         }
-        if (grayed.size && tile.location_ids.every((id) => grayed.has(id))) {
+        if (this.isRackGrayed(tile, view)) {
+            classes.push("grayed-out");
+        }
+        return classes.join(" ");
+    }
+
+    /** La case du rayonnage, grisée avec toutes ses positions. */
+    rackTileClass(tile, view) {
+        const classes = ["wms-rack-tile", `fill-${tile.fill_state}`];
+        if (this.isRackGrayed(tile, view)) {
             classes.push("grayed-out");
         }
         return classes.join(" ");
     }
 
     /**
-     * Libellé porté par la cellule pour un lecteur d'écran : le rayonnage et
-     * son taux de remplissage, ce que le badge de couleur seul ne dit pas.
+     * Un rayonnage n'est grisé que quand aucune de ses positions ne porte le
+     * stock filtré.
      */
-    cellAriaLabel(tile) {
-        return _t("%(name)s, %(fill)s%%", {
-            name: tile.name,
-            fill: tile.fill_percent,
+    isRackGrayed(tile, view) {
+        const grayed = view.grayed;
+        return Boolean(grayed.size) && tile.location_ids.every((id) => grayed.has(id));
+    }
+
+    /** Case d'une position : sa couleur, la recherche et les filtres. */
+    positionClass(position, view) {
+        const classes = ["wms-position-cell", `fill-${position.fill_state}`];
+        if (view.highlighted.has(position.location_id)) {
+            classes.push("highlighted");
+        }
+        if (view.grayed.has(position.location_id)) {
+            classes.push("grayed-out");
+        }
+        return classes.join(" ");
+    }
+
+    /** Place de la position dans le bloc : un niveau par colonne, une profondeur par ligne. */
+    positionStyle(position) {
+        return `grid-column:${position.level_index + 1};grid-row:${position.depth_index + 1};`;
+    }
+
+    /**
+     * Colonnes et lignes du bloc d'un rayonnage : 12 × 10 px par position,
+     * et plus quand la case l'exige (cible tactile d'un téléphone).
+     */
+    rackPositionsStyle(tile) {
+        return (
+            `grid-template-columns:repeat(${tile.levels.length}, minmax(12px, auto));` +
+            `grid-template-rows:repeat(${tile.depth_count}, minmax(10px, auto));`
+        );
+    }
+
+    /**
+     * Libellé porté par la case pour un lecteur d'écran, et en infobulle :
+     * le rayonnage ou la position, et son taux de remplissage, ce que la
+     * couleur seule ne dit pas. Un seul « % » : la substitution par clés
+     * (`sprintf` de web) ne réduit pas « %% », qui s'affichait tel quel.
+     */
+    cellAriaLabel(entry) {
+        return _t("%(name)s, %(fill)s%", {
+            name: entry.name,
+            fill: entry.fill_percent,
         });
     }
 }

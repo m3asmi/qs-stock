@@ -373,12 +373,12 @@ msgstr ""
 #: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
 msgid ""
 "Position %(position)s is taken or can no longer be reached from the corridor "
-"of level %(level)s: scan the level label, or have the control sheet retain "
-"another location."
+"of level %(level)s: have the control sheet retain another location "
+"(« Suggérer » on the pallet's control line)."
 msgstr ""
 "La position %(position)s est prise ou n'est plus accessible depuis l'allée "
-"du niveau %(level)s : scannez l'étiquette du niveau, ou faites retenir un "
-"autre emplacement à la fiche de contrôle."
+"du niveau %(level)s : faites retenir un autre emplacement à la fiche de "
+"contrôle (« Suggérer » sur la ligne de la palette)."
 
 #. module: wms_warehouse_plan
 #. odoo-python

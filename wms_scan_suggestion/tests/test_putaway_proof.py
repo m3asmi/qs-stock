@@ -173,8 +173,11 @@ class TestPutawayProof(TransactionCase):
         wizard = self._level_wizard(picking_type_code="incoming")
         wizard.process_barcode_location_dest_id()
         with (
-            patch.object(self.engine_class, "suggest_locations", return_value=self.p01),
-            patch.object(self.engine_class, "explain", return_value="proposée"),
+            patch.object(
+                self.engine_class,
+                "suggest_location_with_reason",
+                return_value=(self.p01, "proposée"),
+            ),
             self._patched_hook() as hook,
         ):
             wizard.action_wms_use_suggestion()
@@ -291,9 +294,10 @@ class TestPutawayProof(TransactionCase):
         picking = self._putaway()
         screen = self._screen(picking)
         # The deepest bin of the empty level: the one the level rule takes.
-        with (
-            patch.object(self.engine_class, "suggest_locations", return_value=self.p03),
-            patch.object(self.engine_class, "explain", return_value="proposée"),
+        with patch.object(
+            self.engine_class,
+            "suggest_location_with_reason",
+            return_value=(self.p03, "proposée"),
         ):
             self._read(screen, self.package.name)
             # Le rangement interne armé montre la proposition.
@@ -310,12 +314,11 @@ class TestPutawayProof(TransactionCase):
         self.putaway_type.wms_scan_required = False
         picking = self._putaway()
         screen = self._screen(picking)
-        with (
-            patch.object(
-                self.engine_class, "suggest_locations", return_value=self.p01
-            ) as suggest,
-            patch.object(self.engine_class, "explain", return_value="proposée"),
-        ):
+        with patch.object(
+            self.engine_class,
+            "suggest_location_with_reason",
+            return_value=(self.p01, "proposée"),
+        ) as suggest:
             self._read(screen, self.package.name)
             self.assertFalse(screen.wms_suggested_location_id)
             self.assertFalse(screen.wms_suggestion_reason)

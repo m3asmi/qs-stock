@@ -147,6 +147,24 @@ class WmsLocationEngine(models.AbstractModel):
         return self._wms_eligible_explanation(pallet, location)
 
     @api.model
+    def suggest_location_with_reason(self, pallet):
+        """La première proposition et son motif, en un seul calcul.
+
+        Le motif est celui que ``explain`` donnerait pour cette proposition,
+        sans second parcours de l'entrepôt (test de charge du 28 octobre
+        2026) ; ``explain`` reste le motif d'un emplacement quelconque.
+        """
+        location = self.suggest_locations(pallet, limit=1)[:1]
+        if not pallet:
+            return location, self.explain(pallet, location)
+        if not location:
+            return location, self._wms_no_candidate_message(pallet, searched=True)
+        if not self._RANKING_ENABLED:
+            return location, _("Emplacement compatible.")
+        # Classée première, elle a passé les filtres : aucun motif de rejet.
+        return location, self._wms_top_explanation(location, pallet, location)
+
+    @api.model
     def wms_capacity_hint(self, pallet, location):
         """Indication de capacité restante, en clair, pour l'opérateur.
 
@@ -188,9 +206,8 @@ class WmsLocationEngine(models.AbstractModel):
         if not (location and product):
             return False
         reasons = []
-        # Format de palette : comme ``_wms_dimension_domain``, une catégorie
-        # de stockage sans capacité déclarée accepte tous les formats.
-        if pallet and location.storage_category_id.capacity_ids:
+        # Format de palette : la règle du filtre (``_wms_category_refuses_format``).
+        if pallet:
             dimension_reason = self._wms_dimension_rejection_reason(pallet, location)
             if dimension_reason:
                 reasons.append(dimension_reason)
@@ -643,13 +660,18 @@ class WmsLocationEngine(models.AbstractModel):
         domain += self._wms_dimension_domain(pallet) or []
         domain += self._wms_capacity_domain(pallet) or []
         domain += self._wms_owner_reservation_domain(pallet) or []
-        # Un appelant qui doit rester dans un entrepôt (réorganisation) le
-        # filtre ici, avant le classement : filtrer après la coupe à
-        # ``limit`` laisserait sans place une palette dont l'entrepôt en a.
+        return domain + self._wms_warehouse_domain()
+
+    @api.model
+    def _wms_warehouse_domain(self):
+        """Un appelant qui doit rester dans un entrepôt (réorganisation,
+        écran de scan) le filtre dans le domaine, avant le classement :
+        filtrer après la coupe à ``limit`` laisserait sans place une palette
+        dont l'entrepôt en a."""
         warehouse_id = self.env.context.get("wms_warehouse_id")
         if warehouse_id:
-            domain.append(("warehouse_id", "=", warehouse_id))
-        return domain
+            return [("warehouse_id", "=", warehouse_id)]
+        return []
 
     @api.model
     def _wms_resolve_sanitary_category(self, pallet):
@@ -744,11 +766,8 @@ class WmsLocationEngine(models.AbstractModel):
             .sudo()
             .search([("capacity_ids", "!=", False)])
         )
-        # Rejeter les catégories dont la liste blanche de package types
-        # ne contient pas le type de la palette.
         rejecting = categories_with_capacity.filtered(
-            lambda cat: package_type
-            not in cat.capacity_ids.mapped("package_type_id")
+            lambda cat: self._wms_category_refuses_format(cat, package_type)
         )
         if not rejecting:
             return None
@@ -1099,13 +1118,23 @@ class WmsLocationEngine(models.AbstractModel):
         pkg_type = dimension.wms_package_type_id
         if not pkg_type:
             return None
-        capacity = location.storage_category_id.capacity_ids.filtered(
-            lambda c: c.package_type_id == pkg_type
-        )
-        if capacity:
+        if not self._wms_category_refuses_format(
+            location.storage_category_id, pkg_type
+        ):
             return None
         return _("format de palette non accepté par %s") % (
             location.storage_category_id.display_name
+        )
+
+    @api.model
+    def _wms_category_refuses_format(self, category, package_type):
+        """La règle unique du format de palette (critère 7), pour le filtre
+        SQL comme pour le motif : une catégorie de stockage qui déclare des
+        capacités refuse un format qu'aucune ne nomme ; sans capacité
+        déclarée, elle accepte tous les formats, comme l'avertissement de
+        capacité de l'écran de scan."""
+        return bool(category.capacity_ids) and package_type not in (
+            category.capacity_ids.package_type_id
         )
 
     @api.model
@@ -1206,7 +1235,7 @@ class WmsLocationEngine(models.AbstractModel):
         ]
 
     @api.model
-    def _wms_no_candidate_message(self, pallet):
+    def _wms_no_candidate_message(self, pallet, searched=False):
         """Message nommant le critère bloquant (INV-044) — jamais un silence.
 
         Réévalue les filtres par étapes, dans l'ordre des critères durs (sanitaire puis
@@ -1230,7 +1259,11 @@ class WmsLocationEngine(models.AbstractModel):
         # F6: Pas de sudo() sur stock.location — on respecte les règles
         # d'enregistrement.
         Location = self.env["stock.location"]
-        domain = self._wms_base_domain() + self._wms_company_domain()
+        domain = (
+            self._wms_base_domain()
+            + self._wms_company_domain()
+            + self._wms_warehouse_domain()
+        )
         if not Location.search_count(domain):
             return _("Aucun emplacement actif disponible dans l'entrepôt.")
 
@@ -1242,10 +1275,11 @@ class WmsLocationEngine(models.AbstractModel):
 
         # Le post-filtre de capacité n'est pas un domaine : des alvéoles
         # passent les étapes SQL et sont toutes rejetées ensuite. La
-        # recherche s'arrête au premier survivant.
+        # recherche s'arrête au premier survivant ; ``searched`` dit qu'elle
+        # vient d'être faite, sans survivant.
         if Location.search_count(
             self._wms_hard_filter_domain(pallet), limit=1
-        ) and not self._wms_compute_candidates(pallet, limit=1):
+        ) and (searched or not self._wms_compute_candidates(pallet, limit=1)):
             return _(
                 "Aucun emplacement compatible %s : la capacité réelle (règle "
                 "de produit de la catégorie de stockage, poids, quantité ou "

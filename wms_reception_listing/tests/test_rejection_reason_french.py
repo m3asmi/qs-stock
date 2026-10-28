@@ -1,0 +1,101 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
+"""Le motif d'une ligne rejetée se lit en français, sans code brut.
+
+Recette MKZ (guide, parties A) : l'onglet « Lignes à corriger » montrait
+« missing:référence client obligatoire. ». Le code reste dans le motif
+enregistré, que les compteurs du listing lisent ; seul l'affichage change.
+"""
+from datetime import date
+
+from ..models.security import SERVER_GUARD, SERVER_GUARD_CONTEXT_KEY
+from .common import ReceptionListingCase, make_csv
+
+HEADER = [
+    "client_ref", "product_ref", "quantity", "pallet_ref",
+    "cartons/palette", "lot", "dlc",
+]
+DLC = date(2027, 1, 31)
+CODES = ("missing:", "duplicate:", "unknown_product:", "inconsistent:")
+
+
+class TestRejectionReasonFrench(ReceptionListingCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.env["res.lang"]._activate_lang("fr_FR")
+        cls.env["ir.module.module"]._load_module_terms(
+            ["wms_reception_listing"], ["fr_FR"]
+        )
+
+    def _french_listing(self):
+        self.env = self.env(context=dict(self.env.context, lang="fr_FR"))
+        rows = [
+            HEADER,
+            ["", "PA-001", 10, "PAL-1", 10, "LOT-1", DLC],
+            ["CLI-2", "ZZ-404", 10, "PAL-2", 10, "LOT-2", DLC],
+            ["CLI-3", "PA-001", 10, "PAL-3", 10, "LOT-3", DLC],
+            ["CLI-3", "PA-001", 10, "PAL-3", 10, "LOT-3", DLC],
+            ["CT-1", "PA-001", 5, "PAL-CT", 10, "LOT-4", DLC],
+            ["CT-2", "PA-001", 5, "PAL-CT", 12, "LOT-5", DLC],
+        ]
+        return self._import(make_csv(rows), "motifs.csv")
+
+    def test_shown_reason_names_its_category_in_french(self):
+        listing = self._french_listing()
+        shown = {
+            line.sequence: line.rejection_message
+            for line in listing.line_ids.filtered(lambda l: l.state == "rejected")
+        }
+        self.assertTrue(shown, "the fixture must reject lines")
+        for message in shown.values():
+            self.assertFalse(
+                any(code in message for code in CODES),
+                "raw code shown: %s" % message,
+            )
+        by_ref = {
+            line.client_ref or "": line.rejection_message
+            for line in listing.line_ids.filtered(lambda l: l.state == "rejected")
+        }
+        self.assertEqual(
+            by_ref[""], "Donnée manquante : référence client obligatoire."
+        )
+        self.assertTrue(by_ref["CLI-2"].startswith("Article inconnu : "))
+        self.assertEqual(
+            by_ref["CLI-3"],
+            "Doublon : doublon d'une ligne précédente du même fichier.",
+        )
+        self.assertEqual(
+            by_ref["CT-1"],
+            "Incohérence : la palette 'PAL-CT' présente des totaux de cartons "
+            "déclarés contradictoires.",
+        )
+
+    def test_counters_still_read_the_stored_code(self):
+        listing = self._french_listing()
+        rejected = listing.line_ids.filtered(lambda l: l.state == "rejected")
+        self.assertTrue(
+            all(r.startswith(CODES) for r in rejected.mapped("rejection_reason"))
+        )
+        self.assertEqual(
+            (
+                listing.missing_data_count, listing.unknown_product_count,
+                listing.duplicate_count, listing.inconsistent_count,
+            ),
+            (1, 1, 1, 2),
+        )
+
+    def test_a_reason_without_code_is_shown_as_is(self):
+        listing = self._french_listing()
+        line = listing.line_ids.filtered(lambda l: l.state == "rejected")[:1]
+        line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
+            {"rejection_reason": "Motif saisi sans catégorie."}
+        )
+        self.assertEqual(line.rejection_message, "Motif saisi sans catégorie.")
+
+    def test_listing_views_show_the_french_reason(self):
+        arch = self.env["wms.reception.listing"].get_view(
+            self.env.ref("wms_reception_listing.wms_reception_listing_view_form").id
+        )["arch"]
+        self.assertNotIn('name="rejection_reason"', arch)
+        self.assertEqual(arch.count('name="rejection_message"'), 4)

@@ -113,7 +113,12 @@ class WmsReceptionListingLine(models.Model):
         default="valid",
         index=True,
     )
-    rejection_reason = fields.Text(string="Rejection Reason")
+    rejection_reason = fields.Text(string="Rejection Code and Reason")
+    # Le motif affiché : la catégorie en clair à la place du code, que le
+    # motif enregistré garde pour les compteurs du listing.
+    rejection_message = fields.Text(
+        string="Rejection Reason", compute="_compute_rejection_message"
+    )
     # Une ligne valide acceptée avec réserve : son lot existant garde sa DLC.
     wms_warning = fields.Char(string="Warning", readonly=True)
     missing_dlc = fields.Boolean(
@@ -265,6 +270,22 @@ class WmsReceptionListingLine(models.Model):
                 line.product_ref or "?",
                 line.client_ref or "?",
             )
+
+    @api.depends("rejection_reason")
+    @api.depends_context("lang")
+    def _compute_rejection_message(self):
+        categories = {
+            "missing:": _("Missing data: "),
+            "duplicate:": _("Duplicate: "),
+            "unknown_product:": _("Unknown product: "),
+            "inconsistent:": _("Inconsistency: "),
+        }
+        for line in self:
+            reason = line.rejection_reason or ""
+            code = next((c for c in categories if reason.startswith(c)), None)
+            line.rejection_message = (
+                categories[code] + reason[len(code):].lstrip() if code else reason
+            ) or False
 
     @api.depends("lot_name", "client_ref")
     def _compute_duplicate_keys(self):

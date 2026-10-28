@@ -695,9 +695,38 @@ msgid "Rejected"
 msgstr "Rejeté"
 
 #. module: wms_reception_listing
-#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__rejection_reason
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__rejection_message
 msgid "Rejection Reason"
 msgstr "Motif de rejet"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__rejection_reason
+msgid "Rejection Code and Reason"
+msgstr "Motif de rejet (code)"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "Missing data: "
+msgstr "Donnée manquante : "
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "Duplicate: "
+msgstr "Doublon : "
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "Unknown product: "
+msgstr "Article inconnu : "
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "Inconsistency: "
+msgstr "Incohérence : "
 
 #. module: wms_reception_listing
 #: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form

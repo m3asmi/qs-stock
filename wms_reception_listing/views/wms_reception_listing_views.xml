@@ -162,7 +162,7 @@
                             <field name="rejected_line_ids">
                                 <list create="0" delete="0" decoration-danger="1">
                                     <field name="sequence" string="#"/>
-                                    <field name="rejection_reason"/>
+                                    <field name="rejection_message"/>
                                     <field name="client_ref"/>
                                     <field name="product_ref"/>
                                     <field name="quantity" sum="Quantité totale"/>
@@ -174,7 +174,7 @@
                                 <form string="Reception Listing Line">
                                     <group>
                                         <field name="state" readonly="1"/>
-                                        <field name="rejection_reason" readonly="1"/>
+                                        <field name="rejection_message" readonly="1"/>
                                         <field name="client_ref" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
                                         <field name="product_ref" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
                                         <field name="quantity" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
@@ -204,13 +204,13 @@
                                     <field name="missing_dlc" string="DLC ?" optional="hide"/>
                                     <field name="missing_lot" string="Lot ?" optional="hide"/>
                                     <field name="pallet_id" optional="hide"/>
-                                    <field name="rejection_reason" optional="show"/>
+                                    <field name="rejection_message" optional="show"/>
                                     <field name="wms_warning" optional="show"/>
                                 </list>
                                 <form string="Reception Listing Line">
                                     <group>
                                         <field name="state" readonly="1"/>
-                                        <field name="rejection_reason" readonly="1"/>
+                                        <field name="rejection_message" readonly="1"/>
                                         <field name="client_ref" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
                                         <field name="product_ref" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
                                         <field name="quantity" readonly="state != 'rejected' or parent.state != 'analyzed'"/>

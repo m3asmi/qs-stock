@@ -1751,6 +1751,38 @@ class TestReceptionControl(TransactionCase):
             picking.action_wms_control_reception()["res_id"], control.id
         )
 
+    def test_a_reception_without_listing_is_not_promised_its_pallets(self):
+        """Une réception saisie à la main (arrivage non annoncé) n'a pas de
+        listing : son bandeau ne promet pas une fiche remplie des palettes
+        annoncées, puisqu'elle s'ouvre vide."""
+        picking = self._make_picking()
+        self.assertEqual(picking.wms_reception_stage, "announced")
+        self.assertEqual(picking.wms_reception_next_step, "control")
+        self.assertFalse(picking.wms_reception_listing_id)
+        arch = etree.fromstring(
+            self.env["stock.picking"].get_view(view_type="form")["arch"]
+        )
+        banner = arch.xpath(
+            "//div[@role='status'][@invisible=\"wms_reception_next_step != 'control'\"]"
+        )
+        self.assertEqual(len(banner), 1)
+
+        def shown(listing_id):
+            return " ".join(
+                " ".join("".join(span.itertext()).split())
+                for span in banner[0].iter("span")
+                if not safe_eval(
+                    span.get("invisible") or "False",
+                    {"wms_reception_listing_id": listing_id},
+                )
+            )
+
+        promise = "remplie des palettes annoncées par le listing"
+        self.assertNotIn(promise, shown(picking.wms_reception_listing_id.id))
+        self.assertIn("s'ouvre vide", shown(picking.wms_reception_listing_id.id))
+        self.assertIn(promise, shown(1))
+        self.assertNotIn("s'ouvre vide", shown(1))
+
     def test_the_reception_form_guides_and_hides_dead_ends(self):
         arch = etree.fromstring(
             self.env["stock.picking"].get_view(view_type="form")["arch"]

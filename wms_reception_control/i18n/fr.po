@@ -358,6 +358,12 @@ msgid "Expiry Date to Complete"
 msgstr "DLC à compléter"
 
 #. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "Expiry date missing."
+msgstr "DLC manquante."
+
+#. module: wms_reception_control
 #: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__message_follower_ids
 msgid "Followers"
 msgstr "Abonnés"
@@ -444,6 +450,12 @@ msgid "Lines of a validated reception control cannot be deleted."
 msgstr "Les lignes d'une fiche de contrôle de réception validée ne peuvent pas être supprimées."
 
 #. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "Lot missing."
+msgstr "Lot manquant."
+
+#. module: wms_reception_control
 #: model:ir.model.fields,field_description:wms_reception_control.field_wms_pallet__wms_missing_lot
 msgid "Lot to Complete"
 msgstr "Lot à compléter"
@@ -457,6 +469,11 @@ msgstr "Ligne de contrôle de réception"
 #: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__message_has_error
 msgid "Message Delivery error"
 msgstr "Erreur d'envoi du message"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__missing_reason
+msgid "Missing Data"
+msgstr "Données manquantes"
 
 #. module: wms_reception_control
 #. odoo-python

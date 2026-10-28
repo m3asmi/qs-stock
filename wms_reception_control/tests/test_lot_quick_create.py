@@ -135,3 +135,36 @@ class TestLotQuickCreate(TransactionCase):
         }
         self.assertEqual(texts["Lot manquant."], "not missing_lot")
         self.assertEqual(texts["DLC manquante."], "not missing_dlc")
+
+    def test_reason_of_to_complete_follows_the_status_in_the_line_lists(self):
+        """PDA et bureau : la raison suit le statut dans la liste des lignes."""
+        for model, xmlid in VIEWS[1:]:
+            root, _fields = self._lot_fields(model, xmlid)
+            columns = root.xpath("//field[@name='line_ids']/list/field")
+            names = [column.get("name") for column in columns]
+            self.assertIn("missing_reason", names, xmlid)
+            position = names.index("missing_reason")
+            self.assertEqual(names[position - 1], "line_status", xmlid)
+            reason = columns[position]
+            self.assertEqual(
+                reason.get("invisible"), "line_status != 'to_complete'", xmlid
+            )
+            self.assertFalse(reason.get("optional"), xmlid)
+
+    def test_reason_names_what_is_missing_in_french(self):
+        self.env["res.lang"]._activate_lang("fr_FR")
+        self.env["ir.module.module"]._load_module_terms(
+            ["wms_reception_control"], ["fr_FR"], overwrite=True
+        )
+        french = self.line.with_context(lang="fr_FR")
+        self.assertEqual(self.line.line_status, "to_complete")
+        self.assertEqual(french.missing_reason, "Lot manquant.")
+        self.line.write({"expiry_date": False})
+        self.assertEqual(french.missing_reason, "Lot manquant. DLC manquante.")
+        lot = self.env["stock.lot"].create(
+            {"name": "LOT-RAISON", "product_id": self.product.id}
+        )
+        self.line.write({"lot_id": lot.id})
+        self.assertEqual(french.missing_reason, "DLC manquante.")
+        self.line.write({"expiry_date": date(2027, 12, 31)})
+        self.assertFalse(french.missing_reason)

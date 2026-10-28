@@ -212,6 +212,12 @@ class WmsReceptionControlLine(models.Model):
         required=True,
         index=True,
     )
+    # Dit, dans les listes de lignes, ce qui manque à une ligne « À
+    # compléter » ; les formulaires le disent déjà.
+    missing_reason = fields.Char(
+        string="Missing Data",
+        compute="_compute_missing_reason",
+    )
 
     _carton_qty_non_negative = models.Constraint(
         "CHECK(carton_qty >= 0)",
@@ -369,6 +375,17 @@ class WmsReceptionControlLine(models.Model):
         for line in self:
             line.missing_lot = not bool(line.lot_id)
             line.missing_dlc = not bool(line.expiry_date)
+
+    @api.depends("missing_lot", "missing_dlc")
+    @api.depends_context("lang")
+    def _compute_missing_reason(self):
+        for line in self:
+            reasons = []
+            if line.missing_lot:
+                reasons.append(_("Lot missing."))
+            if line.missing_dlc:
+                reasons.append(_("Expiry date missing."))
+            line.missing_reason = " ".join(reasons)
 
     @api.onchange("carton_qty")
     def _onchange_carton_qty(self):

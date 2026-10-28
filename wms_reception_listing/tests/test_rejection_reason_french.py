@@ -99,3 +99,16 @@ class TestRejectionReasonFrench(ReceptionListingCase):
         )["arch"]
         self.assertNotIn('name="rejection_reason"', arch)
         self.assertEqual(arch.count('name="rejection_message"'), 4)
+
+    def test_lines_opened_alone_show_the_french_reason(self):
+        """« Lignes à corriger » et le rapport d'import ouvrent les lignes seules."""
+        listing = self._french_listing()
+        Line = self.env["wms.reception.listing.line"]
+        for action in (
+            listing.action_open_rejected_lines(),
+            listing.action_open_import_report(),
+        ):
+            for view_type in action["view_mode"].split(","):
+                arch = Line.get_view(view_type=view_type)["arch"]
+                self.assertNotIn('name="rejection_reason"', arch, view_type)
+                self.assertIn('name="rejection_message"', arch, view_type)

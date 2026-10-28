@@ -645,6 +645,7 @@ msgstr "Listing de réception"
 #. module: wms_reception_listing
 #: model:ir.model,name:wms_reception_listing.model_wms_reception_listing_line
 #: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_line_view_form
 msgid "Reception Listing Line"
 msgstr "Ligne de listing de réception"
 

@@ -221,6 +221,27 @@ class TestRejectionReasonFrench(ReceptionListingCase):
         self.assertTrue(refused)
         self.assertEqual((line.client_ref, line.product_ref), ("CLI-2", "ZZ-404"))
 
+    def test_a_correction_waits_for_its_listing_lock(self):
+        """Une confirmation en cours tient le listing : la correction n'écrit rien."""
+        from unittest.mock import patch
+
+        from odoo.exceptions import LockError
+
+        listing = self._french_listing()
+        line = listing.line_ids.filtered(lambda l: l.client_ref == "CLI-2")
+        Listing = type(self.env["wms.reception.listing"])
+        refused = False
+        with patch.object(
+            Listing, "lock_for_update", side_effect=LockError("Cannot grab a lock on records")
+        ):
+            try:
+                line.write({"product_ref": "PA-001"})
+            except LockError:
+                refused = True
+        line.invalidate_recordset()
+        self.assertTrue(refused)
+        self.assertEqual(line.product_ref, "ZZ-404")
+
     def _move_is_refused(self, line, listing):
         refused = False
         try:

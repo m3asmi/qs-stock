@@ -4,10 +4,11 @@
     "name": "QS Lot Recall",
     "summary": "Traceability dossier of a lot assembled on the server (materials, "
     "suppliers, produced lots, customers net of returns), lots of a transfer, "
-    "exposed lots of a location put on hold at once, lots with done moves kept, "
-    "alert on a risk and its notification with proof and deputies, recall with "
-    "returns, destructions, unrecovered quantities, costs and closing.",
-    "version": "20.0.1.3.0",
+    "exposed lots of a location put on hold at once, lots with done moves and done "
+    "moves kept from deletion, alert on a risk and its notification with proof and "
+    "deputies, recall with returns, destructions, unrecovered quantities, costs and "
+    "closing.",
+    "version": "20.0.1.4.0",
     "category": "Inventory",
     "author": "Qamar Soft",
     "website": "https://github.com/m3asmi/qs-socle",

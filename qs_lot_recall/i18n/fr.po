@@ -1009,6 +1009,16 @@ msgstr ""
 "Planifié : activités futures."
 
 #. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/stock_move.py:0
+msgid ""
+"Stock move %(move)s is done: it cannot be deleted, its traceability would be"
+" lost."
+msgstr ""
+"Le mouvement de stock %(move)s est fait : il ne peut pas être supprimé, sa "
+"traçabilité serait perdue."
+
+#. module: qs_lot_recall
 #: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_cost__cost_type__storage
 msgid "Storage"
 msgstr "Stockage"

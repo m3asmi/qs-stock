@@ -243,44 +243,97 @@ class TestLevelScan(TransactionCase):
             )
 
     def _proposal_taken(self, location):
-        with self._retaining(location):
-            wizard = self.env["wiz.stock.barcodes.read.picking"].new(
-                {
-                    "picking_type_code": "incoming",
-                    "result_package_id": self.package.id,
-                    "owner_id": self.owner.id,
-                }
-            )
-            self.assertEqual(wizard.wms_suggested_location_id, location)
-            wizard.action_wms_use_suggestion()
+        """The proposal taken on the scan screen; the caller patches the
+        control sheet's retained position, if any, around it."""
+        wizard = self.env["wiz.stock.barcodes.read.picking"].new(
+            {
+                "picking_type_code": "incoming",
+                "result_package_id": self.package.id,
+                "owner_id": self.owner.id,
+            }
+        )
+        self.assertEqual(wizard.wms_suggested_location_id, location)
+        wizard.action_wms_use_suggestion()
         # The last code read: without one, the refusal goes to the bus, not
         # to the screen's message field.
         wizard.barcode = self.package.name
         return wizard
 
     def test_the_proposal_taken_is_confirmed_as_it_stands(self):
-        wizard = self._proposal_taken(self.p02)
-        self.assertTrue(wizard._wms_confirm_level(), wizard.message)
+        with self._retaining(self.p02):
+            wizard = self._proposal_taken(self.p02)
+            self.assertTrue(wizard._wms_confirm_level(), wizard.message)
         self.assertEqual(wizard.location_dest_id, self.p02)
 
     def test_the_proposal_taken_is_checked_again_at_confirmation(self):
         # Between the proposal taken and the confirmation, P01 is filled:
         # P02 can no longer be reached from the corridor.
-        wizard = self._proposal_taken(self.p02)
-        self.env["stock.quant"]._update_available_quantity(
-            self.product, self.p01, 1.0, owner_id=self.owner
-        )
-        self.assertFalse(wizard._wms_confirm_level())
+        with self._retaining(self.p02):
+            wizard = self._proposal_taken(self.p02)
+            self.env["stock.quant"]._update_available_quantity(
+                self.product, self.p01, 1.0, owner_id=self.owner
+            )
+            self.assertFalse(wizard._wms_confirm_level())
         self.assertEqual(wizard.message_type, "more_match")
         self.assertIn("LS-R01-E1", wizard.message)
 
     def test_the_proposal_taken_refuses_goods_arrived_meanwhile(self):
-        wizard = self._proposal_taken(self.p02)
-        self.env["stock.quant"]._update_available_quantity(
-            self.other_product, self.p03, 1.0, owner_id=self.owner
-        )
-        self.assertFalse(wizard._wms_confirm_level())
+        with self._retaining(self.p02):
+            wizard = self._proposal_taken(self.p02)
+            self.env["stock.quant"]._update_available_quantity(
+                self.other_product, self.p03, 1.0, owner_id=self.owner
+            )
+            self.assertFalse(wizard._wms_confirm_level())
         self.assertIn(self.other_product.display_name, wizard.message)
+
+    def test_an_engine_proposal_taken_follows_the_level_at_confirmation(self):
+        # Not retained by a control sheet: P03 occupied, the engine proposes
+        # P02; P03 is freed before the confirmation, the level now takes P03.
+        Quant = self.env["stock.quant"]
+        Quant._update_available_quantity(
+            self.product, self.p03, 1.0, owner_id=self.owner
+        )
+        engine_class = type(self.env["wms.location.engine"])
+        with (
+            self._retaining(self.env["stock.location"]),
+            patch.object(engine_class, "suggest_locations", return_value=self.p02),
+        ):
+            wizard = self._proposal_taken(self.p02)
+            Quant._update_available_quantity(
+                self.product, self.p03, -1.0, owner_id=self.owner
+            )
+            self.p03.invalidate_recordset()
+            self.assertFalse(wizard._wms_confirm_level())
+        self.assertIn(self.p03.display_name, wizard.message)
+        self.assertIn("LS-R01-E1", wizard.message)
+
+    def test_a_destination_moved_to_another_level_is_checked(self):
+        # The label of E1 scanned, then a bin of another rack set by hand:
+        # that bin's level is checked, rule (i) included.
+        self.env["wms.location.generator"].create(
+            {
+                "chamber_id": self.p01.location_id.location_id.id,
+                "rack_start": 2,
+                "rack_count": 1,
+                "level_count": 1,
+                "depth_to": 3,
+                "storage_category_id": self.p01.storage_category_id.id,
+            }
+        )._wms_generate()
+        other = self.env["stock.location"]._wms_level_bins("LS-R02-E1")
+        package, lots = self._two_lot_package()
+        wizard = self.env["wiz.stock.barcodes.read.picking"].new(
+            {
+                "picking_type_code": "incoming",
+                "result_package_id": package.id,
+                "owner_id": self.owner.id,
+                "barcode": package.name,
+                "wms_level_label": "LS-R01-E1",
+            }
+        )
+        wizard.location_dest_id = other.sorted("wms_depth_position")[-1]
+        self.assertFalse(wizard._wms_confirm_level())
+        self.assertIn("NIV-LOT-B", wizard.message)
 
     def _two_lot_package(self):
         lots = self.env["stock.lot"].create(

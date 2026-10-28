@@ -251,7 +251,9 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         level_bins = self.env["stock.location"]._wms_level_bins(self.wms_level_label)
         shown = self.location_dest_id
         if shown not in level_bins:
-            return True
+            # Changed by hand since the scan: that position's own level, if
+            # it is one, is checked like a position set without its label.
+            return self._wms_confirm_level_bin()
         if not self._wms_resolve_level(level_bins):
             return False
         if self.location_dest_id != shown:
@@ -272,24 +274,40 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         return True
 
     def _wms_confirm_level_bin(self):
-        """A plan position set without its level label (the proposal taken)
-        is checked again under the rack lock, kept as the retained one: the
-        level may have been filled or given other goods since. ``False``
-        and the refusal shown when the level no longer takes it there."""
+        """A plan position set without its level label (the proposal taken,
+        or a position set by hand) is chosen again under the rack lock: the
+        level may have been filled, emptied or given other goods since. Only
+        the position the control sheet retains stays as it is; any other
+        must be the one the level now chooses. ``False`` and the refusal
+        shown otherwise; the destination is left as it is, unproven."""
         shown = self.location_dest_id
         Location = self.env["stock.location"]
         level_bins = Location._wms_level_of(shown) if shown else Location
         if not level_bins:
             return True
+        pallet = self._wms_scanned_pallet()
+        retained = self._wms_retained_destination(pallet)[0] if pallet else None
         try:
-            Location._wms_first_free_depth(
+            chosen = Location._wms_first_free_depth(
                 level_bins,
                 *self._wms_level_goods(),
-                retained=shown,
-                pallet=self._wms_scanned_pallet(),
+                retained=shown if shown == retained else None,
+                pallet=pallet,
             )
         except UserError as error:
             self._set_messagge_info("more_match", error.args[0])
+            return False
+        if chosen != shown:
+            self._set_messagge_info(
+                "more_match",
+                _(
+                    "Le niveau prend maintenant cette palette en %(new)s, pas "
+                    "en %(old)s : scannez l'étiquette du niveau %(level)s.",
+                    old=shown.display_name,
+                    new=chosen.display_name,
+                    level=Location._wms_level_label(level_bins),
+                ),
+            )
             return False
         return True
 

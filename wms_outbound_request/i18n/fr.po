@@ -720,6 +720,12 @@ msgstr "La demande %s est déjà close (%s)."
 #. module: wms_outbound_request
 #. odoo-python
 #: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Request %s has no accepted line: nothing to propose."
+msgstr "La demande %s n'a aucune ligne acceptée : rien à proposer."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
 msgid "Request %s has no servable line: nothing to prepare."
 msgstr "La demande %s n'a aucune ligne exécutable : rien à préparer."
 

@@ -199,6 +199,27 @@ class StockPicking(models.Model):
             )
 
     # ------------------------------------------------------------------
+    # L'écran de scan s'ouvre sur un bon
+    # ------------------------------------------------------------------
+    def action_barcode_scan(self, option_group=False):
+        """L'icône du bandeau de la liste des opérations (stock_barcodes,
+        kanban_renderer.esm.js, ``openBarcodeScanner``) appelle cette méthode
+        sans bon : OCA ouvre alors un écran rattaché à rien, où aucun mouvement
+        ne se trouve. Dans une société 3PL, l'opérateur est renvoyé à une
+        opération de la liste (recette MKZ du 29 octobre 2026)."""
+        if not self and self.env.company.wms_3pl:
+            return {
+                "type": "ir.actions.client",
+                "tag": "display_notification",
+                "params": {
+                    "message": self.env._("Open an operation from the list to scan it."),
+                    "type": "warning",
+                    "sticky": False,
+                },
+            }
+        return super().action_barcode_scan(option_group=option_group)
+
+    # ------------------------------------------------------------------
     # Garde de validation
     # ------------------------------------------------------------------
     def button_validate(self):

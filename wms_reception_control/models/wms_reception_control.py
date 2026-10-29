@@ -132,6 +132,7 @@ class WmsReceptionControl(models.Model):
         comodel_name="res.partner",
         string="Carrier",
         check_company=True,
+        domain=lambda self: self.env["res.partner"]._wms_carrier_domain(),
     )
     driver_name = fields.Char()
     # Bon d'entrée (12 octobre 2026). La pièce d'identité du chauffeur n'est

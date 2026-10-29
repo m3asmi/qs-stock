@@ -90,6 +90,22 @@ class StockPickingType(models.Model):
             to_arm.write({"wms_scan_required": True})
         return records
 
+    def action_barcode_scan(self):
+        """Icône code-barres de la carte du type, dans l'application Code-barres.
+
+        OCA ouvre un écran de scan rattaché au type, sans bon : aucune ligne
+        attendue, et les gardes du scan bloquant, qui lisent le bon de l'écran,
+        n'y voient rien (recette MKZ du 29 octobre 2026). Sur un type armé, la
+        carte ouvre donc la liste des opérations prêtes du type, celle d'OCA,
+        dont chaque carte ouvre l'écran de scan de son bon.
+        """
+        self.ensure_one()
+        if self._wms_scan_enforced():
+            return self._get_action(
+                "stock_barcodes.stock_barcodes_action_picking_tree_ready"
+            )
+        return super().action_barcode_scan()
+
     @api.model
     def _wms_arm_outgoing_scan(self, companies=None):
         """Armer idempotemment les types de sortie qui ne le sont pas.
@@ -124,3 +140,9 @@ class StockPickingType(models.Model):
                 ", ".join(unarmed.mapped("display_name")),
             )
         return unarmed
+
+    def _wms_scan_enforced(self):
+        """Le scan bloquant vaut sur ce type : armé, dans une société 3PL, comme
+        pour la garde de validation des bons."""
+        self.ensure_one()
+        return self.wms_scan_required and self.company_id.wms_3pl

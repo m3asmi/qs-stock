@@ -82,8 +82,8 @@ msgstr "Un listing de réception analysé ne peut pas être modifié."
 #. module: wms_reception_listing
 #. odoo-python
 #: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
-msgid "An analyzed valid listing line cannot be altered. Only rejected lines may be corrected and requalified."
-msgstr "Une ligne de listing valide et analysée ne peut pas être modifiée. Seules les lignes rejetées peuvent être corrigées puis requalifiées."
+msgid "An analyzed valid listing line cannot be altered, except its declared value. Only rejected lines may be corrected and requalified."
+msgstr "Une ligne de listing valide et analysée ne peut pas être modifiée, sauf sa valeur déclarée. Seules les lignes rejetées peuvent être corrigées puis requalifiées."
 
 #. module: wms_reception_listing
 #. odoo-python

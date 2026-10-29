@@ -12,7 +12,7 @@ from datetime import date
 
 from lxml import etree
 
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import Form
 from odoo.tools import file_open
 
@@ -302,3 +302,83 @@ class TestListingFlow(ReceptionListingCase):
         self.assertIn(listing.name, str(caught.exception))
         self.assertNotIn("Cannot grab", str(caught.exception))
         self.assertEqual(listing.state, "analyzed")
+
+    # ------------------------------------------------------------------
+    # Valeur déclarée saisie sur le listing (recette MKZ du 29 octobre
+    # 2026, REC-00008) : un fichier sans valeur se complète avant
+    # « Confirmer », une fois par ligne, et la valeur suit sans ressaisie.
+    # ------------------------------------------------------------------
+    def _unvalued_listing(self):
+        listing = self._import_as_operator(
+            [
+                HEADER,
+                ["V-1", "PA-001", "Produit A", 30, "PAL-V1", 30, "L-1", date(2027, 1, 31)],
+                ["V-2", "PB-002", "Produit B", 20, "PAL-V2", 20, "L-2", date(2027, 1, 31)],
+            ]
+        )
+        self.assertEqual(listing.state, "analyzed")
+        self.assertEqual(listing.line_ids.mapped("state"), ["valid", "valid"])
+        self.assertEqual(listing.line_ids.mapped("declared_value"), [0.0, 0.0])
+        return listing
+
+    def _refused(self, line, vals, error=AccessError):
+        try:
+            line.write(vals)
+        except error:
+            return True
+        return False
+
+    def test_declared_value_typed_on_the_listing_follows_to_the_reception(self):
+        listing = self._unvalued_listing()
+        with Form(listing) as form:
+            for index in range(len(listing.line_ids)):
+                with form.line_ids.edit(index) as line:
+                    line.declared_value = 50000.0
+        self.assertEqual(listing.line_ids.mapped("declared_value"), [50000.0, 50000.0])
+        listing.action_confirm()
+        pallets = listing.line_ids.pallet_id
+        self.assertEqual(len(pallets), 2)
+        self.assertEqual(pallets.mapped("declared_value"), [50000.0, 50000.0])
+        picking = listing.picking_id
+        if "wms_valeur_declaree" not in picking._fields:
+            self.skipTest("wms_reception_valuation n'est pas installé")
+        self.assertEqual(picking.wms_valeur_declaree, 100000.0)
+
+    def test_a_valid_line_takes_only_its_declared_value(self):
+        listing = self._unvalued_listing()
+        line = listing.line_ids[:1]
+        line.write({"declared_value": 1000.0})
+        self.assertEqual(line.declared_value, 1000.0)
+        self.assertTrue(self._refused(line, {"quantity": 99}))
+        self.assertTrue(self._refused(line, {"declared_value": 5.0, "quantity": 99}))
+        self.assertTrue(
+            self._refused(line, {"declared_value": -1.0}, error=ValidationError)
+        )
+        line.invalidate_recordset()
+        self.assertEqual(line.quantity, 30)
+        self.assertEqual(line.declared_value, 1000.0)
+
+    def test_confirmed_listing_keeps_its_declared_values(self):
+        listing = self._unvalued_listing()
+        line = listing.line_ids[:1]
+        line.write({"declared_value": 1000.0})
+        listing.action_confirm()
+        self.assertEqual(line.state, "imported")
+        self.assertTrue(self._refused(line, {"declared_value": 2000.0}))
+        line.invalidate_recordset()
+        self.assertEqual(line.declared_value, 1000.0)
+
+    def test_listing_shows_and_totals_the_declared_value(self):
+        arch = self._form_arch()
+        for page in ("rejected_lines", "lines"):
+            field = arch.xpath("//page[@name='%s']//list/field[@name='declared_value']" % page)
+            self.assertEqual(len(field), 1, page)
+            self.assertTrue(field[0].get("sum"), page)
+            self.assertTrue(
+                arch.xpath("//page[@name='%s']//form//field[@name='declared_value']" % page),
+                page,
+            )
+        Line = self.op_env["wms.reception.listing.line"]
+        for view_type in ("list", "form"):
+            arch = etree.fromstring(Line.get_view(view_type=view_type)["arch"])
+            self.assertTrue(arch.xpath("//field[@name='declared_value']"), view_type)

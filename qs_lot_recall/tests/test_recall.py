@@ -553,6 +553,36 @@ class TestLotRecall(LotRecallCaseCommon):
         self.assertEqual(line.closed_qty_returned, 0)
         self.assertEqual(recall.line_ids, line)
 
+    def test_a_line_or_destruction_refused_before_the_recall_is_locked(self):
+        """Even with the module's marker, a user who may not create a line or a destruction
+        is refused on that right first: the recall is neither checked open nor locked."""
+        recall = self._open(self._alert(lots=self.lot_f1))
+        line = self._line(recall)
+        destruction = self._destroy(recall, self.customer_3, 10)
+        marker = {RECALL_WRITE_KEY: RECALL_WRITE}
+        for model, vals in (
+            (
+                "qs.lot.recall.line",
+                {
+                    "recall_id": recall.id,
+                    "lot_id": self.lot_f2.id,
+                    "dossier_id": line.dossier_id.id,
+                    "dossier_date": line.dossier_date,
+                },
+            ),
+            (
+                "qs.lot.recall.destruction",
+                {"recall_id": recall.id, "move_id": destruction.move_id.id},
+            ),
+        ):
+            Model = self.env[model].with_user(self.manager).with_context(**marker)
+            with (
+                patch.object(type(recall), "_qs_touch_open", autospec=True) as touch,
+                self.assertRaises(AccessError),
+            ):
+                Model.create(vals)
+            touch.assert_not_called()
+
     def test_the_state_is_written_alone(self):
         """A write of the state carries no other value: combined with a change of its
         unrecovered quantities or its costs, it is refused before anything is written, even

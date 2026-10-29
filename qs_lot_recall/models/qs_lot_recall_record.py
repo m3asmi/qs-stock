@@ -36,9 +36,10 @@ def _touch_before_create(model, vals_list):
 
 
 def _check_before_create(model, vals_list):
-    """Every creation of an unrecovered quantity or a cost, the superuser's included, needs
-    its recall open and is serialized with the closing: after the access rights, which
-    refuse a user first, and before the INSERT."""
+    """Every creation of a record of a recall (a line, a destruction, an unrecovered
+    quantity, a cost), the superuser's included, needs its recall open and is serialized
+    with the closing: after the access rights, which refuse a user first, and before the
+    INSERT."""
     model.check_access("create")
     _touch_before_create(model, vals_list)
 
@@ -112,7 +113,7 @@ class QsLotRecallDestruction(models.Model):
             raise AccessError(
                 self.env._("A destruction is recorded with Record a Destruction only.")
             )
-        _touch_before_create(self, vals_list)
+        _check_before_create(self, vals_list)
         return super().create(vals_list)
 
     def write(self, vals):

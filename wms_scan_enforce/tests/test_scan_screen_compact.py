@@ -135,3 +135,24 @@ class TestScanScreenCompact(TransactionCase):
             labels["action_confirm"],
             "La validation du transfert et la confirmation de la ligne doivent se distinguer",
         )
+
+    def test_bottom_bar_labels_read_in_french(self):
+        """Le téléphone de l'opérateur est en français : les libellés aussi.
+
+        Odoo 20 prend un `<span class="…">` posé seul comme un terme entier,
+        balise comprise : une entrée du catalogue réduite au texte ne le
+        traduirait jamais.
+        """
+        self.env["res.lang"]._activate_lang("fr_FR")
+        self.env["ir.module.module"]._load_module_terms(["wms_scan_enforce"], ["fr_FR"])
+        view = self.env.ref(PICKING_SCAN_VIEW).with_context(lang="fr_FR")
+        arch = etree.fromstring(view.get_combined_arch())
+        bar = self._one(arch, f"//div[{has_class('oe_stock_barcodes_bottombar')}]")
+        labels = {
+            button.get("name"): button.xpath("string(./span)").strip()
+            for button in bar.xpath(".//button[@name]")
+            if button.get("name") in BAR_BUTTONS
+        }
+        self.assertEqual(labels["action_validate_picking"], "Valider")
+        self.assertEqual(labels["action_confirm"], "Enregistrer")
+        self.assertEqual(labels["action_show_detailed_operations"], "Détails")

@@ -279,35 +279,35 @@ msgstr "Palette %(pallet)s scannée de nouveau : elle est désormais rangée en 
 
 #. module: wms_scan_enforce
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
-msgid "Details"
-msgstr "Détails"
+msgid "<span class=\"wms_scan_bar_label\">Details</span>"
+msgstr "<span class=\"wms_scan_bar_label\">Détails</span>"
 
 #. module: wms_scan_enforce
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
-msgid "Add"
-msgstr "Ajouter"
+msgid "<span class=\"wms_scan_bar_label\">Add</span>"
+msgstr "<span class=\"wms_scan_bar_label\">Ajouter</span>"
 
 #. module: wms_scan_enforce
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
-msgid "Pack"
-msgstr "Colis"
+msgid "<span class=\"wms_scan_bar_label\">Pack</span>"
+msgstr "<span class=\"wms_scan_bar_label\">Colis</span>"
 
 #. module: wms_scan_enforce
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
-msgid "Validate"
-msgstr "Valider"
+msgid "<span class=\"wms_scan_bar_label\">Validate</span>"
+msgstr "<span class=\"wms_scan_bar_label\">Valider</span>"
 
 #. module: wms_scan_enforce
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
-msgid "Clear"
-msgstr "Effacer"
+msgid "<span class=\"wms_scan_bar_label\">Clear</span>"
+msgstr "<span class=\"wms_scan_bar_label\">Effacer</span>"
 
 #. module: wms_scan_enforce
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
-msgid "Save"
-msgstr "Enregistrer"
+msgid "<span class=\"wms_scan_bar_label\">Save</span>"
+msgstr "<span class=\"wms_scan_bar_label\">Enregistrer</span>"
 
 #. module: wms_scan_enforce
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
-msgid "Force"
-msgstr "Forcer"
+msgid "<span class=\"wms_scan_bar_label\">Force</span>"
+msgstr "<span class=\"wms_scan_bar_label\">Forcer</span>"

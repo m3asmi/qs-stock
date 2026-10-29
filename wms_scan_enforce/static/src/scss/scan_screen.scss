@@ -15,17 +15,20 @@
         flex-basis: 100%;
     }
 
-    > .o_field_widget {
-        flex: 1 1 0;
-        min-width: 0;
-        width: auto !important;
-    }
-
     > .wms_scan_photo {
         order: 1;
         flex-basis: 100%;
         margin-left: 0 !important;
     }
+}
+
+// stock_barcodes fixe l'article et le lot à 90 % de large, avec !important
+// (.oe_stock_barcordes_form div[name=…]) : il faut un sélecteur plus précis
+// pour que le champ prenne la place que la corbeille lui laisse.
+.oe_stock_barcordes_form .wms_scan_field_row > .o_field_widget:not(.wms_scan_photo) {
+    flex: 1 1 0 !important;
+    min-width: 0;
+    width: auto !important;
 }
 
 // stock_barcodes impose aux boutons « vider » de l'article et du lot une

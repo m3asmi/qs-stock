@@ -103,7 +103,7 @@ class TestScanStepHint(OutboundRequestCase):
         cls.pallet = cls._make_pallet(cls.product, 30, owner=cls.alpha, name="PI375")
         cls.pallet.package_id.quant_ids.owner_id = cls.alpha
 
-    def _screen(self):
+    def _screen(self, demand):
         picking = self.env["stock.picking"].create(
             {
                 "picking_type_id": self.picking_type_out.id,
@@ -115,7 +115,7 @@ class TestScanStepHint(OutboundRequestCase):
                     Command.create(
                         {
                             "product_id": self.product.id,
-                            "product_uom_qty": 30,
+                            "product_uom_qty": demand,
                             "uom_id": self.product.uom_id.id,
                             "location_id": self.stock.id,
                             "location_dest_id": self.customer_loc.id,
@@ -135,8 +135,10 @@ class TestScanStepHint(OutboundRequestCase):
 
     def test_hint_names_the_pallet_then_the_quantity(self):
         """Avant le scan : la palette à scanner ; après : la quantité à saisir,
-        et plus jamais « Scanner » suivi de rien."""
-        screen = self._screen()
+        et plus jamais « Scanner » suivi de rien. La sortie n'entame la
+        palette de 30 que pour 20 : l'écran ne propose rien, la quantité se
+        tape."""
+        screen = self._screen(20)
         self.assertEqual(screen.message, "Scan Palette")
         screen._barcode_scanned = self.pallet.package_id.name
         screen._on_barcode_scanned()
@@ -149,4 +151,17 @@ class TestScanStepHint(OutboundRequestCase):
         # OCA précède le message du code lu : « PAL-00008 (Saisir Quantité) ».
         self.assertEqual(
             screen.message, f"{self.pallet.package_id.name} (Enter Quantité)"
+        )
+
+    def test_hint_after_a_whole_pallet_asks_to_review(self):
+        """La palette prise entière : sa quantité est proposée, l'en-tête
+        demande de vérifier et de confirmer, et n'invite pas à saisir."""
+        screen = self._screen(30)
+        screen._barcode_scanned = self.pallet.package_id.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertEqual(screen.package_id, self.pallet.package_id, screen.message)
+        self.assertEqual(screen.product_qty, 30)
+        self.assertEqual(
+            screen.message, f"{self.pallet.package_id.name} (Review and confirm)"
         )

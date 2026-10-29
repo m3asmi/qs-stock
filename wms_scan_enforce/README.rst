@@ -20,6 +20,18 @@ puis à la confirmation, quel que soit le motif saisi ; le message nomme les
 deux clients. Une autre palette du même client que celle réservée demande
 toujours un motif.
 
+La quantité d'une palette scannée est proposée, jamais prise : l'écran attend
+la confirmation, et une quantité tapée la remplace (recette du 29 octobre
+2026). À la sortie, une palette réservée par le bon est proposée entière quand
+aucune part n'en est déjà scannée, qu'aucun de ses cartons n'est réservé par un
+autre bon, et que les palettes réservées de l'article tiennent toutes entières
+dans ce qui reste à prendre : l'écran ouvert a remis la réservation à zéro, et
+une palette qu'elle entame ne se reconnaît plus ; elle se tape. Au rangement
+d'une réception contrôlée (``wms_reception_control``), la palette, l'article et
+le lot lus, l'écran propose la quantité de la fiche de contrôle, celle que la
+validation écrira ; sans fiche, hors fiche ou déjà scannée en partie, la
+palette n'a pas de proposition.
+
 Au rangement, le même « Scan bloquant », coché à la main sur un type
 d'opération interne, refuse la validation tant que chaque ligne n'a pas sa
 palette scannée puis son emplacement de destination scanné sur l'écran de scan

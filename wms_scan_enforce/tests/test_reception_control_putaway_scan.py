@@ -346,6 +346,61 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
             self._validate(picking)
         self.assertNotEqual(picking.state, "done")
 
+    # ------------------------------------------------------------------
+    # La quantité proposée : celle que la fiche a constatée
+    # (rejeu MKZ du 29 octobre 2026, REC-00008)
+    # ------------------------------------------------------------------
+    def _screen(self, picking):
+        action = picking.with_user(self.picker).action_barcode_scan()
+        return (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+
+    def _read_pallet(self, screen, pallet):
+        for barcode in (pallet.package_id.name, self.product_a.barcode, "L-PUT-1"):
+            self._read(screen, barcode)
+        self.assertEqual(
+            (screen.result_package_id, screen.product_id, screen.lot_name),
+            (pallet.package_id, self.product_a, "L-PUT-1"),
+            screen.message,
+        )
+
+    def test_the_controlled_quantity_is_proposed(self):
+        """Palette, article et lot lus : la quantité de la fiche est proposée,
+        celle que la validation écrira ; la confirmer la range."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        control.line_ids.quantity = 55
+        screen = self._screen(picking)
+        self._read_pallet(screen, pallet)
+        self.assertEqual(screen.product_qty, 55, "la quantité de la fiche")
+        self._read(screen, self.bin.barcode)
+        self.assertEqual(screen.product_qty, 55, "l'emplacement lu ne la change pas")
+        self.assertTrue(screen.action_confirm(), screen.message)
+        line = picking.move_line_ids.filtered("wms_scan_location_dest_id")
+        self.assertEqual(
+            (line.wms_scan_package_id, line.lot_id.name, line.quantity),
+            (pallet.package_id, "L-PUT-1", 55),
+        )
+
+    def test_no_quantity_is_proposed_without_a_control_sheet(self):
+        picking, pallet = self._announced_reception()
+        screen = self._screen(picking)
+        self._read_pallet(screen, pallet)
+        self.assertFalse(screen.product_qty)
+
+    def test_a_pallet_already_scanned_gets_no_proposal(self):
+        """Une part de la palette déjà scannée : la proposer entière la
+        compterait deux fois ; la quantité reste à taper."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        self._scan(picking, pallet, self.other_bin, qty=20)
+        screen = self._screen(picking)
+        self._read_pallet(screen, pallet)
+        self.assertFalse(screen.product_qty)
+
     def test_announced_pallet_with_cleared_package_is_not_exempt(self):
         """Une palette annoncée reste à scanner, même privée de son colis.
 

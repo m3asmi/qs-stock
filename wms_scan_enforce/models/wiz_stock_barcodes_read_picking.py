@@ -304,6 +304,66 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             )
         return res
 
+    def process_barcode(self, barcode):
+        """Au rangement d'une réception contrôlée, le scan qui complète la
+        palette, l'article et le lot propose la quantité de la fiche."""
+        if len(self) != 1:
+            return super().process_barcode(barcode)
+        before = self._wms_putaway_identity()
+        res = super().process_barcode(barcode)
+        if self._wms_putaway_identity() != before:
+            controlled = self._wms_controlled_pallet_qty()
+            if controlled:
+                self.product_qty = controlled
+        return res
+
+    def _wms_putaway_identity(self):
+        return (self.result_package_id, self.product_id, self.lot_name)
+
+    def _wms_controlled_pallet_qty(self):
+        """La quantité que la fiche de contrôle a constatée pour la palette,
+        l'article et le lot de l'écran, à la réception ; 0 sinon.
+
+        La validation écrit cette quantité sur la ligne de chaque palette
+        (``wms_reception_control``, ``_wms_align_expected_moves_on_control``) :
+        la taper au rangement ne servait à rien (rejeu MKZ du 29 octobre 2026).
+        Ce module ne dépend pas de ``wms_reception_control`` : la fiche n'est
+        lue que si son champ existe. Une palette dont une part est déjà
+        scannée n'est pas proposée : un nouveau scan la compte (palette
+        rangée ailleurs), la proposer entière la compterait deux fois. La
+        proposition ne prend rien : seul un écran qui attend la confirmation
+        la reçoit.
+        """
+        self.ensure_one()
+        picking = self.picking_id
+        pallet = self.result_package_id
+        product = self.product_id
+        if (
+            picking.picking_type_id.code != "incoming"
+            or "wms_reception_control_ids" not in picking._fields
+            or not self.option_group_id.is_manual_confirm
+            or not pallet
+            or not product
+            or (product.tracking and not self.lot_name)
+        ):
+            return 0.0
+        if picking.move_line_ids.filtered(
+            lambda line: line.barcode_scanned
+            and line.state not in ("done", "cancel")
+            and pallet in (line.result_package_id | line.wms_scan_package_id)
+        ):
+            return 0.0
+        lines = picking.wms_reception_control_ids.line_ids.filtered(
+            lambda line: line.pallet_id.package_id == pallet
+            and line.product_id == product
+            and (not product.tracking or line.lot_id.name == self.lot_name)
+        )
+        uom = self.product_uom_id or product.uom_id
+        return sum(
+            line.uom_id._compute_quantity(line.quantity, uom, round=False)
+            for line in lines
+        )
+
     def _wms_note_scanned_destination(self, replaced=False):
         """Noter la destination de l'écran comme scannée.
 
@@ -516,11 +576,93 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if self.package_id != previous_package:
             self.wms_swap_reason = False
         # La palette à plusieurs lots que la sortie prend entière : sa quantité
-        # est proposée, aucun lot n'est à choisir (recette MKZ C.3).
-        whole = self._wms_whole_pallet_lot_quants()
+        # est proposée, aucun lot n'est à choisir (recette MKZ C.3). Celle d'un
+        # lot, ou sans lot, l'est aussi (rejeu MKZ du 29 octobre 2026).
+        whole = (
+            self._wms_whole_pallet_lot_quants()
+            or self._wms_whole_pallet_one_lot_quants()
+        )
         if whole:
             self.product_qty = sum(whole.mapped("quantity"))
         return res
+
+    def _wms_stored_quants(self, package):
+        """Le stock d'une palette : ses quants en emplacement interne."""
+        return package.quant_ids.filtered(
+            lambda quant: quant.quantity > 0 and quant.location_id.usage == "internal"
+        )
+
+    def _wms_whole_pallet_one_lot_quants(self):
+        """Les quants de la palette d'un lot, ou sans lot, scannée quand la
+        sortie la prend entière ; vide sinon.
+
+        ``stock_barcodes`` ne propose aucune quantité sur l'écran de sortie :
+        chaque palette se tapait, même entière. L'écran ouvert a remis à zéro
+        la quantité des lignes réservées (``_barcodes_reset_reservation``) : ce
+        que la réservation prend de chaque palette ne se lit plus. La palette
+        n'est donc proposée que si elle est réservée par le bon, pas encore
+        scannée, sans carton réservé ailleurs, et si toutes les palettes
+        réservées de l'article tiennent entières dans ce qui reste à prendre :
+        aucune n'est alors entamée par la réservation. Une palette entamée se
+        tape, comme avant. La proposition ne prend rien : seul un écran qui
+        attend la confirmation la reçoit.
+        """
+        self.ensure_one()
+        none = self.env["stock.quant"]
+        product = self.product_id
+        package = self.package_id
+        if (
+            self.picking_id.picking_type_id.code != "outgoing"
+            or not self.option_group_id.is_manual_confirm
+            or not package
+            or not product
+        ):
+            return none
+        quants = self._wms_stored_quants(package)
+        if quants.product_id != product or len(quants.lot_id) > 1:
+            return none
+        moves = self.picking_id.move_ids.filtered(
+            lambda move: move.product_id == product
+            and move.state not in ("done", "cancel")
+        )
+        lines = moves.move_line_ids.filtered(
+            lambda line: line.state not in ("done", "cancel")
+        )
+        unscanned = lines.filtered(lambda line: not line.barcode_scanned)
+        if (
+            self.picking_id.move_line_ids.filtered(
+                lambda line: line.package_id == package and line.barcode_scanned
+            )
+            or not unscanned.filtered(
+                lambda line: line.package_id == package
+                and line.lot_id == quants.lot_id
+            )
+            # Une réservation hors palette : sa part ne se lit pas non plus.
+            or unscanned.filtered(lambda line: not line.package_id)
+            or any(
+                not product.uom_id.is_zero(quant.reserved_quantity) for quant in quants
+            )
+        ):
+            return none
+        reserved_stock = sum(
+            sum(
+                self._wms_stored_quants(line_package)
+                .filtered(
+                    lambda quant, lot=lot: quant.product_id == product
+                    and quant.lot_id == lot
+                )
+                .mapped("quantity")
+            )
+            for line_package, lot in {
+                (line.package_id, line.lot_id) for line in unscanned
+            }
+        )
+        remaining = sum(moves.mapped("product_qty")) - sum(
+            line.quantity_product_uom for line in lines if line.barcode_scanned
+        )
+        if product.uom_id.compare(reserved_stock, remaining) > 0:
+            return none
+        return quants
 
     def _wms_whole_pallet_lot_quants(self):
         """Les quants de la palette scannée quand la sortie la prend entière

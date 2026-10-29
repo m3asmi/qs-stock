@@ -245,6 +245,19 @@ class TestReceptionArrival(ReceptionListingCase):
         self.assertEqual(picking.state, "draft")
         self.assertEqual(picking.wms_reception_next_step, "finish_control")
 
+    def test_draft_banner_in_english(self):
+        # Texte source en anglais, comme les autres bandeaux « Next step » du
+        # dépôt ; le français vient de i18n/fr.po.
+        pickings = self.env["stock.picking"].with_context(lang="en_US")
+        arch = etree.fromstring(pickings.get_view(view_type="form")["arch"])
+        banner = arch.xpath(
+            "//div[@invisible=\"wms_reception_next_step != 'make_ready'\"]"
+        )
+        self.assertEqual(len(banner), 1)
+        text = " ".join(" ".join(banner[0].itertext()).split())
+        self.assertIn("Next step:", text)
+        self.assertIn('"Mark as To Do"', text)
+
     def test_draft_banner_in_french(self):
         self.env["res.lang"]._activate_lang("fr_FR")
         self.env["ir.module.module"]._load_module_terms(

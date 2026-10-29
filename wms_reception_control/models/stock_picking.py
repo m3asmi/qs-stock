@@ -190,6 +190,8 @@ class StockPicking(models.Model):
             if name in self._fields
         ]
     )
+    # Le motif est le refus traduit : il suit la langue du lecteur.
+    @api.depends_context("lang")
     def _compute_wms_reception_ready_blocker(self):
         for picking in self:
             picking.wms_reception_ready_blocker = picking._wms_ready_to_scan_blocker()

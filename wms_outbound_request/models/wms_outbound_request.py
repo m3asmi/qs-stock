@@ -706,7 +706,7 @@ class WmsOutboundRequest(models.Model):
             )
         self._wms_required_warehouse()
         accepted = self.line_ids.filtered(lambda line: line.state == "accepted")
-        if not accepted:
+        if not accepted and self.state == "draft":
             # Passée en « Proposée » sans ligne acceptée, la demande ne pourrait
             # plus recevoir de ligne et sa génération serait refusée : une
             # impasse (relevé MKZ du 29 octobre 2026).

@@ -34,9 +34,10 @@
                 <header>
                     <field name="state" widget="statusbar"
                            statusbar_visible="draft,proposed,done"/>
-                    <!-- Seul ce qui peut agir s'affiche (relevé MKZ du 29 octobre
-                         2026) : l'import refuse une demande qui a des lignes ;
-                         proposer, générer et le rapport attendent une ligne. -->
+                    <!-- En brouillon, seul ce qui peut agir s'affiche (relevé MKZ
+                         du 29 octobre 2026) : l'import refuse une demande qui a
+                         des lignes ; proposer, générer et le rapport attendent une
+                         ligne. Les autres états gardent leurs boutons. -->
                     <button name="action_open_import_wizard" type="object"
                             string="Import Excel" class="btn-primary"
                             invisible="state != 'draft' or line_ids"/>
@@ -52,7 +53,7 @@
                             invisible="state != 'draft'"/>
                     <button name="action_propose_pallets" type="object"
                             string="Propose pallets"
-                            invisible="state not in ('draft', 'proposed') or not line_ids"/>
+                            invisible="state not in ('draft', 'proposed') or (state == 'draft' and not line_ids)"/>
                     <!-- Un seul bouton principal par état : l'import en brouillon,
                          la génération une fois les palettes proposées. -->
                     <button name="action_generate_picking_and_open" type="object"
@@ -64,7 +65,7 @@
                             invisible="state != 'proposed'"/>
                     <button name="action_open_import_report" type="object"
                             string="Import report"
-                            invisible="not line_ids"/>
+                            invisible="state == 'draft' and not line_ids"/>
                     <!-- Le client rappelle après la génération du bon : motif,
                          anciennes et nouvelles valeurs, puis approbation. Caché
                          une fois le bon clos, comme le serveur le refuse. -->

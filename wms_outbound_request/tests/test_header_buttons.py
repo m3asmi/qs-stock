@@ -15,6 +15,7 @@ from odoo.exceptions import UserError
 from odoo.tests.common import tagged
 from odoo.tools.safe_eval import safe_eval
 
+from ..models.security import with_server_guard
 from .common import HEADER, OutboundRequestCase
 
 IMPORT = "action_open_import_wizard"
@@ -90,6 +91,19 @@ class TestHeaderButtons(OutboundRequestCase):
         shown = self._shown(request)
         # « Modification urgente » porte un groupe : elle dépend du lecteur.
         self.assertEqual(shown - {URGENT}, {REPORT})
+
+    def test_empty_requests_outside_draft_keep_their_buttons(self):
+        # Une demande vide passée en « Proposée » par l'ancien code reste
+        # possible en base : ses boutons ne changent pas, ni ceux d'une annulée.
+        proposed = self._make_request()
+        with_server_guard(proposed).write({"state": "proposed"})
+        self.assertEqual(self._shown(proposed), {PROPOSE, GENERATE, REPORT, CANCEL})
+        self.assertIsNone(self._refusal_of_proposal(proposed))
+        self.assertEqual(proposed.state, "proposed")
+        cancelled = self._make_request()
+        cancelled.action_cancel()
+        self.assertEqual(cancelled.state, "cancel")
+        self.assertIn(REPORT, self._shown(cancelled))
 
     def test_proposing_without_any_line_is_refused(self):
         request = self._make_request()

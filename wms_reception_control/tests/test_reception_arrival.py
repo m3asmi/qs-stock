@@ -35,11 +35,13 @@ class TestReceptionArrival(ReceptionListingCase):
         super().setUpClass()
         cls.carrier = cls.env["res.partner"].create({"name": "Arrivée Transporteur"})
 
-    def _announced(self):
+    def _announced(self, values=(1000, 800)):
         rows = [
             HEADER,
-            ["AR-1", "PA-001", "Produit A", 60, "PAL-AR-1", 60, "L-AR1", date(2027, 3, 31), 1000],
-            ["AR-2", "PB-002", "Produit B", 48, "PAL-AR-2", 48, "L-AR2", date(2027, 2, 28), 800],
+            ["AR-1", "PA-001", "Produit A", 60, "PAL-AR-1", 60, "L-AR1", date(2027, 3, 31),
+             values[0]],
+            ["AR-2", "PB-002", "Produit B", 48, "PAL-AR-2", 48, "L-AR2", date(2027, 2, 28),
+             values[1]],
         ]
         listing = self._import(make_xlsx(rows), "arrival.xlsx")
         listing.action_confirm()
@@ -214,3 +216,100 @@ class TestReceptionArrival(ReceptionListingCase):
             arch.xpath("//footer/button[@name='action_register']/@string"),
             ["Enregistrer l'arrivée"],
         )
+
+    # ------------------------------------------------------------------
+    # Réception en brouillon à quai : le bandeau dit quoi saisir et quoi
+    # cliquer (recette MKZ du 29 octobre 2026, REC-00008 → MKZ/IN/00007).
+    # ------------------------------------------------------------------
+    def _require_declared_value(self):
+        if "wms_valeur_declaree" not in self.env["stock.picking"]._fields:
+            self.skipTest("wms_reception_valuation n'est pas installé")
+        # Une société logistique 3PL exige la valeur déclarée.
+        self.env.company.wms_3pl = True
+
+    def test_draft_reception_at_dock_says_what_to_enter(self):
+        self._require_declared_value()
+        picking = self._announced(values=(0, 0))
+        self._register_arrival(picking)
+        self.assertEqual(picking.state, "draft", "la valeur manque : refus réel")
+        self.assertEqual(picking.wms_reception_stage, "at_dock")
+        self.assertEqual(picking.wms_reception_next_step, "make_ready")
+        blocker = picking.wms_reception_ready_blocker
+        self.assertEqual(blocker, picking._wms_valeur_declaree_error(picking))
+        self.assertIn("Palettes", blocker)
+
+        picking.wms_pallet_ids.write({"declared_value": 1000.0})
+        self.assertFalse(picking.wms_reception_ready_blocker)
+        self.assertEqual(picking.wms_reception_next_step, "make_ready")
+
+        picking.action_confirm()
+        self.assertIn(picking.state, ("confirmed", "assigned"))
+        self.assertEqual(picking.wms_reception_next_step, "finish_control")
+        self.assertFalse(picking.wms_reception_ready_blocker)
+
+    def test_sheet_opened_by_hand_leaves_a_draft_to_mark(self):
+        """Une fiche créée par « Nouveau » ne confirme pas la réception."""
+        picking = self._announced()
+        self.env["wms.reception.control"].create(
+            {
+                "picking_id": picking.id,
+                "owner_id": self.owner.id,
+                "listing_id": picking.wms_reception_listing_id.id,
+                "company_id": picking.company_id.id,
+            }
+        )
+        self.assertEqual(picking.state, "draft")
+        self.assertEqual(picking.wms_reception_next_step, "make_ready")
+        self.assertFalse(
+            picking.wms_reception_ready_blocker, "valeur portée par le listing"
+        )
+
+    def test_empty_unannounced_reception_keeps_finishing_the_sheet(self):
+        """Sans ligne, les lignes naissent du contrôle à la validation."""
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.env.ref("stock.picking_type_in").id,
+                "partner_id": self.owner.id,
+            }
+        )
+        self._register_arrival(picking)
+        self.assertEqual(picking.state, "draft")
+        self.assertEqual(picking.wms_reception_next_step, "finish_control")
+
+    def test_draft_banner_in_english(self):
+        # Texte source en anglais, comme les autres bandeaux « Next step » du
+        # dépôt ; le français vient de i18n/fr.po.
+        pickings = self.env["stock.picking"].with_context(lang="en_US")
+        arch = etree.fromstring(pickings.get_view(view_type="form")["arch"])
+        banner = arch.xpath(
+            "//div[@invisible=\"wms_reception_next_step != 'make_ready'\"]"
+        )
+        self.assertEqual(len(banner), 1)
+        text = " ".join(" ".join(banner[0].itertext()).split())
+        self.assertIn("Next step:", text)
+        self.assertIn('"Mark as To Do"', text)
+
+    def test_draft_banner_in_french(self):
+        self.env["res.lang"]._activate_lang("fr_FR")
+        self.env["ir.module.module"]._load_module_terms(
+            ["wms_reception_control"], ["fr_FR"], overwrite=True
+        )
+        pickings = self.env["stock.picking"].with_context(lang="fr_FR")
+        description = pickings.fields_get(["wms_reception_next_step"], ["selection"])
+        steps = dict(description["wms_reception_next_step"]["selection"])
+        self.assertEqual(steps["make_ready"], "Ouvrir la réception au scan")
+        arch = etree.fromstring(pickings.get_view(view_type="form")["arch"])
+        banner = arch.xpath(
+            "//div[@invisible=\"wms_reception_next_step != 'make_ready'\"]"
+        )
+        self.assertEqual(len(banner), 1)
+        text = " ".join(" ".join(banner[0].itertext()).split())
+        self.assertIn("Étape suivante", text)
+        self.assertIn("pas encore ouverte au scan", text)
+        self.assertIn("« Marquer comme à faire »", text)
+        self.assertTrue(
+            banner[0].xpath(".//field[@name='wms_reception_ready_blocker']")
+        )
+        # La fiche de contrôle reste ouvrable à cette étape.
+        button = arch.xpath("//header/button[@name='action_wms_control_reception']")[0]
+        self.assertIn("make_ready", button.get("invisible"))

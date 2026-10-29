@@ -86,3 +86,28 @@ class TestMobileErgonomics(TransactionCase):
                 self.assertTrue(fields, "statut absent du formulaire %s" % label)
                 self.assertEqual(fields[0].get("widget"), "badges_selection")
                 self.assertNotEqual(fields[0].get("readonly"), "1")
+
+    def test_the_mobile_action_opens_cards_on_a_phone_and_the_list_on_a_desk(self):
+        """Odoo ouvre la vue ``mobile_view_mode`` d'une action sur petit écran,
+        sa première vue ailleurs (relevé MKZ du 29 octobre 2026 à 412 px)."""
+        action = self.env.ref("wms_reception_control.wms_reception_control_mobile_action")
+        view_types = [view_type for _view_id, view_type in action.views]
+        self.assertEqual(view_types[0], "list")
+        self.assertIn("kanban", view_types)
+        self.assertEqual(action.mobile_view_mode, "kanban")
+
+    def test_the_mobile_sheet_lines_use_the_line_model_views(self):
+        """Ni kanban ni formulaire imbriqués : au téléphone, les palettes sont
+        les cartes de la vue kanban du modèle de ligne, et une carte touchée
+        ouvre son formulaire autonome, celui du bouton « Suggérer »."""
+        view = self.env.ref("wms_reception_control.wms_reception_control_mobile_form")
+        arch = etree.fromstring(
+            self.env["wms.reception.control"].get_view(view.id, "form")["arch"]
+        )
+        self.assertFalse(
+            arch.xpath("//field[@name='line_ids']/*[self::form or self::kanban]")
+        )
+        self.assertEqual(
+            self.env["wms.reception.control.line"].get_view(view_type="form")["id"],
+            self.env.ref("wms_reception_control.wms_reception_control_line_form").id,
+        )

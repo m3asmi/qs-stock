@@ -15,3 +15,4 @@ from . import test_reception_slip  # noqa: F401
 from . import test_reception_slip_grouped  # noqa: F401
 from . import test_retained_location  # noqa: F401
 from . import test_company_scope  # noqa: F401
+from . import test_mobile_phone_render  # noqa: F401

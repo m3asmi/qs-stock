@@ -14,6 +14,7 @@ from datetime import date
 from odoo.exceptions import AccessError
 from odoo.fields import Command
 from odoo.tests import tagged
+from odoo.tests.common import TransactionCase
 
 from odoo.addons.wms_outbound_request.tests.common import OutboundRequestCase
 
@@ -345,3 +346,20 @@ class TestPalletSwapReason(OutboundRequestCase):
         self.assertEqual(len(line), 1)
         self.assertEqual(line.wms_swap_reason, "Palette réservée inaccessible")
         self.assertEqual(line.wms_swap_replaced_package_id, reserved)
+
+
+@tagged("post_install", "-at_install", "wms_scan_enforce")
+class TestPalletSwapAlertFrench(TransactionCase):
+    def test_the_swap_alert_reads_in_french(self):
+        # Odoo extrait le terme avec sa balise <strong> : le msgid du catalogue
+        # doit la porter, sinon l'avertissement reste en anglais.
+        self.env["res.lang"]._activate_lang("fr_FR")
+        self.env["ir.module.module"]._load_module_terms(
+            ["wms_scan_enforce"], ["fr_FR"], overwrite=True
+        )
+        view = self.env.ref(
+            "wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_pallet_swap"
+        )
+        arch = view.with_context(lang="fr_FR").arch_db
+        self.assertIn("<strong>Ce n'est pas la palette réservée.</strong>", arch)
+        self.assertNotIn("This is not the reserved pallet.", arch)

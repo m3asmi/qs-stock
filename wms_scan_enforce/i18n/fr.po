@@ -173,8 +173,8 @@ msgstr "Le changement de palette d'une ligne de mouvement est enregistré par le
 
 #. module: wms_scan_enforce
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_pallet_swap
-msgid "This is not the reserved pallet."
-msgstr "Ce n'est pas la palette réservée."
+msgid "<strong>This is not the reserved pallet.</strong>"
+msgstr "<strong>Ce n'est pas la palette réservée.</strong>"
 
 #. module: wms_scan_enforce
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_pallet_swap

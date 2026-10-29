@@ -385,6 +385,21 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
             (pallet.package_id, "L-PUT-1", 55),
         )
 
+    def test_a_cleared_pallet_takes_its_proposal_away(self):
+        """La palette contrôlée proposée, vidée, puis une palette hors fiche
+        lue : rien n'est proposé pour elle (relecture du 29 octobre 2026)."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        control.line_ids.quantity = 55
+        screen = self._screen(picking)
+        self._read_pallet(screen, pallet)
+        self.assertEqual(screen.product_qty, 55)
+        screen.action_clean_package()
+        stray = self.env["stock.package"].create({"name": "PAL-HORS-FICHE"})
+        self._read(screen, stray.name)
+        self.assertEqual(screen.result_package_id, stray, screen.message)
+        self.assertFalse(screen.product_qty)
+
     def test_no_quantity_is_proposed_without_a_control_sheet(self):
         picking, pallet = self._announced_reception()
         screen = self._screen(picking)

@@ -306,19 +306,83 @@ class WizStockBarcodesReadPicking(models.TransientModel):
 
     def process_barcode(self, barcode):
         """Au rangement d'une réception contrôlée, le scan qui complète la
-        palette, l'article et le lot propose la quantité de la fiche."""
+        palette, l'article et le lot propose la quantité de la fiche ; une
+        proposition ne survit pas à sa palette (``_wms_drop_stale_proposal``)."""
         if len(self) != 1:
             return super().process_barcode(barcode)
-        before = self._wms_putaway_identity()
+        before = self._wms_proposal_state()
         res = super().process_barcode(barcode)
-        if self._wms_putaway_identity() != before:
+        if self._wms_proposal_identity() != before[0]:
             controlled = self._wms_controlled_pallet_qty()
             if controlled:
                 self.product_qty = controlled
+        self._wms_drop_stale_proposal(before)
         return res
 
-    def _wms_putaway_identity(self):
-        return (self.result_package_id, self.product_id, self.lot_name)
+    def action_clean_package(self):
+        before = self._wms_proposal_state()
+        res = super().action_clean_package()
+        self._wms_drop_stale_proposal(before)
+        return res
+
+    def action_clean_product(self):
+        before = self._wms_proposal_state()
+        res = super().action_clean_product()
+        self._wms_drop_stale_proposal(before)
+        return res
+
+    def action_clean_lot(self):
+        before = self._wms_proposal_state()
+        res = super().action_clean_lot()
+        self._wms_drop_stale_proposal(before)
+        return res
+
+    @api.onchange("package_id", "result_package_id", "product_id", "lot_id", "lot_name")
+    def onchange_wms_stale_proposal(self):
+        # En saisie manuelle, le champ est déjà changé : l'état d'avant est
+        # celui de l'écran enregistré, au dernier scan ou bouton.
+        if self.manual_entry and self._origin:
+            self._wms_drop_stale_proposal(self._origin._wms_proposal_state())
+
+    def _wms_proposal_identity(self):
+        """Ce à quoi une quantité proposée appartient : la palette rangée à la
+        réception, la palette prise ailleurs, avec l'article et le lot."""
+        if self.picking_type_code == "incoming":
+            return (self.result_package_id, self.product_id, self.lot_name)
+        return (self.package_id, self.product_id, self.lot_id)
+
+    def _wms_proposed_qty(self):
+        """La quantité que l'écran propose pour ce qu'il montre ; 0 sinon."""
+        whole = (
+            self._wms_whole_pallet_lot_quants()
+            or self._wms_whole_pallet_one_lot_quants()
+        )
+        if whole:
+            return sum(whole.mapped("quantity"))
+        return self._wms_controlled_pallet_qty()
+
+    def _wms_proposal_state(self):
+        """Ce que l'écran montre, et sa quantité si c'est encore la proposée."""
+        proposed = self._wms_proposed_qty()
+        uom = self.product_uom_id or self.product_id.uom_id
+        if proposed and not uom.compare(self.product_qty, proposed):
+            return self._wms_proposal_identity(), self.product_qty
+        return self._wms_proposal_identity(), None
+
+    def _wms_drop_stale_proposal(self, before):
+        """Une proposition ne survit pas à sa palette (relecture du 29 octobre
+        2026) : la palette, l'article ou le lot de l'écran changés, la quantité
+        encore proposée revient à 0, sauf si ce que l'écran montre a la sienne.
+        Sinon l'écran d'une palette non proposée gardait la quantité de la
+        précédente, prête à être confirmée. Une quantité tapée reste."""
+        identity, proposal = before
+        if (
+            proposal is not None
+            and self._wms_proposal_identity() != identity
+            and self.product_qty == proposal
+            and not self._wms_proposed_qty()
+        ):
+            self.product_qty = 0.0
 
     def _wms_controlled_pallet_qty(self):
         """La quantité que la fiche de contrôle a constatée pour la palette,

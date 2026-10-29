@@ -30,7 +30,10 @@ une palette qu'elle entame ne se reconnaît plus ; elle se tape. Au rangement
 d'une réception contrôlée (``wms_reception_control``), la palette, l'article et
 le lot lus, l'écran propose la quantité de la fiche de contrôle, celle que la
 validation écrira ; sans fiche, hors fiche ou déjà scannée en partie, la
-palette n'a pas de proposition.
+palette n'a pas de proposition. Une proposition ne survit pas à sa palette : la
+palette, l'article ou le lot de l'écran changés (scan, champ vidé, saisie
+manuelle), la quantité encore proposée revient à 0, sauf si l'écran en propose
+une pour ce qu'il montre ; une quantité tapée reste.
 
 Au rangement, le même « Scan bloquant », coché à la main sur un type
 d'opération interne, refuse la validation tant que chaque ligne n'a pas sa

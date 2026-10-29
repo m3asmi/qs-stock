@@ -18,7 +18,7 @@ from datetime import date
 from unittest.mock import patch
 
 from odoo.fields import Command
-from odoo.tests import tagged
+from odoo.tests import Form, tagged
 
 from odoo.addons.stock_barcodes.wizard.stock_barcodes_read_picking import (
     WizStockBarcodesReadPicking as StockBarcodesReadPicking,
@@ -825,6 +825,50 @@ class TestPartialPalletScan(OutboundRequestCase):
         screen = self._scan_screen(picking)
         self._scan(screen, other)
         self.assertFalse(screen.product_qty)
+
+    def _reserved_and_spare(self):
+        """Une sortie de 30 : la palette qu'elle réserve, et une autre."""
+        spare = self._make_owned_pallet(self.product_plain, 30, "P30B")
+        picking = self._outgoing_picking([(self.product_plain, 30)])
+        if picking.move_line_ids.package_id == self.pallet_30.package_id:
+            return picking, self.pallet_30, spare
+        return picking, spare, self.pallet_30
+
+    def test_a_proposal_does_not_outlive_its_pallet(self):
+        """La palette réservée proposée, puis une autre scannée, ou la palette
+        vidée : la quantité proposée ne passe pas à ce que l'écran montre
+        ensuite (relecture du 29 octobre 2026)."""
+        picking, reserved, other = self._reserved_and_spare()
+        screen = self._scan_screen(picking)
+        self._scan(screen, reserved)
+        self.assertEqual(screen.product_qty, 30)
+        self._scan(screen, other)
+        self.assertFalse(screen.product_qty, "l'autre palette n'a pas de proposition")
+        self._scan(screen, reserved)
+        self.assertEqual(screen.product_qty, 30)
+        screen.action_clean_package()
+        self.assertFalse(screen.product_qty, "la palette vidée emporte la sienne")
+
+    def test_a_pallet_typed_by_hand_drops_the_proposal(self):
+        """En saisie manuelle, l'autre palette tapée : la proposition de la
+        palette scannée avant ne passe pas à celle-ci."""
+        picking, reserved, other = self._reserved_and_spare()
+        screen = self._scan_screen(picking)
+        self._scan(screen, reserved)
+        self.assertEqual(screen.product_qty, 30)
+        screen.manual_entry = True
+        form = Form(screen)
+        form.package_id = other.package_id
+        self.assertFalse(form.product_qty)
+
+    def test_a_typed_quantity_stays_when_the_pallet_changes(self):
+        """Une quantité tapée n'est pas une proposition : elle reste."""
+        picking, reserved, other = self._reserved_and_spare()
+        screen = self._scan_screen(picking)
+        self._scan(screen, reserved)
+        screen.product_qty = 12
+        self._scan(screen, other)
+        self.assertEqual(screen.product_qty, 12)
 
     def test_a_pallet_reserved_elsewhere_is_not_proposed(self):
         """L'écran ouvert a rendu la réservation ; une autre sortie a pris 10

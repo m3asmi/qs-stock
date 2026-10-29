@@ -161,7 +161,11 @@
     <!-- La carte « à faire » du scan guidé : les mêmes cartons sans décimales.
          `record.<champ>.value` imprime toujours la précision du champ ; seul
          un champ de la carte lit ses options. Remplacer ces sorties par le
-         champ est donc le seul moyen d'en changer l'affichage. -->
+         champ est donc le seul moyen d'en changer l'affichage.
+         Un remplacement emporte l'espace qui suivait le nœud remplacé, et le
+         client web ignore un blanc qui contient un retour à la ligne : l'espace
+         avant l'unité est rendue par un t-out explicite (« 0 / 60 Uni »,
+         « (0 Uni) », rejeu MKZ du 29 octobre 2026). -->
     <record id="wms_view_stock_barcodes_todo_kanban_compact" model="ir.ui.view">
         <field name="name">wms.stock.barcodes.todo.kanban.compact</field>
         <field name="model">wiz.stock.barcodes.read.todo</field>
@@ -169,12 +173,20 @@
         <field name="arch" type="xml">
             <xpath expr="//templates//span[@t-out='record.package_product_qty.value']" position="replace">
                 <field name="package_product_qty" options="{'hide_trailing_zeros': True}"/>
+                <t t-out="' '"/>
             </xpath>
             <xpath expr="//templates//t[@t-out='record.qty_done.value']" position="replace">
                 <field name="qty_done" options="{'hide_trailing_zeros': True}"/>
             </xpath>
             <xpath expr="//templates//t[@t-out='record.product_uom_qty.value']" position="replace">
                 <field name="product_uom_qty" options="{'hide_trailing_zeros': True}"/>
+                <t t-out="' '"/>
+            </xpath>
+            <!-- Remettre la carte à zéro : une petite corbeille comme celles de
+                 l'écran de scan, plus un carré jaune. Même action, même
+                 contexte, même raccourci ; toujours centrée dans sa colonne. -->
+            <xpath expr="//templates//button[@name='action_reset_lines']" position="attributes">
+                <attribute name="class">btn btn-sm btn-link text-danger mx-auto d-block</attribute>
             </xpath>
         </field>
     </record>

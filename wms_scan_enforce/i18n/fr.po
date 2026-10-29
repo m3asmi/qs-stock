@@ -70,6 +70,18 @@ msgstr "Écart de chargement"
 
 #. module: wms_scan_enforce
 #. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Loading control"
+msgstr "Contrôle au chargement"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "No loading discrepancy left to handle on %(picking)s against request %(request)s."
+msgstr "Aucun écart à traiter entre la demande %(request)s et le chargement de %(picking)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
 #: code:addons/wms_scan_enforce/models/res_config_settings.py:0
 msgid "Only contacts of internal users, with no portal user, can receive the digest of unscanned outbound transfers, which lists the transfers of every client: %s"
 msgstr "Seuls les contacts d'utilisateurs internes, sans utilisateur du portail, peuvent recevoir le relevé des sorties bloquées faute de scan, qui liste les sorties de tous les clients : %s"

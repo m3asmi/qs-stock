@@ -14,6 +14,12 @@ Scan bloquant à la sortie et contrôle au chargement : comparaison sur six
 dimensions avec la demande de sortie, bon de livraison non validable sur écart
 non traité, et relevé quotidien des sorties bloquées faute de scan.
 
+Le bouton « Comparer à la demande client » du bon de sortie refait la
+comparaison. S'il reste un écart à traiter, il ouvre la liste des écarts du
+bon ; sinon (aucun écart, ou tous corrigés ou acceptés), le bon reste affiché
+avec « Aucun écart à traiter entre la demande … et le chargement de … »
+(recette MKZ du 29 octobre 2026).
+
 À la sortie d'un client (le client du bon, sinon son destinataire, par son
 entité commerciale), la palette d'un autre client est refusée dès le scan,
 puis à la confirmation, quel que soit le motif saisi ; le message nomme les

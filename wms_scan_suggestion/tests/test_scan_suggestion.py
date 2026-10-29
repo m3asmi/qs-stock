@@ -100,6 +100,31 @@ class TestScanSuggestion(TransactionCase):
             self.assertIn("aucune palette", wizard.wms_suggestion_reason)
         suggest.assert_not_called()
 
+    def test_no_reason_before_a_package_is_scanned(self):
+        """Recette MKZ du 28 octobre 2026 : l'écran ouvert sur une réception
+        disait « le colis scanné ne correspond à aucune palette » avant tout
+        scan."""
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.env.ref("stock.warehouse0").in_type_id.id,
+                "location_id": self.env.ref("stock.stock_location_suppliers").id,
+                "location_dest_id": self.env.ref("stock.stock_location_stock").id,
+            }
+        )
+        action = picking.action_barcode_scan()
+        screen = self.env["wiz.stock.barcodes.read.picking"].browse(action["res_id"])
+        suggest_patch, explain_patch = self._patched_engine()
+        with suggest_patch as suggest, explain_patch:
+            self.assertEqual(screen.picking_type_code, "incoming")
+            self.assertFalse(screen.result_package_id or screen.package_id)
+            self.assertFalse(screen.wms_suggestion_reason)
+            self.assertFalse(screen.wms_suggested_location_id)
+            # Un article lu sans colis n'est pas un colis scanné.
+            alone = self._wizard("incoming", product_id=self.product.id)
+            self.assertFalse(alone.wms_suggestion_reason)
+            self.assertFalse(alone.wms_suggested_location_id)
+        suggest.assert_not_called()
+
     def test_the_button_copies_the_suggestion_into_the_destination(self):
         suggest_patch, explain_patch = self._patched_engine()
         with suggest_patch, explain_patch:

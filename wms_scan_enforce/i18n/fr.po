@@ -276,3 +276,38 @@ msgstr ""
 #: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
 msgid "Pallet %(pallet)s scanned again: it is now stored at %(location)s."
 msgstr "Palette %(pallet)s scannée de nouveau : elle est désormais rangée en %(location)s."
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
+msgid "Details"
+msgstr "Détails"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
+msgid "Add"
+msgstr "Ajouter"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
+msgid "Pack"
+msgstr "Colis"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
+msgid "Validate"
+msgstr "Valider"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
+msgid "Clear"
+msgstr "Effacer"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
+msgid "Save"
+msgstr "Enregistrer"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
+msgid "Force"
+msgstr "Forcer"

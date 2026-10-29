@@ -1,0 +1,53 @@
+// Écran de scan des transferts au téléphone (recette MKZ du 29 octobre 2026).
+// Les classes wms_scan_* sont posées par la vue
+// wms_view_stock_barcodes_read_picking_form_compact : rien ici ne touche un
+// autre écran.
+
+// Le champ et sa corbeille sur une même ligne. Au-dessus, l'intitulé (bureau)
+// ou l'icône (téléphone) ; en dessous, la photo de l'article, s'il en a une.
+.wms_scan_field_row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+
+    > strong,
+    > .oe_span_small_icon {
+        flex-basis: 100%;
+    }
+
+    > .o_field_widget {
+        flex: 1 1 0;
+        min-width: 0;
+        width: auto !important;
+    }
+
+    > .wms_scan_photo {
+        order: 1;
+        flex-basis: 100%;
+        margin-left: 0 !important;
+    }
+}
+
+// stock_barcodes impose aux boutons « vider » de l'article et du lot une
+// largeur de 95 % au téléphone (5 % au bureau), avec !important : cette règle,
+// plus précise, en fait une petite corbeille à toute largeur.
+.scan_fields button.wms_scan_clear {
+    flex: 0 0 auto;
+    width: auto !important;
+    margin-top: 0 !important;
+    padding: 0.25rem 0.5rem !important;
+}
+
+// Barre du bas : le libellé sous l'icône, court et lisible.
+.oe_stock_barcodes_bottombar button.wms_scan_bar_btn {
+    padding-left: 0.25rem !important;
+    padding-right: 0.25rem !important;
+
+    .wms_scan_bar_label {
+        display: block;
+        font-size: 0.75rem;
+        line-height: 1.1;
+        text-transform: none;
+        white-space: nowrap;
+    }
+}

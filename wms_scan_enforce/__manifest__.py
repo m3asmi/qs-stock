@@ -40,6 +40,13 @@
         "report/wms_delivery_note_discrepancy.xml",
         'security/ir.access.csv',
     ],
+    # La mise en page de l'écran de scan au téléphone (recette du 29 octobre
+    # 2026), accrochée aux classes wms_scan_* de la vue de scan des transferts.
+    "assets": {
+        "web.assets_backend": [
+            "wms_scan_enforce/static/src/scss/scan_screen.scss",
+        ],
+    },
     # Le bouton caméra n'est pas un widget de champ : il est monté par programme
     # dans stock_barcodes/static/src/views/form/form_controller.esm.js, ancré sur
     # l'icône .barcode-info [data-icon='barcode'] de la vue de base. L'approche par widget de

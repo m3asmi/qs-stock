@@ -146,4 +146,7 @@ class TestScanStepHint(OutboundRequestCase):
         screen.action_show_step()
         self.assertEqual(screen.step, 3)
         self.assertEqual(screen.message_type, "info_page")
-        self.assertEqual(screen.message, "Enter Quantité")
+        # OCA précède le message du code lu : « PAL-00008 (Saisir Quantité) ».
+        self.assertEqual(
+            screen.message, f"{self.pallet.package_id.name} (Enter Quantité)"
+        )

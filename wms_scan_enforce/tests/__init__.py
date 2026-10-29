@@ -18,3 +18,4 @@ from . import test_reception_multi_lot_scan
 from . import test_reception_control_putaway_scan
 from . import test_owner_segregation_scan
 from . import test_company_scope
+from . import test_scan_step_hint

@@ -311,3 +311,9 @@ msgstr "<span class=\"wms_scan_bar_label\">Enregistrer</span>"
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
 msgid "<span class=\"wms_scan_bar_label\">Force</span>"
 msgstr "<span class=\"wms_scan_bar_label\">Forcer</span>"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Enter %(names)s"
+msgstr "Saisir %(names)s"

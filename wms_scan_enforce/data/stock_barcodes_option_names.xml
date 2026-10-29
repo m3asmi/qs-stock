@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html). -->
+<!--
+    Les noms des options de scan des transferts, en français. L'en-tête de
+    l'écran les cite (« Scanner Palette », « Saisir Quantité ») : livrés en
+    anglais par stock_barcodes, dans un champ que le catalogue ne traduit pas,
+    ils donnaient « Scanner Package » au téléphone (recette MKZ du
+    29 octobre 2026). Même vocabulaire que le groupe « Réception rangée ».
+
+    En noupdate, comme les options d'OCA : posé à l'installation, jamais
+    réécrit ensuite. Une base déjà installée les reçoit par la migration
+    20.0.2.4.0, qui garde un nom changé à la main.
+-->
+<odoo noupdate="1">
+    <record id="stock_barcodes.stock_barcodes_option_package_picking_out" model="stock.barcodes.option">
+        <field name="name">Palette</field>
+    </record>
+    <record id="stock_barcodes.stock_barcodes_option_product_picking_out" model="stock.barcodes.option">
+        <field name="name">Article</field>
+    </record>
+    <record id="stock_barcodes.stock_barcodes_option_location_picking_out" model="stock.barcodes.option">
+        <field name="name">Emplacement</field>
+    </record>
+    <record id="stock_barcodes.stock_barcodes_option_product_qty_picking_out" model="stock.barcodes.option">
+        <field name="name">Quantité</field>
+    </record>
+
+    <record id="stock_barcodes.stock_barcodes_option_location_dest_picking_in" model="stock.barcodes.option">
+        <field name="name">Emplacement</field>
+    </record>
+    <record id="stock_barcodes.stock_barcodes_option_product_picking_in" model="stock.barcodes.option">
+        <field name="name">Article</field>
+    </record>
+    <record id="stock_barcodes.stock_barcodes_option_product_qty_picking_in" model="stock.barcodes.option">
+        <field name="name">Quantité</field>
+    </record>
+
+    <record id="stock_barcodes.stock_barcodes_option_location_picking_internal" model="stock.barcodes.option">
+        <field name="name">Origine</field>
+    </record>
+    <record id="stock_barcodes.stock_barcodes_option_product_picking_internal" model="stock.barcodes.option">
+        <field name="name">Article</field>
+    </record>
+    <record id="stock_barcodes.stock_barcodes_option_package_picking_internal" model="stock.barcodes.option">
+        <field name="name">Palette</field>
+    </record>
+    <record id="stock_barcodes.stock_barcodes_option_location_dest_picking_internal" model="stock.barcodes.option">
+        <field name="name">Destination</field>
+    </record>
+    <record id="stock_barcodes.stock_barcodes_option_product_qty_picking_internal" model="stock.barcodes.option">
+        <field name="name">Quantité</field>
+    </record>
+</odoo>

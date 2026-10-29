@@ -762,6 +762,45 @@ class TestPartialPalletScan(OutboundRequestCase):
             self._scan(screen, pallet)
             self.assertFalse(screen.product_qty, pallet.package_id.name)
 
+    def test_a_pallet_beside_a_partly_reserved_two_lot_pallet_is_not_proposed(self):
+        """80 cartons : une palette d'un lot réservée entière, et le lot X seul
+        d'une palette à deux lots. Cette palette est entamée par la réservation :
+        rien n'est proposé, pas même pour l'autre (spec D2)."""
+        lot_x, lot_y = self.env["stock.lot"].create(
+            [
+                {"name": name, "product_id": self.product_multi.id}
+                for name in ("LOT-384-X", "LOT-384-Y")
+            ]
+        )
+        single = self._make_multi_lot_pallet(
+            self.product_multi, [(self.lot_a, 40)], "S384"
+        )
+        mixed = self._make_multi_lot_pallet(
+            self.product_multi, [(lot_x, 40), (lot_y, 40)], "M384"
+        )
+        picking = self._outgoing_picking([(self.product_multi, 80)])
+        picking.do_unreserve()
+        move = picking.move_ids
+        for pallet, lot in ((single, self.lot_a), (mixed, lot_x)):
+            move._update_reserved_quantity(
+                40,
+                self.shelf,
+                lot_id=lot,
+                package_id=pallet.package_id,
+                owner_id=self.alpha,
+            )
+        move._recompute_state()
+        self.assertEqual(
+            sorted(
+                (line.package_id.name, line.lot_id.name, line.quantity)
+                for line in picking.move_line_ids
+            ),
+            [("PACK-105-M384", "LOT-384-X", 40), ("PACK-105-S384", "LOT-105-A", 40)],
+        )
+        screen = self._scan_screen(picking)
+        self._scan(screen, single)
+        self.assertFalse(screen.product_qty)
+
     def test_a_pallet_beyond_the_demand_is_not_proposed(self):
         picking = self._outgoing_picking([(self.product_lot, 20)])
         screen = self._scan_screen(picking)

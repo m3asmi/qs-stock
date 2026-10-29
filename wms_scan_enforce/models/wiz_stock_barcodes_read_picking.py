@@ -644,18 +644,15 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             )
         ):
             return none
+        # Tout le stock de l'article sur chaque palette réservée, tous lots :
+        # une palette dont un lot seul est réservé est entamée elle aussi.
         reserved_stock = sum(
             sum(
                 self._wms_stored_quants(line_package)
-                .filtered(
-                    lambda quant, lot=lot: quant.product_id == product
-                    and quant.lot_id == lot
-                )
+                .filtered(lambda quant: quant.product_id == product)
                 .mapped("quantity")
             )
-            for line_package, lot in {
-                (line.package_id, line.lot_id) for line in unscanned
-            }
+            for line_package in unscanned.package_id
         )
         remaining = sum(moves.mapped("product_qty")) - sum(
             line.quantity_product_uom for line in lines if line.barcode_scanned

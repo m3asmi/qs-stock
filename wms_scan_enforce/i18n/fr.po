@@ -345,3 +345,9 @@ msgstr "Ce mouvement sera remis en attente. Êtes-vous sûr ?"
 #: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
 msgid "Enter %(names)s"
 msgstr "Saisir %(names)s"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_todo.py:0
+msgid "Scan the pallet before \"+ N\"."
+msgstr "Scannez la palette avant « + N »."

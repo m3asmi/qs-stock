@@ -20,6 +20,12 @@ bon ; sinon (aucun écart, ou tous corrigés ou acceptés), le bon reste affich�
 avec « Aucun écart à traiter entre la demande … et le chargement de … »
 (recette MKZ du 29 octobre 2026).
 
+Sur une sortie armée d'une société 3PL, le bouton « + N » d'une carte de
+mouvement en attente ne compte que les lignes de la palette de l'écran : s'il
+n'a rien à compter (pas de palette lue, palette déjà comptée), il refuse et ne
+compte rien ; une palette réservée ne sort plus sans avoir été lue (sonde du
+29 octobre 2026). Ailleurs, il compte comme dans ``stock_barcodes``.
+
 À la sortie d'un client (le client du bon, sinon son destinataire, par son
 entité commerciale), la palette d'un autre client est refusée dès le scan,
 puis à la confirmation, quel que soit le motif saisi ; le message nomme les
@@ -103,6 +109,16 @@ portent le vocabulaire du groupe « Réception rangée » (« Scanner Palette »
 et une étape où rien ne se scanne, comme la quantité, demande « Saisir
 Quantité » au lieu d'un « Scanner » sans suite. Une base installée reçoit ces
 noms par la migration 20.0.2.4.0, qui garde un nom changé à la main.
+
+Les autres groupes de ``stock_barcodes`` suivent (recette MKZ du 29 octobre
+2026, où l'en-tête disait « Scanner Location ») : inventaire, opération
+(l'écran d'un bon dont le type n'a pas de groupe) et relocation, avec
+« Origine » et « Destination », « Emplacement » pour un écran à un seul
+emplacement, et « Palette de destination » pour le colis de destination de la
+relocation, dont l'écran lit aussi la palette. Aucune option de
+``stock_barcodes`` ne garde un nom anglais d'OCA ; « Lot » reste « Lot ». Une
+base installée reçoit ces noms par la migration 20.0.2.5.0, qui garde aussi un
+nom changé à la main.
 
 Configuration
 -------------

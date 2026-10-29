@@ -34,12 +34,15 @@
                 <header>
                     <field name="state" widget="statusbar"
                            statusbar_visible="draft,proposed,done"/>
+                    <!-- Seul ce qui peut agir s'affiche (relevé MKZ du 29 octobre
+                         2026) : l'import refuse une demande qui a des lignes ;
+                         proposer, générer et le rapport attendent une ligne. -->
                     <button name="action_open_import_wizard" type="object"
                             string="Import Excel" class="btn-primary"
-                            invisible="state != 'draft'"/>
+                            invisible="state != 'draft' or line_ids"/>
                     <button name="action_download_import_sample" type="object"
                             string="Sample File" icon="download"
-                            invisible="state != 'draft'"/>
+                            invisible="state != 'draft' or line_ids"/>
                     <!-- Une commande sans fichier : la ligne se saisit à la main,
                          qualifiée par la règle de l'import. -->
                     <button name="%(wms_outbound_line_add_action)d" type="action"
@@ -49,18 +52,19 @@
                             invisible="state != 'draft'"/>
                     <button name="action_propose_pallets" type="object"
                             string="Propose pallets"
-                            invisible="state not in ('draft', 'proposed')"/>
+                            invisible="state not in ('draft', 'proposed') or not line_ids"/>
                     <!-- Un seul bouton principal par état : l'import en brouillon,
                          la génération une fois les palettes proposées. -->
                     <button name="action_generate_picking_and_open" type="object"
                             string="Generate delivery"
-                            invisible="state != 'draft'"/>
+                            invisible="state != 'draft' or not line_ids"/>
                     <button name="action_generate_picking_and_open" type="object"
                             string="Generate delivery"
                             class="btn-primary"
                             invisible="state != 'proposed'"/>
                     <button name="action_open_import_report" type="object"
-                            string="Import report"/>
+                            string="Import report"
+                            invisible="not line_ids"/>
                     <!-- Le client rappelle après la génération du bon : motif,
                          anciennes et nouvelles valeurs, puis approbation. Caché
                          une fois le bon clos, comme le serveur le refuse. -->

@@ -80,6 +80,13 @@ bas porte un libellé court, « Valider » pour le transfert, « Enregistrer »
 pour la ligne lue. Affichage seul : ni quantité, ni précision, ni action ne
 change.
 
+L'en-tête de l'écran dit en français ce qu'il reste à faire : les options de
+scan des sorties, des entrées et des transferts internes de ``stock_barcodes``
+portent le vocabulaire du groupe « Réception rangée » (« Scanner Palette »),
+et une étape où rien ne se scanne, comme la quantité, demande « Saisir
+Quantité » au lieu d'un « Scanner » sans suite. Une base installée reçoit ces
+noms par la migration 20.0.2.4.0, qui garde un nom changé à la main.
+
 Configuration
 -------------
 

@@ -252,6 +252,23 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         self._wms_set_scan_evidence(dict.fromkeys(_SCAN_EVIDENCE_FIELDS, False))
         return res
 
+    @api.onchange("step")
+    def action_show_step(self):
+        res = super().action_show_step()
+        options = self.option_group_id.option_ids.filtered(
+            lambda option: option.step == self.step
+        )
+        # Rien à scanner à cette étape (la quantité, l'emplacement repris de la
+        # tâche) : l'indication d'OCA, « Scanner » suivi d'une liste vide,
+        # laissait l'opérateur sans consigne (recette MKZ du 29 octobre 2026).
+        if options and not options.filtered("to_scan"):
+            to_enter = options.filtered("required") or options
+            self._set_messagge_info(
+                "info_page",
+                _("Enter %(names)s", names=", ".join(to_enter.mapped("name"))),
+            )
+        return res
+
     def process_barcode_package_id(self):
         before = {name: self[name] for name in _QUANT_SCAN_FIELDS}
         res = super().process_barcode_package_id()

@@ -269,6 +269,12 @@ msgid "The company of a listing line always follows its listing."
 msgstr "La société d'une ligne de listing est toujours celle de son listing."
 
 #. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_line_view_list
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Total declared value"
+msgstr "Valeur déclarée totale"
+
+#. module: wms_reception_listing
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__unknown_product_count
 #: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
 msgid "Unknown Product"

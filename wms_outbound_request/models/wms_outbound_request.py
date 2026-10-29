@@ -705,7 +705,15 @@ class WmsOutboundRequest(models.Model):
                 % {"name": self.name, "state": self._wms_state_label()}
             )
         self._wms_required_warehouse()
-        for line in self.line_ids.filtered(lambda line: line.state == "accepted"):
+        accepted = self.line_ids.filtered(lambda line: line.state == "accepted")
+        if not accepted and self.state == "draft":
+            # Passée en « Proposée » sans ligne acceptée, la demande ne pourrait
+            # plus recevoir de ligne et sa génération serait refusée : une
+            # impasse (relevé MKZ du 29 octobre 2026).
+            raise UserError(
+                _("Request %s has no accepted line: nothing to propose.") % self.name
+            )
+        for line in accepted:
             chosen = self.env["wms.pallet"]
             remaining = line.quantity
             for pallet in self._wms_strategy_candidates(line):

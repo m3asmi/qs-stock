@@ -8,3 +8,4 @@ from . import stock_picking
 from . import stock_move_line
 from . import wiz_stock_barcodes_read
 from . import wiz_stock_barcodes_read_picking
+from . import wiz_stock_barcodes_read_todo

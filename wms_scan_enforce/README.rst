@@ -20,6 +20,12 @@ bon ; sinon (aucun écart, ou tous corrigés ou acceptés), le bon reste affich�
 avec « Aucun écart à traiter entre la demande … et le chargement de … »
 (recette MKZ du 29 octobre 2026).
 
+Sur une sortie armée d'une société 3PL, le bouton « + N » d'une carte de
+mouvement en attente ne compte que les lignes de la palette de l'écran : s'il
+n'a rien à compter (pas de palette lue, palette déjà comptée), il refuse et ne
+compte rien ; une palette réservée ne sort plus sans avoir été lue (sonde du
+29 octobre 2026). Ailleurs, il compte comme dans ``stock_barcodes``.
+
 À la sortie d'un client (le client du bon, sinon son destinataire, par son
 entité commerciale), la palette d'un autre client est refusée dès le scan,
 puis à la confirmation, quel que soit le motif saisi ; le message nomme les

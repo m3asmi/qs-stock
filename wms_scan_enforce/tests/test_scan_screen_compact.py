@@ -90,6 +90,17 @@ class TestScanScreenCompact(TransactionCase):
             )
             self.assertTrue(row.xpath(f"./field[@name='{field}']"), name)
 
+    def test_todo_card_reset_is_a_small_trash(self):
+        """La corbeille de la carte « à faire » : même action, plus un carré jaune."""
+        button = self._one(self.todo_arch, "//button[@name='action_reset_lines']")
+        classes = self._classes(button)
+        self.assertNotIn("btn-warning", classes)
+        self.assertLessEqual({"btn-link", "text-danger", "mx-auto", "d-block"}, classes)
+        self.assertEqual(button.get("type"), "object")
+        self.assertEqual(button.get("icon"), "delete")
+        self.assertEqual(button.get("context"), "{'wiz_barcode_id': parent.id}")
+        self.assertEqual(button.get("data-hotkey"), "2")
+
     def test_quantities_hide_trailing_zeros(self):
         """« 0,00 / 10,00 » devient « 0 / 10 » ; une fraction garde ses décimales."""
         for xpath in (

@@ -69,6 +69,15 @@ sur un type d'opération qui ne l'exige pas : seul un responsable du stock, qui
 peut déjà décocher « Scan bloquant » sur le type, le peut. Entre deux types
 armés, ou vers un type armé, le changement reste libre.
 
+Dans l'application Code-barres, l'écran de scan ne s'ouvre que sur un bon
+(recette MKZ du 29 octobre 2026). Sur un type armé d'une société 3PL, l'icône
+code-barres de la carte du type ouvre la liste des opérations prêtes de ce type
+(celle de ``stock_barcodes``, filtre « Prêt »), dont chaque carte ouvre l'écran
+de scan de son bon ; l'icône du bandeau de cette liste, qui ouvrait un écran
+rattaché à aucun bon, affiche « Ouvrez une opération de la liste pour la
+scanner. ». Sur un type non armé, hors société 3PL, et pour l'inventaire,
+l'écran d'OCA reste.
+
 Au téléphone, l'écran de scan des transferts tient dans la largeur (recette du
 29 octobre 2026) : la photo de l'article ne s'affiche que s'il en a une ; une
 petite corbeille vide le colis, l'article ou le lot, celles de l'article et du

@@ -47,12 +47,22 @@ READ_PHONE_SCREENS = """
         }
     }
     card.click();
+    const incomplete = await waitFor(
+        "[name='line_ids'] .o_kanban_record", %(incomplete_pallet)s
+    );
+    if (!flat(incomplete).includes(%(missing)s)) {
+        throw new Error("pallet card without what is missing: " + flat(incomplete));
+    }
     const line = await waitFor("[name='line_ids'] .o_kanban_record", %(pallet)s);
     for (const expected of %(pallet_card)s) {
         if (!flat(line).includes(expected)) {
             throw new Error("pallet card without " + expected + ": " + flat(line));
         }
     }
+    // Une carte touchée ouvre le formulaire autonome de la ligne, celui du
+    // bouton « Suggérer ».
+    line.click();
+    await waitFor(".modal button[name='action_suggest_location']", "");
     console.log("test successful");
 })().catch((error) => console.error(error.message));
 """
@@ -94,7 +104,17 @@ class TestMobilePhoneRender(HttpCase):
                 "truck_plate": "376-A-1",
             }
         )
-        cls.pallet = cls.env["wms.pallet"].create(
+        cls.line = cls._pallet_line(
+            owner, product, category, "LOT-376", date(2027, 12, 31)
+        )
+        # Sans DLC, la ligne est « À compléter » et dit ce qui manque.
+        cls.incomplete_line = cls._pallet_line(
+            owner, product, category, "LOT-376-B", False
+        )
+
+    @classmethod
+    def _pallet_line(cls, owner, product, category, lot_name, expiry_date):
+        pallet = cls.env["wms.pallet"].create(
             {
                 "owner_id": owner.id,
                 "product_id": product.id,
@@ -104,38 +124,54 @@ class TestMobilePhoneRender(HttpCase):
                 "declared_value": 100.0,
             }
         )
-        cls.line = cls.env["wms.reception.control.line"].create(
+        return cls.env["wms.reception.control.line"].create(
             {
                 "control_id": cls.control.id,
-                "pallet_id": cls.pallet.id,
+                "pallet_id": pallet.id,
                 "product_id": product.id,
                 "quantity": 10,
                 "uom_id": product.uom_id.id,
                 "carton_qty": 10,
                 "lot_id": cls.env["stock.lot"]
-                .create({"name": "LOT-376", "product_id": product.id})
+                .create({"name": lot_name, "product_id": product.id})
                 .id,
-                "expiry_date": date(2027, 12, 31),
+                "expiry_date": expiry_date,
             }
         )
 
+    def _label(self, record, field_name):
+        selection = record._fields[field_name]._description_selection(self.env)
+        return dict(selection)[record[field_name]]
+
     def test_controls_and_pallets_are_cards_on_a_phone(self):
         """Une carte par contrôle qui tient dans l'écran, puis une carte par
-        palette : palette, cartons, DLC et statut, pas le numéro de ligne."""
+        palette : palette, cartons, DLC et statut, pas le numéro de ligne ;
+        une carte touchée ouvre le formulaire autonome de la ligne."""
         self.assertNotEqual(self.control.state, "validated")
-        status = dict(
-            self.line._fields["line_status"]._description_selection(self.env)
-        )[self.line.line_status]
+        self.assertEqual(self.incomplete_line.line_status, "to_complete")
+        self.assertTrue(self.incomplete_line.missing_reason)
         self.browser_js(
             "/odoo",
             READ_PHONE_SCREENS
             % {
                 "control": json.dumps(self.control.name),
                 "control_card": json.dumps(
-                    [self.picking.name, "Client 376", "376-A-1"]
+                    [
+                        self.picking.name,
+                        "Client 376",
+                        "376-A-1",
+                        self._label(self.control, "state"),
+                        "Écart %s" % self.control.gap_pallet_qty,
+                    ]
                 ),
-                "pallet": json.dumps(self.pallet.display_name),
-                "pallet_card": json.dumps(["10 cartons", "DLC", status]),
+                "incomplete_pallet": json.dumps(
+                    self.incomplete_line.pallet_id.display_name
+                ),
+                "missing": json.dumps(self.incomplete_line.missing_reason),
+                "pallet": json.dumps(self.line.pallet_id.display_name),
+                "pallet_card": json.dumps(
+                    ["10 cartons", "DLC", self._label(self.line, "line_status")]
+                ),
             },
             ready="odoo.isReady",
             login="admin",

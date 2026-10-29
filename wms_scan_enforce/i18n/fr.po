@@ -221,6 +221,12 @@ msgstr "Seul un responsable du stock peut passer %(pickings)s sur un type d'opé
 #. module: wms_scan_enforce
 #. odoo-python
 #: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Open an operation from the list to scan it."
+msgstr "Ouvrez une opération de la liste pour la scanner."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
 msgid "Cannot validate the putaway %(picking)s: reserve, then scan the pallets of these products first: %(products)s."
 msgstr "Impossible de valider le rangement %(picking)s : réservez, puis scannez d'abord les palettes de ces articles : %(products)s."
 
@@ -311,6 +317,16 @@ msgstr "<span class=\"wms_scan_bar_label\">Enregistrer</span>"
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
 msgid "<span class=\"wms_scan_bar_label\">Force</span>"
 msgstr "<span class=\"wms_scan_bar_label\">Forcer</span>"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_todo_kanban_compact
+msgid "Restore to pending"
+msgstr "Remettre en attente"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_todo_kanban_compact
+msgid "This move will be set to pending. Are you sure?"
+msgstr "Ce mouvement sera remis en attente. Êtes-vous sûr ?"
 
 #. module: wms_scan_enforce
 #. odoo-python

@@ -169,6 +169,7 @@
                                     <field name="pallet_ref"/>
                                     <field name="lot_name"/>
                                     <field name="expiry_date"/>
+                                    <field name="declared_value" sum="Total declared value"/>
                                     <field name="state" column_invisible="1"/>
                                 </list>
                                 <form string="Reception Listing Line">
@@ -182,6 +183,7 @@
                                         <field name="cartons_per_pallet" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
                                         <field name="lot_name" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
                                         <field name="expiry_date" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="declared_value" readonly="state not in ('valid', 'rejected') or parent.state != 'analyzed'"/>
                                     </group>
                                 </form>
                             </field>
@@ -201,6 +203,7 @@
                                     <field name="pallet_ref"/>
                                     <field name="lot_name"/>
                                     <field name="expiry_date"/>
+                                    <field name="declared_value" sum="Total declared value"/>
                                     <field name="missing_dlc" string="DLC ?" optional="hide"/>
                                     <field name="missing_lot" string="Lot ?" optional="hide"/>
                                     <field name="pallet_id" optional="hide"/>
@@ -218,6 +221,7 @@
                                         <field name="cartons_per_pallet" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
                                         <field name="lot_name" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
                                         <field name="expiry_date" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="declared_value" readonly="state not in ('valid', 'rejected') or parent.state != 'analyzed'"/>
                                     </group>
                                 </form>
                             </field>
@@ -248,6 +252,7 @@
                 <field name="pallet_ref"/>
                 <field name="lot_name"/>
                 <field name="expiry_date"/>
+                <field name="declared_value" sum="Total declared value"/>
                 <field name="pallet_id" optional="hide"/>
                 <field name="rejection_message"/>
                 <field name="wms_warning" optional="show"/>
@@ -275,6 +280,7 @@
                         <field name="cartons_per_pallet" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
                         <field name="lot_name" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
                         <field name="expiry_date" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
+                        <field name="declared_value" readonly="state not in ('valid', 'rejected') or listing_state != 'analyzed'"/>
                         <field name="pallet_id" readonly="1"/>
                     </group>
                 </sheet>

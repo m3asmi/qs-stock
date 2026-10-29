@@ -213,11 +213,15 @@ class TestPalletSwapReason(OutboundRequestCase):
 
         En mode guidé (l'écran de sortie installé), rien ne se confirme sans
         bon choisi ; hors mode guidé, le bon n'est trouvé qu'à la confirmation.
+        La carte d'un type armé ouvre la liste de ses opérations prêtes ; un
+        écran sans bon reste celui ouvert avant l'armement du type.
         """
         self.picking_type_out.barcode_option_group_id.barcode_guided_mode = False
         picking = self._outgoing_picking()
         reserved, other = self._reserved_and_other(picking)
+        self.picking_type_out.wms_scan_required = False
         action = self.picking_type_out.with_user(self.picker).action_barcode_scan()
+        self.picking_type_out.wms_scan_required = True
         screen = (
             self.env["wiz.stock.barcodes.read.picking"]
             .with_user(self.picker)

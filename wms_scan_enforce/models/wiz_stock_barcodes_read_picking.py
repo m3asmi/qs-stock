@@ -328,9 +328,10 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         (``wms_reception_control``, ``_wms_align_expected_moves_on_control``) :
         la taper au rangement ne servait à rien (rejeu MKZ du 29 octobre 2026).
         Ce module ne dépend pas de ``wms_reception_control`` : la fiche n'est
-        lue que si son champ existe. Une palette dont une part est déjà
-        scannée n'est pas proposée : un nouveau scan la compte (palette
-        rangée ailleurs), la proposer entière la compterait deux fois. La
+        lue que si son champ existe. Une palette dont une part de cet article
+        et de ce lot est déjà scannée n'est pas proposée : un nouveau scan la
+        compte (palette rangée ailleurs), la proposer entière la compterait
+        deux fois ; les autres lots de la palette gardent la leur. La
         proposition ne prend rien : seul un écran qui attend la confirmation
         la reçoit.
         """
@@ -351,6 +352,11 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             lambda line: line.barcode_scanned
             and line.state not in ("done", "cancel")
             and pallet in (line.result_package_id | line.wms_scan_package_id)
+            and line.product_id == product
+            and (
+                not product.tracking
+                or (line.lot_id.name or line.lot_name) == self.lot_name
+            )
         ):
             return 0.0
         lines = picking.wms_reception_control_ids.line_ids.filtered(

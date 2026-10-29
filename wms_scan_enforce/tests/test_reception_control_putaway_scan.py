@@ -108,8 +108,8 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
     # ------------------------------------------------------------------
     # Le circuit
     # ------------------------------------------------------------------
-    def _announced_reception(self):
-        rows = [
+    def _announced_reception(self, rows=None):
+        rows = rows or [
             HEADER,
             [
                 "PUT-1", "PA-001", "Produit A", 60, "PAL-PUT-1", 60, "L-PUT-1",
@@ -131,7 +131,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self.assertTrue(pallet.package_id, "le listing donne son colis à la palette")
         return picking, pallet
 
-    def _control(self, picking, location):
+    def _control(self, picking, location, lines=1):
         action = picking.action_wms_control_reception()
         form = Form(
             self.env["wms.reception.control"].with_context(**action["context"])
@@ -139,7 +139,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         form.truck_plate = "12345-A-6"
         form.arrival_datetime = datetime(2026, 9, 23, 8, 0)
         control = form.save()
-        self.assertEqual(len(control.line_ids), 1)
+        self.assertEqual(len(control.line_ids), lines)
         if location:
             control.line_ids.write({"validated_location_id": location.id})
         return control
@@ -400,6 +400,40 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         screen = self._screen(picking)
         self._read_pallet(screen, pallet)
         self.assertFalse(screen.product_qty)
+
+    def test_the_other_lot_of_a_scanned_pallet_keeps_its_proposal(self):
+        """Palette de deux lots : le premier rangé, le second reçoit encore
+        la quantité de sa ligne de fiche. Le lot déjà scanné n'en reçoit plus
+        (``test_a_pallet_already_scanned_gets_no_proposal``)."""
+        self.env.company.wms_accept_multi_lot_pallet = True
+        picking, pallet = self._announced_reception(
+            [
+                HEADER,
+                [
+                    "PUT-1", "PA-001", "Produit A", 30, "PAL-PUT-1", 60, "L-PUT-1",
+                    date(2027, 3, 31), 500,
+                ],
+                [
+                    "PUT-2", "PA-001", "Produit A", 30, "PAL-PUT-1", 60, "L-PUT-2",
+                    date(2027, 4, 30), 500,
+                ],
+            ]
+        )
+        control = self._control(picking, self.bin, lines=2)
+        control.line_ids.filtered(
+            lambda line: line.lot_id.name == "L-PUT-2"
+        ).quantity = 29
+        screen = self._screen(picking)
+        for barcode in (pallet.package_id.name, self.product_a.barcode, "L-PUT-1"):
+            self._read(screen, barcode)
+        self.assertEqual(screen.product_qty, 30, screen.message)
+        self._read(screen, self.bin.barcode)
+        self.assertTrue(screen.action_confirm(), screen.message)
+        screen = self._screen(picking)
+        for barcode in (pallet.package_id.name, self.product_a.barcode, "L-PUT-2"):
+            self._read(screen, barcode)
+        self.assertEqual(screen.lot_name, "L-PUT-2", screen.message)
+        self.assertEqual(screen.product_qty, 29, "la ligne de fiche du second lot")
 
     def test_announced_pallet_with_cleared_package_is_not_exempt(self):
         """Une palette annoncée reste à scanner, même privée de son colis.

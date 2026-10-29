@@ -1068,9 +1068,16 @@ class StockPicking(models.Model):
     # Écran de contrôle et répercussion sur le BL
     # ------------------------------------------------------------------
     def action_wms_loading_control(self):
-        """Lancer la comparaison et ouvrir la liste des écarts."""
+        """Lancer la comparaison et ouvrir la liste des écarts.
+
+        Sans écart à traiter (aucun, ou tous corrigés ou acceptés), le bon
+        reste affiché : une notification, puis la fermeture d'action, que le
+        client web suit en rechargeant la fiche (recette MKZ du 29 octobre
+        2026 : la liste vide faisait quitter le bon).
+        """
         self.ensure_one()
-        if not self._wms_loading_reference():
+        request = self._wms_loading_reference()
+        if not request:
             raise UserError(
                 _(
                     "Le bon de sortie %s n'est rattaché à aucune demande de "
@@ -1079,7 +1086,23 @@ class StockPicking(models.Model):
                 )
                 % self.name
             )
-        self._wms_refresh_loading_discrepancies()
+        if not self._wms_refresh_loading_discrepancies():
+            return {
+                "type": "ir.actions.client",
+                "tag": "display_notification",
+                "params": {
+                    "title": _("Loading control"),
+                    "message": _(
+                        "No loading discrepancy left to handle on %(picking)s "
+                        "against request %(request)s.",
+                        picking=self.name,
+                        request=request.name,
+                    ),
+                    "type": "success",
+                    "sticky": False,
+                    "next": {"type": "ir.actions.act_window_close"},
+                },
+            }
         return {
             "type": "ir.actions.act_window",
             "name": _("Contrôle au chargement"),

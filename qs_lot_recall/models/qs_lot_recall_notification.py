@@ -1,6 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
 import smtplib
+from types import MappingProxyType
 
 from markupsafe import Markup
 
@@ -310,24 +311,33 @@ class QsLotRecallNotification(models.Model):
 
     @api.model
     def _qs_prefill_values(self, alert):
-        """The rubrics a notification of `alert` starts with: the identification of the
-        products and lots, the description of the risk and the traceability information
-        of its dossiers (assembled now, as a preview, for the lots without one; the
-        sending assembles them again)."""
+        """The rubrics a notification of `alert` starts with, as prepared by
+        _qs_prepared_rubrics from its dossiers (assembled now, as a preview, for the
+        lots without one; the sending assembles them again)."""
         alert._qs_ensure_dossiers()
+        return self._qs_prepared_rubrics(alert)
+
+    @api.model
+    def _qs_prepared_rubrics(self, alert):
+        """The rubrics of a notification of `alert` as prepared from its lots and its
+        latest dossiers: the identification of the products and lots, the description
+        of the risk and the traceability information, then the values of its open
+        recalls. The prefill and the sending (for a rubric the user left as prepared)
+        both compose them here, so they compose them the same way; the prefill fields
+        keep the identification and the traceability so composed."""
         traceability = self._qs_traceability_info(alert)
         identification = self._qs_product_identification(alert)
         values = {
             "product_identification": identification,
-            "identification_prefill": identification,
             "risk_description": alert.risk_description,
             "traceability_info": traceability,
-            "traceability_prefill": traceability,
         }
         # The values of its open recalls, asked once of them all, none included: the
         # localization that fills them combines every recall (none here).
         open_recalls = alert.recall_ids.filtered(lambda recall: recall.state == "open")
         values.update(open_recalls._qs_notification_values())
+        values["identification_prefill"] = values["product_identification"]
+        values["traceability_prefill"] = values["traceability_info"]
         return values
 
     def _qs_check_before_send(self):
@@ -365,6 +375,17 @@ class QsLotRecallNotification(models.Model):
                     "dispatch (registered letter receipt, hand delivery slip...)."
                 )
             )
+
+    def _qs_check_after_assembly(self, dossiers, values):
+        """Refuse the sending on what is really sent, once its dossiers are assembled
+        and before anything of it is written (the notification, its message, the
+        emails, the print). `dossiers`: the dossiers just assembled, those the
+        notification will carry. `values`: the values about to be written on it,
+        read-only, among them the rubrics composed again from these dossiers when the
+        user left them as prepared (a rubric he rewrote is the record's). Nothing here;
+        a localization raises to refuse, and the whole sending rolls back, the new
+        dossiers included."""
+        self.ensure_one()
 
     # Actions
 
@@ -427,7 +448,8 @@ class QsLotRecallNotification(models.Model):
         proof = self.with_context(**{PROOF_WRITE_KEY: PROOF_WRITE})
         # The dossiers sent are assembled now, whatever was assembled before (a preview).
         # The traceability rubric follows them, and the identification follows the
-        # alert's lots, unless the user rewrote it: then it is his text that leaves.
+        # alert's lots, both composed again as prepared (_qs_prepared_rubrics), unless
+        # the user rewrote it: then it is his text that leaves.
         prepared = (self.traceability_info or "").strip() == (
             self.traceability_prefill or ""
         ).strip()
@@ -442,14 +464,15 @@ class QsLotRecallNotification(models.Model):
             "dossier_ids": [Command.set(dossiers.ids)],
             "properties_snapshot": self.read(["properties"])[0]["properties"] or [],
         }
-        if prepared:
-            values["traceability_info"] = values["traceability_prefill"] = (
-                self._qs_traceability_info(alert)
-            )
-        if identification_prepared:
-            values["product_identification"] = values["identification_prefill"] = (
-                self._qs_product_identification(alert)
-            )
+        if prepared or identification_prepared:
+            rubrics = self._qs_prepared_rubrics(alert)
+            if prepared:
+                values["traceability_info"] = rubrics["traceability_info"]
+                values["traceability_prefill"] = rubrics["traceability_prefill"]
+            if identification_prepared:
+                values["product_identification"] = rubrics["product_identification"]
+                values["identification_prefill"] = rubrics["identification_prefill"]
+        self._qs_check_after_assembly(dossiers, MappingProxyType(values))
         proof.write(values)
         content, kind = self.env["ir.actions.report"]._render_qweb_pdf(
             "qs_lot_recall.action_report_lot_recall_notification", self.ids

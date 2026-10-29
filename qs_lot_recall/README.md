@@ -196,7 +196,15 @@ the recipients, the channel and the proof); alerts and notifications export to a
 (Odoo's export, group *Access to export feature*).
 
 Extension points for a localization, without any country value here: `_qs_default_recipients`,
-`_qs_prefill_values` and `_qs_check_before_send` on the notification.
+`_qs_prefill_values`, `_qs_check_before_send` and `_qs_check_after_assembly(dossiers, values)`
+on the notification. The prefill and the sending compose the rubrics the same way
+(`_qs_prepared_rubrics`: the socle texts, then the open recalls' `_qs_notification_values`):
+a traceability or identification rubric the user left as prepared is regenerated at the
+sending, the open recalls' values included, from the dossiers assembled then.
+`_qs_check_after_assembly` is called once per sending, after these dossiers are assembled and
+before anything of the sending is written, with the dossiers and the values about to be
+written (read-only); a localization raises there to refuse what is really sent, and the whole
+sending rolls back, the new dossiers included.
 
 ## Recall (`qs.lot.recall`, CM-13, MA-3)
 
@@ -261,7 +269,10 @@ to the alert and open a recall from it again.
 
 Extension point for a localization: `_qs_notification_values` on the recalls gives the values a
 notification prepared from an alert starts with. It is called once, on all the open recalls of
-the alert (possibly none), so the localization combines their content; none here.
+the alert (possibly none), so the localization combines their content; none here. It is asked
+again at the sending, when a traceability or identification rubric was left as prepared: that
+rubric is regenerated with the open recalls' values, from the dossiers assembled then; a rubric
+the user rewrote leaves as written.
 
 ## Internal delay and deputies
 

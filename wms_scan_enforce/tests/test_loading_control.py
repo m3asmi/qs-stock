@@ -562,3 +562,73 @@ class TestWmsLoadingControl(OutboundRequestCase):
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
         with self.assertRaises(UserError):
             picking.action_wms_confirm_scan_receptionist()
+
+    # ------------------------------------------------------------------
+    # Le bouton « Comparer à la demande client »
+    # ------------------------------------------------------------------
+    # Recette MKZ du 29 octobre 2026 : sans écart, le bouton quittait le bon
+    # pour une liste d'écarts vide (guide MKZ, fiche C.5).
+    def _assert_stays_on_picking(self, action, picking):
+        """Rien à traiter : une notification, puis la fermeture d'action, que le
+        client web suit en rechargeant la fiche du bon."""
+        self.assertEqual(action["type"], "ir.actions.client")
+        self.assertEqual(action["tag"], "display_notification")
+        params = action["params"]
+        self.assertEqual(params["type"], "success")
+        self.assertIn(picking.name, params["message"])
+        self.assertIn(picking.wms_outbound_request_id.name, params["message"])
+        self.assertEqual(params["next"], {"type": "ir.actions.act_window_close"})
+
+    def test_compare_without_gap_stays_on_the_picking(self):
+        _request, picking = self._prepared_picking([self._row("PA-082", 10)])
+        action = picking.action_wms_loading_control()
+        self._assert_stays_on_picking(action, picking)
+        self.assertFalse(picking.wms_loading_discrepancy_ids)
+
+    def test_compare_with_an_open_gap_opens_the_gap_list(self):
+        _request, picking = self._prepared_picking([self._row("PA-082", 10)])
+        picking.move_line_ids[0].quantity = 9
+        action = picking.action_wms_loading_control()
+        self.assertEqual(action["type"], "ir.actions.act_window")
+        self.assertEqual(action["res_model"], "wms.loading.discrepancy")
+        self.assertEqual(action["view_mode"], "list,form")
+        self.assertEqual(action["domain"], [("picking_id", "=", picking.id)])
+        self.assertEqual(action["context"], {"default_picking_id": picking.id})
+        self.assertEqual(
+            self._open_discrepancies(picking).mapped("dimension"), ["quantity"]
+        )
+
+    def test_compare_after_correction_stays_on_the_picking(self):
+        _request, picking = self._prepared_picking([self._row("PA-082", 10)])
+        picking.move_line_ids[0].quantity = 9
+        picking.action_wms_loading_control()
+        gap = self._open_discrepancies(picking)
+        self.assertTrue(gap)
+        picking.move_line_ids[0].quantity = 10
+        action = picking.action_wms_loading_control()
+        self._assert_stays_on_picking(action, picking)
+        self.assertEqual(gap.state, "resolved")
+
+    def test_compare_with_only_accepted_gaps_stays_on_the_picking(self):
+        _request, picking = self._prepared_picking([self._row("PA-082", 10)])
+        picking.move_line_ids[0].quantity = 9
+        picking.action_wms_loading_control()
+        gap = self._open_discrepancies(picking)
+        gap.with_user(self.coordinator).write(
+            {"acceptance_reason": "Accord client pour 9 cartons."}
+        )
+        gap.with_user(self.coordinator).action_accept()
+        action = picking.action_wms_loading_control()
+        self._assert_stays_on_picking(action, picking)
+        self.assertEqual(gap.state, "accepted")
+
+    def test_compare_notice_reads_in_french(self):
+        self.env["res.lang"]._activate_lang("fr_FR")
+        request, picking = self._prepared_picking([self._row("PA-082", 10)])
+        action = picking.with_context(lang="fr_FR").action_wms_loading_control()
+        self.assertEqual(action["params"]["title"], "Contrôle au chargement")
+        self.assertEqual(
+            action["params"]["message"],
+            f"Aucun écart à traiter entre la demande {request.name} et le "
+            f"chargement de {picking.name}.",
+        )

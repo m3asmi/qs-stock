@@ -15,6 +15,7 @@ from lxml import etree
 
 from odoo.exceptions import ValidationError
 from odoo.tests import Form, tagged
+from odoo.tools.safe_eval import safe_eval
 
 from odoo.addons.wms_reception_listing.tests.common import (
     ReceptionListingCase,
@@ -154,6 +155,36 @@ class TestReceptionArrival(ReceptionListingCase):
         self.patch(type(picking), "action_confirm", crash)
         with self.assertRaises(RuntimeError):
             self._register_arrival(picking)
+
+    # ------------------------------------------------------------------
+    # Transporteur : jamais le contact d'un utilisateur interne (recette
+    # MKZ du 29 octobre 2026 : Entrée retenait « Administrator »).
+    # ------------------------------------------------------------------
+    def _carrier_choices(self, model, values=None):
+        """Les contacts que la liste du champ propose, domaine de vue compris."""
+        description = self.env[model].get_views([(False, "form")])["models"][model]
+        domain = description["fields"]["carrier_id"].get("domain") or []
+        if isinstance(domain, str):
+            domain = safe_eval(domain, values or {})
+        return self.env["res.partner"].search(domain)
+
+    def test_carrier_is_never_an_internal_user(self):
+        internal = self.env.ref("base.user_admin").partner_id
+        portal = self.env["res.users"].create(
+            {
+                "name": "Transporteur portail",
+                "login": "carrier_portal",
+                "group_ids": [(6, 0, [self.env.ref("base.group_portal").id])],
+            }
+        ).partner_id
+        for model, values in (
+            ("wms.reception.arrival", None),
+            ("wms.reception.control", {"company_id": self.env.company.id}),
+        ):
+            choices = self._carrier_choices(model, values)
+            self.assertNotIn(internal, choices, model)
+            self.assertIn(self.carrier, choices, model)
+            self.assertIn(portal, choices, model)
 
     def test_arrival_wizard_in_french(self):
         self.env["res.lang"]._activate_lang("fr_FR")

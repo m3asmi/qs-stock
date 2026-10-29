@@ -14,6 +14,12 @@ Scan bloquant à la sortie et contrôle au chargement : comparaison sur six
 dimensions avec la demande de sortie, bon de livraison non validable sur écart
 non traité, et relevé quotidien des sorties bloquées faute de scan.
 
+Le bouton « Comparer à la demande client » du bon de sortie refait la
+comparaison. S'il reste un écart à traiter, il ouvre la liste des écarts du
+bon ; sinon (aucun écart, ou tous corrigés ou acceptés), le bon reste affiché
+avec « Aucun écart à traiter entre la demande … et le chargement de … »
+(recette MKZ du 29 octobre 2026).
+
 À la sortie d'un client (le client du bon, sinon son destinataire, par son
 entité commerciale), la palette d'un autre client est refusée dès le scan,
 puis à la confirmation, quel que soit le motif saisi ; le message nomme les
@@ -69,6 +75,15 @@ sur un type d'opération qui ne l'exige pas : seul un responsable du stock, qui
 peut déjà décocher « Scan bloquant » sur le type, le peut. Entre deux types
 armés, ou vers un type armé, le changement reste libre.
 
+Dans l'application Code-barres, l'écran de scan ne s'ouvre que sur un bon
+(recette MKZ du 29 octobre 2026). Sur un type armé d'une société 3PL, l'icône
+code-barres de la carte du type ouvre la liste des opérations prêtes de ce type
+(celle de ``stock_barcodes``, filtre « Prêt »), dont chaque carte ouvre l'écran
+de scan de son bon ; l'icône du bandeau de cette liste, qui ouvrait un écran
+rattaché à aucun bon, affiche « Ouvrez une opération de la liste pour la
+scanner. ». Sur un type non armé, hors société 3PL, et pour l'inventaire,
+l'écran d'OCA reste.
+
 Au téléphone, l'écran de scan des transferts tient dans la largeur (recette du
 29 octobre 2026) : la photo de l'article ne s'affiche que s'il en a une ; une
 petite corbeille vide le colis, l'article ou le lot, celles de l'article et du
@@ -77,8 +92,10 @@ les quantités perdent leurs zéros de fin (10, et non 10,00 ; une fraction
 garde ses décimales), l'unité restant séparée du nombre (« 0 / 60 Uni ») ;
 chaque bouton du
 bas porte un libellé court, « Valider » pour le transfert, « Enregistrer »
-pour la ligne lue. Affichage seul : ni quantité, ni précision, ni action ne
-change.
+pour la ligne lue. La carte des mouvements en attente lit « 0 / 60 Uni » sur
+une ligne, le bouton de la carte « à faire » « Remettre en attente », et le
+bouton de création de lot reste au bout du champ du lot. Affichage seul : ni
+quantité, ni précision, ni action ne change.
 
 L'en-tête de l'écran dit en français ce qu'il reste à faire : les options de
 scan des sorties, des entrées et des transferts internes de ``stock_barcodes``

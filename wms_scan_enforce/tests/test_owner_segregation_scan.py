@@ -135,10 +135,16 @@ class TestOwnerSegregationScan(OutboundRequestCase):
 
     def test_confirmation_refuses_the_pallet_whatever_the_reason(self):
         """Ouvert depuis le type d'opération, l'écran ne connaît le bon qu'à
-        la confirmation : c'est elle qui refuse, motif donné ou non."""
+        la confirmation : c'est elle qui refuse, motif donné ou non.
+
+        La carte d'un type armé ouvre la liste de ses opérations prêtes ; un
+        écran sans bon reste celui ouvert avant l'armement du type.
+        """
         self.picking_type_out.barcode_option_group_id.barcode_guided_mode = False
         picking = self._outgoing_picking(owner_id=self.alpha.id)
+        self.picking_type_out.wms_scan_required = False
         action = self.picking_type_out.with_user(self.picker).action_barcode_scan()
+        self.picking_type_out.wms_scan_required = True
         screen = (
             self.env["wiz.stock.barcodes.read.picking"]
             .with_user(self.picker)

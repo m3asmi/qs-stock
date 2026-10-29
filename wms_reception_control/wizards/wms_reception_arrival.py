@@ -33,6 +33,7 @@ class WmsReceptionArrival(models.TransientModel):
         comodel_name="res.partner",
         string="Carrier",
         required=True,
+        domain=lambda self: self.env["res.partner"]._wms_carrier_domain(),
     )
     driver_name = fields.Char()
     # Bon d'entrée (12 octobre 2026) : ce que le gardien relève au portail.

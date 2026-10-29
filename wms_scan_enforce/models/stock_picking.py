@@ -199,6 +199,27 @@ class StockPicking(models.Model):
             )
 
     # ------------------------------------------------------------------
+    # L'écran de scan s'ouvre sur un bon
+    # ------------------------------------------------------------------
+    def action_barcode_scan(self, option_group=False):
+        """L'icône du bandeau de la liste des opérations (stock_barcodes,
+        kanban_renderer.esm.js, ``openBarcodeScanner``) appelle cette méthode
+        sans bon : OCA ouvre alors un écran rattaché à rien, où aucun mouvement
+        ne se trouve. Dans une société 3PL, l'opérateur est renvoyé à une
+        opération de la liste (recette MKZ du 29 octobre 2026)."""
+        if not self and self.env.company.wms_3pl:
+            return {
+                "type": "ir.actions.client",
+                "tag": "display_notification",
+                "params": {
+                    "message": self.env._("Open an operation from the list to scan it."),
+                    "type": "warning",
+                    "sticky": False,
+                },
+            }
+        return super().action_barcode_scan(option_group=option_group)
+
+    # ------------------------------------------------------------------
     # Garde de validation
     # ------------------------------------------------------------------
     def button_validate(self):
@@ -1047,9 +1068,16 @@ class StockPicking(models.Model):
     # Écran de contrôle et répercussion sur le BL
     # ------------------------------------------------------------------
     def action_wms_loading_control(self):
-        """Lancer la comparaison et ouvrir la liste des écarts."""
+        """Lancer la comparaison et ouvrir la liste des écarts.
+
+        Sans écart à traiter (aucun, ou tous corrigés ou acceptés), le bon
+        reste affiché : une notification, puis la fermeture d'action, que le
+        client web suit en rechargeant la fiche (recette MKZ du 29 octobre
+        2026 : la liste vide faisait quitter le bon).
+        """
         self.ensure_one()
-        if not self._wms_loading_reference():
+        request = self._wms_loading_reference()
+        if not request:
             raise UserError(
                 _(
                     "Le bon de sortie %s n'est rattaché à aucune demande de "
@@ -1058,7 +1086,23 @@ class StockPicking(models.Model):
                 )
                 % self.name
             )
-        self._wms_refresh_loading_discrepancies()
+        if not self._wms_refresh_loading_discrepancies():
+            return {
+                "type": "ir.actions.client",
+                "tag": "display_notification",
+                "params": {
+                    "title": _("Loading control"),
+                    "message": _(
+                        "No loading discrepancy left to handle on %(picking)s "
+                        "against request %(request)s.",
+                        picking=self.name,
+                        request=request.name,
+                    ),
+                    "type": "success",
+                    "sticky": False,
+                    "next": {"type": "ir.actions.act_window_close"},
+                },
+            }
         return {
             "type": "ir.actions.act_window",
             "name": _("Contrôle au chargement"),

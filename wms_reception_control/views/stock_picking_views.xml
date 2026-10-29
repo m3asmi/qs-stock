@@ -21,7 +21,7 @@
                         type="object"
                         string="Ouvrir la fiche de contrôle"
                         class="btn-primary"
-                        invisible="wms_reception_next_step not in ('finish_control', 'await_approval', 'validate')"/>
+                        invisible="wms_reception_next_step not in ('make_ready', 'finish_control', 'await_approval', 'validate')"/>
                 <!-- Les étiquettes des palettes annoncées ou contrôlées. -->
                 <button name="action_wms_print_pallet_labels"
                         type="object"
@@ -85,6 +85,18 @@
                     <span invisible="wms_reception_listing_id">Cette réception n'a
                     pas de listing : la fiche de contrôle s'ouvre vide, ajoutez une
                     ligne par palette reçue.</span>
+                </div>
+                <!-- À quai mais en brouillon : le scan ne s'ouvre qu'une fois la
+                     réception marquée à faire (recette MKZ du 29 octobre 2026). -->
+                <div class="alert alert-warning mb-0" role="status"
+                     invisible="wms_reception_next_step != 'make_ready'">
+                    <strong>Étape suivante :</strong> la réception n'est pas
+                    encore ouverte au scan.
+                    <div invisible="not wms_reception_ready_blocker">
+                        <field name="wms_reception_ready_blocker"/>
+                    </div>
+                    Une fois complète, cliquez sur « Marquer comme à faire » en
+                    haut de la réception : elle s'ouvre au scan.
                 </div>
                 <div class="alert alert-info mb-0" role="status"
                      invisible="wms_reception_next_step != 'finish_control'">

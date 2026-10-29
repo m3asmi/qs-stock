@@ -54,3 +54,14 @@
         white-space: nowrap;
     }
 }
+
+// stock_barcodes donne au bouton de création de lot 95 % de large au
+// téléphone, par son id et avec !important : il passait seul sous le champ du
+// lot (recette MKZ du 29 octobre 2026). Sur la ligne du lot de l'écran des
+// transferts, un sélecteur plus précis, qui contient l'id, lui rend sa largeur
+// propre, au bout du champ.
+.scan_fields .wms_scan_field_row > button#btn_create_lot {
+    flex: 0 0 auto;
+    width: auto !important;
+    margin-top: 0 !important;
+}

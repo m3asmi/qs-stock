@@ -155,6 +155,17 @@
             <xpath expr="//button[@name='action_force_done']/span" position="replace">
                 <span class="wms_scan_bar_label">Force</span>
             </xpath>
+
+            <!-- La carte des mouvements en attente se lit comme la carte « à
+                 faire » : « 0 / 60 Uni ». Dans le cadre flex d'OCA, chaque
+                 morceau était un élément à part dont les espaces tombaient
+                 (« 0/60Unité(s) », rejeu MKZ du 29 octobre 2026) : les cartons
+                 et l'unité tiennent dans un seul span, sur une seule ligne. -->
+            <xpath expr="//field[@name='pending_move_ids']//templates//div[span[@t-out='record.qty_done.raw_value']]" position="replace">
+                <div class="d-flex justify-content-start align-items-center indent h4 pt-3">
+                    <span class="wms_scan_pending_qty"><field name="qty_done" options="{'hide_trailing_zeros': True}"/> / <field name="product_uom_qty" options="{'hide_trailing_zeros': True}"/><t t-if="record.uom_id"><t t-out="' '"/><t t-out="record.uom_id.value.slice(0,3)"/></t></span>
+                </div>
+            </xpath>
         </field>
     </record>
 
@@ -187,6 +198,23 @@
                  contexte, même raccourci ; toujours centrée dans sa colonne. -->
             <xpath expr="//templates//button[@name='action_reset_lines']" position="attributes">
                 <attribute name="class">btn btn-sm btn-link text-danger mx-auto d-block</attribute>
+            </xpath>
+            <!-- « Restore to pending » : le catalogue d'OCA le traduit « Remettre
+                 à en attente », et Odoo 20 n'écrase pas au chargement d'un module
+                 la traduction qu'un autre a posée. Le bouton est remplacé à
+                 l'identique : sa traduction est celle de ce module (rejeu MKZ
+                 du 29 octobre 2026). Odoo refuse un attribut traduit (confirm)
+                 comme sélecteur : le bouton se trouve par son contexte. -->
+            <xpath expr="//templates//button[@name='action_todo_next'][contains(@context, &quot;'barcode_backorder_action': 'pending'&quot;)]" position="replace">
+                <button
+                    name="action_todo_next"
+                    type="object"
+                    class="btn btn-warning float-end btn-sm"
+                    context="{'wiz_barcode_id': parent.id, 'barcode_backorder_action': 'pending'}"
+                    data-hotkey="3"
+                    invisible="(is_extra_line == False) and (is_stock_move_line_origin == True)"
+                    confirm="This move will be set to pending. Are you sure?"
+                >Restore to pending</button>
             </xpath>
         </field>
     </record>

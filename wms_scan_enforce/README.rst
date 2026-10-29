@@ -86,8 +86,10 @@ les quantités perdent leurs zéros de fin (10, et non 10,00 ; une fraction
 garde ses décimales), l'unité restant séparée du nombre (« 0 / 60 Uni ») ;
 chaque bouton du
 bas porte un libellé court, « Valider » pour le transfert, « Enregistrer »
-pour la ligne lue. Affichage seul : ni quantité, ni précision, ni action ne
-change.
+pour la ligne lue. La carte des mouvements en attente lit « 0 / 60 Uni » sur
+une ligne, le bouton de la carte « à faire » « Remettre en attente », et le
+bouton de création de lot reste au bout du champ du lot. Affichage seul : ni
+quantité, ni précision, ni action ne change.
 
 L'en-tête de l'écran dit en français ce qu'il reste à faire : les options de
 scan des sorties, des entrées et des transferts internes de ``stock_barcodes``

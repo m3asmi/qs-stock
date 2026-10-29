@@ -38,6 +38,37 @@ READ_TODO_CARD = """
 })().catch((error) => console.error(error.message));
 """
 
+# La carte des mouvements en attente, lue telle quelle : un cadre flex rend
+# chaque morceau sur sa ligne dans ``innerText``, comme il les colle à l'écran
+# (« 0/60Unité(s) », rejeu MKZ du 29 octobre 2026).
+READ_PENDING_CARD = """
+(async () => {
+    const env = odoo.__WOWL_DEBUG__.root.env;
+    const action = await env.services.orm.call(
+        "stock.picking", "action_barcode_scan", [[%(picking_id)d]]
+    );
+    await env.services.action.doAction(action);
+    const selector = "[name='pending_move_ids'] .o_kanban_record .indent";
+    const deadline = Date.now() + 20000;
+    let quantities = document.querySelector(selector);
+    while (!quantities && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        quantities = document.querySelector(selector);
+    }
+    if (!quantities) {
+        throw new Error("no pending-move card on the scan screen");
+    }
+    const text = quantities.innerText.replace(/\\u00a0/g, " ").trim();
+    if (text === "0 / 60 Uni") {
+        console.log("test successful");
+    } else {
+        console.error(
+            "pending-move card unlike the to-do card: " + JSON.stringify(text)
+        );
+    }
+})().catch((error) => console.error(error.message));
+"""
+
 
 @tagged("post_install", "-at_install", "wms_scan_enforce")
 class TestScanTodoCardRender(HttpCase):
@@ -102,6 +133,16 @@ class TestScanTodoCardRender(HttpCase):
         self.browser_js(
             "/odoo",
             READ_TODO_CARD % {"picking_id": self.picking.id},
+            ready="odoo.isReady",
+            login="admin",
+        )
+
+    def test_pending_card_reads_like_the_todo_card(self):
+        """La carte des mouvements en attente : « 0 / 60 Uni » sur une ligne,
+        comme la carte « à faire »."""
+        self.browser_js(
+            "/odoo",
+            READ_PENDING_CARD % {"picking_id": self.picking.id},
             ready="odoo.isReady",
             login="admin",
         )

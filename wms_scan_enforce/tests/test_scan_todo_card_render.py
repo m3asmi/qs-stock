@@ -57,7 +57,18 @@ class TestScanTodoCardRender(HttpCase):
         customer = cls.env.ref("stock.stock_location_customers")
         # Une sortie ne réserve que le stock de son client.
         client = cls.env["res.partner"].create({"name": "Client 374"})
-        product = cls.env["product.product"].create({"name": "Carton 374", "is_storable": True})
+        # wms_onssa_ma refuse toute marchandise stockable sans catégorie
+        # sanitaire en installation combinée.
+        category = cls.env["wms.zone.category"].create(
+            {"name": "Scan Card Category", "code": "SCAN_CARD_CAT"}
+        )
+        product = cls.env["product.product"].create(
+            {
+                "name": "Carton 374",
+                "is_storable": True,
+                "wms_zone_category_id": category.id,
+            }
+        )
         pallet = cls.env["stock.package"].create({"name": "PAL-374"})
         cls.env["stock.quant"]._update_available_quantity(
             product, stock, 60.0, package_id=pallet, owner_id=client

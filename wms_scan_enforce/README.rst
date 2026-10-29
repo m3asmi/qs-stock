@@ -69,6 +69,15 @@ sur un type d'opération qui ne l'exige pas : seul un responsable du stock, qui
 peut déjà décocher « Scan bloquant » sur le type, le peut. Entre deux types
 armés, ou vers un type armé, le changement reste libre.
 
+Au téléphone, l'écran de scan des transferts tient dans la largeur (recette du
+29 octobre 2026) : la photo de l'article ne s'affiche que s'il en a une ; une
+petite corbeille vide le colis, l'article ou le lot, celles de l'article et du
+lot au bout de la ligne de leur champ ; les quantités perdent leurs zéros de
+fin (10, et non 10,00 ; une fraction garde ses décimales) ; chaque bouton du
+bas porte un libellé court, « Valider » pour le transfert, « Enregistrer »
+pour la ligne lue. Affichage seul : ni quantité, ni précision, ni action ne
+change.
+
 Configuration
 -------------
 

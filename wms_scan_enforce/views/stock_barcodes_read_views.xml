@@ -5,7 +5,9 @@
          scan, dans le bandeau que l'opérateur regarde après chaque lecture de
          code-barres. La vue de base est celle du socle abstrait : les écrans
          de réception, d'expédition et de transfert interne en héritent tous,
-         de sorte que la photo apparaît aux trois moments de scan. -->
+         de sorte que la photo apparaît aux trois moments de scan. Un article
+         sans image n'affiche aucun cadre : au téléphone, le cadre vide prenait
+         la place de l'écran (recette du 29 octobre 2026). -->
     <record id="wms_view_stock_barcodes_read_form_photo" model="ir.ui.view">
         <field name="name">wms.stock.barcodes.read.form.photo</field>
         <field name="model">wiz.stock.barcodes.read</field>
@@ -16,8 +18,8 @@
                        widget="image"
                        options="{'size': [96, 96]}"
                        nolabel="1"
-                       class="oe_inline ms-2 align-top"
-                       invisible="product_id == False"/>
+                       class="oe_inline ms-2 align-top wms_scan_photo"
+                       invisible="not wms_product_image"/>
             </xpath>
         </field>
     </record>
@@ -47,6 +49,132 @@
                                placeholder="Reason required to take this pallet"/>
                     </div>
                 </div>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Recette de terrain du 29 octobre 2026 (sortie MKZ/OUT/00004, Pixel 7) :
+         l'écran de scan des transferts doit tenir sur un téléphone. Affichage
+         seul : chaque bouton garde son action et sa condition, aucune
+         quantité ni précision ne change. La mise en page est dans
+         static/src/scss/scan_screen.scss, accrochée aux classes wms_scan_*. -->
+    <record id="wms_view_stock_barcodes_read_picking_form_compact" model="ir.ui.view">
+        <field name="name">wms.stock.barcodes.read.picking.form.compact</field>
+        <field name="model">wiz.stock.barcodes.read.picking</field>
+        <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_read_picking_form"/>
+        <field name="arch" type="xml">
+            <!-- Vider un champ : une petite corbeille, plus une barre orange
+                 pleine largeur. Celles de l'article et du lot tiennent au bout
+                 de la ligne de leur champ ; celle du colis reste dans sa rangée
+                 de boutons (cadenas, corbeille, création). -->
+            <xpath expr="//button[@name='action_clean_package']" position="attributes">
+                <attribute name="class">btn btn-sm btn-link text-danger ms-1 wms_scan_clear</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_clean_product']" position="attributes">
+                <attribute name="class">btn btn-sm btn-link text-danger wms_scan_clear</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_clean_product']/.." position="attributes">
+                <attribute name="class" add="wms_scan_field_row" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_clean_lot']" position="attributes">
+                <attribute name="class">btn btn-sm btn-link text-danger wms_scan_clear</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_clean_lot']/.." position="attributes">
+                <attribute name="class" add="wms_scan_field_row" separator=" "/>
+            </xpath>
+
+            <!-- Des cartons se comptent sans décimales : 10,00 s'affiche 10.
+                 Seuls les zéros de fin tombent ; une fraction (2,5 kg) garde
+                 ses décimales, la précision du champ ne change pas. -->
+            <xpath expr="//field[@name='total_product_qty_done']" position="attributes">
+                <attribute name="options">{'hide_trailing_zeros': True}</attribute>
+            </xpath>
+            <xpath expr="//field[@name='total_product_uom_qty']" position="attributes">
+                <attribute name="options">{'hide_trailing_zeros': True}</attribute>
+            </xpath>
+            <xpath expr="//group[@name='option_qty']//field[@name='product_qty']" position="attributes">
+                <attribute name="options">{'auto_select': True, 'hide_trailing_zeros': True}</attribute>
+            </xpath>
+            <xpath expr="//group[@name='option_qty_info']//field[@name='product_qty']" position="attributes">
+                <attribute name="options">{'hide_trailing_zeros': True}</attribute>
+            </xpath>
+            <xpath expr="//field[@name='move_line_ids']//templates//field[@name='quantity']" position="attributes">
+                <attribute name="options">{'hide_trailing_zeros': True}</attribute>
+            </xpath>
+
+            <!-- Barre du bas : un libellé court sous chaque icône, à toute
+                 largeur d'écran. Les deux coches se distinguent : « Valider »
+                 valide le transfert, « Enregistrer » enregistre la ligne lue.
+                 Les anciens libellés, masqués sous 992 px, sont remplacés : le
+                 texte d'un libellé ne change qu'en remplaçant son nœud. -->
+            <xpath expr="//button[@name='action_show_detailed_operations'][@icon='visibility']" position="attributes">
+                <attribute name="class" add="d-flex flex-column align-items-center justify-content-center wms_scan_bar_btn" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_show_detailed_operations'][@icon='visibility']" position="inside">
+                <span class="wms_scan_bar_label">Details</span>
+            </xpath>
+            <xpath expr="//button[@name='action_show_detailed_operations'][@icon='visibility_off']" position="attributes">
+                <attribute name="class" add="d-flex flex-column align-items-center justify-content-center wms_scan_bar_btn" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_show_detailed_operations'][@icon='visibility_off']" position="inside">
+                <span class="wms_scan_bar_label">Details</span>
+            </xpath>
+            <xpath expr="//button[@name='action_add_scan_manual']" position="attributes">
+                <attribute name="class" add="flex-column wms_scan_bar_btn" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_add_scan_manual']/span" position="replace">
+                <span class="wms_scan_bar_label">Add</span>
+            </xpath>
+            <xpath expr="//button[@name='action_put_in_pack']" position="attributes">
+                <attribute name="class" add="flex-column wms_scan_bar_btn" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_put_in_pack']/span" position="replace">
+                <span class="wms_scan_bar_label">Pack</span>
+            </xpath>
+            <xpath expr="//button[@name='action_validate_picking']" position="attributes">
+                <attribute name="class" add="flex-column wms_scan_bar_btn" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_validate_picking']/span" position="replace">
+                <span class="wms_scan_bar_label">Validate</span>
+            </xpath>
+            <xpath expr="//button[@name='action_clean_values']" position="attributes">
+                <attribute name="class" add="flex-column wms_scan_bar_btn" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_clean_values']/span" position="replace">
+                <span class="wms_scan_bar_label">Clear</span>
+            </xpath>
+            <xpath expr="//button[@name='action_confirm']" position="attributes">
+                <attribute name="class" add="flex-column wms_scan_bar_btn" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_confirm']/span" position="replace">
+                <span class="wms_scan_bar_label">Save</span>
+            </xpath>
+            <xpath expr="//button[@name='action_force_done']" position="attributes">
+                <attribute name="class" add="flex-column wms_scan_bar_btn" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_force_done']/span" position="replace">
+                <span class="wms_scan_bar_label">Force</span>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- La carte « à faire » du scan guidé : les mêmes cartons sans décimales.
+         `record.<champ>.value` imprime toujours la précision du champ ; seul
+         un champ de la carte lit ses options. Remplacer ces sorties par le
+         champ est donc le seul moyen d'en changer l'affichage. -->
+    <record id="wms_view_stock_barcodes_todo_kanban_compact" model="ir.ui.view">
+        <field name="name">wms.stock.barcodes.todo.kanban.compact</field>
+        <field name="model">wiz.stock.barcodes.read.todo</field>
+        <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_todo_kanban"/>
+        <field name="arch" type="xml">
+            <xpath expr="//templates//span[@t-out='record.package_product_qty.value']" position="replace">
+                <field name="package_product_qty" options="{'hide_trailing_zeros': True}"/>
+            </xpath>
+            <xpath expr="//templates//t[@t-out='record.qty_done.value']" position="replace">
+                <field name="qty_done" options="{'hide_trailing_zeros': True}"/>
+            </xpath>
+            <xpath expr="//templates//t[@t-out='record.product_uom_qty.value']" position="replace">
+                <field name="product_uom_qty" options="{'hide_trailing_zeros': True}"/>
             </xpath>
         </field>
     </record>

@@ -110,6 +110,16 @@ et une étape où rien ne se scanne, comme la quantité, demande « Saisir
 Quantité » au lieu d'un « Scanner » sans suite. Une base installée reçoit ces
 noms par la migration 20.0.2.4.0, qui garde un nom changé à la main.
 
+Les autres groupes de ``stock_barcodes`` suivent (recette MKZ du 29 octobre
+2026, où l'en-tête disait « Scanner Location ») : inventaire, opération
+(l'écran d'un bon dont le type n'a pas de groupe) et relocation, avec
+« Origine » et « Destination », « Emplacement » pour un écran à un seul
+emplacement, et « Palette de destination » pour le colis de destination de la
+relocation, dont l'écran lit aussi la palette. Aucune option de
+``stock_barcodes`` ne garde un nom anglais d'OCA ; « Lot » reste « Lot ». Une
+base installée reçoit ces noms par la migration 20.0.2.5.0, qui garde aussi un
+nom changé à la main.
+
 Configuration
 -------------
 

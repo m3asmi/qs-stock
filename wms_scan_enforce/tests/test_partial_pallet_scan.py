@@ -749,6 +749,44 @@ class TestPartialPalletScan(OutboundRequestCase):
         package = self.pallet_30.package_id
         self.assertEqual(self._scanned(picking), [(package, package, 30)])
 
+    def test_a_pallet_reserved_whole_beside_loose_cartons_is_proposed(self):
+        """40 cartons : la palette de 30 réservée entière, et 10 en vrac. La
+        palette tient dans ce qui reste à prendre : le vrac réservé à côté
+        n'empêche pas sa proposition (relecture du 30 octobre 2026)."""
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product_plain.id,
+                "location_id": self.shelf.id,
+                "quantity": 10,
+                "owner_id": self.alpha.id,
+            }
+        )
+        picking = self._outgoing_picking([(self.product_plain, 40)])
+        picking.do_unreserve()
+        move = picking.move_ids
+        for cartons, package in ((30, self.pallet_30.package_id), (10, None)):
+            move._update_reserved_quantity(
+                cartons, self.shelf, package_id=package, owner_id=self.alpha
+            )
+        move._recompute_state()
+        self.assertEqual(
+            sorted(
+                (bool(line.package_id), line.quantity)
+                for line in picking.move_line_ids
+            ),
+            [(False, 10), (True, 30)],
+        )
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_30)
+        self.assertEqual(screen.product_qty, 30, "la palette entière est proposée")
+        self.assertTrue(screen.action_confirm(), screen.message)
+        package = self.pallet_30.package_id
+        # Le vrac reste à prendre : sa ligne, remise à zéro à l'ouverture.
+        empty = self.env["stock.package"]
+        self.assertCountEqual(
+            self._scanned(picking), [(package, package, 30), (empty, empty, 0)]
+        )
+
     def test_two_pallets_one_partly_reserved_are_not_proposed(self):
         """70 cartons sur deux palettes de 40 : l'une est entamée par la
         réservation, que l'écran ouvert ne dit plus ; aucune n'est proposée."""

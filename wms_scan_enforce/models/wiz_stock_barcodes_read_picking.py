@@ -680,7 +680,8 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         n'est donc proposée que si elle est réservée par le bon, pas encore
         scannée, sans carton réservé ailleurs, et si toutes les palettes
         réservées de l'article tiennent entières dans ce qui reste à prendre :
-        aucune n'est alors entamée par la réservation. Une palette entamée se
+        aucune n'a alors à être entamée, du vrac réservé à côté ou non
+        (relecture du 30 octobre 2026). Une palette qui doit être entamée se
         tape, comme avant.
         """
         self.ensure_one()
@@ -712,8 +713,6 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 lambda line: line.package_id == package
                 and line.lot_id == quants.lot_id
             )
-            # Une réservation hors palette : sa part ne se lit pas non plus.
-            or unscanned.filtered(lambda line: not line.package_id)
             or any(
                 not product.uom_id.is_zero(quant.reserved_quantity) for quant in quants
             )

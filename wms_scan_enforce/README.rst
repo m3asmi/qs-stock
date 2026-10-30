@@ -25,8 +25,9 @@ la confirmation, et une quantité tapée la remplace (recette du 29 octobre
 2026). À la sortie, une palette réservée par le bon est proposée entière quand
 aucune part n'en est déjà scannée, qu'aucun de ses cartons n'est réservé par un
 autre bon, et que les palettes réservées de l'article tiennent toutes entières
-dans ce qui reste à prendre : l'écran ouvert a remis la réservation à zéro, et
-une palette qu'elle entame ne se reconnaît plus ; elle se tape. Au rangement
+dans ce qui reste à prendre, des cartons en vrac réservés à côté ou non :
+l'écran ouvert a remis la réservation à zéro, et une palette qui doit être
+entamée ne se reconnaît plus ; elle se tape. Au rangement
 d'une réception contrôlée (``wms_reception_control``), la palette, l'article et
 le lot lus, l'écran propose la quantité de la fiche de contrôle, celle que la
 validation écrira ; sans fiche, hors fiche ou déjà scannée en partie, la

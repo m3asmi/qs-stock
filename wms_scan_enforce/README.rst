@@ -34,9 +34,11 @@ validation écrira ; sans fiche, hors fiche ou déjà scannée en partie, la
 palette n'a pas de proposition. Une proposition ne survit pas à sa palette : la
 palette, l'article ou le lot de l'écran changés (scan, champ vidé, saisie
 manuelle), la quantité encore proposée devient celle que l'écran propose pour
-ce qu'il montre, 0 s'il n'en propose pas ; une quantité tapée reste. À la
-sortie, un lot vidé ou un autre lot que celui de la palette n'a pas de
-proposition.
+ce qu'il montre, 0 s'il n'en propose pas ; une quantité tapée reste, sauf au
+scan d'une palette qui a sa propre proposition. À la sortie, un lot vidé ou un
+autre lot que celui de la palette n'a pas de proposition. À la réception, un
+lot tapé à la main remplace le lot lu : celui de ce nom pour l'article, sinon
+un nouveau, créé à la confirmation.
 
 Au rangement, le même « Scan bloquant », coché à la main sur un type
 d'opération interne, refuse la validation tant que chaque ligne n'a pas sa

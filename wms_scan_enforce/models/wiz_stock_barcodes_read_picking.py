@@ -342,7 +342,30 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # En saisie manuelle, le champ est déjà changé : l'état d'avant est
         # celui de l'écran enregistré, au dernier scan ou bouton.
         if self.manual_entry and self._origin:
+            self._wms_follow_typed_lot()
             self._wms_drop_stale_proposal(self._origin._wms_proposal_state())
+
+    def _wms_follow_typed_lot(self):
+        """À la réception, le lot tapé à la main remplace le lot lu : celui de
+        ce nom pour l'article, sinon aucun, et la confirmation crée le lot tapé
+        (``process_lot_before_done``). L'écran ne montre que le nom ; le lot lu
+        restait celui de la ligne, et la quantité proposée pour le lot tapé lui
+        allait (relecture du 30 octobre 2026)."""
+        if (
+            self.picking_type_code != "incoming"
+            or not self.lot_id
+            or self.lot_name == self.lot_id.name
+        ):
+            return
+        name = self.lot_name
+        lot = self.env["stock.lot"]
+        if name:
+            lot = lot.search(
+                [("name", "=", name), ("product_id", "=", self.product_id.id)],
+                limit=1,
+            )
+        self.lot_id = lot
+        self.lot_name = name
 
     def _wms_proposal_identity(self):
         """Ce à quoi une quantité proposée appartient : la palette rangée à la

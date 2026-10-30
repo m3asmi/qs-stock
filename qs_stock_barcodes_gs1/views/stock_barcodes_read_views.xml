@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="view_stock_barcodes_read_form" model="ir.ui.view">
+        <field name="name">stock.barcodes.read.form (qs_stock_barcodes_gs1)</field>
+        <field name="model">wiz.stock.barcodes.read</field>
+        <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_read_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_clean_lot']/.." position="after">
+                <div class="m-0" colspan="2" invisible="not qs_gs1_expiration_date">
+                    <strong>Label Expiry Date</strong>
+                    <field name="qs_gs1_expiration_date" class="ms-2" />
+                </div>
+            </xpath>
+        </field>
+    </record>
+</odoo>

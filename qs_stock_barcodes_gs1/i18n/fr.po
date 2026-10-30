@@ -1,0 +1,224 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* qs_stock_barcodes_gs1
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0\n"
+"Report-Msgid-Bugs-To: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: qs_stock_barcodes_gs1
+#. odoo-python
+#: code:addons/qs_stock_barcodes_gs1/wizard/stock_barcodes_read.py:0
+msgid "%s not found"
+msgstr "%s introuvable"
+
+#. module: qs_stock_barcodes_gs1
+#: model_terms:ir.ui.view,arch_db:qs_stock_barcodes_gs1.view_stock_barcodes_read_form
+msgid "<strong>Label Expiry Date</strong>"
+msgstr "<strong>Date de péremption de l'étiquette</strong>"
+
+#. module: qs_stock_barcodes_gs1
+#: model:ir.model.fields,field_description:qs_stock_barcodes_gs1.field_res_config_settings__qs_barcode_nomenclature_id
+msgid "Barcode Nomenclature"
+msgstr "Nomenclature des codes-barres"
+
+#. module: qs_stock_barcodes_gs1
+#. odoo-python
+#: code:addons/qs_stock_barcodes_gs1/wizard/stock_barcodes_read.py:0
+msgid "Barcode not found or field already filled"
+msgstr "Code-barres introuvable ou déjà renseigné"
+
+#. module: qs_stock_barcodes_gs1
+#. odoo-python
+#: code:addons/qs_stock_barcodes_gs1/wizard/stock_barcodes_read.py:0
+msgid "Barcode not found with this screen values"
+msgstr "Code-barres introuvable avec les valeurs sur cet écran"
+
+#. module: qs_stock_barcodes_gs1
+#: model:ir.model,name:qs_stock_barcodes_gs1.model_res_config_settings
+msgid "Config Settings"
+msgstr "Paramètres de configuration"
+
+#. module: qs_stock_barcodes_gs1
+#: model:ir.model.fields,field_description:qs_stock_barcodes_gs1.field_res_config_settings__display_name
+#: model:ir.model.fields,field_description:qs_stock_barcodes_gs1.field_wiz_stock_barcodes_read__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: qs_stock_barcodes_gs1
+#: model:ir.model.fields,help:qs_stock_barcodes_gs1.field_wiz_stock_barcodes_read__qs_gs1_expiration_date
+#: model:ir.model.fields,help:qs_stock_barcodes_gs1.field_wiz_stock_barcodes_read_inventory__qs_gs1_expiration_date
+#: model:ir.model.fields,help:qs_stock_barcodes_gs1.field_wiz_stock_barcodes_read_picking__qs_gs1_expiration_date
+msgid ""
+"Expiry date read on a GS1-128 label: the lot created when the read is "
+"confirmed takes it, for a product that uses expiration dates."
+msgstr ""
+"Date de péremption lue sur une étiquette GS1-128 : le lot créé à la "
+"confirmation de la lecture la reçoit, pour un article qui utilise les dates "
+"de péremption."
+
+#. module: qs_stock_barcodes_gs1
+#: model:ir.model.fields,field_description:qs_stock_barcodes_gs1.field_res_config_settings__id
+#: model:ir.model.fields,field_description:qs_stock_barcodes_gs1.field_wiz_stock_barcodes_read__id
+msgid "ID"
+msgstr "ID"
+
+#. module: qs_stock_barcodes_gs1
+#: model:ir.model.fields,field_description:qs_stock_barcodes_gs1.field_wiz_stock_barcodes_read__qs_gs1_expiration_date
+#: model:ir.model.fields,field_description:qs_stock_barcodes_gs1.field_wiz_stock_barcodes_read_inventory__qs_gs1_expiration_date
+#: model:ir.model.fields,field_description:qs_stock_barcodes_gs1.field_wiz_stock_barcodes_read_picking__qs_gs1_expiration_date
+msgid "Label Expiry Date"
+msgstr "Date de péremption de l'étiquette"
+
+#. module: qs_stock_barcodes_gs1
+#: model:ir.model.fields,field_description:qs_stock_barcodes_gs1.field_wiz_stock_barcodes_read__qs_gs1_lot_name
+#: model:ir.model.fields,field_description:qs_stock_barcodes_gs1.field_wiz_stock_barcodes_read_inventory__qs_gs1_lot_name
+#: model:ir.model.fields,field_description:qs_stock_barcodes_gs1.field_wiz_stock_barcodes_read_picking__qs_gs1_lot_name
+msgid "Label Lot"
+msgstr "Lot de l'étiquette"
+
+#. module: qs_stock_barcodes_gs1
+#. odoo-python
+#: code:addons/qs_stock_barcodes_gs1/wizard/stock_barcodes_read.py:0
+msgid "Lot %(lot)s expires on %(lot_date)s, the label says %(label_date)s."
+msgstr ""
+"Le lot %(lot)s périme le %(lot_date)s, l'étiquette indique le "
+"%(label_date)s."
+
+#. module: qs_stock_barcodes_gs1
+#. odoo-python
+#: code:addons/qs_stock_barcodes_gs1/wizard/stock_barcodes_read.py:0
+msgid ""
+"Lot %(lot)s has no expiry date, the label says %(label_date)s: give the lot "
+"its date first."
+msgstr ""
+"Le lot %(lot)s n'a pas de date de péremption, l'étiquette indique le "
+"%(label_date)s : donnez d'abord sa date au lot."
+
+#. module: qs_stock_barcodes_gs1
+#: model:ir.model.fields,help:qs_stock_barcodes_gs1.field_wiz_stock_barcodes_read__qs_gs1_lot_name
+#: model:ir.model.fields,help:qs_stock_barcodes_gs1.field_wiz_stock_barcodes_read_inventory__qs_gs1_lot_name
+#: model:ir.model.fields,help:qs_stock_barcodes_gs1.field_wiz_stock_barcodes_read_picking__qs_gs1_lot_name
+msgid ""
+"Lot read on the same GS1-128 label as the expiry date: that date belongs to "
+"this lot only."
+msgstr ""
+"Lot lu sur la même étiquette GS1-128 que la date de péremption : cette date "
+"n'appartient qu'à ce lot."
+
+#. module: qs_stock_barcodes_gs1
+#. odoo-python
+#: code:addons/qs_stock_barcodes_gs1/wizard/stock_barcodes_read.py:0
+msgid "More than one product found"
+msgstr "Plusieurs articles trouvés"
+
+#. module: qs_stock_barcodes_gs1
+#. odoo-python
+#: code:addons/qs_stock_barcodes_gs1/wizard/stock_barcodes_read.py:0
+msgid "OK"
+msgstr "OK"
+
+#. module: qs_stock_barcodes_gs1
+#: model:ir.module.module,shortdesc:base.module_qs_stock_barcodes_gs1
+msgid "QS Stock Barcodes GS1"
+msgstr "QS Codes-barres GS1"
+
+#. module: qs_stock_barcodes_gs1
+#: model:ir.module.module,summary:base.module_qs_stock_barcodes_gs1
+msgid ""
+"Read GS1-128 labels in the barcode screens of stock_barcodes: product, lot, "
+"expiry date and quantity from one scan."
+msgstr ""
+"Lecture des étiquettes GS1-128 dans les écrans de codes-barres de "
+"stock_barcodes : article, lot, date de péremption et quantité en une seule "
+"lecture."
+
+#. module: qs_stock_barcodes_gs1
+#. odoo-python
+#: code:addons/qs_stock_barcodes_gs1/wizard/stock_barcodes_read.py:0
+msgid "Review and confirm"
+msgstr "Vérifier et confirmer"
+
+#. module: qs_stock_barcodes_gs1
+#: model_terms:ir.ui.view,arch_db:qs_stock_barcodes_gs1.res_config_settings_view_form
+msgid ""
+"The GS1 nomenclature reads GS1-128 labels in the barcode screens: product, "
+"lot, expiry date and quantity from one scan."
+msgstr ""
+"La nomenclature GS1 lit les étiquettes GS1-128 dans les écrans de codes-"
+"barres : article, lot, date de péremption et quantité en une seule lecture."
+
+#. module: qs_stock_barcodes_gs1
+#. odoo-python
+#: code:addons/qs_stock_barcodes_gs1/wizard/stock_barcodes_read.py:0
+msgid ""
+"The label gives its quantity in several units (%(units)s): enter the "
+"quantity."
+msgstr ""
+"L'étiquette donne sa quantité en plusieurs unités (%(units)s) : saisissez la "
+"quantité à la main."
+
+#. module: qs_stock_barcodes_gs1
+#. odoo-python
+#: code:addons/qs_stock_barcodes_gs1/wizard/stock_barcodes_read.py:0
+msgid ""
+"The label holds different values for one element (%(values)s): enter them by "
+"hand."
+msgstr ""
+"L'étiquette porte des valeurs différentes pour un même élément "
+"(%(values)s) : saisissez-les à la main."
+
+#. module: qs_stock_barcodes_gs1
+#. odoo-python
+#: code:addons/qs_stock_barcodes_gs1/wizard/stock_barcodes_read.py:0
+msgid ""
+"The label is that of lot %(label)s, not %(lot)s: scan the label of lot "
+"%(lot)s, or clear the screen."
+msgstr ""
+"L'étiquette est celle du lot %(label)s, pas du lot %(lot)s : scannez "
+"l'étiquette du lot %(lot)s, ou videz l'écran."
+
+#. module: qs_stock_barcodes_gs1
+#. odoo-python
+#: code:addons/qs_stock_barcodes_gs1/wizard/stock_barcodes_read.py:0
+msgid "The label quantities differ: enter the quantity."
+msgstr "Les quantités de l'étiquette diffèrent : saisissez la quantité."
+
+#. module: qs_stock_barcodes_gs1
+#. odoo-python
+#: code:addons/qs_stock_barcodes_gs1/wizard/stock_barcodes_read.py:0
+msgid ""
+"The label quantity has no unit, or no product unit to convert it to: enter "
+"the quantity."
+msgstr ""
+"La quantité de l'étiquette n'a pas d'unité, ou aucune unité d'article vers "
+"laquelle la convertir : saisissez la quantité."
+
+#. module: qs_stock_barcodes_gs1
+#. odoo-python
+#: code:addons/qs_stock_barcodes_gs1/wizard/stock_barcodes_read.py:0
+msgid ""
+"The label quantity is in %(label)s, which does not convert to %(product)s: "
+"enter the quantity."
+msgstr ""
+"La quantité de l'étiquette est en %(label)s, qui ne se convertit pas en "
+"%(product)s : saisissez la quantité."
+
+#. module: qs_stock_barcodes_gs1
+#. odoo-python
+#: code:addons/qs_stock_barcodes_gs1/wizard/stock_barcodes_read.py:0
+msgid "The label quantity is zero: enter the quantity."
+msgstr "La quantité de l'étiquette est nulle : saisissez la quantité."
+
+#. module: qs_stock_barcodes_gs1
+#: model:ir.model,name:qs_stock_barcodes_gs1.model_wiz_stock_barcodes_read
+msgid "Wizard to read barcode"
+msgstr "Assistant de lecture de code-barres"

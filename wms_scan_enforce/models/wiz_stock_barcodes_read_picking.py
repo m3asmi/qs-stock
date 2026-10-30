@@ -91,6 +91,10 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     wms_scanned_location_dest_id = fields.Many2one(
         comodel_name="stock.location", readonly=True
     )
+    # La quantité que l'écran a proposée, telle qu'il l'a montrée : une fiche
+    # ou un stock changés depuis ne la rendent pas méconnaissable (relecture
+    # du 30 octobre 2026). Dans la vue, pour que la saisie manuelle la renvoie.
+    wms_proposed_qty = fields.Float(digits="Product Unit of Measure")
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -315,7 +319,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if self._wms_proposal_identity() != before[0]:
             controlled = self._wms_controlled_pallet_qty()
             if controlled:
-                self.product_qty = controlled
+                self._wms_propose(controlled)
         self._wms_drop_stale_proposal(before)
         return res
 
@@ -394,11 +398,18 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         )
         return sum(whole.mapped("quantity"))
 
+    def _wms_propose(self, qty):
+        """Mettre ``qty`` à l'écran comme sa proposition, et la retenir."""
+        self.product_qty = qty
+        self.wms_proposed_qty = qty
+
     def _wms_proposal_state(self):
-        """Ce que l'écran montre, et sa quantité si c'est encore la proposée."""
-        proposed = self._wms_proposed_qty()
+        """Ce que l'écran montre, et sa quantité si c'est encore celle qu'il a
+        proposée : la retenue, pas un nouveau calcul, qu'une fiche corrigée ou
+        un stock bougé depuis rendraient autre."""
+        proposed = self.wms_proposed_qty
         uom = self.product_uom_id or self.product_id.uom_id
-        if proposed and not uom.compare(self.product_qty, proposed):
+        if proposed and uom and not uom.compare(self.product_qty, proposed):
             return self._wms_proposal_identity(), self.product_qty
         return self._wms_proposal_identity(), None
 
@@ -416,7 +427,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             and self._wms_proposal_identity() != identity
             and self.product_qty == proposal
         ):
-            self.product_qty = self._wms_proposed_qty()
+            self._wms_propose(self._wms_proposed_qty())
 
     def _wms_controlled_pallet_qty(self):
         """La quantité que la fiche de contrôle a constatée pour la palette,
@@ -684,7 +695,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # lot, ou sans lot, l'est aussi (rejeu MKZ du 29 octobre 2026).
         whole = self._wms_whole_pallet_qty()
         if whole:
-            self.product_qty = whole
+            self._wms_propose(whole)
         return res
 
     def _wms_stored_quants(self, package):

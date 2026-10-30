@@ -400,6 +400,24 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self.assertEqual(screen.result_package_id, stray, screen.message)
         self.assertFalse(screen.product_qty)
 
+    def test_a_sheet_corrected_after_the_proposal_does_not_keep_it(self):
+        """La quantité de la fiche proposée (55), puis la fiche corrigée avant
+        sa validation : la palette vidée et une palette hors fiche lue, rien
+        n'est proposé. L'écran reconnaît la quantité qu'il a proposée, pas un
+        nouveau calcul (relecture du 30 octobre 2026)."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        control.line_ids.quantity = 55
+        screen = self._screen(picking)
+        self._read_pallet(screen, pallet)
+        self.assertEqual(screen.product_qty, 55)
+        control.line_ids.quantity = 60
+        screen.action_clean_package()
+        stray = self.env["stock.package"].create({"name": "PAL-HORS-FICHE"})
+        self._read(screen, stray.name)
+        self.assertEqual(screen.result_package_id, stray, screen.message)
+        self.assertFalse(screen.product_qty)
+
     def test_no_quantity_is_proposed_without_a_control_sheet(self):
         picking, pallet = self._announced_reception()
         screen = self._screen(picking)
@@ -453,6 +471,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         form.lot_name = "L-PUT-2"
         self.assertEqual(form.product_qty, 29, "la ligne de fiche du second lot")
         form.save()
+        self.assertEqual(screen.wms_proposed_qty, 29, "retenue après la saisie")
         self._read(screen, self.bin.barcode)
         self.assertTrue(screen.action_confirm(), screen.message)
         self.assertEqual(

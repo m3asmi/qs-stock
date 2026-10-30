@@ -890,6 +890,16 @@ class TestPartialPalletScan(OutboundRequestCase):
         self.assertFalse(screen.product_qty)
         self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))
 
+    def test_without_manual_confirmation_a_two_lot_pallet_is_not_proposed(self):
+        """La palette à deux lots non plus : son scan la prenait toute
+        (relecture du 30 octobre 2026)."""
+        self.picking_type_out.barcode_option_group_id.is_manual_confirm = False
+        picking = self._outgoing_picking([(self.product_multi, 40)])
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_multi)
+        self.assertFalse(screen.product_qty)
+        self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))
+
     def test_only_the_outgoing_screen_changes(self):
         """Réception, transfert interne : le scan pose toujours la palette en destination."""
         package = self.pallet_40.package_id

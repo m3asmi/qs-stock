@@ -353,13 +353,23 @@ class WizStockBarcodesReadPicking(models.TransientModel):
 
     def _wms_proposed_qty(self):
         """La quantité que l'écran propose pour ce qu'il montre ; 0 sinon."""
+        return self._wms_whole_pallet_qty() or self._wms_controlled_pallet_qty()
+
+    def _wms_whole_pallet_qty(self):
+        """La quantité de la palette que la sortie prend entière ; 0 sinon.
+
+        Une proposition, jamais une prise : seul un écran qui attend la
+        confirmation la reçoit. La palette à plusieurs lots la recevait aussi
+        dans un groupe qui confirme seul : son scan la prenait toute
+        (relecture du 30 octobre 2026). Sa prise entière à la confirmation
+        (``_wms_whole_pallet_taken``) ne change pas."""
+        if not self.option_group_id.is_manual_confirm:
+            return 0.0
         whole = (
             self._wms_whole_pallet_lot_quants()
             or self._wms_whole_pallet_one_lot_quants()
         )
-        if whole:
-            return sum(whole.mapped("quantity"))
-        return self._wms_controlled_pallet_qty()
+        return sum(whole.mapped("quantity"))
 
     def _wms_proposal_state(self):
         """Ce que l'écran montre, et sa quantité si c'est encore la proposée."""
@@ -648,12 +658,9 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # La palette à plusieurs lots que la sortie prend entière : sa quantité
         # est proposée, aucun lot n'est à choisir (recette MKZ C.3). Celle d'un
         # lot, ou sans lot, l'est aussi (rejeu MKZ du 29 octobre 2026).
-        whole = (
-            self._wms_whole_pallet_lot_quants()
-            or self._wms_whole_pallet_one_lot_quants()
-        )
+        whole = self._wms_whole_pallet_qty()
         if whole:
-            self.product_qty = sum(whole.mapped("quantity"))
+            self.product_qty = whole
         return res
 
     def _wms_stored_quants(self, package):
@@ -674,8 +681,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         scannée, sans carton réservé ailleurs, et si toutes les palettes
         réservées de l'article tiennent entières dans ce qui reste à prendre :
         aucune n'est alors entamée par la réservation. Une palette entamée se
-        tape, comme avant. La proposition ne prend rien : seul un écran qui
-        attend la confirmation la reçoit.
+        tape, comme avant.
         """
         self.ensure_one()
         none = self.env["stock.quant"]
@@ -683,7 +689,6 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         package = self.package_id
         if (
             self.picking_id.picking_type_id.code != "outgoing"
-            or not self.option_group_id.is_manual_confirm
             or not package
             or not product
         ):

@@ -49,12 +49,19 @@ class StockPicking(models.Model):
     wms_reception_next_step = fields.Selection(
         selection=[
             ("control", "Control the reception"),
+            ("make_ready", "Open the reception to scanning"),
             ("finish_control", "Finish the control sheet"),
             ("await_approval", "Await the approval"),
             ("validate", "Validate the reception"),
         ],
         string="Next Step",
         compute="_compute_wms_reception_guidance",
+    )
+    # Ce qui manque encore pour sortir la réception du brouillon (recette MKZ
+    # du 29 octobre 2026) : le refus de la confirmation, dit avant le clic.
+    wms_reception_ready_blocker = fields.Char(
+        string="Missing Before Scanning",
+        compute="_compute_wms_reception_ready_blocker",
     )
     # Étape métier (spec R2, invariant 6) : ce que la réception attend, dans
     # les mots de l'exploitation, à la place de Brouillon / Prêt / Fait.
@@ -118,6 +125,7 @@ class StockPicking(models.Model):
         "wms_reception_control_ids",
         "backorder_id",
         "wms_reception_stage",
+        "move_ids",
     )
     def _compute_wms_reception_guidance(self):
         """Ce que la réception attend, pour le dire sur la fiche.
@@ -148,7 +156,14 @@ class StockPicking(models.Model):
             if stage == "announced":
                 picking.wms_reception_next_step = "control"
             elif stage == "at_dock":
-                picking.wms_reception_next_step = "finish_control"
+                # Une réception à quai restée en brouillon n'ouvre pas le
+                # scan : « Marquer comme à faire » d'abord. Sans ligne, les
+                # lignes naissent de la fiche à la validation.
+                picking.wms_reception_next_step = (
+                    "make_ready"
+                    if picking.state == "draft" and picking.move_ids
+                    else "finish_control"
+                )
             elif stage == "to_approve":
                 # Le bandeau suit le circuit (recette MKZ du 24 octobre
                 # 2026) : approbation attendue, puis la réception à valider.
@@ -159,6 +174,43 @@ class StockPicking(models.Model):
                 )
             else:
                 picking.wms_reception_next_step = False
+
+    @api.depends(
+        lambda self: [
+            name
+            for name in (
+                "state",
+                "move_ids",
+                "picking_type_id",
+                "company_id",
+                # La valeur déclarée vient de wms_reception_valuation, optionnel.
+                "wms_valeur_declaree",
+                "wms_pallet_ids",
+            )
+            if name in self._fields
+        ]
+    )
+    # Le motif est le refus traduit : il suit la langue du lecteur.
+    @api.depends_context("lang")
+    def _compute_wms_reception_ready_blocker(self):
+        for picking in self:
+            picking.wms_reception_ready_blocker = picking._wms_ready_to_scan_blocker()
+
+    def _wms_ready_to_scan_blocker(self):
+        """Le refus que « Marquer comme à faire » opposerait, ou False.
+
+        Seule la valeur déclarée de ``wms_reception_valuation`` est connue
+        d'avance ; son message est celui du refus, qui dit où la saisir.
+        """
+        self.ensure_one()
+        if (
+            self.state == "draft"
+            and "wms_valeur_declaree" in self._fields
+            and self._wms_requires_declared_value()
+            and self.wms_valeur_declaree <= 0
+        ):
+            return self._wms_valeur_declaree_error(self)
+        return False
 
     def action_wms_control_reception(self):
         """Ouvrir la fiche de contrôle de la réception, ou en ouvrir une neuve.

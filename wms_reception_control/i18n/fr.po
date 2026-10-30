@@ -43,6 +43,26 @@ msgid "Control the reception"
 msgstr "Contrôler la réception"
 
 #. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__stock_picking__wms_reception_next_step__make_ready
+msgid "Open the reception to scanning"
+msgstr "Ouvrir la réception au scan"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_stock_picking__wms_reception_ready_blocker
+msgid "Missing Before Scanning"
+msgstr "Manque avant le scan"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.view_picking_form_wms_reception_guidance
+msgid "<strong>Next step:</strong> the reception is not open to scanning yet."
+msgstr "<strong>Étape suivante :</strong> la réception n'est pas encore ouverte au scan."
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.view_picking_form_wms_reception_guidance
+msgid "Once it is complete, click \"Mark as To Do\" at the top of the reception: it opens to scanning."
+msgstr "Une fois complète, cliquez sur « Marquer comme à faire » en haut de la réception : elle s'ouvre au scan."
+
+#. module: wms_reception_control
 #: model:ir.model.fields.selection,name:wms_reception_control.selection__stock_picking__wms_reception_next_step__finish_control
 msgid "Finish the control sheet"
 msgstr "Terminer la fiche de contrôle"

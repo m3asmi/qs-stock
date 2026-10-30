@@ -167,3 +167,34 @@ class TestScanScreenCompact(TransactionCase):
         self.assertEqual(labels["action_validate_picking"], "Valider")
         self.assertEqual(labels["action_confirm"], "Enregistrer")
         self.assertEqual(labels["action_show_detailed_operations"], "Détails")
+
+    def test_restore_to_pending_reads_in_french(self):
+        """Rejeu MKZ du 29 octobre 2026 : « Remettre à en attente », mal formé,
+        vient du catalogue d'OCA, que celui de ce module ne peut pas écraser.
+        Le bouton remplacé à l'identique lit la traduction de ce module."""
+        self.env["res.lang"]._activate_lang("fr_FR")
+        self.env["ir.module.module"]._load_module_terms(
+            ["stock_barcodes", "wms_scan_enforce"], ["fr_FR"]
+        )
+        view = self.env.ref(TODO_CARD_VIEW).with_context(lang="fr_FR")
+        arch = etree.fromstring(view.get_combined_arch())
+        button = self._one(
+            arch,
+            "//button[@name='action_todo_next']"
+            "[@confirm and contains(@context, 'pending')]",
+        )
+        self.assertEqual(button.text.strip(), "Remettre en attente")
+        self.assertEqual(
+            button.get("confirm"),
+            "Ce mouvement sera remis en attente. Êtes-vous sûr ?",
+        )
+        # Le reste du bouton est celui d'OCA.
+        self.assertEqual(button.get("type"), "object")
+        self.assertEqual(button.get("data-hotkey"), "3")
+        self.assertEqual(
+            button.get("invisible"),
+            "(is_extra_line == False) and (is_stock_move_line_origin == True)",
+        )
+        self.assertEqual(
+            self._classes(button), {"btn", "btn-warning", "float-end", "btn-sm"}
+        )

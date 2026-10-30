@@ -70,6 +70,18 @@ msgstr "Écart de chargement"
 
 #. module: wms_scan_enforce
 #. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Loading control"
+msgstr "Contrôle au chargement"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "No loading discrepancy left to handle on %(picking)s against request %(request)s."
+msgstr "Aucun écart à traiter entre la demande %(request)s et le chargement de %(picking)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
 #: code:addons/wms_scan_enforce/models/res_config_settings.py:0
 msgid "Only contacts of internal users, with no portal user, can receive the digest of unscanned outbound transfers, which lists the transfers of every client: %s"
 msgstr "Seuls les contacts d'utilisateurs internes, sans utilisateur du portail, peuvent recevoir le relevé des sorties bloquées faute de scan, qui liste les sorties de tous les clients : %s"
@@ -221,6 +233,12 @@ msgstr "Seul un responsable du stock peut passer %(pickings)s sur un type d'opé
 #. module: wms_scan_enforce
 #. odoo-python
 #: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Open an operation from the list to scan it."
+msgstr "Ouvrez une opération de la liste pour la scanner."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
 msgid "Cannot validate the putaway %(picking)s: reserve, then scan the pallets of these products first: %(products)s."
 msgstr "Impossible de valider le rangement %(picking)s : réservez, puis scannez d'abord les palettes de ces articles : %(products)s."
 
@@ -313,7 +331,23 @@ msgid "<span class=\"wms_scan_bar_label\">Force</span>"
 msgstr "<span class=\"wms_scan_bar_label\">Forcer</span>"
 
 #. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_todo_kanban_compact
+msgid "Restore to pending"
+msgstr "Remettre en attente"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_todo_kanban_compact
+msgid "This move will be set to pending. Are you sure?"
+msgstr "Ce mouvement sera remis en attente. Êtes-vous sûr ?"
+
+#. module: wms_scan_enforce
 #. odoo-python
 #: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
 msgid "Enter %(names)s"
 msgstr "Saisir %(names)s"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_todo.py:0
+msgid "Scan the pallet before \"+ N\"."
+msgstr "Scannez la palette avant « + N »."

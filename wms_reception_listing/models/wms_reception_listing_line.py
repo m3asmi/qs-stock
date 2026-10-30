@@ -274,13 +274,27 @@ class WmsReceptionListingLine(models.Model):
             and not cancelling
         ):
             raise AccessError(_("An imported listing line cannot be altered."))
-        if self.filtered(lambda line: line.state == "valid") and _BUSINESS_FIELDS.intersection(vals):
-            raise AccessError(
-                _(
-                    "An analyzed valid listing line cannot be altered. "
-                    "Only rejected lines may be corrected and requalified."
+        valid = self.filtered(lambda line: line.state == "valid")
+        business = _BUSINESS_FIELDS.intersection(vals)
+        if valid and business:
+            # Seule sa valeur déclarée s'écrit sur une ligne valide, tant que
+            # son listing est analysé : un fichier sans valeur se complète
+            # avant « Confirmer » (recette MKZ du 29 octobre 2026, REC-00008).
+            # Le verrou du listing, celui de la confirmation, rend l'état lu sûr.
+            typing_value = business == {"declared_value"} and "listing_id" not in vals
+            if typing_value:
+                valid.listing_id._wms_lock_for_edit()
+                typing_value = not valid.listing_id.filtered(
+                    lambda listing: listing.state != "analyzed"
                 )
-            )
+            if not typing_value:
+                raise AccessError(
+                    _(
+                        "An analyzed valid listing line cannot be altered, except its "
+                        "declared value. Only rejected lines may be corrected and "
+                        "requalified."
+                    )
+                )
         # La règle de la fiche, pour toute écriture : une ligne rejetée ne se
         # corrige que dans un listing analysé (guide MKZ, fiche A.2). Hors de
         # là, seule la liste blanche s'écrit, tout autre champ, futur ou lié

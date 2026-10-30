@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl). -->
+<odoo>
+    <!-- No sum: two rows may hold two units. -->
+    <record id="qs_stock_secondary_quantity_view_list" model="ir.ui.view">
+        <field name="name">qs.stock.secondary.quantity.list</field>
+        <field name="model">qs.stock.secondary.quantity</field>
+        <field name="arch" type="xml">
+            <list create="false" edit="false" delete="false">
+                <field name="product_id" />
+                <field name="lot_id" />
+                <field name="location_id" />
+                <field name="company_id" groups="base.group_multi_company" />
+                <field name="quantity" />
+                <field name="secondary_uom_id" />
+            </list>
+        </field>
+    </record>
+
+    <!-- A row of the list opens its line, read only. -->
+    <record id="qs_stock_secondary_quantity_view_form" model="ir.ui.view">
+        <field name="name">qs.stock.secondary.quantity.form</field>
+        <field name="model">qs.stock.secondary.quantity</field>
+        <field name="arch" type="xml">
+            <form create="false" edit="false" delete="false">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="product_id" />
+                            <field name="lot_id" />
+                            <field name="location_id" />
+                            <field name="company_id" groups="base.group_multi_company" />
+                        </group>
+                        <group>
+                            <field name="quantity" />
+                            <field name="secondary_uom_id" />
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="qs_stock_secondary_quantity_view_search" model="ir.ui.view">
+        <field name="name">qs.stock.secondary.quantity.search</field>
+        <field name="model">qs.stock.secondary.quantity</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_id" />
+                <field name="lot_id" />
+                <field name="location_id" />
+                <field name="secondary_uom_id" />
+                <group>
+                    <filter
+                        name="group_product"
+                        string="Product"
+                        context="{'group_by': 'product_id'}"
+                    />
+                    <filter
+                        name="group_lot"
+                        string="Lot"
+                        context="{'group_by': 'lot_id'}"
+                    />
+                    <filter
+                        name="group_location"
+                        string="Location"
+                        context="{'group_by': 'location_id'}"
+                    />
+                    <filter
+                        name="group_secondary_uom"
+                        string="Second Unit"
+                        context="{'group_by': 'secondary_uom_id'}"
+                    />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="qs_stock_secondary_quantity_action" model="ir.actions.act_window">
+        <field name="name">Stock in Secondary Units</field>
+        <field name="res_model">qs.stock.secondary.quantity</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="qs_stock_secondary_quantity_view_search" />
+    </record>
+
+    <!-- The OCA shows the secondary units to the units of measure group only:
+         without it, no unit can be set. -->
+    <menuitem
+        id="qs_stock_secondary_quantity_menu"
+        name="Stock in Secondary Units"
+        parent="stock.menu_stock_inventory_control"
+        action="qs_stock_secondary_quantity_action"
+        groups="uom.group_uom"
+        sequence="55"
+    />
+</odoo>

@@ -36,6 +36,10 @@ class L10nMaStockClosingWizard(models.TransientModel):
         return self.company_id.sudo().with_company(self.company_id).with_context(
             allowed_company_ids=self.company_id.ids)
 
+    def _l10n_ma_inventory_anchor(self, company):
+        """The posted entry that holds the inventory of the date: its stock closing."""
+        return company._l10n_ma_stock_closing_move(self.date)
+
     def _l10n_ma_inventory_data(self):
         """The detailed inventory, as the report prints it (the QWeb template calls this method, also
         through /report/html): refused while a family stays at standard cost, and once its PDF is
@@ -43,7 +47,7 @@ class L10nMaStockClosingWizard(models.TransientModel):
         (models/ir_actions_report.py)."""
         company = self._l10n_ma_company()
         company._l10n_ma_stock_check_no_standard_family()
-        closing = company._l10n_ma_stock_closing_move(self.date)
+        closing = self._l10n_ma_inventory_anchor(company)
         if closing and company._l10n_ma_stock_inventory_attachment(closing):
             raise UserError(_(
                 "L'inventaire détaillé de la clôture %(closing)s est archivé : réimprimez-le par le bouton "
@@ -104,7 +108,7 @@ class L10nMaStockClosingWizard(models.TransientModel):
         the PDF archived on it, and whether the inventory is final and still to archive."""
         company = self._l10n_ma_company()
         company._l10n_ma_stock_check_no_standard_family()
-        closing = company._l10n_ma_stock_closing_move(self.date)
+        closing = self._l10n_ma_inventory_anchor(company)
         if not closing:
             return company, closing, self.env["ir.attachment"], False
         attachment = company._l10n_ma_stock_inventory_attachment(closing)

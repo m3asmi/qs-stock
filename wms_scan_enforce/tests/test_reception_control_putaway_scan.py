@@ -108,8 +108,8 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
     # ------------------------------------------------------------------
     # Le circuit
     # ------------------------------------------------------------------
-    def _announced_reception(self):
-        rows = [
+    def _announced_reception(self, rows=None):
+        rows = rows or [
             HEADER,
             [
                 "PUT-1", "PA-001", "Produit A", 60, "PAL-PUT-1", 60, "L-PUT-1",
@@ -131,7 +131,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self.assertTrue(pallet.package_id, "le listing donne son colis à la palette")
         return picking, pallet
 
-    def _control(self, picking, location):
+    def _control(self, picking, location, lines=1):
         action = picking.action_wms_control_reception()
         form = Form(
             self.env["wms.reception.control"].with_context(**action["context"])
@@ -139,7 +139,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         form.truck_plate = "12345-A-6"
         form.arrival_datetime = datetime(2026, 9, 23, 8, 0)
         control = form.save()
-        self.assertEqual(len(control.line_ids), 1)
+        self.assertEqual(len(control.line_ids), lines)
         if location:
             control.line_ids.write({"validated_location_id": location.id})
         return control
@@ -345,6 +345,175 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         with self.assertRaisesRegex(UserError, _REFUSAL):
             self._validate(picking)
         self.assertNotEqual(picking.state, "done")
+
+    # ------------------------------------------------------------------
+    # La quantité proposée : celle que la fiche a constatée
+    # (rejeu MKZ du 29 octobre 2026, REC-00008)
+    # ------------------------------------------------------------------
+    def _screen(self, picking):
+        action = picking.with_user(self.picker).action_barcode_scan()
+        return (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+
+    def _read_pallet(self, screen, pallet):
+        for barcode in (pallet.package_id.name, self.product_a.barcode, "L-PUT-1"):
+            self._read(screen, barcode)
+        self.assertEqual(
+            (screen.result_package_id, screen.product_id, screen.lot_name),
+            (pallet.package_id, self.product_a, "L-PUT-1"),
+            screen.message,
+        )
+
+    def test_the_controlled_quantity_is_proposed(self):
+        """Palette, article et lot lus : la quantité de la fiche est proposée,
+        celle que la validation écrira ; la confirmer la range."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        control.line_ids.quantity = 55
+        screen = self._screen(picking)
+        self._read_pallet(screen, pallet)
+        self.assertEqual(screen.product_qty, 55, "la quantité de la fiche")
+        self._read(screen, self.bin.barcode)
+        self.assertEqual(screen.product_qty, 55, "l'emplacement lu ne la change pas")
+        self.assertTrue(screen.action_confirm(), screen.message)
+        line = picking.move_line_ids.filtered("wms_scan_location_dest_id")
+        self.assertEqual(
+            (line.wms_scan_package_id, line.lot_id.name, line.quantity),
+            (pallet.package_id, "L-PUT-1", 55),
+        )
+
+    def test_a_cleared_pallet_takes_its_proposal_away(self):
+        """La palette contrôlée proposée, vidée, puis une palette hors fiche
+        lue : rien n'est proposé pour elle (relecture du 29 octobre 2026)."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        control.line_ids.quantity = 55
+        screen = self._screen(picking)
+        self._read_pallet(screen, pallet)
+        self.assertEqual(screen.product_qty, 55)
+        screen.action_clean_package()
+        stray = self.env["stock.package"].create({"name": "PAL-HORS-FICHE"})
+        self._read(screen, stray.name)
+        self.assertEqual(screen.result_package_id, stray, screen.message)
+        self.assertFalse(screen.product_qty)
+
+    def test_a_sheet_corrected_after_the_proposal_does_not_keep_it(self):
+        """La quantité de la fiche proposée (55), puis la fiche corrigée avant
+        sa validation : la palette vidée et une palette hors fiche lue, rien
+        n'est proposé. L'écran reconnaît la quantité qu'il a proposée, pas un
+        nouveau calcul (relecture du 30 octobre 2026)."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        control.line_ids.quantity = 55
+        screen = self._screen(picking)
+        self._read_pallet(screen, pallet)
+        self.assertEqual(screen.product_qty, 55)
+        control.line_ids.quantity = 60
+        screen.action_clean_package()
+        stray = self.env["stock.package"].create({"name": "PAL-HORS-FICHE"})
+        self._read(screen, stray.name)
+        self.assertEqual(screen.result_package_id, stray, screen.message)
+        self.assertFalse(screen.product_qty)
+
+    def test_no_quantity_is_proposed_without_a_control_sheet(self):
+        picking, pallet = self._announced_reception()
+        screen = self._screen(picking)
+        self._read_pallet(screen, pallet)
+        self.assertFalse(screen.product_qty)
+
+    def test_a_pallet_already_scanned_gets_no_proposal(self):
+        """Une part de la palette déjà scannée : la proposer entière la
+        compterait deux fois ; la quantité reste à taper."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        self._scan(picking, pallet, self.other_bin, qty=20)
+        screen = self._screen(picking)
+        self._read_pallet(screen, pallet)
+        self.assertFalse(screen.product_qty)
+
+    def _two_lot_pallet(self):
+        """Une palette contrôlée de deux lots : L-PUT-1 à 30, L-PUT-2 à 29."""
+        self.env.company.wms_accept_multi_lot_pallet = True
+        picking, pallet = self._announced_reception(
+            [
+                HEADER,
+                [
+                    "PUT-1", "PA-001", "Produit A", 30, "PAL-PUT-1", 60, "L-PUT-1",
+                    date(2027, 3, 31), 500,
+                ],
+                [
+                    "PUT-2", "PA-001", "Produit A", 30, "PAL-PUT-1", 60, "L-PUT-2",
+                    date(2027, 4, 30), 500,
+                ],
+            ]
+        )
+        control = self._control(picking, self.bin, lines=2)
+        control.line_ids.filtered(
+            lambda line: line.lot_id.name == "L-PUT-2"
+        ).quantity = 29
+        return picking, pallet
+
+    def test_a_lot_typed_by_hand_takes_its_own_proposal(self):
+        """Le premier lot lu (30), puis le nom du second tapé à la main :
+        l'écran propose la quantité de sa ligne de fiche, plus celle du premier,
+        et la confirmation range le second lot, plus le premier (relecture du
+        30 octobre 2026)."""
+        picking, pallet = self._two_lot_pallet()
+        screen = self._screen(picking)
+        for barcode in (pallet.package_id.name, self.product_a.barcode, "L-PUT-1"):
+            self._read(screen, barcode)
+        self.assertEqual(screen.product_qty, 30, screen.message)
+        screen.manual_entry = True
+        form = Form(screen)
+        form.lot_name = "L-PUT-2"
+        self.assertEqual(form.product_qty, 29, "la ligne de fiche du second lot")
+        form.save()
+        self.assertEqual(screen.wms_proposed_qty, 29, "retenue après la saisie")
+        self._read(screen, self.bin.barcode)
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertEqual(
+            [
+                (line.lot_id.name, line.quantity)
+                for line in picking.move_line_ids.filtered("barcode_scanned")
+            ],
+            [("L-PUT-2", 29)],
+        )
+
+    def test_a_new_lot_typed_by_hand_drops_the_lot_read(self):
+        """Un nom de lot inconnu tapé à la main : le lot lu n'est plus celui de
+        l'écran, la confirmation créera le lot tapé ; aucune fiche ne le
+        connaît, rien n'est proposé."""
+        picking, pallet = self._two_lot_pallet()
+        screen = self._screen(picking)
+        for barcode in (pallet.package_id.name, self.product_a.barcode, "L-PUT-1"):
+            self._read(screen, barcode)
+        screen.manual_entry = True
+        form = Form(screen)
+        form.lot_name = "L-PUT-NEUF"
+        form.save()
+        self.assertFalse(screen.lot_id)
+        self.assertEqual(screen.lot_name, "L-PUT-NEUF")
+        self.assertFalse(screen.product_qty)
+
+    def test_the_other_lot_of_a_scanned_pallet_keeps_its_proposal(self):
+        """Palette de deux lots : le premier rangé, le second reçoit encore
+        la quantité de sa ligne de fiche. Le lot déjà scanné n'en reçoit plus
+        (``test_a_pallet_already_scanned_gets_no_proposal``)."""
+        picking, pallet = self._two_lot_pallet()
+        screen = self._screen(picking)
+        for barcode in (pallet.package_id.name, self.product_a.barcode, "L-PUT-1"):
+            self._read(screen, barcode)
+        self.assertEqual(screen.product_qty, 30, screen.message)
+        self._read(screen, self.bin.barcode)
+        self.assertTrue(screen.action_confirm(), screen.message)
+        screen = self._screen(picking)
+        for barcode in (pallet.package_id.name, self.product_a.barcode, "L-PUT-2"):
+            self._read(screen, barcode)
+        self.assertEqual(screen.lot_name, "L-PUT-2", screen.message)
+        self.assertEqual(screen.product_qty, 29, "la ligne de fiche du second lot")
 
     def test_announced_pallet_with_cleared_package_is_not_exempt(self):
         """Une palette annoncée reste à scanner, même privée de son colis.

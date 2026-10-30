@@ -18,7 +18,7 @@ from datetime import date
 from unittest.mock import patch
 
 from odoo.fields import Command
-from odoo.tests import tagged
+from odoo.tests import Form, tagged
 
 from odoo.addons.stock_barcodes.wizard.stock_barcodes_read_picking import (
     WizStockBarcodesReadPicking as StockBarcodesReadPicking,
@@ -722,6 +722,241 @@ class TestPartialPalletScan(OutboundRequestCase):
         self.assertEqual(
             self._pallet_quants(mixed), [(self.shelf, self.alpha, lot_x, 10)]
         )
+
+    # ------------------------------------------------------------------
+    # La palette d'un lot, ou sans lot, que la sortie prend entière
+    # (rejeu MKZ du 29 octobre 2026, MKZ/OUT/00005, PAL-00008)
+    # ------------------------------------------------------------------
+    def test_a_one_lot_pallet_taken_whole_is_proposed(self):
+        """La palette réservée entière : sa quantité est proposée, et la
+        confirmer la prend comme la même quantité tapée."""
+        picking = self._outgoing_picking([(self.product_lot, 40)])
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_40)
+        self.assertEqual(screen.lot_id, self.lot)
+        self.assertEqual(screen.product_qty, 40, "la palette entière est proposée")
+        self.assertTrue(screen.action_confirm(), screen.message)
+        package = self.pallet_40.package_id
+        self.assertEqual(self._scanned(picking), [(package, package, 40)])
+        self.assertTrue(picking.move_line_ids.barcode_scanned)
+
+    def test_an_untracked_pallet_taken_whole_is_proposed(self):
+        picking = self._outgoing_picking([(self.product_plain, 30)])
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_30)
+        self.assertEqual(screen.product_qty, 30)
+        self.assertTrue(screen.action_confirm(), screen.message)
+        package = self.pallet_30.package_id
+        self.assertEqual(self._scanned(picking), [(package, package, 30)])
+
+    def test_a_pallet_reserved_whole_beside_loose_cartons_is_proposed(self):
+        """40 cartons : la palette de 30 réservée entière, et 10 en vrac. La
+        palette tient dans ce qui reste à prendre : le vrac réservé à côté
+        n'empêche pas sa proposition (relecture du 30 octobre 2026)."""
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product_plain.id,
+                "location_id": self.shelf.id,
+                "quantity": 10,
+                "owner_id": self.alpha.id,
+            }
+        )
+        picking = self._outgoing_picking([(self.product_plain, 40)])
+        picking.do_unreserve()
+        move = picking.move_ids
+        for cartons, package in ((30, self.pallet_30.package_id), (10, None)):
+            move._update_reserved_quantity(
+                cartons, self.shelf, package_id=package, owner_id=self.alpha
+            )
+        move._recompute_state()
+        self.assertEqual(
+            sorted(
+                (bool(line.package_id), line.quantity)
+                for line in picking.move_line_ids
+            ),
+            [(False, 10), (True, 30)],
+        )
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_30)
+        self.assertEqual(screen.product_qty, 30, "la palette entière est proposée")
+        self.assertTrue(screen.action_confirm(), screen.message)
+        package = self.pallet_30.package_id
+        # Le vrac reste à prendre : sa ligne, remise à zéro à l'ouverture.
+        empty = self.env["stock.package"]
+        self.assertCountEqual(
+            self._scanned(picking), [(package, package, 30), (empty, empty, 0)]
+        )
+
+    def test_two_pallets_one_partly_reserved_are_not_proposed(self):
+        """70 cartons sur deux palettes de 40 : l'une est entamée par la
+        réservation, que l'écran ouvert ne dit plus ; aucune n'est proposée."""
+        second = self._make_owned_pallet(self.product_lot, 40, "P40B", lot=self.lot)
+        picking = self._outgoing_picking([(self.product_lot, 70)])
+        self.assertEqual(
+            sorted(picking.move_line_ids.mapped("quantity")), [30, 40]
+        )
+        for pallet in (self.pallet_40, second):
+            screen = self._scan_screen(picking)
+            self._scan(screen, pallet)
+            self.assertFalse(screen.product_qty, pallet.package_id.name)
+
+    def test_a_pallet_beside_a_partly_reserved_two_lot_pallet_is_not_proposed(self):
+        """80 cartons : une palette d'un lot réservée entière, et le lot X seul
+        d'une palette à deux lots. Cette palette est entamée par la réservation :
+        rien n'est proposé, pas même pour l'autre (spec D2)."""
+        lot_x, lot_y = self.env["stock.lot"].create(
+            [
+                {"name": name, "product_id": self.product_multi.id}
+                for name in ("LOT-384-X", "LOT-384-Y")
+            ]
+        )
+        single = self._make_multi_lot_pallet(
+            self.product_multi, [(self.lot_a, 40)], "S384"
+        )
+        mixed = self._make_multi_lot_pallet(
+            self.product_multi, [(lot_x, 40), (lot_y, 40)], "M384"
+        )
+        picking = self._outgoing_picking([(self.product_multi, 80)])
+        picking.do_unreserve()
+        move = picking.move_ids
+        for pallet, lot in ((single, self.lot_a), (mixed, lot_x)):
+            move._update_reserved_quantity(
+                40,
+                self.shelf,
+                lot_id=lot,
+                package_id=pallet.package_id,
+                owner_id=self.alpha,
+            )
+        move._recompute_state()
+        self.assertEqual(
+            sorted(
+                (line.package_id.name, line.lot_id.name, line.quantity)
+                for line in picking.move_line_ids
+            ),
+            [("PACK-105-M384", "LOT-384-X", 40), ("PACK-105-S384", "LOT-105-A", 40)],
+        )
+        screen = self._scan_screen(picking)
+        self._scan(screen, single)
+        self.assertFalse(screen.product_qty)
+
+    def test_a_pallet_beyond_the_demand_is_not_proposed(self):
+        picking = self._outgoing_picking([(self.product_lot, 20)])
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_40)
+        self.assertFalse(screen.product_qty)
+
+    def test_a_pallet_already_scanned_is_not_proposed_again(self):
+        picking = self._outgoing_picking([(self.product_lot, 40)])
+        screen = self._scan_screen(picking)
+        self._take(screen, self.pallet_40, 20)
+        self._scan(screen, self.pallet_40)
+        self.assertFalse(screen.product_qty, "la palette entamée n'est plus entière")
+
+    def test_an_unreserved_pallet_is_not_proposed(self):
+        """Une autre palette que la réservée : rien n'est proposé, le motif du
+        changement reste demandé."""
+        spare = self._make_owned_pallet(self.product_plain, 30, "P30B")
+        picking = self._outgoing_picking([(self.product_plain, 30)])
+        reserved = picking.move_line_ids.package_id
+        other = spare if reserved == self.pallet_30.package_id else self.pallet_30
+        self.assertNotEqual(other.package_id, reserved)
+        screen = self._scan_screen(picking)
+        self._scan(screen, other)
+        self.assertFalse(screen.product_qty)
+
+    def _reserved_and_spare(self):
+        """Une sortie de 30 : la palette qu'elle réserve, et une autre."""
+        spare = self._make_owned_pallet(self.product_plain, 30, "P30B")
+        picking = self._outgoing_picking([(self.product_plain, 30)])
+        if picking.move_line_ids.package_id == self.pallet_30.package_id:
+            return picking, self.pallet_30, spare
+        return picking, spare, self.pallet_30
+
+    def test_a_proposal_does_not_outlive_its_pallet(self):
+        """La palette réservée proposée, puis une autre scannée, ou la palette
+        vidée : la quantité proposée ne passe pas à ce que l'écran montre
+        ensuite (relecture du 29 octobre 2026)."""
+        picking, reserved, other = self._reserved_and_spare()
+        screen = self._scan_screen(picking)
+        self._scan(screen, reserved)
+        self.assertEqual(screen.product_qty, 30)
+        self._scan(screen, other)
+        self.assertFalse(screen.product_qty, "l'autre palette n'a pas de proposition")
+        self._scan(screen, reserved)
+        self.assertEqual(screen.product_qty, 30)
+        screen.action_clean_package()
+        self.assertFalse(screen.product_qty, "la palette vidée emporte la sienne")
+
+    def test_a_pallet_typed_by_hand_drops_the_proposal(self):
+        """En saisie manuelle, l'autre palette tapée : la proposition de la
+        palette scannée avant ne passe pas à celle-ci."""
+        picking, reserved, other = self._reserved_and_spare()
+        screen = self._scan_screen(picking)
+        self._scan(screen, reserved)
+        self.assertEqual(screen.product_qty, 30)
+        screen.manual_entry = True
+        form = Form(screen)
+        form.package_id = other.package_id
+        self.assertFalse(form.product_qty)
+
+    def test_a_typed_quantity_stays_when_the_pallet_changes(self):
+        """Une quantité tapée n'est pas une proposition : elle reste."""
+        picking, reserved, other = self._reserved_and_spare()
+        screen = self._scan_screen(picking)
+        self._scan(screen, reserved)
+        screen.product_qty = 12
+        self._scan(screen, other)
+        self.assertEqual(screen.product_qty, 12)
+
+    def test_a_proposal_does_not_outlive_its_lot(self):
+        """La palette du lot LOT-105 proposée, puis son lot vidé, ou un autre
+        lot choisi à la main : la palette n'a rien de ce lot, rien n'est
+        proposé (relecture du 30 octobre 2026)."""
+        other_lot = self.env["stock.lot"].create(
+            {"name": "LOT-105-AUTRE", "product_id": self.product_lot.id}
+        )
+        picking = self._outgoing_picking([(self.product_lot, 40)])
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_40)
+        self.assertEqual(screen.product_qty, 40)
+        screen.action_clean_lot()
+        self.assertFalse(screen.product_qty, "le lot vidé emporte la proposition")
+        self._scan(screen, self.pallet_40)
+        self.assertEqual(screen.product_qty, 40)
+        screen.manual_entry = True
+        form = Form(screen)
+        form.lot_id = other_lot
+        self.assertFalse(form.product_qty, "l'autre lot n'a pas de proposition")
+
+    def test_a_pallet_reserved_elsewhere_is_not_proposed(self):
+        """L'écran ouvert a rendu la réservation ; une autre sortie a pris 10
+        cartons de la palette entre-temps : elle n'est plus entière à prendre."""
+        picking = self._outgoing_picking([(self.product_plain, 30)])
+        screen = self._scan_screen(picking)
+        other = self._outgoing_picking([(self.product_plain, 10)])
+        self.assertEqual(other.move_line_ids.package_id, self.pallet_30.package_id)
+        self._scan(screen, self.pallet_30)
+        self.assertFalse(screen.product_qty)
+
+    def test_without_manual_confirmation_nothing_is_proposed(self):
+        """Une proposition ne prend jamais seule : un écran qui confirme au scan
+        ne reçoit pas de quantité."""
+        self.picking_type_out.barcode_option_group_id.is_manual_confirm = False
+        picking = self._outgoing_picking([(self.product_lot, 40)])
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_40)
+        self.assertFalse(screen.product_qty)
+        self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))
+
+    def test_without_manual_confirmation_a_two_lot_pallet_is_not_proposed(self):
+        """La palette à deux lots non plus : son scan la prenait toute
+        (relecture du 30 octobre 2026)."""
+        self.picking_type_out.barcode_option_group_id.is_manual_confirm = False
+        picking = self._outgoing_picking([(self.product_multi, 40)])
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_multi)
+        self.assertFalse(screen.product_qty)
+        self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))
 
     def test_only_the_outgoing_screen_changes(self):
         """Réception, transfert interne : le scan pose toujours la palette en destination."""

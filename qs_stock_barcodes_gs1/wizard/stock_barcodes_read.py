@@ -1,7 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
-import math
 from datetime import datetime, time, timezone
+from decimal import Decimal
 
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
@@ -199,54 +199,54 @@ class WizStockBarcodesRead(models.AbstractModel):
         return True
 
     def _qs_gs1_read_quantity(self, found):
-        """Every quantity of the label (a count, a weight...) in the product's unit: one that does
-        not convert stops the read, even beside one that does; they agree as converted, before
-        any rounding to the product unit (only the noise of a float conversion is tolerated),
-        and are not zero (stock_barcodes would confirm one unit)."""
+        """The quantity of the label in the product's unit. Its quantities (a count, a
+        weight...) share one unit and agree exactly as read, with no tolerance and no conversion
+        between them (pilot decision of 30/10 at 15 h 29): one measure in two units is refused.
+        The one quantity then converts to the product's unit, and is not zero (stock_barcodes
+        would confirm one unit)."""
         product_uom = self.product_uom_id or self.product_id.uom_id
-        quantities = [self._qs_gs1_quantity(element, product_uom) for element in found]
-        units = [
-            element["rule"].associated_uom_id
-            for element, quantity in zip(found, quantities)
-            if quantity is None
-        ]
-        if units:
-            if product_uom and all(units):
+        label_uoms = [element["rule"].associated_uom_id for element in found]
+        if not (product_uom and all(label_uoms)):
+            message = _(
+                "The label quantity has no unit, or no product unit to convert it to: "
+                "enter the quantity."
+            )
+        elif len({uom.id for uom in label_uoms}) > 1:
+            message = _(
+                "The label gives its quantity in several units (%(units)s): enter the quantity.",
+                units=", ".join(dict.fromkeys(uom.name for uom in label_uoms)),
+            )
+        elif len({self._qs_gs1_exact_value(element) for element in found}) > 1:
+            message = _("The label quantities differ: enter the quantity.")
+        else:
+            quantity = self._qs_gs1_quantity(found[0], product_uom)
+            if quantity is None:
                 message = _(
                     "The label quantity is in %(label)s, which does not convert to "
                     "%(product)s: enter the quantity.",
-                    label=", ".join(dict.fromkeys(unit.name for unit in units)),
+                    label=label_uoms[0].name,
                     product=product_uom.name,
                 )
+            elif product_uom.is_zero(quantity):
+                message = _("The label quantity is zero: enter the quantity.")
             else:
-                message = _(
-                    "The label quantity has no unit, or no product unit to convert it to: "
-                    "enter the quantity."
-                )
-            self._set_messagge_info("more_match", message)
-            return False
-        quantity = quantities[0]
-        differ = any(not math.isclose(other, quantity, rel_tol=1e-9) for other in quantities)
-        zero = product_uom.is_zero(quantity)
-        if differ or zero:
-            self._set_messagge_info(
-                "more_match",
-                _("The label quantities differ: enter the quantity.")
-                if differ
-                else _("The label quantity is zero: enter the quantity."),
-            )
-            return False
-        self.product_qty = product_uom.round(quantity)
-        return True
+                self.product_qty = product_uom.round(quantity)
+                return True
+        self._set_messagge_info("more_match", message)
+        return False
+
+    def _qs_gs1_exact_value(self, element):
+        """The value of a quantity element exactly as read: its digits, and the decimal position
+        the last digit of its identifier gives when its rule uses decimals (310n: n decimals;
+        barcodes_gs1_nomenclature, parse_gs1_rule_pattern). 1.0000 and 1.00 are equal."""
+        position = int(element["ai"][-1]) if element["rule"].gs1_decimal_usage else 0
+        return Decimal(element["string_value"]).scaleb(-position)
 
     def _qs_gs1_quantity(self, element, product_uom):
-        """The quantity of one element in the product's unit, unrounded, None when it does not
-        convert: without a unit on the rule, or without a product unit, nothing says what it
-        counts."""
+        """The quantity of the label's one element in the product's unit, unrounded, None when
+        its unit does not convert to the product's."""
         quantity = element["value"]
         label_uom = element["rule"].associated_uom_id
-        if not (label_uom and product_uom):
-            return None
         if label_uom == product_uom:
             return quantity
         if not label_uom._has_common_reference(product_uom):

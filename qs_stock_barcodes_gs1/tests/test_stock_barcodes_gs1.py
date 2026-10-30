@@ -464,19 +464,23 @@ class TestStockBarcodesGs1(TransactionCase):
         self.assertEqual(line.lot_id.name, "PB")
         self.assertEqual(line.quantity, 12)
 
-    def test_label_quantities_are_compared_without_rounding(self):
-        """Two quantities of one label agree as converted, before any rounding to the product
-        unit: 1.0000 kg and 1.00001 kg differ, and so do 4.54 kg and 10.00 lb; such a label is
-        refused and its quantity entered by hand. 1.0000 kg and 1.00 kg agree (review of task
-        283, cycle 2; pilot decision of 30/10)."""
-        for code in (
-            f"01{GTIN_BUTTER}31040100003105100001",
-            f"01{GTIN_BUTTER}31020004543202001000",
+    def test_label_quantities_are_compared_exactly_in_one_unit(self):
+        """Two quantities of one label agree only in one unit and exactly as read, digits and
+        decimal position: 1.0000 kg and 1.00001 kg differ. A weight in kilograms and in pounds
+        is refused whatever its values, 4.54 kg with 10.00 lb as 45,674.9 kg with 100,696 lb
+        (cycle-4 finding of task 283); its quantity is entered by hand. 1.0000 kg and 1.00 kg
+        agree (pilot decision of 30/10 at 15 h 29)."""
+        for code, units in (
+            (f"01{GTIN_BUTTER}31040100003105100001", False),
+            (f"01{GTIN_BUTTER}31020004543202001000", True),
+            (f"01{GTIN_BUTTER}31014567493200100696", True),
         ):
             wizard = self._wizard()
             self._scan(wizard, code)
             self.assertEqual(wizard.message_type, "more_match", code)
+            self.assertEqual("several units (kg, lb)" in wizard.message, units, code)
             self.assertFalse(wizard.product_qty, code)
+            self.assertTrue(wizard.manual_entry, code)
             self.assertFalse(self._lines(self.butter), code)
         self._scan(self._wizard(), f"01{GTIN_BUTTER}31040100003102000100")
         self.assertEqual(self._lines(self.butter).quantity, 1)
@@ -529,9 +533,10 @@ class TestStockBarcodesGs1(TransactionCase):
         self.assertFalse(self._lines(self.salt))
 
     def test_label_with_a_count_and_a_weight_is_refused(self):
-        """(30)12 and (3102)001250 on salt kept in grams: the count does not convert to grams,
-        so the label stops although its weight would; a count rule without a unit stops it
-        alike. The screen waits in manual entry, without a quantity (review of task 269)."""
+        """(30)12 and (3102)001250 on salt kept in grams: a count and a weight are two units,
+        so the label stops although its weight would convert; a count rule without a unit
+        stops it alike. The screen waits in manual entry, without a quantity (review of task
+        269)."""
         rule_30 = self.env.ref("barcodes_gs1_nomenclature.barcode_rule_gs1_30")
         for rule_unit in (rule_30.associated_uom_id, False):
             rule_30.associated_uom_id = rule_unit

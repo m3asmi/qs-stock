@@ -55,11 +55,12 @@ of each element is the one of `stock_barcodes`. Depends on `stock_barcodes`,
   whether the product uses expiration dates or not.
 - **Quantity.** Converted from the unit of the label (units, kilograms, litres…) to the unit of
   the product when the two convert (12.50 kg gives 12,500 g). Several quantities on one label
-  must all convert and agree as converted, before any rounding to the product unit: 1.0000 kg
-  and 1.00001 kg differ. A quantity that does not convert (a rule without a unit, possible
-  on a rule added by hand, converts to nothing), also beside one that does (a count and a weight
-  for a product kept in grams), quantities that differ, or a zero quantity (the screen would
-  confirm one unit) stop the read with a message; the quantity is entered by hand.
+  must be in one unit and agree exactly as written, digits and decimal position, with no
+  tolerance and no conversion between them: 1.0000 kg and 1.00 kg agree, 1.0000 kg and
+  1.00001 kg differ. Quantities in two units (kilograms and pounds, a count and a weight), a
+  quantity that does not convert (a rule without a unit, possible on a rule added by hand,
+  converts to nothing), quantities that differ, or a zero quantity (the screen would confirm
+  one unit) stop the read with a message; the quantity is entered by hand.
 - **Expiry date.** Shown on the screen (*Label Expiry Date*) and given to the lot that the
   confirmation creates, at the start of the label day in the user's timezone; a label day 00
   is the last day of its month (GS1: 260200 is 28 February 2026); the reception
@@ -90,6 +91,6 @@ of each element is the one of `stock_barcodes`. Depends on `stock_barcodes`,
 - Repeated values of one element are compared as written on the label: a count of 12 and one
   of 012, or the dates 260200 and 260228, differ, so such a label is refused and its quantity
   entered by hand. A wrong label is never accepted.
-- Quantities in different units are compared as converted, without rounding: a label giving
-  its net weight in kilograms and in pounds (4.54 kg and 10.00 lb, which is 4.5359237 kg)
-  never agrees exactly, so it is refused and its quantity entered by hand.
+- Quantities are compared only in one unit, never converted to each other: a label giving its
+  net weight in kilograms and in pounds (4.54 kg and 10.00 lb, or 45,674.9 kg and 100,696 lb)
+  is refused, whatever its values, and its quantity entered by hand.

@@ -276,6 +276,50 @@ class TestStockBarcodesGs1(TransactionCase):
         self.assertFalse(self._lines(self.flour))
         self.assertEqual(lot.expiration_date, datetime(2026, 11, 30))
 
+    def test_existing_lot_typed_by_name_after_the_label_is_checked_at_confirmation(self):
+        """The date check bears on the lot the confirmation keeps: an existing lot typed by its
+        name, which stock_barcodes finds by name, is refused when it expires on another day
+        than the label (cycle-1 finding of task 287)."""
+        self._manual_confirm()
+        lot = self.env["stock.lot"].create(
+            {
+                "name": "L83",
+                "product_id": self.flour.id,
+                "expiration_date": datetime(2026, 11, 30),
+            }
+        )
+        wizard = self._wizard()
+        self._scan(wizard, f"01{GTIN_FLOUR}172612313012")
+        self.assertEqual(wizard.qs_gs1_expiration_date, date(2026, 12, 31))
+        wizard.lot_id = False
+        wizard.lot_name = "L83"
+        self.assertFalse(wizard.action_confirm())
+        self.assertEqual(wizard.message_type, "more_match")
+        self.assertFalse(self._lines(self.flour))
+        self.assertEqual(lot.expiration_date, datetime(2026, 11, 30))
+
+    def test_label_refused_on_its_product_leaves_the_screen_as_it_was(self):
+        """A label refused on its product changes nothing on the screen: the date, lot and
+        quantity of the label before stay, and its lot still guards the confirmation (cycle-1
+        finding of task 287; pilot decision of 30/10)."""
+        self._manual_confirm()
+        self.receipt.picking_type_id.barcode_option_group_id.ignore_filled_fields = True
+        wizard = self._wizard()
+        self._scan(wizard, f"01{GTIN_FLOUR}1726123110L81{FNC1}3012")
+        self.assertEqual(wizard.qs_gs1_lot_name, "L81")
+        self._scan(wizard, f"01{GTIN_FLOUR}10L82{FNC1}3013")
+        self.assertEqual(wizard.message_type, "not_found")
+        self.assertEqual(wizard.qs_gs1_lot_name, "L81")
+        self.assertEqual(wizard.qs_gs1_expiration_date, date(2026, 12, 31))
+        self.assertEqual(wizard.lot_id.name or wizard.lot_name, "L81")
+        self.assertEqual(wizard.product_qty, 12)
+        wizard.lot_id = False
+        wizard.lot_name = "L82"
+        self.assertFalse(wizard.action_confirm())
+        self.assertEqual(wizard.message_type, "more_match")
+        self.assertFalse(self._lines(self.flour))
+        self.assertFalse(self._lot_named("L82"))
+
     def test_another_lot_than_the_label_is_refused_at_confirmation(self):
         """The label date belongs to the label's lot: another lot entered before a manual
         confirmation is refused; the label's lot is created with the label date."""

@@ -74,8 +74,6 @@ class WizStockBarcodesRead(models.AbstractModel):
         """Read the elements of a GS1-128 code as if they had been scanned one after the other,
         then confirm as stock_barcodes does after an ordinary read."""
         self._set_messagge_info("success", _("OK"))
-        self.qs_gs1_expiration_date = False
-        self.qs_gs1_lot_name = False
         if not self._qs_gs1_check_repeated(elements):
             self._qs_gs1_hold_quantity()
             self.play_sounds(False)
@@ -97,6 +95,12 @@ class WizStockBarcodesRead(models.AbstractModel):
                     self._qs_gs1_hold_quantity()
                 self.play_sounds(False)
                 return False
+            if element_type == "product":
+                # The label's product passed (or it names none): only now does the label
+                # replace the one before, whose date and lot stop guarding the screen. A label
+                # refused before this point leaves the screen as it was, guards included.
+                self.qs_gs1_expiration_date = False
+                self.qs_gs1_lot_name = False
         self.play_sounds(True)
         if not self.check_option_required():
             return False
@@ -295,10 +299,21 @@ class WizStockBarcodesRead(models.AbstractModel):
     def check_done_conditions(self):
         return super().check_done_conditions() and self._qs_gs1_check_label_lot()
 
+    def action_done(self):
+        # stock_barcodes settles the lot the confirmation keeps in process_lot_before_done:
+        # the lot chosen, or the one found (else created) by the name typed. The label date is
+        # checked on that lot, whichever way it came, before the screen writes any line; a lot
+        # created there takes the label date (_prepare_lot_vals).
+        if not super().action_done():
+            return False
+        if not self.qs_gs1_expiration_date or not self.product_id.use_expiration_date:
+            return True
+        return self._qs_gs1_check_lot_date(self.qs_gs1_expiration_date)
+
     def _qs_gs1_check_label_lot(self):
         """At confirmation, whatever was scanned or chosen since the label, the lot on the
-        screen is still the label's own lot when it had one, with or without expiry dates;
-        and for a product using them, an existing lot expires on the label day."""
+        screen is still the label's own lot when it had one, with or without expiry dates.
+        The label date is checked once the lot is settled (action_done)."""
         lot_name = self.lot_id.name or self.lot_name
         if self.qs_gs1_lot_name and lot_name and lot_name != self.qs_gs1_lot_name:
             self._set_messagge_info(
@@ -311,9 +326,7 @@ class WizStockBarcodesRead(models.AbstractModel):
                 ),
             )
             return False
-        if not self.qs_gs1_expiration_date or not self.product_id.use_expiration_date:
-            return True
-        return self._qs_gs1_check_lot_date(self.qs_gs1_expiration_date)
+        return True
 
     @api.onchange("product_id")
     def _onchange_product_id_qs_gs1(self):

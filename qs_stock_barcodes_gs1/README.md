@@ -70,16 +70,20 @@ of each element is the one of `stock_barcodes`. Depends on `stock_barcodes`,
   when the option group keeps the screen values for a line still pending, and as soon as the
   product on the screen changes (another scan, a product chosen by hand, at once in the form,
   the Clean product button), with the lot the label put on the screen.
-- **Refused label.** A label refused after its product (lot, quantity or expiry date), or for
-  two values of one element, leaves the screen in manual entry and without a quantity, with
-  what the label gave before its refusal: stock_barcodes would
-  otherwise confirm one unit. A reception or a delivery receives nothing until a quantity is
-  typed in; an inventory screen, where zero is a count, records the quantity shown.
+- **Refused label.** A label refused on its product (none found, several, or a gate of the
+  screen) changes nothing on the screen: its product, lot and quantity stay, and so do the date
+  and lot of the label before, which still guard the confirmation. A label refused after its
+  product (lot, quantity or expiry date), or for two values of one element, leaves the screen
+  in manual entry and without a quantity, with what the label gave before its refusal:
+  stock_barcodes would otherwise confirm one unit. Refused for two values, it leaves the date
+  and lot of the label before in place too. A reception or a delivery receives nothing until a
+  quantity is typed in; an inventory screen, where zero is a count, records the quantity shown.
 - **At confirmation.** Whatever was scanned or chosen after the label, the lot on the screen
   is still the label's own lot when the label named one, whether the product uses expiration
-  dates or not; for a product that uses them, an existing lot also expires on the label day.
-  Otherwise the confirmation is refused with a message (scan the right label, or clear the
-  screen).
+  dates or not. For a product that uses them, the lot the confirmation keeps also expires on
+  the label day, however it came: chosen, scanned, or typed by its name and found by
+  stock_barcodes. Otherwise the confirmation is refused with a message (scan the right label,
+  or clear the screen).
 - **Other elements** (package 00, best-before date 15, locations, dates of packing…) are not
   read by this module.
 

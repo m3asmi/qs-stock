@@ -416,10 +416,8 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self._read_pallet(screen, pallet)
         self.assertFalse(screen.product_qty)
 
-    def test_the_other_lot_of_a_scanned_pallet_keeps_its_proposal(self):
-        """Palette de deux lots : le premier rangé, le second reçoit encore
-        la quantité de sa ligne de fiche. Le lot déjà scanné n'en reçoit plus
-        (``test_a_pallet_already_scanned_gets_no_proposal``)."""
+    def _two_lot_pallet(self):
+        """Une palette contrôlée de deux lots : L-PUT-1 à 30, L-PUT-2 à 29."""
         self.env.company.wms_accept_multi_lot_pallet = True
         picking, pallet = self._announced_reception(
             [
@@ -438,6 +436,27 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         control.line_ids.filtered(
             lambda line: line.lot_id.name == "L-PUT-2"
         ).quantity = 29
+        return picking, pallet
+
+    def test_a_lot_typed_by_hand_takes_its_own_proposal(self):
+        """Le premier lot lu (30), puis le nom du second tapé à la main :
+        l'écran propose la quantité de sa ligne de fiche, plus celle du premier
+        (relecture du 30 octobre 2026)."""
+        picking, pallet = self._two_lot_pallet()
+        screen = self._screen(picking)
+        for barcode in (pallet.package_id.name, self.product_a.barcode, "L-PUT-1"):
+            self._read(screen, barcode)
+        self.assertEqual(screen.product_qty, 30, screen.message)
+        screen.manual_entry = True
+        form = Form(screen)
+        form.lot_name = "L-PUT-2"
+        self.assertEqual(form.product_qty, 29, "la ligne de fiche du second lot")
+
+    def test_the_other_lot_of_a_scanned_pallet_keeps_its_proposal(self):
+        """Palette de deux lots : le premier rangé, le second reçoit encore
+        la quantité de sa ligne de fiche. Le lot déjà scanné n'en reçoit plus
+        (``test_a_pallet_already_scanned_gets_no_proposal``)."""
+        picking, pallet = self._two_lot_pallet()
         screen = self._screen(picking)
         for barcode in (pallet.package_id.name, self.product_a.barcode, "L-PUT-1"):
             self._read(screen, barcode)

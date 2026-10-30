@@ -382,17 +382,18 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     def _wms_drop_stale_proposal(self, before):
         """Une proposition ne survit pas à sa palette (relecture du 29 octobre
         2026) : la palette, l'article ou le lot de l'écran changés, la quantité
-        encore proposée revient à 0, sauf si ce que l'écran montre a la sienne.
-        Sinon l'écran d'une palette non proposée gardait la quantité de la
-        précédente, prête à être confirmée. Une quantité tapée reste."""
+        encore proposée devient celle de ce que l'écran montre, 0 s'il n'en a
+        pas. Sinon l'écran d'une palette non proposée gardait la quantité de la
+        précédente, prête à être confirmée, et un autre lot tapé à la main
+        celle du premier (relecture du 30 octobre 2026). Une quantité tapée
+        reste."""
         identity, proposal = before
         if (
             proposal is not None
             and self._wms_proposal_identity() != identity
             and self.product_qty == proposal
-            and not self._wms_proposed_qty()
         ):
-            self.product_qty = 0.0
+            self.product_qty = self._wms_proposed_qty()
 
     def _wms_controlled_pallet_qty(self):
         """La quantité que la fiche de contrôle a constatée pour la palette,
@@ -695,7 +696,13 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         ):
             return none
         quants = self._wms_stored_quants(package)
-        if quants.product_id != product or len(quants.lot_id) > 1:
+        # Le lot de l'écran, vidé ou choisi à la main, doit être celui de la
+        # palette (relecture du 30 octobre 2026).
+        if (
+            quants.product_id != product
+            or len(quants.lot_id) > 1
+            or self.lot_id != quants.lot_id
+        ):
             return none
         moves = self.picking_id.move_ids.filtered(
             lambda move: move.product_id == product

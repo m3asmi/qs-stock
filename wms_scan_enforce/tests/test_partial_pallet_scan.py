@@ -908,6 +908,26 @@ class TestPartialPalletScan(OutboundRequestCase):
         self._scan(screen, other)
         self.assertEqual(screen.product_qty, 12)
 
+    def test_a_proposal_does_not_outlive_its_lot(self):
+        """La palette du lot LOT-105 proposée, puis son lot vidé, ou un autre
+        lot choisi à la main : la palette n'a rien de ce lot, rien n'est
+        proposé (relecture du 30 octobre 2026)."""
+        other_lot = self.env["stock.lot"].create(
+            {"name": "LOT-105-AUTRE", "product_id": self.product_lot.id}
+        )
+        picking = self._outgoing_picking([(self.product_lot, 40)])
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_40)
+        self.assertEqual(screen.product_qty, 40)
+        screen.action_clean_lot()
+        self.assertFalse(screen.product_qty, "le lot vidé emporte la proposition")
+        self._scan(screen, self.pallet_40)
+        self.assertEqual(screen.product_qty, 40)
+        screen.manual_entry = True
+        form = Form(screen)
+        form.lot_id = other_lot
+        self.assertFalse(form.product_qty, "l'autre lot n'a pas de proposition")
+
     def test_a_pallet_reserved_elsewhere_is_not_proposed(self):
         """L'écran ouvert a rendu la réservation ; une autre sortie a pris 10
         cartons de la palette entre-temps : elle n'est plus entière à prendre."""

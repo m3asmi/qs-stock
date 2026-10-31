@@ -9,8 +9,9 @@ from .stock_lot import INVENTORY_KEY, RESERVING_KEY, cursor_marker
 class StockQuant(models.Model):
     _inherit = "stock.quant"
 
+    # The parent returns nothing: there is nothing to pass on.
     @api.depends("lot_id.qs_hold_state")
-    def _compute_available_quantity(self):
+    def _compute_available_quantity(self):  # pylint: disable=missing-return
         super()._compute_available_quantity()
         for quant in self:
             if quant.lot_id and quant.lot_id.qs_hold_state != "available":

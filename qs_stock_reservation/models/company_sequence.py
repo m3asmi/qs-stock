@@ -20,6 +20,8 @@ def next_company_number(env, code, company):
     """
     # sudo: whoever numbers a record may not read or create sequences. Without the
     # caller's default_* keys, which would set the copied counters.
+    # A dict replaces the context: `**` would keep the keys clean_context removes.
+    # pylint: disable-next=context-overridden
     sequences = env["ir.sequence"].sudo().with_context(clean_context(env.context))
     shared = sequences.search([("code", "=", code), ("company_id", "=", False)], limit=1)
     if not company:

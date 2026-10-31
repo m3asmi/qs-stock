@@ -116,7 +116,8 @@ class QsLotRecallDestruction(models.Model):
         _check_before_create(self, vals_list)
         return super().create(vals_list)
 
-    def write(self, vals):
+    # No super(): a destruction is a trace, whoever asks.
+    def write(self, vals):  # pylint: disable=method-required-super
         self.check_access("write")
         raise UserError(self.env._("A destruction is never changed."))
 

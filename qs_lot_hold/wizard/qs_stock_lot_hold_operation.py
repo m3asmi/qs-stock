@@ -69,6 +69,8 @@ class QsStockLotHoldOperation(models.TransientModel):
         move_vals = self._prepare_move_vals()
         line_vals = move_vals.pop("move_line_ids")
         move = (
+            # A dict replaces the context: `**` would keep the keys clean_context removes.
+            # pylint: disable-next=context-overridden
             self.env["stock.move"]
             .with_context(clean_context(self.env.context))
             .create(move_vals)

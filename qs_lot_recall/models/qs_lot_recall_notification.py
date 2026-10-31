@@ -295,8 +295,10 @@ class QsLotRecallNotification(models.Model):
                 )
             )
 
+    # Not an @api.ondelete hook: mail.thread.unlink deletes the messages before it runs.
     def unlink(self):
         if not self.env.su and any(notification.state == "sent" for notification in self):
+            # pylint: disable-next=no-raise-unlink
             raise UserError(self.env._("A sent notification is evidence: it cannot be deleted."))
         # Only the superuser reaches here with a sent notification: its messages, closed to
         # everyone else (mail.message), follow it.
@@ -410,6 +412,8 @@ class QsLotRecallNotification(models.Model):
         creates (the message, the emails, a new draft)."""
         self.ensure_one()
         self._qs_check_notify_right()
+        # A dict replaces the context: `**` would keep the keys clean_context removes.
+        # pylint: disable-next=context-overridden
         self.with_context(clean_context(self.env.context))._qs_send()
         return True
 

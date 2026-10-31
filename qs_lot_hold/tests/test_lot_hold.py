@@ -610,8 +610,8 @@ class TestLotHold(BaseCommon):
         self._decide(shipped, "hold", self.controller)
         try:
             dropship_line.location_dest_id = self.stock_loc
-        except UserError:
-            pass
+        except UserError as error:
+            self.assertIn("pending or blocked", str(error))
         else:
             self.fail("A held lot was brought into stock by a done line.")
         self.assertEqual(self._quantity(shipped, self.stock_loc), 0)
@@ -619,8 +619,8 @@ class TestLotHold(BaseCommon):
         # So is a new source: the line would take the held lot out of stock.
         try:
             dropship_line.location_id = self.stock_loc
-        except UserError:
-            pass
+        except UserError as error:
+            self.assertIn("pending or blocked", str(error))
         else:
             self.fail("A held lot was taken out of stock by a done line.")
         self.assertEqual(self._quantity(shipped, self.stock_loc), 0)
@@ -641,8 +641,8 @@ class TestLotHold(BaseCommon):
             other_line.write(
                 {"quant_id": held_quant.id, "location_dest_id": self.customer_loc.id}
             )
-        except UserError:
-            pass
+        except UserError as error:
+            self.assertIn("pending or blocked", str(error))
         else:
             self.fail("A held lot was taken out of stock through its quant.")
         self.assertEqual(self._quantity(other, self.stock_loc), 1)

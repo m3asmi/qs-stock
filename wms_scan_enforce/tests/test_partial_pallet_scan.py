@@ -17,8 +17,11 @@ allée, chacune son colis et son quant.
 from datetime import date
 from unittest.mock import patch
 
+from lxml import etree
+
 from odoo.fields import Command
 from odoo.tests import Form, tagged
+from odoo.tools.safe_eval import safe_eval
 
 from odoo.addons.stock_barcodes.wizard.stock_barcodes_read_picking import (
     WizStockBarcodesReadPicking as StockBarcodesReadPicking,
@@ -646,6 +649,115 @@ class TestPartialPalletScan(OutboundRequestCase):
         screen.product_qty = 20
         self.assertFalse(screen.action_confirm(), "sans lot, rien n'est pris")
         self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))
+
+    def test_the_lot_of_a_two_lot_pallet_is_chosen_after_its_scan(self):
+        """Recette MKZ du 31 octobre 2026 (MKZ/OUT/00008 et 00009) : la sortie
+        n'entame qu'un lot d'une palette à deux lots. Le champ du lot restait
+        en lecture seule hors saisie manuelle, et le crayon de la carte remplit
+        l'écran depuis le mouvement, sans palette : les cartons comptés sur une
+        ligne sans palette faisaient refuser la validation. Le lot se choisit
+        à l'écran après le scan ; pris de la palette lue, l'autre lot y reste."""
+        picking = self._outgoing_picking([(self.product_multi, 5)])
+        reserved = picking.move_line_ids.lot_id
+        self.assertEqual(len(reserved), 1)
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_multi)
+        self.assertFalse(screen.lot_id)
+        self.assertFalse(screen.manual_entry)
+        self.assertEqual(
+            screen.message, f"{self.pallet_multi.package_id.name} (Enter Lot)"
+        )
+        form = Form(screen)
+        form.lot_id = reserved
+        form.product_qty = 5
+        form.save()
+        self.assertTrue(screen.action_confirm(), screen.message)
+        package = self.pallet_multi.package_id
+        self.assertEqual(
+            self._scanned(picking), [(package, self.env["stock.package"], 5)]
+        )
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertCountEqual(
+            self._pallet_quants(self.pallet_multi),
+            [
+                (self.shelf, self.alpha, reserved, 15),
+                (self.shelf, self.alpha, (self.lot_a | self.lot_b) - reserved, 20),
+            ],
+        )
+
+    def test_only_the_lots_of_the_read_pallet_are_offered(self):
+        """Le champ du lot ne s'ouvre qu'une palette lue, à la sortie, et ne
+        propose que les lots qu'elle porte ; ailleurs, il reste tel qu'il était."""
+        arch = etree.fromstring(
+            self.env.ref(
+                "stock_barcodes.view_stock_barcodes_read_picking_form"
+            ).get_combined_arch()
+        )
+        (field,) = arch.xpath("//group[@name='scan_fields']//field[@name='lot_id']")
+        elsewhere = self.env["stock.lot"].create(
+            {"name": "LOT-394-AILLEURS", "product_id": self.product_multi.id}
+        )
+        self._make_owned_pallet(self.product_multi, 10, "P394", lot=elsewhere)
+        read = {
+            "manual_entry": False,
+            "picking_type_code": "outgoing",
+            "product_id": self.product_multi.id,
+            "package_id": self.pallet_multi.package_id.id,
+        }
+        lots = self.env["stock.lot"]
+        self.assertFalse(safe_eval(field.get("readonly"), read))
+        self.assertEqual(
+            lots.search(safe_eval(field.get("domain"), read)), self.lot_a | self.lot_b
+        )
+        for values in (
+            dict(read, package_id=False),
+            dict(read, picking_type_code="internal"),
+        ):
+            self.assertTrue(safe_eval(field.get("readonly"), values), values)
+            self.assertIn(elsewhere, lots.search(safe_eval(field.get("domain"), values)))
+        manual = dict(read, manual_entry=True, package_id=False)
+        self.assertFalse(safe_eval(field.get("readonly"), manual))
+
+    def test_an_internal_transfer_does_not_ask_for_the_closed_lot(self):
+        """Relecture du 31 octobre 2026 : seul l'écran de sortie ouvre le champ
+        du lot sur une palette lue ; celui d'un transfert interne, qui le garde
+        fermé, n'invite pas à le saisir."""
+        internal = self.env.ref("stock.picking_type_internal")
+        internal.barcode_option_group_id = self.env.ref(
+            "stock_barcodes.stock_barcodes_option_group_picking_internal"
+        )
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": internal.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.stock.id,
+                "move_ids": [
+                    Command.create(
+                        {
+                            "product_id": self.product_multi.id,
+                            "product_uom_qty": 5,
+                            "uom_id": self.product_multi.uom_id.id,
+                            "location_id": self.stock.id,
+                            "location_dest_id": self.stock.id,
+                        }
+                    )
+                ],
+            }
+        )
+        picking.action_confirm()
+        screen = self._scan_screen(picking)
+        screen.update(
+            {
+                "location_id": self.shelf.id,
+                "package_id": self.pallet_multi.package_id.id,
+                "product_id": self.product_multi.id,
+                "lot_id": False,
+            }
+        )
+        screen.action_show_step()
+        self.assertEqual(screen.step, 2)
+        self.assertEqual(screen.message, "Scan Palette")
 
     def test_a_pallet_with_an_unreserved_lot_is_not_taken_whole(self):
         """Rejeu MKZ du 25 octobre 2026 : la palette porte un lot que le bon ne

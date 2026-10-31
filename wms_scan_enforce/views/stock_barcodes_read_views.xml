@@ -68,6 +68,24 @@
         </field>
     </record>
 
+    <!-- Recette MKZ du 31 octobre 2026 (MKZ/OUT/00008 et 00009) : la sortie
+         qui n'entame qu'un lot d'une palette à deux lots laisse le lot à
+         choisir, mais le champ restait en lecture seule hors saisie manuelle,
+         et le crayon de la carte remplit l'écran depuis le mouvement, sans
+         palette. À la sortie, une palette lue ouvre le champ du lot, qui ne
+         propose que les lots de cette palette. -->
+    <record id="wms_view_stock_barcodes_read_picking_form_pallet_lot" model="ir.ui.view">
+        <field name="name">wms.stock.barcodes.read.picking.form.pallet.lot</field>
+        <field name="model">wiz.stock.barcodes.read.picking</field>
+        <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_read_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='scan_fields']//field[@name='lot_id']" position="attributes">
+                <attribute name="readonly">manual_entry == False and not (picking_type_code == 'outgoing' and package_id)</attribute>
+                <attribute name="domain">[('product_id', '=', product_id), ('quant_ids', 'any', [('package_id', '=', package_id), ('quantity', '&gt;', 0)])] if (picking_type_code == 'outgoing' and package_id) else [('product_id', '=', product_id)]</attribute>
+            </xpath>
+        </field>
+    </record>
+
     <!-- Recette de terrain du 29 octobre 2026 (sortie MKZ/OUT/00004, Pixel 7) :
          l'écran de scan des transferts doit tenir sur un téléphone. Affichage
          seul : chaque bouton garde son action et sa condition, aucune

@@ -179,6 +179,12 @@ msgstr "La palette %(pallet)s appartient à %(owners)s, et non à %(client)s, cl
 
 #. module: wms_scan_enforce
 #. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Pallet %(pallet)s was chosen by hand: leave manual entry, scan its label, then confirm."
+msgstr "La palette %(pallet)s a été choisie à la main : quittez la saisie manuelle, scannez son étiquette, puis confirmez."
+
+#. module: wms_scan_enforce
+#. odoo-python
 #: code:addons/wms_scan_enforce/models/stock_move_line.py:0
 msgid "The pallet change of a move line is recorded by the scan."
 msgstr "Le changement de palette d'une ligne de mouvement est enregistré par le scan."

@@ -1,0 +1,224 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+"""Sortie armée : une palette ne sort que scannée.
+
+En saisie manuelle, la palette choisie dans le champ « Palette » de l'écran
+partait avec ses lignes comptées comme scannées, et la sortie se validait ; le
+rangement, lui, n'accepte que la palette lue d'un code. Décision de Rachid du
+30 octobre 2026 : le scan est exigé à la sortie d'une palette.
+"""
+
+from datetime import date
+
+from odoo.exceptions import UserError
+from odoo.fields import Command
+from odoo.tests import Form, tagged
+
+from odoo.addons.wms_outbound_request.tests.common import OutboundRequestCase
+
+CHOSEN_BY_HAND = "was chosen by hand"
+PLUS_N_REFUSAL = 'Scan the pallet before "+ N".'
+
+
+@tagged("post_install", "-at_install", "wms_scan_enforce")
+class TestExitPalletScanRequired(OutboundRequestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.picking_type_out.barcode_option_group_id = cls.env.ref(
+            "stock_barcodes.stock_barcodes_option_group_picking_out"
+        )
+        cls.picker = cls.env["res.users"].create(
+            {
+                "name": "Magasinier 390",
+                "login": "magasinier.390",
+                "group_ids": [
+                    Command.set(
+                        [
+                            cls.env.ref("stock.group_stock_user").id,
+                            cls.env.ref("stock.group_tracking_lot").id,
+                            cls.env.ref("stock.group_production_lot").id,
+                        ]
+                    )
+                ],
+            }
+        )
+        cls.product = cls._make_product("Article 390", "PN-390")
+        cls.product.tracking = "lot"
+        cls.lot = cls.env["stock.lot"].create(
+            {"name": "LOT-390", "product_id": cls.product.id}
+        )
+        cls.pallet_p = cls._make_owned_pallet(40, "P40")
+        cls.pallet_q = cls._make_owned_pallet(30, "Q30")
+
+    @classmethod
+    def _make_owned_pallet(cls, cartons, name):
+        pallet = cls._make_pallet(
+            cls.product,
+            cartons,
+            owner=cls.alpha,
+            expiry_date=date(2027, 5, 1),
+            lot=cls.lot,
+            name=name,
+        )
+        pallet.package_id.quant_ids.owner_id = cls.alpha
+        return pallet
+
+    def _outgoing_picking(self):
+        """Une sortie de 70 cartons : les palettes P et Q y sont réservées."""
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.picking_type_out.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+                "partner_id": self.alpha.id,
+                "owner_id": self.alpha.id,
+                "move_ids": [
+                    Command.create(
+                        {
+                            "product_id": self.product.id,
+                            "product_uom_qty": 70,
+                            "uom_id": self.product.uom_id.id,
+                            "location_id": self.stock.id,
+                            "location_dest_id": self.customer_loc.id,
+                        }
+                    )
+                ],
+            }
+        )
+        picking.action_confirm()
+        picking.action_assign()
+        self.assertEqual(
+            picking.move_line_ids.package_id,
+            self.pallet_p.package_id | self.pallet_q.package_id,
+        )
+        return picking
+
+    def _screen(self, action):
+        return (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+
+    def _scan_screen(self, picking):
+        return self._screen(picking.with_user(self.picker).action_barcode_scan())
+
+    def _scan(self, screen, pallet):
+        """Scanner le code de la palette, comme le fait le client web."""
+        screen._barcode_scanned = pallet.package_id.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertEqual(screen.package_id, pallet.package_id, screen.message)
+
+    def _choose_by_hand(self, screen, pallet):
+        """Passer en saisie manuelle et choisir la palette dans son champ."""
+        screen.manual_entry = True
+        with Form(screen) as form:
+            form.package_id = pallet.package_id
+        self.assertEqual(screen.package_id, pallet.package_id, screen.message)
+        self.assertEqual(screen.lot_id, self.lot, screen.message)
+
+    def _confirm(self, screen, cartons):
+        screen.product_qty = cartons
+        return screen.action_confirm()
+
+    def _counted(self, picking):
+        """{palette : (scannée, cartons)} des lignes de la sortie."""
+        return {
+            line.package_id: (line.barcode_scanned, line.quantity)
+            for line in picking.move_line_ids
+        }
+
+    def _assert_refused(self, picking, screen, result, before):
+        self.assertFalse(result, "la palette choisie à la main ne sort pas")
+        self.assertIn(CHOSEN_BY_HAND, screen.message)
+        self.assertIn(screen.package_id.name, screen.message)
+        self.assertEqual(self._counted(picking), before, "rien n'est écrit")
+
+    def test_a_pallet_chosen_by_hand_is_not_taken(self):
+        """Écran ouvert, palette P choisie à la main : la confirmation refuse,
+        aucune ligne n'est comptée, et la sortie ne se valide pas."""
+        self.assertTrue(self.picking_type_out.wms_scan_required)
+        self.assertTrue(self.picking_type_out.company_id.wms_3pl)
+        picking = self._outgoing_picking()
+        screen = self._scan_screen(picking)
+        # L'écran ouvert remet la réservation à zéro (``stock_barcodes``).
+        before = self._counted(picking)
+        self._choose_by_hand(screen, self.pallet_p)
+        self._assert_refused(picking, screen, self._confirm(screen, 40), before)
+        with self.assertRaises(UserError):
+            picking.button_validate()
+        self.assertEqual(self.pallet_p.package_id.quant_ids.location_id, self.shelf)
+
+    def test_a_scanned_pallet_is_taken(self):
+        picking = self._outgoing_picking()
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_p)
+        self.assertTrue(self._confirm(screen, 40), screen.message)
+        self.assertEqual(self._counted(picking)[self.pallet_p.package_id], (True, 40))
+
+    def test_another_pallet_chosen_after_a_scan_is_refused(self):
+        """P scannée, puis Q choisie à la main : le scan de P ne vaut pas pour
+        Q."""
+        picking = self._outgoing_picking()
+        screen = self._scan_screen(picking)
+        before = self._counted(picking)
+        self._scan(screen, self.pallet_p)
+        self._choose_by_hand(screen, self.pallet_q)
+        self._assert_refused(picking, screen, self._confirm(screen, 30), before)
+
+    def test_the_scanned_pallet_chosen_again_by_hand_is_taken(self):
+        """P scannée, puis P choisie de nouveau à la main : c'est la palette
+        lue, elle sort."""
+        picking = self._outgoing_picking()
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_p)
+        self._choose_by_hand(screen, self.pallet_p)
+        self.assertTrue(self._confirm(screen, 40), screen.message)
+        self.assertEqual(self._counted(picking)[self.pallet_p.package_id], (True, 40))
+
+    def test_plus_n_with_a_pallet_chosen_by_hand_refuses(self):
+        picking = self._outgoing_picking()
+        screen = self._scan_screen(picking)
+        before = self._counted(picking)
+        self._choose_by_hand(screen, self.pallet_p)
+        todo = screen.todo_line_ids.filtered(
+            lambda line: line.product_id == self.product and line.qty_done_rest > 0
+        )
+        self.assertEqual(len(todo), 1)
+        with self.assertRaises(UserError) as refusal:
+            todo.operation_quantities()
+        self.assertEqual(refusal.exception.args[0], PLUS_N_REFUSAL)
+        self.assertEqual(self._counted(picking), before)
+
+    def test_a_pallet_chosen_by_hand_passes_on_an_unarmed_type(self):
+        self.picking_type_out.wms_scan_required = False
+        picking = self._outgoing_picking()
+        screen = self._scan_screen(picking)
+        self._choose_by_hand(screen, self.pallet_p)
+        self.assertTrue(self._confirm(screen, 40), screen.message)
+        self.assertEqual(self._counted(picking)[self.pallet_p.package_id], (True, 40))
+
+    def test_a_pallet_chosen_by_hand_passes_outside_a_3pl_company(self):
+        self.env.company.wms_3pl = False
+        picking = self._outgoing_picking()
+        screen = self._scan_screen(picking)
+        self._choose_by_hand(screen, self.pallet_p)
+        self.assertTrue(self._confirm(screen, 40), screen.message)
+        self.assertEqual(self._counted(picking)[self.pallet_p.package_id], (True, 40))
+
+    def test_a_batch_screen_refuses_a_pallet_chosen_by_hand(self):
+        """L'écran d'un lot de transferts (guide C.4) n'a pas de bon : il suit
+        les sorties de son lot."""
+        if "stock.picking.batch" not in self.env:
+            self.skipTest("stock_barcodes_picking_batch n'est pas installé")
+        picking = self._outgoing_picking()
+        batch = self.env["stock.picking.batch"].create(
+            {"picking_ids": [Command.set(picking.ids)]}
+        )
+        screen = self._screen(batch.with_user(self.picker).action_barcode_scan())
+        self.assertFalse(screen.picking_id)
+        before = self._counted(picking)
+        self._choose_by_hand(screen, self.pallet_p)
+        self._assert_refused(picking, screen, self._confirm(screen, 40), before)

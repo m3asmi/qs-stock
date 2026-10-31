@@ -225,11 +225,20 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     def _wms_exit_pickings(self):
         """Les bons que la confirmation de l'écran peut prendre : le sien, ou
         ceux de son lot de transferts (``stock_barcodes_picking_batch``, dont
-        l'écran n'a pas de bon)."""
+        l'écran n'a pas de bon).
+
+        Lot déverrouillé : ceux des lots où sont les mouvements candidats, parmi
+        lesquels la confirmation reprend le sien
+        (``_search_candidate_picking_batch``). Ce choix peut venir après
+        cette garde : un registre chargé pendant l'installation du module des
+        lots place sa vérification au-dessus de celle-ci."""
         self.ensure_one()
         if self.picking_id or "picking_batch_id" not in self._fields:
             return self.picking_id
-        return self.picking_batch_id.picking_ids
+        if self.picking_batch_id or self.picking_mode != "picking_batch":
+            return self.picking_batch_id.picking_ids
+        moves = self.env["stock.move"].search(self._prepare_stock_moves_domain())
+        return moves.picking_id.batch_id.picking_ids
 
     def _wms_check_exit_pallet_scanned(self):
         """``False``, et le refus affiché sur l'écran, quand la palette de

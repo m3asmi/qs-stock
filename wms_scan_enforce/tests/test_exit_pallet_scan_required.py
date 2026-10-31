@@ -208,19 +208,43 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         self.assertTrue(self._confirm(screen, 40), screen.message)
         self.assertEqual(self._counted(picking)[self.pallet_p.package_id], (True, 40))
 
-    def test_a_batch_screen_refuses_a_pallet_chosen_by_hand(self):
-        """L'écran d'un lot de transferts (guide C.4) n'a pas de bon : il suit
-        les sorties de son lot. Le modèle du lot est dans ``stock`` : c'est le
-        module de son écran de scan qui décide."""
+    def _batch_screen(self, picking):
+        """L'écran de scan d'un lot de transferts (guide C.4). Le modèle du lot
+        est dans ``stock`` : c'est le module de son écran de scan qui décide."""
         module = self.env["ir.module.module"]._get("stock_barcodes_picking_batch")
         if module.state != "installed":
             self.skipTest("stock_barcodes_picking_batch n'est pas installé")
-        picking = self._outgoing_picking()
         batch = self.env["stock.picking.batch"].create(
             {"picking_ids": [Command.set(picking.ids)]}
         )
         screen = self._screen(batch.with_user(self.picker).action_barcode_scan())
         self.assertFalse(screen.picking_id)
+        return screen
+
+    def test_a_batch_screen_refuses_a_pallet_chosen_by_hand(self):
+        """L'écran d'un lot de transferts n'a pas de bon : il suit les sorties
+        de son lot."""
+        picking = self._outgoing_picking()
+        screen = self._batch_screen(picking)
         before = self._counted(picking)
         self._choose_by_hand(screen, self.pallet_p)
+        self._assert_refused(picking, screen, self._confirm(screen, 40), before)
+
+    def test_an_unlocked_batch_screen_refuses_a_pallet_chosen_by_hand(self):
+        """Lot déverrouillé sur l'écran (punaise) : la confirmation reprend le
+        seul lot candidat, et la palette choisie à la main n'y passe pas
+        (relecture du 31 octobre 2026)."""
+        picking = self._outgoing_picking()
+        screen = self._batch_screen(picking)
+        screen.candidate_picking_batch_ids.with_context(
+            wiz_barcode_id=screen.id
+        ).action_unlock_picking_batch()
+        self.assertFalse(screen.picking_batch_id)
+        before = self._counted(picking)
+        self._choose_by_hand(screen, self.pallet_p)
+        # La garde voit le lot candidat avant que le module des lots le
+        # reprenne : sa vérification peut passer après celle-ci (registre
+        # chargé pendant son installation).
+        self.assertFalse(screen.picking_batch_id)
+        self.assertEqual(screen._wms_exit_pickings(), picking)
         self._assert_refused(picking, screen, self._confirm(screen, 40), before)

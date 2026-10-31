@@ -353,9 +353,14 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             self.location_id = location
 
     def _check_guided_values(self):
-        # Le motif de l'échange vaut pour l'emplacement de la palette prise.
+        # Le motif de l'échange vaut pour l'emplacement où est la palette prise,
+        # jamais pour celui de l'écran, que le client peut écrire.
         if self._wms_swap_reserved_packages():
-            self.guided_location_id = self.location_id
+            location = self.package_id.sudo().quant_ids.filtered(
+                lambda quant: quant.quantity > 0
+            ).location_id
+            if len(location) == 1:
+                self.guided_location_id = location
         return super()._check_guided_values()
 
     def process_barcode_package_id(self):

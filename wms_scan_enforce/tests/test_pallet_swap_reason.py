@@ -140,6 +140,19 @@ class TestPalletSwapReason(OutboundRequestCase):
         self.assertEqual(line.quantity, 10)
         self.assertEqual(line.wms_swap_replaced_package_id, reserved)
 
+    def test_a_location_written_on_the_screen_is_not_the_pallet_location(self):
+        """Le client écrit l'emplacement de l'écran : le motif ne couvre que
+        l'emplacement où la palette se trouve."""
+        picking = self._outgoing_picking()
+        _reserved, other = self._reserved_and_other(picking)
+        self._moved_to_another_position(other)
+        screen = self._scan_screen(picking)
+        self._scan(screen, other, 10)
+        screen.wms_swap_reason = "Palette réservée inaccessible"
+        screen.location_id = self.shelf
+        self.assertFalse(screen.action_confirm())
+        self.assertNotIn(other, picking.move_line_ids.package_id)
+
     def test_a_pallet_of_another_article_does_not_move_the_screen(self):
         picking = self._outgoing_picking()
         other = self.four_pallets[0].package_id

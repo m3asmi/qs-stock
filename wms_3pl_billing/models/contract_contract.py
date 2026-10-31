@@ -626,7 +626,10 @@ class ContractContract(models.Model):
             and self.filtered(lambda contract: contract.x_wms_validation_state != "draft")
         ):
             raise AccessError(
-                _("Only tariff validators may change the risk coverage rate of an approved contract.")
+                _(
+                    "Only tariff validators may change the risk coverage rate of an approved "
+                    "contract."
+                )
             )
         # Archivé, un contrat sort de la fin de mois (action_archive écrit
         # aussi par ici). Le superutilisateur seul passe outre : la reprise

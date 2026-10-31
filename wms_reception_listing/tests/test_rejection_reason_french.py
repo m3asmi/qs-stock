@@ -63,7 +63,7 @@ class TestRejectionReasonFrench(ReceptionListingCase):
         listing = self._french_listing()
         shown = {
             line.sequence: line.rejection_message
-            for line in listing.line_ids.filtered(lambda l: l.state == "rejected")
+            for line in listing.line_ids.filtered(lambda row: row.state == "rejected")
         }
         self.assertTrue(shown, "the fixture must reject lines")
         for message in shown.values():
@@ -73,7 +73,7 @@ class TestRejectionReasonFrench(ReceptionListingCase):
             )
         by_ref = {
             line.client_ref or "": line.rejection_message
-            for line in listing.line_ids.filtered(lambda l: l.state == "rejected")
+            for line in listing.line_ids.filtered(lambda row: row.state == "rejected")
         }
         self.assertEqual(
             by_ref[""], "Donnée manquante : référence client obligatoire."
@@ -91,7 +91,7 @@ class TestRejectionReasonFrench(ReceptionListingCase):
 
     def test_counters_still_read_the_stored_code(self):
         listing = self._french_listing()
-        rejected = listing.line_ids.filtered(lambda l: l.state == "rejected")
+        rejected = listing.line_ids.filtered(lambda row: row.state == "rejected")
         self.assertTrue(
             all(r.startswith(CODES) for r in rejected.mapped("rejection_reason"))
         )
@@ -105,7 +105,7 @@ class TestRejectionReasonFrench(ReceptionListingCase):
 
     def test_a_reason_without_code_is_shown_as_is(self):
         listing = self._french_listing()
-        line = listing.line_ids.filtered(lambda l: l.state == "rejected")[:1]
+        line = listing.line_ids.filtered(lambda row: row.state == "rejected")[:1]
         line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
             {"rejection_reason": "Motif saisi sans catégorie.", "rejection_detail": False}
         )
@@ -114,10 +114,10 @@ class TestRejectionReasonFrench(ReceptionListingCase):
     def test_an_english_import_is_read_in_french(self):
         """Le détail suit la langue du lecteur, pas celle de l'import."""
         listing = self._french_listing(lang="en_US")
-        rejected = listing.line_ids.filtered(lambda l: l.state == "rejected")
+        rejected = listing.line_ids.filtered(lambda row: row.state == "rejected")
         self.assertIn(
             "client reference is required.",
-            rejected.filtered(lambda l: not l.client_ref).rejection_reason,
+            rejected.filtered(lambda row: not row.client_ref).rejection_reason,
         )
         by_ref = {
             line.client_ref or "": line.rejection_message
@@ -140,7 +140,7 @@ class TestRejectionReasonFrench(ReceptionListingCase):
     def test_a_requalified_line_is_read_in_the_reader_language(self):
         listing = self._french_listing(lang="en_US")
         listing.action_requalify_rejected_lines()
-        line = listing.line_ids.filtered(lambda l: not l.client_ref)
+        line = listing.line_ids.filtered(lambda row: not row.client_ref)
         self.assertEqual(line.state, "rejected")
         self.assertEqual(
             line.with_context(lang="fr_FR").rejection_message,
@@ -150,7 +150,7 @@ class TestRejectionReasonFrench(ReceptionListingCase):
     def test_a_line_stored_before_the_detail_keeps_its_text(self):
         """Limite assumée, sans migration : le texte enregistré reste affiché."""
         listing = self._french_listing(lang="en_US")
-        line = listing.line_ids.filtered(lambda l: not l.client_ref)
+        line = listing.line_ids.filtered(lambda row: not row.client_ref)
         line.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
             {"rejection_reason": "missing: client reference is required.",
              "rejection_detail": False}
@@ -187,7 +187,7 @@ class TestRejectionReasonFrench(ReceptionListingCase):
 
     def test_rejected_line_is_corrected_while_its_listing_is_analyzed(self):
         listing = self._french_listing()
-        line = listing.line_ids.filtered(lambda l: l.client_ref == "CLI-2")
+        line = listing.line_ids.filtered(lambda row: row.client_ref == "CLI-2")
         with self._line_form(line) as form:
             form.product_ref = "PA-001"
         self.assertEqual(line.product_ref, "PA-001")
@@ -197,7 +197,7 @@ class TestRejectionReasonFrench(ReceptionListingCase):
         listing = self._french_listing()
         listing.action_confirm()
         self.assertNotEqual(listing.state, "analyzed")
-        line = listing.line_ids.filtered(lambda l: l.client_ref == "CLI-2")
+        line = listing.line_ids.filtered(lambda row: row.client_ref == "CLI-2")
         self.assertEqual(line.state, "rejected")
         form = self._line_form(line)
         for name in ("client_ref", "product_ref", "quantity", "pallet_ref",
@@ -209,7 +209,7 @@ class TestRejectionReasonFrench(ReceptionListingCase):
         """La règle de la fiche vaut pour toute écriture, pas seulement le formulaire."""
         listing = self._french_listing()
         listing.action_confirm()
-        line = listing.line_ids.filtered(lambda l: l.client_ref == "CLI-2")
+        line = listing.line_ids.filtered(lambda row: row.client_ref == "CLI-2")
         self.assertEqual(line.state, "rejected")
         refused = False
         # Lu après un try/except nu : un assertRaises rejouerait son point de
@@ -259,7 +259,7 @@ class TestRejectionReasonFrench(ReceptionListingCase):
             "login": "rejection_operator",
             "group_ids": [(6, 0, [self.env.ref("stock.group_stock_user").id])],
         })
-        line = listing.line_ids.filtered(lambda l: l.client_ref == "CLI-2")
+        line = listing.line_ids.filtered(lambda row: row.client_ref == "CLI-2")
         as_operator = line.with_user(operator)
         names = [
             name for name, field in line._fields.items()
@@ -301,7 +301,7 @@ class TestRejectionReasonFrench(ReceptionListingCase):
         from odoo.exceptions import LockError
 
         listing = self._french_listing()
-        line = listing.line_ids.filtered(lambda l: l.client_ref == "CLI-2")
+        line = listing.line_ids.filtered(lambda row: row.client_ref == "CLI-2")
         Listing = type(self.env["wms.reception.listing"])
         refused = False
         with patch.object(
@@ -328,26 +328,26 @@ class TestRejectionReasonFrench(ReceptionListingCase):
         """Déplacée, la ligne échapperait à la règle ou changerait un rapport clos."""
         confirmed = self._french_listing()
         confirmed.action_confirm()
-        line = confirmed.line_ids.filtered(lambda l: l.client_ref == "CLI-2")
+        line = confirmed.line_ids.filtered(lambda row: row.client_ref == "CLI-2")
         analyzed = self._french_listing()
         self.assertEqual(analyzed.state, "analyzed")
         self.assertTrue(self._move_is_refused(line, analyzed))
         self.assertEqual(line.listing_id, confirmed)
-        other_line = analyzed.line_ids.filtered(lambda l: l.client_ref == "CLI-2")
+        other_line = analyzed.line_ids.filtered(lambda row: row.client_ref == "CLI-2")
         self.assertEqual(other_line.state, "rejected")
         self.assertTrue(self._move_is_refused(other_line, confirmed))
         self.assertEqual(other_line.listing_id, analyzed)
 
     def test_an_old_english_line_reads_in_french_after_the_upgrade(self):
         listing = self._french_listing(lang="en_US")
-        rejected = listing.line_ids.filtered(lambda l: l.state == "rejected")
+        rejected = listing.line_ids.filtered(lambda row: row.state == "rejected")
         guard = {SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
         rejected.with_context(**guard).write({"rejection_detail": False})
         # Le texte tel que l'import l'enregistrait avant : code sans espace.
-        rejected.filtered(lambda l: not l.client_ref).with_context(**guard).write(
+        rejected.filtered(lambda row: not row.client_ref).with_context(**guard).write(
             {"rejection_reason": "missing:client reference is required."}
         )
-        rejected.filtered(lambda l: l.client_ref == "CLI-3").with_context(
+        rejected.filtered(lambda row: row.client_ref == "CLI-3").with_context(
             **guard
         ).write({"rejection_reason": "duplicate: typed by hand."})
         self.env.flush_all()
@@ -371,5 +371,5 @@ class TestRejectionReasonFrench(ReceptionListingCase):
         # Aucun modèle ne correspond : la ligne garde son texte.
         self.assertEqual(by_ref["CLI-3"], "Doublon : typed by hand.")
         self.assertFalse(
-            rejected.filtered(lambda l: l.client_ref == "CLI-3").rejection_detail
+            rejected.filtered(lambda row: row.client_ref == "CLI-3").rejection_detail
         )

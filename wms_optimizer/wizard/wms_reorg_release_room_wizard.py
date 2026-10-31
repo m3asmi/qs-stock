@@ -7,7 +7,7 @@ chaque destination provenant du ``Location proposal engine``
 (``wms.location.engine.suggest_locations``), jamais de la chambre visée
 elle-même.
 """
-from odoo import _, api, fields, models
+from odoo import _, fields, models
 from odoo.exceptions import UserError
 
 

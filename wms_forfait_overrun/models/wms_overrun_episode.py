@@ -66,7 +66,8 @@ _RELEASE_BILLING_TOKEN = object()
 
 # Mois ouverts recalculés pour la facture en cours, clos à sa création :
 # {(contrat, premier jour du mois facturé):
-#     {report: (volume dû, [(dépassement soutenu, valeur du surplus)])}}.# RISK-OVR due d'un mois ouvert, posée par wms_3pl_billing (contract_line).
+#     {report: (volume dû, [(dépassement soutenu, valeur du surplus)])}}.
+# RISK-OVR due d'un mois ouvert, posée par wms_3pl_billing (contract_line).
 _INSURANCE_DUE_KEY = "wms_3pl_billing.deferred_insurance_due"
 _REGULARISED_KEY = "wms_forfait_overrun.regularised_deferrals"
 

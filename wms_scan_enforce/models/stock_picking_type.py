@@ -34,7 +34,8 @@ class StockPickingType(models.Model):
             "l'installation du module et le passage de la société en 3PL "
             "arment automatiquement le blocage ; hors société 3PL, il est sans "
             "effet ; un type interne ou de "
-            "réception s'arme à la main. Un responsable d'entrepôt peut décocher cette case à tout "
+            "réception s'arme à la main. Un responsable d'entrepôt peut décocher "
+            "cette case à tout "
             "moment, depuis la fiche du type d'opération, pour rouvrir la "
             "validation sans scan."
         ),

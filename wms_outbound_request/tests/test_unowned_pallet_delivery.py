@@ -5,7 +5,6 @@ rules) is still delivered to its own client, through the whole stack."""
 
 from datetime import date
 
-from odoo.tests import Form
 from odoo.tests.common import tagged
 
 from .common import HEADER, OutboundRequestCase

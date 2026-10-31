@@ -136,7 +136,9 @@ class TestScanScreenCompact(TransactionCase):
             self.assertEqual(len(spans), 1, f"{name} : un seul libellé")
             span = spans[0]
             self.assertIn("wms_scan_bar_label", self._classes(span), name)
-            self.assertNotIn("d-none", self._classes(span), f"{name} : libellé visible au téléphone")
+            self.assertNotIn(
+                "d-none", self._classes(span), f"{name} : libellé visible au téléphone"
+            )
             text = (span.text or "").strip()
             self.assertTrue(0 < len(text) <= 10, f"{name} : libellé court, pas {text!r}")
             labels.setdefault(name, set()).add(text)

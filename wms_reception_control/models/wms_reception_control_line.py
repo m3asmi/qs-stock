@@ -521,7 +521,7 @@ class WmsReceptionControlLine(models.Model):
         if controls.filtered(lambda control: control.state == "validated"):
             raise AccessError(
                 _("Lines cannot be added to a validated reception control.")
-        )
+            )
         lines = super().create(vals_list)
         self.browse(
             [

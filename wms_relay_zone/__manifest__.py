@@ -1,6 +1,9 @@
 {
     "name": "Relay Zone",
-    "summary": "Zones relais (passage/réception/transfert/quarantaine/DLC) et revue quotidienne obligatoire",
+    "summary": (
+        "Zones relais (passage/réception/transfert/quarantaine/DLC) et revue quotidienne "
+        "obligatoire"
+    ),
     "version": "20.0.2.1.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",

@@ -214,8 +214,8 @@ class TestPalletOpen(TransactionCase):
 
     def test_fefo_imputation_without_lot_hits_nearest_expiry_line(self):
         product, pallet = self._two_lot_pallet()
-        near_line = pallet.lot_line_ids.filtered(lambda l: l.expiry_date == date(2026, 10, 15))
-        far_line = pallet.lot_line_ids.filtered(lambda l: l.expiry_date == date(2026, 11, 30))
+        near_line = pallet.lot_line_ids.filtered(lambda lot: lot.expiry_date == date(2026, 10, 15))
+        far_line = pallet.lot_line_ids.filtered(lambda lot: lot.expiry_date == date(2026, 11, 30))
 
         self._validate_outflow(product, 20)
         pallet.invalidate_recordset()
@@ -232,8 +232,8 @@ class TestPalletOpen(TransactionCase):
 
     def test_fefo_imputation_spills_to_next_line_without_going_negative(self):
         product, pallet = self._two_lot_pallet("Article Entame FEFO Spill")
-        near_line = pallet.lot_line_ids.filtered(lambda l: l.expiry_date == date(2026, 10, 15))
-        far_line = pallet.lot_line_ids.filtered(lambda l: l.expiry_date == date(2026, 11, 30))
+        near_line = pallet.lot_line_ids.filtered(lambda lot: lot.expiry_date == date(2026, 10, 15))
+        far_line = pallet.lot_line_ids.filtered(lambda lot: lot.expiry_date == date(2026, 11, 30))
 
         self._validate_outflow(product, 40)
         pallet.invalidate_recordset()
@@ -403,7 +403,7 @@ class TestPalletOpen(TransactionCase):
 
     def test_lot_line_residual_sum_must_match_pallet(self):
         product, pallet = self._two_lot_pallet("Article Borne Somme")
-        near_line = pallet.lot_line_ids.filtered(lambda l: l.expiry_date == date(2026, 10, 15))
+        near_line = pallet.lot_line_ids.filtered(lambda lot: lot.expiry_date == date(2026, 10, 15))
         with self.assertRaises(ValidationError):
             near_line.write({"residual_carton_qty": 0})
 
@@ -748,7 +748,7 @@ class TestPalletOpen(TransactionCase):
     def test_lot_line_sum_cannot_be_bypassed_by_context(self):
         _product, pallet = self._two_lot_pallet("Article Contournement")
         line = pallet.lot_line_ids.filtered(
-            lambda l: l.expiry_date == date(2026, 10, 15)
+            lambda lot: lot.expiry_date == date(2026, 10, 15)
         )
 
         with self.assertRaises(ValidationError), self.env.cr.savepoint():
@@ -778,7 +778,7 @@ class TestPalletOpen(TransactionCase):
     def test_lot_line_unlink_breaking_sum_is_refused(self):
         _product, pallet = self._two_lot_pallet("Article Suppression Somme")
         line = pallet.lot_line_ids.filtered(
-            lambda l: l.expiry_date == date(2026, 10, 15)
+            lambda lot: lot.expiry_date == date(2026, 10, 15)
         )
 
         with self.assertRaises(ValidationError), self.env.cr.savepoint():

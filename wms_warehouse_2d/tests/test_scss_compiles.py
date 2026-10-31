@@ -23,7 +23,11 @@ REPO = os.path.dirname(
 
 class TestScssCompiles(TransactionCase):
     def test_every_wms_stylesheet_compiles(self):
-        sheets = sorted(glob.glob(os.path.join(REPO, "wms_*", "static", "src", "**", "*.scss"), recursive=True))
+        sheets = sorted(
+            glob.glob(
+                os.path.join(REPO, "wms_*", "static", "src", "**", "*.scss"), recursive=True
+            )
+        )
         self.assertTrue(sheets, "aucune feuille SCSS trouvée")
         failures = []
         for path in sheets:
@@ -31,5 +35,7 @@ class TestScssCompiles(TransactionCase):
                 try:
                     sass.compile(string=handle.read())
                 except sass.CompileError as error:
-                    failures.append("%s: %s" % (os.path.relpath(path, REPO), str(error).splitlines()[0]))
+                    failures.append(
+                        "%s: %s" % (os.path.relpath(path, REPO), str(error).splitlines()[0])
+                    )
         self.assertFalse(failures, "\n".join(failures))

@@ -62,7 +62,8 @@ class TestLateRule(TransactionCase):
     # 1. Non-régression : le comportement historique doit être préservé
     # ------------------------------------------------------------------
     # La règle par défaut (jour fixe 23) est la donnée du déploiement :
-    # test_fixed_day_23_is_the_default est dans la recette du déploiement. Ici, le jour fixe est toujours posé.
+    # test_fixed_day_23_is_the_default est dans la recette du déploiement. Ici, le jour fixe
+    # est toujours posé.
     def test_fixed_day_23_threshold_is_unchanged_every_month(self):
         """La règle historique disait « après le 23 » : réduit dès le 24.
 

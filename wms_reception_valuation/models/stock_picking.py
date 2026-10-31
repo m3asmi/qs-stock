@@ -346,8 +346,9 @@ class StockPicking(models.Model):
 
         Décision du 18 octobre 2026 : seul un responsable du stock peut
         supprimer une réception qui porte des palettes ; une réception sans
-        palette reste supprimable par un magasinier. Les palettes sont cherchées en superutilisateur :
-        une palette que l'utilisateur ne voit pas perd son lien tout autant.
+        palette reste supprimable par un magasinier. Les palettes sont cherchées
+        en superutilisateur : une palette que l'utilisateur ne voit pas perd son
+        lien tout autant.
         """
         Pallet = self.env["wms.pallet"]
         if Pallet._wms_may_change_reception_link():

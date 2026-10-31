@@ -381,7 +381,8 @@ class ContractLine(models.Model):
             )
         if not tariff:
             _logger.warning(
-                "wms_3pl_billing: no tariff config for line %s (contract %s, type %s) — returning 0",
+                "wms_3pl_billing: no tariff config for line %s (contract %s, type %s) "
+                "— returning 0",
                 line.id,
                 line.contract_id.name,
                 line.qty_type,
@@ -897,7 +898,7 @@ class ContractLine(models.Model):
             period_first_date, period_last_date, self.contract_id.company_id
         )
 
-        pallets =self.env["wms.pallet"].search(
+        pallets = self.env["wms.pallet"].search(
             [
                 ("owner_id", "=", owner.id),
                 ("company_id", "=", self.contract_id.company_id.id),

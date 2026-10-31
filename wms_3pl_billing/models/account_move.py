@@ -151,6 +151,7 @@ def _check_credit_cap_scope(env, scope):
     env.add_to_compute(Move._fields["x_wms_active_contract_period_key"], invoices)
     invoices.flush_recordset(["x_wms_active_contract_period_key"])
 
+
 # TASK-075 — les cinq codes d'articles de la facturation 3PL. Backés par les
 # product.product de data/wms_billing_products.xml (Resolved Decisions :
 # « les codes sont des produits, pas des chaînes de caractères ») ; cette

@@ -134,7 +134,12 @@ class TestReceptionListingImportSecurity(ReceptionListingCase):
 
     def test_workflow_and_line_state_are_server_managed(self):
         listing = self._import(
-            make_csv([["client_ref", "product_ref", "quantity", "lot"], ["C-SEC", "PA-001", 1, "LOT-SEC"]]),
+            make_csv(
+                [
+                    ["client_ref", "product_ref", "quantity", "lot"],
+                    ["C-SEC", "PA-001", 1, "LOT-SEC"],
+                ]
+            ),
             "security.csv",
         )
         line = listing.line_ids

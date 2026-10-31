@@ -1051,7 +1051,9 @@ class TestWmsPickingStrategy(TransactionCase):
         self.assertEqual(picking.state, "assigned")
         self.assertTrue(picking.wms_native_topup)
         self.assertTrue(self._topup_messages(picking, other))
-        self.assertFalse(self._topup_messages(picking, product), "l'article de la palette est couvert")
+        self.assertFalse(
+            self._topup_messages(picking, product), "l'article de la palette est couvert"
+        )
 
     def test_unreserved_article_is_not_flagged(self):
         """Odoo ne réserve rien pour un article non stocké : aucun complément."""

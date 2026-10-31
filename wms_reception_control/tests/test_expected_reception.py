@@ -128,7 +128,7 @@ class TestExpectedReception(ReceptionListingCase):
         _listing, picking, pallets = self._confirmed_listing()
         control = self._control(picking)
         short = self._pallet(pallets, "R1-2")
-        line = control.line_ids.filtered(lambda l: l.pallet_id == short)
+        line = control.line_ids.filtered(lambda control_line: control_line.pallet_id == short)
         with Form(control) as form, form.line_ids.edit(
             list(control.line_ids).index(line)
         ) as edit:
@@ -147,7 +147,7 @@ class TestExpectedReception(ReceptionListingCase):
         _listing, picking, pallets = self._confirmed_listing()
         control = self._control(picking)
         absent = self._pallet(pallets, "R1-3")
-        control.line_ids.filtered(lambda l: l.pallet_id == absent).unlink()
+        control.line_ids.filtered(lambda control_line: control_line.pallet_id == absent).unlink()
         self._validate(picking)
         self.assertEqual(picking.state, "done")
         self.assertFalse(
@@ -164,7 +164,7 @@ class TestExpectedReception(ReceptionListingCase):
         listing.wms_split_delivery = True
         control = self._control(picking)
         absent = self._pallet(pallets, "R1-3")
-        control.line_ids.filtered(lambda l: l.pallet_id == absent).unlink()
+        control.line_ids.filtered(lambda control_line: control_line.pallet_id == absent).unlink()
         self._validate(picking)
         self.assertEqual(len(picking.backorder_ids), 1)
         self.assertEqual(
@@ -185,7 +185,7 @@ class TestExpectedReception(ReceptionListingCase):
         listing, picking, pallets = self._confirmed_listing()
         control = self._control(picking)
         absent = self._pallet(pallets, "R1-3")
-        control.line_ids.filtered(lambda l: l.pallet_id == absent).unlink()
+        control.line_ids.filtered(lambda control_line: control_line.pallet_id == absent).unlink()
         self._validate(picking)
         self.assertEqual(absent.state, "cancelled")
         self.assertIn(absent.name, self._notes(listing))
@@ -217,7 +217,7 @@ class TestExpectedReception(ReceptionListingCase):
         listing.wms_split_delivery = True
         control = self._control(picking)
         absent = self._pallet(pallets, "R1-3")
-        control.line_ids.filtered(lambda l: l.pallet_id == absent).unlink()
+        control.line_ids.filtered(lambda control_line: control_line.pallet_id == absent).unlink()
         self._validate(picking)
         picking.backorder_ids.action_cancel()
         self.assertEqual(absent.state, "cancelled")
@@ -369,7 +369,10 @@ class TestExpectedReception(ReceptionListingCase):
         self._assert_one_pallet_keeps_the_lot_date(
             [
                 ["EX-A", "PA-001", "Produit A", 20, "PAL-EX-2", 60, "L-OLD", None, 400],
-                ["EX-B", "PA-001", "Produit A", 40, "PAL-EX-2", 60, "L-OLD", date(2027, 3, 31), 600],
+                [
+                    "EX-B", "PA-001", "Produit A", 40, "PAL-EX-2", 60, "L-OLD",
+                    date(2027, 3, 31), 600,
+                ],
             ]
         )
 
@@ -407,7 +410,10 @@ class TestExpectedReception(ReceptionListingCase):
     def test_dated_row_first_keeps_the_lot_date(self):
         self._assert_one_pallet_keeps_the_lot_date(
             [
-                ["EX-B", "PA-001", "Produit A", 40, "PAL-EX-2", 60, "L-OLD", date(2027, 3, 31), 600],
+                [
+                    "EX-B", "PA-001", "Produit A", 40, "PAL-EX-2", 60, "L-OLD",
+                    date(2027, 3, 31), 600,
+                ],
                 ["EX-A", "PA-001", "Produit A", 20, "PAL-EX-2", 60, "L-OLD", None, 400],
             ]
         )
@@ -530,7 +536,7 @@ class TestExpectedReception(ReceptionListingCase):
         listing.wms_split_delivery = True
         control = self._control(picking)
         absent = self._pallet(pallets, "R1-3")
-        control.line_ids.filtered(lambda l: l.pallet_id == absent).unlink()
+        control.line_ids.filtered(lambda control_line: control_line.pallet_id == absent).unlink()
         self._validate(picking)
         backorder = picking.backorder_ids
         self.assertEqual(backorder.wms_reception_listing_id, listing)
@@ -568,7 +574,7 @@ class TestExpectedReception(ReceptionListingCase):
         _listing, picking, pallets = self._confirmed_listing()
         control = self._control(picking)
         short = self._pallet(pallets, "R1-2")
-        line = control.line_ids.filtered(lambda l: l.pallet_id == short)
+        line = control.line_ids.filtered(lambda control_line: control_line.pallet_id == short)
         line.write({"carton_qty": 57})
         self.assertEqual(line.quantity, 57, "la quantité suit les cartons, hors formulaire")
         self._validate(picking)
@@ -627,7 +633,7 @@ class TestExpectedReception(ReceptionListingCase):
         picking = listing.picking_id
         control = self._control(picking)
         control.line_ids.filtered(
-            lambda l: l.pallet_id.client_ref in ("R1-S2", "R1-S3")
+            lambda control_line: control_line.pallet_id.client_ref in ("R1-S2", "R1-S3")
         ).unlink()
         self._validate(picking)
         backorder = picking.backorder_ids

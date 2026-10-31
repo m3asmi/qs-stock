@@ -277,7 +277,9 @@ class TestPrefilledFromListing(DerivedValuesCase):
     def test_an_unchanged_prefill_is_not_a_gap(self):
         picking, listing, first, _second = self._setup_listing()
         # Une palette mono-lot : le rapprochement ne doit rien signaler.
-        listing.line_ids.filtered(lambda l: l.pallet_id != first).with_context(
+        listing.line_ids.filtered(
+            lambda listing_line: listing_line.pallet_id != first
+        ).with_context(
             **{LISTING_SERVER_GUARD_CONTEXT_KEY: LISTING_SERVER_GUARD}
         ).unlink()
         form = Form(self.env["wms.reception.control"])
@@ -339,7 +341,9 @@ class TestBlindReception(DerivedValuesCase):
 
     def _blind_listing(self):
         picking, listing, first, _second = self._setup_listing()
-        listing.line_ids.filtered(lambda l: l.pallet_id != first).with_context(
+        listing.line_ids.filtered(
+            lambda listing_line: listing_line.pallet_id != first
+        ).with_context(
             **{LISTING_SERVER_GUARD_CONTEXT_KEY: LISTING_SERVER_GUARD}
         ).unlink()
         self.owner.wms_blind_reception = True
@@ -561,7 +565,9 @@ class TestQuantityAgainstCartons(DerivedValuesCase):
 
     def _single_pallet_sheet(self):
         picking, listing, first, _second = self._setup_listing()
-        listing.line_ids.filtered(lambda l: l.pallet_id != first).with_context(
+        listing.line_ids.filtered(
+            lambda listing_line: listing_line.pallet_id != first
+        ).with_context(
             **{LISTING_SERVER_GUARD_CONTEXT_KEY: LISTING_SERVER_GUARD}
         ).unlink()
         return self._sheet(picking)

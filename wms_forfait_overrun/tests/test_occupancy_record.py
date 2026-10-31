@@ -94,7 +94,7 @@ class TestWmsOccupancyRecordBase(TransactionCase):
         return owner, contract, tariff
 
     def _create_stored_pallets(self, owner, count, start_dt,
-                                declared_value=100.0, step_seconds=1):
+                               declared_value=100.0, step_seconds=1):
         """Crée `count` palettes stockées pour `owner`.
 
         reception_datetime strictement croissante ; le recordset retourné
@@ -201,7 +201,7 @@ class TestOccupancyEvidenceSecurity(TestWmsOccupancyRecordBase):
                 "forfait_threshold": 10.0,
             }
         ).action_validate()
-        reading =self.Occupancy.sudo()._ensure_reading(
+        reading = self.Occupancy.sudo()._ensure_reading(
             owner, contract, datetime(2026, 5, 1)
         )
         self.assertEqual(reading.company_id, other_company)
@@ -509,7 +509,7 @@ class TestOccupancyImmutability(TestWmsOccupancyRecordBase):
         l'historique (option 1 de D-2).
         """
         owner, contract, _tariff = self._make_owner_with_forfait("Client Suppression", 5.0)
-        pallets = self._create_stored_pallets(owner, 8, datetime(2026, 6, 1, 8, 0, 0))
+        self._create_stored_pallets(owner, 8, datetime(2026, 6, 1, 8, 0, 0))
         reading = self.Occupancy._ensure_reading(
             owner, contract, datetime(2026, 6, 1, 10, 0, 0)
         )

@@ -26,11 +26,6 @@ from odoo.addons.wms_stock_snapshot.models.wms_stock_snapshot import (
 
 from .common_received_pallets import create_received_pallets
 
-try:
-    from odoo.addons.account.tests.common import AccountTestCommon
-except ImportError:
-    AccountTestCommon = common.TransactionCase
-
 
 def _wms_category_vals(env):
     """Catégorie ONSSA, uniquement là où le champ existe.

@@ -141,7 +141,11 @@ class TestQuarantineZone(TestWmsRelayZoneBase):
     def test_a_move_inside_the_zone_stays_allowed(self):
         pallet, package = self._quarantined()
         cell = self.env["stock.location"].create(
-            {"name": "Cellule quarantaine", "usage": "internal", "location_id": self.quarantaine.id}
+            {
+                "name": "Cellule quarantaine",
+                "usage": "internal",
+                "location_id": self.quarantaine.id,
+            }
         )
         picking = self._internal(self.quarantaine, cell, 10.0)
         self.assertEqual(picking.move_ids.state, "assigned")

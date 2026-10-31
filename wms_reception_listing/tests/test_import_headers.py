@@ -16,7 +16,9 @@ class TestImportHeaders(ReceptionListingCase):
         return self.env["wms.reception.listing.import"]
 
     def test_normalisation_ignores_case_accents_separators_and_apostrophes(self):
-        self.assertEqual(normalize_header(" Référence_palette-Client "), "reference palette client")
+        self.assertEqual(
+            normalize_header(" Référence_palette-Client "), "reference palette client"
+        )
         self.assertEqual(normalize_header("Date d’Entrée"), normalize_header("date d'entree"))
         # The apostrophe is a separator like the others, not a character to match.
         self.assertEqual(normalize_header("date d'entrée"), "date d entree")

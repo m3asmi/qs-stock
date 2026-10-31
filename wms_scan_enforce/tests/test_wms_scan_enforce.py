@@ -437,7 +437,8 @@ class TestWmsScanEnforce(TransactionCase):
         )
 
     def test_flow_002_create_other_code_type_born_unarmed(self):
-        """FLOW-002 : un type d'opération d'un autre code créé après la mise à jour naît désarmé."""
+        """FLOW-002 : un type d'opération d'un autre code créé après la mise à jour naît
+        désarmé."""
         new_type = self.env["stock.picking.type"].create(
             {
                 "name": "Test Flow 002 In",

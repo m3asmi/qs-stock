@@ -66,6 +66,14 @@ class TestExitPalletScanRequired(OutboundRequestCase):
 
     def _outgoing_picking(self):
         """Une sortie de 70 cartons : les palettes P et Q y sont réservées."""
+        picking = self._exit(70)
+        self.assertEqual(
+            picking.move_line_ids.package_id,
+            self.pallet_p.package_id | self.pallet_q.package_id,
+        )
+        return picking
+
+    def _exit(self, cartons):
         picking = self.env["stock.picking"].create(
             {
                 "picking_type_id": self.picking_type_out.id,
@@ -77,7 +85,7 @@ class TestExitPalletScanRequired(OutboundRequestCase):
                     Command.create(
                         {
                             "product_id": self.product.id,
-                            "product_uom_qty": 70,
+                            "product_uom_qty": cartons,
                             "uom_id": self.product.uom_id.id,
                             "location_id": self.stock.id,
                             "location_dest_id": self.customer_loc.id,
@@ -88,10 +96,6 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         )
         picking.action_confirm()
         picking.action_assign()
-        self.assertEqual(
-            picking.move_line_ids.package_id,
-            self.pallet_p.package_id | self.pallet_q.package_id,
-        )
         return picking
 
     def _screen(self, action):
@@ -208,15 +212,18 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         self.assertTrue(self._confirm(screen, 40), screen.message)
         self.assertEqual(self._counted(picking)[self.pallet_p.package_id], (True, 40))
 
-    def _batch_screen(self, picking):
-        """L'écran de scan d'un lot de transferts (guide C.4). Le modèle du lot
-        est dans ``stock`` : c'est le module de son écran de scan qui décide."""
+    def _batch(self, pickings):
+        """Un lot de transferts, scanné sur son écran (guide C.4). Le modèle du
+        lot est dans ``stock`` : c'est le module de son écran de scan qui
+        décide."""
         module = self.env["ir.module.module"]._get("stock_barcodes_picking_batch")
         if module.state != "installed":
             self.skipTest("stock_barcodes_picking_batch n'est pas installé")
-        batch = self.env["stock.picking.batch"].create(
-            {"picking_ids": [Command.set(picking.ids)]}
+        return self.env["stock.picking.batch"].create(
+            {"picking_ids": [Command.set(pickings.ids)]}
         )
+
+    def _batch_screen(self, batch):
         screen = self._screen(batch.with_user(self.picker).action_barcode_scan())
         self.assertFalse(screen.picking_id)
         return screen
@@ -225,7 +232,7 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         """L'écran d'un lot de transferts n'a pas de bon : il suit les sorties
         de son lot."""
         picking = self._outgoing_picking()
-        screen = self._batch_screen(picking)
+        screen = self._batch_screen(self._batch(picking))
         before = self._counted(picking)
         self._choose_by_hand(screen, self.pallet_p)
         self._assert_refused(picking, screen, self._confirm(screen, 40), before)
@@ -235,7 +242,7 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         seul lot candidat, et la palette choisie à la main n'y passe pas
         (relecture du 31 octobre 2026)."""
         picking = self._outgoing_picking()
-        screen = self._batch_screen(picking)
+        screen = self._batch_screen(self._batch(picking))
         screen.candidate_picking_batch_ids.with_context(
             wiz_barcode_id=screen.id
         ).action_unlock_picking_batch()
@@ -248,3 +255,29 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         self.assertFalse(screen.picking_batch_id)
         self.assertEqual(screen._wms_exit_pickings(), picking)
         self._assert_refused(picking, screen, self._confirm(screen, 40), before)
+
+    def test_plus_n_on_a_mixed_batch_counts_no_pallet_chosen_by_hand(self):
+        """Un responsable passe sur un type interne un bon déjà dans le lot de
+        la sortie armée : Odoo ne revérifie le lot qu'à l'ajout d'un bon.
+        « + N » juge alors comme la confirmation, sur tous les bons du lot : la
+        palette du bon interne, choisie à la main, n'est comptée sur aucune
+        ligne (relecture du 31 octobre 2026)."""
+        picking = self._outgoing_picking()
+        pallet_r = self._make_owned_pallet(20, "R20")
+        internal = self._exit(20)
+        self.assertEqual(internal.move_line_ids.package_id, pallet_r.package_id)
+        batch = self._batch(picking | internal)
+        internal.picking_type_id = self.picking_type_out.warehouse_id.int_type_id
+        self.assertFalse(internal.picking_type_id.wms_scan_required)
+        screen = self._batch_screen(batch)
+        before = self._counted(picking | internal)
+        self._choose_by_hand(screen, pallet_r)
+        todo = screen.todo_line_ids.filtered(
+            lambda line: internal
+            in (line.stock_move_ids | line.line_ids.move_id).picking_id
+        )
+        self.assertEqual(len(todo), 1)
+        with self.assertRaises(UserError) as refusal:
+            todo.operation_quantities()
+        self.assertEqual(refusal.exception.args[0], PLUS_N_REFUSAL)
+        self.assertEqual(self._counted(picking | internal), before)

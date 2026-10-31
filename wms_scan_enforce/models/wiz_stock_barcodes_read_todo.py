@@ -12,10 +12,9 @@ class WizStockBarcodesReadTodo(models.TransientModel):
         refuse : pas de palette lue sur l'écran, aucune ligne de cette palette,
         ou sa ligne déjà comptée. ``stock_barcodes`` n'avertirait que d'un manque
         de stock ; le refus dit quoi faire, et rien n'est écrit."""
-        moves = self.stock_move_ids | self.line_ids.move_id
-        if not any(map(self._wms_pallet_scan_required, moves.picking_id)):
+        if not self._wms_screen_scan_required():
             return super().operation_quantities()
-        lines = moves.move_line_ids
+        lines = (self.stock_move_ids | self.line_ids.move_id).move_line_ids
         before = [(line.barcode_scanned, line.quantity) for line in lines]
         res = super().operation_quantities()
         if before == [(line.barcode_scanned, line.quantity) for line in lines]:
@@ -35,12 +34,21 @@ class WizStockBarcodesReadTodo(models.TransientModel):
         la main, elle ne compte pas (décision de Rachid du 30 octobre 2026).
         """
         lines = super()._get_operation_quantities_lines()
+        if not self._wms_screen_scan_required():
+            return lines
         wizard = self.wiz_barcode_id
         pallet = wizard.package_id & wizard.wms_scanned_package_id
-        return lines.filtered(
-            lambda line: not self._wms_pallet_scan_required(line.picking_id)
-            or (pallet and line.package_id == pallet)
-        )
+        return lines.filtered(lambda line: pallet and line.package_id == pallet)
+
+    def _wms_screen_scan_required(self):
+        """La carte est sous le scan bloquant dès qu'un bon de ses mouvements ou
+        de l'écran l'est, comme la confirmation, qui juge l'écran entier
+        (``_wms_exit_pickings``) : sur un lot où un responsable a passé un bon
+        sur un type non armé, une palette choisie à la main n'est comptée sur
+        aucune ligne."""
+        moves = self.stock_move_ids | self.line_ids.move_id
+        pickings = moves.picking_id | self.wiz_barcode_id._wms_exit_pickings()
+        return any(map(self._wms_pallet_scan_required, pickings))
 
     def _wms_pallet_scan_required(self, picking):
         """Le bon sort sous le scan bloquant : sortie d'un type armé dans une

@@ -319,9 +319,77 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             )
         return res
 
+    def _wms_follow_other_pallet(self):
+        """Une sortie bloquante : l'écran suit la palette scannée sur une autre
+        position (recette MKZ du 31 octobre 2026).
+
+        L'écran guidé ne cherche la palette qu'à l'emplacement de la ligne, et
+        une position du plan n'a pas de code-barres : sans cela, l'échange de
+        palette décidé le 11 octobre 2026 ne vaudrait qu'à la même position.
+        """
+        picking = self.picking_id
+        picking_type = picking.picking_type_id
+        if (
+            self.manual_entry
+            or picking_type.code != "outgoing"
+            or not picking_type.wms_scan_required
+        ):
+            return
+        quants = self.env["stock.quant"].search(
+            [
+                ("package_id.name", "=", self.barcode),
+                ("quantity", ">", 0.0),
+                ("location_id.usage", "=", "internal"),
+            ]
+        )
+        location = quants.location_id
+        if len(location) != 1 or not self._wms_in_exit_source(location):
+            return
+        # Une palette du bon aussi : retour à la réservée après une autre palette,
+        # et la confirmation contrôle encore la ligne guidée. Sinon, une palette
+        # libre seulement : celle d'un autre bon n'est pas à échanger.
+        if quants.package_id in picking.move_line_ids.package_id or (
+            quants.product_id & picking.move_ids.product_id
+            and not any(quants.mapped("reserved_quantity"))
+        ):
+            self.location_id = location
+
+    def _wms_in_exit_source(self, location):
+        source = self.picking_id.location_id
+        return bool(source) and location.parent_path.startswith(source.parent_path)
+
+    def _wms_swap_location(self):
+        """L'emplacement où est la palette échangée, dans la source du bon ;
+        jamais celui de l'écran, que le client peut écrire."""
+        if not self._wms_swap_reserved_packages():
+            return self.env["stock.location"]
+        location = (
+            self.package_id.sudo()
+            .quant_ids.filtered(lambda quant: quant.quantity > 0)
+            .location_id
+        )
+        if len(location) == 1 and self._wms_in_exit_source(location):
+            return location
+        return self.env["stock.location"]
+
+    def _check_guided_values(self):
+        location = self._wms_swap_location()
+        if not location:
+            return super()._check_guided_values()
+        # Le temps du contrôle seulement : une confirmation refusée laisse la
+        # ligne guidée, et la palette réservée reste atteignable.
+        guided = self.guided_location_id
+        self.guided_location_id = location
+        res = super()._check_guided_values()
+        self.guided_location_id = guided
+        return res
+
     def process_barcode_package_id(self):
         before = {name: self[name] for name in _QUANT_SCAN_FIELDS}
+        self._wms_follow_other_pallet()
         res = super().process_barcode_package_id()
+        if not res:
+            self.location_id = before["location_id"]
         # La palette d'un autre client est refusée dès le scan, et rien n'en
         # reste sur l'écran : son client y filtrerait la recherche des palettes
         # suivantes (``stock_barcodes``). La confirmation la refuse encore, sur

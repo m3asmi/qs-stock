@@ -326,7 +326,6 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         L'écran guidé ne cherche la palette qu'à l'emplacement de la ligne, et
         une position du plan n'a pas de code-barres : sans cela, l'échange de
         palette décidé le 11 octobre 2026 ne vaudrait qu'à la même position.
-        Une palette déjà sur le bon reste guidée par sa ligne.
         """
         picking = self.picking_id
         picking_type = picking.picking_type_id
@@ -346,11 +345,12 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         location = quants.location_id
         if len(location) != 1 or not self._wms_in_exit_source(location):
             return
-        if quants.package_id in picking.move_line_ids.package_id:
-            # Retour à la palette réservée après une autre palette.
-            if location == self.guided_location_id:
-                self.location_id = location
-        elif quants.product_id & picking.move_ids.product_id:
+        # Une palette du bon aussi : retour à la réservée après une autre palette,
+        # et la confirmation contrôle encore la ligne guidée.
+        if (
+            quants.package_id in picking.move_line_ids.package_id
+            or quants.product_id & picking.move_ids.product_id
+        ):
             self.location_id = location
 
     def _wms_in_exit_source(self, location):

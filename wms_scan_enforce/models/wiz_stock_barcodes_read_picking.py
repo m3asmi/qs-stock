@@ -344,24 +344,44 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             ]
         )
         location = quants.location_id
-        if (
-            len(location) == 1
-            and location.parent_path.startswith(picking.location_id.parent_path)
-            and quants.package_id not in picking.move_line_ids.package_id
-            and quants.product_id & picking.move_ids.product_id
-        ):
+        if len(location) != 1 or not self._wms_in_exit_source(location):
+            return
+        if quants.package_id in picking.move_line_ids.package_id:
+            # Retour à la palette réservée après une autre palette.
+            if location == self.guided_location_id:
+                self.location_id = location
+        elif quants.product_id & picking.move_ids.product_id:
             self.location_id = location
 
+    def _wms_in_exit_source(self, location):
+        source = self.picking_id.location_id
+        return bool(source) and location.parent_path.startswith(source.parent_path)
+
+    def _wms_swap_location(self):
+        """L'emplacement où est la palette échangée, dans la source du bon ;
+        jamais celui de l'écran, que le client peut écrire."""
+        if not self._wms_swap_reserved_packages():
+            return self.env["stock.location"]
+        location = (
+            self.package_id.sudo()
+            .quant_ids.filtered(lambda quant: quant.quantity > 0)
+            .location_id
+        )
+        if len(location) == 1 and self._wms_in_exit_source(location):
+            return location
+        return self.env["stock.location"]
+
     def _check_guided_values(self):
-        # Le motif de l'échange vaut pour l'emplacement où est la palette prise,
-        # jamais pour celui de l'écran, que le client peut écrire.
-        if self._wms_swap_reserved_packages():
-            location = self.package_id.sudo().quant_ids.filtered(
-                lambda quant: quant.quantity > 0
-            ).location_id
-            if len(location) == 1:
-                self.guided_location_id = location
-        return super()._check_guided_values()
+        location = self._wms_swap_location()
+        if not location:
+            return super()._check_guided_values()
+        # Le temps du contrôle seulement : une confirmation refusée laisse la
+        # ligne guidée, et la palette réservée reste atteignable.
+        guided = self.guided_location_id
+        self.guided_location_id = location
+        res = super()._check_guided_values()
+        self.guided_location_id = guided
+        return res
 
     def process_barcode_package_id(self):
         before = {name: self[name] for name in _QUANT_SCAN_FIELDS}

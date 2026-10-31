@@ -153,6 +153,38 @@ class TestPalletSwapReason(OutboundRequestCase):
         self.assertFalse(screen.action_confirm())
         self.assertNotIn(other, picking.move_line_ids.package_id)
 
+    def test_a_pallet_outside_the_delivery_source_is_not_swapped(self):
+        picking = self._outgoing_picking()
+        _reserved, other = self._reserved_and_other(picking)
+        outside = self.env["stock.location"].create(
+            {
+                "name": "Hors de la source du bon",
+                "location_id": picking.location_id.location_id.id,
+                "usage": "internal",
+            }
+        )
+        other.quant_ids.sudo().write({"location_id": outside.id})
+        screen = self._scan_screen(picking)
+        screen.location_id = outside
+        self._scan(screen, other, 10)
+        screen.wms_swap_reason = "Palette réservée inaccessible"
+        self.assertFalse(screen.action_confirm())
+        self.assertNotIn(other, picking.move_line_ids.package_id)
+
+    def test_the_reserved_pallet_stays_reachable_after_another_one(self):
+        picking = self._outgoing_picking()
+        reserved, other = self._reserved_and_other(picking)
+        position = self._moved_to_another_position(other)
+        screen = self._scan_screen(picking)
+        location = screen.location_id
+        self._scan(screen, other, 10)
+        self.assertEqual(screen.location_id, position)
+        self.assertFalse(screen.action_confirm(), "sans motif")
+        self._scan(screen, reserved, 10)
+        self.assertEqual(screen.location_id, location)
+        self.assertFalse(screen.wms_swap_required)
+        self.assertTrue(screen.action_confirm(), screen.message)
+
     def test_a_pallet_of_another_article_does_not_move_the_screen(self):
         picking = self._outgoing_picking()
         other = self.four_pallets[0].package_id

@@ -383,15 +383,21 @@ class TestWmsStockSnapshotUniqueness(TransactionCase):
         with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(self._vals())
         with self.assertRaises(IntegrityError):
             with mute_logger("odoo.sql_db"):
-                with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(self._vals())
+                with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(
+                    self._vals()
+                )
                 self.env.cr.flush()
 
     def test_duplicate_with_same_lot_is_refused(self):
         """Deux lignes identiques portant le même lot doivent être refusées."""
-        with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(self._vals(lot_id=self.lot.id))
+        with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(
+            self._vals(lot_id=self.lot.id)
+        )
         with self.assertRaises(IntegrityError):
             with mute_logger("odoo.sql_db"):
-                with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(self._vals(lot_id=self.lot.id))
+                with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(
+                    self._vals(lot_id=self.lot.id)
+                )
                 self.env.cr.flush()
 
     def test_distinct_lot_is_accepted(self):
@@ -399,14 +405,20 @@ class TestWmsStockSnapshotUniqueness(TransactionCase):
         other = self.env["stock.lot"].create(
             {"name": "LOT-UNIQ-002", "product_id": self.product.id}
         )
-        first = with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(self._vals(lot_id=self.lot.id))
-        second = with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(self._vals(lot_id=other.id))
+        first = with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(
+            self._vals(lot_id=self.lot.id)
+        )
+        second = with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(
+            self._vals(lot_id=other.id)
+        )
         self.env.cr.flush()
         self.assertNotEqual(first.id, second.id)
 
     def test_distinct_date_is_accepted(self):
         """Une date distincte reste acceptée."""
-        first = with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(self._vals())
+        first = with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(
+            self._vals()
+        )
         second = with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(
             self._vals(date=fields.Date.today() - timedelta(days=1))
         )
@@ -495,8 +507,12 @@ class TestWmsStockSnapshotUniqueness(TransactionCase):
 
     def _assert_pair_accepted(self, first_vals, second_vals):
         """Deux lignes ne différant que par un champ de la clé doivent coexister."""
-        first = with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(first_vals)
-        second = with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(second_vals)
+        first = with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(
+            first_vals
+        )
+        second = with_snapshot_creation_capability(self.env["wms.stock.snapshot"]).create(
+            second_vals
+        )
         self.env.cr.flush()
         self.assertNotEqual(first.id, second.id)
 
@@ -514,7 +530,10 @@ class TestWmsStockSnapshotTask019(SnapshotFixtureMixin, TransactionCase):
 
     def setUp(self):
         super().setUp()
-        if type(self) is TestWmsStockSnapshotTask019 and self._testMethodName in self._NEEDS_BILLING:
+        if (
+            type(self) is TestWmsStockSnapshotTask019
+            and self._testMethodName in self._NEEDS_BILLING
+        ):
             self.skipTest("rejoué en post_install")
 
     """TASK-019 : snapshot quotidien + rétention, e-mail DLC réel, alerte de seuil."""
@@ -765,7 +784,9 @@ class TestWmsStockSnapshotTask019(SnapshotFixtureMixin, TransactionCase):
 
     def test_threshold_alert_skipped_without_billing_module(self):
         if "wms.tariff.config" in self.env:
-            self.skipTest("wms_3pl_billing installé : le repli sans modèle tarifaire n'est pas exerçable")
+            self.skipTest(
+                "wms_3pl_billing installé : le repli sans modèle tarifaire n'est pas exerçable"
+            )
         self.assertEqual(self.Snapshot._forfait_thresholds(), {})
         self.assertEqual(self.Snapshot.action_run_threshold_alert(), 0)
 
@@ -1157,8 +1178,12 @@ class TestWmsSnapshotTypeIsPartOfIdentity(SnapshotFixtureMixin, TransactionCase)
             "product_id": self.product.id,
             "qty": 1.0,
         }
-        with_snapshot_creation_capability(self.Snapshot).create(dict(common, snapshot_type="daily"))
-        with_snapshot_creation_capability(self.Snapshot).create(dict(common, snapshot_type="monthly"))
+        with_snapshot_creation_capability(self.Snapshot).create(
+            dict(common, snapshot_type="daily")
+        )
+        with_snapshot_creation_capability(self.Snapshot).create(
+            dict(common, snapshot_type="monthly")
+        )
 
         self.Snapshot._prune_daily_snapshots()
 
@@ -1205,7 +1230,9 @@ class TestWmsSnapshotTypeIsPartOfIdentity(SnapshotFixtureMixin, TransactionCase)
             "snapshot_type": "monthly",
         }
         first = with_snapshot_creation_capability(self.Snapshot).create(vals)
-        second = with_snapshot_creation_capability(self.Snapshot).create(dict(vals, company_id=other.id))
+        second = with_snapshot_creation_capability(self.Snapshot).create(
+            dict(vals, company_id=other.id)
+        )
 
         self.assertNotEqual(first.company_id, second.company_id)
         self.assertEqual(len(self._rows(day, "monthly")), 2)

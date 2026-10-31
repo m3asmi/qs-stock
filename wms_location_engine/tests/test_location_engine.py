@@ -17,7 +17,6 @@ particular its Compatibility matrix enforcement per ONSSA category.
 """
 from types import SimpleNamespace
 
-from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
 
 from odoo.addons.wms_zone_constraint.tests.common import (

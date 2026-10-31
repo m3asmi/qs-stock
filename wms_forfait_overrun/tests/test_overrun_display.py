@@ -221,4 +221,3 @@ class TestOverrunDeferralNotice(TestWmsOverrunEpisodeBase):
             .replace("(wms.occupancy.record.action_backfill_occupancy)", "")
             .replace(" (UTC)", ""),
         )
-

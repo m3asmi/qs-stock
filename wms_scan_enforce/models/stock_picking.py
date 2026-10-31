@@ -500,7 +500,8 @@ class StockPicking(models.Model):
         sauf, pour qui n'est pas responsable de stock, quand une palette annoncée
         du même article est comptée en deçà du listing
         (``_wms_short_announced_pallets``) : la validation sans son scan est
-        alors refusée en nommant l'article et la palette annoncée. Les points de contrôle manutentionnaire et réceptionniste ne concernent
+        alors refusée en nommant l'article et la palette annoncée. Les points
+        de contrôle manutentionnaire et réceptionniste ne concernent
         que la sortie. Hors société logistique 3PL, rien n'est exigé.
         """
         if not self.picking_type_id.wms_scan_required or not self.company_id.wms_3pl:

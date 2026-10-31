@@ -315,7 +315,7 @@ class TestDeclaredValueAggregate(TransactionCase):
 
     def test_button_validate_still_blocks_zero_declared_value(self):
         picking = self._picking(valeur_declaree=0.0)
-        move = self.env["stock.move"].create(
+        self.env["stock.move"].create(
             {
                 "picking_id": picking.id,
                 "product_id": self.product.id,

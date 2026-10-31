@@ -23,10 +23,12 @@ from odoo.tools import BinaryValue
 _DEFAULT_MAX_BYTES = 25 * 1024 * 1024  # 25 MB
 _MAX_FILE_BYTES = 25 * 1024 * 1024  # 25 MB
 
+
 # Nombre maximal d'octets d'une valeur base64 encodée représentant au plus
 # ``max_bytes`` d'octets décodés. Le '4 * ceil(n/3)' est le coût d'encodage
 # base64 ; le '+ 4' couvre la terminaison et l'éventuel padding.
-_B64_OF = lambda n: 4 * ((n + 2) // 3)
+def _B64_OF(n):
+    return 4 * ((n + 2) // 3)
 
 
 def get_max_bytes(env):

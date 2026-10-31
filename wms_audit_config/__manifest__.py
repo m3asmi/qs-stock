@@ -4,7 +4,9 @@
     "name": "Audit Config",
     "version": "20.0.2.2.0",
     "author": "Qamar Soft",
-    "summary": "Business-day boundary (00:00) and before/after audit trail on critical operations.",
+    "summary": (
+        "Business-day boundary (00:00) and before/after audit trail on critical operations."
+    ),
     "category": "Warehouse",
     # Le métier exige deux choses distinctes : une convention de clôture à 00:00 qui
     # conditionne l'arithmétique de facturation (INV-135), et un journal

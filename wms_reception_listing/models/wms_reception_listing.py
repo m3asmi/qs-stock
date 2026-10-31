@@ -308,9 +308,9 @@ class WmsReceptionListing(models.Model):
     def _compute_report_counters(self):
         for listing in self:
             lines = listing.line_ids
-            listing.imported_count = len(lines.filtered(lambda l: l.state == "imported"))
-            listing.rejected_count = len(lines.filtered(lambda l: l.state == "rejected"))
-            listing.valid_count = len(lines.filtered(lambda l: l.state == "valid"))
+            listing.imported_count = len(lines.filtered(lambda row: row.state == "imported"))
+            listing.rejected_count = len(lines.filtered(lambda row: row.state == "rejected"))
+            listing.valid_count = len(lines.filtered(lambda row: row.state == "valid"))
             # Raison préfixée par la catégorie lors du rejet (cf. wizard et
             # ``_check_valid_pallet_groups`` ci-dessous). Le préfixe est
             # toujours posé en dehors de ``_()`` — y compris pour
@@ -320,33 +320,33 @@ class WmsReceptionListing(models.Model):
             # (ex. « incohérent : » côté catalogue fr.po).
             listing.missing_data_count = len(
                 lines.filtered(
-                    lambda l: l.state == "rejected"
-                    and (l.rejection_reason or "").startswith("missing:")
+                    lambda row: row.state == "rejected"
+                    and (row.rejection_reason or "").startswith("missing:")
                 )
             )
             listing.duplicate_count = len(
                 lines.filtered(
-                    lambda l: l.state == "rejected"
-                    and (l.rejection_reason or "").startswith("duplicate:")
+                    lambda row: row.state == "rejected"
+                    and (row.rejection_reason or "").startswith("duplicate:")
                 )
             )
             listing.unknown_product_count = len(
                 lines.filtered(
-                    lambda l: l.state == "rejected"
-                    and (l.rejection_reason or "").startswith("unknown_product:")
+                    lambda row: row.state == "rejected"
+                    and (row.rejection_reason or "").startswith("unknown_product:")
                 )
             )
             listing.inconsistent_count = len(
                 lines.filtered(
-                    lambda l: l.state == "rejected"
-                    and (l.rejection_reason or "").startswith("inconsistent:")
+                    lambda row: row.state == "rejected"
+                    and (row.rejection_reason or "").startswith("inconsistent:")
                 )
             )
             listing.missing_dlc_count = len(
-                lines.filtered(lambda l: l.state in ("valid", "imported") and l.missing_dlc)
+                lines.filtered(lambda row: row.state in ("valid", "imported") and row.missing_dlc)
             )
             listing.missing_lot_count = len(
-                lines.filtered(lambda l: l.state in ("valid", "imported") and l.missing_lot)
+                lines.filtered(lambda row: row.state in ("valid", "imported") and row.missing_lot)
             )
 
     def _compute_pallet_count(self):
@@ -534,7 +534,7 @@ class WmsReceptionListing(models.Model):
                 )
                 % (self.name, self.state)
             )
-        if not self.line_ids.filtered(lambda l: l.state == "valid"):
+        if not self.line_ids.filtered(lambda row: row.state == "valid"):
             raise UserError(
                 _("Listing %s has no valid line to import.") % self.name
             )
@@ -550,7 +550,7 @@ class WmsReceptionListing(models.Model):
         # Lines are immutable once valid, but repeat the group safety check at
         # the materialisation boundary to protect against trusted server flows.
         self._check_valid_pallet_groups()
-        valid_lines = self.line_ids.filtered(lambda l: l.state == "valid")
+        valid_lines = self.line_ids.filtered(lambda row: row.state == "valid")
         valid_lines._lock_duplicate_keys()
         # Re-vérification des doublons (INV-053) — un autre listing a pu
         # être confirmé pendant que celui-ci attendait.
@@ -879,7 +879,7 @@ class WmsReceptionListing(models.Model):
             else:
                 groups_dict.setdefault(key, []).append(line)
         Line = self.env["wms.reception.listing.line"]
-        groups = [Line.browse([l.id for l in g]) for g in groups_dict.values()]
+        groups = [Line.browse([row.id for row in g]) for g in groups_dict.values()]
         for line in orphan:
             groups.append(Line.browse(line.id))
         return groups

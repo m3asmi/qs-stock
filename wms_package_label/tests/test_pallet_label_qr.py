@@ -260,7 +260,9 @@ class TestPalletLabelQrScan(TransactionCase):
                 cls.env["wms.zone.category"].create({"name": "QR scan", "code": "QR_SCAN"}).id
             )
         cls.product = cls.env["product.product"].create(product_vals)
-        cls.lot = cls.env["stock.lot"].create({"name": "QR-SCAN-LOT", "product_id": cls.product.id})
+        cls.lot = cls.env["stock.lot"].create(
+            {"name": "QR-SCAN-LOT", "product_id": cls.product.id}
+        )
         cls.package = cls.env["stock.package"].create({"name": "PAL-QR-SCAN"})
         cls.env["stock.quant"].create(
             {

@@ -393,7 +393,7 @@ class TestListingManualEntry(ReceptionListingCase):
         listing.action_requalify_rejected_lines()
         self.assertEqual(listing.rejected_count, 0)
         listing.action_confirm()
-        pallet = listing.line_ids.filtered(lambda l: l.pallet_ref == "PAL-ML").pallet_id
+        pallet = listing.line_ids.filtered(lambda row: row.pallet_ref == "PAL-ML").pallet_id
         self.assertEqual(len(pallet), 1)
         self.assertEqual(len(pallet.lot_line_ids), 2)
 

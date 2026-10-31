@@ -153,7 +153,7 @@ class TestReceptionMultiLotScan(OutboundRequestCase):
         lines = picking.move_ids.move_line_ids
         self.assertEqual(len(lines.move_id), 3, "une ligne en attente par mouvement")
         lines.write({"result_package_id": shared.id})
-        second_lot, (_name, qty) = self.lots[1], LOT_CARTONS[1]
+        second_lot, qty = self.lots[1], LOT_CARTONS[1][1]
         self._scan_lot(picking, shared, second_lot, qty)
         move = picking.move_ids.filtered(
             lambda move: move.wms_announced_lot_id == second_lot

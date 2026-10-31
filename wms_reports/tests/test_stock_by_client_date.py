@@ -119,7 +119,8 @@ class TestStockByClientDate(TransactionCase):
         self.assertEqual(no_date_qty, 10.0)
 
     def test_pdf_and_xlsx_share_same_data_path(self):
-        """PDF (_get_report_values) et XLSX (generate_xlsx_report) doivent voir la même quantité historique."""
+        """PDF (_get_report_values) et XLSX (generate_xlsx_report) doivent voir la même
+        quantité historique."""
         today = fields.Date.context_today(self.report_model)
         yesterday = today - timedelta(days=1)
 

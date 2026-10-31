@@ -68,7 +68,11 @@ class TestListingLineCompany(ReceptionListingCase):
         Line = self._guarded(self.env["wms.reception.listing.line"].with_user(self.operator_a))
         # À la création, la société passée ne l'emporte pas sur le listing.
         created = Line.create(
-            {"listing_id": self.listing_a.id, "client_ref": "CO-4", "company_id": self.company_b.id}
+            {
+                "listing_id": self.listing_a.id,
+                "client_ref": "CO-4",
+                "company_id": self.company_b.id,
+            }
         )
         created.invalidate_recordset(["company_id"])
         self.assertEqual(created.company_id, self.company_a)

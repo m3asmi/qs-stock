@@ -9,7 +9,7 @@ import unicodedata
 import zipfile
 from xml.etree.ElementTree import ParseError
 
-from odoo import _, api, fields, models
+from odoo import _, fields, models
 from odoo.exceptions import UserError
 
 from ..models.limits import check_file_size, get_max_bytes
@@ -227,7 +227,9 @@ class WmsReceptionListingImport(models.TransientModel):
         """Parse a supported file and clean up its listing on any import error."""
         listing = False
         try:
-            rows = self._read_xlsx(content, max_bytes) if ext == "xlsx" else self._read_csv(content)
+            rows = (
+                self._read_xlsx(content, max_bytes) if ext == "xlsx" else self._read_csv(content)
+            )
             header = next(rows, None)
             if header is None:
                 raise UserError(_("The file contains no row."))
@@ -504,7 +506,9 @@ class WmsReceptionListingImport(models.TransientModel):
             self._create_line_batch(line_vals)
 
         # Contrôle de cohérence multi-lignes (pallet_ref partagé, INV-064).
-        listing.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD})._check_valid_pallet_groups()
+        listing.with_context(
+            **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+        )._check_valid_pallet_groups()
 
     def _create_line_batch(self, vals_list):
         return self.env["wms.reception.listing.line"].with_context(

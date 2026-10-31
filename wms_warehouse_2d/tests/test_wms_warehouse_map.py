@@ -203,7 +203,7 @@ class TestWmsWarehouseMap(TransactionCase):
         # With owner filter: loc_a should have quant_count >= 1
         result = self.MapService.get_map_data(owner_id=self.owner.id)
         loc_a_data = next(
-            (l for l in result["locations"] if l["id"] == self.loc_a.id), None
+            (loc for loc in result["locations"] if loc["id"] == self.loc_a.id), None
         )
         self.assertIsNotNone(loc_a_data, "loc_a missing in filtered result")
         self.assertGreaterEqual(loc_a_data["quant_count"], 1)
@@ -235,7 +235,7 @@ class TestWmsWarehouseMap(TransactionCase):
         )
         result = self.MapService.get_map_data()
         loc_b_data = next(
-            (l for l in result["locations"] if l["id"] == self.loc_b.id), None
+            (loc for loc in result["locations"] if loc["id"] == self.loc_b.id), None
         )
         self.assertIsNotNone(loc_b_data)
         self.assertIsInstance(loc_b_data["top_products"], list)

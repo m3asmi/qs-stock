@@ -283,7 +283,7 @@ class TestListingFlow(ReceptionListingCase):
         listing = self._import_as_operator(rows)
         action = listing.action_open_rejected_lines()
         lines = self.op_env[action["res_model"]].search(action["domain"])
-        self.assertEqual(lines, listing.line_ids.filtered(lambda l: l.state == "rejected"))
+        self.assertEqual(lines, listing.line_ids.filtered(lambda row: row.state == "rejected"))
 
     def test_concurrent_edit_gets_a_readable_message(self):
         from unittest.mock import patch

@@ -4,7 +4,8 @@
 """Tests du module ``wms_relay_zone``.
 
 Couverture : les cinq types de zone relais, sur des zones créées par les
-tests (les cinq zones livrées sont la donnée de l'exploitant, vérifiée par la recette du déploiement), l'invariant INV-095 (une zone relais
+tests (les cinq zones livrées sont la donnée de l'exploitant, vérifiée par la
+recette du déploiement), l'invariant INV-095 (une zone relais
 n'est jamais un emplacement `bin` du moteur de proposition), l'invariant
 INV-096 (l'âge de résidence d'une palette en zone relais n'est jamais inconnu),
 la sortie de zone relais par un transfert ordinaire, et la revue quotidienne

@@ -14,7 +14,6 @@ from .common import ReceptionListingCase, make_csv as _make_csv, make_xlsx as _m
 class TestReceptionListing(ReceptionListingCase):
     """Import tolérant du Listing client."""
 
-
     # ------------------------------------------------------------------
     # INV-052 — DLC absente et lot absent : importés, jamais rejetés.
     # ------------------------------------------------------------------
@@ -31,7 +30,7 @@ class TestReceptionListing(ReceptionListingCase):
         ]
         listing = self._import(_make_xlsx(rows), "listing.xlsx")
         self.assertEqual(listing.rejected_count, 0)
-        valid = listing.line_ids.filtered(lambda l: l.state == "valid")
+        valid = listing.line_ids.filtered(lambda row: row.state == "valid")
         self.assertEqual(len(valid), 3)
         # 1re et 3e lignes : DLC absente. 2e et 3e : lot absent.
         dlc_missing = valid.filtered("missing_dlc")
@@ -59,7 +58,7 @@ class TestReceptionListing(ReceptionListingCase):
         ]
         listing = self._import(_make_xlsx(rows), "listing.xlsx")
         self.assertEqual(listing.duplicate_count, 1)
-        self.assertEqual(len(listing.line_ids.filtered(lambda l: l.state == "rejected")), 1)
+        self.assertEqual(len(listing.line_ids.filtered(lambda row: row.state == "rejected")), 1)
 
     # ------------------------------------------------------------------
     # INV-053 — doublon contre la base : rejeté.
@@ -129,7 +128,7 @@ class TestReceptionListing(ReceptionListingCase):
         ]
         listing = self._import(_make_xlsx(bad), "bad.xlsx")
         self.assertEqual(listing.rejected_count, 1)
-        rejected = listing.line_ids.filtered(lambda l: l.state == "rejected")
+        rejected = listing.line_ids.filtered(lambda row: row.state == "rejected")
         rejected.write({"product_ref": "PA-001"})
         listing.action_requalify_rejected_lines()
         self.assertEqual(rejected.state, "valid")
@@ -597,7 +596,10 @@ class TestReceptionListing(ReceptionListingCase):
         self.assertEqual(listing.valid_count, 0)
         self.assertEqual(listing.rejected_count, 5)
         self.assertTrue(
-            all("numeric value is invalid" in reason for reason in listing.line_ids.mapped("rejection_reason"))
+            all(
+                "numeric value is invalid" in reason
+                for reason in listing.line_ids.mapped("rejection_reason")
+            )
         )
         self.assertTrue(
             all(
@@ -803,7 +805,7 @@ class TestReceptionListing(ReceptionListingCase):
         self.assertFalse(self.env.company.wms_accept_multi_lot_pallet)
         listing = self._import(_make_csv(self._multi_lot_rows()), "multi_lot.csv")
 
-        rejected = listing.line_ids.filtered(lambda l: l.state == "rejected")
+        rejected = listing.line_ids.filtered(lambda row: row.state == "rejected")
         self.assertEqual(
             sorted(rejected.mapped("client_ref")), ["ML-1", "ML-2", "MU-1", "MU-2"]
         )
@@ -944,7 +946,7 @@ class TestReceptionListing(ReceptionListingCase):
         ]
         listing = self._import(_make_xlsx(rows), "disorder.xlsx")
         self.assertEqual(listing.valid_count, 1)
-        line = listing.line_ids.filtered(lambda l: l.state == "valid")
+        line = listing.line_ids.filtered(lambda row: row.state == "valid")
         self.assertEqual(line.client_ref, "C-1")
         self.assertEqual(line.product_id, self.product_a)
 

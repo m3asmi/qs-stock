@@ -54,7 +54,9 @@ class TestReportLabels(TransactionCase):
             lang="fr_FR"
         )
         values = report._get_report_values([], self.data)
-        self.assertEqual((values["period_from"], values["period_to"]), ("01/10/2026", "22/10/2026"))
+        self.assertEqual(
+            (values["period_from"], values["period_to"]), ("01/10/2026", "22/10/2026")
+        )
 
         buffer = io.BytesIO()
         workbook = xlsxwriter.Workbook(buffer, {"in_memory": True})

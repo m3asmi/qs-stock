@@ -4,7 +4,10 @@
     "name": "Stock Snapshot",
     "version": "20.0.2.4.0",
     "author": "Qamar Soft",
-    "summary": "Stock-at-a-date snapshots (monthly/daily with retention) + DLC/expiry email alerts and forfait threshold alerts for third-party-logistics owner stock billing.",
+    "summary": (
+        "Stock-at-a-date snapshots (monthly/daily with retention) + DLC/expiry email alerts "
+        "and forfait threshold alerts for third-party-logistics owner stock billing."
+    ),
     "category": "Inventory",
     # wms_pallet : l'alerte DLC lit la DLC des lignes de lot des palettes en
     # stock, et lance le contrôle de traçabilité manquante de ce module.

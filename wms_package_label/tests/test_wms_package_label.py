@@ -438,6 +438,7 @@ class TestWmsPackageLabelPrintOrder(_InstallSplit, TransactionCase):
         category = self.env["wms.zone.category"].create(
             {"name": "TASK-072 chamber integration category", "code": "TASK072-CAT"}
         )
+
         # Une chambre est un emplacement-zone : les positions naissent dessous
         # et leur appartenance se lit dans l'arbre (tâche 004).
         def _chamber(code, name):
@@ -1191,7 +1192,8 @@ class TestWmsPackageLabelInstitutionalBlock(_InstallSplit, TransactionCase):
 
 @tagged("post_install", "-at_install")
 class TestWmsPackageLabelPrintOrderPostInstall(TestWmsPackageLabelPrintOrder):
-    """The tests of TestWmsPackageLabelPrintOrder that need a module installed after wms_package_label."""
+    """The tests of TestWmsPackageLabelPrintOrder that need a module installed after
+    wms_package_label."""
 
     allow_inherited_tests_method = True
     _post_install_run = True
@@ -1200,7 +1202,8 @@ class TestWmsPackageLabelPrintOrderPostInstall(TestWmsPackageLabelPrintOrder):
 
 @tagged("post_install", "-at_install")
 class TestWmsLabelTemplateResolutionPostInstall(TestWmsLabelTemplateResolution):
-    """The tests of TestWmsLabelTemplateResolution that need a module installed after wms_package_label."""
+    """The tests of TestWmsLabelTemplateResolution that need a module installed after
+    wms_package_label."""
 
     allow_inherited_tests_method = True
     _post_install_run = True
@@ -1209,7 +1212,8 @@ class TestWmsLabelTemplateResolutionPostInstall(TestWmsLabelTemplateResolution):
 
 @tagged("post_install", "-at_install")
 class TestWmsPackageLabelInstitutionalBlockPostInstall(TestWmsPackageLabelInstitutionalBlock):
-    """The tests of TestWmsPackageLabelInstitutionalBlock that need a module installed after wms_package_label."""
+    """The tests of TestWmsPackageLabelInstitutionalBlock that need a module installed
+    after wms_package_label."""
 
     allow_inherited_tests_method = True
     _post_install_run = True

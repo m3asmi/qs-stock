@@ -294,7 +294,8 @@ class TestWmsQwebReports(TransactionCase):
         return picking
 
     def test_delivery_note_renders_html(self):
-        """BL render via _render_qweb_html must return non-empty HTML (catches field-path crashes)."""
+        """BL render via _render_qweb_html must return non-empty HTML (catches field-path
+        crashes)."""
         picking = self._make_picking_with_move_line(quantity=2.0)
         html, _mime = self.env["ir.actions.report"]._render_qweb_html(
             "wms_reports.report_wms_delivery_note", picking.ids
@@ -462,7 +463,6 @@ class TestWmsQwebReports(TransactionCase):
 
     def test_stock_renders_html_no_fr_fr_crash(self):
         """Stock report HTML render must not crash with Invalid language code (TASK-035)."""
-        installed_codes = {code for code, _ in self.env["res.lang"].get_installed()}
         # If fr_FR were used as doc_lang and it is inactive, this would raise QWebException.
         # The fix ensures report_lang is always active.
         wizard = self.env["wms.report.stock.wizard"].create(

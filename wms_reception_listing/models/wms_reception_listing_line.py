@@ -261,9 +261,9 @@ class WmsReceptionListingLine(models.Model):
             self._wms_check_listing_company(
                 self.env["wms.reception.listing"].browse(vals["listing_id"])
             )
-        if {"state", "pallet_id", "rejection_reason", "rejection_detail", "wms_warning"}.intersection(
-            vals
-        ) and not has_server_guard(self):
+        if {
+            "state", "pallet_id", "rejection_reason", "rejection_detail", "wms_warning"
+        }.intersection(vals) and not has_server_guard(self):
             raise AccessError(_("Listing line qualification and import state are server-managed."))
         # Une ligne importée ne change plus, sauf son annulation par le serveur
         # quand sa réception est annulée ; une ligne annulée ne change plus.
@@ -308,9 +308,9 @@ class WmsReceptionListingLine(models.Model):
                 listings |= self.env["wms.reception.listing"].browse(vals["listing_id"])
             listings._wms_lock_for_edit()
             if listings.filtered(lambda listing: listing.state != "analyzed"):
-                raise AccessError(
-                    _("A rejected listing line can only be corrected while its listing is analyzed.")
-                )
+                raise AccessError(_(
+                    "A rejected listing line can only be corrected while its listing is analyzed."
+                ))
         # Corriger une ligne en quarantaine ne peut pas y écrire un négatif.
         for field in self._negative_value_labels():
             if (vals.get(field) or 0) < 0:
@@ -478,7 +478,7 @@ class WmsReceptionListingLine(models.Model):
         confirmées (le listing source n'est qu'un index).
         """
         if lines is None:
-            lines = self.filtered(lambda l: l.state == "valid")
+            lines = self.filtered(lambda row: row.state == "valid")
         Line = self.env["wms.reception.listing.line"]
         conflicts = []
         for line in lines:

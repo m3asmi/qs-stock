@@ -153,7 +153,11 @@ class TestDashboardStockReportFigures(TransactionCase):
                     "carton_qty": 30,
                     "dimension_id": dimension.id,
                     "lot_line_ids": [
-                        (0, 0, {"lot_id": lot.id, "carton_qty": 30, "expiry_date": date(2027, 1, 31)})
+                        (
+                            0,
+                            0,
+                            {"lot_id": lot.id, "carton_qty": 30, "expiry_date": date(2027, 1, 31)},
+                        )
                     ],
                 },
                 {
@@ -163,7 +167,11 @@ class TestDashboardStockReportFigures(TransactionCase):
                     "dimension_id": dimension.id,
                     "package_id": package.id,
                     "lot_line_ids": [
-                        (0, 0, {"lot_id": lot.id, "carton_qty": 40, "expiry_date": date(2027, 1, 31)})
+                        (
+                            0,
+                            0,
+                            {"lot_id": lot.id, "carton_qty": 40, "expiry_date": date(2027, 1, 31)},
+                        )
                     ],
                 },
             ]

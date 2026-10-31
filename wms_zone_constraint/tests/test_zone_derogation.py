@@ -1043,7 +1043,9 @@ class TestZoneDerogationCompany(TestZoneDerogationBase):
         société A ne vise pas un emplacement de la société B."""
         env_ab = self.env(
             user=self.authorizer_ab,
-            context=dict(self.env.context, allowed_company_ids=(self.company_a | self.company_b).ids),
+            context=dict(
+                self.env.context, allowed_company_ids=(self.company_a | self.company_b).ids
+            ),
         )
         location_b = self._location_b()
         self.assertTrue(location_b)

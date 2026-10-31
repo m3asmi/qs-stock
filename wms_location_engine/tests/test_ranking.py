@@ -721,12 +721,6 @@ class TestLocationRanking(TransactionCase):
             extra_locs |= loc
         self.env.flush_all()
 
-        all_candidates = (
-            self.loc_r03_p05
-            | self.loc_r08_p01
-            | self.loc_r10_p05
-            | extra_locs
-        )
         after = _count_queries()
         self.assertEqual(
             baseline,

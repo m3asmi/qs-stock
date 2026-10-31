@@ -473,8 +473,6 @@ class WmsLocationEngine(models.AbstractModel):
         (neutre) et n'influencent pas l'ordre.
         """
         data = nbhd.get(loc.id)
-        product = pallet.product_id
-        product_abc = product.abc_classification if product else False
         crit = self._RANKING_CRITERIA_ENABLED
 
         # Tier 0 — Réservation contractuelle

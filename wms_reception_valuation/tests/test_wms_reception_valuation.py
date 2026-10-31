@@ -132,7 +132,8 @@ class TestWmsReceptionValuation(TransactionCase):
         self.company.wms_taux_assurance = 0.17
 
     def test_create_receipt_default_value_allowed(self):
-        """Creating an incoming picking with default wms_valeur_declaree=0 must succeed (draft state)."""
+        """Creating an incoming picking with default wms_valeur_declaree=0 must succeed
+        (draft state)."""
         # After fix: draft pickings are exempt from the constraint
         picking = self.env["stock.picking"].create(
             {

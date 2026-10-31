@@ -80,7 +80,8 @@ class QsLotRecallExposure(models.TransientModel):
                 exposure.line_ids = [Command.clear()]
         return res
 
-    def _qs_set_company(self):
+    # The super() below is write's: this method has no parent and returns nothing.
+    def _qs_set_company(self):  # pylint: disable=missing-return
         """The company the search runs in, as _qs_recall_exposure does."""
         company = self.location_id.company_id or self.env.company
         super(QsLotRecallExposure, self).write({"company_id": company.id})
@@ -91,6 +92,8 @@ class QsLotRecallExposure(models.TransientModel):
         caller's default_* keys: they would fill the fields a result line leaves empty
         (an exposure line has no partner, most of them) with records he may not read."""
         self.ensure_one()
+        # A dict replaces the context: `**` would keep the keys clean_context removes.
+        # pylint: disable-next=context-overridden
         return self.with_context(clean_context(self.env.context)).with_company(
             self.company_id
         )

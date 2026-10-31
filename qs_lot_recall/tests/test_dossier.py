@@ -371,7 +371,7 @@ class TestLotRecallDossier(LotRecallCommon):
         lots = (
             self.env["stock.lot"]
             .with_user(self.clerk)
-            .with_context(action["context"])
+            .with_context(**action["context"])
             .search(action["domain"])
         )
         self.assertEqual(

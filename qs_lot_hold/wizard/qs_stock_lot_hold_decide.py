@@ -17,6 +17,8 @@ class QsStockLotHoldDecide(models.TransientModel):
     def action_confirm(self):
         self.ensure_one()
         # The wizard's default_* keys must not reach the records it writes.
+        # A dict replaces the context: `**` would keep the keys clean_context removes.
+        # pylint: disable-next=context-overridden
         lot = self.lot_id.with_context(clean_context(self.env.context))
         lot._qs_decide(self.decision_type, self.reason)
         return {"type": "ir.actions.act_window_close"}

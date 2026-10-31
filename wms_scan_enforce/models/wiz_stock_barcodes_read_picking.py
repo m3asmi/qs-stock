@@ -311,13 +311,34 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # Rien à scanner à cette étape (la quantité, l'emplacement repris de la
         # tâche) : l'indication d'OCA, « Scanner » suivi d'une liste vide,
         # laissait l'opérateur sans consigne (recette MKZ du 29 octobre 2026).
-        if options and not options.filtered("to_scan"):
-            to_enter = options.filtered("required") or options
+        # À la sortie, rien non plus quand ce qui s'y scanne est déjà lu : la
+        # palette à deux lots dont la sortie n'entame qu'un lot laissait
+        # « Scanner Palette » sur la palette lue, et c'est le lot qui manque
+        # (recette du 31). Seule la sortie ouvre alors le champ du lot : un
+        # autre écran n'invite pas à saisir ce qu'il garde fermé.
+        to_scan = options.filtered("to_scan")
+        if self.picking_type_code == "outgoing":
+            to_scan = to_scan.filtered(self._wms_option_empty)
+        if options and not to_scan:
+            to_enter = (
+                options.filtered(
+                    lambda option: option.required and self._wms_option_empty(option)
+                )
+                or options.filtered("required")
+                or options
+            )
             self._set_messagge_info(
                 "info_page",
                 _("Enter %(names)s", names=", ".join(to_enter.mapped("name"))),
             )
         return res
+
+    def _wms_option_empty(self, option):
+        """L'option reste à remplir, comme l'étape d'OCA la juge : le lot d'un
+        article sans suivi n'en est jamais une (``action_show_step``)."""
+        if option.field_name == "lot_id" and not self.product_id.tracking:
+            return False
+        return not getattr(self, option.field_name, False)
 
     def _wms_follow_other_pallet(self):
         """Une sortie bloquante : l'écran suit la palette scannée sur une autre

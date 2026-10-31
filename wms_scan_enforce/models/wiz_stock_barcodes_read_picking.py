@@ -61,6 +61,10 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     client que celui du bon : elle est refusée dès le scan, quel que soit le
     motif (ségrégation 3PL, règle dure).
 
+    Sous le scan bloquant d'une sortie 3PL, la palette ne sort que lue d'un
+    code : choisie à la main en saisie manuelle, la confirmation la refuse
+    (décision de Rachid du 30 octobre 2026), comme le rangement.
+
     Au rangement armé, interne ou sur la réception, l'écran retient la palette
     et l'emplacement lus d'un code — jamais saisis — et la confirmation les
     note sur les lignes qu'elle prend, tant que ce sont encore la palette et la
@@ -218,6 +222,46 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         )
         return False
 
+    def _wms_exit_pickings(self):
+        """Les bons que la confirmation de l'écran peut prendre : le sien, ou
+        ceux de son lot de transferts (``stock_barcodes_picking_batch``, dont
+        l'écran n'a pas de bon).
+
+        Lot déverrouillé : ceux des lots où sont les mouvements candidats, parmi
+        lesquels la confirmation reprend le sien
+        (``_search_candidate_picking_batch``). Ce choix peut venir après
+        cette garde : un registre chargé pendant l'installation du module des
+        lots place sa vérification au-dessus de celle-ci."""
+        self.ensure_one()
+        if self.picking_id or "picking_batch_id" not in self._fields:
+            return self.picking_id
+        if self.picking_batch_id or self.picking_mode != "picking_batch":
+            return self.picking_batch_id.picking_ids
+        moves = self.env["stock.move"].search(self._prepare_stock_moves_domain())
+        return moves.picking_id.batch_id.picking_ids
+
+    def _wms_check_exit_pallet_scanned(self):
+        """``False``, et le refus affiché sur l'écran, quand la palette de
+        l'écran n'a pas été lue d'un code alors qu'un de ses bons sort sous le
+        scan bloquant d'une société 3PL : choisie à la main, elle ne sort pas.
+        Comme au rangement, un scan fait en saisie manuelle ne vaut pas
+        lecture."""
+        package = self.package_id
+        if not package or package == self.wms_scanned_package_id:
+            return True
+        required = self.env["wiz.stock.barcodes.read.todo"]._wms_pallet_scan_required
+        if not any(map(required, self._wms_exit_pickings())):
+            return True
+        self._set_messagge_info(
+            "more_match",
+            _(
+                "Pallet %(pallet)s was chosen by hand: leave manual entry, scan "
+                "its label, then confirm.",
+                pallet=package.name,
+            ),
+        )
+        return False
+
     def _wms_swap_replaced_package(self, reserved):
         """La palette réservée que la palette scannée remplace : une pas encore
         scannée ni déjà remplacée, du même lot si possible."""
@@ -235,6 +279,8 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if not res:
             return res
         if not self._wms_check_pallet_owner(self.package_id):
+            return False
+        if not self._wms_check_exit_pallet_scanned():
             return False
         reserved = self._wms_swap_reserved_packages()
         if reserved and not (self.wms_swap_reason or "").strip():

@@ -26,6 +26,12 @@ n'a rien à compter (pas de palette lue, palette déjà comptée), il refuse et 
 compte rien ; une palette réservée ne sort plus sans avoir été lue (sonde du
 29 octobre 2026). Ailleurs, il compte comme dans ``stock_barcodes``.
 
+Sur la même sortie, une palette ne sort que lue d'un code, comme au rangement
+(décision du 30 octobre 2026) : choisie à la main en saisie manuelle, la
+confirmation la refuse, « + N » ne la compte pas, et rien n'est écrit. Un scan
+fait en saisie manuelle ne vaut pas lecture. L'écran d'un lot de transferts
+(``stock_barcodes_picking_batch``) suit les sorties de son lot.
+
 À la sortie d'un client (le client du bon, sinon son destinataire, par son
 entité commerciale), la palette d'un autre client est refusée dès le scan,
 puis à la confirmation, quel que soit le motif saisi ; le message nomme les

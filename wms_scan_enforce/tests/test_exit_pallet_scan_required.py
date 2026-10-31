@@ -210,8 +210,10 @@ class TestExitPalletScanRequired(OutboundRequestCase):
 
     def test_a_batch_screen_refuses_a_pallet_chosen_by_hand(self):
         """L'écran d'un lot de transferts (guide C.4) n'a pas de bon : il suit
-        les sorties de son lot."""
-        if "stock.picking.batch" not in self.env:
+        les sorties de son lot. Le modèle du lot est dans ``stock`` : c'est le
+        module de son écran de scan qui décide."""
+        module = self.env["ir.module.module"]._get("stock_barcodes_picking_batch")
+        if module.state != "installed":
             self.skipTest("stock_barcodes_picking_batch n'est pas installé")
         picking = self._outgoing_picking()
         batch = self.env["stock.picking.batch"].create(

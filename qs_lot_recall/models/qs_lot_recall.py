@@ -140,6 +140,8 @@ class QsLotRecall(models.Model):
         dossiers assembled now, its lines, the lots blocked."""
         self.check_access("create")
         # No default of the caller's context reaches the recall nor what its opening creates.
+        # A dict replaces the context: `**` would keep the keys clean_context removes.
+        # pylint: disable-next=context-overridden
         Recall = super(QsLotRecall, self.with_context(clean_context(self.env.context)))
         recalls = self.browse()
         for vals in vals_list:

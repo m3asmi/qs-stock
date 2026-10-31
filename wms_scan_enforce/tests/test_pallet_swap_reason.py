@@ -113,6 +113,46 @@ class TestPalletSwapReason(OutboundRequestCase):
         self.assertEqual(screen.package_id, package, screen.message)
         screen.product_qty = cartons
 
+    def _moved_to_another_position(self, package):
+        position = self.env["stock.location"].create(
+            {"name": "Position sans code-barres", "location_id": self.shelf.id}
+        )
+        package.quant_ids.sudo().write({"location_id": position.id})
+        return position
+
+    def test_other_pallet_on_another_position_applies_with_a_reason(self):
+        """Recette MKZ du 31 octobre 2026 : la palette prise à la place de la
+        réservée est sur une autre position, sans code-barres."""
+        picking = self._outgoing_picking()
+        reserved, other = self._reserved_and_other(picking)
+        position = self._moved_to_another_position(other)
+        screen = self._scan_screen(picking)
+        self.assertNotEqual(screen.location_id, position)
+        self._scan(screen, other, 10)
+        self.assertEqual(screen.location_id, position, "l'écran suit la palette")
+        self.assertTrue(screen.wms_swap_required, "l'écran avertit dès le scan")
+        self.assertFalse(screen.action_confirm())
+        self.assertNotIn(other, picking.move_line_ids.package_id)
+        screen.wms_swap_reason = "Palette réservée inaccessible"
+        self.assertTrue(screen.action_confirm(), screen.message)
+        line = picking.move_line_ids.filtered(lambda ml: ml.package_id == other)
+        self.assertEqual(line.location_id, position)
+        self.assertEqual(line.quantity, 10)
+        self.assertEqual(line.wms_swap_replaced_package_id, reserved)
+
+    def test_a_pallet_of_another_article_does_not_move_the_screen(self):
+        picking = self._outgoing_picking()
+        other = self.four_pallets[0].package_id
+        position = self._moved_to_another_position(other)
+        screen = self._scan_screen(picking)
+        location = screen.location_id
+        self.assertNotEqual(location, position)
+        screen._barcode_scanned = other.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertEqual(screen.location_id, location)
+        self.assertFalse(screen.package_id)
+
     def test_other_pallet_without_reason_applies_nothing(self):
         picking = self._outgoing_picking()
         reserved, other = self._reserved_and_other(picking)

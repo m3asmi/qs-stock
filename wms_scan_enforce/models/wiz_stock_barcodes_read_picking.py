@@ -319,9 +319,51 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             )
         return res
 
+    def _wms_follow_other_pallet(self):
+        """Une sortie bloquante : l'écran suit la palette scannée sur une autre
+        position (recette MKZ du 31 octobre 2026).
+
+        L'écran guidé ne cherche la palette qu'à l'emplacement de la ligne, et
+        une position du plan n'a pas de code-barres : sans cela, l'échange de
+        palette décidé le 11 octobre 2026 ne vaudrait qu'à la même position.
+        Une palette déjà sur le bon reste guidée par sa ligne.
+        """
+        picking = self.picking_id
+        picking_type = picking.picking_type_id
+        if (
+            self.manual_entry
+            or picking_type.code != "outgoing"
+            or not picking_type.wms_scan_required
+        ):
+            return
+        quants = self.env["stock.quant"].search(
+            [
+                ("package_id.name", "=", self.barcode),
+                ("quantity", ">", 0.0),
+                ("location_id.usage", "=", "internal"),
+            ]
+        )
+        location = quants.location_id
+        if (
+            len(location) == 1
+            and location.parent_path.startswith(picking.location_id.parent_path)
+            and quants.package_id not in picking.move_line_ids.package_id
+            and quants.product_id & picking.move_ids.product_id
+        ):
+            self.location_id = location
+
+    def _check_guided_values(self):
+        # Le motif de l'échange vaut pour l'emplacement de la palette prise.
+        if self._wms_swap_reserved_packages():
+            self.guided_location_id = self.location_id
+        return super()._check_guided_values()
+
     def process_barcode_package_id(self):
         before = {name: self[name] for name in _QUANT_SCAN_FIELDS}
+        self._wms_follow_other_pallet()
         res = super().process_barcode_package_id()
+        if not res:
+            self.location_id = before["location_id"]
         # La palette d'un autre client est refusée dès le scan, et rien n'en
         # reste sur l'écran : son client y filtrerait la recherche des palettes
         # suivantes (``stock_barcodes``). La confirmation la refuse encore, sur

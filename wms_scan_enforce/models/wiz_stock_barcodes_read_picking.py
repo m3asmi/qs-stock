@@ -346,10 +346,11 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if len(location) != 1 or not self._wms_in_exit_source(location):
             return
         # Une palette du bon aussi : retour à la réservée après une autre palette,
-        # et la confirmation contrôle encore la ligne guidée.
-        if (
-            quants.package_id in picking.move_line_ids.package_id
-            or quants.product_id & picking.move_ids.product_id
+        # et la confirmation contrôle encore la ligne guidée. Sinon, une palette
+        # libre seulement : celle d'un autre bon n'est pas à échanger.
+        if quants.package_id in picking.move_line_ids.package_id or (
+            quants.product_id & picking.move_ids.product_id
+            and not any(quants.mapped("reserved_quantity"))
         ):
             self.location_id = location
 

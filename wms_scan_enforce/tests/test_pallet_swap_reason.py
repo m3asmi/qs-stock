@@ -180,10 +180,23 @@ class TestPalletSwapReason(OutboundRequestCase):
         self._scan(screen, other, 10)
         self.assertEqual(screen.location_id, position)
         self.assertFalse(screen.action_confirm(), "sans motif")
+        screen.action_clean_values()
         self._scan(screen, reserved, 10)
         self.assertEqual(screen.location_id, location)
         self.assertFalse(screen.wms_swap_required)
         self.assertTrue(screen.action_confirm(), screen.message)
+
+    def test_a_pallet_reserved_for_another_delivery_does_not_move_the_screen(self):
+        picking = self._outgoing_picking()
+        _reserved, other = self._reserved_and_other(picking)
+        position = self._moved_to_another_position(other)
+        other.quant_ids.sudo().reserved_quantity = 10
+        screen = self._scan_screen(picking)
+        screen._barcode_scanned = other.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertNotEqual(screen.location_id, position)
+        self.assertFalse(screen.package_id)
 
     def test_a_pallet_of_another_article_does_not_move_the_screen(self):
         picking = self._outgoing_picking()

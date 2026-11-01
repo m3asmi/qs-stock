@@ -308,9 +308,9 @@ class WmsOutboundRequest(models.Model):
                 _(
                     "The client of request %s can no longer change: its lines were "
                     "checked against this client's stock. Cancel it and create a "
-                    "new request for the other client."
+                    "new request for the other client.",
+                    ", ".join(locked.mapped("name")),
                 )
-                % ", ".join(locked.mapped("name"))
             )
 
     def _wms_check_company_change(self, company_id):
@@ -328,9 +328,9 @@ class WmsOutboundRequest(models.Model):
                 _(
                     "The company of request %s can no longer change: its lines were "
                     "checked against this company's stock. Cancel it and create a "
-                    "new request in the other company."
+                    "new request in the other company.",
+                    ", ".join(locked.mapped("name")),
                 )
-                % ", ".join(locked.mapped("name"))
             )
 
     def _wms_check_warehouse_change(self, warehouse_id):
@@ -351,9 +351,9 @@ class WmsOutboundRequest(models.Model):
                 _(
                     "The warehouse of request %s can no longer change: its lines "
                     "were checked against this warehouse's stock. Cancel it and "
-                    "create a new request from the other warehouse."
+                    "create a new request from the other warehouse.",
+                    ", ".join(locked.mapped("name")),
                 )
-                % ", ".join(locked.mapped("name"))
             )
 
     def _wms_check_lines_fit_warehouse(self):
@@ -421,9 +421,9 @@ class WmsOutboundRequest(models.Model):
                 raise ValidationError(
                     _(
                         "Mode « Palette précise » : aucune palette n'est "
-                        "désignée sur la demande %s."
+                        "désignée sur la demande %s.",
+                        request.name,
                     )
-                    % request.name
                 )
             if pallet.owner_id != request.owner_id:
                 raise ValidationError(
@@ -485,20 +485,20 @@ class WmsOutboundRequest(models.Model):
         """
         for request in self:
             header = [
-                _("Rows read: %s") % request.read_row_count,
-                _("Blank rows skipped: %s") % request.blank_row_count,
-                _("Accepted: %(accepted)s (partial: %(partial)s)")
-                % {
-                    "accepted": request.accepted_count,
-                    "partial": request.partial_count,
-                },
-                _("Rejected: %s") % request.rejected_count,
-                _("  missing data: %s") % request.missing_data_count,
-                _("  duplicates: %s") % request.duplicate_count,
-                _("  unknown article: %s") % request.unknown_product_count,
-                _("  unavailable for this owner: %s") % request.unavailable_count,
-                _("  owner mismatch: %s") % request.owner_mismatch_count,
-                _("  unusable unit: %s") % request.invalid_unit_count,
+                _("Rows read: %s", request.read_row_count),
+                _("Blank rows skipped: %s", request.blank_row_count),
+                _(
+                    "Accepted: %(accepted)s (partial: %(partial)s)",
+                    accepted=request.accepted_count,
+                    partial=request.partial_count,
+                ),
+                _("Rejected: %s", request.rejected_count),
+                _("  missing data: %s", request.missing_data_count),
+                _("  duplicates: %s", request.duplicate_count),
+                _("  unknown article: %s", request.unknown_product_count),
+                _("  unavailable for this owner: %s", request.unavailable_count),
+                _("  owner mismatch: %s", request.owner_mismatch_count),
+                _("  unusable unit: %s", request.invalid_unit_count),
             ]
             details = [
                 line._report_entry()
@@ -700,9 +700,10 @@ class WmsOutboundRequest(models.Model):
             raise UserError(
                 _(
                     "Request %(name)s can no longer be proposed: "
-                    "its state is %(state)s."
+                    "its state is %(state)s.",
+                    name=self.name,
+                    state=self._wms_state_label(),
                 )
-                % {"name": self.name, "state": self._wms_state_label()}
             )
         self._wms_required_warehouse()
         accepted = self.line_ids.filtered(lambda line: line.state == "accepted")
@@ -711,7 +712,7 @@ class WmsOutboundRequest(models.Model):
             # plus recevoir de ligne et sa génération serait refusée : une
             # impasse (relevé MKZ du 29 octobre 2026).
             raise UserError(
-                _("Request %s has no accepted line: nothing to propose.") % self.name
+                _("Request %s has no accepted line: nothing to propose.", self.name)
             )
         for line in accepted:
             chosen = self.env["wms.pallet"]
@@ -758,9 +759,10 @@ class WmsOutboundRequest(models.Model):
             raise UserError(
                 _(
                     "Choose the warehouse of request %(name)s: company "
-                    "%(company)s has several warehouses."
+                    "%(company)s has several warehouses.",
+                    name=self.name,
+                    company=self.company_id.display_name,
                 )
-                % {"name": self.name, "company": self.company_id.display_name}
             )
         return warehouse
 
@@ -773,9 +775,9 @@ class WmsOutboundRequest(models.Model):
             raise UserError(
                 _(
                     "No outgoing picking type found for company %s. Configure a "
-                    "warehouse before generating a delivery."
+                    "warehouse before generating a delivery.",
+                    company.display_name,
                 )
-                % company.display_name
             )
         return picking_type
 
@@ -793,9 +795,9 @@ class WmsOutboundRequest(models.Model):
             raise LockError(
                 _(
                     "Outbound request %s is being modified by another user. "
-                    "Please try again in a moment."
+                    "Please try again in a moment.",
+                    ", ".join(self.mapped("name")),
                 )
-                % ", ".join(self.mapped("name"))
             ) from error
         self.invalidate_recordset()
 
@@ -811,20 +813,22 @@ class WmsOutboundRequest(models.Model):
         self._wms_lock_for_edit()
         if self.state in ("done", "cancel"):
             raise UserError(
-                _("Request %s has already been closed (%s).")
-                % (self.name, self._wms_state_label())
+                _("Request %s has already been closed (%s).", self.name, self._wms_state_label())
             )
         if self.picking_id:
             raise UserError(
-                _("Request %(name)s already generated the picking %(picking)s.")
-                % {"name": self.name, "picking": self.picking_id.name}
+                _(
+                    "Request %(name)s already generated the picking %(picking)s.",
+                    name=self.name,
+                    picking=self.picking_id.name,
+                )
             )
         lines = self.line_ids.filtered(
             lambda line: line.state == "accepted" and line.quantity > 0
         )
         if not lines:
             raise UserError(
-                _("Request %s has no servable line: nothing to prepare.") % self.name
+                _("Request %s has no servable line: nothing to prepare.", self.name)
             )
         # La préparation proposée précède toujours le picking : générer sans
         # proposition laisserait le coordinateur sans liste d'emplacements.
@@ -921,8 +925,10 @@ class WmsOutboundRequest(models.Model):
         for request in self:
             if request.state == "done":
                 raise UserError(
-                    _("Request %s already produced a picking and cannot be cancelled.")
-                    % request.name
+                    _(
+                        "Request %s already produced a picking and cannot be cancelled.",
+                        request.name,
+                    )
                 )
             with_server_guard(request).write({"state": "cancel"})
         return True
@@ -951,9 +957,9 @@ class WmsOutboundRequest(models.Model):
             request.message_post(
                 body=_(
                     "Delivery %s was cancelled: the request is back to draft, "
-                    "it can be generated again or cancelled."
+                    "it can be generated again or cancelled.",
+                    picking.name,
                 )
-                % picking.name
             )
             _logger.info(
                 "outbound request %s back to draft: delivery %s cancelled",
@@ -989,9 +995,9 @@ class WmsOutboundRequest(models.Model):
                 _(
                     "Request %s has no open delivery: only a request whose "
                     "delivery is neither done nor cancelled can receive an "
-                    "urgent change."
+                    "urgent change.",
+                    self.name,
                 )
-                % self.name
             )
         if picking._wms_preparation_started():
             raise UserError(
@@ -999,9 +1005,9 @@ class WmsOutboundRequest(models.Model):
                     "Goods of delivery %s have already been scanned or loaded: "
                     "the request can no longer change. Handle the difference "
                     "at loading, through the loading control and its "
-                    "discrepancies."
+                    "discrepancies.",
+                    picking.name,
                 )
-                % picking.name
             )
 
     def _wms_change_lines(self):

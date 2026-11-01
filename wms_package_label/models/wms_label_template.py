@@ -96,6 +96,8 @@ class WmsLabelTemplate(models.Model):
     def unlink(self):
         protected = self.filtered("is_default")
         if protected:
+            # Refused before the access check, which @api.ondelete would follow.
+            # pylint: disable-next=no-raise-unlink
             raise UserError(
                 self.env._(
                     "The default label template cannot be deleted: a "

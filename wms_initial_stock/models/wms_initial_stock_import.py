@@ -224,8 +224,10 @@ class WmsInitialStockImport(models.Model):
             self.lock_for_update()
         except LockError as error:
             raise UserError(
-                _("Import %s is being processed by another user. Try again in a moment.")
-                % self.name
+                _(
+                    "Import %s is being processed by another user. Try again in a moment.",
+                    self.name,
+                )
             ) from error
 
     def _wms_rejected_lines(self):
@@ -249,7 +251,7 @@ class WmsInitialStockImport(models.Model):
         self.check_access("write")
         self._wms_lock()
         if self.state != "draft":
-            raise UserError(_("Import %s has already been analyzed.") % self.name)
+            raise UserError(_("Import %s has already been analyzed.", self.name))
         if not self.file:
             raise UserError(_("Load the file to analyze."))
         content = check_file_size(self.env, self.file)
@@ -258,7 +260,7 @@ class WmsInitialStockImport(models.Model):
         extension = (self.filename or "").rsplit(".", 1)[-1].lower()
         if extension not in ("xlsx", "csv"):
             raise UserError(
-                _("Unsupported file type '%s'. Expected .xlsx or .csv.") % extension
+                _("Unsupported file type '%s'. Expected .xlsx or .csv.", extension)
             )
         vals_list = self._wms_read_file(content, extension)
         lines = with_server_step(self.env["wms.initial.stock.import.line"]).create(
@@ -288,19 +290,21 @@ class WmsInitialStockImport(models.Model):
         self._wms_lock()
         if self.state != "analyzed":
             raise UserError(
-                _("Import %s cannot be confirmed: it must be analyzed and not yet confirmed.")
-                % self.name
+                _(
+                    "Import %s cannot be confirmed: it must be analyzed and not yet confirmed.",
+                    self.name,
+                )
             )
         if self._wms_rejected_lines():
             raise UserError(
                 _(
                     "Import %s still has rejected lines: correct them and requalify "
-                    "before confirming. Nothing has been created."
+                    "before confirming. Nothing has been created.",
+                    self.name,
                 )
-                % self.name
             )
         if not self.line_ids:
-            raise UserError(_("Import %s has no line to import.") % self.name)
+            raise UserError(_("Import %s has no line to import.", self.name))
         # The stock may have changed since the analysis: qualify again. A line
         # rejected now keeps its reason, and nothing is created.
         InitialStockQualifier(self).qualify(self.line_ids)
@@ -311,6 +315,8 @@ class WmsInitialStockImport(models.Model):
         # default of the caller's context reaches what is created: a
         # default_picking_id, for one, would give a pallet a reception.
         with self.env.cr.savepoint():
+            # clean_context takes the default_ keys out: kwargs would keep them.
+            # pylint: disable-next=context-overridden
             self.with_context(clean_context(self.env.context))._wms_create_stock()
         return True
 
@@ -351,8 +357,10 @@ class WmsInitialStockImport(models.Model):
             missing = [name for name in _REQUIRED_COLUMNS if name not in column_map]
             if missing:
                 raise UserError(
-                    _("The file has no column for: %s.")
-                    % ", ".join(self._wms_column_labels(missing))
+                    _(
+                        "The file has no column for: %s.",
+                        ", ".join(self._wms_column_labels(missing)),
+                    )
                 )
             max_lines = reader._get_max_lines()
             for sequence, row in enumerate(rows, start=1):

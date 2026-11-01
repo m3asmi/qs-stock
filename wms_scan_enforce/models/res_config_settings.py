@@ -50,6 +50,7 @@ class ResConfigSettings(models.TransientModel):
         res["wms_unscanned_recipient_ids"] = [(6, 0, partners.ids)]
         return res
 
+    # pylint: disable-next=missing-return  # set_values returns nothing
     def set_values(self):
         super().set_values()
         self.env["ir.config_parameter"].sudo().set_str(

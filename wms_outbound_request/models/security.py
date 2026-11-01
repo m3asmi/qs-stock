@@ -31,6 +31,8 @@ def without_defaults(recordset, field_names):
     that reads them. Same shape as ``wms_initial_stock.models.security``.
     """
     keys = {"default_" + name for name in field_names}
+    # The dictionary replaces the context, so these keys go: kwargs would keep them.
+    # pylint: disable-next=context-overridden
     return recordset.with_context(
         {key: value for key, value in recordset.env.context.items() if key not in keys}
     )

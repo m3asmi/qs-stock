@@ -419,6 +419,8 @@ class WmsOverrunEpisode(models.Model):
 
     def unlink(self):
         if self.filtered("billed"):
+            # Refused before the access check, which @api.ondelete would follow.
+            # pylint: disable-next=no-raise-unlink
             raise UserError(_("Un épisode facturé ne peut pas être supprimé."))
         return super().unlink()
 

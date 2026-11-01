@@ -441,11 +441,14 @@ class WmsZoneDerogation(models.Model):
                 )
         return super().write(vals)
 
+    # pylint: disable-next=method-required-super  # it always refuses: no parent to reach
     def unlink(self):
         """L'historique ne s'efface pas (failure_mode 5) :
         ``cancelled`` est le seul chemin sanctionné, quel que soit le rôle
         de l'appelant — y compris un manager, pour ne jamais dépendre d'une
         exception de groupe qui viendrait rouvrir la suppression."""
+        # No group holds the delete right: @api.ondelete would show the access error instead.
+        # pylint: disable-next=no-raise-unlink
         raise ValidationError(
             _(
                 "Une dérogation sanitaire ne se supprime jamais : utilisez "
@@ -904,8 +907,10 @@ class WmsZoneDerogation(models.Model):
                 continue
             derog.activity_schedule(
                 activity_type_id=alert_type.id,
-                summary=_("Dérogation sanitaire active depuis le %(date)s")
-                % {"date": fields.Date.to_string(derog.derogation_datetime.date())},
+                summary=_(
+                    "Dérogation sanitaire active depuis le %(date)s",
+                    date=fields.Date.to_string(derog.derogation_datetime.date()),
+                ),
                 date_deadline=fields.Date.context_today(self),
                 user_id=derog.user_id.id,
             )

@@ -39,6 +39,8 @@ class WmsPallet(models.Model):
         )
         if records:
             blocked = records.overrun_pallet_ids & self
+            # After the evidence check above, in any module order: @api.ondelete has none.
+            # pylint: disable-next=no-raise-unlink
             raise UserError(
                 _(
                     "Impossible de supprimer %(count)s palette(s) (%(names)s) : "

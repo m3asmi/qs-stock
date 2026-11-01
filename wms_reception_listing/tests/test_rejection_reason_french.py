@@ -270,12 +270,9 @@ class TestRejectionReasonFrench(ReceptionListingCase):
         for name in names:
             before = line[name]
             value = self._other_value(line, name)
-            try:
-                with self.env.cr.savepoint():
-                    as_operator.write({name: value})
-                    self.env.flush_all()
-            except (AccessError, UserError, ValidationError):
-                pass
+            with self.assertRaises((AccessError, UserError, ValidationError)):
+                as_operator.write({name: value})
+                self.env.flush_all()
             line.invalidate_recordset()
             if line[name] != before:
                 passed.append(name)

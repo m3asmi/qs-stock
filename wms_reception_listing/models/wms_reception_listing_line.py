@@ -227,11 +227,11 @@ class WmsReceptionListingLine(models.Model):
 
     def _raise_negative_value(self, field):
         raise ValidationError(
-            _("Listing line %(line)s: the %(field)s cannot be negative.")
-            % {
-                "line": self[:1].display_name or "",
-                "field": self._negative_value_labels()[field],
-            }
+            _(
+                "Listing line %(line)s: the %(field)s cannot be negative.",
+                line=self[:1].display_name or "",
+                field=self._negative_value_labels()[field],
+            )
         )
 
     def init(self):
@@ -345,6 +345,8 @@ class WmsReceptionListingLine(models.Model):
 
     def unlink(self):
         if not has_server_guard(self):
+            # Refused before the access check, which @api.ondelete would follow.
+            # pylint: disable-next=no-raise-unlink
             raise AccessError(_("Listing lines cannot be deleted outside the import workflow."))
         return super().unlink()
 

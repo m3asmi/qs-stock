@@ -1,6 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 from odoo import api, fields, models
+from odoo.tools import SQL
 
 # Les tables dont une ligne prouve qu'une société exerce déjà en 3PL. Lues en
 # SQL : leurs modules sont plus haut que celui-ci et peuvent être absents.
@@ -44,8 +45,10 @@ class ResCompany(models.Model):
             cr.execute("SELECT to_regclass(%s)", (table,))
             if cr.fetchone()[0]:
                 cr.execute(
-                    f"SELECT DISTINCT company_id FROM {table} "  # noqa: S608
-                    "WHERE company_id IS NOT NULL"
+                    SQL(
+                        "SELECT DISTINCT company_id FROM %s WHERE company_id IS NOT NULL",
+                        SQL.identifier(table),
+                    )
                 )
                 company_ids.update(row[0] for row in cr.fetchall())
         companies = self.sudo().with_context(active_test=False).search([])

@@ -504,6 +504,7 @@ class AccountMove(models.Model):
                 move.x_wms_active_contract_period_key = False
 
     @api.depends("move_type", "x_wms_needs_approval", "reversed_entry_id")
+    # pylint: disable-next=missing-return  # a compute returns nothing
     def _compute_show_reset_to_draft_button(self):
         """Hidden on a posted move of a 3PL reversal tree that the server
         refuses to reset (``_wms_check_3pl_tree_kept``), invoice or credit
@@ -1221,8 +1222,7 @@ class AccountMove(models.Model):
                 )
             if move.x_wms_validation_state != "draft":
                 raise UserError(
-                    _("Invoice is already in state '%s'.")
-                    % move._wms_validation_state_label()
+                    _("Invoice is already in state '%s'.", move._wms_validation_state_label())
                 )
             move._wms_check_billing_currency()
             with_evidence_write_capability(move).write(
@@ -1245,9 +1245,9 @@ class AccountMove(models.Model):
                 raise UserError(
                     _(
                         "Invoice must be validated by Resp. Admin before DG can confirm. "
-                        "Current state: %s"
+                        "Current state: %s",
+                        move._wms_validation_state_label(),
                     )
-                    % move._wms_validation_state_label()
                 )
             move._wms_check_billing_currency()
         with self.env.cr.savepoint():
@@ -1285,11 +1285,12 @@ class AccountMove(models.Model):
                     _(
                         "Invoice '%s' cannot be posted. "
                         "It must first be validated by Resp. Admin and confirmed by DG. "
-                        "Current billing state: %s"
+                        "Current billing state: %s",
+                        # A draft has no number yet: its display name still
+                        # reads, "Draft Invoice" or "Draft Credit Note".
+                        move.display_name,
+                        move._wms_validation_state_label(),
                     )
-                    # A draft has no number yet: its display name still
-                    # reads, "Draft Invoice" or "Draft Credit Note".
-                    % (move.display_name, move._wms_validation_state_label())
                 )
             move._wms_check_billing_currency()
 
@@ -2832,6 +2833,8 @@ class AccountMoveLine(models.Model):
 
     def unlink(self):
         if self._wms_financial_evidence_moves():
+            # Refused before the access check, which @api.ondelete would follow.
+            # pylint: disable-next=no-raise-unlink
             raise UserError(
                 _(
                     "This invoice line cannot be deleted because its invoice "
@@ -2839,6 +2842,8 @@ class AccountMoveLine(models.Model):
                 )
             )
         if self._wms_bills_services():
+            # Refused before the access check, which @api.ondelete would follow.
+            # pylint: disable-next=no-raise-unlink
             raise UserError(
                 _(
                     "This invoice line billed services: cancel its invoice "
@@ -2853,6 +2858,8 @@ class AccountMoveLine(models.Model):
             # sudo: who deletes the line does not necessarily read its invoice.
             and self.sudo().move_id.with_env(self.env)._wms_locked_month_end_drafts()
         ):
+            # Refused before the access check, which @api.ondelete would follow.
+            # pylint: disable-next=no-raise-unlink
             raise UserError(
                 _(
                     "This 3PL invoice line is computed by the month-end billing: "

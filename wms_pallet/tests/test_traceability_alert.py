@@ -240,7 +240,7 @@ class TestTraceabilityAlert(TransactionCase):
         matched = (
             self.env["wms.pallet"]
             .with_user(manager_b)
-            .with_context(action["context"])
+            .with_context(**action["context"])
             .search(action["domain"])
         )
         self.assertEqual(matched, pallet_b)

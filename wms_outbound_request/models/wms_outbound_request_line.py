@@ -151,6 +151,8 @@ class WmsOutboundRequestLine(models.Model):
 
     def unlink(self):
         if not has_server_guard(self):
+            # Refused before the access check, which @api.ondelete would follow.
+            # pylint: disable-next=no-raise-unlink
             raise AccessError(
                 _("Outbound request lines cannot be deleted outside the "
                   "import workflow.")
@@ -190,12 +192,13 @@ class WmsOutboundRequestLine(models.Model):
                 self.sequence or 0,
                 self.product_ref or "",
                 _(
-                    "partial: %(kept)s carton(s) retained out of %(asked)s requested."
-                )
-                % {"kept": self.quantity, "asked": self.quantity_requested},
+                    "partial: %(kept)s carton(s) retained out of %(asked)s requested.",
+                    kept=self.quantity,
+                    asked=self.quantity_requested,
+                ),
             )
         return "#%d %s — %s" % (
             self.sequence or 0,
             self.product_ref or "",
-            _("accepted: %s carton(s).") % self.quantity,
+            _("accepted: %s carton(s).", self.quantity),
         )

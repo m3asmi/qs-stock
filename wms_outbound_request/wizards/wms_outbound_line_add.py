@@ -50,8 +50,7 @@ class WmsOutboundLineAdd(models.TransientModel):
         request._wms_lock_for_edit()
         if request.state != "draft":
             raise UserError(
-                _("Request %s is no longer a draft: lines can no longer be added.")
-                % request.name
+                _("Request %s is no longer a draft: lines can no longer be added.", request.name)
             )
         importer = self.env["wms.outbound.request.import"]
         seen_keys, committed_product, committed_lot = self._engagements(importer)

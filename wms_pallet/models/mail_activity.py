@@ -112,6 +112,8 @@ class MailMessage(models.Model):
     def unlink(self):
         """Reject deletion of append-only pallet traceability evidence."""
         if self._wms_traceability_audit_messages():
+            # Refused before the access check, which @api.ondelete would follow.
+            # pylint: disable-next=no-raise-unlink
             raise AccessError(
                 _("Pallet traceability audit entries are immutable.")
             )

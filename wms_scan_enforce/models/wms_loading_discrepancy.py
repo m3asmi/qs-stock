@@ -312,8 +312,7 @@ class WmsLoadingDiscrepancy(models.Model):
         for gap in self:
             if gap.state != "open":
                 raise UserError(
-                    _("Seul un écart à traiter peut être accepté (%s).")
-                    % gap.display_name
+                    _("Seul un écart à traiter peut être accepté (%s).", gap.display_name)
                 )
             if not allowed:
                 # Le réceptionniste constate, le coordinateur décide.
@@ -331,9 +330,9 @@ class WmsLoadingDiscrepancy(models.Model):
                     _(
                         "Un écart ne s'accepte pas sans motif : indiquez ce qui "
                         "justifie le départ de la marchandise malgré l'écart "
-                        "%s."
+                        "%s.",
+                        gap.display_name,
                     )
-                    % gap.display_name
                 )
             gap._wms_internal().write(
                 {
@@ -387,9 +386,9 @@ class WmsLoadingDiscrepancy(models.Model):
                     _(
                         "Le bon de sortie %s est validé : l'acceptation qui l'a "
                         "permis fait partie de la trace du document et ne "
-                        "s'annule plus."
+                        "s'annule plus.",
+                        gap.picking_id.name,
                     )
-                    % gap.picking_id.name
                 )
             previous = gap.accepted_by_id
             gap._wms_internal().write(

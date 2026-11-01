@@ -476,9 +476,10 @@ class ContractLine(models.Model):
             raise UserError(
                 _(
                     "Contract '%s' must be validated by the DG before billing quantities "
-                    "can be computed. Current state: %s"
+                    "can be computed. Current state: %s",
+                    contract.name,
+                    state or "draft",
                 )
-                % (contract.name, state or "draft")
             )
 
     def _get_tariff_config(self, period_first_date):
@@ -773,12 +774,10 @@ class ContractLine(models.Model):
             raise UserError(
                 _(
                     "Handling for contract '%(contract)s' cannot be billed: done "
-                    "lines of %(pickings)s carry no pallet."
+                    "lines of %(pickings)s carry no pallet.",
+                    contract=self.contract_id.display_name,
+                    pickings=", ".join(unpalletised.mapped("name")),
                 )
-                % {
-                    "contract": self.contract_id.display_name,
-                    "pickings": ", ".join(unpalletised.mapped("name")),
-                }
             )
 
         total = (qty_in * tariff.rate_handling_in) + (qty_out * tariff.rate_handling_out)
@@ -839,9 +838,9 @@ class ContractLine(models.Model):
         return UserError(
             _(
                 "Handling records for contract '%s' contain missing or "
-                "inconsistent owner evidence."
+                "inconsistent owner evidence.",
+                self.contract_id.display_name,
             )
-            % self.contract_id.display_name
         )
 
     def _wms_handling_pallet_count(self, pickings, evidence, package_field, owner):

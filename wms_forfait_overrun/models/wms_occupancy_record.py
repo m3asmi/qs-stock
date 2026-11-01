@@ -579,9 +579,9 @@ class WmsOccupancyRecord(models.Model):
                     "La continuité de la série horaire ne peut pas être "
                     "vérifiée jusqu'au %(fin)s : cette heure n'est pas "
                     "advenue. Les heures à venir ne sont pas un trou de "
-                    "données."
+                    "données.",
+                    fin=end,
                 )
-                % {"fin": end}
             )
 
         if contract_id:

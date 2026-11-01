@@ -399,6 +399,7 @@ class WmsReceptionControlLine(models.Model):
             if line.product_id and line.uom_id == line.product_id.uom_id:
                 line.quantity = line.carton_qty
 
+    # pylint: disable-next=missing-return  # super() is the parent's write, past the guard
     def _wms_follow_carton_qty(self):
         """Même règle que l'onchange, pour toute écriture serveur des cartons.
 
@@ -643,6 +644,9 @@ class WmsReceptionControlLine(models.Model):
         self.invalidate_recordset()
         self.control_id._lock_and_refresh_state(allow_referencing=False)
         if self.filtered(lambda line: line.control_id.state == "validated"):
+            # Read under the lock just taken, before the approvals go: @api.ondelete would
+            # follow both.
+            # pylint: disable-next=no-raise-unlink
             raise AccessError(
                 _("Lines of a validated reception control cannot be deleted.")
             )
@@ -655,6 +659,7 @@ class WmsReceptionControlLine(models.Model):
         pallets.invalidate_recordset(["wms_missing_lot", "wms_missing_dlc"])
         return result
 
+    # pylint: disable-next=missing-return  # super() is the parent's write, past the guard
     def _apply_status_rules(self):
         """Applique les règles d'état croisées de la ligne (INV-058/061).
 
@@ -690,6 +695,7 @@ class WmsReceptionControlLine(models.Model):
             ["wms_missing_lot", "wms_missing_dlc"]
         )
 
+    # pylint: disable-next=missing-return  # super() is the parent's write, past the guard
     def _ensure_pending_lots(self):
         """Assign one stable technical lot to tracked lines missing a lot.
 
@@ -741,6 +747,7 @@ class WmsReceptionControlLine(models.Model):
         self._ensure_pending_lots()
         return self.pending_lot_id
 
+    # pylint: disable-next=missing-return  # super() is the parent's write, past the guard
     def _reconcile_pending_lots(self):
         """Replace a technical pending lot once the physical lot is supplied.
 

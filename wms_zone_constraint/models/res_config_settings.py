@@ -48,6 +48,7 @@ class ResConfigSettings(models.TransientModel):
         res["wms_zone_refusal_recipient_ids"] = [Command.set(partners.ids)]
         return res
 
+    # pylint: disable-next=missing-return  # set_values returns nothing
     def set_values(self):
         super().set_values()
         partner_ids = self.wms_zone_refusal_recipient_ids.ids

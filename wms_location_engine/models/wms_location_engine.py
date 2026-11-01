@@ -142,7 +142,7 @@ class WmsLocationEngine(models.AbstractModel):
             return self._wms_no_candidate_message(pallet)
         reasons = self._wms_rejection_reasons(pallet, location)
         if reasons:
-            return _("Emplacement rejeté : %s.") % "; ".join(reasons)
+            return _("Emplacement rejeté : %s.", "; ".join(reasons))
         # TASK-060: enriched explanation for eligible locations (INV-050).
         return self._wms_eligible_explanation(pallet, location)
 
@@ -187,7 +187,7 @@ class WmsLocationEngine(models.AbstractModel):
                 return _("complet")
             if free == 1:
                 return _("1 place libre")
-            return _("%s places libres") % free
+            return _("%s places libres", free)
         return self._wms_fill_state_hint(location)
 
     @api.model
@@ -969,16 +969,13 @@ class WmsLocationEngine(models.AbstractModel):
 
         # C0 — réservation contractuelle
         if self._wms_is_reserved_for(location, pallet):
-            parts.append(
-                _("Zone %s réservée par contrat à ce client") % zone_name
-            )
+            parts.append(_("Zone %s réservée par contrat à ce client", zone_name))
 
         # C3 — client proximity
         count = data["same_owner_count"]
         if count:
             parts.append(
-                _("%s palette(s) du même client dans la zone %s")
-                % (count, zone_name)
+                _("%s palette(s) du même client dans la zone %s", count, zone_name)
             )
         else:
             parts.append(_("Aucune palette du même client à proximité"))
@@ -987,9 +984,11 @@ class WmsLocationEngine(models.AbstractModel):
         confusion = data["confusion_count"]
         if confusion:
             parts.append(
-                _("%s article(s) identique(s) d'un autre client — "
-                  "risque de confusion")
-                % confusion
+                _(
+                    "%s article(s) identique(s) d'un autre client — "
+                    "risque de confusion",
+                    confusion,
+                )
             )
         else:
             parts.append(_("Aucun article confondable d'un autre client"))
@@ -997,20 +996,16 @@ class WmsLocationEngine(models.AbstractModel):
         # C5 — ABC grouping
         if data["same_abc_count"]:
             parts.append(
-                _("%s article(s) de même classification ABC dans la zone")
-                % data["same_abc_count"]
+                _("%s article(s) de même classification ABC dans la zone", data["same_abc_count"])
             )
 
         # C9 — zone continuity
         fill = data["zone_fill_count"]
         if fill:
-            parts.append(
-                _("Zone %s déjà occupée (%s palette(s))")
-                % (zone_name, fill)
-            )
+            parts.append(_("Zone %s déjà occupée (%s palette(s))", zone_name, fill))
 
         if parts:
-            return _("Classement : %s.") % ", ".join(parts)
+            return _("Classement : %s.", ", ".join(parts))
         return _("Meilleur score global parmi les candidats.")
 
     @api.model
@@ -1047,14 +1042,10 @@ class WmsLocationEngine(models.AbstractModel):
         for crit_key, idx in criteria_order:
             if crit.get(crit_key) and top_key[idx] != loc_key[idx]:
                 label = self._RANKING_CRITERIA_LABELS.get(crit_key, crit_key)
-                return _(
-                    "Classement : classé après %s (critère : %s)."
-                ) % (top.complete_name, label)
+                return _("Classement : classé après %s (critère : %s).", top.complete_name, label)
 
         # All criteria equal — tie-break was the location ID.
-        return _(
-            "Classement : classé après %s (ordre alphabétique)."
-        ) % top.complete_name
+        return _("Classement : classé après %s (ordre alphabétique).", top.complete_name)
 
     # ------------------------------------------------------------------
     # Helpers
@@ -1088,8 +1079,10 @@ class WmsLocationEngine(models.AbstractModel):
         if category and location.wms_zone_category_id:
             if location.wms_zone_category_id.is_incompatible_with(category):
                 reasons.append(
-                    _("catégorie sanitaire incompatible (%s)")
-                    % location.wms_zone_category_id.display_name
+                    _(
+                        "catégorie sanitaire incompatible (%s)",
+                        location.wms_zone_category_id.display_name,
+                    )
                 )
         elif not category:
             reasons.append(
@@ -1120,9 +1113,7 @@ class WmsLocationEngine(models.AbstractModel):
             location.storage_category_id, pkg_type
         ):
             return None
-        return _("format de palette non accepté par %s") % (
-            location.storage_category_id.display_name
-        )
+        return _("format de palette non accepté par %s", location.storage_category_id.display_name)
 
     @api.model
     def _wms_category_refuses_format(self, category, package_type):
@@ -1190,8 +1181,9 @@ class WmsLocationEngine(models.AbstractModel):
             free = self._wms_free_slots(pallet, location)
             if free is not None and free <= 0:
                 return _(
-                    "capacité du type de colis atteinte (%s)"
-                ) % pallet.dimension_id.wms_package_type_id.name
+                    "capacité du type de colis atteinte (%s)",
+                    pallet.dimension_id.wms_package_type_id.name,
+                )
         return _("capacité insuffisante")
 
     @api.model
@@ -1217,19 +1209,22 @@ class WmsLocationEngine(models.AbstractModel):
         return [
             (self._wms_sanitary_domain(pallet), _(
                 "Aucun emplacement compatible %s : le critère sanitaire ou de "
-                "température élimine tous les emplacements actifs."
-            ) % label),
+                "température élimine tous les emplacements actifs.",
+                label,
+            )),
             (self._wms_dimension_domain(pallet), _(
                 "Aucun emplacement compatible %s avec un format de palette "
-                "accepté."
-            ) % label),
+                "accepté.",
+                label,
+            )),
             # F1.a: Le préfiltre SQL couvre allow_new_product + fill_state.
             # Le message ne doit plus affirmer « capacité disponible » quand
             # la cause réelle est le poids ou le type de colis — voir F1.b.
             (self._wms_capacity_domain(pallet), _(
                 "Aucun emplacement compatible %s avec allow_new_product "
-                "autorisant un nouveau produit."
-            ) % label),
+                "autorisant un nouveau produit.",
+                label,
+            )),
         ]
 
     @api.model
@@ -1290,5 +1285,6 @@ class WmsLocationEngine(models.AbstractModel):
             "Aucun emplacement compatible %s : la capacité réelle (règle "
             "de produit de la catégorie de stockage, poids, quantité ou "
             "places par format de palette) écarte tous les emplacements "
-            "restants."
-        ) % label
+            "restants.",
+            label,
+        )

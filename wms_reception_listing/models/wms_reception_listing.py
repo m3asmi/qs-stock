@@ -204,9 +204,9 @@ class WmsReceptionListing(models.Model):
             raise AccessError(
                 _(
                     "Reception listing %s already has lines: its client, company "
-                    "and file can no longer be changed."
+                    "and file can no longer be changed.",
+                    ", ".join(filled.mapped("name")),
                 )
-                % ", ".join(filled.mapped("name"))
             )
         # INV-055 : même borne que l'assistant, côté serveur, pour tout
         # write direct ORM/RPC d'un ``raw_file`` arbitraire. Une pièce jointe
@@ -368,9 +368,9 @@ class WmsReceptionListing(models.Model):
             raise LockError(
                 _(
                     "Reception listing %s is being modified by another user. "
-                    "Please try again in a moment."
+                    "Please try again in a moment.",
+                    ", ".join(self.mapped("name")),
                 )
-                % ", ".join(self.mapped("name"))
             ) from error
 
     def action_confirm(self):
@@ -403,14 +403,11 @@ class WmsReceptionListing(models.Model):
         self._wms_lock_for_edit()
         if self.state != "analyzed":
             raise UserError(
-                _(
-                    "Listing %s can only requalify rejected lines while it is analyzed."
-                )
-                % self.name
+                _("Listing %s can only requalify rejected lines while it is analyzed.", self.name)
             )
         rejected_lines = self.line_ids.filtered(lambda line: line.state == "rejected")
         if not rejected_lines:
-            raise UserError(_("Listing %s has no rejected line to requalify.") % self.name)
+            raise UserError(_("Listing %s has no rejected line to requalify.", self.name))
         rejected_lines.with_context(
             **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
         )._requalify()
@@ -458,11 +455,11 @@ class WmsReceptionListing(models.Model):
         self._wms_lock_for_edit()
         if self.state != "draft":
             raise UserError(
-                _("Listing %s is not a draft: its entry is already finished.") % self.name
+                _("Listing %s is not a draft: its entry is already finished.", self.name)
             )
         if not self.line_ids:
             raise UserError(
-                _("Listing %s has no line: add a line before finishing the entry.") % self.name
+                _("Listing %s has no line: add a line before finishing the entry.", self.name)
             )
         guarded = self.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD})
         guarded._check_valid_pallet_groups()
@@ -530,14 +527,13 @@ class WmsReceptionListing(models.Model):
         if self.state != "analyzed":
             raise UserError(
                 _(
-                    "Listing %s cannot be confirmed: state is %s, expected 'analyzed'."
+                    "Listing %s cannot be confirmed: state is %s, expected 'analyzed'.",
+                    self.name,
+                    self.state,
                 )
-                % (self.name, self.state)
             )
         if not self.line_ids.filtered(lambda row: row.state == "valid"):
-            raise UserError(
-                _("Listing %s has no valid line to import.") % self.name
-            )
+            raise UserError(_("Listing %s has no valid line to import.", self.name))
 
     def _confirm_listing(self):
         """Crée les palettes, la réception, attache le fichier d'origine.
@@ -1038,9 +1034,9 @@ class WmsReceptionListing(models.Model):
             raise UserError(
                 _(
                     "No incoming picking type found for company %s. Configure a warehouse "
-                    "before confirming a reception listing."
+                    "before confirming a reception listing.",
+                    company.display_name,
                 )
-                % company.display_name
             )
         values = {
             "picking_type_id": picking_type.id,

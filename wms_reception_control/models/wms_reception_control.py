@@ -657,6 +657,9 @@ class WmsReceptionControl(models.Model):
     def unlink(self):
         self._lock_and_refresh_state(allow_referencing=False)
         if self.filtered(lambda control: control.state == "validated"):
+            # Read under the lock just taken, before the approvals go: @api.ondelete would
+            # follow both.
+            # pylint: disable-next=no-raise-unlink
             raise AccessError(
                 _("A validated reception control cannot be deleted.")
             )

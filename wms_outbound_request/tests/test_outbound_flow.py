@@ -218,7 +218,7 @@ class TestOutboundFlow(OutboundRequestCase):
         res_dict = picking.button_validate()
         backorder_wizard = Form(
             self.env["stock.backorder.confirmation"].with_context(
-                res_dict["context"]
+                **res_dict["context"]
             )
         ).save()
         backorder_wizard.process()

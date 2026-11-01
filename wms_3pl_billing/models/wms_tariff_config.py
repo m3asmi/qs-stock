@@ -289,7 +289,7 @@ class WmsTariffConfig(models.Model):
             ):
                 if rec[fname] < 0:
                     raise ValidationError(
-                        _("Tariff field '%s' cannot be negative.") % fname
+                        _("Tariff field '%s' cannot be negative.", fname)
                     )
             if rec.rate_insurance < 0 or rec.rate_insurance > 100:
                 raise ValidationError(
@@ -442,15 +442,20 @@ class WmsTariffConfig(models.Model):
         if not self.env.su and not self.env.user.has_group(
             "wms_security.group_tariff_validate"
         ):
+            # Refused before the access check, which @api.ondelete would follow.
+            # pylint: disable-next=no-raise-unlink
             raise AccessError(_("Only tariff validators may delete tariffs."))
         # Superuser included: a validated version may have been read by an
         # invoice; only a draft is deleted.
         if self.filtered(lambda record: record.validation_state == "validated"):
+            # Refused before the access check, which @api.ondelete would follow.
+            # pylint: disable-next=no-raise-unlink
             raise UserError(
                 _("A validated tariff version cannot be deleted; only a draft can.")
             )
         return super().unlink()
 
+    # pylint: disable-next=missing-return  # super() is the parent's write, past the guard
     def action_validate(self):
         if not self.env.su and not self.env.user.has_group(
             "wms_security.group_tariff_validate"
@@ -563,9 +568,9 @@ class WmsTariffConfig(models.Model):
         raise UserError(
             _(
                 "Règle fin de mois inconnue : '%s'. Le tarif ne peut pas être "
-                "calculé sans retomber silencieusement sur le tarif normal."
+                "calculé sans retomber silencieusement sur le tarif normal.",
+                rule,
             )
-            % rule
         )
 
     def _wms_get_late_threshold_date(self, rule, period_first_date):

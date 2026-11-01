@@ -608,7 +608,6 @@ msgstr "Fiche de contrôle de réception"
 #. module: wms_reception_control
 #: model:ir.actions.act_window,name:wms_reception_control.wms_reception_control_action
 #: model:ir.model.fields,field_description:wms_reception_control.field_stock_picking__wms_reception_control_ids
-#: model:ir.ui.menu,name:wms_reception_control.wms_reception_control_action_menuitem
 #: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_tree
 msgid "Reception Controls"
 msgstr "Contrôles de réception"

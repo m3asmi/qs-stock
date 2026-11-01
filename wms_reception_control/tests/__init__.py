@@ -17,3 +17,4 @@ from . import test_retained_location  # noqa: F401
 from . import test_company_scope  # noqa: F401
 from . import test_mobile_phone_render  # noqa: F401
 from . import test_analysis_views  # noqa: F401
+from . import test_menu_french  # noqa: F401

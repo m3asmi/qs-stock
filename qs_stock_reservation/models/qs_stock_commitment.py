@@ -213,6 +213,8 @@ class QsStockCommitment(models.Model):
             # The stock follows the state, whatever path wrote it. The caller's
             # default_* keys (default_state of a commitment action) never reach
             # the reservations and their stock moves.
+            # A dict replaces the context: `**` would keep the keys clean_context removes.
+            # pylint: disable-next=context-overridden
             stock_side = changing.with_context(clean_context(self.env.context))
             if new_state == "committed":
                 stock_side._reserve_stock()

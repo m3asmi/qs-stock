@@ -8,6 +8,7 @@ decision 28 (TASK-079). Its first line is exactly what the barcode encodes, so
 scanning either code finds the same pallet.
 """
 
+from lxml import html as lxml_html
 from reportlab.graphics.barcode import createBarcodeDrawing
 from reportlab.graphics.barcode.qrencoder import (
     QR8bitByte,
@@ -227,6 +228,30 @@ class TestPalletLabelQrCode(TransactionCase):
             "printing saves no wizard: only the expectation above created one",
         )
         self.assertFalse(self.Package._wms_action_print_labels(), "nothing to print")
+
+    def test_no_row_stacks_full_width_columns(self):
+        """wkhtmltopdf does not wrap a Bootstrap row: a second full-width column
+        of the same row prints off the page. Replay of 1 November 2026: under
+        the logo, the mention, the address and the QR code were missing from
+        the PDF while the HTML carried them."""
+        package = self._package("PAL-QR-007", [(self.product, 1.0, self.lot_1)])
+        tree = lxml_html.fromstring(self._render(package))
+        has_class = "contains(concat(' ', normalize-space(@class), ' '), ' %s ')"
+        block = tree.xpath("//div[%s]" % (has_class % "wms_institutional_block"))
+        self.assertEqual(len(block), 1, "the institutional block is rendered")
+        self.assertIn("Stocké et géré par", block[0].text_content())
+        self.assertTrue(
+            block[0].xpath(".//img[@src=$src]", src=package._wms_label_qr_src()),
+            "the QR code sits in the institutional block",
+        )
+        for row in tree.xpath("//div[%s]" % (has_class % "row")):
+            full_width = row.xpath("./div[%s]" % (has_class % "col-12"))
+            self.assertLessEqual(
+                len(full_width),
+                1,
+                "a row holds at most one full-width column: wkhtmltopdf prints "
+                "the next ones off the page",
+            )
 
 
 @tagged("post_install", "-at_install")

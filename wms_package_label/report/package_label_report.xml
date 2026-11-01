@@ -113,11 +113,13 @@ License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
                                 </table>
                             </div>
                         </div>
-                        <!-- ══ Institutional block (INV-121): independent, may render empty. ══ -->
+                        <!-- ══ Institutional block (INV-121): independent, may render empty. Not a row:
+                             wkhtmltopdf does not wrap a row, so its second full-width column
+                             prints off the page (replay of 1 November 2026). ══ -->
                         <t t-set="wms_label_tpl" t-value="o._wms_get_label_template()"/>
                         <!-- One company for the whole block: the pallet's, the user's only as a fallback. -->
                         <t t-set="wms_label_company" t-value="o.company_id or env.company"/>
-                        <div class="row wms_institutional_block" t-if="wms_label_tpl">
+                        <div class="wms_institutional_block" t-if="wms_label_tpl">
                             <div class="col-12 text-center mb-2"
                                  t-if="wms_label_tpl.show_logo and wms_label_company.logo">
                                 <img t-att-src="image_data_uri(wms_label_company.logo)"

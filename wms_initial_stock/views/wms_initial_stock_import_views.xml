@@ -136,7 +136,37 @@
                         </page>
                     </notebook>
                 </sheet>
+                <chatter/>
             </form>
+        </field>
+    </record>
+
+    <record id="wms_initial_stock_import_view_search" model="ir.ui.view">
+        <field name="name">wms.initial.stock.import.search</field>
+        <field name="model">wms.initial.stock.import</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="filename"/>
+                <field name="user_id"/>
+                <filter name="filter_draft" string="Draft"
+                        domain="[('state', '=', 'draft')]"/>
+                <filter name="filter_analyzed" string="Analyzed"
+                        domain="[('state', '=', 'analyzed')]"/>
+                <filter name="filter_confirmed" string="Confirmed"
+                        domain="[('state', '=', 'confirmed')]"/>
+                <separator/>
+                <filter name="filter_import_datetime" string="Import Date"
+                        date="import_datetime"/>
+                <!-- Odoo 20 : le group n'accepte aucun attribut, et un filtre
+                     de regroupement exige un domain explicite. -->
+                <group>
+                    <filter name="group_state" string="State" domain="[]"
+                            context="{'group_by': 'state'}"/>
+                    <filter name="group_user" string="Imported By" domain="[]"
+                            context="{'group_by': 'user_id'}"/>
+                </group>
+            </search>
         </field>
     </record>
 

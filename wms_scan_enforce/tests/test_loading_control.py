@@ -186,6 +186,34 @@ class TestWmsLoadingControl(OutboundRequestCase):
         self._validate(picking)
         self.assertEqual(picking.state, "done")
 
+    def test_acceptance_is_recorded_in_the_gap_chatter(self):
+        """La fiche de l'écart affiche son fil de discussion, et l'acceptation
+        y laisse son auteur : le changement d'état est suivi."""
+        arch = self.env["wms.loading.discrepancy"].get_views([(False, "form")])
+        self.assertIn("<chatter", arch["views"]["form"]["arch"])
+        _request, picking = self._prepared_picking([self._row("PA-082", 10)])
+        picking.move_line_ids[0].quantity = 9
+        gap = picking._wms_refresh_loading_discrepancies()
+        # Le suivi d'Odoo ne trace pas un enregistrement créé dans la même
+        # transaction : chaque « requête » se termine ici par son précommit.
+        self.env.flush_all()
+        self.env.cr.flush()
+        gap.with_user(self.coordinator).write(
+            {"acceptance_reason": "Accord client pour 9 cartons."}
+        )
+        gap.with_user(self.coordinator).action_accept()
+        self.env.flush_all()
+        self.env.cr.flush()
+        tracked = self.env["mail.message"].search(
+            [
+                ("model", "=", "wms.loading.discrepancy"),
+                ("res_id", "=", gap.id),
+                ("body", "ilike", "Accepté"),
+            ]
+        )
+        self.assertEqual(len(tracked), 1)
+        self.assertEqual(tracked.author_id, self.coordinator.partner_id)
+
     def test_acceptance_follows_the_exploitation_levels(self):
         """Le Coordinateur accepte, le Responsable logistique aussi par la
         chaîne des niveaux ; l'Opérateur et le Chef d'équipe non."""

@@ -56,6 +56,7 @@ msgstr "Analyser le fichier"
 
 #. module: wms_initial_stock
 #: model:ir.model.fields.selection,name:wms_initial_stock.selection__wms_initial_stock_import__state__analyzed
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_search
 msgid "Analyzed"
 msgstr "Analysé"
 
@@ -82,6 +83,7 @@ msgstr "Confirmer"
 
 #. module: wms_initial_stock
 #: model:ir.model.fields.selection,name:wms_initial_stock.selection__wms_initial_stock_import__state__confirmed
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_search
 msgid "Confirmed"
 msgstr "Confirmé"
 
@@ -125,6 +127,7 @@ msgstr "Nom d'affichage"
 
 #. module: wms_initial_stock
 #: model:ir.model.fields.selection,name:wms_initial_stock.selection__wms_initial_stock_import__state__draft
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_search
 msgid "Draft"
 msgstr "Brouillon"
 
@@ -181,6 +184,7 @@ msgstr "L'import %s a encore des lignes rejetées : corrigez-les et requalifiez-
 
 #. module: wms_initial_stock
 #: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__import_datetime
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_search
 msgid "Import Date"
 msgstr "Date d'import"
 
@@ -197,6 +201,7 @@ msgstr "Importée"
 
 #. module: wms_initial_stock
 #: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__user_id
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_search
 msgid "Imported By"
 msgstr "Importé par"
 
@@ -390,6 +395,7 @@ msgstr "N° de ligne"
 #. module: wms_initial_stock
 #: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import__state
 #: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__state
+#: model_terms:ir.ui.view,arch_db:wms_initial_stock.wms_initial_stock_import_view_search
 msgid "State"
 msgstr "État"
 

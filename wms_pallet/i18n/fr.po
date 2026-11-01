@@ -823,3 +823,8 @@ msgstr "Historique"
 #: code:addons/wms_pallet/models/wms_pallet.py:0
 msgid "History of %s"
 msgstr "Historique de %s"
+
+#. module: wms_pallet
+#: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_dimension_view_search
+msgid "Archived"
+msgstr "Archivé"

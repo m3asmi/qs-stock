@@ -8,3 +8,4 @@ from . import test_pallet_unpack
 from . import test_owner_reparent
 from . import test_pallet_content
 from . import test_pallet_history
+from . import test_pallet_dimension_search

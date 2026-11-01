@@ -35,6 +35,7 @@ _logger = logging.getLogger(__name__)
 
 class WmsReorgPlan(models.Model):
     _name = "wms.reorg.plan"
+    _inherit = ["mail.thread"]
     _check_company_auto = True
     _description = "Plan de réorganisation"
     _order = "date desc, id desc"
@@ -86,6 +87,7 @@ class WmsReorgPlan(models.Model):
         default="proposed",
         copy=False,
         index=True,
+        tracking=True,
         help="un plan naît toujours 'proposed'. Aucun cron ne le fait "
         "progresser lui-même — seul un utilisateur habilité "
         "(action_accept / action_execute / action_mark_done) le fait "

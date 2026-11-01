@@ -32,6 +32,7 @@ msgid "Auto-refresh every"
 msgstr "Actualisation automatique toutes les"
 
 #. module: wms_warehouse_2d
+#: model:ir.model.fields,field_description:wms_warehouse_2d.field_report_wms_warehouse_2d_report_wms_location_sheet__display_name
 #: model:ir.model.fields,field_description:wms_warehouse_2d.field_wms_warehouse_map__display_name
 msgid "Display Name"
 msgstr "Nom d'affichage"
@@ -131,12 +132,6 @@ msgstr "Actualisation (s) :"
 #. module: wms_warehouse_2d
 #. odoo-javascript
 #: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
-msgid "Search by product name..."
-msgstr "Rechercher par nom d'article..."
-
-#. module: wms_warehouse_2d
-#. odoo-javascript
-#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
 msgid "Search: \""
 msgstr "Recherche : \""
 
@@ -223,8 +218,8 @@ msgid "· Expiry:"
 msgstr "· DLC :"
 
 #. module: wms_warehouse_2d
-#. odoo-javascript
-#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+#. odoo-python
+#: code:addons/wms_warehouse_2d/models/wms_warehouse_map.py:0
 msgid "Quarantine"
 msgstr "Quarantaine"
 

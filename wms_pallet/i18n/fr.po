@@ -279,8 +279,12 @@ msgstr "Une palette ne s'annule que par l'annulation ou la clôture de sa récep
 #. module: wms_pallet
 #. odoo-python
 #: code:addons/wms_pallet/models/wms_pallet.py:0
-msgid "A pallet enters or leaves quarantine only through its reception or release."
-msgstr "Une palette n'entre en quarantaine ou n'en sort que par sa réception ou sa libération."
+msgid ""
+"A pallet enters or leaves quarantine only through its reception, its "
+"release or its validated return to its client."
+msgstr ""
+"Une palette n'entre en quarantaine ou n'en sort que par sa réception, sa "
+"libération ou son retour validé à son client."
 
 #. module: wms_pallet
 #. odoo-python

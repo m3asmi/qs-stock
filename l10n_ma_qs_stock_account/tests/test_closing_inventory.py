@@ -63,6 +63,38 @@ class TestClosingInventory(StockMaCommon):
         self.assertAlmostEqual(lines[average]["value"] / lines[average]["quantity"], 11)
         self.assertAlmostEqual(lines[fifo]["value"], 1700)
 
+    # The screen of Odoo and its menu
+
+    def test_accountant_closes_from_odoo_screen(self):
+        """The two calls of the screen (account/static/src/components/stock_valuation/controller.js),
+        as a plain accountant: no Inventory group, no administration."""
+        self.assertFalse(self.accountant.has_group("stock.group_stock_user"))
+        self.assertFalse(self.accountant.has_group("account.group_account_manager"))
+        self._receive(self._product("Négoce", self.goods), 1200, 100)
+        env = self.env(user=self.accountant, context={"allowed_company_ids": self.company.ids})
+        report = env["account.stock.valuation.report"].get_report_values(date=str(self.today))
+        self.assertTrue(report["data"]["ending_stock"])
+        action = env["res.company"].browse(self.company.id).action_close_stock_valuation(
+            include_accruals=True, auto_post=True,
+        )
+        move = self.env["account.move"].browse(action["res_id"])
+        self.assertEqual(move.state, "posted")
+        self.assertEqual(self._lines(move), {"311100": 120000.0, "611400": -120000.0})
+
+    def test_closing_menu(self):
+        menu = self.env.ref("l10n_ma_qs_stock_account.menu_l10n_ma_stock_valuation_closing")
+        self.assertEqual(menu.action, self.env.ref("account.action_report_stock_valuation"))
+        self.assertEqual(menu.parent_id, self.env.ref("account.account_closing_menu"))
+        for login, group, visible in (
+            ("ma_menu_accountant", "account.group_account_user", True),
+            ("ma_menu_manager", "account.group_account_manager", True),
+            ("ma_menu_invoicing", "account.group_account_invoice", False),
+            ("ma_menu_readonly", "account.group_account_readonly", False),
+        ):
+            with self.subTest(group=group):
+                menus = self.env["ir.ui.menu"].with_user(self._user(login, group))._visible_menu_ids()
+                self.assertEqual(menu.id in menus, visible)
+
     # MA-7
 
     def test_ma7_goods_closings_on_3111_and_6114(self):

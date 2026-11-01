@@ -13,6 +13,7 @@ Uses ``AccountTestInvoicingCommon`` so a chart of accounts, journals, income
 accounts and sale taxes exist (``product_a`` carries ``taxes_id``).
 """
 
+import ast
 import datetime
 from unittest.mock import patch
 
@@ -377,6 +378,29 @@ class TestWmsInvoiceGeneration(TestWmsInvoiceGenerationBase):
         self.assertEqual(
             replacement.x_wms_active_contract_period_key,
             "%s:%s:%s" % (self.contract.id, self.period_start, self.period_end),
+        )
+
+    def test_billing_lines_lists_leave_out_cancelled_invoices(self):
+        """Un mois refacturé après annulation de sa facture ne compte qu'une
+        fois dans le total par rubrique des « Lignes de facturation 3PL »."""
+        self._validate_and_confirm()
+        first = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, self.period_start, self.period_end
+        )
+        first.button_cancel()
+        replacement = self.env["contract.contract"]._generate_invoice_draft(
+            self.contract, self.period_start, self.period_end
+        )
+        action = self.env.ref("wms_3pl_billing.action_wms_billing_invoice_lines")
+        listed = self.env["account.move.line"].search(
+            ast.literal_eval(action.domain)
+            + [("move_id", "in", (first | replacement).ids)]
+        )
+        self.assertTrue(listed)
+        self.assertEqual(listed.move_id, replacement)
+        insurance = self.env.ref("wms_3pl_billing.action_wms_overrun_insurance_lines")
+        self.assertIn(
+            ("parent_state", "!=", "cancel"), ast.literal_eval(insurance.domain)
         )
 
     def test_internal_creation_rejects_partial_or_noncanonical_identity(self):

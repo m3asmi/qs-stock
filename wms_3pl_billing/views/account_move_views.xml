@@ -102,7 +102,10 @@
         <field name="view_mode">list,form</field>
         <field name="view_id" ref="view_account_move_line_wms_billing_list"/>
         <field name="search_view_id" ref="view_account_move_line_wms_billing_search"/>
-        <field name="domain">[('wms_contract_origin_id', '!=', False)]</field>
+        <!-- Une facture annulée puis refaite compterait deux fois dans le
+             total par rubrique : ses lignes sortent de la liste. Les
+             brouillons restent, la finance les vérifie ici avant validation. -->
+        <field name="domain">[('wms_contract_origin_id', '!=', False), ('parent_state', '!=', 'cancel')]</field>
         <field name="context">{'search_default_group_by_rubric': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
@@ -154,7 +157,7 @@
         <field name="view_mode">list</field>
         <field name="view_id" ref="view_wms_overrun_insurance_list"/>
         <field name="search_view_id" ref="view_account_move_line_wms_billing_search"/>
-        <field name="domain">[('wms_billing_code', '=', 'RISK-OVR'), ('wms_regularisation_origin_id', '=', False)]</field>
+        <field name="domain">[('wms_billing_code', '=', 'RISK-OVR'), ('wms_regularisation_origin_id', '=', False), ('parent_state', '!=', 'cancel')]</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Aucune ligne de couverture pour l'instant.

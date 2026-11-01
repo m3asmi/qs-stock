@@ -96,6 +96,7 @@ class WmsInitialStockImport(models.Model):
     """
 
     _name = "wms.initial.stock.import"
+    _inherit = ["mail.thread"]
     _description = "Initial Stock Import"
     _order = "id desc"
 
@@ -121,6 +122,7 @@ class WmsInitialStockImport(models.Model):
         required=True,
         readonly=True,
         index=True,
+        tracking=True,
     )
     import_datetime = fields.Datetime(
         string="Import Date", required=True, readonly=True, default=fields.Datetime.now

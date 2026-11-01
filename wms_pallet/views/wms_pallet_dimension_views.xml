@@ -16,6 +16,20 @@
         </field>
     </record>
 
+    <!-- Seule vue de recherche du modèle : l'action de wms_location_engine
+         s'en sert aussi. -->
+    <record id="wms_pallet_dimension_view_search" model="ir.ui.view">
+        <field name="name">wms.pallet.dimension.search</field>
+        <field name="model">wms.pallet.dimension</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <filter name="inactive" string="Archived"
+                        domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
     <record id="wms_pallet_dimension_action" model="ir.actions.act_window">
         <field name="name">Pallet Dimensions</field>
         <field name="res_model">wms.pallet.dimension</field>

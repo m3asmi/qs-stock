@@ -291,3 +291,13 @@ msgstr "Mur vers couloir (profondeur décroissante)"
 #: model_terms:ir.ui.view,arch_db:wms_package_label.view_wms_package_label_print_wizard_form
 msgid "package(s) have no known target depth and will print\n                    last, in their natural order."
 msgstr "colis n'ont pas de profondeur cible connue et s'imprimeront en dernier, dans leur ordre naturel."
+
+#. module: wms_package_label
+#: model_terms:ir.ui.view,arch_db:wms_package_label.wms_label_template_view_search
+msgid "Archived"
+msgstr "Archivé"
+
+#. module: wms_package_label
+#: model_terms:ir.ui.view,arch_db:wms_package_label.wms_label_template_view_search
+msgid "Flow"
+msgstr "Flux"

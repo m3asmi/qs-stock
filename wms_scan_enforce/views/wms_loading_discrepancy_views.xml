@@ -84,6 +84,7 @@
                                invisible="state != 'resolved'"/>
                     </group>
                 </sheet>
+                <chatter/>
             </form>
         </field>
     </record>

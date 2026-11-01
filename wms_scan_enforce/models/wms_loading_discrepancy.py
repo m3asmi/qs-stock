@@ -78,6 +78,7 @@ _DECISION_FIELDS = {"state", "accepted_by_id", "accepted_datetime"}
 
 class WmsLoadingDiscrepancy(models.Model):
     _name = "wms.loading.discrepancy"
+    _inherit = ["mail.thread"]
     _description = "Loading Discrepancy"
     _order = "picking_id, request_line_id, dimension, id"
 
@@ -147,6 +148,7 @@ class WmsLoadingDiscrepancy(models.Model):
         required=True,
         readonly=True,
         index=True,
+        tracking=True,
     )
     acceptance_reason = fields.Text(
         string="Motif d'acceptation",

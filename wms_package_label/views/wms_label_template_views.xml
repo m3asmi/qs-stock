@@ -54,6 +54,28 @@ License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
         </field>
     </record>
 
+    <record id="wms_label_template_view_search" model="ir.ui.view">
+        <field name="name">wms.label.template.search</field>
+        <field name="model">wms.label.template</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="onssa_category_code"/>
+                <filter name="inactive" string="Archived"
+                        domain="[('active', '=', False)]"/>
+                <!-- Odoo 20 : le group n'accepte aucun attribut, et un filtre
+                     de regroupement exige un domain explicite. -->
+                <group>
+                    <filter name="group_partner" string="Client" domain="[]"
+                            context="{'group_by': 'partner_id'}"/>
+                    <filter name="group_flow_type" string="Flow" domain="[]"
+                            context="{'group_by': 'flow_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
     <record id="wms_label_template_action" model="ir.actions.act_window">
         <field name="name">Label Templates</field>
         <field name="res_model">wms.label.template</field>

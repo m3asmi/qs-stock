@@ -34,9 +34,25 @@
          sans ce bloc, la seule trace serait une ligne de journal serveur. -->
     <p t-if="ctx.get('wms_error_count')" style="color: #b03030;">
         <strong t-out="ctx.get('wms_error_count')"/> contrat(s) n'ont produit aucune facture :
-        le traitement s'est arrêté sur eux. Le journal du serveur nomme chaque contrat et sa
-        cause. Tant qu'elle n'est pas levée, ces clients ne seront pas facturés pour la période.
+        le traitement s'est arrêté sur eux. Tant que leur cause n'est pas levée,
+        ces clients ne seront pas facturés pour la période.
     </p>
+    <!-- Chaque contrat en échec, son client, son mois et sa cause : le
+         lecteur n'a pas accès au journal du serveur. -->
+    <table t-if="ctx.get('wms_error_rows')" style="border-collapse: collapse; margin: 12px 0;">
+        <tr>
+            <th style="text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid #ccc;">Contrat en échec</th>
+            <th style="text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid #ccc;">Client</th>
+            <th style="text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid #ccc;">Mois</th>
+            <th style="text-align: left; padding: 4px 0; border-bottom: 1px solid #ccc;">Cause</th>
+        </tr>
+        <tr t-foreach="ctx.get('wms_error_rows') or []" t-as="row">
+            <td style="padding: 4px 12px 4px 0;" t-out="row['contract']"/>
+            <td style="padding: 4px 12px 4px 0;" t-out="row['client']"/>
+            <td style="padding: 4px 12px 4px 0;" t-out="row['month']"/>
+            <td style="padding: 4px 0;" t-out="row['cause']"/>
+        </tr>
+    </table>
     <table t-if="ctx.get('wms_invoice_rows')" style="border-collapse: collapse; margin: 12px 0;">
         <tr>
             <th style="text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid #ccc;">Facture</th>

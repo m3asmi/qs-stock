@@ -15,9 +15,12 @@ accounts and sale taxes exist (``product_a`` carries ``taxes_id``).
 
 import ast
 import datetime
+import importlib.util
+import pathlib
 from unittest.mock import patch
 
 from psycopg2 import IntegrityError
+from psycopg2.extras import Json
 
 from odoo import Command
 from odoo.exceptions import UserError, ValidationError
@@ -1133,6 +1136,96 @@ class TestWmsMonthEndNotification(TestWmsInvoiceGenerationBase):
         self.assertEqual(len(mails) - before, 1)
         self.assertIn("en échec", mails[-1].subject)
         self.assertIn("ne seront pas facturés", mails[-1].body_html)
+
+    def _run_post_migrate_3_9(self):
+        path = pathlib.Path(__file__).parents[1] / "migrations/20.0.3.9.0/post-migrate.py"
+        spec = importlib.util.spec_from_file_location("wms_3pl_billing_pm_3_9", path)
+        script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(script)
+        script.migrate(self.env.cr, "20.0.3.8.0")
+
+    def test_post_migrate_3_9_names_failed_contracts_on_an_old_body(self):
+        """Une base d'avant 20.0.3.9.0 garde son corps noupdate, qui renvoie au
+        journal du serveur, dans le texte livré comme dans une traduction faite
+        à la main : dans chaque langue, la migration remplace le paragraphe
+        d'erreur, repéré par sa condition, et place le tableau des contrats en
+        échec avant celui des factures ; rejouée, elle ne change plus rien. Une
+        simple mention de la clé, sans le tableau, ne l'arrête pas. Le corps
+        migré nomme chaque contrat en échec."""
+        template = self.env.ref("wms_3pl_billing.mail_template_month_end_review")
+        invoices = (
+            "<table t-if=\"ctx.get('wms_invoice_rows')\"><tr><td>x</td></tr></table>"
+        )
+        old = {
+            # Traduction anglaise faite à la main sur la base.
+            "en_US": "<div><p t-if=\"ctx.get('wms_error_count')\" "
+            "style=\"color: #b03030;\"><strong "
+            "t-out=\"ctx.get('wms_error_count')\"/> contract(s) produced no "
+            "invoice. The server log names each contract and its cause.</p>"
+            f"{invoices}</div>",
+            # Texte livré avant 20.0.3.9.0.
+            "fr_FR": "<div><!-- retouche : ctx['wms_error_rows'] à afficher -->"
+            "<p t-if=\"ctx.get('wms_error_count')\" style=\"color: #b03030;\">"
+            "\n        <strong t-out=\"ctx.get('wms_error_count')\"/> contrat(s) "
+            "n'ont produit aucune facture :\n        le traitement s'est arrêté "
+            "sur eux. Le journal du serveur nomme chaque contrat et sa\n        "
+            "cause. Tant qu'elle n'est pas levée, ces clients ne seront pas "
+            f"facturés pour la période.\n    </p>{invoices}</div>",
+        }
+        self.env.cr.execute(
+            "UPDATE mail_template SET body_html = %s WHERE id = %s",
+            (Json(old), template.id),
+        )
+
+        self._run_post_migrate_3_9()
+        self.env.cr.execute(
+            "SELECT body_html FROM mail_template WHERE id = %s", (template.id,)
+        )
+        migrated = self.env.cr.fetchone()[0]
+        self._run_post_migrate_3_9()
+        self.env.cr.execute(
+            "SELECT body_html FROM mail_template WHERE id = %s", (template.id,)
+        )
+        self.assertEqual(self.env.cr.fetchone()[0], migrated, "a rerun changes nothing")
+
+        failed_table = "<table t-if=\"ctx.get('wms_error_rows')\""
+        for lang in ("en_US", "fr_FR"):
+            body = migrated[lang]
+            self.assertNotIn("journal du serveur", body, lang)
+            self.assertNotIn("server log", body, lang)
+            self.assertIn(
+                "Tant que leur cause n'est pas levée, ces clients ne seront pas "
+                "facturés",
+                body,
+                lang,
+            )
+            self.assertEqual(body.count("wms_error_count')\" style"), 1, lang)
+            self.assertEqual(body.count(failed_table), 1, lang)
+            self.assertLess(body.index(failed_table), body.index("wms_invoice_rows"))
+
+        template.invalidate_recordset(["body_html"])
+        self.Contract._wms_notify_month_end(
+            self.env["account.move"],
+            datetime.date(2026, 9, 1),
+            datetime.date(2026, 9, 30),
+            error_count=1,
+            failures=[
+                {
+                    "contract": "QA migrated contract",
+                    "client": "QA migrated client",
+                    "month": "September 2026",
+                    "cause": "QA migrated cause",
+                }
+            ],
+        )
+        sent = self._month_end_mails()[-1].body_html
+        for text in (
+            "QA migrated contract",
+            "QA migrated client",
+            "September 2026",
+            "QA migrated cause",
+        ):
+            self.assertIn(text, sent)
 
     def test_a_deleted_template_does_not_lose_the_invoices(self):
         """La facturation est déjà écrite : un modèle manquant ne l'annule pas."""

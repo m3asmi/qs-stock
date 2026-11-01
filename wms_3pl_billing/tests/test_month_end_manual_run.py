@@ -5,8 +5,10 @@ Rachid, 26 October 2026; audit of 23 October, item 10): same month-end as
 the scheduled task, its counts shown to the user, no second invoice when run
 twice, out of reach of anyone else."""
 
+from unittest.mock import patch
+
 from odoo import Command
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests import tagged
 from odoo.tests.common import new_test_user
 
@@ -62,6 +64,33 @@ class TestMonthEndManualRun(TestWmsInvoiceGenerationBase):
             Move.search_count(self.billed), 1, "a second run bills the month once"
         )
         self.assertIn("0 invoice(s) created", again["params"]["message"])
+
+    def test_dg_reads_which_contract_failed_and_why(self):
+        """The DG does not read the server log: each contract in error is named
+        in the message, with its client, its month and its cause."""
+        self.contract.with_user(self.dg).action_wms_validate()
+        Contract = type(self.env["contract.contract"])
+        logger = "odoo.addons.wms_3pl_billing.models.contract_contract"
+        with (
+            patch.object(
+                Contract,
+                "_wms_bill_contract_month",
+                side_effect=UserError("QA tariff of the month not approved"),
+            ),
+            self.assertLogs(logger, "ERROR"),
+        ):
+            notification = self._run_as(self.dg)
+
+        params = notification["params"]
+        self.assertEqual(params["type"], "warning")
+        self.assertIn(" In error: ", params["message"])
+        self.assertIn(
+            "%s (%s, "
+            % (self.contract.display_name, self.contract.partner_id.display_name),
+            params["message"],
+        )
+        self.assertIn("): QA tariff of the month not approved", params["message"])
+        self.assertFalse(self.env["account.move"].search_count(self.billed))
 
     def test_only_the_dg_sees_and_runs_it(self):
         self.contract.with_user(self.dg).action_wms_validate()

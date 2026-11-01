@@ -306,6 +306,63 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
             contract.x_wms_month_end_done_until, datetime.date(2026, 8, 31)
         )
 
+    def test_the_month_end_mail_names_each_failed_contract_and_its_cause(self):
+        """Le lecteur du récapitulatif n'a pas le journal du serveur : le
+        contrat en échec, son client, son mois et sa cause y sont nommés."""
+        contract, _tariff = self._draft_tariff_contract("QA Catch-up named failure")
+
+        logger = "odoo.addons.wms_3pl_billing.models.contract_contract"
+        with self.assertLogs(logger, "ERROR"):
+            result = self._run("2026-08-01")
+
+        july = format_date(
+            self.env,
+            JULY,
+            lang_code=self.env.company.partner_id.lang,
+            date_format="MMMM y",
+        )
+        self.assertEqual(
+            [(row["contract"], row["client"], row["month"]) for row in result["failures"]],
+            [(contract.display_name, contract.partner_id.display_name, july)],
+        )
+        self.assertIn("no approved tariff", result["failures"][0]["cause"])
+        body = self._last_month_end_mail().body_html
+        for text in (
+            contract.display_name,
+            contract.partner_id.display_name,
+            july,
+            "no approved tariff",
+        ):
+            self.assertIn(text, body)
+        self.assertNotIn("journal du serveur", body)
+
+    def test_a_technical_failure_keeps_its_detail_in_the_server_log(self):
+        """Une exception qui n'est pas une erreur métier nomme son contrat avec
+        une cause générique : son détail reste au seul journal du serveur."""
+        Contract = type(self.env["contract.contract"])
+        logger = "odoo.addons.wms_3pl_billing.models.contract_contract"
+        with (
+            patch.object(
+                Contract,
+                "_wms_bill_contract_month",
+                side_effect=ValueError("relation qa_internal_detail"),
+            ),
+            self.assertLogs(logger, "ERROR") as logs,
+        ):
+            result = self._run("2026-08-01")
+
+        self.assertIn(
+            self.contract.display_name, [row["contract"] for row in result["failures"]]
+        )
+        self.assertEqual(
+            {row["cause"] for row in result["failures"]},
+            {"Technical error; the server log gives the detail."},
+        )
+        self.assertTrue(any("qa_internal_detail" in line for line in logs.output))
+        body = self._last_month_end_mail().body_html
+        self.assertIn(self.contract.display_name, body)
+        self.assertNotIn("qa_internal_detail", body)
+
     def test_a_month_without_storage_tariff_is_not_billed_services_only(self):
         """Juillet a du stock au tarif d'entreposage brouillon et une
         prestation confirmée : pas de facture de la seule prestation, qui

@@ -1780,3 +1780,21 @@ msgstr "Facturation de fin de mois"
 #: code:addons/wms_3pl_billing/models/contract_contract.py:0
 msgid "%(created)s invoice(s) created, %(errors)s contract(s) in error, for %(companies)s."
 msgstr "%(created)s facture(s) créée(s), %(errors)s contrat(s) en erreur, pour %(companies)s."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "In error: %(failures)s"
+msgstr "En erreur : %(failures)s"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "%(contract)s (%(client)s, %(month)s): %(cause)s"
+msgstr "%(contract)s (%(client)s, %(month)s) : %(cause)s"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Technical error; the server log gives the detail."
+msgstr "Erreur technique ; le journal du serveur en donne le détail."

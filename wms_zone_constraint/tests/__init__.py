@@ -6,3 +6,4 @@ from . import test_zone_refusal
 from . import test_zone_chamber
 from . import test_zone_derogation_decision_guards
 from . import test_zone_derogation_pallet_transfer
+from . import test_analysis_views

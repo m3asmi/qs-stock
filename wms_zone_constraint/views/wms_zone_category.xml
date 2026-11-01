@@ -36,11 +36,25 @@
         </field>
     </record>
 
+    <!-- Zone Category: search view -->
+    <record id="view_wms_zone_category_search" model="ir.ui.view">
+        <field name="name">wms.zone.category.search</field>
+        <field name="model">wms.zone.category</field>
+        <field name="arch" type="xml">
+            <search string="Zone Storage Categories">
+                <field name="name"/>
+                <field name="code"/>
+                <filter name="inactive" string="Archived" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
     <!-- Zone Category: action -->
     <record id="action_wms_zone_category" model="ir.actions.act_window">
         <field name="name">Zone Storage Categories</field>
         <field name="res_model">wms.zone.category</field>
         <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_wms_zone_category_search"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Aucune catégorie sanitaire.

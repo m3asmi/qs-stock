@@ -69,6 +69,7 @@ msgstr "Icône de type d'activité"
 
 #. module: wms_zone_constraint
 #: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_category_form
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_category_search
 msgid "Archived"
 msgstr "Archivé"
 
@@ -471,6 +472,17 @@ msgid "Refused Zone Moves"
 msgstr "Mouvements refusés en zone interdite"
 
 #. module: wms_zone_constraint
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_refusal_graph
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_refusal_pivot
+msgid "Refused Zone Moves Analysis"
+msgstr "Analyse des mouvements refusés en zone interdite"
+
+#. module: wms_zone_constraint
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_refusal_search
+msgid "Month"
+msgstr "Mois"
+
+#. module: wms_zone_constraint
 #: model:ir.model.fields,field_description:wms_zone_constraint.field_wms_zone_derogation__activity_user_id
 msgid "Responsible User"
 msgstr "Utilisateur responsable"
@@ -589,6 +601,7 @@ msgstr "Indique si l'utilisateur courant peut annuler cette dérogation."
 #: model:ir.actions.act_window,name:wms_zone_constraint.action_wms_zone_category
 #: model:ir.ui.menu,name:wms_zone_constraint.menu_wms_zone_category
 #: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_category_list
+#: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_category_search
 msgid "Zone Storage Categories"
 msgstr "Catégories sanitaires"
 

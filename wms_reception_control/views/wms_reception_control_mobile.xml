@@ -14,45 +14,48 @@
                 <header>
                     <field name="state" widget="statusbar" statusbar_visible="to_check,checking,with_reserves,validated"/>
                 </header>
-                <group>
-                    <field name="picking_id"/>
-                    <field name="listing_id"/>
-                    <field name="truck_plate" string="Camion"/>
-                    <field name="announced_pallet_qty" string="Annoncées"/>
-                    <field name="received_pallet_qty" string="Reçues"/>
-                    <field name="gap_pallet_qty" string="Écart"/>
-                </group>
-                <field name="line_ids" mode="list,form"
-                       readonly="state == 'validated'">
-                    <!-- Quatre colonnes toujours visibles sur mobile
-                         (Palette, Cartons, DLC, Statut) — Article, Lot et
-                         Emplacement restent accessibles via le sélecteur de
-                         colonnes optionnelles, sans surcharger l'écran de
-                         poche. -->
-                    <!-- Le formulaire de ligne n'est plus imbriqué ici : sur
-                         une liste editable="bottom", open_form_view="1"
-                         ouvre toujours la vue autonome du modèle
-                         (wms_reception_control_line_form), jamais une copie
-                         locale — voir l'analyse du client web 19 dans
-                         wms_reception_control/tests/test_suggestion_reachable.py.
-                         Une copie imbriquée ici n'était donc jamais rendue. -->
-                    <list string="Palettes" editable="bottom" open_form_view="1">
-                        <field name="pallet_id" string="Palette"/>
-                        <field name="pallet_lot_id" options="{'no_create': True}" optional="hide"/>
-                        <field name="product_id" string="Article" optional="hide"/>
-                        <field name="carton_qty" string="Cartons" sum="Cartons"/>
-                        <field name="lot_id" context="{'default_product_id': product_id}" domain="[('product_id', '=', product_id)]" string="Lot" optional="hide"/>
-                        <field name="expiry_date" string="DLC"/>
-                        <field name="validated_location_id" string="Emplacement" optional="hide"/>
-                        <field name="line_status" string="Statut" widget="badge"
-                               decoration-success="line_status == 'conform'"
-                               decoration-warning="line_status in ('to_complete', 'with_reserve')"
-                               decoration-danger="line_status == 'non_conform'"/>
-                        <!-- Ce qui manque à une ligne « À compléter ». -->
-                        <field name="missing_reason" class="text-warning"
-                               invisible="line_status != 'to_complete'"/>
-                    </list>
-                </field>
+                <sheet>
+                    <group>
+                        <field name="picking_id"/>
+                        <field name="listing_id"/>
+                        <field name="truck_plate" string="Camion"/>
+                        <field name="announced_pallet_qty" string="Annoncées"/>
+                        <field name="received_pallet_qty" string="Reçues"/>
+                        <field name="gap_pallet_qty" string="Écart"/>
+                    </group>
+                    <field name="line_ids" mode="list,form"
+                           readonly="state == 'validated'">
+                        <!-- Quatre colonnes toujours visibles sur mobile
+                             (Palette, Cartons, DLC, Statut) — Article, Lot et
+                             Emplacement restent accessibles via le sélecteur de
+                             colonnes optionnelles, sans surcharger l'écran de
+                             poche. -->
+                        <!-- Le formulaire de ligne n'est plus imbriqué ici : sur
+                             une liste editable="bottom", open_form_view="1"
+                             ouvre toujours la vue autonome du modèle
+                             (wms_reception_control_line_form), jamais une copie
+                             locale — voir l'analyse du client web 19 dans
+                             wms_reception_control/tests/test_suggestion_reachable.py.
+                             Une copie imbriquée ici n'était donc jamais rendue. -->
+                        <list string="Palettes" editable="bottom" open_form_view="1">
+                            <field name="pallet_id" string="Palette"/>
+                            <field name="pallet_lot_id" options="{'no_create': True}" optional="hide"/>
+                            <field name="product_id" string="Article" optional="hide"/>
+                            <field name="carton_qty" string="Cartons" sum="Cartons"/>
+                            <field name="lot_id" context="{'default_product_id': product_id}" domain="[('product_id', '=', product_id)]" string="Lot" optional="hide"/>
+                            <field name="expiry_date" string="DLC"/>
+                            <field name="validated_location_id" string="Emplacement" optional="hide"/>
+                            <field name="line_status" string="Statut" widget="badge"
+                                   decoration-success="line_status == 'conform'"
+                                   decoration-warning="line_status in ('to_complete', 'with_reserve')"
+                                   decoration-danger="line_status == 'non_conform'"/>
+                            <!-- Ce qui manque à une ligne « À compléter ». -->
+                            <field name="missing_reason" class="text-warning"
+                                   invisible="line_status != 'to_complete'"/>
+                        </list>
+                    </field>
+                </sheet>
+                <chatter/>
             </form>
         </field>
     </record>

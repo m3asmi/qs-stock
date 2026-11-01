@@ -39,3 +39,4 @@ from . import test_month_end_catch_up  # noqa: F401
 from . import test_service_event_author  # noqa: F401
 from . import test_month_end_manual_run  # noqa: F401
 from . import test_service_event_chatter  # noqa: F401
+from . import test_analysis_views  # noqa: F401

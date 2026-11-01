@@ -206,10 +206,35 @@
         </field>
     </record>
 
+    <record id="wms_reception_control_view_pivot" model="ir.ui.view">
+        <field name="name">wms.reception.control.pivot</field>
+        <field name="model">wms.reception.control</field>
+        <field name="arch" type="xml">
+            <pivot string="Reception Controls Analysis" sample="1">
+                <field name="owner_id" type="row"/>
+                <field name="arrival_datetime" interval="month" type="col"/>
+                <field name="received_pallet_qty" type="measure"/>
+                <field name="announced_pallet_qty" type="measure"/>
+                <field name="gap_pallet_qty" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="wms_reception_control_view_graph" model="ir.ui.view">
+        <field name="name">wms.reception.control.graph</field>
+        <field name="model">wms.reception.control</field>
+        <field name="arch" type="xml">
+            <graph string="Reception Controls Analysis" type="bar" sample="1">
+                <field name="arrival_datetime" interval="month"/>
+                <field name="received_pallet_qty" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
     <record id="wms_reception_control_action" model="ir.actions.act_window">
         <field name="name">Reception Controls</field>
         <field name="res_model">wms.reception.control</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,form,pivot,graph</field>
         <field name="search_view_id" ref="wms_reception_control_view_search"/>
         <field name="domain">[]</field>
         <field name="help" type="html">

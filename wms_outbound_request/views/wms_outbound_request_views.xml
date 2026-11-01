@@ -196,13 +196,45 @@
                         domain="[('state', '=', 'done')]"/>
                 <filter string="With rejections" name="rejections"
                         domain="[('rejected_count', '>', 0)]"/>
+                <separator/>
+                <filter string="Requested Date" name="filter_requested_date"
+                        date="requested_date"/>
                 <group>
                     <filter string="Client" name="group_owner" domain="[]"
                             context="{'group_by': 'owner_id'}"/>
                     <filter string="Status" name="group_state" domain="[]"
                             context="{'group_by': 'state'}"/>
+                    <filter string="Month" name="group_month" domain="[]"
+                            context="{'group_by': 'requested_date:month'}"/>
                 </group>
             </search>
+        </field>
+    </record>
+
+    <!-- Analyse : des lignes de demande comptées, additives d'une demande à
+         l'autre. L'axe est la date demandée : une demande saisie à la main n'a
+         pas de date d'import. -->
+    <record id="wms_outbound_request_view_pivot" model="ir.ui.view">
+        <field name="name">wms.outbound.request.pivot</field>
+        <field name="model">wms.outbound.request</field>
+        <field name="arch" type="xml">
+            <pivot string="Outbound Requests Analysis" sample="1">
+                <field name="owner_id" type="row"/>
+                <field name="requested_date" interval="month" type="col"/>
+                <field name="accepted_count" type="measure"/>
+                <field name="rejected_count" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="wms_outbound_request_view_graph" model="ir.ui.view">
+        <field name="name">wms.outbound.request.graph</field>
+        <field name="model">wms.outbound.request</field>
+        <field name="arch" type="xml">
+            <graph string="Outbound Requests Analysis" type="bar" sample="1">
+                <field name="requested_date" interval="month"/>
+                <field name="accepted_count" type="measure"/>
+            </graph>
         </field>
     </record>
 
@@ -267,7 +299,7 @@
     <record id="wms_outbound_request_action" model="ir.actions.act_window">
         <field name="name">Outbound Requests</field>
         <field name="res_model">wms.outbound.request</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,form,pivot,graph</field>
         <field name="search_view_id" ref="wms_outbound_request_view_search"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">

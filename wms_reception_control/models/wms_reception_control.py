@@ -148,9 +148,12 @@ class WmsReceptionControl(models.Model):
     # papier porte en plus le numéro de sa commande.
     client_order_number = fields.Char(string="Client Order Number")
     seal_number = fields.Char(string="Seal Number")
+    # Pas une mesure : non saisie sur une partie des réceptions, elle est écrite
+    # à 0 (Float sans vide), et une moyenne compterait de faux 0 °C.
     vehicle_temperature = fields.Float(
         string="Vehicle Temperature (°C)",
         digits=(16, 1),
+        aggregator=None,
     )
     vehicle_condition = fields.Selection(
         selection=CONDITION_SELECTION, string="Vehicle Condition"

@@ -669,6 +669,12 @@ msgid "Reception Listings"
 msgstr "Listings de réception"
 
 #. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_graph
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_pivot
+msgid "Reception Listings Analysis"
+msgstr "Analyse des listings de réception"
+
+#. module: wms_reception_listing
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__picking_id
 msgid "Reception Picking"
 msgstr "Réception"

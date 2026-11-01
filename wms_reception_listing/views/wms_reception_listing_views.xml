@@ -321,11 +321,36 @@
         </field>
     </record>
 
+    <!-- Analyse : des lignes de fichier comptées, additives d'un listing à l'autre -->
+    <record id="wms_reception_listing_view_pivot" model="ir.ui.view">
+        <field name="name">wms.reception.listing.pivot</field>
+        <field name="model">wms.reception.listing</field>
+        <field name="arch" type="xml">
+            <pivot string="Reception Listings Analysis" sample="1">
+                <field name="owner_id" type="row"/>
+                <field name="import_datetime" interval="month" type="col"/>
+                <field name="imported_count" type="measure"/>
+                <field name="rejected_count" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="wms_reception_listing_view_graph" model="ir.ui.view">
+        <field name="name">wms.reception.listing.graph</field>
+        <field name="model">wms.reception.listing</field>
+        <field name="arch" type="xml">
+            <graph string="Reception Listings Analysis" type="bar" sample="1">
+                <field name="import_datetime" interval="month"/>
+                <field name="imported_count" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
     <!-- Action : menu principal -->
     <record id="wms_reception_listing_action" model="ir.actions.act_window">
         <field name="name">Reception Listings</field>
         <field name="res_model">wms.reception.listing</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,form,pivot,graph</field>
         <field name="search_view_id" ref="wms_reception_listing_view_search"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">

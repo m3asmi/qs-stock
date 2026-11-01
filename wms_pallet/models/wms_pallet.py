@@ -1054,7 +1054,10 @@ class WmsPallet(models.Model):
     def _check_quarantine_capability(self):
         if self.env.context.get(_QUARANTINE_CONTEXT_KEY) is not _QUARANTINE_CAPABILITY:
             raise AccessError(
-                _("A pallet enters or leaves quarantine only through its reception or release.")
+                _(
+                    "A pallet enters or leaves quarantine only through its reception, "
+                    "its release or its validated return to its client."
+                )
             )
 
     def _wms_set_quarantined(self, quarantined=True):

@@ -169,7 +169,9 @@ class TestPalletQuarantine(TransactionCase):
 
     def test_quarantine_mark_is_server_managed(self):
         pallet = self._pallet(10, "PACK-QUAR-GUARD")
-        with self.assertRaises(AccessError):
+        # Le refus nomme les trois voies du serveur : la réception pose la
+        # marque, la libération et le retour validé au client l'ôtent.
+        with self.assertRaisesRegex(AccessError, "reception, its release or its validated return"):
             pallet.write({"wms_quarantined": True})
         with self.assertRaises(AccessError):
             self.env["wms.pallet"].create(

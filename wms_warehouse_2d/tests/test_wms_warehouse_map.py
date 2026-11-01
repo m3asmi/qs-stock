@@ -703,6 +703,20 @@ class TestWmsWarehouseMap(TransactionCase):
             "l'ancien texte du libellé n'est plus dans le code : son entrée est morte",
         )
 
+    def test_french_quarantine_label_reaches_the_server(self):
+        """« Quarantaine » sur la case d'une zone de quarantaine, en français.
+
+        Le libellé vient du serveur (`self.env._("Quarantine")` dans
+        wms_warehouse_map.py) : Odoo ne sert au Python que les entrées du fr.po
+        marquées « odoo-python » (odoo/tools/translate.py,
+        `_load_python_translations`). Marquée « odoo-javascript » seulement, la
+        traduction reste lettre morte et la case affiche « Quarantine ».
+        """
+        translations = code_translations.get_python_translations(
+            "wms_warehouse_2d", "fr_FR"
+        )
+        self.assertEqual(translations.get("Quarantine"), "Quarantaine")
+
     def test_stock_outside_packages_never_shows_as_empty(self):
         """Un emplacement plafonne mais rempli hors colis ne doit pas verdir.
 

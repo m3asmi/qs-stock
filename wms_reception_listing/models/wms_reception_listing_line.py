@@ -52,6 +52,19 @@ _REJECTION_CODES = {
 }
 
 
+def rejection_categories(env):
+    """Le libellé de chaque préfixe de motif, dans la langue de ``env`` : ce que
+    l'écran montre à la place du préfixe enregistré, que les compteurs lisent.
+    Partagé avec la reprise du stock initial, dont les motifs portent les mêmes
+    préfixes."""
+    return {
+        "missing:": env._("Missing data: "),
+        "duplicate:": env._("Duplicate: "),
+        "unknown_product:": env._("Unknown product: "),
+        "inconsistent:": env._("Inconsistency: "),
+    }
+
+
 def _template_pattern(template):
     """Le motif rendu par ``template``, ses arguments en groupes."""
     regex = ""
@@ -362,12 +375,7 @@ class WmsReceptionListingLine(models.Model):
     @api.depends("rejection_reason", "rejection_detail")
     @api.depends_context("lang")
     def _compute_rejection_message(self):
-        categories = {
-            "missing:": _("Missing data: "),
-            "duplicate:": _("Duplicate: "),
-            "unknown_product:": _("Unknown product: "),
-            "inconsistent:": _("Inconsistency: "),
-        }
+        categories = rejection_categories(self.env)
         templates = self._rejection_templates()
         for line in self:
             reason = line.rejection_reason or ""

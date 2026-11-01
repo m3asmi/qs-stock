@@ -368,6 +368,7 @@ msgid "Rejected Lines"
 msgstr "Lignes rejetées"
 
 #. module: wms_initial_stock
+#: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__rejection_message
 #: model:ir.model.fields,field_description:wms_initial_stock.field_wms_initial_stock_import_line__rejection_reason
 msgid "Rejection Reason"
 msgstr "Motif de rejet"

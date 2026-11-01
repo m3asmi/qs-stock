@@ -48,7 +48,9 @@ Le contrôle
 
 Chaque ligne est qualifiée avant toute création, dans l'ordre du fichier. Les
 motifs portent les préfixes du listing (``missing:``, ``duplicate:``,
-``unknown_product:``, ``inconsistent:``) :
+``unknown_product:``, ``inconsistent:``), que l'écran montre comme le listing,
+traduits (« Donnée manquante : », « Doublon : », « Article inconnu : »,
+« Incohérence : ») :
 
 - valeur obligatoire absente ou invalide ; cellule illisible (nombre ou date),
   même facultative : la ligne reste rejetée tant que la valeur n'a pas été

@@ -282,3 +282,21 @@ class TestRelayReviewCompany(TestWmsRelayZoneBase):
         self.assertEqual(review.total_pallet_count, 2)
         self.assertIn("object.company_id", template.subject)
         self.assertNotIn("user.company_id", template.subject)
+
+    def test_the_alert_names_the_review_menu_path(self):
+        """Le corps, écrit en français, mène au menu de la revue niveau par
+        niveau, tel que l'écran français l'affiche."""
+        self.env["res.lang"]._activate_lang("fr_FR")
+        self.env["ir.module.module"]._load_module_terms(
+            ["stock", "wms_security", "wms_relay_zone"], ["fr_FR"]
+        )
+        menu = self.env.ref("wms_relay_zone.menu_wms_relay_review").with_context(
+            lang="fr_FR"
+        )
+        levels = []
+        while menu:
+            levels.insert(0, menu.name)
+            menu = menu.parent_id
+        self.assertEqual(levels[0], "Inventaire")
+        template = self.env.ref("wms_relay_zone.mail_template_relay_stagnation")
+        self.assertIn(" → ".join(levels), template.body_html)

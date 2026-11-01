@@ -3,6 +3,10 @@
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
+from odoo.addons.wms_reception_listing.models.wms_reception_listing_line import (
+    rejection_categories,
+)
+
 from .security import has_server_step, without_defaults
 
 # Les valeurs lues dans le fichier : celles qu'un opérateur corrige sur une
@@ -97,6 +101,11 @@ class WmsInitialStockImportLine(models.Model):
         index=True,
     )
     rejection_reason = fields.Text(readonly=True)
+    # Le motif tel que l'écran le montre : le préfixe enregistré, que lisent
+    # les compteurs, devient son libellé dans la langue du lecteur.
+    rejection_message = fields.Text(
+        string="Rejection Reason", compute="_compute_rejection_message"
+    )
     # Une ligne valide acceptée avec réserve : son lot existant garde sa DLC.
     wms_warning = fields.Char(string="Warning", readonly=True)
     # Une cellule illisible devient 0 ou vide sur la ligne : son nom reste ici,
@@ -115,6 +124,17 @@ class WmsInitialStockImportLine(models.Model):
         return super(
             WmsInitialStockImportLine, without_defaults(self, SERVER_FIELDS)
         ).create(vals_list)
+
+    @api.depends("rejection_reason")
+    @api.depends_context("lang")
+    def _compute_rejection_message(self):
+        categories = rejection_categories(self.env)
+        for line in self:
+            reason = line.rejection_reason or ""
+            code = next((c for c in categories if reason.startswith(c)), None)
+            line.rejection_message = (
+                categories[code] + reason[len(code):].lstrip() if code else reason or False
+            )
 
     def write(self, vals):
         if vals and self.filtered(lambda line: line.state == "imported"):

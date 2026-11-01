@@ -336,6 +336,80 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
             self.assertIn(text, body)
         self.assertNotIn("journal du serveur", body)
 
+    def test_a_draft_contract_is_named_among_the_failures(self):
+        """Un contrat resté en brouillon, avec du stock et un tarif approuvé,
+        n'est pas facturé : la fin de mois le nomme parmi les contrats en
+        échec, avec son client, son mois et la validation du DG qui manque
+        (fiche D.5 du guide MKZ)."""
+        owner = self._service_owner("QA Draft Client Owner")
+        self._wms_pallets(21, owner=owner)
+        contract = self.env["contract.contract"].create(
+            {
+                "name": "QA Catch-up draft contract",
+                "partner_id": owner.id,
+                "company_id": self.env.company.id,
+            }
+        )
+        self.env["wms.tariff.config"].create(
+            {
+                "contract_id": contract.id,
+                "tariff_model": "storage",
+                "rate_storage": 10.0,
+                "rate_storage_late": 5.0,
+                "late_rule": "none",
+            }
+        ).action_validate()
+        self.env["contract.line"].create(
+            {
+                "contract_id": contract.id,
+                "product_id": self.product.id,
+                "name": "Storage",
+                "qty_type": "wms_storage",
+                "quantity": 1.0,
+                "price_unit": 10.0,
+                "recurring_rule_type": "monthly",
+                "recurring_interval": 1,
+                "date_start": self.period_start,
+            }
+        )
+        with_evidence_write_capability(contract).write(
+            {"x_wms_month_end_done_until": datetime.date(2026, 6, 30)}
+        )
+        self.assertEqual(contract.x_wms_validation_state, "draft")
+
+        logger = "odoo.addons.wms_3pl_billing.models.contract_contract"
+        with self.assertLogs(logger, "ERROR"):
+            result = self._run("2026-08-01")
+
+        july = format_date(
+            self.env,
+            JULY,
+            lang_code=self.env.company.partner_id.lang,
+            date_format="MMMM y",
+        )
+        rows = [
+            row
+            for row in result["failures"]
+            if row["contract"] == contract.display_name
+        ]
+        self.assertEqual(
+            [(row["client"], row["month"]) for row in rows],
+            [(contract.partner_id.display_name, july)],
+        )
+        self.assertIn("must be validated by the DG", rows[0]["cause"])
+        self.assertFalse(self._billed_months(contract))
+        body = self._last_month_end_mail().body_html
+        # Noms disjoints : la présence du client ne se lit pas dans celle du
+        # contrat.
+        self.assertNotIn(contract.partner_id.display_name, contract.display_name)
+        for text in (
+            contract.display_name,
+            contract.partner_id.display_name,
+            july,
+            "must be validated by the DG",
+        ):
+            self.assertIn(text, body)
+
     def test_a_technical_failure_keeps_its_detail_in_the_server_log(self):
         """Une exception qui n'est pas une erreur métier nomme son contrat avec
         une cause générique : son détail reste au seul journal du serveur."""

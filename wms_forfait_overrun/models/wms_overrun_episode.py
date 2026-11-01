@@ -107,6 +107,7 @@ class OccupancyGapError(UserError):
 
 class WmsOverrunEpisode(models.Model):
     _name = "wms.overrun.episode"
+    _inherit = ["mail.thread"]
     _description = "Épisode de dépassement forfaitaire"
     _order = "start_datetime desc"
     _check_company_auto = True
@@ -172,6 +173,7 @@ class WmsOverrunEpisode(models.Model):
         required=True,
         readonly=True,
         index=True,
+        tracking=True,
     )
     billed = fields.Boolean(
         string="Facturé",

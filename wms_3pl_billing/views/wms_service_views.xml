@@ -122,6 +122,7 @@
                         <field name="note" placeholder="Contexte de la prestation…"/>
                     </group>
                 </sheet>
+                <chatter/>
             </form>
         </field>
     </record>

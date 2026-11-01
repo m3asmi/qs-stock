@@ -190,6 +190,12 @@ msgstr ""
 
 #. module: wms_relay_zone
 #. odoo-python
+#: code:addons/wms_relay_zone/models/stock_picking.py:0
+msgid "Left quarantine: returned to its client by %(picking)s."
+msgstr "Sortie de quarantaine : rendue à son client par %(picking)s."
+
+#. module: wms_relay_zone
+#. odoo-python
 #: code:addons/wms_relay_zone/models/wms_pallet_quarantine.py:0
 msgid "Released from quarantine by %(user)s to %(location)s: %(picking)s."
 msgstr "Libérée de la quarantaine par %(user)s vers %(location)s : %(picking)s."

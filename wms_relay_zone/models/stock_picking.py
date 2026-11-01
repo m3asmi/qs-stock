@@ -26,6 +26,13 @@ def with_quarantine_link(records):
     return records.with_context(**{_LINK_CONTEXT_KEY: _LINK_CAPABILITY})
 
 
+def _stock_in_quarantine_zone(pallet):
+    """Le stock du colis de la palette encore dans une zone de quarantaine."""
+    return pallet.package_id.quant_ids.filtered(
+        lambda quant: quant.quantity and quant.location_id._wms_is_quarantine_area()
+    )
+
+
 class StockPicking(models.Model):
     _inherit = "stock.picking"
 
@@ -106,6 +113,34 @@ class StockPicking(models.Model):
                 {"wms_quarantine_pallet_id": self.wms_quarantine_pallet_id.id}
             )
         return backorder
+
+    def _action_done(self):
+        res = super()._action_done()
+        self._wms_lift_quarantine_after_return()
+        return res
+
+    def _wms_lift_quarantine_after_return(self):
+        """Règle du 1er novembre 2026 : le retour fait, si rien de la palette
+        ne reste en zone de quarantaine, la marque tombe. Un retour partiel,
+        ou clos sans son reliquat, la laisse. Conséquence serveur de la
+        validation : la marque n'est posée et ôtée que par lui. Limite admise
+        par le pilote le 1er novembre 2026 : une palette ramenée ensuite dans
+        la zone n'y porte pas de marque, que seule une réception pose."""
+        for picking in self.filtered(
+            lambda p: p.state == "done"
+            and p.picking_type_code == "outgoing"
+            and p.wms_quarantine_pallet_id.wms_quarantined
+        ):
+            pallet = picking.wms_quarantine_pallet_id.sudo()
+            if _stock_in_quarantine_zone(pallet):
+                continue
+            pallet._wms_set_quarantined(False)
+            pallet.message_post(
+                body=_(
+                    "Left quarantine: returned to its client by %(picking)s.",
+                    picking=picking._get_html_link(),
+                )
+            )
 
     def _wms_quarantine_exit_pallet(self):
         """Palette que ce transfert, ou celui dont il est le reliquat, libère

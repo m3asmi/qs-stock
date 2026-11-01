@@ -221,3 +221,26 @@ class TestOverrunDeferralNotice(TestWmsOverrunEpisodeBase):
             .replace("(wms.occupancy.record.action_backfill_occupancy)", "")
             .replace(" (UTC)", ""),
         )
+
+
+@tagged("post_install", "-at_install")
+class TestOverrunEpisodeName(TestWmsOverrunEpisodeBase):
+    """Le fil d'ariane affichait « wms.overrun.episode,1 »."""
+
+    def test_an_episode_is_named_by_its_client_and_its_start_date(self):
+        owner, contract, _tariff = self._make_owner_with_forfait(
+            "Client Nommé", 1000.0
+        )
+        # 23 h 30 UTC : le 2 mai pour un lecteur à Tokyo, le 1er à Londres.
+        episode = self.Episode.create(
+            {
+                "owner_id": owner.id,
+                "contract_id": contract.id,
+                "start_datetime": datetime(2026, 5, 1, 23, 30),
+                "state": TOLERATED,
+            }
+        )
+        utc = episode.with_context(lang="en_US", tz="UTC")
+        tokyo = episode.with_context(lang="en_US", tz="Asia/Tokyo")
+        self.assertEqual(utc.display_name, "Client Nommé — 05/01/2026")
+        self.assertEqual(tokyo.display_name, "Client Nommé — 05/02/2026")

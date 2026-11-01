@@ -40,6 +40,7 @@ from datetime import timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
+from odoo.tools import format_date
 
 _logger = logging.getLogger(__name__)
 
@@ -263,6 +264,21 @@ class WmsOverrunEpisode(models.Model):
         "UNIQUE(contract_id, start_datetime)",
         "Un contrat ne peut avoir qu'un épisode pour une même heure de début.",
     )
+
+    @api.depends("owner_id.display_name", "start_datetime")
+    @api.depends_context("lang", "tz")
+    def _compute_display_name(self):
+        """Le fil d'ariane affichait « wms.overrun.episode,1 ».
+
+        Un épisode n'a pas de nom à lui : il se désigne par son client et le
+        jour de son début, dans la langue et le fuseau du lecteur, comme dans
+        les messages qui le citent.
+        """
+        for episode in self:
+            start = format_date(self.env, episode.start_datetime)
+            episode.display_name = " — ".join(
+                part for part in (episode.owner_id.display_name, start) if part
+            )
 
     @api.model_create_multi
     def create(self, vals_list):

@@ -44,6 +44,7 @@ class WmsServiceEvent(models.Model):
     """
 
     _name = "wms.service.event"
+    _inherit = ["mail.thread"]
     _description = "Accessory Service Event"
     _order = "date desc, id desc"
     _check_company_auto = True
@@ -142,6 +143,7 @@ class WmsServiceEvent(models.Model):
         required=True,
         index=True,
         copy=False,
+        tracking=True,
         help="Seul l'état « Confirmé » est facturable. Une saisie manuelle "
         "naît confirmée — la saisie EST la déclaration de l'opérateur, et "
         "exiger un second geste ferait perdre des prestations rendues, ce "

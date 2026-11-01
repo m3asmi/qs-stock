@@ -6,3 +6,4 @@ from . import test_overrun_episode_lifecycle
 from . import test_overrun_display
 from . import test_overrun_month_local_bounds
 from . import test_overrun_company_consistency
+from . import test_overrun_episode_chatter

@@ -45,10 +45,24 @@
         </field>
     </record>
 
+    <record id="view_wms_service_catalog_search" model="ir.ui.view">
+        <field name="name">wms.service.catalog.search</field>
+        <field name="model">wms.service.catalog</field>
+        <field name="arch" type="xml">
+            <search string="Accessory Services">
+                <field name="name"/>
+                <field name="code"/>
+                <field name="unit_label"/>
+                <filter name="inactive" string="Archived" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
     <record id="action_wms_service_catalog" model="ir.actions.act_window">
         <field name="name">Services accessoires</field>
         <field name="res_model">wms.service.catalog</field>
         <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_wms_service_catalog_search"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Aucun service accessoire au catalogue.
@@ -151,15 +165,46 @@
                             domain="[]" context="{'group_by': 'partner_id'}"/>
                     <filter name="group_state" string="Statut"
                             domain="[]" context="{'group_by': 'state'}"/>
+                    <filter name="group_month" string="Month"
+                            domain="[]" context="{'group_by': 'date:month'}"/>
                 </group>
             </search>
+        </field>
+    </record>
+
+    <!-- Chaque prestation a son unité (wms.service.catalog.unit_label) : la
+         prestation ouvre les colonnes, si bien qu'aucune cellule n'additionne
+         deux unités, même sous un regroupement de la recherche, qui remplace
+         les lignes de la vue et laisse ses colonnes. -->
+    <record id="view_wms_service_event_pivot" model="ir.ui.view">
+        <field name="name">wms.service.event.pivot</field>
+        <field name="model">wms.service.event</field>
+        <field name="arch" type="xml">
+            <pivot string="Rendered Services Analysis" sample="1">
+                <field name="date" interval="month" type="row"/>
+                <field name="catalog_id" type="col"/>
+                <field name="quantity" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <!-- Le graphique compte les prestations : ses barres mêleraient les unités. -->
+    <record id="view_wms_service_event_graph" model="ir.ui.view">
+        <field name="name">wms.service.event.graph</field>
+        <field name="model">wms.service.event</field>
+        <field name="arch" type="xml">
+            <graph string="Rendered Services Analysis" type="bar" sample="1">
+                <field name="date" interval="month"/>
+                <field name="catalog_id"/>
+                <field name="quantity" invisible="1"/>
+            </graph>
         </field>
     </record>
 
     <record id="action_wms_service_event" model="ir.actions.act_window">
         <field name="name">Prestations rendues</field>
         <field name="res_model">wms.service.event</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,form,pivot,graph</field>
         <field name="search_view_id" ref="view_wms_service_event_search"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">

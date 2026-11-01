@@ -554,6 +554,17 @@ msgid "Outbound Requests"
 msgstr "Demandes de sortie"
 
 #. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_graph
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_pivot
+msgid "Outbound Requests Analysis"
+msgstr "Analyse des demandes de sortie"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_search
+msgid "Month"
+msgstr "Mois"
+
+#. module: wms_outbound_request
 #. odoo-python
 #: code:addons/wms_outbound_request/models/wms_outbound_request_line.py:0
 msgid "Outbound request lines are created by the import wizard only."
@@ -742,6 +753,7 @@ msgstr "Demandé (cartons)"
 
 #. module: wms_outbound_request
 #: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__requested_date
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_search
 msgid "Requested Date"
 msgstr "Date demandée"
 

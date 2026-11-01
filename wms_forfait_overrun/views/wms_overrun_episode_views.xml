@@ -98,11 +98,15 @@
                         domain="[('billed', '=', True)]"/>
                 <filter name="not_billed" string="Non facturé"
                         domain="[('billed', '=', False)]"/>
+                <separator/>
+                <filter name="filter_start_datetime" string="Start Date" date="start_datetime"/>
                 <group>
                     <filter name="group_owner" string="Client" domain="[]"
                             context="{'group_by': 'owner_id'}"/>
                     <filter name="group_state" string="Statut" domain="[]"
                             context="{'group_by': 'state'}"/>
+                    <filter name="group_month" string="Month" domain="[]"
+                            context="{'group_by': 'start_datetime:month'}"/>
                 </group>
                 <searchpanel>
                     <field name="owner_id" icon="person" enable_counters="1"/>
@@ -111,11 +115,48 @@
         </field>
     </record>
 
+    <!-- Pivot : la devise ouvre les colonnes, car l'action range déjà les lignes
+         par client et ce regroupement remplace les lignes de la vue ; les
+         colonnes restent. Une cellule ne mêle donc jamais deux devises.
+         Pics, soutenus et valeurs portent leur propre agrégat (max ou moyenne) :
+         aucun ne s'additionne. -->
+    <record id="view_wms_overrun_episode_pivot" model="ir.ui.view">
+        <field name="name">wms.overrun.episode.pivot</field>
+        <field name="model">wms.overrun.episode</field>
+        <field name="arch" type="xml">
+            <pivot string="Overrun Episodes Analysis" sample="1">
+                <field name="owner_id" type="row"/>
+                <field name="currency_id" type="col"/>
+                <field name="start_datetime" interval="month" type="col"/>
+                <field name="peak_overrun" type="measure"/>
+                <field name="sustained_overrun" type="measure"/>
+                <field name="surplus_declared_value" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <!-- Graphique en palettes seulement : ses barres ne se rangent pas par
+         devise, les valeurs monétaires n'y sont pas offertes. Non empilé : un
+         pic ne s'ajoute pas au pic d'un autre client (stacked vaut vrai par
+         défaut). -->
+    <record id="view_wms_overrun_episode_graph" model="ir.ui.view">
+        <field name="name">wms.overrun.episode.graph</field>
+        <field name="model">wms.overrun.episode</field>
+        <field name="arch" type="xml">
+            <graph string="Overrun Episodes Analysis" type="bar" stacked="0" sample="1">
+                <field name="start_datetime" interval="month"/>
+                <field name="peak_overrun" type="measure"/>
+                <field name="surplus_avg_declared_value" invisible="1"/>
+                <field name="surplus_declared_value" invisible="1"/>
+            </graph>
+        </field>
+    </record>
+
     <!-- Action -->
     <record id="action_wms_overrun_episode" model="ir.actions.act_window">
         <field name="name">Épisodes de dépassement forfaitaire</field>
         <field name="res_model">wms.overrun.episode</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,form,pivot,graph</field>
         <field name="search_view_id" ref="view_wms_overrun_episode_search"/>
         <field name="context">{'search_default_group_owner': 1}</field>
         <field name="help" type="html">

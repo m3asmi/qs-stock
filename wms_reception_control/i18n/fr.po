@@ -614,6 +614,12 @@ msgid "Reception Controls"
 msgstr "Contrôles de réception"
 
 #. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_view_graph
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_view_pivot
+msgid "Reception Controls Analysis"
+msgstr "Analyse des contrôles de réception"
+
+#. module: wms_reception_control
 #: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_arrival__picking_id
 #: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__picking_id
 msgid "Reception Picking"

@@ -47,22 +47,27 @@ class WmsZoneRefusal(models.Model):
     RECIPIENTS_PARAM = "wms_zone_constraint.refusal_recipient_ids"
 
     refusal_date = fields.Datetime(string="Refused On", required=True)
-    user_id = fields.Integer(string="User ID")
+    # Ces entiers sont des identifiants, sans clé étrangère (voir plus haut) :
+    # les additionner n'a pas de sens, le pivot ne les offre pas en mesure.
+    user_id = fields.Integer(string="User ID", aggregator=None)
     user_name = fields.Char(string="User")
-    product_id = fields.Integer(string="Product ID")
+    product_id = fields.Integer(string="Product ID", aggregator=None)
     product_name = fields.Char()
     lot_name = fields.Char(string="Lot")
     pallet_name = fields.Char(
         string="Pallet",
         help="Pallet reference, or the package name when the package is not a pallet.",
     )
-    location_id = fields.Integer(string="Source Location ID")
+    location_id = fields.Integer(string="Source Location ID", aggregator=None)
     location_name = fields.Char(string="Source Location")
-    location_dest_id = fields.Integer(string="Destination Location ID")
+    location_dest_id = fields.Integer(
+        string="Destination Location ID", aggregator=None
+    )
     location_dest_name = fields.Char(string="Destination Location")
     picking_name = fields.Char(string="Transfer")
     company_id = fields.Integer(
         string="Company ID",
+        aggregator=None,
         help="Company of the refused move: each company sees only its own refusals.",
     )
     reason = fields.Text(help="The refusal message shown to the user.")

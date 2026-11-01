@@ -116,8 +116,31 @@ msgstr "Prestation accessoire"
 
 #. module: wms_3pl_billing
 #: model:ir.ui.menu,name:wms_3pl_billing.menu_wms_service_catalog
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_service_catalog_search
 msgid "Accessory Services"
 msgstr "Services accessoires"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_service_catalog_search
+msgid "Archived"
+msgstr "Archivé"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_billing_stock_basis_graph
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_billing_stock_basis_pivot
+msgid "Billable Stock Analysis"
+msgstr "Analyse du stock facturable"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_service_event_search
+msgid "Month"
+msgstr "Mois"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_service_event_graph
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_service_event_pivot
+msgid "Rendered Services Analysis"
+msgstr "Analyse des prestations rendues"
 
 #. module: wms_3pl_billing
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_catalog__active

@@ -69,6 +69,22 @@ msgid "Last Updated on"
 msgstr "Mis à jour le"
 
 #. module: wms_forfait_overrun
+#: model_terms:ir.ui.view,arch_db:wms_forfait_overrun.view_wms_overrun_episode_search
+msgid "Month"
+msgstr "Mois"
+
+#. module: wms_forfait_overrun
+#: model_terms:ir.ui.view,arch_db:wms_forfait_overrun.view_wms_overrun_episode_graph
+#: model_terms:ir.ui.view,arch_db:wms_forfait_overrun.view_wms_overrun_episode_pivot
+msgid "Overrun Episodes Analysis"
+msgstr "Analyse des épisodes de dépassement"
+
+#. module: wms_forfait_overrun
+#: model_terms:ir.ui.view,arch_db:wms_forfait_overrun.view_wms_overrun_episode_search
+msgid "Start Date"
+msgstr "Date de début"
+
+#. module: wms_forfait_overrun
 #: model:ir.model,name:wms_forfait_overrun.model_wms_pallet
 msgid "Pallet"
 msgstr "Palette"

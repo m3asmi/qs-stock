@@ -772,7 +772,7 @@ class ContractContract(models.Model):
         if companies is not None:
             domain.append(("company_id", "in", companies.ids))
         contracts = self.search(domain)
-        result = {"created_count": 0, "error_count": 0, "notified": 0}
+        result = {"created_count": 0, "error_count": 0, "notified": 0, "failures": []}
         for company, company_contracts in contracts.grouped("company_id").items():
             company_result = self.with_company(
                 company
@@ -815,18 +815,32 @@ class ContractContract(models.Model):
         )
         result = self.sudo().action_wms_billing_month_end(companies=companies)
         errors = result["error_count"]
+        message = _(
+            "%(created)s invoice(s) created, %(errors)s contract(s) in "
+            "error, for %(companies)s.",
+            created=result["created_count"],
+            errors=errors,
+            companies=", ".join(companies.mapped("name")),
+        )
+        # Le DG ne lit pas le journal du serveur : chaque contrat en échec
+        # est nommé, avec son client, son mois et sa cause.
+        if result["failures"]:
+            message = "%s %s" % (
+                message,
+                _(
+                    "In error: %(failures)s",
+                    failures="; ".join(
+                        _("%(contract)s (%(client)s, %(month)s): %(cause)s", **row)
+                        for row in result["failures"]
+                    ),
+                ),
+            )
         return {
             "type": "ir.actions.client",
             "tag": "display_notification",
             "params": {
                 "title": _("Month-end billing"),
-                "message": _(
-                    "%(created)s invoice(s) created, %(errors)s contract(s) in "
-                    "error, for %(companies)s.",
-                    created=result["created_count"],
-                    errors=errors,
-                    companies=", ".join(companies.mapped("name")),
-                ),
+                "message": message,
                 "type": "warning" if errors else "success",
                 "sticky": bool(errors),
             },
@@ -856,6 +870,7 @@ class ContractContract(models.Model):
 
         created_count = 0
         error_count = 0
+        failures = []
         created_moves = self.env["account.move"]
         caught_up_months = set()
 
@@ -879,6 +894,9 @@ class ContractContract(models.Model):
                         month_start,
                         month_end,
                         e,
+                    )
+                    failures.append(
+                        self._wms_month_end_failure(contract, month_start, e)
                     )
                     # Jamais traité, le contrat ne remonterait pas avant le
                     # mois révolu de l'exécution suivante : son premier mois
@@ -912,6 +930,7 @@ class ContractContract(models.Model):
                 period_end,
                 error_count=error_count,
                 caught_up_months=sorted(caught_up_months),
+                failures=failures,
             )
         except Exception:  # noqa: BLE001 — prévenir ne doit jamais défaire
             notified = 0
@@ -924,6 +943,32 @@ class ContractContract(models.Model):
             "created_count": created_count,
             "error_count": error_count,
             "notified": notified,
+            "failures": failures,
+        }
+
+    @api.model
+    def _wms_month_end_failure(self, contract, month_start, error):
+        """Un contrat en échec, tel que la fin de mois le nomme : contrat,
+        client, mois et cause.
+
+        Une erreur métier (``UserError`` et ses sous-classes) donne son propre
+        message ; toute autre exception, une cause technique générique, son
+        détail restant au seul journal du serveur.
+        """
+        if isinstance(error, UserError) and error.args:
+            cause = str(error.args[0])
+        else:
+            cause = _("Technical error; the server log gives the detail.")
+        return {
+            "contract": contract.display_name,
+            "client": contract.partner_id.display_name,
+            "month": format_date(
+                self.env,
+                month_start,
+                lang_code=self.env.company.partner_id.lang,
+                date_format="MMMM y",
+            ),
+            "cause": cause,
         }
 
     @api.model
@@ -1312,7 +1357,13 @@ class ContractContract(models.Model):
 
     @api.model
     def _wms_notify_month_end(
-        self, moves, period_start, period_end, error_count=0, caught_up_months=None
+        self,
+        moves,
+        period_start,
+        period_end,
+        error_count=0,
+        caught_up_months=None,
+        failures=None,
     ):
         """Prévenir le responsable logistique de l'issue du mois.
 
@@ -1325,8 +1376,10 @@ class ContractContract(models.Model):
         Un traitement de fin de mois qui ne produit rien est le cas où
         prévenir compte le plus : sans cela, un mois entier peut passer sans
         facture, et la seule trace serait une ligne de journal serveur que
-        personne ne lit. Ne se taire que lorsqu'il n'y a réellement rien à
-        dire : aucun brouillon, et aucun échec.
+        personne ne lit. Il nomme chaque contrat en échec, son client, son mois
+        et sa cause (``failures``, de ``_wms_month_end_failure``). Ne se taire
+        que lorsqu'il n'y a réellement rien à dire : aucun brouillon, et aucun
+        échec.
 
         :return: nombre de courriels mis en file (0 ou 1)
         """
@@ -1368,6 +1421,7 @@ class ContractContract(models.Model):
             wms_invoice_rows=rows,
             wms_invoice_count=len(moves),
             wms_error_count=error_count,
+            wms_error_rows=failures or [],
             wms_caught_up_months=", ".join(
                 format_date(
                     self.env,

@@ -99,12 +99,50 @@ Comptabilité > Rapports > Inventaire détaillé du stock (comptables) : sociét
   lot, motif, quantité, valeur au coût ; la valeur actuelle et la provision restent à chiffrer par le
   comptable (loi 9-88, articles 14 à 16 ; CGI, article 10-I-F-2°).
 
+TVA des manquants
+=================
+
+Facturation > Comptabilité > Clôture > TVA des manquants (gestionnaire comptable) : société permise,
+période et journal d'opérations diverses ; la TVA déduite sur les marchandises manquantes se reverse à
+la période du constat (CGI 2026, articles 101-1°, 101-3° et 104-I ; MA-2 (c), D-3 ;
+``tasks/FEAT-20-stock-valorise-ma-2.md``).
+
+* **Manquant** : mouvement fait de la société, d'un emplacement valorisé vers un emplacement
+  d'inventaire (perte, rebut, écart de campagne), d'un article stocké. Un excédent n'a pas d'effet.
+* **Justification**, lue quand l'assistant tourne : un rebut (natif, ou destruction d'un lot bloqué de
+  ``qs_lot_hold``) est justifié s'il porte au moins une pièce jointe dans son champ **Procès-verbal de
+  destruction**, au formulaire du rebut ; une pièce jointe au lot ne justifie rien. Un autre manquant
+  l'est par le motif de son écart de campagne, sinon de son transfert, quand ce motif justifie le
+  manquant (``justifies_shortage`` de ``qs_stock_inventory_variance``) ; sans motif, il ne l'est pas.
+* **Traçage**, à la date du manquant moins une seconde, stock de la société seule (stock d'un tiers
+  exclu) : article suivi par lot, entrées de son lot, plus anciennes d'abord ; sinon pile FIFO d'Odoo,
+  plus anciennes d'abord, ou au coût moyen chaque entrée au prorata de sa quantité restante. Les
+  manquants d'un même instant ne reprennent pas ce que les précédents ont pris. Une quantité non
+  couverte va sans entrée, à 0, signalée.
+* **Montant** : TVA réellement déduite, jamais coût × taux. Par entrée, les lignes de facture
+  fournisseur comptabilisées de sa ligne d'achat, datées au plus tard en fin de période, avoirs en
+  moins ; pour chaque taxe, la part de la ligne au prorata des bases ; une taxe sur les paiements est
+  déduite à chaque pièce de TVA sur encaissement datée au plus tard en fin de période, pour sa part,
+  au prorata (« Valeurs manuelles » de la déclaration ADC080B) de l'année de cette pièce ; une autre,
+  en entier à la date de la facture. Par unité : Σ déduite ÷ Σ quantités facturées, × quantité tracée,
+  arrondi à la devise. Prorata absent : 100 %, signalé, comme la déclaration. Entrée sans facture
+  d'achat (excédent, retour, fabrication) : 0, signalée.
+* **Pièce** : brouillon daté du dernier jour, débit du compte de charge de la catégorie de l'article
+  (sinon celui de la société, 6111), une ligne par compte, crédit 4455 ; sa note rappelle la ligne 120
+  de la déclaration, saisie à la main, le prorata par défaut et les entrées non chiffrées. Le comptable
+  la vérifie et la comptabilise.
+* **Trace** : une ligne ``l10n_ma.stock.vat.shortage`` par manquant × entrée × ligne de facture
+  (mouvement, motif, quantité, taxe par unité, montant), lue depuis la pièce par son menu Action,
+  « Lignes de TVA des manquants ». Relancé, l'assistant ne reprend pas un manquant lié à une pièce non
+  annulée ; ajouter ou retirer un procès-verbal après coup n'y change rien. Les lignes d'une pièce
+  annulée ou supprimée sont recalculées. Un seul calcul à la fois par société (verrou sur la société) ;
+  quand rien n'est chiffré, l'assistant ouvre les lignes signalées du passage, « Manquants à vérifier ».
+* **Restent à la main** (partie 2) : les paiements et avoirs postérieurs à la période, les quittances
+  d'importation, la reprise par la liquidation de la TVA, les succursales déclarant par leur mère.
+
 Traitement manuel jusqu'à la tâche 2
 ====================================
 
-* **MA-2 (c), TVA des manquants** : la régularisation de la TVA déduite sur les marchandises manquantes
-  se fait à la période du constat (CGI 2026, article 101-1°), sans attendre la clôture annuelle. Ce
-  module ne la calcule pas : le comptable la saisit à la main dans la déclaration de la période.
 * **Campagne d'inventaire figée** (MA-7) : le gel des mouvements pendant le comptage n'est pas livré ;
   il s'organise hors Odoo, l'inventaire détaillé se tirant à la date du comptage.
 * Hors de ce module : provisions (Finance), familles produites, en-cours et composants prélevés non
@@ -115,6 +153,10 @@ Droits
 
 * Inventaire détaillé et candidats : ``account.group_account_user`` ; la société est vérifiée avant tout
   calcul, qui se fait pour elle seule.
-* Changement de méthode : ``account.group_account_manager``.
+* Changement de méthode et TVA des manquants : ``account.group_account_manager`` ; la société est
+  vérifiée avant le calcul, qui se fait en superutilisateur pour elle seule.
+* Lignes de TVA des manquants : lecture par ``account.group_account_user`` et
+  ``account.group_account_manager``, dans leurs sociétés ; écrites par l'assistant seul.
 * Trois champs stockés sur la société (compte des excédents, seuil de dormance, date d'effet du dernier
-  changement de méthode, écrite par l'assistant seul), aucun modèle stocké.
+  changement de méthode, écrite par l'assistant seul) ; le champ « Procès-verbal de destruction » sur le
+  mouvement de stock ; le modèle stocké ``l10n_ma.stock.vat.shortage``.

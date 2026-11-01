@@ -6,3 +6,4 @@ from . import stock_move
 from . import product_value
 from . import ir_actions_report
 from . import res_config_settings
+from . import stock_vat_shortage

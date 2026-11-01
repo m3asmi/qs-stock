@@ -68,9 +68,9 @@ class StockMaCommon(TransactionCase):
 
     @classmethod
     def _move(cls, product, quantity, source, dest, company=None, unit_cost=None, lot=None,
-              owner=None, at=None):
+              owner=None, at=None, scrap=False):
         """A move done at `at` (now by default), of one line, valued at `unit_cost` when it
-        enters the stock."""
+        enters the stock; a scrap (`is_scrap`) with `scrap`."""
         company = company or cls.company
         with freeze_time(at) if at else nullcontext():
             vals = {
@@ -79,6 +79,7 @@ class StockMaCommon(TransactionCase):
                 "location_dest_id": dest.id,
                 "uom_id": product.uom_id.id,
                 "product_uom_qty": quantity,
+                "is_scrap": scrap,
             }
             if unit_cost is not None:
                 vals.update(value_manual=unit_cost * quantity, price_unit=unit_cost)
@@ -108,6 +109,103 @@ class StockMaCommon(TransactionCase):
         source = kwargs.pop("source", None) or cls._stock_location(company)
         return cls._move(product, quantity, source, dest or cls.customer_loc, company=company,
                          **kwargs)
+
+    @classmethod
+    def _vat_ready(cls, company=None):
+        """The purchase VAT of the `ma` chart active (Community ships most taxes archived), and the
+        bank payments of the company booked on the outstanding account, so that a payment
+        reconciles its bill and books the cash basis entry of its VAT (account/tests/common.py:
+        196-204)."""
+        company = company or cls.company
+        chart = cls.env["account.chart.template"].with_company(company)
+        bank = cls.env["account.journal"].search(
+            [("company_id", "=", company.id), ("type", "=", "bank")], limit=1)
+        bank.outbound_payment_method_line_ids[:1].payment_account_id = chart.ref(
+            "account_journal_payment_credit_account_id")
+        taxes = chart.ref("vat_in_20_146") | chart.ref("vat_in_10_150")
+        taxes.active = True
+        return taxes
+
+    @classmethod
+    def _purchase(cls, product, quantity, price_unit, taxes=None, at=None, lot_name=None):
+        """A purchase order of one line, confirmed and received in full at `at` (with the lot
+        `lot_name`)."""
+        order = cls.env["purchase.order"].create({
+            "partner_id": cls.vendor.id,
+            "order_line": [Command.create({
+                "product_id": product.id,
+                "product_qty": quantity,
+                "uom_id": product.uom_id.id,
+                "price_unit": price_unit,
+                "tax_ids": [Command.set(taxes.ids if taxes else [])],
+            })],
+        })
+        order.button_confirm()
+        with freeze_time(at) if at else nullcontext():
+            picking = order.picking_ids
+            if lot_name:
+                picking.move_ids.move_line_ids.lot_name = lot_name
+            picking.move_ids.quantity = quantity
+            picking.move_ids.picked = True
+            picking.button_validate()
+        return order
+
+    @classmethod
+    def _bill(cls, order, invoice_date):
+        """The vendor bill of `order`, posted on `invoice_date`."""
+        bill = cls.env["account.move"].browse(order.action_create_invoice()["res_id"])
+        bill.invoice_date = invoice_date
+        bill.action_post()
+        return bill
+
+    @classmethod
+    def _pay(cls, bill, payment_date, amount=None):
+        """A bank payment of `bill` on `payment_date`, in full or of `amount`, the rest left open."""
+        vals = {
+            "payment_date": payment_date,
+            "journal_id": cls.env["account.journal"].search(
+                [("company_id", "=", bill.company_id.id), ("type", "=", "bank")], limit=1).id,
+        }
+        if amount is not None:
+            vals.update(amount=amount, payment_difference_handling="open")
+        return cls.env["account.payment.register"].with_context(
+            active_model="account.move", active_ids=bill.ids,
+        ).create(vals)._create_payments()
+
+    @classmethod
+    def _prorata(cls, value, at, company=None):
+        """The deduction prorata `value` (%), entered on `at` on the VAT return ADC080B, the way
+        « Valeurs manuelles » does."""
+        return cls.env["account.report.external.value"].create({
+            "name": "Prorata",
+            "value": value,
+            "date": at,
+            "target_report_expression_id": cls.env.ref(
+                "l10n_ma_qs_account_reports.tax_report_vat_adc080b_prorata_pro").id,
+            "company_id": (company or cls.company).id,
+        })
+
+    @classmethod
+    def _count(cls, product, counted, reason, at, location=None):
+        """A campaign of the socle (qs_stock_inventory_variance, D-3) counts `counted` units of
+        `product` and is applied at `at` with `reason`: returns the move of its variance."""
+        location = location or cls._stock_location()
+        with freeze_time(at):
+            campaign = cls.env["stock.inventory"].create({
+                "name": "Comptage",
+                "product_selection": "manual",
+                "location_ids": [Command.set(location.ids)],
+                "product_ids": [Command.set(product.ids)],
+            })
+            campaign.action_state_to_in_progress()
+            quants = campaign.stock_quant_ids.filtered(lambda quant: quant.product_id == product)
+            quants.with_context(inventory_mode=True).write(
+                {"inventory_quantity": counted, "qs_variance_reason_id": reason.id})
+            quants.with_context(inventory_mode=True).action_apply_inventory()
+            campaign.action_state_to_done()
+        return cls.env["stock.move"].search(
+            [("product_id", "=", product.id), ("qs_inventory_variance_id", "!=", False)],
+            order="id desc", limit=1)
 
     @staticmethod
     def _lines(move):

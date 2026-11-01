@@ -8,6 +8,17 @@ from odoo.tools.misc import format_date
 class StockMove(models.Model):
     _inherit = "stock.move"
 
+    # D8 of tasks/FEAT-20-stock-valorise-ma-2.md: the proof belongs to the event. A scrap, native or
+    # the destruction of a held lot (qs_lot_hold), is justified for the VAT of shortages (CGI 2026,
+    # art. 101-1°) by at least one document here, read when the assistant runs; a document attached
+    # to the lot justifies nothing.
+    l10n_ma_destruction_report_ids = fields.Many2many(
+        "ir.attachment", "l10n_ma_stock_move_destruction_report_rel", "move_id", "attachment_id",
+        string="Procès-verbal de destruction", copy=False,
+        help="Procès-verbal de la destruction : un rebut qui en porte au moins un est justifié, et la "
+        "TVA déduite sur les marchandises détruites n'est pas reversée (CGI, art. 101-1°).",
+    )
+
     def write(self, vals):
         # A done move keeps its date against a later one in a company of the `ma` chart: a
         # manufacturing order redates all its done moves at its completion (mrp_production.py:

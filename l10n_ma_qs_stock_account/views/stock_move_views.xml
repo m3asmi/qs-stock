@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- D8: the destruction report belongs to the scrap. Editable once done, read-only once
+         cancelled only, as the native scrap tags (stock/views/stock_move_views.xml:385). -->
+    <record id="view_scrap_move_form_l10n_ma_destruction_report" model="ir.ui.view">
+        <field name="name">stock.scrap.move.form.l10n_ma.destruction.report</field>
+        <field name="model">stock.move</field>
+        <field name="inherit_id" ref="stock.view_scrap_move_form"/>
+        <field name="arch" type="xml">
+            <field name="scrap_reason_tag_ids" position="after">
+                <field name="l10n_ma_destruction_report_ids" widget="many2many_binary"
+                       readonly="state == 'cancel'"/>
+            </field>
+        </field>
+    </record>
+</odoo>

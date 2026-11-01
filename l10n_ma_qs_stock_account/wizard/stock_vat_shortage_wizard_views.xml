@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_l10n_ma_stock_vat_shortage_wizard_form" model="ir.ui.view">
+        <field name="name">l10n_ma.stock.vat.shortage.wizard.form</field>
+        <field name="model">l10n_ma.stock.vat.shortage.wizard</field>
+        <field name="arch" type="xml">
+            <form string="TVA des manquants">
+                <group>
+                    <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"/>
+                    <field name="date_from"/>
+                    <field name="date_to"/>
+                    <field name="journal_id" required="1" options="{'no_create': True}"/>
+                </group>
+                <p class="text-muted">
+                    Reversement de la TVA réellement déduite sur les manquants de stock non justifiés
+                    de la période (CGI, article 101-1°) : écarts de campagne et transferts sans motif
+                    justifiant, rebuts sans procès-verbal de destruction. La taxe est retrouvée entrée
+                    par entrée, part payée de chaque facture et prorata de l'année de chaque paiement
+                    compris. La pièce est préparée en brouillon, à la fin de la période : débit de
+                    l'achat de la famille, crédit de 4455.
+                </p>
+                <footer>
+                    <button name="action_l10n_ma_prepare" type="object" string="Préparer la pièce"
+                            class="btn-primary" data-hotkey="q"/>
+                    <button special="cancel" string="Annuler" class="btn-secondary" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_l10n_ma_stock_vat_shortage_wizard" model="ir.actions.act_window">
+        <field name="name">TVA des manquants</field>
+        <field name="res_model">l10n_ma.stock.vat.shortage.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem id="menu_l10n_ma_stock_vat_shortage_wizard"
+              name="TVA des manquants"
+              parent="account.account_closing_menu"
+              action="action_l10n_ma_stock_vat_shortage_wizard"
+              groups="account.group_account_manager"
+              sequence="20"/>
+</odoo>

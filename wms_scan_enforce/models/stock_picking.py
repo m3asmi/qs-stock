@@ -274,14 +274,12 @@ class StockPicking(models.Model):
                 _(
                     "Impossible de valider le bon de sortie '%(picking)s' : "
                     "les lignes suivantes n'ont pas été scannées : %(products)s. "
-                    "Veuillez scanner tous les articles avant de valider la sortie."
-                )
-                % {
-                    "picking": self.name,
-                    "products": ", ".join(
+                    "Veuillez scanner tous les articles avant de valider la sortie.",
+                    picking=self.name,
+                    products=", ".join(
                         unscanned.mapped("product_id.display_name")
                     ),
-                }
+                )
             )
         scan_point = picking_type.wms_scan_point
         if scan_point == "both" and not self.wms_scan_handler_datetime:
@@ -289,8 +287,9 @@ class StockPicking(models.Model):
                 _(
                     "Le type d'opération exige les deux points de "
                     "contrôle : le scan du manutentionnaire, une fois la "
-                    "palette identifiée, n'a pas été confirmé sur %s.")
-                % self.name
+                    "palette identifiée, n'a pas été confirmé sur %s.",
+                    self.name,
+                )
             )
         if scan_point in ("receptionist", "both") and not (
             self.wms_scan_receptionist_datetime
@@ -299,9 +298,9 @@ class StockPicking(models.Model):
                 _(
                     "Le type d'opération exige le scan du réceptionniste à la "
                     "sortie, avant chargement : il n'a pas été confirmé "
-                    "sur %s."
+                    "sur %s.",
+                    self.name,
                 )
-                % self.name
             )
 
     def _pre_action_done_hook(self):
@@ -1083,9 +1082,9 @@ class StockPicking(models.Model):
                 _(
                     "Le bon de sortie %s n'est rattaché à aucune demande de "
                     "sortie client : il n'y a rien à quoi comparer le "
-                    "chargement."
+                    "chargement.",
+                    self.name,
                 )
-                % self.name
             )
         if not self._wms_refresh_loading_discrepancies():
             return {

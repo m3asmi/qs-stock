@@ -83,7 +83,7 @@ class TestCancelReset(OutboundRequestCase):
         picking.move_ids.quantity = 6
         res_dict = picking.button_validate()
         Form(
-            self.env["stock.backorder.confirmation"].with_context(res_dict["context"])
+            self.env["stock.backorder.confirmation"].with_context(**res_dict["context"])
         ).save().process()
         backorder = self.env["stock.picking"].search([("backorder_id", "=", picking.id)])
         self.assertEqual(backorder.wms_outbound_request_id, request)

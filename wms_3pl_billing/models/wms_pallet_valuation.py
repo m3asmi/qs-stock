@@ -159,8 +159,7 @@ class WmsPallet(models.Model):
         for pallet in self:
             if pallet.unit_price_kg < 0:
                 raise ValidationError(
-                    _("Pallet %s: the price per kilogram cannot be negative.")
-                    % pallet.name
+                    _("Pallet %s: the price per kilogram cannot be negative.", pallet.name)
                 )
 
     @api.depends("declared_value", "owner_id", "company_id", "reception_datetime")

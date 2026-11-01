@@ -366,11 +366,11 @@ class WmsPallet(models.Model):
         for pallet in self:
             if pallet.declared_value < 0:
                 raise ValidationError(
-                    _("Pallet %s: the declared value cannot be negative.") % pallet.name
+                    _("Pallet %s: the declared value cannot be negative.", pallet.name)
                 )
             if pallet.weight < 0:
                 raise ValidationError(
-                    _("Pallet %s: the weight cannot be negative.") % pallet.name
+                    _("Pallet %s: the weight cannot be negative.", pallet.name)
                 )
 
     # Pas de chemin pointé ici : Odoo 19 rejette `lot_line_ids.residual_carton_qty`

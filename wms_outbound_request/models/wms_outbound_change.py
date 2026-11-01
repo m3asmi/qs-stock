@@ -292,9 +292,9 @@ class WmsOutboundChange(models.Model):
             raise UserError(
                 _(
                     "Request %s already has an urgent change waiting for a "
-                    "decision: have it approved or refused first."
+                    "decision: have it approved or refused first.",
+                    request.name,
                 )
-                % request.name
             )
 
     @api.model
@@ -314,14 +314,13 @@ class WmsOutboundChange(models.Model):
                 raise UserError(
                     _(
                         "Urgent change %s has been decided: it is the record of "
-                        "that decision and can no longer be edited."
+                        "that decision and can no longer be edited.",
+                        change.display_name,
                     )
-                    % change.display_name
                 )
             if not self.env.su and change.requester_id != self.env.user:
                 raise AccessError(
-                    _("Only its requester may edit urgent change %s.")
-                    % change.display_name
+                    _("Only its requester may edit urgent change %s.", change.display_name)
                 )
 
     def _wms_touch(self):
@@ -412,7 +411,7 @@ class WmsOutboundChange(models.Model):
                         "The urgent change serves %(product)s%(lot)s twice: "
                         "keep one line per article and lot.",
                         product=product.display_name,
-                        lot=_(" lot %s") % lot.name if lot else "",
+                        lot=_(" lot %s", lot.name) if lot else "",
                     )
                 )
             by_lot[key] = quantity
@@ -434,7 +433,7 @@ class WmsOutboundChange(models.Model):
                     owner=request.owner_id.display_name,
                     available=available,
                     product=product.display_name,
-                    lot=_(" lot %s") % lot.name if lot else "",
+                    lot=_(" lot %s", lot.name) if lot else "",
                     quantity=quantity,
                 )
             )
@@ -446,24 +445,24 @@ class WmsOutboundChange(models.Model):
         self.ensure_one()
         if self.state != "requested":
             raise UserError(
-                _("Urgent change %s has already been decided.") % self.display_name
+                _("Urgent change %s has already been decided.", self.display_name)
             )
         user = self.env.user
         if not user.has_group(APPROVE_GROUP):
             raise AccessError(
                 _(
                     "Only a member of the group approving urgent outbound "
-                    "changes may decide on %s."
+                    "changes may decide on %s.",
+                    self.display_name,
                 )
-                % self.display_name
             )
         if user == self.requester_id:
             raise AccessError(
                 _(
                     "You requested urgent change %s: another approver must "
-                    "decide on it."
+                    "decide on it.",
+                    self.display_name,
                 )
-                % self.display_name
             )
 
     def _wms_decide(self, state):
@@ -548,7 +547,7 @@ class WmsOutboundChange(models.Model):
                 }
             )
             change.sudo()._wms_post(
-                _("Urgent change lapsed: delivery %s was cancelled.") % picking.name
+                _("Urgent change lapsed: delivery %s was cancelled.", picking.name)
             )
 
     def action_refuse(self):
@@ -556,7 +555,7 @@ class WmsOutboundChange(models.Model):
             change._wms_check_decision()
             change._wms_decide("refused")
             change._wms_post(
-                _("Urgent change refused by %s.") % self.env.user.display_name
+                _("Urgent change refused by %s.", self.env.user.display_name)
             )
         return True
 
@@ -586,7 +585,7 @@ class WmsOutboundChange(models.Model):
     def _wms_summary(self):
         """Le motif, puis chaque valeur ancienne → nouvelle."""
         self.ensure_one()
-        parts = [_("Reason: %s") % self.reason]
+        parts = [_("Reason: %s", self.reason)]
         for name, (old, new) in self._wms_header_changes().items():
             parts.append(
                 "%s : %s → %s"

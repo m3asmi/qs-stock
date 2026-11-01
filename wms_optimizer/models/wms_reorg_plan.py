@@ -337,9 +337,9 @@ class WmsReorgPlan(models.Model):
             candidate_pallets,
             reason=_(
                 "Consolidation quotidienne : rayon sous le seuil "
-                "d'occupation de %(pct)s%%."
-            )
-            % {"pct": threshold},
+                "d'occupation de %(pct)s%%.",
+                pct=threshold,
+            ),
         )
         duration = (fields.Datetime.now() - start).total_seconds()
         _logger.info(

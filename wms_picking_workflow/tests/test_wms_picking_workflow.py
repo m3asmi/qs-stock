@@ -171,11 +171,8 @@ class TestWmsPickingWorkflow(TransactionCase):
         """button_validate() must raise when validation not completed."""
         picking = self._make_incoming_picking()
         # In Odoo 19, tier validation raises UserError when validation is needed
-        try:
+        with self.assertRaises((UserError, ValidationError)):
             picking.button_validate()
-            self.fail("Expected UserError or ValidationError but no exception raised")
-        except (UserError, ValidationError):
-            pass  # Expected: blocked by tier validation or constraint
 
     # ── auditlog rule ─────────────────────────────────────────────────────────
 

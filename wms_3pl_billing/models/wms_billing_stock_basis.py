@@ -289,6 +289,8 @@ class WmsBillingStockBasis(models.Model):
         """Une assiette facturée ne se supprime pas."""
         frozen = self._wms_final_rows()
         if frozen:
+            # Refused before the access check, which @api.ondelete would follow.
+            # pylint: disable-next=no-raise-unlink
             raise UserError(
                 _(
                     "L'assiette de %(count)s palette(s) a déjà alimenté une "

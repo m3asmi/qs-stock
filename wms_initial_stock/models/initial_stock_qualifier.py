@@ -139,8 +139,9 @@ class InitialStockQualifier:
         if not line.unreadable_fields:
             return False
         names = line.unreadable_fields.split(",")
-        return _REASON_MISSING + _("value is invalid for: %s.") % ", ".join(
-            self.record._wms_column_labels(names)
+        return _REASON_MISSING + _(
+            "value is invalid for: %s.",
+            ", ".join(self.record._wms_column_labels(names)),
         )
 
     def _missing_reason(self, line):

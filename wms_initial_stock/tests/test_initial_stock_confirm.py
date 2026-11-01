@@ -231,12 +231,12 @@ class TestInitialStockConfirm(InitialStockCase):
         ):
             # No assertRaises: its savepoint would roll back by itself and
             # prove nothing about the import.
+            stopped = False
             try:
                 record.action_confirm()
             except UserError:
-                pass
-            else:
-                self.fail("the simulated failure did not stop the confirmation")
+                stopped = True
+            self.assertTrue(stopped, "the simulated failure did not stop the confirmation")
         self.assertFalse(self.env["wms.pallet"].search([("owner_id", "=", self.owner.id)]))
         self.assertFalse(self.env["stock.move"].search([("reference", "=", record.name)]))
         self.assertFalse(

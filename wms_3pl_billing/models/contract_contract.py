@@ -666,7 +666,7 @@ class ContractContract(models.Model):
             )
         if self.x_wms_validation_state != "draft":
             raise UserError(
-                _("Contract is already in state '%s'.") % self.x_wms_validation_state
+                _("Contract is already in state '%s'.", self.x_wms_validation_state)
             )
         with_evidence_write_capability(self).write(
             {"x_wms_validation_state": "validated"}
@@ -689,6 +689,8 @@ class ContractContract(models.Model):
             [("contract_id", "in", self.ids), ("validation_state", "=", "validated")],
             limit=1,
         ):
+            # Refused before the access check, which @api.ondelete would follow.
+            # pylint: disable-next=no-raise-unlink
             raise UserError(
                 _(
                     "A contract with a validated tariff version cannot be "
@@ -820,13 +822,11 @@ class ContractContract(models.Model):
                 "title": _("Month-end billing"),
                 "message": _(
                     "%(created)s invoice(s) created, %(errors)s contract(s) in "
-                    "error, for %(companies)s."
-                )
-                % {
-                    "created": result["created_count"],
-                    "errors": errors,
-                    "companies": ", ".join(companies.mapped("name")),
-                },
+                    "error, for %(companies)s.",
+                    created=result["created_count"],
+                    errors=errors,
+                    companies=", ".join(companies.mapped("name")),
+                ),
                 "type": "warning" if errors else "success",
                 "sticky": bool(errors),
             },

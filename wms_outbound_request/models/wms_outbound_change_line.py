@@ -172,9 +172,9 @@ class WmsOutboundChangeLine(models.Model):
             raise UserError(
                 _(
                     "%s: the new quantity must be at least one carton; tick "
-                    "Remove to take the line out."
+                    "Remove to take the line out.",
+                    self.product_id.display_name,
                 )
-                % self.product_id.display_name
             )
         if self.new_lot_id and self.new_lot_id.product_id != self.product_id:
             raise UserError(
@@ -236,8 +236,8 @@ class WmsOutboundChangeLine(models.Model):
                 "Added: %(product)s, %(quantity)s carton(s)%(lot)s%(expiry)s",
                 product=product,
                 quantity=self.new_quantity,
-                lot=_(", lot %s") % self.new_lot_id.name if self.new_lot_id else "",
-                expiry=_(", DLC %s") % self.new_expiry_date
+                lot=_(", lot %s", self.new_lot_id.name) if self.new_lot_id else "",
+                expiry=_(", DLC %s", self.new_expiry_date)
                 if self.new_expiry_date
                 else "",
             )
@@ -246,8 +246,8 @@ class WmsOutboundChangeLine(models.Model):
                 "Removed: %(product)s, %(quantity)s carton(s)%(lot)s%(expiry)s",
                 product=product,
                 quantity=self.old_quantity,
-                lot=_(", lot %s") % self.old_lot_id.name if self.old_lot_id else "",
-                expiry=_(", DLC %s") % self.old_expiry_date
+                lot=_(", lot %s", self.old_lot_id.name) if self.old_lot_id else "",
+                expiry=_(", DLC %s", self.old_expiry_date)
                 if self.old_expiry_date
                 else "",
             )

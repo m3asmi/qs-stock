@@ -241,6 +241,8 @@ class WmsStockSnapshot(models.Model):
         """Une ligne de relevé mensuel ne se supprime qu'en reprenant le relevé."""
         frozen = self._wms_frozen_rows()
         if frozen and not has_snapshot_regen_capability(self):
+            # Refused before the access check, which @api.ondelete would follow.
+            # pylint: disable-next=no-raise-unlink
             raise UserError(
                 _(
                     "Le relevé mensuel du %(date)s est une pièce de "
@@ -948,10 +950,11 @@ class WmsStockSnapshot(models.Model):
 
             activity = lot.activity_schedule(
                 activity_type_id=alert_type.id,
-                summary=_("DLC: %(lot)s expire le %(date)s") % {
-                    "lot": lot.name,
-                    "date": format_date(self.env, expiry),
-                },
+                summary=_(
+                    "DLC: %(lot)s expire le %(date)s",
+                    lot=lot.name,
+                    date=format_date(self.env, expiry),
+                ),
                 date_deadline=expiry,
                 user_id=responsible_user.id if responsible_user else self.env.uid,
             )

@@ -217,7 +217,7 @@ class WmsReceptionListingImport(models.TransientModel):
         ext = (self.filename or "").rsplit(".", 1)[-1].lower()
         if ext not in ("xlsx", "csv"):
             raise UserError(
-                _("Unsupported file type '%s'. Expected .xlsx or .csv.") % ext
+                _("Unsupported file type '%s'. Expected .xlsx or .csv.", ext)
             )
         listing = self._create_analyzed_listing(content, ext, max_bytes)
         self.write({"state": "done", "listing_id": listing.id})
@@ -268,13 +268,17 @@ class WmsReceptionListingImport(models.TransientModel):
         target._wms_lock_for_edit()
         if target.state != "draft" or target.line_ids:
             raise UserError(
-                _("Listing %s has already been imported: import the file into a new listing.")
-                % target.name
+                _(
+                    "Listing %s has already been imported: import the file into a new listing.",
+                    target.name,
+                )
             )
         if target.owner_id != self.owner_id or target.company_id != self.company_id:
             raise UserError(
-                _("The file must be imported for the client and company of listing %s.")
-                % target.name
+                _(
+                    "The file must be imported for the client and company of listing %s.",
+                    target.name,
+                )
             )
         target.write({"filename": self.filename, "raw_file": self.file})
         return target

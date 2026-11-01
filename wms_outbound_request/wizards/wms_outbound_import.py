@@ -113,7 +113,7 @@ class WmsOutboundRequestImport(models.TransientModel):
         ext = (self.filename or "").rsplit(".", 1)[-1].lower()
         if ext not in ("xlsx", "csv"):
             raise UserError(
-                _("Unsupported file type '%s'. Expected .xlsx or .csv.") % ext
+                _("Unsupported file type '%s'. Expected .xlsx or .csv.", ext)
             )
         # Le point de sauvegarde tient la promesse « jamais d'import
         # partiel » : une erreur en cours de qualification annule les lignes
@@ -150,16 +150,15 @@ class WmsOutboundRequestImport(models.TransientModel):
             )
         if request.state != "draft":
             raise UserError(
-                _("Request %s is no longer a draft: it cannot be re-imported.")
-                % request.name
+                _("Request %s is no longer a draft: it cannot be re-imported.", request.name)
             )
         if request.line_ids:
             raise UserError(
                 _(
                     "Request %s already carries imported lines. Create a new "
-                    "request rather than merging two client files into one."
+                    "request rather than merging two client files into one.",
+                    request.name,
                 )
-                % request.name
             )
 
     # ------------------------------------------------------------------
@@ -394,7 +393,7 @@ class WmsOutboundRequestImport(models.TransientModel):
             return self._rejected(
                 base,
                 REASON_UNKNOWN_PRODUCT
-                + _(" article '%s' is not in the catalogue.") % parsed["product_ref"],
+                + _(" article '%s' is not in the catalogue.", parsed["product_ref"]),
             )
         base["product_id"] = product.id
         base["product_name"] = parsed["product_name"] or product.name
@@ -446,7 +445,7 @@ class WmsOutboundRequestImport(models.TransientModel):
                 return self._rejected(
                     base,
                     REASON_UNAVAILABLE
-                    + _(" lot '%s' is unknown for this article.") % parsed["lot_name"],
+                    + _(" lot '%s' is unknown for this article.", parsed["lot_name"]),
                 )
             base["lot_id"] = lot.id
 
@@ -460,15 +459,13 @@ class WmsOutboundRequestImport(models.TransientModel):
                 base,
                 REASON_UNAVAILABLE
                 + _(
-                    " no stock of '%(product)s'%(lot)s belongs to %(owner)s."
-                )
-                % {
-                    "product": parsed["product_ref"],
-                    "lot": _(" for lot '%s'") % parsed["lot_name"]
+                    " no stock of '%(product)s'%(lot)s belongs to %(owner)s.",
+                    product=parsed["product_ref"],
+                    lot=_(" for lot '%s'", parsed["lot_name"])
                     if parsed["lot_name"]
                     else "",
-                    "owner": request.owner_id.display_name,
-                },
+                    owner=request.owner_id.display_name,
+                ),
             )
         seen_keys.add(key)
         retained = min(parsed["quantity"], available)
@@ -551,8 +548,10 @@ class WmsOutboundRequestImport(models.TransientModel):
             return False
         return REASON_OWNER_MISMATCH + _(
             " the file names '%(file_client)s' while the request belongs to "
-            "%(owner)s."
-        ) % {"file_client": value, "owner": request.owner_id.display_name}
+            "%(owner)s.",
+            file_client=value,
+            owner=request.owner_id.display_name,
+        )
 
     def _resolve_partners(self, value, partner_cache):
         key = self._normalize_key(value)
@@ -593,8 +592,10 @@ class WmsOutboundRequestImport(models.TransientModel):
         if normalized == (product.uom_id.name or "").strip().casefold():
             return False
         return REASON_UNIT + _(
-            " unit '%(unit)s' cannot be resolved into cartons for '%(product)s'."
-        ) % {"unit": unit, "product": product.default_code or product.name}
+            " unit '%(unit)s' cannot be resolved into cartons for '%(product)s'.",
+            unit=unit,
+            product=product.default_code or product.name,
+        )
 
     def _remaining_available(
         self, request, product, lot, committed_product, committed_lot, cache

@@ -289,6 +289,7 @@ class TestWmsInvoiceGenerationBase(AccountTestInvoicingCommon):
             }
         )
 
+    # pylint: disable-next=missing-return  # a fixture: no caller reads a result
     def _validate_fixture_picking(self, picking):
         protected = picking.with_context(skip_backorder=True)
         control_class = next(

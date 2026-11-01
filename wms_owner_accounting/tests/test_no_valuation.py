@@ -917,20 +917,11 @@ class TestOwnerAccounting(TransactionCase):
         picking.action_assign()
         for ml in picking.move_line_ids:
             ml.quantity = 1.0
-        # Sans owner : si une ligne existe pour ce produit, elle doit être
-        # refusée comme n'importe quelle autre ; si le cœur d'Odoo ne
-        # matérialise aucune move_line pour un produit non stockable, il n'y
-        # a rien à valider et la validation ne doit pas planter pour autant.
-        try:
+        # Sans owner, la ligne du produit non stockable est refusée comme
+        # n'importe quelle autre.
+        with self.assertRaises(UserError) as caught:
             picking.button_validate()
-        except UserError:
-            pass
-        else:
-            self.assertTrue(
-                True,
-                "Aucune move_line materialisee pour un produit non "
-                "stockable : rien a garantir, la validation aboutit.",
-            )
+        self.assertIn("ne porte aucun owner", str(caught.exception))
 
     # ------------------------------------------------------------------
     # Activation du mode Consignment

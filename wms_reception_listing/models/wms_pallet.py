@@ -20,7 +20,9 @@ class WmsPallet(models.Model):
         missing = self.filtered(lambda pallet: not pallet.package_id)
         if missing:
             raise UserError(
-                _("These pallets have no package yet and cannot be labelled: %s")
-                % ", ".join(missing.mapped("name"))
+                _(
+                    "These pallets have no package yet and cannot be labelled: %s",
+                    ", ".join(missing.mapped("name")),
+                )
             )
         return self.package_id._wms_action_print_labels()

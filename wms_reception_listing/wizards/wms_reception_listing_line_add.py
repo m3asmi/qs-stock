@@ -70,8 +70,10 @@ class WmsReceptionListingLineAdd(models.TransientModel):
         listing._wms_lock_for_edit()
         if listing.state != "draft":
             raise UserError(
-                _("Listing %s is no longer a draft: lines can no longer be entered by hand.")
-                % listing.name
+                _(
+                    "Listing %s is no longer a draft: lines can no longer be entered by hand.",
+                    listing.name,
+                )
             )
         importer = self.env["wms.reception.listing.import"]
         # Les bornes d'une ligne du fichier (INV-055) : le nombre de lignes,
@@ -80,8 +82,11 @@ class WmsReceptionListingLineAdd(models.TransientModel):
         max_lines = importer._get_max_lines()
         if sequence > max_lines:
             raise UserError(
-                _("Listing %(listing)s already has the maximum number of lines (%(max)s).")
-                % {"listing": listing.name, "max": max_lines}
+                _(
+                    "Listing %(listing)s already has the maximum number of lines (%(max)s).",
+                    listing=listing.name,
+                    max=max_lines,
+                )
             )
         row = self._get_row()
         importer._check_row_limits(row)

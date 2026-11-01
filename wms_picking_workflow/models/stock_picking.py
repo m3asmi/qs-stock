@@ -278,10 +278,11 @@ class StockPicking(models.Model):
         in_place = self._wms_lower_level_reviews(tiers or self.review_ids, user)
         if in_place:
             levels = ", ".join(in_place.definition_id.reviewer_group_id.mapped("name"))
-            note = _("Approuvé par %(user)s à la place de %(levels)s.") % {
-                "user": user.name,
-                "levels": levels,
-            }
+            note = _(
+                "Approuvé par %(user)s à la place de %(levels)s.",
+                user=user.name,
+                levels=levels,
+            )
             # sudo : le palier supérieur n'a pas l'écriture sur un palier dont il n'est
             # pas approbateur ; la décision est tracée ci-dessous.
             in_place.sudo().write(

@@ -28,6 +28,8 @@ def without_defaults(records, field_names):
     nommer dans les valeurs, et sans passer par la garde qui les lit.
     """
     keys = {"default_" + name for name in field_names}
+    # The dictionary replaces the context, so these keys go: kwargs would keep them.
+    # pylint: disable-next=context-overridden
     return records.with_context(
         {key: value for key, value in records.env.context.items() if key not in keys}
     )

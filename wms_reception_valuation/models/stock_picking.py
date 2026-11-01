@@ -85,12 +85,14 @@ class StockPicking(models.Model):
                 "La valeur déclarée doit être positive pour la réception '%s'. "
                 "Elle est la somme de ses palettes : ouvrez le bouton "
                 "« Palettes » de la réception et saisissez la valeur déclarée "
-                "de chaque palette."
-            ) % picking.name
+                "de chaque palette.",
+                picking.name,
+            )
         return _(
             "La valeur déclarée doit être positive pour la réception '%s'. "
-            "Saisissez-la dans l'onglet « Valeur & Assurance » de la réception."
-        ) % picking.name
+            "Saisissez-la dans l'onglet « Valeur & Assurance » de la réception.",
+            picking.name,
+        )
 
     # `state` a été retiré des déclencheurs : la règle porte sur la *sortie* du
     # brouillon, pas sur chaque recalcul d'état ultérieur. Le surveiller
@@ -231,9 +233,9 @@ class StockPicking(models.Model):
                 raise UserError(
                     _(
                         "Vous devez saisir la valeur déclarée avant de valider "
-                        "la réception '%s'."
+                        "la réception '%s'.",
+                        picking.name,
                     )
-                    % picking.name
                 )
         return super().button_validate()
 

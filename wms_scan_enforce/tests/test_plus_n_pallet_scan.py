@@ -140,10 +140,8 @@ class TestPlusNPalletScan(OutboundRequestCase):
         )
         self.assertFalse(any(picking.move_line_ids.mapped("quantity")))
         self.assertEqual(refusal, REFUSAL)
-        try:
+        with self.assertRaises(UserError):
             picking.button_validate()
-        except UserError:
-            pass
         self.assertNotEqual(picking.state, "done")
         for pallet in (self.pallet_p, self.pallet_q):
             self.assertEqual(pallet.package_id.quant_ids.location_id, self.shelf)
@@ -164,7 +162,7 @@ class TestPlusNPalletScan(OutboundRequestCase):
         # Validée, la sortie laisse Q en reliquat : sa palette reste en rayon
         res = picking.button_validate()
         Form(
-            self.env[res["res_model"]].with_context(res["context"])
+            self.env[res["res_model"]].with_context(**res["context"])
         ).save().process()
         self.assertEqual(picking.state, "done")
         self.assertNotIn(self.shelf, package_p.quant_ids.location_id)

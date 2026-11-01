@@ -103,8 +103,9 @@ class WmsLocationEngine(models.AbstractModel):
             "Aucun emplacement compatible %s : la règle d'un seul lot par "
             "niveau (un niveau ne prend qu'un lot, à la position libre la "
             "plus profonde accessible depuis l'allée) écarte tous les "
-            "emplacements restants."
-        ) % label
+            "emplacements restants.",
+            label,
+        )
         if not survivors:
             return level_message
         # ``super()._wms_post_filter``: the post-filter without the level
@@ -118,8 +119,9 @@ class WmsLocationEngine(models.AbstractModel):
             "Aucun emplacement compatible %s : la règle d'un seul lot par "
             "niveau et la capacité réelle (règle de produit de la catégorie "
             "de stockage, poids, quantité ou places par format de palette) "
-            "écartent tous les emplacements restants."
-        ) % label
+            "écartent tous les emplacements restants.",
+            label,
+        )
 
     @api.model
     def _wms_level_rejection_reason(self, pallet, location, choices=None):
@@ -203,7 +205,6 @@ class WmsLocationEngine(models.AbstractModel):
             return [_('catégorie sanitaire inconnue')]
         if chamber_category.is_incompatible_with(pallet_category):
             return [
-                _("catégorie sanitaire incompatible (%s)")
-                % chamber_category.display_name
+                _("catégorie sanitaire incompatible (%s)", chamber_category.display_name)
             ]
         return []

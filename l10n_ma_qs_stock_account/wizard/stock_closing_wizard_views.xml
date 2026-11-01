@@ -40,4 +40,12 @@
               action="action_l10n_ma_stock_closing_wizard"
               groups="account.group_account_user,account.group_account_manager"
               sequence="90"/>
+
+    <!-- Odoo's stock closing screen has no menu in Community, only its address. -->
+    <menuitem id="menu_l10n_ma_stock_valuation_closing"
+              name="Clôture de stock"
+              parent="account.account_closing_menu"
+              action="account.action_report_stock_valuation"
+              groups="account.group_account_user,account.group_account_manager"
+              sequence="10"/>
 </odoo>

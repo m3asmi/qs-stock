@@ -13,6 +13,9 @@ virement « continental » d'Odoo, qui porterait la variation de 6114 / 61241 ve
 catégorie ou une valeur par défaut en permanent sans article n'y change rien. Une société mixte (au
 moins un article en permanent) garde le comportement d'Odoo, hors de ce module.
 
+L'écran de clôture d'Odoo n'a pas de menu en Community : le module pose, sur son action telle quelle,
+Facturation > Comptabilité > Clôture > Clôture de stock, pour le comptable et le gestionnaire comptable.
+
 Comptes
 =======
 

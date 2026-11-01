@@ -303,6 +303,7 @@ class TestQuarantineReleaseReturn(TestWmsRelayZoneBase):
 
         picking.move_line_ids.picked = True
         self._mark_scanned(picking)
+        before = pallet.message_ids
         picking.with_context(skip_backorder=True).button_validate()
         self.assertEqual(picking.state, "done")
         pallet.invalidate_recordset()
@@ -312,6 +313,14 @@ class TestQuarantineReleaseReturn(TestWmsRelayZoneBase):
             )
         )
         self.assertEqual(pallet.residual_carton_qty, 0)
+        self.assertFalse(
+            pallet.wms_quarantined, "Nothing of it is left in the zone: no longer quarantined"
+        )
+        self.assertEqual(
+            len(self._left_quarantine_messages(pallet, before, picking)),
+            1,
+            "The validation itself posts the clearance, naming the return",
+        )
         self.assertEqual(other_package.location_id, self.quarantaine)
         self.assertTrue(other.wms_quarantined)
 
@@ -353,6 +362,14 @@ class TestQuarantineReleaseReturn(TestWmsRelayZoneBase):
     def _return(self, pallet):
         action = pallet.with_user(self.manager).wms_action_return_quarantine()
         return self.env["stock.picking"].browse(action["res_id"])
+
+    def _left_quarantine_messages(self, pallet, before, picking):
+        """Messages posted on the pallet since ``before`` that clear its mark
+        and name ``picking``."""
+        return (pallet.message_ids - before).filtered(
+            lambda message: "Left quarantine" in (message.body or "")
+            and picking.name in message.body
+        )
 
     def _ordinary_exit(self, **picking_vals):
         picking = self.env["stock.picking"].create(
@@ -668,9 +685,12 @@ class TestQuarantineReleaseReturn(TestWmsRelayZoneBase):
     def test_a_partial_return_keeps_its_pallet_on_the_backorder(self):
         pallet, package = self._quarantined_pallet()
         picking = self._return(pallet)
+        before = pallet.message_ids
         backorder = self._ship_part(picking, 4.0)
         self.assertEqual(backorder.wms_quarantine_pallet_id, pallet)
         self.assertNotIn(backorder.state, ("done", "cancel"))
+        self.assertTrue(pallet.wms_quarantined, "Part of it is still in the zone")
+        self.assertFalse(self._left_quarantine_messages(pallet, before, picking))
         # The backorder is the open return: no second one, no release.
         with self.assertRaises(UserError):
             pallet.with_user(self.manager).wms_action_return_quarantine()
@@ -682,6 +702,7 @@ class TestQuarantineReleaseReturn(TestWmsRelayZoneBase):
         # The backorder ships the rest out of the zone: it is the return.
         backorder.move_line_ids.picked = True
         self._mark_scanned(backorder)
+        before = pallet.message_ids
         backorder.with_user(self.manager).with_context(
             skip_backorder=True
         ).button_validate()
@@ -691,6 +712,29 @@ class TestQuarantineReleaseReturn(TestWmsRelayZoneBase):
                 lambda quant: quant.location_id == self.quarantaine and quant.quantity
             )
         )
+        self.assertFalse(pallet.wms_quarantined, "The backorder took the rest out")
+        self.assertEqual(len(self._left_quarantine_messages(pallet, before, backorder)), 1)
+
+    def test_a_return_done_without_its_rest_keeps_the_mark(self):
+        """Rule of 1 November 2026: the mark stays while part of the pallet is
+        still in the zone, even when the return is closed without backorder."""
+        pallet, package = self._quarantined_pallet()
+        picking = self._return(pallet)
+        picking.move_line_ids.write(
+            {"quantity": 4.0, "result_package_id": False, "picked": True}
+        )
+        self._mark_scanned(picking)
+        picking.with_user(self.manager).with_context(
+            skip_backorder=True, picking_ids_not_to_backorder=picking.ids
+        ).button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertFalse(picking.backorder_ids)
+        self.assertTrue(
+            package.quant_ids.filtered(
+                lambda quant: quant.location_id == self.quarantaine and quant.quantity
+            )
+        )
+        self.assertTrue(pallet.wms_quarantined)
 
     def test_a_partial_return_passes_the_outbound_origin_rule(self):
         """With wms_outbound_request installed, the return and its backorder

@@ -37,7 +37,7 @@
     <p>
         Une zone relais est un lieu de passage : ces palettes attendent une mise en
         emplacement, un transfert ou une décision. Le détail complet figure sur la revue
-        du jour, dans Inventaire → Rapports → Revue des zones relais.
+        du jour, dans Inventaire → Opérations → Stockage → Revues des zones relais.
     </p>
     <p>— <t t-out="object.company_id.name"/>, alerte automatique du WMS</p>
 </div>

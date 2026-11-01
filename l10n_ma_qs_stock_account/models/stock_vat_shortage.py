@@ -225,13 +225,15 @@ class L10nMaStockVatShortage(models.Model):
     # ------------------------------------------------------------------ amount (D2, D6)
 
     @api.model
-    def _l10n_ma_shortage_entry_tax(self, entry, quantity, date_to):
+    def _l10n_ma_shortage_entry_tax(self, entry, quantity, date_to, used=None):
         """[{bill_line, quantity, unit_tax, amount, issue}]: the VAT really deducted, up to `date_to`,
         on `quantity` units of the entry `entry` (D2); the quantities add up to `quantity`. A purchased
         entry reads the posted vendor bill lines of its purchase line dated up to `date_to`, credit
         notes deducted: by unit, Σ deducted / Σ quantities billed in the product unit, times
         `quantity`, rounded in the currency, each line by its own share. Another entry (surplus,
-        return, production) stays at 0, flagged: task B extends this hook to manufactured entries."""
+        return) stays at 0, flagged; l10n_ma_qs_mrp_accounting extends this hook to manufactured
+        entries (tasks/FEAT-20-stock-valorise-ma-2b.md), whose components share `used`, what the
+        run already traced (`_l10n_ma_shortage_trace`)."""
         product = entry.product_id
         bills = []
         for line in entry.purchase_line_id.invoice_lines.filtered(
@@ -338,7 +340,7 @@ class L10nMaStockVatShortage(models.Model):
                 for entry, traced in self._l10n_ma_shortage_trace(move, lot, quantity, used):
                     if skip:
                         continue
-                    for row in self._l10n_ma_shortage_rows(entry, traced, date_to):
+                    for row in self._l10n_ma_shortage_rows(entry, traced, date_to, used):
                         vals_list.append({
                             "company_id": company.id,
                             "shortage_move_id": move.id,
@@ -375,21 +377,23 @@ class L10nMaStockVatShortage(models.Model):
         self.env.cr.execute(SQL("UPDATE res_company SET write_date = write_date WHERE id = %s", company.id))
 
     @api.model
-    def _l10n_ma_shortage_rows(self, entry, quantity, date_to):
+    def _l10n_ma_shortage_rows(self, entry, quantity, date_to, used=None):
         if not entry:
             return [{"bill_line": self.env["account.move.line"], "quantity": quantity, "unit_tax": 0.0,
                      "amount": 0.0, "issue": "no_entry"}]
-        return self._l10n_ma_shortage_entry_tax(entry, quantity, date_to)
+        return self._l10n_ma_shortage_entry_tax(entry, quantity, date_to, used)
 
     @api.model
     def _l10n_ma_shortage_entry(self, company, date_from, date_to, journal, rows):
         """The draft entry dated at the end of the period, validated by the accountant (D5): debit of
-        the expense account of each product's category, one line per account, credit of 4455 (D4).
-        None when nothing is to reverse."""
+        the expense account of the category of each bill line's product, the purchase that bore the
+        VAT (D-3, DB1 of tasks/FEAT-20-stock-valorise-ma-2b.md: a material for a manufactured
+        product), one line per account, credit of 4455 (D4). None when nothing is to reverse."""
         currency = company.currency_id
         by_account = defaultdict(float)
         for row in rows.filtered(lambda row: not currency.is_zero(row.amount)):
-            by_account[self._l10n_ma_expense_account(company, row.product_id)] += row.amount
+            product = row.bill_line_id.product_id or row.product_id
+            by_account[self._l10n_ma_expense_account(company, product)] += row.amount
         if not by_account:
             return self.env["account.move"]
         vat = self.env["account.chart.template"].with_company(company).ref("pcg_4455", raise_if_not_found=False)

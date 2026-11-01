@@ -126,9 +126,11 @@ la période du constat (CGI 2026, articles 101-1°, 101-3° et 104-I ; MA-2 (c),
   au prorata (« Valeurs manuelles » de la déclaration ADC080B) de l'année de cette pièce ; une autre,
   en entier à la date de la facture. Par unité : Σ déduite ÷ Σ quantités facturées, × quantité tracée,
   arrondi à la devise. Prorata absent : 100 %, signalé, comme la déclaration. Entrée sans facture
-  d'achat (excédent, retour, fabrication) : 0, signalée.
+  d'achat (excédent, retour) : 0, signalée. Entrée fabriquée : les achats que le produit incorpore,
+  par les composants de son ordre (``l10n_ma_qs_mrp_accounting``).
 * **Pièce** : brouillon daté du dernier jour, débit du compte de charge de la catégorie de l'article
-  (sinon celui de la société, 6111), une ligne par compte, crédit 4455 ; sa note rappelle la ligne 120
+  de la ligne de facture, celui qui a porté la taxe (sinon celui de la société, 6111), une ligne par
+  compte, crédit 4455 ; sa note rappelle la ligne 120
   de la déclaration, saisie à la main, le prorata par défaut et les entrées non chiffrées. Le comptable
   la vérifie et la comptabilise.
 * **Trace** : une ligne ``l10n_ma.stock.vat.shortage`` par manquant × entrée × ligne de facture
@@ -139,6 +141,12 @@ la période du constat (CGI 2026, articles 101-1°, 101-3° et 104-I ; MA-2 (c),
   quand rien n'est chiffré, l'assistant ouvre les lignes signalées du passage, « Manquants à vérifier ».
 * **Restent à la main** (partie 2) : les paiements et avoirs postérieurs à la période, les quittances
   d'importation, la reprise par la liquidation de la TVA, les succursales déclarant par leur mère.
+* **Limite** : pour un article acheté, les sorties à la même seconde qu'un manquant se départagent
+  par ordre de création parmi les seuls manquants de la fenêtre de l'assistant ; une autre sortie
+  du même instant (livraison, consommation d'un ordre) n'y est pas comptée, et le manquant peut être
+  rattaché au stock qu'elle a pris. Lancer l'assistant depuis la date de la dernière
+  régularisation, pour que le résultat ne dépende pas de la fenêtre choisie. Les composants d'un
+  produit fabriqué n'ont pas cette limite (``l10n_ma_qs_mrp_accounting``).
 
 Traitement manuel jusqu'à la tâche 2
 ====================================

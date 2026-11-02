@@ -307,6 +307,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     @api.onchange("step")
     def action_show_step(self):
         res = super().action_show_step()
+        self._wms_skip_whole_pallet_lot_step()
         options = self.option_group_id.option_ids.filtered(
             lambda option: option.step == self.step
         )
@@ -334,6 +335,39 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 _("Enter %(names)s", names=", ".join(to_enter.mapped("name"))),
             )
         return res
+
+    def _wms_skip_whole_pallet_lot_step(self):
+        """Passer l'étape du lot quand l'écran prend la palette entière.
+
+        L'étape d'OCA s'arrête au premier champ exigé vide, sans
+        ``_option_required_hook`` : le lot vide de la palette à deux lots
+        prise entière gardait l'écran sur l'étape de la palette, et le
+        transfert interne, dont la destination se scanne après, la refusait
+        « introuvable » (ligne 134 de la liste MKZ). L'étape suivante est
+        celle du premier autre champ exigé vide ; sans lui, rien ne change."""
+        required = self.option_group_id.option_ids.filtered("required")
+        lot_steps = required.filtered(
+            lambda option: option.field_name == "lot_id"
+        ).mapped("step")
+        if (
+            self.lot_id
+            or self.step not in lot_steps
+            or not self._wms_whole_pallet_taken()
+        ):
+            return
+        following = required.filtered(
+            lambda option: option.field_name != "lot_id"
+            and self._wms_option_empty(option)
+        )
+        if not following:
+            return
+        self.step = following[:1].step
+        to_scan = self.option_group_id.option_ids.filtered(
+            lambda option: option.step == self.step and option.to_scan
+        )
+        self._set_messagge_info(
+            "info_page", _("Scan {}").format(", ".join(to_scan.mapped("name")))
+        )
 
     def _wms_option_empty(self, option):
         """L'option reste à remplir, comme l'étape d'OCA la juge : le lot d'un
@@ -823,6 +857,22 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         res = super().set_info_from_quants(quants)
         if locked and self.picking_type_code == "outgoing":
             self.result_package_id = locked
+        # Au transfert interne, sans cadenas, la palette à plusieurs quants qui
+        # part entière devient sa propre destination, comme ``stock_barcodes``
+        # le fait pour celle d'un seul : l'écran l'affiche, et un autre colis
+        # choisi ensuite se lit à la confirmation. Celle qui ne part pas
+        # entière garde la destination d'OCA : prise en partie dans son colis,
+        # elle serait à deux emplacements (relecture du 2 novembre 2026).
+        if (
+            self.picking_type_code == "internal"
+            and self.package_id
+            and len(quants) > 1
+            and not self.keep_result_package
+        ):
+            previous_destination = self.result_package_id
+            self.result_package_id = self.package_id
+            if not self._wms_whole_pallet_lot_quants():
+                self.result_package_id = previous_destination
         self._wms_drop_stored_destination()
         # Un motif donné pour une palette ne vaut pas pour la suivante.
         if self.package_id != previous_package:
@@ -932,12 +982,15 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         n'est pas réservé sur elle par le bon ne l'est pas non plus : la
         prendre toute sortirait ce lot hors de la réservation, et la palette
         réservée suivante serait refusée (rejeu MKZ du 25 octobre 2026).
+        Le transfert interne (transfert correctif, réorganisation) la prend
+        de même : son écran exige le lot sans le lire, et la palette à deux
+        lots y restait à l'étape de la palette (ligne 134 de la liste MKZ).
         """
         self.ensure_one()
         quants = self.env["stock.quant"]
         product = self.product_id
         if (
-            self.picking_id.picking_type_id.code != "outgoing"
+            self.picking_id.picking_type_id.code not in ("outgoing", "internal")
             or not self.package_id
             or not product.tracking
             or self.lot_id
@@ -955,13 +1008,30 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             )
         ):
             return self.env["stock.quant"]
-        # La réservation se lit à ses lignes : un lot de la palette sans la
-        # sienne n'est pas réservé.
+        # La réservation se lit à ses lignes : chaque lot de la palette doit y
+        # être réservé sur elle pour tout ce qu'elle en porte ; un lot sans la
+        # sienne, ou en partie seulement, n'est pas réservé (relecture du
+        # 2 novembre 2026).
         reserved = self.picking_id.move_line_ids.filtered(
             lambda line: line.package_id == self.package_id
             and line.state not in ("done", "cancel")
         )
-        if quants.lot_id - reserved.lot_id:
+        for lot in quants.lot_id:
+            on_pallet = sum(
+                quants.filtered(lambda quant, lot=lot: quant.lot_id == lot).mapped(
+                    "quantity"
+                )
+            )
+            reserved_lot = sum(
+                reserved.filtered(lambda line, lot=lot: line.lot_id == lot).mapped(
+                    "quantity_product_uom"
+                )
+            )
+            if product.uom_id.compare(on_pallet, reserved_lot) > 0:
+                return self.env["stock.quant"]
+        if self.picking_type_code == "internal" and not self._wms_internal_pallet_moves_whole(
+            reserved
+        ):
             return self.env["stock.quant"]
         # Une palette dont un autre bon réserve une part n'est pas entière
         # pour celui-ci, comme au chemin à un lot.
@@ -983,6 +1053,24 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if product.uom_id.compare(sum(quants.mapped("quantity")), remaining) > 0:
             return self.env["stock.quant"]
         return quants
+
+    def _wms_internal_pallet_moves_whole(self, reserved):
+        """Au transfert interne, la palette se prend entière seulement quand le
+        scan correspond exactement à ses lignes réservées : un seul mouvement,
+        celui de la ligne guidée (l'écran guidé ne traite que lui), chaque ligne
+        avec la palette pour colis de destination (elle se déplace dans son
+        colis), et la destination de l'écran vide ou la palette elle-même (un
+        autre colis, verrouillé ou choisi, la reconditionnerait). Dans tout
+        autre cas, ses lots se prennent un à un, comme avant (relecture du
+        2 novembre 2026, décision du pilote)."""
+        destination = self.result_package_id
+        guided = self.option_group_id.barcode_guided_mode == "guided"
+        return (
+            len(reserved.move_id) == 1
+            and (not guided or reserved.move_id <= self.todo_line_id.stock_move_ids)
+            and all(line.result_package_id == self.package_id for line in reserved)
+            and (not destination or destination == self.package_id)
+        )
 
     def _wms_whole_pallet_taken(self):
         """Les quants de la palette entière, si l'écran la prend toute."""
@@ -1104,6 +1192,16 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         pris, et l'écran garde le message du refus."""
         move_lines_dic = {}
         refused = None
+        # Au transfert interne, la palette arrive entière dans son colis : ses
+        # lignes réservées l'ont pour destination (``action_add_entire_packs``),
+        # et l'écran d'une palette à plusieurs quants n'en pose aucune ; sans
+        # elle, la confirmation laissait ces lignes et en créait d'autres
+        # (relecture du 2 novembre 2026). Elle ne vaut que pour cette prise ;
+        # ``_wms_internal_pallet_moves_whole`` a vérifié que ces lignes l'ont
+        # pour destination et que celle de l'écran est vide ou la palette.
+        previous_destination = self.result_package_id
+        if self.picking_type_code == "internal":
+            self.result_package_id = self.package_id
         with self.env.cr.savepoint() as savepoint:
             for lot in quants.lot_id:
                 self.lot_id = lot
@@ -1120,6 +1218,16 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                     break
                 for line_id, qty in taken.items():
                     move_lines_dic[line_id] = move_lines_dic.get(line_id, 0.0) + qty
+        # La palette prise entière n'est plus la destination de l'écran : la
+        # palette suivante, prise en partie, irait sinon dans son colis sans
+        # que l'opérateur l'ait choisi (relecture du 2 novembre 2026).
+        if (
+            not refused
+            and self.picking_type_code == "internal"
+            and previous_destination == self.package_id
+        ):
+            previous_destination = self.env["stock.package"]
+        self.result_package_id = previous_destination
         if refused:
             self.message_type, self.message = refused
             return False

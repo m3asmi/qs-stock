@@ -9,7 +9,7 @@
             <xpath expr="//page[@name='sales_purchases']/group" position="inside">
                 <group string="Reception" name="wms_reception"
                        groups="stock.group_stock_user">
-                    <field name="wms_blind_reception"/>
+                    <field name="wms_blind_reception" readonly="parent_id"/>
                 </group>
             </xpath>
         </field>

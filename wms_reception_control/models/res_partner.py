@@ -15,6 +15,13 @@ class ResPartner(models.Model):
     )
 
     @api.model
+    def _commercial_fields(self):
+        # Réglage client, comme les conditions de paiement : la fiche de
+        # contrôle lit celui de la société du propriétaire, ses contacts le
+        # suivent (décision du pilote du 2 novembre 2026).
+        return super()._commercial_fields() + ["wms_blind_reception"]
+
+    @api.model
     def _wms_carrier_domain(self):
         """Les contacts proposés comme transporteur d'un camion à l'arrivée.
 

@@ -142,12 +142,16 @@ quantité, ni précision, ni action ne change.
 L'écran est dense au téléphone (revue mobile du 2 novembre 2026, décision de
 Rachid « tout, bandeau compris ») : à 360 et 412 px, le lot, la quantité et la
 barre du bas se voient sans défiler. Marges de 8 px au bord et de 6 px entre
-les blocs, l'icône d'un champ à gauche de sa valeur, aucune cible tactile sous
-48 px, chaque texte à 4,5:1 au moins. La barre du bas reste collée en bas de
+les blocs, l'icône d'un champ à gauche de sa valeur, aucune commande (bouton, champ,
+scan) sous 48 px, chaque texte à 4,5:1 au moins. La barre du bas reste collée en bas de
 l'écran sans couvrir la case de quantité : les trois boutons de la ligne à faire
 (reliquat, attente) tiennent sur une rangée. La bande violette passe d'environ 200 px à une centaine : retour,
 transfert, bouton caméra (l'icône seule) et cadenas sur une ligne, le client
-sur la suivante, l'étape ou le refus sur une seule ligne, tronquée. Le colis
+sur la suivante, l'étape ou le refus sur une seule ligne, tronquée ; un
+toucher l'affiche en entier, un second le replie, et un nouveau message repart
+replié. Ce message est une aide de lecture, pas une commande : sa zone de
+toucher fait au moins 24 px de haut (WCAG 2.5.8, niveau AA), sans changer la
+mise en page. Le colis
 pris a sa propre ligne et son nom entier, à la ligne s'il est long ; la
 destination et ses boutons suivent. Le transfert, le client et le colis pris
 restent des liens qui ouvrent leur fiche, de 48 px au moins au téléphone, même

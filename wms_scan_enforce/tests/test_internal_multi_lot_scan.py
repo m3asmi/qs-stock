@@ -1,0 +1,192 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+"""Ligne 134 de la liste MKZ — une palette à deux lots sur l'écran de transfert
+interne.
+
+Le transfert correctif d'une palette (et la réorganisation) passe par l'écran
+de scan du type interne, groupe d'options « INT » de ``stock_barcodes`` : le
+lot y est exigé avec la palette, mais il ne se scanne pas. ``stock_barcodes``
+ne le pose que pour une palette d'un seul lot : celle qui en porte deux
+restait sur l'étape de la palette, et la destination scannée était refusée
+« introuvable » (sonde du 2 novembre 2026 sur la démo MKZ). Ces tests rejouent
+le geste du magasinier : scanner la palette, puis la destination, confirmer,
+valider.
+"""
+
+from datetime import date
+
+from odoo.fields import Command
+from odoo.tests import tagged
+
+from odoo.addons.wms_outbound_request.tests.common import OutboundRequestCase
+
+
+@tagged("post_install", "-at_install", "wms_scan_enforce")
+class TestInternalMultiLotScan(OutboundRequestCase):
+    """Palette à deux lots déplacée entière par l'écran de transfert interne."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.picking_type_int = cls.env.ref("stock.picking_type_internal")
+        cls.picking_type_int.barcode_option_group_id = cls.env.ref(
+            "stock_barcodes.stock_barcodes_option_group_picking_internal"
+        )
+        cls.picker = cls.env["res.users"].create(
+            {
+                "name": "Magasinier 134",
+                "login": "magasinier.134",
+                "group_ids": [
+                    Command.set(
+                        [
+                            cls.env.ref("stock.group_stock_user").id,
+                            cls.env.ref("stock.group_stock_multi_locations").id,
+                            cls.env.ref("stock.group_tracking_lot").id,
+                            cls.env.ref("stock.group_production_lot").id,
+                        ]
+                    )
+                ],
+            }
+        )
+        cls.shelf.barcode = "LOC-134-SRC"
+        cls.dest = cls.env["stock.location"].create(
+            {
+                "name": "Allée B1 134",
+                "usage": "internal",
+                "location_id": cls.stock.id,
+                "barcode": "LOC-134-DEST",
+            }
+        )
+        cls.product_multi = cls._make_product("Article Deux Lots 134", "PM-134")
+        cls.product_multi.tracking = "lot"
+        cls.lot_a, cls.lot_b = cls.env["stock.lot"].create(
+            [
+                {"name": name, "product_id": cls.product_multi.id}
+                for name in ("LOT-134-A", "LOT-134-B")
+            ]
+        )
+        cls.package = cls.env["stock.package"].create({"name": "PACK-134-PML"})
+        cls.env["stock.quant"].create(
+            [
+                {
+                    "product_id": cls.product_multi.id,
+                    "location_id": cls.shelf.id,
+                    "quantity": 20,
+                    "package_id": cls.package.id,
+                    "lot_id": lot.id,
+                    "owner_id": cls.alpha.id,
+                }
+                for lot in (cls.lot_a, cls.lot_b)
+            ]
+        )
+        pallet = cls.env["wms.pallet"].create(
+            {
+                "owner_id": cls.alpha.id,
+                "product_id": cls.product_multi.id,
+                "sanitary_category_id": cls.category.id,
+                "carton_qty": 40,
+                "dimension_id": cls.dimension.id,
+                "package_id": cls.package.id,
+                "lot_line_ids": [
+                    Command.create(
+                        {
+                            "carton_qty": 20,
+                            "expiry_date": date(2027, 5, 1),
+                            "lot_id": lot.id,
+                        }
+                    )
+                    for lot in (cls.lot_a, cls.lot_b)
+                ],
+            }
+        )
+        pallet.state = "stored"
+
+    def _internal_transfer(self):
+        """Le transfert d'une palette tel que le transfert correctif le pose :
+        une ligne par lot, palette, propriétaire, faite avant la confirmation
+        (``wms_zone_derogation._wms_add_package_moves``)."""
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.picking_type_int.id,
+                "location_id": self.shelf.id,
+                "location_dest_id": self.dest.id,
+                "owner_id": self.alpha.id,
+            }
+        )
+        quants = self.package.quant_ids
+        move = self.env["stock.move"].create(
+            {
+                "product_id": self.product_multi.id,
+                "product_uom_qty": 40,
+                "uom_id": self.product_multi.uom_id.id,
+                "location_id": self.shelf.id,
+                "location_dest_id": self.dest.id,
+                "picking_id": picking.id,
+            }
+        )
+        self.env["stock.move.line"].create(
+            [
+                {
+                    "move_id": move.id,
+                    "picking_id": picking.id,
+                    "product_id": quant.product_id.id,
+                    "uom_id": quant.product_id.uom_id.id,
+                    "quantity": quant.quantity,
+                    "location_id": quant.location_id.id,
+                    "location_dest_id": self.dest.id,
+                    "lot_id": quant.lot_id.id,
+                    "package_id": quant.package_id.id,
+                    "owner_id": quant.owner_id.id,
+                }
+                for quant in quants
+            ]
+        )
+        picking.action_confirm()
+        return picking
+
+    def _screen(self, picking):
+        action = picking.with_user(self.picker).action_barcode_scan()
+        return (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+
+    def _read(self, screen, code):
+        screen._barcode_scanned = code
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+
+    def test_two_lot_pallet_moves_whole_by_pallet_then_destination(self):
+        """Palette, puis destination, confirmer : chaque lot part sur sa ligne,
+        et la palette arrive entière à sa destination."""
+        picking = self._internal_transfer()
+        screen = self._screen(picking)
+        self._read(screen, self.package.name)
+        self.assertEqual(screen.package_id, self.package, screen.message)
+        self.assertEqual(screen.product_qty, 40, "la palette entière est proposée")
+        self._read(screen, self.dest.barcode)
+        self.assertEqual(screen.location_dest_id, self.dest, screen.message)
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertEqual(
+            sorted(
+                (line.lot_id.name, line.package_id, line.location_dest_id, line.qty_picked)
+                for line in picking.move_line_ids
+            ),
+            [
+                ("LOT-134-A", self.package, self.dest, 20),
+                ("LOT-134-B", self.package, self.dest, 20),
+            ],
+        )
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(
+            sorted(
+                (quant.lot_id.name, quant.location_id, quant.package_id, quant.quantity)
+                for quant in self.package.quant_ids.filtered("quantity")
+            ),
+            [
+                ("LOT-134-A", self.dest, self.package, 20),
+                ("LOT-134-B", self.dest, self.package, 20),
+            ],
+        )

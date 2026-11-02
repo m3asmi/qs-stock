@@ -307,6 +307,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     @api.onchange("step")
     def action_show_step(self):
         res = super().action_show_step()
+        self._wms_skip_whole_pallet_lot_step()
         options = self.option_group_id.option_ids.filtered(
             lambda option: option.step == self.step
         )
@@ -334,6 +335,39 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 _("Enter %(names)s", names=", ".join(to_enter.mapped("name"))),
             )
         return res
+
+    def _wms_skip_whole_pallet_lot_step(self):
+        """Passer l'étape du lot quand l'écran prend la palette entière.
+
+        L'étape d'OCA s'arrête au premier champ exigé vide, sans
+        ``_option_required_hook`` : le lot vide de la palette à deux lots
+        prise entière gardait l'écran sur l'étape de la palette, et le
+        transfert interne, dont la destination se scanne après, la refusait
+        « introuvable » (ligne 134 de la liste MKZ). L'étape suivante est
+        celle du premier autre champ exigé vide ; sans lui, rien ne change."""
+        required = self.option_group_id.option_ids.filtered("required")
+        lot_steps = required.filtered(
+            lambda option: option.field_name == "lot_id"
+        ).mapped("step")
+        if (
+            self.lot_id
+            or self.step not in lot_steps
+            or not self._wms_whole_pallet_taken()
+        ):
+            return
+        following = required.filtered(
+            lambda option: option.field_name != "lot_id"
+            and self._wms_option_empty(option)
+        )
+        if not following:
+            return
+        self.step = following[:1].step
+        to_scan = self.option_group_id.option_ids.filtered(
+            lambda option: option.step == self.step and option.to_scan
+        )
+        self._set_messagge_info(
+            "info_page", _("Scan {}").format(", ".join(to_scan.mapped("name")))
+        )
 
     def _wms_option_empty(self, option):
         """L'option reste à remplir, comme l'étape d'OCA la juge : le lot d'un
@@ -932,12 +966,15 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         n'est pas réservé sur elle par le bon ne l'est pas non plus : la
         prendre toute sortirait ce lot hors de la réservation, et la palette
         réservée suivante serait refusée (rejeu MKZ du 25 octobre 2026).
+        Le transfert interne (transfert correctif, réorganisation) la prend
+        de même : son écran exige le lot sans le lire, et la palette à deux
+        lots y restait à l'étape de la palette (ligne 134 de la liste MKZ).
         """
         self.ensure_one()
         quants = self.env["stock.quant"]
         product = self.product_id
         if (
-            self.picking_id.picking_type_id.code != "outgoing"
+            self.picking_id.picking_type_id.code not in ("outgoing", "internal")
             or not self.package_id
             or not product.tracking
             or self.lot_id

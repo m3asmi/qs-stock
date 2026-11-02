@@ -354,6 +354,12 @@ msgstr "Saisir %(names)s"
 
 #. module: wms_scan_enforce
 #. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Scan {}"
+msgstr "Scanner {}"
+
+#. module: wms_scan_enforce
+#. odoo-python
 #: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_todo.py:0
 msgid "Scan the pallet before \"+ N\"."
 msgstr "Scannez la palette avant « + N »."

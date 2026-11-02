@@ -282,6 +282,21 @@ class TestInternalMultiLotScan(OutboundRequestCase):
         self.assertFalse(screen._wms_whole_pallet_lot_quants())
         self.assertNotEqual(screen.product_qty, 40, "la palette n'est pas proposée")
 
+    def test_another_locked_destination_package_takes_the_pallet_lot_by_lot(self):
+        """L'opérateur verrouille un autre colis de destination : il
+        reconditionne, la palette ne part pas entière dans son colis ; ses lots
+        se prennent un à un (relecture du 2 novembre 2026, décision du pilote)."""
+        picking = self._internal_transfer()
+        screen = self._screen(picking)
+        screen.result_package_id = self.env["stock.package"].create(
+            {"name": "PACK-134-AUTRE"}
+        )
+        screen.keep_result_package = True
+        self._read(screen, self.package.name)
+        self.assertEqual(screen.package_id, self.package, screen.message)
+        self.assertFalse(screen._wms_whole_pallet_lot_quants())
+        self.assertNotEqual(screen.product_qty, 40, "la palette n'est pas proposée")
+
     def test_a_pallet_reserved_on_one_move_per_lot_is_not_taken_whole(self):
         """Un transfert fait à la main, un mouvement par lot : l'écran guidé ne
         prend qu'un mouvement à la fois, la palette n'y est pas prise entière

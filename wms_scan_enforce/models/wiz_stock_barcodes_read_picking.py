@@ -1013,11 +1013,9 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             )
             if product.uom_id.compare(on_pallet, reserved_lot) > 0:
                 return self.env["stock.quant"]
-        # L'écran guidé du transfert interne ne prend qu'un mouvement à la
-        # fois : une palette réservée sur plusieurs (un transfert fait à la
-        # main, un mouvement par lot) se prend lot par lot, comme avant
-        # (relecture du 2 novembre 2026, décision du pilote).
-        if self.picking_type_code == "internal" and len(reserved.move_id) > 1:
+        if self.picking_type_code == "internal" and not self._wms_internal_pallet_moves_whole(
+            reserved
+        ):
             return self.env["stock.quant"]
         # Une palette dont un autre bon réserve une part n'est pas entière
         # pour celui-ci, comme au chemin à un lot.
@@ -1039,6 +1037,29 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if product.uom_id.compare(sum(quants.mapped("quantity")), remaining) > 0:
             return self.env["stock.quant"]
         return quants
+
+    def _wms_internal_pallet_moves_whole(self, reserved):
+        """Au transfert interne, la palette se prend entière seulement quand le
+        scan correspond exactement à ses lignes réservées : un seul mouvement
+        (l'écran guidé n'en prend qu'un à la fois), chaque ligne avec la palette
+        pour colis de destination (elle se déplace dans son colis), et aucun
+        autre colis de destination verrouillé par l'opérateur (ce serait la
+        reconditionner). Dans tout autre cas, ses lots se prennent un à un,
+        comme avant (relecture du 2 novembre 2026, décision du pilote).
+
+        Un colis de destination non verrouillé est celui qu'un scan précédent
+        a laissé : ``stock_barcodes`` le remplace lui-même à chaque palette d'un
+        lot, il ne retient pas la palette."""
+        destination = self.result_package_id
+        return (
+            len(reserved.move_id) == 1
+            and all(line.result_package_id == self.package_id for line in reserved)
+            and not (
+                self.keep_result_package
+                and destination
+                and destination != self.package_id
+            )
+        )
 
     def _wms_whole_pallet_taken(self):
         """Les quants de la palette entière, si l'écran la prend toute."""
@@ -1164,13 +1185,11 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # lignes réservées l'ont pour destination (``action_add_entire_packs``),
         # et l'écran d'une palette à plusieurs quants n'en pose aucune ; sans
         # elle, la confirmation laissait ces lignes et en créait d'autres
-        # (relecture du 2 novembre 2026). Elle ne vaut que pour cette prise, et
-        # remplace le colis resté d'une palette confirmée avant sur le même
-        # écran ; seule une destination verrouillée par l'opérateur la garde.
+        # (relecture du 2 novembre 2026). Elle ne vaut que pour cette prise ;
+        # ``_wms_internal_pallet_moves_whole`` a vérifié que ces lignes l'ont
+        # pour destination et qu'aucun autre colis n'est verrouillé.
         previous_destination = self.result_package_id
-        if self.picking_type_code == "internal" and not (
-            self.keep_result_package and previous_destination
-        ):
+        if self.picking_type_code == "internal":
             self.result_package_id = self.package_id
         with self.env.cr.savepoint() as savepoint:
             for lot in quants.lot_id:

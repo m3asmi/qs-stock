@@ -192,6 +192,42 @@ class TestWmsScanEnforce(TransactionCase):
             "FLOW-006 : le message doit nommer l'article resté non scanné",
         )
 
+    def test_outgoing_gated_refuses_a_desktop_pick_without_scan(self):
+        """Une ligne cochée « prélevée » depuis le bureau, sans scan, est
+        refusée à la sortie : l'état de scan d'OCA 18.0 la dit « faite »
+        (sa quantité prélevée couvre la réservation), la règle lit le scan."""
+        self._receive_stock(qty=2.0)
+        self.picking_type_out.wms_scan_required = True
+        picking = self._create_outgoing_picking(qty=1.0)
+        picking.action_confirm()
+        picking.action_assign()
+        picking.move_line_ids.picked = True
+        self.assertFalse(any(picking.move_line_ids.mapped("barcode_scanned")))
+        with self.assertRaises(UserError) as ctx:
+            picking.button_validate()
+        self.assertIn(self.product.display_name, str(ctx.exception))
+        self.assertNotEqual(picking.state, "done")
+
+    def test_outgoing_gated_refuses_an_unreserved_desktop_pick(self):
+        """Une ligne sans réservation dont la prise est posée au bureau sort à
+        la validation (``stock_move_line_qty_picked`` recopie la prise dans la
+        quantité) : sans scan, elle est refusée comme une ligne réservée."""
+        self._receive_stock(qty=2.0)
+        self.picking_type_out.wms_scan_required = True
+        picking = self._create_outgoing_picking(qty=1.0)
+        picking.action_confirm()
+        picking.action_assign()
+        reserved = picking.move_line_ids
+        reserved.write({"barcode_scanned": True, "qty_picked": 1.0})
+        extra = reserved.copy({"quantity": 0.0, "barcode_scanned": False})
+        extra.qty_picked = 1.0
+        self.assertEqual(extra.quantity, 0.0)
+        self.assertTrue(extra.picked)
+        with self.assertRaises(UserError) as ctx:
+            picking.button_validate()
+        self.assertIn(self.product.display_name, str(ctx.exception))
+        self.assertNotEqual(picking.state, "done")
+
     # ------------------------------------------------------------------
     # Test 2: gate passes when all lines scan-confirmed
     # ------------------------------------------------------------------
@@ -213,7 +249,7 @@ class TestWmsScanEnforce(TransactionCase):
         # becomes 'done' when barcode_scanned is True AND quantity >= reserved.
         for ml in picking.move_line_ids:
             ml.barcode_scanned = True
-            ml.quantity = ml.quantity_product_uom
+            ml.qty_picked = ml.quantity_product_uom
         # All lines should now be 'done'
         for ml in picking.move_line_ids:
             self.assertEqual(ml.barcode_scan_state, "done")
@@ -239,7 +275,7 @@ class TestWmsScanEnforce(TransactionCase):
         picking.action_assign()
         # Do NOT scan any lines — gate is off, so validate should proceed
         for ml in picking.move_line_ids:
-            ml.quantity = ml.quantity_product_uom
+            ml.qty_picked = ml.quantity_product_uom
         try:
             picking.button_validate()
         except UserError as e:
@@ -264,7 +300,7 @@ class TestWmsScanEnforce(TransactionCase):
         picking.action_confirm()
         picking.action_assign()
         for ml in picking.move_line_ids:
-            ml.quantity = ml.quantity_product_uom
+            ml.qty_picked = ml.quantity_product_uom
         # The declared-value gate is an @api.constrains on wms_valeur_declaree:
         # for a non-draft incoming picking, writing a value <= 0 raises at flush.
         # Assert the raise at the triggering write (not at button_validate).
@@ -327,7 +363,7 @@ class TestWmsScanEnforce(TransactionCase):
         picking.action_confirm()
         picking.action_assign()
         for ml in picking.move_line_ids:
-            ml.quantity = ml.quantity_product_uom
+            ml.qty_picked = ml.quantity_product_uom
         try:
             picking.button_validate()
         except UserError as e:

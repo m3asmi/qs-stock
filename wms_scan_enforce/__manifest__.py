@@ -12,6 +12,8 @@
     "depends": [
         "stock",
         "stock_barcodes",
+        # La quantité prise au scan (qty_picked) est lue partout ici.
+        "stock_move_line_qty_picked",
         "stock_picking_tier_validation",
         # TASK-083 : la demande de sortie est la *référence* de la
         # comparaison — se comparer au picking, qui est la préparation,

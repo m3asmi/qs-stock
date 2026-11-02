@@ -121,7 +121,7 @@ class TestPlusNPalletScan(OutboundRequestCase):
     def _counted(self, picking):
         """{palette : (scannée, cartons)} des lignes de la sortie."""
         return {
-            line.package_id: (line.barcode_scanned, line.quantity)
+            line.package_id: (line.barcode_scanned, line.qty_picked)
             for line in picking.move_line_ids
         }
 
@@ -138,7 +138,7 @@ class TestPlusNPalletScan(OutboundRequestCase):
             picking.move_line_ids.filtered("barcode_scanned"),
             "« + N » ne compte aucune ligne sans palette sur l'écran",
         )
-        self.assertFalse(any(picking.move_line_ids.mapped("quantity")))
+        self.assertFalse(any(picking.move_line_ids.mapped("qty_picked")))
         self.assertEqual(refusal, REFUSAL)
         with self.assertRaises(UserError):
             picking.button_validate()
@@ -209,5 +209,5 @@ class TestPlusNPalletScan(OutboundRequestCase):
 
     def _counted_quantities(self, picking):
         return [
-            line.quantity for line in picking.move_line_ids if line.barcode_scanned
+            line.qty_picked for line in picking.move_line_ids if line.barcode_scanned
         ]

@@ -135,8 +135,8 @@ class TestReceptionMultiLotScan(OutboundRequestCase):
             move = picking.move_ids.filtered(
                 lambda move, lot=lot: move.wms_announced_lot_id == lot
             )
-            self.assertEqual(move.quantity, qty, lot.name)
-            self.assertEqual(move.move_line_ids.filtered("quantity").lot_id, lot)
+            self.assertEqual(move.qty_picked, qty, lot.name)
+            self.assertEqual(move.move_line_ids.filtered("qty_picked").lot_id, lot)
         self.assertFalse(
             screen.pending_move_ids.filtered(
                 lambda todo: todo.product_id == self.product_a
@@ -158,12 +158,12 @@ class TestReceptionMultiLotScan(OutboundRequestCase):
         move = picking.move_ids.filtered(
             lambda move: move.wms_announced_lot_id == second_lot
         )
-        self.assertEqual(move.quantity, qty)
-        self.assertEqual(move.move_line_ids.filtered("quantity").lot_id, second_lot)
+        self.assertEqual(move.qty_picked, qty)
+        self.assertEqual(move.move_line_ids.filtered("qty_picked").lot_id, second_lot)
         first = picking.move_ids.filtered(
             lambda move: move.wms_announced_lot_id == self.lots[0]
         )
-        self.assertFalse(first.move_line_ids.filtered("quantity"))
+        self.assertFalse(first.move_line_ids.filtered("qty_picked"))
 
     def test_lot_skips_another_lot_line_already_at_the_scanned_bin(self):
         """Seule la ligne d'un autre lot annoncé vise déjà l'alvéole scannée :
@@ -173,11 +173,11 @@ class TestReceptionMultiLotScan(OutboundRequestCase):
         moves = {move.wms_announced_lot_id: move for move in picking.move_ids}
         moves[second_lot].move_line_ids.write({"location_dest_id": self.bin.id})
         self._scan_lot(picking, pallets[0], first_lot, 10)
-        self.assertEqual(moves[first_lot].quantity, 10)
+        self.assertEqual(moves[first_lot].qty_picked, 10)
         self.assertEqual(
-            moves[first_lot].move_line_ids.filtered("quantity").lot_id, first_lot
+            moves[first_lot].move_line_ids.filtered("qty_picked").lot_id, first_lot
         )
-        self.assertFalse(moves[second_lot].move_line_ids.filtered("quantity"))
+        self.assertFalse(moves[second_lot].move_line_ids.filtered("qty_picked"))
 
     def test_surplus_of_a_lot_stays_on_its_announced_move(self):
         """12 cartons du lot annoncé pour 10, lignes sur une même palette : le
@@ -190,6 +190,6 @@ class TestReceptionMultiLotScan(OutboundRequestCase):
         first = picking.move_ids.filtered(
             lambda move: move.wms_announced_lot_id == first_lot
         )
-        self.assertEqual(first.quantity, 12)
+        self.assertEqual(first.qty_picked, 12)
         others = picking.move_ids - first
-        self.assertFalse(others.move_line_ids.filtered("quantity"))
+        self.assertFalse(others.move_line_ids.filtered("qty_picked"))

@@ -870,6 +870,12 @@ class StockPicking(models.Model):
             }
             if "owner_id" in target._fields:
                 values["owner_id"] = line.control_id.owner_id.id
+            if "qty_picked" in target._fields:
+                # Avec ``stock_move_line_qty_picked`` (requis par
+                # ``stock_barcodes``), la validation remet la quantité d'une
+                # ligne prélevée à sa quantité prélevée : celle d'un scan
+                # partiel l'emporterait sur la quantité constatée.
+                values["qty_picked"] = values["quantity"]
             target.write(values)
             kept |= target
         (announced - kept).unlink()

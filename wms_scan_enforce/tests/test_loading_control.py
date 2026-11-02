@@ -156,7 +156,7 @@ class TestWmsLoadingControl(OutboundRequestCase):
     # ------------------------------------------------------------------
     def test_flow_090_quantity_gap_blocks_validation(self):
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
-        picking.move_line_ids[0].quantity = 9
+        picking.move_line_ids[0].qty_picked = 9
         with self.assertRaises(UserError) as ctx:
             self._validate(picking)
         message = str(ctx.exception)
@@ -172,7 +172,7 @@ class TestWmsLoadingControl(OutboundRequestCase):
 
     def test_flow_090_accepted_gap_unblocks_and_is_traced(self):
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
-        picking.move_line_ids[0].quantity = 9
+        picking.move_line_ids[0].qty_picked = 9
         with self.assertRaises(UserError):
             self._validate(picking)
         gap = picking._wms_refresh_loading_discrepancies()
@@ -192,7 +192,7 @@ class TestWmsLoadingControl(OutboundRequestCase):
         arch = self.env["wms.loading.discrepancy"].get_views([(False, "form")])
         self.assertIn("<chatter", arch["views"]["form"]["arch"])
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
-        picking.move_line_ids[0].quantity = 9
+        picking.move_line_ids[0].qty_picked = 9
         gap = picking._wms_refresh_loading_discrepancies()
         # Le suivi d'Odoo ne trace pas un enregistrement créé dans la même
         # transaction : chaque « requête » se termine ici par son précommit.
@@ -228,7 +228,7 @@ class TestWmsLoadingControl(OutboundRequestCase):
 
     def test_acceptance_requires_a_reason(self):
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
-        picking.move_line_ids[0].quantity = 9
+        picking.move_line_ids[0].qty_picked = 9
         gap = picking._wms_refresh_loading_discrepancies()
         with self.assertRaises(UserError):
             gap.with_user(self.coordinator).action_accept()
@@ -236,7 +236,7 @@ class TestWmsLoadingControl(OutboundRequestCase):
     def test_unprivileged_user_cannot_accept_a_gap(self):
         """L'opérateur constate l'écart, il ne l'accepte pas."""
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
-        picking.move_line_ids[0].quantity = 9
+        picking.move_line_ids[0].qty_picked = 9
         gap = picking._wms_refresh_loading_discrepancies()
         self.assertFalse(self.receptionist.has_group(ACCEPT_GROUP))
         gap.with_user(self.receptionist).write({"acceptance_reason": "Je constate."})
@@ -246,7 +246,7 @@ class TestWmsLoadingControl(OutboundRequestCase):
 
     def test_revoked_acceptance_blocks_again(self):
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
-        picking.move_line_ids[0].quantity = 9
+        picking.move_line_ids[0].qty_picked = 9
         gap = picking._wms_refresh_loading_discrepancies()
         gap.acceptance_reason = "Accord client."
         gap.with_user(self.coordinator).action_accept()
@@ -261,7 +261,7 @@ class TestWmsLoadingControl(OutboundRequestCase):
         cariste, qui a l'écriture sur l'écart, ne rouvre pas la décision du
         coordinateur."""
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
-        picking.move_line_ids[0].quantity = 9
+        picking.move_line_ids[0].qty_picked = 9
         gap = picking._wms_refresh_loading_discrepancies()
         gap.acceptance_reason = "Accord client."
         gap.with_user(self.coordinator).action_accept()
@@ -274,11 +274,11 @@ class TestWmsLoadingControl(OutboundRequestCase):
     def test_acceptance_does_not_cover_a_later_larger_gap(self):
         """Accepter 9 sur 10 n'autorise pas à en charger 5."""
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
-        picking.move_line_ids[0].quantity = 9
+        picking.move_line_ids[0].qty_picked = 9
         gap = picking._wms_refresh_loading_discrepancies()
         gap.acceptance_reason = "Accord client pour 9."
         gap.with_user(self.coordinator).action_accept()
-        picking.move_line_ids[0].quantity = 5
+        picking.move_line_ids[0].qty_picked = 5
         with self.assertRaises(UserError):
             self._validate(picking)
         self.assertEqual(
@@ -288,7 +288,7 @@ class TestWmsLoadingControl(OutboundRequestCase):
 
     def test_state_and_identity_are_never_written_directly(self):
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
-        picking.move_line_ids[0].quantity = 9
+        picking.move_line_ids[0].qty_picked = 9
         gap = picking._wms_refresh_loading_discrepancies()
         for vals in (
             {"state": "accepted"},
@@ -309,7 +309,7 @@ class TestWmsLoadingControl(OutboundRequestCase):
         ``action_accept``.
         """
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
-        picking.move_line_ids[0].quantity = 9
+        picking.move_line_ids[0].qty_picked = 9
         gap = picking._wms_refresh_loading_discrepancies()
         self.assertFalse(self.receptionist.has_group(ACCEPT_GROUP))
         forged = gap.with_user(self.receptionist).with_context(
@@ -340,7 +340,7 @@ class TestWmsLoadingControl(OutboundRequestCase):
         """
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
         _request2, other = self._prepared_picking([self._row("PA-082", 10)])
-        picking.move_line_ids[0].quantity = 9
+        picking.move_line_ids[0].qty_picked = 9
         gap = picking._wms_refresh_loading_discrepancies()
         gap.with_user(self.coordinator).write(
             {"acceptance_reason": "Accord client pour 9 cartons."}
@@ -431,7 +431,7 @@ class TestWmsLoadingControl(OutboundRequestCase):
         # Le cariste ne charge qu'une palette : 50 cartons au lieu de 60.
         moves_lines = picking.move_line_ids
         moves_lines[1:].unlink()
-        moves_lines[0].quantity = 50
+        moves_lines[0].qty_picked = 50
         gaps = picking._wms_refresh_loading_discrepancies()
         pallet_gaps = gaps.filtered(lambda gap: gap.dimension == "pallet")
         self.assertTrue(pallet_gaps)
@@ -447,10 +447,29 @@ class TestWmsLoadingControl(OutboundRequestCase):
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
         first = picking.move_line_ids[0]
         first.quantity = 5
-        first.copy({"quantity": 5})
+        first.qty_picked = 5
+        first.copy({"quantity": 5, "qty_picked": 5})
         self.assertEqual(len(picking.move_line_ids), 2)
         self.assertEqual(len(picking.move_line_ids.mapped("package_id")), 1)
         self.assertFalse(picking._wms_refresh_loading_discrepancies())
+
+    def test_a_reserved_line_nobody_took_is_not_loaded(self):
+        """Deux lignes réservées de 5 cartons, une seule prise au scan : la
+        validation d'Odoo supprime l'autre (``stock.move._action_done``). Le
+        chargement est de 5 pour 10 demandés, pas de 10 (relecture du
+        1er novembre 2026)."""
+        _request, picking = self._prepared_picking([self._row("PA-082", 10)])
+        first = picking.move_line_ids[0]
+        first.quantity = 5
+        second = first.copy({"quantity": 5})
+        first.qty_picked = 5
+        # Comme l'écran de scan : la ligne prise seule est « prélevée ».
+        second.picked = False
+        self.assertEqual(picking.move_line_ids.mapped("picked"), [True, False])
+        gaps = picking._wms_refresh_loading_discrepancies()
+        quantity_gaps = gaps.filtered(lambda gap: gap.dimension == "quantity")
+        self.assertTrue(quantity_gaps, "la ligne non prise ne sort pas")
+        self.assertEqual(quantity_gaps.loaded_value, "5")
 
     def test_named_pallet_reference_must_be_loaded(self):
         _request, picking = self._prepared_picking(
@@ -469,7 +488,7 @@ class TestWmsLoadingControl(OutboundRequestCase):
         picking.move_ids.restrict_lot_id = False
         line.lot_id = self.lot_001
         line.package_id = self.pallet_lot_001.package_id
-        line.quantity = 8
+        line.qty_picked = 8
         gaps = picking._wms_refresh_loading_discrepancies()
         self.assertEqual(
             set(gaps.mapped("dimension")), {"quantity", "lot", "expiry"}
@@ -480,7 +499,7 @@ class TestWmsLoadingControl(OutboundRequestCase):
     # ------------------------------------------------------------------
     def test_delivery_note_shows_the_loaded_quantity_and_the_accepted_gap(self):
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
-        picking.move_line_ids[0].quantity = 9
+        picking.move_line_ids[0].qty_picked = 9
         gap = picking._wms_refresh_loading_discrepancies()
         gap.acceptance_reason = "Accord client pour 9 cartons."
         gap.with_user(self.coordinator).action_accept()
@@ -558,7 +577,7 @@ class TestWmsLoadingControl(OutboundRequestCase):
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
         for move_line in picking.move_line_ids:
             move_line.barcode_scanned = True
-            move_line.quantity = move_line.quantity_product_uom
+            move_line.qty_picked = move_line.quantity_product_uom
         with self.assertRaises(UserError) as ctx:
             self._validate(picking)
         self.assertIn("réceptionniste", str(ctx.exception).lower())
@@ -574,7 +593,7 @@ class TestWmsLoadingControl(OutboundRequestCase):
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
         for move_line in picking.move_line_ids:
             move_line.barcode_scanned = True
-            move_line.quantity = move_line.quantity_product_uom
+            move_line.qty_picked = move_line.quantity_product_uom
         picking.action_wms_confirm_scan_receptionist()
         with self.assertRaises(UserError) as ctx:
             self._validate(picking)
@@ -615,7 +634,7 @@ class TestWmsLoadingControl(OutboundRequestCase):
 
     def test_compare_with_an_open_gap_opens_the_gap_list(self):
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
-        picking.move_line_ids[0].quantity = 9
+        picking.move_line_ids[0].qty_picked = 9
         action = picking.action_wms_loading_control()
         self.assertEqual(action["type"], "ir.actions.act_window")
         self.assertEqual(action["res_model"], "wms.loading.discrepancy")
@@ -628,18 +647,18 @@ class TestWmsLoadingControl(OutboundRequestCase):
 
     def test_compare_after_correction_stays_on_the_picking(self):
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
-        picking.move_line_ids[0].quantity = 9
+        picking.move_line_ids[0].qty_picked = 9
         picking.action_wms_loading_control()
         gap = self._open_discrepancies(picking)
         self.assertTrue(gap)
-        picking.move_line_ids[0].quantity = 10
+        picking.move_line_ids[0].qty_picked = 10
         action = picking.action_wms_loading_control()
         self._assert_stays_on_picking(action, picking)
         self.assertEqual(gap.state, "resolved")
 
     def test_compare_with_only_accepted_gaps_stays_on_the_picking(self):
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
-        picking.move_line_ids[0].quantity = 9
+        picking.move_line_ids[0].qty_picked = 9
         picking.action_wms_loading_control()
         gap = self._open_discrepancies(picking)
         gap.with_user(self.coordinator).write(

@@ -134,7 +134,8 @@ Rachid « tout, bandeau compris ») : à 360 et 412 px, le lot, la quantité et 
 barre du bas se voient sans défiler. Marges de 8 px au bord et de 6 px entre
 les blocs, l'icône d'un champ à gauche de sa valeur, aucune cible tactile sous
 48 px, chaque texte à 4,5:1 au moins. La barre du bas reste collée en bas de
-l'écran. La bande violette passe d'environ 200 px à une centaine : retour,
+l'écran sans couvrir la case de quantité : les trois boutons de la ligne à faire
+(reliquat, attente) tiennent sur une rangée. La bande violette passe d'environ 200 px à une centaine : retour,
 transfert, bouton caméra (l'icône seule) et cadenas sur une ligne, le client
 sur la suivante, l'étape ou le refus sur une seule ligne, tronquée. Le colis
 pris a sa propre ligne et son nom entier, à la ligne s'il est long ; la

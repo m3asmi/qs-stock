@@ -320,6 +320,29 @@ $wms-scan-muted: #4a5058; // texte secondaire : 7,6:1 sur le gris clair
             margin-top: 0 !important;
         }
 
+        // Les trois boutons de la ligne à faire (reliquat, attente) sur une
+        // seule rangée, dans le même ordre, le libellé à la ligne s'il le
+        // faut : une rangée de 48 px de moins, pour que la barre du bas ne
+        // couvre pas la quantité à 360 px.
+        [name="action_extra"] {
+            margin-top: 4px !important;
+
+            > .col-12 {
+                display: flex;
+                flex-direction: row-reverse;
+                gap: 4px;
+
+                > .btn {
+                    float: none !important;
+                    margin: 0 !important;
+                    flex: 1 1 0;
+                    min-width: 0;
+                    white-space: normal;
+                    line-height: 1.15;
+                }
+            }
+        }
+
         // La carte de la ligne à faire : 2 px au lieu de 8 au-dessus et
         // au-dessous.
         .o_kanban_record:has([name="action"]) {

@@ -1,7 +1,18 @@
 // Écran de scan des transferts au téléphone (recette MKZ du 29 octobre 2026).
 // Les classes wms_scan_* sont posées par la vue
 // wms_view_stock_barcodes_read_picking_form_compact : rien ici ne touche un
-// autre écran.
+// autre écran, sauf la bande violette, commune aux écrans de stock_barcodes.
+
+// La bande violette (div.alert.barcode-info.text-white de stock_barcodes) :
+// le transfert et le client y sont des champs many2one, rendus en lien, dont
+// la couleur l'emporte sur text-white : violet sur violet, contraste 1,17:1
+// (revue du 2 novembre 2026, « même les textes ne sont pas visibles »).
+.barcode-info .o_field_many2one {
+    a,
+    span {
+        color: inherit !important;
+    }
+}
 
 // Le champ et sa corbeille sur une même ligne. Au-dessus, l'intitulé (bureau)
 // ou l'icône (téléphone) ; en dessous, la photo de l'article, s'il en a une.
@@ -24,9 +35,11 @@
 
 // stock_barcodes fixe l'article et le lot à 90 % de large, avec !important
 // (.oe_stock_barcordes_form div[name=…]) : il faut un sélecteur plus précis
-// pour que le champ prenne la place que la corbeille lui laisse.
+// pour que le champ prenne la place que la corbeille lui laisse. Sa base n'est
+// pas nulle : au bureau, un champ de base nulle tenait sur la ligne de
+// l'intitulé (100 %) et n'y avait aucune largeur (revue du 2 novembre 2026).
 .oe_stock_barcordes_form .wms_scan_field_row > .o_field_widget:not(.wms_scan_photo) {
-    flex: 1 1 0 !important;
+    flex: 1 1 8rem !important;
     min-width: 0;
     width: auto !important;
 }
@@ -52,6 +65,13 @@
         line-height: 1.1;
         text-transform: none;
         white-space: nowrap;
+    }
+
+    // Blanc sur le vert $o-success (#28a745) : 3,13:1. Le vert foncé de
+    // Bootstrap le porte à 5,1:1 (revue du 2 novembre 2026).
+    &.btn-success {
+        background-color: #1e7e34;
+        border-color: #1e7e34;
     }
 }
 

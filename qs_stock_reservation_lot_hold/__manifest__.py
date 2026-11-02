@@ -3,8 +3,9 @@
 {
     "name": "QS Stock Commitments - Lot Hold",
     "summary": "A lot reserved by a stock commitment can be held, blocked or recalled: "
-    "the commitment's reservation of the lot is freed and the commitment says so.",
-    "version": "20.0.1.0.0",
+    "the commitment's reservation of the lot is freed and the commitment says so. "
+    "The committed stock availability counts a lot on hold as held.",
+    "version": "20.0.1.1.0",
     "category": "Inventory",
     "author": "Qamar Soft",
     "website": "https://github.com/m3asmi/qs-socle",
@@ -13,4 +14,5 @@
     "installable": True,
     "auto_install": True,
     "depends": ["qs_stock_reservation", "qs_lot_hold"],
+    "data": ["views/qs_stock_commitment_availability_views.xml"],
 }

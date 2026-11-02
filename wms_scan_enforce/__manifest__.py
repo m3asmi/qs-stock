@@ -48,6 +48,7 @@
     "assets": {
         "web.assets_backend": [
             "wms_scan_enforce/static/src/scss/scan_screen.scss",
+            "wms_scan_enforce/static/src/js/scan_band_message_tap.js",
         ],
     },
     # Le bouton caméra n'est pas un widget de champ : il est monté par programme

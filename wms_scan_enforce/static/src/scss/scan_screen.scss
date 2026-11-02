@@ -168,9 +168,27 @@ $wms-scan-muted: #4a5058; // texte secondaire : 7,6:1 sur le gris clair
         > .wms_scan_band_message {
             order: 4;
             font-weight: 600;
+            cursor: pointer;
+            // Le message se touche pour s'ouvrir (scan_band_message_tap.js) :
+            // sa zone de toucher fait 26 px de haut (au moins 24, WCAG 2.5.8),
+            // sans changer la mise en page. La marge intérieure est compensée
+            // par une marge négative, sur la place libre seulement : 2 px
+            // au-dessus (l'écart sous le client), 5 px au-dessous (le bas de la
+            // bande et l'écart qui la suit). Hors de la boîte, le débordement
+            // caché couperait le toucher : la zone reste donc dans la boîte.
+            padding: 2px 0 5px;
+            margin: -2px 0 -5px !important;
 
             > * {
                 display: inline;
+            }
+
+            // Touché, le message s'affiche en entier, sur autant de lignes
+            // qu'il lui en faut (scan_band_message_tap.js).
+            &.wms_scan_band_message_open {
+                white-space: normal;
+                overflow-wrap: anywhere;
+                text-overflow: clip;
             }
         }
 
@@ -291,9 +309,7 @@ $wms-scan-muted: #4a5058; // texte secondaire : 7,6:1 sur le gris clair
         .barcode-info.wms_scan_band {
             padding-top: 2px;
             padding-bottom: 2px;
-        }
-
-        .barcode-info > button[name="action_open_picking"] {
+        }        .barcode-info > button[name="action_open_picking"] {
             padding-top: 0 !important;
             padding-bottom: 0 !important;
             border-top-width: 0 !important;

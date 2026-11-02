@@ -1,5 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+from collections import defaultdict
+
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError
 
@@ -714,7 +716,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 and line.state not in ("done", "cancel")
                 and line.product_id == self.product_id
                 and (not self.lot_id or line.lot_id == self.lot_id)
-            ).mapped("quantity")
+            ).mapped("qty_picked")
         )
 
     def _wms_put_right_astray(self, lines):
@@ -724,7 +726,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         location = self.wms_scanned_location_dest_id
         lines.write({"location_dest_id": location.id})
         lines._wms_record_putaway_scan(self.wms_scanned_package_id, location)
-        return {line.id: line.quantity for line in lines}
+        return {line.id: line.qty_picked for line in lines}
 
     def _wms_rescan_astray_pallet(self, astray):
         """Le nouveau scan, à l'emplacement retenu, d'une palette scannée
@@ -844,11 +846,10 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         sortie la prend entière ; vide sinon.
 
         ``stock_barcodes`` ne propose aucune quantité sur l'écran de sortie :
-        chaque palette se tapait, même entière. L'écran ouvert a remis à zéro
-        la quantité des lignes réservées (``_barcodes_reset_reservation``) : ce
-        que la réservation prend de chaque palette ne se lit plus. La palette
-        n'est donc proposée que si elle est réservée par le bon, pas encore
-        scannée, sans carton réservé ailleurs, et si toutes les palettes
+        chaque palette se tapait, même entière. La palette n'est proposée que
+        si elle est réservée par le bon, pas encore scannée, sans carton
+        réservé par un autre bon (la réservation de ses quants ne dépasse pas
+        celle des lignes du bon sur elle), et si toutes les palettes
         réservées de l'article tiennent entières dans ce qui reste à prendre :
         aucune n'a alors à être entamée, du vrac réservé à côté ou non
         (relecture du 30 octobre 2026). Une palette qui doit être entamée se
@@ -889,9 +890,15 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 lambda line: line.package_id == package
                 and line.lot_id == quants.lot_id
             )
-            or any(
-                not product.uom_id.is_zero(quant.reserved_quantity) for quant in quants
+            or product.uom_id.compare(
+                sum(quants.mapped("reserved_quantity")),
+                sum(
+                    lines.filtered(lambda line: line.package_id == package).mapped(
+                        "quantity_product_uom"
+                    )
+                ),
             )
+            > 0
         ):
             return none
         # Tout le stock de l'article sur chaque palette réservée, tous lots :
@@ -904,8 +911,8 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             )
             for line_package in unscanned.package_id
         )
-        remaining = sum(moves.mapped("product_qty")) - sum(
-            line.quantity_product_uom for line in lines if line.barcode_scanned
+        remaining = sum(moves.mapped("product_qty")) - self._wms_picked_qty(
+            lines, product
         )
         if product.uom_id.compare(reserved_stock, remaining) > 0:
             return none
@@ -948,23 +955,30 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             )
         ):
             return self.env["stock.quant"]
-        # L'écran ouvert a remis à zéro la quantité des lignes réservées
-        # (``_barcodes_reset_reservation``) : la réservation se lit à ses
-        # lignes, un lot de la palette sans la sienne n'est pas réservé.
+        # La réservation se lit à ses lignes : un lot de la palette sans la
+        # sienne n'est pas réservé.
         reserved = self.picking_id.move_line_ids.filtered(
             lambda line: line.package_id == self.package_id
             and line.state not in ("done", "cancel")
         )
         if quants.lot_id - reserved.lot_id:
             return self.env["stock.quant"]
+        # Une palette dont un autre bon réserve une part n'est pas entière
+        # pour celui-ci, comme au chemin à un lot.
+        if (
+            product.uom_id.compare(
+                sum(quants.mapped("reserved_quantity")),
+                sum(reserved.mapped("quantity_product_uom")),
+            )
+            > 0
+        ):
+            return self.env["stock.quant"]
         moves = self.picking_id.move_ids.filtered(
             lambda move: move.product_id == product
             and move.state not in ("done", "cancel")
         )
-        remaining = sum(moves.mapped("product_qty")) - sum(
-            line.quantity_product_uom
-            for line in moves.move_line_ids
-            if line.barcode_scanned
+        remaining = sum(moves.mapped("product_qty")) - self._wms_picked_qty(
+            moves.move_line_ids, product
         )
         if product.uom_id.compare(sum(quants.mapped("quantity")), remaining) > 0:
             return self.env["stock.quant"]
@@ -1116,6 +1130,33 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         self.product_qty = sum(quants.mapped("quantity"))
         return move_lines_dic
 
+    def _wms_picked_qty(self, lines, product):
+        """Ce que les ``lines`` scannées ont pris de ``product``, dans son
+        unité : leur ``qty_picked``, jamais leur réservation."""
+        return sum(
+            line.uom_id._compute_quantity(line.qty_picked, product.uom_id, round=False)
+            for line in lines
+            if line.barcode_scanned and line.product_id == product
+        )
+
+    def _wms_picked_maps_pallet(self, package, lines):
+        """Les ``lines`` ont pris tout le contenu de ``package``, ni plus ni
+        moins, par article et lot : le contrôle d'Odoo
+        (``_check_move_lines_map_quant``) sur la quantité prise, que la
+        réservation de la ligne ne dit pas."""
+        taken = defaultdict(float)
+        for line in lines:
+            taken[line.product_id, line.lot_id] += line.uom_id._compute_quantity(
+                line.qty_picked, line.product_id.uom_id, round=False
+            )
+        stored = defaultdict(float)
+        for quant in package.contained_quant_ids:
+            stored[quant.product_id, quant.lot_id] += quant.quantity
+        return all(
+            product.uom_id.is_zero(taken[product, lot] - stored[product, lot])
+            for product, lot in set(taken) | set(stored)
+        )
+
     def _wms_settle_pallet_destination(self, package, pickings):
         """La palette est la destination de ses lignes si, et seulement si, la
         sortie la prend entière.
@@ -1138,7 +1179,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             lambda line: line.result_package_id
             and line.result_package_id != package
         )
-        if scanned and not repacked and package._check_move_lines_map_quant(scanned):
+        if scanned and not repacked and self._wms_picked_maps_pallet(package, scanned):
             lines.filtered(
                 lambda line: not line.result_package_id
             ).result_package_id = package

@@ -381,7 +381,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self.assertTrue(screen.action_confirm(), screen.message)
         line = picking.move_line_ids.filtered("wms_scan_location_dest_id")
         self.assertEqual(
-            (line.wms_scan_package_id, line.lot_id.name, line.quantity),
+            (line.wms_scan_package_id, line.lot_id.name, line.qty_picked),
             (pallet.package_id, "L-PUT-1", 55),
         )
 
@@ -476,7 +476,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self.assertTrue(screen.action_confirm(), screen.message)
         self.assertEqual(
             [
-                (line.lot_id.name, line.quantity)
+                (line.lot_id.name, line.qty_picked)
                 for line in picking.move_line_ids.filtered("barcode_scanned")
             ],
             [("L-PUT-2", 29)],
@@ -620,7 +620,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         extra = self._extra_pallet(control, pallet, 10)
         self._scan(picking, pallet, self.bin, qty=20)
         self._pallet_lines(picking, pallet).with_user(self.picker).copy(
-            {"quantity": 40, "location_dest_id": picking.location_dest_id.id}
+            {"quantity": 40, "qty_picked": 40, "location_dest_id": picking.location_dest_id.id}
         )
         self.assertEqual(len(self._pallet_lines(picking, pallet)), 2)
         self.assertIs(self._validate(picking, self.picker), True)
@@ -656,7 +656,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         lines = self._pallet_lines(picking, pallet)
         self.assertEqual(lines.location_dest_id, self.bin)
         self.assertEqual(lines.wms_scan_location_dest_id, self.bin)
-        self.assertEqual(sum(lines.mapped("quantity")), 60)
+        self.assertEqual(sum(lines.mapped("qty_picked")), 60)
         self.assertIs(self._validate(picking, self.picker), True)
         self.assertEqual(picking.state, "done")
         self.assertEqual(pallet.package_id.location_id, self.bin)
@@ -671,7 +671,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self._scan(picking, pallet, self.bin, qty=60)
         lines = self._pallet_lines(picking, pallet)
         self.assertEqual(lines.location_dest_id, self.bin)
-        self.assertEqual(sum(lines.mapped("quantity")), 60)
+        self.assertEqual(sum(lines.mapped("qty_picked")), 60)
         self.assertIs(self._validate(picking, self.picker), True)
         self.assertEqual(pallet.package_id.location_id, self.bin)
 
@@ -685,7 +685,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self._scan(picking, pallet, self.bin, qty=60)
         lines = self._pallet_lines(picking, pallet)
         self.assertEqual(lines.location_dest_id, self.bin)
-        self.assertEqual(sum(lines.mapped("quantity")), 60)
+        self.assertEqual(sum(lines.mapped("qty_picked")), 60)
         self.assertIs(self._validate(picking, self.picker), True)
         self.assertEqual(pallet.package_id.location_id, self.bin)
 
@@ -700,7 +700,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         lines = self._pallet_lines(picking, pallet)
         self.assertEqual(lines.location_dest_id, self.other_bin)
         self.assertEqual(lines.wms_scan_location_dest_id, self.other_bin)
-        self.assertEqual(sum(lines.mapped("quantity")), 60)
+        self.assertEqual(sum(lines.mapped("qty_picked")), 60)
 
     def test_rescan_below_the_scanned_quantity_is_refused(self):
         """Un nouveau scan confirmé à une quantité moindre que celle déjà
@@ -732,7 +732,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self._scan(picking, pallet, quarantine)
         lines = self._pallet_lines(picking, pallet)
         self.assertEqual(lines.location_dest_id, quarantine)
-        self.assertEqual(sum(lines.mapped("quantity")), 60)
+        self.assertEqual(sum(lines.mapped("qty_picked")), 60)
         self.assertIs(self._validate(picking, self.picker), True)
         self.assertEqual(pallet.package_id.location_id, quarantine)
 

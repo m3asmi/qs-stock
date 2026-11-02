@@ -246,6 +246,16 @@ class StockPicking(models.Model):
             for picking_id in noted:
                 snapshots.pop(picking_id, None)
 
+    def _wms_leaving_lines(self):
+        """Les lignes que la validation fait sortir : les lignes prélevées
+        s'il y en a, toutes sinon, comme Odoo (``stock.move._action_done``
+        supprime une ligne non prélevée d'un mouvement prélevé, et laisse en
+        reliquat un mouvement non prélevé). Une ligne restée réservée sans
+        être prise par le scan ne sort pas : elle ne bloque rien."""
+        self.ensure_one()
+        lines = self.move_line_ids
+        return lines.filtered("picked") or lines
+
     def _wms_check_scan_points(self):
         """Le scan bloquant, et les deux points de contrôle.
 
@@ -265,9 +275,8 @@ class StockPicking(models.Model):
         picking_type = self.picking_type_id
         if not picking_type.wms_scan_required:
             return
-        unscanned = self.move_line_ids.filtered(
-            lambda line: line.quantity_product_uom > 0
-            and line.barcode_scan_state == "pending"
+        unscanned = self._wms_leaving_lines().filtered(
+            lambda line: line._wms_scan_pending()
         )
         if unscanned:
             raise UserError(
@@ -666,7 +675,7 @@ class StockPicking(models.Model):
             super()._wms_preparation_started()
             or bool(self.wms_first_scan_datetime)
             or any(
-                line.barcode_scanned or line.barcode_scan_state != "pending"
+                line.barcode_scanned or line.barcode_scan_state == "done_forced"
                 for line in self.move_line_ids
             )
             or bool(self.wms_scan_handler_datetime)
@@ -781,9 +790,12 @@ class StockPicking(models.Model):
                 )
             ]
         found = []
-        move_lines = move.move_line_ids
+        # Seules les lignes que la validation fait sortir sont chargées : une
+        # ligne réservée que personne n'a prise disparaît à la validation
+        # (``_wms_leaving_lines``).
+        move_lines = move.move_line_ids & self._wms_leaving_lines()
         uom = move.product_id.uom_id
-        loaded_qty = sum(move_lines.mapped("quantity"))
+        loaded_qty = sum(move_line._wms_loaded_qty() for move_line in move_lines)
         pallet_by_package = self._wms_pallet_by_package(move_lines)
 
         # 1. Article.
@@ -857,7 +869,7 @@ class StockPicking(models.Model):
 
         # 5. Cartons — chargé contre tracé sur palette.
         traced_qty = sum(
-            move_line.quantity
+            move_line._wms_loaded_qty()
             for move_line in move_lines
             if pallet_by_package.get(move_line.package_id.id)
         )
@@ -1031,9 +1043,8 @@ class StockPicking(models.Model):
             "receptionist": _("du réceptionniste, à la sortie avant chargement"),
         }
         for picking in self:
-            pending = picking.move_line_ids.filtered(
-                lambda line: line.quantity_product_uom > 0
-                and line.barcode_scan_state == "pending"
+            pending = picking._wms_leaving_lines().filtered(
+                lambda line: line._wms_scan_pending()
             )
             if pending or not picking.move_line_ids:
                 raise UserError(
@@ -1149,15 +1160,16 @@ class StockPicking(models.Model):
                 ("picking_type_id.wms_scan_required", "=", True),
                 ("state", "=", "assigned"),
                 ("scheduled_date", "<", fields.Datetime.now()),
-                ("move_line_ids.barcode_scan_state", "=", "pending"),
+                # Préfiltre large : l'état « fait » d'une ligne prélevée au
+                # bureau ne dit pas qu'elle a été scannée (_wms_scan_pending).
+                ("move_line_ids.barcode_scan_state", "!=", "done_forced"),
             ],
             order="scheduled_date, id",
         )
         # Même critère que la garde de validation (_wms_check_scan_points).
         return pickings.filtered(
             lambda picking: picking.move_line_ids.filtered(
-                lambda line: line.quantity_product_uom > 0
-                and line.barcode_scan_state == "pending"
+                lambda line: line._wms_scan_pending()
             )
         )
 

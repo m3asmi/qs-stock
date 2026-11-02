@@ -158,7 +158,7 @@ class TestReceptionPutawayScan(OutboundRequestCase):
 
     def _receive_by_hand(self, picking):
         for line in picking.move_line_ids:
-            line.quantity = line.quantity_product_uom or 50
+            line.qty_picked = line.quantity_product_uom or 50
         picking.move_ids.picked = True
 
     # ------------------------------------------------------------------

@@ -137,7 +137,7 @@ class TestPalletSwapReason(OutboundRequestCase):
         self.assertTrue(screen.action_confirm(), screen.message)
         line = picking.move_line_ids.filtered(lambda ml: ml.package_id == other)
         self.assertEqual(line.location_id, position)
-        self.assertEqual(line.quantity, 10)
+        self.assertEqual(line.qty_picked, 10)
         self.assertEqual(line.wms_swap_replaced_package_id, reserved)
 
     def test_a_location_written_on_the_screen_is_not_the_pallet_location(self):
@@ -237,7 +237,7 @@ class TestPalletSwapReason(OutboundRequestCase):
         self.assertTrue(screen.action_confirm(), screen.message)
         line = picking.move_line_ids.filtered(lambda ml: ml.package_id == other)
         self.assertEqual(len(line), 1)
-        self.assertEqual(line.quantity, 10)
+        self.assertEqual(line.qty_picked, 10)
         self.assertEqual(line.wms_swap_reason, "Palette réservée inaccessible")
         self.assertEqual(line.wms_swap_replaced_package_id, reserved)
         self.assertEqual(line.wms_swap_user_id, self.picker)

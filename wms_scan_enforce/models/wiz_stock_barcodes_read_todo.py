@@ -15,9 +15,9 @@ class WizStockBarcodesReadTodo(models.TransientModel):
         if not self._wms_screen_scan_required():
             return super().operation_quantities()
         lines = (self.stock_move_ids | self.line_ids.move_id).move_line_ids
-        before = [(line.barcode_scanned, line.quantity) for line in lines]
+        before = [(line.barcode_scanned, line.qty_picked) for line in lines]
         res = super().operation_quantities()
-        if before == [(line.barcode_scanned, line.quantity) for line in lines]:
+        if before == [(line.barcode_scanned, line.qty_picked) for line in lines]:
             raise UserError(_('Scan the pallet before "+ N".'))
         return res
 

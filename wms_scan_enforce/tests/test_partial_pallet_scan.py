@@ -196,7 +196,7 @@ class TestPartialPalletScan(OutboundRequestCase):
         est retirée.
         """
         return picking.move_line_ids.mapped(
-            lambda line: (line.package_id, line.result_package_id, line.quantity)
+            lambda line: (line.package_id, line.result_package_id, line.qty_picked)
         )
 
     def _pallet_quants(self, pallet):
@@ -893,7 +893,7 @@ class TestPartialPalletScan(OutboundRequestCase):
         self.assertEqual(screen.product_qty, 30, "la palette entière est proposée")
         self.assertTrue(screen.action_confirm(), screen.message)
         package = self.pallet_30.package_id
-        # Le vrac reste à prendre : sa ligne, remise à zéro à l'ouverture.
+        # Le vrac reste à prendre : sa ligne garde sa réservation, rien de pris.
         empty = self.env["stock.package"]
         self.assertCountEqual(
             self._scanned(picking), [(package, package, 30), (empty, empty, 0)]
@@ -901,7 +901,7 @@ class TestPartialPalletScan(OutboundRequestCase):
 
     def test_two_pallets_one_partly_reserved_are_not_proposed(self):
         """70 cartons sur deux palettes de 40 : l'une est entamée par la
-        réservation, que l'écran ouvert ne dit plus ; aucune n'est proposée."""
+        réservation : aucune n'est proposée."""
         second = self._make_owned_pallet(self.product_lot, 40, "P40B", lot=self.lot)
         picking = self._outgoing_picking([(self.product_lot, 70)])
         self.assertEqual(
@@ -1041,14 +1041,32 @@ class TestPartialPalletScan(OutboundRequestCase):
         self.assertFalse(form.product_qty, "l'autre lot n'a pas de proposition")
 
     def test_a_pallet_reserved_elsewhere_is_not_proposed(self):
-        """L'écran ouvert a rendu la réservation ; une autre sortie a pris 10
-        cartons de la palette entre-temps : elle n'est plus entière à prendre."""
-        picking = self._outgoing_picking([(self.product_plain, 30)])
-        screen = self._scan_screen(picking)
+        """Une autre sortie a réservé 10 cartons de la palette : elle n'est
+        plus entière à prendre, et son scan n'en propose aucune quantité."""
         other = self._outgoing_picking([(self.product_plain, 10)])
         self.assertEqual(other.move_line_ids.package_id, self.pallet_30.package_id)
+        picking = self._outgoing_picking([(self.product_plain, 20)])
+        self.assertEqual(
+            picking.move_line_ids.package_id, self.pallet_30.package_id
+        )
+        screen = self._scan_screen(picking)
         self._scan(screen, self.pallet_30)
         self.assertFalse(screen.product_qty)
+        self.assertEqual(other.move_line_ids.quantity, 10, "l'autre garde sa part")
+
+    def test_a_two_lot_pallet_reserved_elsewhere_is_not_taken_whole(self):
+        """Une autre sortie a réservé 10 cartons de la palette à deux lots : la
+        sortie qui réserve le reste, sur ses deux lots, ne la prend pas entière
+        à son scan, et l'autre garde sa part."""
+        other = self._outgoing_picking([(self.product_multi, 10)])
+        self.assertEqual(other.move_line_ids.package_id, self.pallet_multi.package_id)
+        picking = self._outgoing_picking([(self.product_multi, 40)])
+        self.assertEqual(picking.move_line_ids.lot_id, self.lot_a | self.lot_b)
+        self.assertEqual(sum(picking.move_line_ids.mapped("quantity")), 30)
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_multi)
+        self.assertFalse(screen.product_qty, "la palette n'est pas proposée entière")
+        self.assertEqual(sum(other.move_line_ids.mapped("quantity")), 10)
 
     def test_without_manual_confirmation_nothing_is_proposed(self):
         """Une proposition ne prend jamais seule : un écran qui confirme au scan

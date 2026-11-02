@@ -113,7 +113,7 @@ class TestUnscannedDigest(TransactionCase):
         stale = self._ready_delivery(days_ago=2)
         upcoming = self._ready_delivery(days_ago=-2)
         scanned = self._ready_delivery(days_ago=2)
-        scanned.move_line_ids.write({"barcode_scanned": True})
+        scanned.move_line_ids.write({"barcode_scanned": True, "qty_picked": 1.0})
         self.assertEqual(scanned.move_line_ids.barcode_scan_state, "done")
         mail = self.env["stock.picking"]._cron_wms_unscanned_digest()
         self.assertTrue(mail, "une sortie en souffrance produit un relevé")

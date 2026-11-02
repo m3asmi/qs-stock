@@ -108,7 +108,7 @@ class TestScanScreenCompact(TransactionCase):
             "//field[@name='total_product_uom_qty']",
             "//group[@name='option_qty']//field[@name='product_qty']",
             "//group[@name='option_qty_info']//field[@name='product_qty']",
-            "//field[@name='move_line_ids']//templates//field[@name='quantity']",
+            "//field[@name='move_line_ids']//templates//field[@name='qty_picked']",
         ):
             options = self._options(self._one(self.arch, xpath))
             self.assertTrue(options.get("hide_trailing_zeros"), xpath)

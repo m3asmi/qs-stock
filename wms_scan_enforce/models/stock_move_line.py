@@ -125,7 +125,7 @@ class StockMoveLine(models.Model):
         lines = super().create(vals_list)
         lines.filtered(
             lambda line: line.barcode_scanned
-            or line.barcode_scan_state in _SCANNED_STATES
+            or line.barcode_scan_state == "done_forced"
         )._wms_note_first_scan()
         return lines
 
@@ -169,6 +169,34 @@ class StockMoveLine(models.Model):
         if self.picking_id.picking_type_id.code == "incoming":
             return self.result_package_id
         return self.package_id
+
+    def _wms_scan_pending(self):
+        """La ligne reste à scanner : elle prend des cartons, sans scan ni
+        marque « terminée » posée depuis l'écran.
+
+        L'état de scan d'OCA 18.0 (``barcode_scan_state``) passe « fait » dès
+        que la quantité prélevée couvre la réservation : une ligne cochée
+        « prélevée » depuis le bureau le serait sans scan. La règle « une
+        palette ne sort que scannée » lit donc ``barcode_scanned``, que seul
+        l'écran pose (décision du lead du 01/11/2026).
+
+        La quantité jugée est celle que la ligne fera sortir
+        (``_wms_loaded_qty``) : une ligne sans réservation dont la prise est
+        posée au bureau sort elle aussi, ``stock_move_line_qty_picked``
+        recopiant la prise dans la quantité à la validation."""
+        self.ensure_one()
+        return (
+            self.uom_id.compare(self._wms_loaded_qty(), 0) > 0
+            and not self.barcode_scanned
+            and self.barcode_scan_state != "done_forced"
+        )
+
+    def _wms_loaded_qty(self):
+        """La quantité que la ligne fait sortir, dans son unité : la prise
+        comptée (``qty_picked``) d'une ligne prélevée, la réservation d'une
+        ligne que personne n'a prélevée, comme la validation d'Odoo."""
+        self.ensure_one()
+        return self.qty_picked if self.picked else self.quantity
 
     def _wms_record_putaway_scan(self, package, location):
         """Noter sur ces lignes la palette et l'emplacement lus au rangement."""

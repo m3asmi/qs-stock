@@ -21,6 +21,13 @@ class ResPartner(models.Model):
         # suivent (décision du pilote du 2 novembre 2026).
         return super()._commercial_fields() + ["wms_blind_reception"]
 
+    def _get_commercial_values(self):
+        # Odoo ne recopie que les champs remplis : sans cela, un contact passé
+        # d'une société « à l'aveugle » à une autre gardait la case cochée.
+        values = super()._get_commercial_values()
+        values["wms_blind_reception"] = self.wms_blind_reception
+        return values
+
     @api.model
     def _wms_carrier_domain(self):
         """Les contacts proposés comme transporteur d'un camion à l'arrivée.

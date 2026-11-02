@@ -34,6 +34,19 @@ class TestBlindReceptionCommercial(TransactionCase):
         self.company.wms_blind_reception = True
         self.assertTrue(contact.wms_blind_reception, "recochée, aussi")
 
+    def test_a_contact_moved_to_another_company_takes_its_box(self):
+        # Odoo ne recopie que les champs commerciaux remplis : décochée sur la
+        # nouvelle société, la case restait cochée sur le contact déplacé.
+        self.company.wms_blind_reception = True
+        contact = self.env["res.partner"].create(
+            {"name": "Contact Déplacé", "parent_id": self.company.id}
+        )
+        other = self.env["res.partner"].create(
+            {"name": "Client Voyant", "is_company": True}
+        )
+        contact.parent_id = other
+        self.assertFalse(contact.wms_blind_reception, "il suit sa nouvelle société")
+
     def test_the_box_is_read_only_on_a_contact(self):
         arch = self.env["res.partner"].get_views([(False, "form")])["views"]["form"][
             "arch"

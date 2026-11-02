@@ -153,15 +153,20 @@ class TestScanStepHint(OutboundRequestCase):
             screen.message, f"{self.pallet.package_id.name} (Enter Quantité)"
         )
 
-    def test_hint_after_a_whole_pallet_asks_to_review(self):
-        """La palette prise entière : sa quantité est proposée, l'en-tête
-        demande de vérifier et de confirmer, et n'invite pas à saisir."""
+    def test_hint_after_a_whole_pallet_counts_it(self):
+        """La palette prise entière : son scan la compte (décision de Rachid du
+        2 novembre 2026) ; l'en-tête ne demande ni de vérifier ni de saisir sa
+        quantité, l'écran revient à la palette suivante."""
         screen = self._screen(30)
-        screen._barcode_scanned = self.pallet.package_id.name
+        package = self.pallet.package_id
+        screen._barcode_scanned = package.name
         screen._on_barcode_scanned()
         screen.dummy_on_barcode_scanned()
-        self.assertEqual(screen.package_id, self.pallet.package_id, screen.message)
-        self.assertEqual(screen.product_qty, 30)
-        self.assertEqual(
-            screen.message, f"{self.pallet.package_id.name} (Review and confirm)"
+        counted = screen.picking_id.move_line_ids.filtered(
+            lambda line: line.package_id == package and line.barcode_scanned
         )
+        self.assertEqual(sum(counted.mapped("quantity")), 30, screen.message)
+        self.assertFalse(screen.package_id)
+        self.assertFalse(screen.product_qty)
+        self.assertNotIn("Review and confirm", screen.message or "")
+        self.assertNotIn("Quantité", screen.message or "")

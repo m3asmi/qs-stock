@@ -45,7 +45,14 @@ aucune part n'en est déjà scannée, qu'aucun de ses cartons n'est réservé pa
 autre bon, et que les palettes réservées de l'article tiennent toutes entières
 dans ce qui reste à prendre, des cartons en vrac réservés à côté ou non :
 l'écran ouvert a remis la réservation à zéro, et une palette qui doit être
-entamée ne se reconnaît plus ; elle se tape. Au rangement
+entamée ne se reconnaît plus ; elle se tape. Cette palette entière n'attend
+pas « Enregistrer » : son scan la compte aussitôt, et l'écran passe à la
+suivante (décision de Rachid du 2 novembre 2026, exception à la règle du
+29 octobre pour la sortie seulement). Une palette entamée demande toujours sa
+quantité, une palette choisie à la main est toujours refusée, « Valider » et sa
+confirmation ne changent pas, et un groupe qui confirme seul ne reçoit toujours
+aucune proposition. Une confirmation refusée laisse la palette proposée à
+l'écran. Au rangement
 d'une réception contrôlée (``wms_reception_control``), la palette, l'article et
 le lot lus, l'écran propose la quantité de la fiche de contrôle, celle que la
 validation écrira ; sans fiche, hors fiche ou déjà scannée en partie, la

@@ -492,7 +492,41 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             if controlled:
                 self._wms_propose(controlled)
         self._wms_drop_stale_proposal(before)
+        if not res and self._wms_whole_pallet_counted_at_scan(before[0]):
+            return self.action_confirm()
         return res
+
+    def _wms_whole_pallet_counted_at_scan(self, identity_before):
+        """Le scan qui vient de lire une palette que la sortie prend entière la
+        compte, sans « Enregistrer » (décision de Rachid du 2 novembre 2026) :
+        sa quantité est connue, la taper ou la confirmer n'apportait rien.
+
+        Une exception à la règle du 30 octobre 2026 (« une proposition, jamais
+        une prise »), pour la sortie seulement : le groupe garde la
+        confirmation manuelle, et tout autre écran attend toujours
+        « Enregistrer ». Seule la proposition intacte de ce scan est prise :
+        OCA a demandé de vérifier et de confirmer (``message_type`` « info »,
+        donc rien d'obligatoire ne manque), la quantité est celle de la palette
+        entière. Une palette partielle n'a pas de proposition, une quantité
+        tapée n'en est plus une, et une palette choisie à la main n'est pas un
+        scan. La confirmation contrôle encore tout ce qu'elle contrôlait."""
+        self.ensure_one()
+        if (
+            self.picking_type_code != "outgoing"
+            or self.manual_entry
+            or self.message_type != "info"
+            or not self.package_id
+            or self._wms_proposal_identity() == identity_before
+        ):
+            return False
+        whole = self._wms_whole_pallet_qty()
+        uom = self.product_uom_id or self.product_id.uom_id
+        return bool(
+            whole
+            and uom
+            and not uom.compare(self.product_qty, whole)
+            and not uom.compare(self.wms_proposed_qty, whole)
+        )
 
     def action_clean_package(self):
         before = self._wms_proposal_state()
@@ -556,11 +590,12 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     def _wms_whole_pallet_qty(self):
         """La quantité de la palette que la sortie prend entière ; 0 sinon.
 
-        Une proposition, jamais une prise : seul un écran qui attend la
-        confirmation la reçoit. La palette à plusieurs lots la recevait aussi
-        dans un groupe qui confirme seul : son scan la prenait toute
-        (relecture du 30 octobre 2026). Sa prise entière à la confirmation
-        (``_wms_whole_pallet_taken``) ne change pas."""
+        Seul un écran qui attend la confirmation la reçoit. La palette à
+        plusieurs lots la recevait aussi dans un groupe qui confirme seul : son
+        scan la prenait toute (relecture du 30 octobre 2026). À la sortie, le
+        scan qui la reçoit la compte aussitôt (décision de Rachid du 2 novembre
+        2026, ``_wms_whole_pallet_counted_at_scan``). Sa prise entière à la
+        confirmation (``_wms_whole_pallet_taken``) ne change pas."""
         if not self.option_group_id.is_manual_confirm:
             return 0.0
         whole = (

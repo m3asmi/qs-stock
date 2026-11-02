@@ -211,6 +211,50 @@ class TestInternalMultiLotScan(OutboundRequestCase):
             ],
         )
 
+    def test_a_two_lot_pallet_after_a_one_lot_pallet_keeps_its_lines(self):
+        """Une palette d'un lot confirmée d'abord sur le même écran : la palette
+        à deux lots qui suit reprend ses propres lignes réservées, et c'est elle
+        qui arrive entière (relecture du 2 novembre 2026)."""
+        lot_c = self.env["stock.lot"].create(
+            {"name": "LOT-134-C", "product_id": self.product_multi.id}
+        )
+        one_lot = self.env["stock.package"].create({"name": "PACK-134-P1"})
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product_multi.id,
+                "location_id": self.shelf.id,
+                "quantity": 15,
+                "package_id": one_lot.id,
+                "lot_id": lot_c.id,
+                "owner_id": self.alpha.id,
+            }
+        )
+        picking = self._new_transfer()
+        picking.action_add_entire_packs((one_lot | self.package).ids)
+        for move in picking.move_ids:
+            move.product_uom_qty = sum(move.move_line_ids.mapped("quantity"))
+        picking.action_confirm()
+        reserved = picking.move_line_ids
+        screen = self._screen(picking)
+        for package in (one_lot, self.package):
+            self._read(screen, package.name)
+            self.assertEqual(screen.package_id, package, screen.message)
+            self._read(screen, self.dest.barcode)
+            self.assertEqual(screen.location_dest_id, self.dest, screen.message)
+            self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertEqual(picking.move_line_ids, reserved, "les lignes réservées servent")
+        self.assertEqual(
+            sorted(
+                (line.lot_id.name, line.package_id, line.result_package_id, line.qty_picked)
+                for line in picking.move_line_ids
+            ),
+            [
+                ("LOT-134-A", self.package, self.package, 20),
+                ("LOT-134-B", self.package, self.package, 20),
+                ("LOT-134-C", one_lot, one_lot, 15),
+            ],
+        )
+
     def test_a_lot_partly_reserved_on_the_pallet_is_not_taken_whole(self):
         """10 cartons du lot A réservés sur la palette, 10 autres en vrac : la
         palette n'est pas prise entière, ses 20 cartons de A sortiraient hors

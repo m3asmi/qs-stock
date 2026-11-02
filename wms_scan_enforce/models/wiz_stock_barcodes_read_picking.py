@@ -1158,9 +1158,13 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # lignes réservées l'ont pour destination (``action_add_entire_packs``),
         # et l'écran d'une palette à plusieurs quants n'en pose aucune ; sans
         # elle, la confirmation laissait ces lignes et en créait d'autres
-        # (relecture du 2 novembre 2026). Elle ne vaut que pour cette prise.
+        # (relecture du 2 novembre 2026). Elle ne vaut que pour cette prise, et
+        # remplace le colis resté d'une palette confirmée avant sur le même
+        # écran ; seule une destination verrouillée par l'opérateur la garde.
         previous_destination = self.result_package_id
-        if self.picking_type_code == "internal" and not previous_destination:
+        if self.picking_type_code == "internal" and not (
+            self.keep_result_package and previous_destination
+        ):
             self.result_package_id = self.package_id
         with self.env.cr.savepoint() as savepoint:
             for lot in quants.lot_id:

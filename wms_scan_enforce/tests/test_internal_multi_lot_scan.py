@@ -363,6 +363,21 @@ class TestInternalMultiLotScan(OutboundRequestCase):
         )
         self.assertFalse(screen._wms_whole_pallet_lot_quants())
 
+    def test_a_partial_take_does_not_make_the_pallet_its_destination(self):
+        """10 cartons du lot A pris sur une palette de 20 A et 20 B : la palette
+        ne part pas entière, son colis ne devient pas la destination de la
+        ligne prise, qui l'aurait mis à deux emplacements (relecture du
+        2 novembre 2026, décision du pilote)."""
+        on_pallet = self.package.quant_ids
+        picking = self._transfer_of_lines(
+            [(on_pallet.filtered(lambda quant: quant.lot_id == self.lot_a), 10)]
+        )
+        screen = self._screen(picking)
+        self._read(screen, self.package.name)
+        self.assertEqual(screen.package_id, self.package, screen.message)
+        self.assertFalse(screen._wms_whole_pallet_lot_quants())
+        self.assertNotEqual(screen.result_package_id, self.package)
+
     def test_another_locked_destination_package_takes_the_pallet_lot_by_lot(self):
         """L'opérateur verrouille un autre colis de destination : il
         reconditionne, la palette ne part pas entière dans son colis ; ses lots

@@ -857,17 +857,22 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         res = super().set_info_from_quants(quants)
         if locked and self.picking_type_code == "outgoing":
             self.result_package_id = locked
-        # Au transfert interne, sans cadenas, la palette à plusieurs quants
-        # devient sa propre destination, comme ``stock_barcodes`` le fait pour
-        # celle d'un seul : l'écran l'affiche, et un autre colis choisi ensuite
-        # se lit à la confirmation (relecture du 2 novembre 2026).
+        # Au transfert interne, sans cadenas, la palette à plusieurs quants qui
+        # part entière devient sa propre destination, comme ``stock_barcodes``
+        # le fait pour celle d'un seul : l'écran l'affiche, et un autre colis
+        # choisi ensuite se lit à la confirmation. Celle qui ne part pas
+        # entière garde la destination d'OCA : prise en partie dans son colis,
+        # elle serait à deux emplacements (relecture du 2 novembre 2026).
         if (
             self.picking_type_code == "internal"
             and self.package_id
             and len(quants) > 1
             and not self.keep_result_package
         ):
+            previous_destination = self.result_package_id
             self.result_package_id = self.package_id
+            if not self._wms_whole_pallet_lot_quants():
+                self.result_package_id = previous_destination
         self._wms_drop_stored_destination()
         # Un motif donné pour une palette ne vaut pas pour la suivante.
         if self.package_id != previous_package:

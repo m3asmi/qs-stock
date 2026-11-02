@@ -463,8 +463,21 @@ class TestWmsQwebReports(TransactionCase):
 
     def test_stock_renders_html_no_fr_fr_crash(self):
         """Stock report HTML render must not crash with Invalid language code (TASK-035)."""
-        # If fr_FR were used as doc_lang and it is inactive, this would raise QWebException.
-        # The fix ensures report_lang is always active.
+        # The owner keeps a language that is not active (fr_FR when it is not):
+        # used raw as doc_lang, it would raise QWebException. The fix ensures
+        # report_lang is always active.
+        Lang = self.env["res.lang"].with_context(active_test=False)
+        inactive = Lang.search([("code", "=", "fr_FR"), ("active", "=", False)])
+        inactive = inactive or Lang.search([("active", "=", False)], limit=1)
+        if not inactive:
+            self.skipTest("No inactive language to give the owner")
+        # The partner's language field only offers active languages.
+        self.env.cr.execute(
+            "UPDATE res_partner SET lang = %s WHERE id = %s",
+            (inactive.code, self.owner.id),
+        )
+        self.owner.invalidate_recordset(["lang"])
+        self.assertEqual(self.owner.lang, inactive.code)
         wizard = self.env["wms.report.stock.wizard"].create(
             {"owner_id": self.owner.id, "date": "2026-06-01"}
         )

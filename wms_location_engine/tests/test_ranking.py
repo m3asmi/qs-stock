@@ -684,21 +684,7 @@ class TestLocationRanking(TransactionCase):
         )
         self.env.flush_all()
 
-        def _count_queries():
-            self.env.flush_all()
-            before = self.env.cr.sql_log_count
-            self.Engine._rank_candidates(
-                self.loc_r03_p05 | self.loc_r08_p01 | self.loc_r10_p05,
-                self.pallet_alpha_cheese,
-            )
-            self.env.flush_all()
-            return self.env.cr.sql_log_count - before
-
-        # Warm up cache
-        _count_queries()
-        baseline = _count_queries()
-
-        # Add many extra locations in new zones
+        # Many extra candidates, each in a zone of its own
         extra_locs = self.env["stock.location"]
         for i in range(50):
             zone = self.Location.create(
@@ -721,7 +707,19 @@ class TestLocationRanking(TransactionCase):
             extra_locs |= loc
         self.env.flush_all()
 
-        after = _count_queries()
+        def _count_queries(candidates):
+            # Cold cache each time: the batch reads of the candidates count
+            # too, once per call whatever their number.
+            self.env.flush_all()
+            self.env.invalidate_all()
+            before = self.env.cr.sql_log_count
+            self.Engine._rank_candidates(candidates, self.pallet_alpha_cheese)
+            self.env.flush_all()
+            return self.env.cr.sql_log_count - before
+
+        few = self.loc_r03_p05 | self.loc_r08_p01 | self.loc_r10_p05
+        baseline = _count_queries(few)
+        after = _count_queries(few | extra_locs)
         self.assertEqual(
             baseline,
             after,

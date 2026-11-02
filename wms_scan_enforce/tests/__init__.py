@@ -26,3 +26,4 @@ from . import test_barcode_app_todo_only
 from . import test_scan_option_names_all_groups
 from . import test_scan_keeps_reservation
 from . import test_internal_multi_lot_scan
+from . import test_scan_screen_readability

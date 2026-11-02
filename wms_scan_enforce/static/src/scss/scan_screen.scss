@@ -85,3 +85,286 @@
     width: auto !important;
     margin-top: 0 !important;
 }
+
+// ── Écran dense (revue mobile du 2 novembre 2026, « trop de marges », puis
+// « tout, bandeau compris ») ─────────────────────────────────────────────
+// Les classes wms_scan_dense, wms_scan_band… sont posées par la vue
+// wms_view_stock_barcodes_read_picking_form_compact : l'écran de scan des
+// transferts seul. Les valeurs tiennent dans ces variables. En 20.0, la
+// classe du <form> va sur la racine de la vue (.o_form_view), pas sur
+// .o_form_renderer.
+$wms-scan-edge: 8px; // marge extérieure
+$wms-scan-gap: 6px; // espace entre deux blocs
+$wms-scan-target: 48px; // cible tactile minimale
+$wms-scan-band: #5b4b8a; // bande violette assombrie : 7,9:1 avec le blanc
+$wms-scan-muted: #4a5058; // texte secondaire : 7,6:1 sur le gris clair
+
+// La bande : une ligne d'actions (retour, transfert, caméra, cadenas), le
+// client sur une ligne, l'étape ou le refus sur une ligne tronquée. 203 px
+// avant, une centaine après.
+.o_form_view.wms_scan_dense .o_form_renderer {
+    .wms_scan_info {
+        font-size: 1rem;
+        margin-bottom: $wms-scan-gap !important;
+    }
+
+    .barcode-info.wms_scan_band {
+        display: flex !important;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2px 4px;
+        padding: 4px $wms-scan-edge;
+        background-color: $wms-scan-band !important;
+        text-align: start;
+
+        // Tout le texte de la bande en blanc plein, « Toucher pour scanner »
+        // compris (3,77:1 sous l'opacité du cœur).
+        &,
+        * {
+            color: #fff !important;
+            opacity: 1 !important;
+        }
+
+        > button {
+            min-width: $wms-scan-target;
+            min-height: $wms-scan-target;
+            float: none !important;
+            margin: 0 !important;
+        }
+
+        > button[name="action_open_picking"] {
+            flex: 0 1 auto;
+            min-width: 0;
+            margin-right: auto !important;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        > span:has(> .o_barcode_mobile_container) {
+            order: 1;
+            margin: 0 !important;
+        }
+
+        > button[name="action_unlock_picking"],
+        > button[name="action_lock_picking"] {
+            order: 2;
+        }
+
+        > .o_field_widget[name="partner_id"],
+        > .wms_scan_band_message {
+            flex: 1 1 100%;
+            min-width: 0;
+            margin: 0 !important;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        > .o_field_widget[name="partner_id"] {
+            order: 3;
+        }
+
+        > .wms_scan_band_message {
+            order: 4;
+            font-weight: 600;
+
+            > * {
+                display: inline;
+            }
+        }
+
+        // L'icône du code-barres ne sert que d'ancre au bouton caméra : elle
+        // s'efface quand le bouton est là, et reste l'indice du scan sinon
+        // (navigateur sans caméra).
+        > .wms_scan_band_barcode:has(+ span .o_mobile_barcode) {
+            display: none;
+        }
+
+        // Le bouton caméra : l'icône seule, 48 px, sans le dessin du
+        // code-barres ni le laser. Son libellé reste lu par un lecteur d'écran.
+        .o_barcode_mobile_container {
+            display: flex;
+            min-height: 0;
+
+            > img,
+            > .o_barcode_laser {
+                display: none !important;
+            }
+
+            .o_mobile_barcode {
+                position: static !important;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                width: $wms-scan-target;
+                height: $wms-scan-target;
+                padding: 0 !important;
+                font-size: 0;
+
+                .o_barcode_mobile_camera {
+                    font-size: 1.5rem;
+                }
+            }
+        }
+    }
+
+    // Le bloc colis : le colis pris sur sa ligne, son nom entier ; la
+    // destination et ses trois boutons sur la ligne suivante.
+    .wms_scan_pack_row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+
+        > strong,
+        > .oe_span_small_icon {
+            flex: 0 0 auto;
+        }
+
+        > .wms_scan_pack_source {
+            flex: 1 1 calc(100% - 2rem);
+            width: auto !important;
+            min-width: 0;
+
+            // En lecture seule, le cœur tronque le nom (text-truncate) : un
+            // nom long passe à la ligne au lieu de finir en points.
+            .o_form_uri,
+            span {
+                white-space: normal !important;
+                overflow-wrap: anywhere;
+                overflow: visible !important;
+            }
+        }
+
+        > .wms_scan_pack_source + span {
+            display: none;
+        }
+
+        > .wms_scan_pack_result {
+            flex: 1 1 6rem;
+            width: auto !important;
+            min-width: 0;
+            margin: 0 !important;
+        }
+
+        > button {
+            margin: 0 !important;
+        }
+    }
+
+    .text-muted,
+    .o_form_label {
+        color: $wms-scan-muted !important;
+    }
+
+    // La barre du bas reste sous le pouce, au téléphone comme au PC.
+    .oe_stock_barcodes_bottombar {
+        position: sticky !important;
+        bottom: 0;
+        z-index: 10;
+        box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.12);
+    }
+}
+
+// Au téléphone : 8 px au bord, 4 px entre les champs, l'icône d'un champ à
+// gauche de sa valeur, et des cibles de 48 px.
+@include media-breakpoint-down(md) {
+    .o_form_view.wms_scan_dense .o_form_renderer {
+        padding: $wms-scan-edge $wms-scan-edge 0 !important;
+
+        // Le transfert, le client et le colis pris restent des liens qui
+        // ouvrent leur fiche, de 48 px au moins pour le doigt, même pour un
+        // nom court. Le bouton autour du transfert n'ouvre rien lui-même.
+        .barcode-info > button[name="action_open_picking"] a.o_form_uri,
+        .barcode-info > [name="partner_id"] a.o_form_uri,
+        .wms_scan_pack_source a.o_form_uri {
+            display: inline-flex !important;
+            align-items: center;
+            min-height: 48px;
+            min-width: 48px;
+        }
+
+        // Le lien de 48 px remplit le bouton du transfert, sans marge ni
+        // bordure au-dessus et au-dessous ; la bande garde 2 px en haut et
+        // en bas.
+        .barcode-info.wms_scan_band {
+            padding-top: 2px;
+            padding-bottom: 2px;
+        }
+
+        .barcode-info > button[name="action_open_picking"] {
+            padding-top: 0 !important;
+            padding-bottom: 0 !important;
+            border-top-width: 0 !important;
+            border-bottom-width: 0 !important;
+        }
+
+        .o_group,
+        .o_inner_group {
+            padding: 0 !important;
+            margin: 0 !important;
+        }
+
+        .o_inner_group {
+            row-gap: 4px !important;
+        }
+
+        // L'écart de 4 px entre les rangées sépare déjà les champs.
+        .o_cell.o_cell_custom {
+            margin: 0 !important;
+            padding: 0 $wms-scan-edge !important;
+        }
+
+        [name="option_qty_header"] {
+            margin-top: 0 !important;
+        }
+
+        // La carte de la ligne à faire : 2 px au lieu de 8 au-dessus et
+        // au-dessous.
+        .o_kanban_record:has([name="action"]) {
+            padding-top: 2px !important;
+            padding-bottom: 2px !important;
+        }
+
+        .o_cell > .mt-1 {
+            margin: 0 !important;
+            display: flex;
+            align-items: center;
+            gap: $wms-scan-edge;
+
+            > .oe_span_small_icon {
+                flex: 0 0 auto;
+            }
+
+            > .o_field_widget {
+                flex: 1 1 0;
+                min-width: 0;
+            }
+        }
+
+        .wms_scan_field_row > .oe_span_small_icon {
+            flex-basis: auto !important;
+        }
+
+        button,
+        .btn,
+        input {
+            min-height: $wms-scan-target;
+        }
+
+        button,
+        .btn {
+            min-width: $wms-scan-target;
+        }
+
+        .o_field_widget[name="product_qty"] input {
+            font-size: 1.5rem;
+            font-weight: 600;
+        }
+
+        .oe_stock_barcodes_bottombar {
+            margin: $wms-scan-gap (-$wms-scan-edge) 0 !important;
+        }
+    }
+}

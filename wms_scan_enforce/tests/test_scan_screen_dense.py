@@ -1,0 +1,337 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+"""L'écran de scan d'une sortie tient sur un téléphone, sans défiler.
+
+Revue mobile du 2 novembre 2026, demandée par Rachid (« trop de marges »,
+puis « tout, bandeau compris ») : à 360 px, la quantité et la barre du bas
+sortaient de l'écran (y = 817 et 974 sur 740), dix-sept cibles faisaient moins
+de 48 px, la bande violette prenait 203 px et le nom du colis était coupé.
+Seul le rendu du client web le montre : ces tests mesurent dans un navigateur,
+sur une sortie dont l'article, le lot et un message de refus sont posés.
+"""
+
+from odoo.fields import Command
+from odoo.tests import HttpCase, tagged
+
+MEASURE = """
+(async () => {
+    const phone = %(phone)s;
+    const opens = %(opens)s;
+    const env = odoo.__WOWL_DEBUG__.root.env;
+    const action = await env.services.orm.call(
+        "stock.picking", "action_barcode_scan", [[%(picking_id)d]]
+    );
+    await env.services.orm.write(
+        "wiz.stock.barcodes.read.picking", [action.res_id],
+        {product_id: %(product_id)d, lot_id: %(lot_id)d, package_id: %(package_id)d,
+         message_type: "more_match",
+         message: "%(package_name)s (Code-barres introuvable avec les valeurs sur cet écran)"}
+    );
+    await env.services.action.doAction(action);
+    const find = (selector) => document.querySelector(selector);
+    const LINKS = [".barcode-info > [name='partner_id'] a.o_form_uri",
+                   ".wms_scan_pack_source a.o_form_uri",
+                   ".barcode-info > [name='action_open_picking'] a.o_form_uri"];
+    const deadline = Date.now() + 20000;
+    while (!find(".barcode-info [name='partner_id'] a, .barcode-info [name='partner_id'] span")
+           && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const visible = (element) => {
+        const box = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return box.width > 0 && box.height > 0 && style.visibility !== "hidden"
+            && style.display !== "none";
+    };
+    const rgb = (color) => (color.match(/[\\d.]+/g) || []).map(Number);
+    const background = (element) => {
+        for (let node = element; node; node = node.parentElement) {
+            const color = rgb(getComputedStyle(node).backgroundColor);
+            if (color.length === 3 || color[3] === 1) {
+                return color.slice(0, 3);
+            }
+        }
+        return [255, 255, 255];
+    };
+    const luminance = ([r, g, b]) => {
+        const channel = (value) => {
+            value /= 255;
+            return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+        };
+        return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+    };
+    const faults = [];
+    const screen = find(".o_action_manager");
+    // Aucun défilement de côté.
+    if (document.documentElement.scrollWidth > innerWidth) {
+        faults.push("sideways scroll: " + document.documentElement.scrollWidth + " px");
+    }
+    // Chaque texte à 4,5:1 au moins sur son fond, opacité des ancêtres comprise.
+    for (const element of screen.querySelectorAll("*")) {
+        const own = [...element.childNodes].filter((node) => node.nodeType === 3)
+            .map((node) => node.textContent.trim()).join(" ").trim();
+        if (!own || !visible(element)) {
+            continue;
+        }
+        const back = background(element);
+        let text = rgb(getComputedStyle(element).color).slice(0, 3);
+        let opacity = 1;
+        for (let node = element; node; node = node.parentElement) {
+            opacity *= Number(getComputedStyle(node).opacity);
+        }
+        text = text.map((value, index) => value * opacity + back[index] * (1 - opacity));
+        const [light, dark] = [luminance(text), luminance(back)].sort((a, b) => b - a);
+        const ratio = (light + 0.05) / (dark + 0.05);
+        if (ratio < 4.5) {
+            faults.push("contrast " + ratio.toFixed(2) + ":1 « " + own.slice(0, 30) + " »");
+        }
+    }
+    // Le nom du colis source se lit en entier. Hors saisie manuelle, le champ
+    // est en lecture seule : un lien ou un texte, sans <input>.
+    const pack = find(".wms_scan_pack_source input, .wms_scan_pack_source a, "
+        + ".wms_scan_pack_source span");
+    const packName = pack && (pack.value || pack.textContent.trim());
+    if (!pack || !visible(pack) || packName !== "%(package_name)s"
+            || pack.scrollWidth > pack.clientWidth + 1) {
+        faults.push("package name cut: " + (pack ? packName : "absent"));
+    }
+    if (phone) {
+        // Lot, quantité et barre du bas dans l'écran, sans défiler.
+        const places = {
+            lot: "[name='lot_id']",
+            quantity: "[name='product_qty'] input",
+            bar: ".oe_stock_barcodes_bottombar",
+        };
+        for (const [label, selector] of Object.entries(places)) {
+            const element = find(selector);
+            const box = element && visible(element) && element.getBoundingClientRect();
+            if (!box || box.top < 0 || box.bottom > innerHeight) {
+                // Avec la place de chaque bloc, pour voir ce qui pousse.
+                faults.push(label + " off screen: " + (box ? Math.round(box.top) : "absent")
+                    + " [" + [...screen.querySelectorAll(".barcode-info, .o_cell")]
+                        .filter(visible).map((node) => {
+                            const place = node.getBoundingClientRect();
+                            const named = node.querySelector("[name]");
+                            return (named ? named.getAttribute("name") : node.className)
+                                + "@" + Math.round(place.top) + "+"
+                                + Math.round(place.height);
+                        }).join("; ") + "]");
+            }
+        }
+        // Des cibles de 48 px au moins.
+        for (const element of screen.querySelectorAll(
+            "button, input, a.btn, a.o_form_uri, [role=button]"
+        )) {
+            if (!visible(element)) {
+                continue;
+            }
+            const box = element.getBoundingClientRect();
+            if (box.width < 48 || box.height < 48) {
+                const name = element.getAttribute("name")
+                    || element.closest("[name]")?.getAttribute("name") || element.className;
+                faults.push("target " + Math.round(box.width) + "x"
+                    + Math.round(box.height) + " " + name);
+            }
+        }
+        // Le bouton caméra sur la ligne du transfert ; le refus sur une ligne.
+        const middle = (element) => {
+            const box = element.getBoundingClientRect();
+            return box.top + box.height / 2;
+        };
+        const camera = find(".barcode-info .o_mobile_barcode");
+        const transfer = find(".barcode-info [name='action_open_picking']");
+        if (!camera || !transfer || Math.abs(middle(camera) - middle(transfer)) > 4) {
+            faults.push("camera off the transfer line");
+        }
+        const refusal = find(".barcode-info .wms_scan_band_message");
+        const lineHeight = refusal && parseFloat(getComputedStyle(refusal).lineHeight);
+        if (!refusal || refusal.getBoundingClientRect().height > 1.5 * lineHeight) {
+            faults.push("refusal on more than one line");
+        }
+        // La bande violette, refus compris, sous 130 px (203 px avant).
+        const band = find(".barcode-info").getBoundingClientRect().height;
+        if (band > 130) {
+            faults.push("band " + Math.round(band) + " px ["
+                + [...find(".barcode-info").children].filter(visible).map((child) => {
+                    const box = child.getBoundingClientRect();
+                    return (child.getAttribute("name") || child.className) + "@"
+                        + Math.round(box.top) + "+" + Math.round(box.height) + "w"
+                        + Math.round(box.width);
+                }).join("; ") + "]");
+        }
+    }
+    // Le client et le colis pris ouvrent leur fiche d'un toucher, au
+    // téléphone comme au PC.
+    if (opens) {
+        for (const [selector, model] of [[LINKS[0], "res.partner"],
+                                         [LINKS[1], "stock.package"],
+                                         [LINKS[2], "stock.picking"]]) {
+            const current = () => env.services.action.currentController?.action?.res_model;
+            if (current() !== action.res_model) {
+                await env.services.action.doAction(action);
+            }
+            let link = null;
+            const shown = Date.now() + 20000;
+            while ((current() !== action.res_model || !(link = find(selector)))
+                   && Date.now() < shown) {
+                await new Promise((resolve) => setTimeout(resolve, 100));
+            }
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            link = find(selector);
+            if (!link) {
+                faults.push("absent " + selector);
+                continue;
+            }
+            const box = link.getBoundingClientRect();
+            const hit = document.elementFromPoint(box.left + box.width / 2,
+                box.top + box.height / 2);
+            if (!hit || !link.contains(hit)) {
+                faults.push("not touchable " + selector + " (" + Math.round(box.top) + "+"
+                    + Math.round(box.height) + ", hit " + (hit ? hit.className : "none") + ")");
+                continue;
+            }
+            hit.click();
+            const opened = Date.now() + 20000;
+            while (current() !== model && Date.now() < opened) {
+                await new Promise((resolve) => setTimeout(resolve, 100));
+            }
+            if (current() !== model) {
+                faults.push(selector + " does not open " + model + ": " + current());
+            }
+        }
+    }
+    if (faults.length) {
+        console.error("scan screen not dense: " + faults.join(", "));
+    } else {
+        console.log("test successful");
+    }
+})().catch((error) => console.error(error.message));
+"""
+
+
+class ScanScreenDenseCase(HttpCase):
+    """Une sortie d'un colis entier d'un article suivi par lot, avec un client."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        admin = cls.env.ref("base.user_admin")
+        # Au premier démarrage, OdooBot ouvre sa discussion, plein écran au
+        # téléphone, par-dessus l'écran de scan.
+        if "odoobot_state" in admin._fields:
+            admin.sudo().odoobot_state = "disabled"
+        admin.write(
+            {
+                "group_ids": [
+                    Command.link(cls.env.ref("stock.group_production_lot").id),
+                    Command.link(cls.env.ref("stock.group_tracking_lot").id),
+                ]
+            }
+        )
+        # wms_onssa_ma refuse toute marchandise stockable sans catégorie
+        # sanitaire en installation combinée.
+        category = cls.env["wms.zone.category"].create(
+            {"name": "Scan Dense Category", "code": "SCAN_DENSE_CAT"}
+        )
+        cls.product = cls.env["product.product"].create(
+            {
+                "name": "Crevette crue carton 5 kg",
+                "is_storable": True,
+                "tracking": "lot",
+                "wms_zone_category_id": category.id,
+            }
+        )
+        cls.lot = cls.env["stock.lot"].create(
+            {"name": "CREV-L2702", "product_id": cls.product.id}
+        )
+        cls.package = cls.env["stock.package"].create({"name": "PAL/2026/CF-A/000003"})
+        picking_type = cls.env.ref("stock.picking_type_out")
+        picking_type.barcode_option_group_id = cls.env.ref(
+            "stock_barcodes.stock_barcodes_option_group_picking_out"
+        )
+        stock = picking_type.default_location_src_id
+        customers = cls.env.ref("stock.stock_location_customers")
+        cls.picking = cls.env["stock.picking"].create(
+            {
+                "picking_type_id": picking_type.id,
+                "partner_id": cls.env["res.partner"]
+                .create({"name": "Atlas Marine Foods SARL"})
+                .id,
+                "location_id": stock.id,
+                "location_dest_id": customers.id,
+                "move_ids": [
+                    Command.create(
+                        {
+                            "product_id": cls.product.id,
+                            "product_uom_qty": 20.0,
+                            "uom_id": cls.product.uom_id.id,
+                            "location_id": stock.id,
+                            "location_dest_id": customers.id,
+                        }
+                    )
+                ],
+            }
+        )
+
+    def _assert_dense(self, phone, opens=False):
+        self.browser_js(
+            "/odoo",
+            MEASURE
+            % {
+                "phone": "true" if phone else "false",
+                "opens": "true" if opens else "false",
+                "picking_id": self.picking.id,
+                "product_id": self.product.id,
+                "lot_id": self.lot.id,
+                "package_id": self.package.id,
+                "package_name": self.package.name,
+            },
+            ready="odoo.isReady",
+            login="admin",
+        )
+
+
+@tagged("post_install", "-at_install", "wms_scan_enforce")
+class TestScanScreenDense360(ScanScreenDenseCase):
+    browser_size = "360x740"
+
+    def test_lot_quantity_and_bar_fit_a_small_phone(self):
+        """À 360 px : lot, quantité et barre sans défiler, cibles de 48 px,
+        contraste de 4,5:1, bande sous 130 px, nom du colis entier ; le
+        transfert, le client et le colis pris ouvrent leur fiche."""
+        self._assert_dense(phone=True, opens=True)
+
+
+@tagged("post_install", "-at_install", "wms_scan_enforce")
+class TestScanScreenDense412(ScanScreenDenseCase):
+    browser_size = "412x839"
+
+    def test_lot_quantity_and_bar_fit_a_phone(self):
+        """Les mêmes mesures à 412 px, avec un client et un colis aux noms
+        courts : leurs liens gardent 48 px de large."""
+        self.picking.partner_id.name = "A"
+        self.package.name = "P1"
+        self._assert_dense(phone=True, opens=True)
+
+
+@tagged("post_install", "-at_install", "wms_scan_enforce")
+class TestScanScreenDenseLongPackage(ScanScreenDenseCase):
+    browser_size = "360x740"
+
+    def test_a_long_package_name_reads_whole_on_a_phone(self):
+        """À 360 px, un nom de colis plus large que l'écran passe à la ligne,
+        entier, sans défilement de côté ni texte sous 4,5:1."""
+        self.package.name = "PALETTE-SOURCE/2026/CHAMBRE-FROIDE-A/RANGEE-12/000003"
+        self._assert_dense(phone=False)
+
+
+@tagged("post_install", "-at_install", "wms_scan_enforce")
+class TestScanScreenDensePc(ScanScreenDenseCase):
+    browser_size = "1366x768"
+
+    def test_nothing_breaks_on_a_pc(self):
+        """Au-dessus de 768 px : pas de défilement de côté, contraste de 4,5:1,
+        nom du colis entier ; le transfert, le client et le colis pris ouvrent
+        leur fiche."""
+        self._assert_dense(phone=False, opens=True)

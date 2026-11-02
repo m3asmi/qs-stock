@@ -263,6 +263,15 @@ class WmsStockSnapshot(models.Model):
         return self.env.user.has_group("stock.group_stock_manager")
 
     @api.model
+    def _wms_regenerate_refusal_message(self):
+        """Le refus nomme qui peut reprendre : il suit
+        ``_wms_may_regenerate_monthly_snapshot``, que wms_3pl_billing élargit."""
+        return _(
+            "Seul un gestionnaire de stock peut reprendre un relevé "
+            "mensuel : c'est une pièce de facturation."
+        )
+
+    @api.model
     def action_wms_regenerate_monthly_snapshot(
         self, snapshot_date=None, accept_fewer_lines=False
     ):
@@ -289,10 +298,7 @@ class WmsStockSnapshot(models.Model):
         if not self.env.su:
             if not self._wms_may_regenerate_monthly_snapshot():
                 raise AccessError(
-                    _(
-                        "Seul un gestionnaire de stock peut reprendre un relevé "
-                        "mensuel : c'est une pièce de facturation."
-                    )
+                    self._wms_regenerate_refusal_message()
                 )
             # Lire la société hors élévation la contrôle : en sudo, Odoo ne
             # vérifie plus qu'elle fait partie de celles de l'utilisateur, et un

@@ -1,6 +1,6 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
-from odoo import api, models
+from odoo import _, api, models
 
 
 class WmsStockSnapshot(models.Model):
@@ -16,4 +16,11 @@ class WmsStockSnapshot(models.Model):
         """
         return super()._wms_may_regenerate_monthly_snapshot() or (
             self.env.user.has_group("wms_3pl_billing.group_resp_admin")
+        )
+
+    @api.model
+    def _wms_regenerate_refusal_message(self):
+        return _(
+            "Seul un gestionnaire de stock ou un administrateur de facturation "
+            "peut reprendre un relevé mensuel : c'est une pièce de facturation."
         )

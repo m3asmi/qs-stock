@@ -199,6 +199,40 @@
                     <span class="wms_scan_pending_qty"><field name="qty_done" options="{'hide_trailing_zeros': True}"/> / <field name="product_uom_qty" options="{'hide_trailing_zeros': True}"/><t t-if="record.uom_id"><t t-out="' '"/><t t-out="record.uom_id.value.slice(0,3)"/></t></span>
                 </div>
             </xpath>
+
+            <!-- Écran dense au téléphone (revue mobile du 2 novembre 2026,
+                 « tout, bandeau compris ») : des classes, la mise en page est
+                 dans static/src/scss/scan_screen.scss. Aucun bouton ni aucune
+                 condition ne change. L'icône du
+                 code-barres reste dans la bande : stock_barcodes y accroche le
+                 bouton caméra. -->
+            <xpath expr="/form" position="attributes">
+                <attribute name="class" add="wms_scan_dense" separator=" "/>
+            </xpath>
+            <xpath expr="//div[@name='info']" position="attributes">
+                <attribute name="class" add="wms_scan_info" separator=" "/>
+            </xpath>
+            <xpath expr="//div[hasclass('barcode-info')]" position="attributes">
+                <attribute name="class" add="wms_scan_band" separator=" "/>
+            </xpath>
+            <xpath expr="//div[hasclass('barcode-info')]/field[@name='message']" position="attributes">
+                <attribute name="class">wms_scan_band_message</attribute>
+            </xpath>
+            <xpath expr="//div[hasclass('barcode-info')]/span[@data-icon='barcode']" position="attributes">
+                <attribute name="class">oi wms_scan_band_barcode</attribute>
+            </xpath>
+            <xpath expr="//group[@name='quant_package']/div" position="attributes">
+                <attribute name="class" add="wms_scan_pack_row" separator=" "/>
+            </xpath>
+            <xpath expr="//group[@name='quant_package']//field[@name='package_id']" position="attributes">
+                <attribute name="style"/>
+                <attribute name="class" add="wms_scan_pack_source" separator=" "/>
+                <attribute name="options">{'no_create': True}</attribute>
+            </xpath>
+            <xpath expr="//group[@name='quant_package']//field[@name='result_package_id']" position="attributes">
+                <attribute name="style"/>
+                <attribute name="class" add="wms_scan_pack_result" separator=" "/>
+            </xpath>
         </field>
     </record>
 

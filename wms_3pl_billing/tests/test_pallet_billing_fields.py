@@ -36,7 +36,7 @@ class TestPalletBillingFields(TransactionCase):
                 **_wms_category_vals(cls.env),
             }
         )
-        base_vals = {
+        cls.base_vals = base_vals = {
             "owner_id": cls.client_a.id,
             "product_id": cls.product.id,
             "carton_qty": 1,
@@ -254,13 +254,36 @@ class TestPalletBillingFields(TransactionCase):
             **extra,
         }
 
+    def _received_with_goods(self):
+        """Une palette reçue comme le font la réception et le stock initial :
+        annoncée, sa marchandise posée dans son colis, puis rangée.
+
+        Rangée avant d'avoir du stock, la palette n'aurait pas d'emplacement :
+        celui de son colis vient de ses quants, et le premier vidage des
+        écritures le recalcule vide. La contrainte de rangement tombe alors
+        (cohabitation avec l10n_ma, dont un point de sauvegarde vide les
+        écritures, 2 novembre 2026)."""
+        (pallet,) = create_received_pallets(
+            self.env["wms.pallet"], [dict(self.base_vals, state="draft")]
+        )
+        self._with_goods(pallet)
+        pallet._wms_store_received(RECEIVED_AT)
+        self.assertEqual(pallet.state, "stored")
+        self.assertTrue(pallet.location_id)
+        return pallet
+
     def _with_goods(self, pallet):
         """Une vraie entrée en stock : un mouvement fait pose la marchandise
-        dans le colis de la palette, comme la réception ou le stock initial."""
+        dans le colis de la palette, au stock de sa société."""
+        stock = (
+            self.env["stock.warehouse"]
+            .search([("company_id", "=", pallet.company_id.id)], limit=1)
+            .lot_stock_id
+        )
         self.env["stock.quant"].with_context(inventory_mode=True).create(
             {
                 "product_id": self.product.id,
-                "location_id": pallet.location_id.id,
+                "location_id": stock.id,
                 "package_id": pallet.package_id.id,
                 "owner_id": pallet.owner_id.id,
                 "inventory_quantity": pallet.carton_qty,
@@ -318,7 +341,7 @@ class TestPalletBillingFields(TransactionCase):
         """Sonde : un responsable repasse une palette reçue en brouillon ;
         l'opérateur en change le client et la date de réception, puis la
         range de nouveau, ou l'écrit épuisée."""
-        pallet = self._with_goods(self.stored)
+        pallet = self._received_with_goods()
         pallet.with_user(self.manager).write({"state": "draft"})
         as_operator = pallet.with_user(self.operator)
         for vals in (
@@ -343,7 +366,7 @@ class TestPalletBillingFields(TransactionCase):
         """Relecture : détacher le colis d'une palette reçue ramenée en
         brouillon la ferait passer pour annoncée, client et date rouverts,
         puis rattacher le colis."""
-        pallet = self._with_goods(self.stored)
+        pallet = self._received_with_goods()
         package = pallet.package_id
         pallet.with_user(self.manager).write({"state": "draft"})
         with self.assertRaises(AccessError):
@@ -356,7 +379,7 @@ class TestPalletBillingFields(TransactionCase):
         """Relecture : une palette reçue ramenée en brouillon, reprise par
         l'opérateur dans une nouvelle réception, garde sa date de réception ;
         une palette annoncée prend celle de la réception."""
-        pallet = self._with_goods(self.stored)
+        pallet = self._received_with_goods()
         pallet.with_user(self.manager).write({"state": "draft"})
         received_again = datetime(2026, 6, 29, 9, 0, 0)
         (pallet | self.announced).with_user(self.operator)._wms_store_received(

@@ -84,8 +84,18 @@ class TestWmsOnssa(TransactionCase):
     # ------------------------------------------------------------------
     # 2. Les 26 sous-catégories (INV-011)
     # ------------------------------------------------------------------
+    def _annex(self):
+        """Les catégories de l'annexe, celles des données de ce module. Une
+        couche client peut ajouter les siennes sous un agrément maître (MKZ :
+        stockage positif et négatif sous PAOA_POS_NEG) : elles ne font pas
+        partie de l'annexe."""
+        rows = self.env["ir.model.data"].search(
+            [("module", "=", "wms_onssa_ma"), ("model", "=", "wms.zone.category")]
+        )
+        return self.Category.browse(rows.mapped("res_id"))
+
     def test_twenty_six_subcategories_all_attached(self):
-        subs = self.Category.search([("parent_id", "!=", False)])
+        subs = self._annex().filtered("parent_id")
         self.assertEqual(len(subs), 26)
         for sub in subs:
             self.assertIn(
@@ -102,8 +112,9 @@ class TestWmsOnssa(TransactionCase):
             "VEGETAUX_SURGELES": 5,
             "ALIMENTAIRE_AMBIANT": 5,
         }
+        annex = self._annex()
         for code, count in expected.items():
-            subs = self.Category.search([("parent_id", "=", self._master(code).id)])
+            subs = annex & self.Category.search([("parent_id", "=", self._master(code).id)])
             self.assertEqual(len(subs), count, f"{code} attend {count} sous-catégories")
 
     def test_subcategory_codes_follow_the_annex(self):
@@ -260,18 +271,36 @@ class TestWmsOnssa(TransactionCase):
         elle passait à vide et aurait été verte même sans le module. Ici on
         crée d'abord, ce qui rend le zéro significatif.
         """
-        self.env["product.template"].create({
+        created = self.env["product.template"].create({
             "name": "Article de contrôle",
+            "is_storable": True,
             "wms_zone_category_id": self._master("ALIMENTAIRE_AMBIANT").id,
         })
-        self.assertGreater(
-            self.env["product.template"].search_count([]), 0,
-            "Le décompte doit porter sur une population non vide",
+        # Le périmètre : les articles du test et ceux des données de wms et de
+        # mkz. Un décompte global dépendrait des autres modules installés :
+        # avec l10n_ma, leurs articles n'ont pas à porter de catégorie ONSSA.
+        data = self.env["ir.model.data"].search([
+            ("model", "in", ("product.template", "product.product")),
+            "|", ("module", "=like", "wms\\_%"), ("module", "=like", "mkz\\_%"),
+        ])
+        scope = (
+            created
+            | self.env["product.template"].browse(
+                data.filtered(lambda row: row.model == "product.template").mapped("res_id")
+            )
+            | self.env["product.product"].browse(
+                data.filtered(lambda row: row.model == "product.product").mapped("res_id")
+            ).product_tmpl_id
+        ).with_context(active_test=False).exists()
+        self.assertIn(created, scope, "Le décompte doit porter sur une population non vide")
+        # La règle du module ne vise que la marchandise stockable : les services
+        # de facturation de wms_3pl_billing n'ont pas d'agrément.
+        orphans = scope.filtered(
+            lambda template: template.is_storable and not template.wms_zone_category_id
         )
-        orphans = self.env["product.template"].with_context(
-            active_test=False
-        ).search_count([("wms_zone_category_id", "=", False)])
-        self.assertEqual(orphans, 0, "Aucun article ne doit rester sans catégorie")
+        self.assertFalse(
+            orphans, f"Aucun article ne doit rester sans catégorie : {orphans.mapped('name')}"
+        )
 
     def test_required_fields_are_enforced_by_the_database(self):
         """Vérifie la contrainte en base, pas sa déclaration.

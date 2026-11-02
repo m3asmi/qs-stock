@@ -153,7 +153,9 @@ class TestTraceabilityGuards(TraceabilityCommon):
         )
         move.state = "done"
         self.assertFalse(move.move_line_ids)
-        with self.assertRaisesRegex(UserError, "A done stock move cannot be deleted"):
+        # Le refus, pas son texte : avec qs_lot_recall (l10n_ma), sa garde
+        # refuse la première, avec ses propres mots.
+        with self.assertRaises(UserError):
             move.unlink()
         self.assertTrue(move.exists())
 

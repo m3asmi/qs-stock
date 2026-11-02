@@ -52,12 +52,25 @@ class QsStockCommitmentAvailability(models.Model):
         readonly=True,
         help="Reserved by other stock moves.",
     )
+    held_qty = fields.Float(
+        string="Held",
+        digits="Product Unit",
+        readonly=True,
+        help="On hand that nothing may use, such as a lot on hold.",
+    )
     available_qty = fields.Float(
         string="Available",
         digits="Product Unit",
         readonly=True,
-        help="On hand minus everything reserved.",
+        help="On hand minus everything reserved or held.",
     )
+
+    def _held_qty_sql(self):
+        """SQL expression of the held quantity of a row of ``quant`` (columns
+        company_id, product_id, lot_id, location_id, physical_qty and
+        reserved_qty): nothing here; a module that keeps stock from use returns
+        its own, which the available quantity leaves out."""
+        return SQL("0")
 
     def init(self):
         # SQL view: the quants aggregated per company, product, lot and
@@ -79,6 +92,9 @@ class QsStockCommitmentAvailability(models.Model):
                           JOIN stock_location l ON l.id = q.location_id
                          WHERE l.usage = 'internal'
                       GROUP BY q.company_id, q.product_id, q.lot_id, q.location_id
+                    ), held AS (
+                        SELECT quant.*, %s AS held_qty
+                          FROM quant
                     ), committed AS (
                         SELECT cl.company_id,
                                ml.product_id,
@@ -93,26 +109,29 @@ class QsStockCommitmentAvailability(models.Model):
                            AND m.state NOT IN ('done', 'cancel')
                       GROUP BY cl.company_id, ml.product_id, ml.lot_id, ml.location_id
                     )
-                    SELECT quant.id,
-                           quant.company_id,
-                           quant.product_id,
-                           quant.lot_id,
-                           quant.location_id,
-                           quant.physical_qty,
+                    SELECT held.id,
+                           held.company_id,
+                           held.product_id,
+                           held.lot_id,
+                           held.location_id,
+                           held.physical_qty,
                            COALESCE(c.committed_qty, 0) AS committed_qty,
-                           quant.reserved_qty - COALESCE(c.committed_qty, 0)
+                           held.reserved_qty - COALESCE(c.committed_qty, 0)
                                AS other_reserved_qty,
-                           quant.physical_qty - quant.reserved_qty AS available_qty
-                      FROM quant
+                           held.held_qty,
+                           held.physical_qty - held.reserved_qty - held.held_qty
+                               AS available_qty
+                      FROM held
                  LEFT JOIN committed c
                         -- A shared location (no company) shows no company's
                         -- commitments: they count as reserved otherwise.
-                        ON c.company_id = quant.company_id
-                       AND c.product_id = quant.product_id
-                       AND c.location_id = quant.location_id
-                       AND c.lot_id IS NOT DISTINCT FROM quant.lot_id
+                        ON c.company_id = held.company_id
+                       AND c.product_id = held.product_id
+                       AND c.location_id = held.location_id
+                       AND c.lot_id IS NOT DISTINCT FROM held.lot_id
                 )
                 """,
                 SQL.identifier(self._table),
+                self._held_qty_sql(),
             )
         )

@@ -367,6 +367,11 @@ msgid "Has Message"
 msgstr "A un message"
 
 #. module: qs_stock_reservation
+#: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_availability__held_qty
+msgid "Held"
+msgstr "Retenu"
+
+#. module: qs_stock_reservation
 #: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment__id
 #: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_availability__id
 #: model:ir.model.fields,field_description:qs_stock_reservation.field_qs_stock_commitment_line__id
@@ -529,8 +534,13 @@ msgstr "En stock"
 
 #. module: qs_stock_reservation
 #: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment_availability__available_qty
-msgid "On hand minus everything reserved."
-msgstr "En stock moins tout ce qui est réservé."
+msgid "On hand minus everything reserved or held."
+msgstr "En stock moins tout ce qui est réservé ou retenu."
+
+#. module: qs_stock_reservation
+#: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment_availability__held_qty
+msgid "On hand that nothing may use, such as a lot on hold."
+msgstr "En stock que rien ne peut utiliser, comme un lot en attente ou bloqué."
 
 #. module: qs_stock_reservation
 #. odoo-python

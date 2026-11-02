@@ -378,6 +378,66 @@ class TestInternalMultiLotScan(OutboundRequestCase):
         self.assertFalse(screen._wms_whole_pallet_lot_quants())
         self.assertNotEqual(screen.result_package_id, self.package)
 
+    def test_a_pallet_taken_whole_is_not_the_destination_of_the_next(self):
+        """Palette A prise entière, puis palette B prise en partie sur le même
+        écran : la destination de B n'est pas A, ses cartons n'iraient pas dans
+        le colis de A sans que l'opérateur l'ait choisi (relecture du
+        2 novembre 2026, décision du pilote)."""
+        lot_c, lot_d = self.env["stock.lot"].create(
+            [
+                {"name": name, "product_id": self.product_multi.id}
+                for name in ("LOT-134-C", "LOT-134-D")
+            ]
+        )
+        second = self.env["stock.package"].create({"name": "PACK-134-PML2"})
+        quant_c, _quant_d = self.env["stock.quant"].create(
+            [
+                {
+                    "product_id": self.product_multi.id,
+                    "location_id": self.shelf.id,
+                    "quantity": 10,
+                    "package_id": second.id,
+                    "lot_id": lot.id,
+                    "owner_id": self.alpha.id,
+                }
+                for lot in (lot_c, lot_d)
+            ]
+        )
+        picking = self._new_transfer()
+        picking.action_add_entire_packs(self.package.ids)
+        for move in picking.move_ids:
+            move.product_uom_qty = sum(move.move_line_ids.mapped("quantity"))
+        self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": self.product_multi.id,
+                "uom_id": self.product_multi.uom_id.id,
+                "product_uom_qty": 5,
+                "location_id": self.shelf.id,
+                "location_dest_id": self.dest.id,
+                "move_line_ids": [
+                    Command.create(
+                        {
+                            "picking_id": picking.id,
+                            "quant_id": quant_c.id,
+                            "quantity": 5,
+                            "location_dest_id": self.dest.id,
+                        }
+                    )
+                ],
+            }
+        )
+        picking.action_confirm()
+        screen = self._screen(picking)
+        self._read(screen, self.package.name)
+        self.assertEqual(screen.product_qty, 40, "la palette A part entière")
+        self._read(screen, self.dest.barcode)
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self._read(screen, second.name)
+        self.assertEqual(screen.package_id, second, screen.message)
+        self.assertFalse(screen._wms_whole_pallet_lot_quants())
+        self.assertNotEqual(screen.result_package_id, self.package)
+
     def test_another_locked_destination_package_takes_the_pallet_lot_by_lot(self):
         """L'opérateur verrouille un autre colis de destination : il
         reconditionne, la palette ne part pas entière dans son colis ; ses lots

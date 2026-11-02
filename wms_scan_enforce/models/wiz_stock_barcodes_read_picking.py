@@ -1218,6 +1218,15 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                     break
                 for line_id, qty in taken.items():
                     move_lines_dic[line_id] = move_lines_dic.get(line_id, 0.0) + qty
+        # La palette prise entière n'est plus la destination de l'écran : la
+        # palette suivante, prise en partie, irait sinon dans son colis sans
+        # que l'opérateur l'ait choisi (relecture du 2 novembre 2026).
+        if (
+            not refused
+            and self.picking_type_code == "internal"
+            and previous_destination == self.package_id
+        ):
+            previous_destination = self.env["stock.package"]
         self.result_package_id = previous_destination
         if refused:
             self.message_type, self.message = refused

@@ -281,3 +281,42 @@ class TestInternalMultiLotScan(OutboundRequestCase):
         self.assertEqual(screen.package_id, self.package, screen.message)
         self.assertFalse(screen._wms_whole_pallet_lot_quants())
         self.assertNotEqual(screen.product_qty, 40, "la palette n'est pas proposée")
+
+    def test_a_pallet_reserved_on_one_move_per_lot_is_not_taken_whole(self):
+        """Un transfert fait à la main, un mouvement par lot : l'écran guidé ne
+        prend qu'un mouvement à la fois, la palette n'y est pas prise entière
+        (relecture du 2 novembre 2026, décision du pilote)."""
+        picking = self._new_transfer()
+        for quant in self.package.quant_ids:
+            move = self.env["stock.move"].create(
+                {
+                    "product_id": self.product_multi.id,
+                    "product_uom_qty": quant.quantity,
+                    "uom_id": self.product_multi.uom_id.id,
+                    "location_id": self.shelf.id,
+                    "location_dest_id": self.dest.id,
+                    "picking_id": picking.id,
+                }
+            )
+            self.env["stock.move.line"].create(
+                {
+                    "move_id": move.id,
+                    "picking_id": picking.id,
+                    "product_id": self.product_multi.id,
+                    "uom_id": self.product_multi.uom_id.id,
+                    "quantity": quant.quantity,
+                    "location_id": self.shelf.id,
+                    "location_dest_id": self.dest.id,
+                    "lot_id": quant.lot_id.id,
+                    "package_id": self.package.id,
+                    "result_package_id": self.package.id,
+                    "owner_id": self.alpha.id,
+                }
+            )
+        picking.action_confirm()
+        self.assertEqual(len(picking.move_ids), 2)
+        screen = self._screen(picking)
+        self._read(screen, self.package.name)
+        self.assertEqual(screen.package_id, self.package, screen.message)
+        self.assertFalse(screen._wms_whole_pallet_lot_quants())
+        self.assertNotEqual(screen.product_qty, 40, "la palette n'est pas proposée")

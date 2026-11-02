@@ -1013,6 +1013,12 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             )
             if product.uom_id.compare(on_pallet, reserved_lot) > 0:
                 return self.env["stock.quant"]
+        # L'écran guidé du transfert interne ne prend qu'un mouvement à la
+        # fois : une palette réservée sur plusieurs (un transfert fait à la
+        # main, un mouvement par lot) se prend lot par lot, comme avant
+        # (relecture du 2 novembre 2026, décision du pilote).
+        if self.picking_type_code == "internal" and len(reserved.move_id) > 1:
+            return self.env["stock.quant"]
         # Une palette dont un autre bon réserve une part n'est pas entière
         # pour celui-ci, comme au chemin à un lot.
         if (

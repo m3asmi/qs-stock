@@ -282,6 +282,87 @@ class TestInternalMultiLotScan(OutboundRequestCase):
         self.assertFalse(screen._wms_whole_pallet_lot_quants())
         self.assertNotEqual(screen.product_qty, 40, "la palette n'est pas proposée")
 
+    def test_a_pallet_off_the_guided_line_is_not_taken_whole(self):
+        """Une réorganisation, deux palettes du même article, un mouvement par
+        palette (``wms_reorg_plan``) : la palette scannée hors de la ligne
+        guidée ne se prend pas entière, l'écran ne traite que le mouvement de
+        cette ligne ; celle de la ligne guidée, oui (relecture du 2 novembre
+        2026, décision du pilote)."""
+        lot_c, lot_d = self.env["stock.lot"].create(
+            [
+                {"name": name, "product_id": self.product_multi.id}
+                for name in ("LOT-134-C", "LOT-134-D")
+            ]
+        )
+        second = self.env["stock.package"].create({"name": "PACK-134-PML2"})
+        self.env["stock.quant"].create(
+            [
+                {
+                    "product_id": self.product_multi.id,
+                    "location_id": self.shelf.id,
+                    "quantity": 10,
+                    "package_id": second.id,
+                    "lot_id": lot.id,
+                    "owner_id": self.alpha.id,
+                }
+                for lot in (lot_c, lot_d)
+            ]
+        )
+        picking = self._new_transfer()
+        for package in (self.package, second):
+            quants = package.quant_ids
+            self.env["stock.move"].create(
+                {
+                    "picking_id": picking.id,
+                    "product_id": self.product_multi.id,
+                    "uom_id": self.product_multi.uom_id.id,
+                    "product_uom_qty": sum(quants.mapped("quantity")),
+                    "location_id": self.shelf.id,
+                    "location_dest_id": self.dest.id,
+                    "move_line_ids": [
+                        Command.create(
+                            {
+                                "picking_id": picking.id,
+                                "quant_id": quant.id,
+                                "quantity": quant.quantity,
+                                "location_dest_id": self.dest.id,
+                                "result_package_id": package.id,
+                            }
+                        )
+                        for quant in quants
+                    ],
+                }
+            )
+        picking.action_confirm()
+        screen = self._screen(picking)
+        guided = screen.todo_line_id.stock_move_ids.move_line_ids.package_id
+        self.assertEqual(len(guided), 1, "la ligne guidée porte une palette")
+        off = (self.package | second) - guided
+        self._read(screen, off.name)
+        self.assertEqual(screen.package_id, off, screen.message)
+        self.assertFalse(screen._wms_whole_pallet_lot_quants())
+        self.assertNotEqual(
+            screen.product_qty,
+            sum(off.quant_ids.mapped("quantity")),
+            "la palette hors de la ligne guidée n'est pas proposée",
+        )
+
+    def test_a_destination_chosen_after_the_scan_is_kept(self):
+        """Sans verrou, le scan de la palette la pose comme destination, comme
+        ``stock_barcodes`` pour une palette d'un lot, et l'écran l'affiche ; un
+        autre colis choisi ensuite à la main la reconditionne : ses lots se
+        prennent un à un (relecture du 2 novembre 2026, décision du pilote)."""
+        picking = self._internal_transfer()
+        screen = self._screen(picking)
+        self._read(screen, self.package.name)
+        self.assertEqual(screen.package_id, self.package, screen.message)
+        self.assertEqual(screen.result_package_id, self.package)
+        self.assertTrue(screen._wms_whole_pallet_lot_quants())
+        screen.result_package_id = self.env["stock.package"].create(
+            {"name": "PACK-134-CHOISI"}
+        )
+        self.assertFalse(screen._wms_whole_pallet_lot_quants())
+
     def test_another_locked_destination_package_takes_the_pallet_lot_by_lot(self):
         """L'opérateur verrouille un autre colis de destination : il
         reconditionne, la palette ne part pas entière dans son colis ; ses lots

@@ -10,6 +10,10 @@ class TestAvailabilityHeld(BaseCommon):
     """The committed stock availability counts the stock of a lot on hold (pending
     or blocked) as held, not available: available = on hand - reserved - held."""
 
+    # The view is computed in SQL, the same for every reader: the tests set up stock,
+    # lots and decisions as the superuser, as test_hold_committed_lot does.
+    _test_user_groups = None
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()

@@ -287,7 +287,7 @@ $wms-scan-muted: #4a5058; // texte secondaire : 7,6:1 sur le gris clair
 
 // Au téléphone : 8 px au bord, 4 px entre les champs, l'icône d'un champ à
 // gauche de sa valeur, et des cibles de 48 px.
-@include media-breakpoint-down(md) {
+@media (max-width: 767.98px) {
     .o_form_view.wms_scan_dense .o_form_renderer {
         padding: $wms-scan-edge $wms-scan-edge 0 !important;
 

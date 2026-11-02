@@ -992,14 +992,27 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             )
         ):
             return self.env["stock.quant"]
-        # La réservation se lit à ses lignes : un lot de la palette sans la
-        # sienne n'est pas réservé.
+        # La réservation se lit à ses lignes : chaque lot de la palette doit y
+        # être réservé sur elle pour tout ce qu'elle en porte ; un lot sans la
+        # sienne, ou en partie seulement, n'est pas réservé (relecture du
+        # 2 novembre 2026).
         reserved = self.picking_id.move_line_ids.filtered(
             lambda line: line.package_id == self.package_id
             and line.state not in ("done", "cancel")
         )
-        if quants.lot_id - reserved.lot_id:
-            return self.env["stock.quant"]
+        for lot in quants.lot_id:
+            on_pallet = sum(
+                quants.filtered(lambda quant, lot=lot: quant.lot_id == lot).mapped(
+                    "quantity"
+                )
+            )
+            reserved_lot = sum(
+                reserved.filtered(lambda line, lot=lot: line.lot_id == lot).mapped(
+                    "quantity_product_uom"
+                )
+            )
+            if product.uom_id.compare(on_pallet, reserved_lot) > 0:
+                return self.env["stock.quant"]
         # Une palette dont un autre bon réserve une part n'est pas entière
         # pour celui-ci, comme au chemin à un lot.
         if (
@@ -1141,6 +1154,14 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         pris, et l'écran garde le message du refus."""
         move_lines_dic = {}
         refused = None
+        # Au transfert interne, la palette arrive entière dans son colis : ses
+        # lignes réservées l'ont pour destination (``action_add_entire_packs``),
+        # et l'écran d'une palette à plusieurs quants n'en pose aucune ; sans
+        # elle, la confirmation laissait ces lignes et en créait d'autres
+        # (relecture du 2 novembre 2026). Elle ne vaut que pour cette prise.
+        previous_destination = self.result_package_id
+        if self.picking_type_code == "internal" and not previous_destination:
+            self.result_package_id = self.package_id
         with self.env.cr.savepoint() as savepoint:
             for lot in quants.lot_id:
                 self.lot_id = lot
@@ -1157,6 +1178,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                     break
                 for line_id, qty in taken.items():
                     move_lines_dic[line_id] = move_lines_dic.get(line_id, 0.0) + qty
+        self.result_package_id = previous_destination
         if refused:
             self.message_type, self.message = refused
             return False

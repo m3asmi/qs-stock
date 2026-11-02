@@ -101,11 +101,8 @@ class TestInternalMultiLotScan(OutboundRequestCase):
         )
         pallet.state = "stored"
 
-    def _internal_transfer(self):
-        """Le transfert d'une palette tel que le transfert correctif le pose :
-        une ligne par lot, palette, propriétaire, faite avant la confirmation
-        (``wms_zone_derogation._wms_add_package_moves``)."""
-        picking = self.env["stock.picking"].create(
+    def _new_transfer(self):
+        return self.env["stock.picking"].create(
             {
                 "picking_type_id": self.picking_type_int.id,
                 "location_id": self.shelf.id,
@@ -113,11 +110,26 @@ class TestInternalMultiLotScan(OutboundRequestCase):
                 "owner_id": self.alpha.id,
             }
         )
-        quants = self.package.quant_ids
+
+    def _internal_transfer(self):
+        """Le transfert d'une palette tel que le transfert correctif le pose
+        (``wms_zone_derogation._wms_fill_corrective_pallet``) : l'outil d'Odoo
+        met la palette entière, une ligne réservée par lot, la palette en
+        source et en destination ; la demande se lit sur les lignes."""
+        picking = self._new_transfer()
+        picking.action_add_entire_packs(self.package.ids)
+        for move in picking.move_ids:
+            move.product_uom_qty = sum(move.move_line_ids.mapped("quantity"))
+        picking.action_confirm()
+        return picking
+
+    def _transfer_of_lines(self, lines):
+        """Un transfert dont chaque ligne réserve ``(quant, quantité)``."""
+        picking = self._new_transfer()
         move = self.env["stock.move"].create(
             {
                 "product_id": self.product_multi.id,
-                "product_uom_qty": 40,
+                "product_uom_qty": sum(qty for _quant, qty in lines),
                 "uom_id": self.product_multi.uom_id.id,
                 "location_id": self.shelf.id,
                 "location_dest_id": self.dest.id,
@@ -131,14 +143,14 @@ class TestInternalMultiLotScan(OutboundRequestCase):
                     "picking_id": picking.id,
                     "product_id": quant.product_id.id,
                     "uom_id": quant.product_id.uom_id.id,
-                    "quantity": quant.quantity,
+                    "quantity": qty,
                     "location_id": quant.location_id.id,
                     "location_dest_id": self.dest.id,
                     "lot_id": quant.lot_id.id,
                     "package_id": quant.package_id.id,
                     "owner_id": quant.owner_id.id,
                 }
-                for quant in quants
+                for quant, qty in lines
             ]
         )
         picking.action_confirm()
@@ -167,15 +179,23 @@ class TestInternalMultiLotScan(OutboundRequestCase):
         self.assertEqual(screen.product_qty, 40, "la palette entière est proposée")
         self._read(screen, self.dest.barcode)
         self.assertEqual(screen.location_dest_id, self.dest, screen.message)
+        reserved = picking.move_line_ids
         self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertEqual(picking.move_line_ids, reserved, "les lignes réservées servent")
         self.assertEqual(
             sorted(
-                (line.lot_id.name, line.package_id, line.location_dest_id, line.qty_picked)
+                (
+                    line.lot_id.name,
+                    line.package_id,
+                    line.result_package_id,
+                    line.location_dest_id,
+                    line.qty_picked,
+                )
                 for line in picking.move_line_ids
             ),
             [
-                ("LOT-134-A", self.package, self.dest, 20),
-                ("LOT-134-B", self.package, self.dest, 20),
+                ("LOT-134-A", self.package, self.package, self.dest, 20),
+                ("LOT-134-B", self.package, self.package, self.dest, 20),
             ],
         )
         picking.button_validate()
@@ -190,3 +210,30 @@ class TestInternalMultiLotScan(OutboundRequestCase):
                 ("LOT-134-B", self.dest, self.package, 20),
             ],
         )
+
+    def test_a_lot_partly_reserved_on_the_pallet_is_not_taken_whole(self):
+        """10 cartons du lot A réservés sur la palette, 10 autres en vrac : la
+        palette n'est pas prise entière, ses 20 cartons de A sortiraient hors
+        de la réservation (relecture du 2 novembre 2026)."""
+        loose_a = self.env["stock.quant"].create(
+            {
+                "product_id": self.product_multi.id,
+                "location_id": self.shelf.id,
+                "quantity": 10,
+                "lot_id": self.lot_a.id,
+                "owner_id": self.alpha.id,
+            }
+        )
+        on_pallet = self.package.quant_ids
+        picking = self._transfer_of_lines(
+            [
+                (on_pallet.filtered(lambda quant: quant.lot_id == self.lot_a), 10),
+                (on_pallet.filtered(lambda quant: quant.lot_id == self.lot_b), 20),
+                (loose_a, 10),
+            ]
+        )
+        screen = self._screen(picking)
+        self._read(screen, self.package.name)
+        self.assertEqual(screen.package_id, self.package, screen.message)
+        self.assertFalse(screen._wms_whole_pallet_lot_quants())
+        self.assertNotEqual(screen.product_qty, 40, "la palette n'est pas proposée")

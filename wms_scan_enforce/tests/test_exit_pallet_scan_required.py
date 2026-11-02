@@ -115,6 +115,40 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         screen.dummy_on_barcode_scanned()
         self.assertEqual(screen.package_id, pallet.package_id, screen.message)
 
+    def _scan_whole(self, screen, pallet):
+        """Une palette que la sortie prend entière : son scan la compte, sans
+        saisie ni « Enregistrer » (décision de Rachid du 2 novembre 2026)."""
+        package = pallet.package_id
+        screen._barcode_scanned = package.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertEqual(
+            self._scanned_qty(screen.picking_id, pallet),
+            pallet.carton_qty,
+            screen.message,
+        )
+        self.assertNotEqual(screen.package_id, package, "l'écran laisse la palette")
+        self.assertFalse(screen.product_qty)
+
+    def _partial_exit(self):
+        """Une sortie de 50 cartons sur P et Q (70) : aucune n'est prise entière,
+        chaque palette se saisit."""
+        picking = self._exit(50)
+        self.assertEqual(
+            picking.move_line_ids.package_id,
+            self.pallet_p.package_id | self.pallet_q.package_id,
+        )
+        return picking
+
+    def _scanned_qty(self, picking, pallet):
+        """Les cartons comptés de la palette (``qty_picked`` : ``quantity``
+        garde la réservation)."""
+        return sum(
+            line.qty_picked
+            for line in picking.move_line_ids
+            if line.package_id == pallet.package_id and line.barcode_scanned
+        )
+
     def _choose_by_hand(self, screen, pallet):
         """Passer en saisie manuelle et choisir la palette dans son champ."""
         screen.manual_entry = True
@@ -155,32 +189,40 @@ class TestExitPalletScanRequired(OutboundRequestCase):
             picking.button_validate()
         self.assertEqual(self.pallet_p.package_id.quant_ids.location_id, self.shelf)
 
-    def test_a_scanned_pallet_is_taken(self):
+    def test_a_scanned_whole_pallet_is_counted_at_its_scan(self):
         picking = self._outgoing_picking()
         screen = self._scan_screen(picking)
-        self._scan(screen, self.pallet_p)
-        self.assertTrue(self._confirm(screen, 40), screen.message)
+        self._scan_whole(screen, self.pallet_p)
         self.assertEqual(self._counted(picking)[self.pallet_p.package_id], (True, 40))
 
+    def test_a_scanned_partial_pallet_is_taken_with_its_quantity(self):
+        picking = self._partial_exit()
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_p)
+        self.assertFalse(screen.product_qty, "une palette entamée se saisit")
+        self.assertFalse(self._scanned_qty(picking, self.pallet_p))
+        self.assertTrue(self._confirm(screen, 10), screen.message)
+        self.assertEqual(self._scanned_qty(picking, self.pallet_p), 10)
+
     def test_another_pallet_chosen_after_a_scan_is_refused(self):
-        """P scannée, puis Q choisie à la main : le scan de P ne vaut pas pour
-        Q."""
+        """P scannée, et comptée entière, puis Q choisie à la main : le scan de
+        P ne vaut pas pour Q."""
         picking = self._outgoing_picking()
         screen = self._scan_screen(picking)
+        self._scan_whole(screen, self.pallet_p)
         before = self._counted(picking)
-        self._scan(screen, self.pallet_p)
         self._choose_by_hand(screen, self.pallet_q)
         self._assert_refused(picking, screen, self._confirm(screen, 30), before)
 
     def test_the_scanned_pallet_chosen_again_by_hand_is_taken(self):
-        """P scannée, puis P choisie de nouveau à la main : c'est la palette
-        lue, elle sort."""
-        picking = self._outgoing_picking()
+        """P scannée, entamée, puis P choisie de nouveau à la main : c'est la
+        palette lue, elle sort."""
+        picking = self._partial_exit()
         screen = self._scan_screen(picking)
         self._scan(screen, self.pallet_p)
         self._choose_by_hand(screen, self.pallet_p)
-        self.assertTrue(self._confirm(screen, 40), screen.message)
-        self.assertEqual(self._counted(picking)[self.pallet_p.package_id], (True, 40))
+        self.assertTrue(self._confirm(screen, 10), screen.message)
+        self.assertEqual(self._scanned_qty(picking, self.pallet_p), 10)
 
     def test_plus_n_with_a_pallet_chosen_by_hand_refuses(self):
         picking = self._outgoing_picking()

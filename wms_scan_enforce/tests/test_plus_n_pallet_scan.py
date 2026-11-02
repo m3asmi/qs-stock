@@ -148,17 +148,23 @@ class TestPlusNPalletScan(OutboundRequestCase):
 
     def test_plus_n_counts_only_the_scanned_pallet(self):
         """Deux palettes réservées, l'une scannée : « + N » ne compte qu'elle ;
-        l'autre reste à scanner."""
-        picking = self._outgoing_picking(70)
+        l'autre reste à scanner. 50 cartons sur 70 : aucune palette n'est prise
+        entière, le scan ne compte rien (décision de Rachid du 2 novembre
+        2026) ; « + N » compte alors les 40 cartons de P, pas les seuls 20 que
+        la réservation y avait mis."""
+        picking = self._outgoing_picking(50)
         package_p = self.pallet_p.package_id
         package_q = self.pallet_q.package_id
         self.assertEqual(set(picking.move_line_ids.package_id), {package_p, package_q})
         screen = self._scan_screen(picking)
         self._scan(screen, self.pallet_p)
+        self.assertFalse(screen.product_qty, "une palette entamée n'est pas comptée")
+        self.assertFalse(self._counted_quantities(picking))
         self._plus_n(screen)
-        counted = self._counted(picking)
-        self.assertEqual(counted[package_p], (True, 40))
-        self.assertEqual(counted[package_q], (False, 0))
+        scanned = picking.move_line_ids.filtered("barcode_scanned")
+        self.assertEqual(scanned.package_id, package_p)
+        self.assertEqual(sum(scanned.mapped("qty_picked")), 40)
+        self.assertEqual(self._counted(picking)[package_q], (False, 0))
         # Validée, la sortie laisse Q en reliquat : sa palette reste en rayon
         res = picking.button_validate()
         Form(
@@ -168,16 +174,31 @@ class TestPlusNPalletScan(OutboundRequestCase):
         self.assertNotIn(self.shelf, package_p.quant_ids.location_id)
         self.assertEqual(package_q.quant_ids.location_id, self.shelf)
         self.assertEqual(sum(package_q.quant_ids.mapped("quantity")), 30)
-        self.assertEqual(picking.backorder_ids.move_ids.product_uom_qty, 30)
+        self.assertEqual(picking.backorder_ids.move_ids.product_uom_qty, 10)
 
     def test_plus_n_again_on_a_counted_pallet_refuses(self):
         """La palette de l'écran déjà comptée, l'autre en attente : un second
         « + N » n'a plus rien à compter et refuse, sans rien changer."""
-        picking = self._outgoing_picking(70)
+        picking = self._outgoing_picking(50)
         screen = self._scan_screen(picking)
         self._scan(screen, self.pallet_p)
         self.assertIsNone(self._plus_n(screen))
         counted = self._counted(picking)
+        self.assertEqual(self._plus_n(screen), REFUSAL)
+        self.assertEqual(self._counted(picking), counted)
+
+    def test_plus_n_after_a_whole_pallet_counted_at_its_scan_refuses(self):
+        """70 cartons : P, prise entière, est comptée dès son scan et quitte
+        l'écran (décision de Rachid du 2 novembre 2026) ; « + N » n'a plus de
+        palette lue et refuse, sans rien compter de Q."""
+        picking = self._outgoing_picking(70)
+        screen = self._scan_screen(picking)
+        screen._barcode_scanned = self.pallet_p.package_id.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        counted = self._counted(picking)
+        self.assertEqual(counted[self.pallet_p.package_id], (True, 40), screen.message)
+        self.assertFalse(screen.package_id)
         self.assertEqual(self._plus_n(screen), REFUSAL)
         self.assertEqual(self._counted(picking), counted)
 

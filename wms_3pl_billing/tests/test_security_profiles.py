@@ -233,10 +233,13 @@ class TestSecurityProfiles(TransactionCase):
         Snapshot.with_user(self.users["finance"]).action_wms_regenerate_monthly_snapshot(
             "2026-01-31"
         )
-        with self.assertRaises(AccessError):
+        with self.assertRaises(AccessError) as refusal:
             Snapshot.with_user(self.users["commercial"]).action_wms_regenerate_monthly_snapshot(
                 "2026-01-31"
             )
+        # Le refus nomme aussi la facturation, qui a ce droit (lead, 02/11).
+        self.assertIn("gestionnaire de stock", str(refusal.exception))
+        self.assertIn("administrateur de facturation", str(refusal.exception))
         action = self.env.ref("wms_stock_snapshot.action_wms_snapshot_regenerate_server")
         self.assertIn(self.env.ref("wms_3pl_billing.group_resp_admin"), action.group_ids)
 

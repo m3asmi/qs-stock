@@ -1043,6 +1043,24 @@ class TestWmsMonthlySnapshotImmutability(SnapshotFixtureMixin, TransactionCase):
         with self.assertRaises(AccessError):
             self.Snapshot.with_user(plain).action_wms_regenerate_monthly_snapshot(day)
 
+    def test_the_refusal_names_who_may_resume(self):
+        plain = self.env["res.users"].create(
+            {
+                "name": "Magasinier refusé",
+                "login": "magasinier_refuse",
+                "group_ids": [(6, 0, [self.env.ref("stock.group_stock_user").id])],
+            }
+        )
+        with self.assertRaises(AccessError) as refusal:
+            self.Snapshot.with_user(plain).action_wms_regenerate_monthly_snapshot(
+                fields.Date.today()
+            )
+        self.assertEqual(
+            str(refusal.exception),
+            self.Snapshot._wms_regenerate_refusal_message(),
+        )
+        self.assertIn("gestionnaire de stock", str(refusal.exception))
+
     def test_the_capability_is_not_reachable_by_hand(self):
         """Poser la clé dans le contexte à la main ne déverrouille rien."""
         row = self._row()

@@ -96,6 +96,27 @@ MEASURE = """
             || pack.scrollWidth > pack.clientWidth + 1) {
         faults.push("package name cut: " + (pack ? packName : "absent"));
     }
+    // La case de quantité n'est couverte par rien, la barre collée du bas
+    // comprise : son point central est la case elle-même, sans défiler.
+    const quantity = find("[name='product_qty'] input");
+    if (quantity) {
+        const box = quantity.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2,
+            box.top + box.height / 2);
+        if (hit !== quantity) {
+            faults.push("quantity covered at " + Math.round(box.top) + "+"
+                + Math.round(box.height) + " by " + (hit ? hit.className : "nothing")
+                + " [" + [...screen.querySelectorAll(".barcode-info, .o_cell")]
+                    .filter(visible).map((node) => {
+                        const place = node.getBoundingClientRect();
+                        const named = node.querySelector("[name]");
+                        return (named ? named.getAttribute("name") : node.className)
+                            + "@" + Math.round(place.top) + "+" + Math.round(place.height);
+                    }).join("; ") + "]");
+        }
+    } else {
+        faults.push("quantity absent");
+    }
     if (phone) {
         // Lot, quantité et barre du bas dans l'écran, sans défiler.
         const places = {
@@ -298,8 +319,9 @@ class TestScanScreenDense360(ScanScreenDenseCase):
 
     def test_lot_quantity_and_bar_fit_a_small_phone(self):
         """À 360 px : lot, quantité et barre sans défiler, cibles de 48 px,
-        contraste de 4,5:1, bande sous 130 px, nom du colis entier ; le
-        transfert, le client et le colis pris ouvrent leur fiche."""
+        contraste de 4,5:1, bande sous 130 px, nom du colis entier, quantité
+        que la barre ne couvre pas ; le transfert, le client et le colis pris
+        ouvrent leur fiche."""
         self._assert_dense(phone=True, opens=True)
 
 
@@ -332,6 +354,6 @@ class TestScanScreenDensePc(ScanScreenDenseCase):
 
     def test_nothing_breaks_on_a_pc(self):
         """Au-dessus de 768 px : pas de défilement de côté, contraste de 4,5:1,
-        nom du colis entier ; le transfert, le client et le colis pris ouvrent
-        leur fiche."""
+        nom du colis entier, quantité que la barre ne couvre pas ; le
+        transfert, le client et le colis pris ouvrent leur fiche."""
         self._assert_dense(phone=False, opens=True)

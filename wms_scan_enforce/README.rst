@@ -146,6 +146,32 @@ relocation, dont l'écran lit aussi la palette. Aucune option de
 base installée reçoit ces noms par la migration 20.0.2.5.0, qui garde aussi un
 nom changé à la main.
 
+Au transfert interne (transfert correctif, réorganisation, levée de
+quarantaine), une palette à plusieurs lots se déplace entière : palette, puis
+destination, puis confirmation, chaque lot sur sa ligne réservée, la palette
+dans son colis (ligne 134 de la liste MKZ). Sans cadenas, son scan la pose
+comme colis de destination quand elle part entière.
+
+Limites
+-------
+
+La palette ne se prend entière au transfert interne que si le scan correspond
+exactement à ses lignes réservées : un seul mouvement, celui de la ligne
+guidée, chaque ligne avec la palette pour colis de destination, et la
+destination de l'écran vide ou la palette elle-même. Dans tout autre cas,
+l'écran revient au comportement d'avant : ses lots se prennent un à un, le
+lot saisi à la main. Deux cas en sont exclus par décision du pilote du
+2 novembre 2026 :
+
+- un transfert fait à la main avec un mouvement par lot (l'écran guidé ne
+  traite qu'un mouvement à la fois) ; aucun flux de ce dépôt n'en crée ;
+- dans une réorganisation de plusieurs palettes du même article, une palette
+  scannée hors de la ligne guidée : scanner celle que l'écran guide.
+
+Un autre colis de destination, verrouillé ou choisi, reconditionne la palette :
+ses lots se prennent un à un. Une palette dont un lot n'est réservé qu'en
+partie sur elle n'est prise entière ni au transfert interne ni à la sortie.
+
 Configuration
 -------------
 

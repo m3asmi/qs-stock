@@ -108,7 +108,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
     # ------------------------------------------------------------------
     # Le circuit
     # ------------------------------------------------------------------
-    def _announced_reception(self, rows=None):
+    def _announced_reception(self, rows=None, confirm=True):
         rows = rows or [
             HEADER,
             [
@@ -125,7 +125,8 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
                 "barcode_option_group_id": self.env.ref(RECEPTION_PUTAWAY_GROUP).id,
             }
         )
-        picking.action_confirm()
+        if confirm:
+            picking.action_confirm()
         pallet = listing.line_ids.pallet_id
         self.assertEqual(len(pallet), 1)
         self.assertTrue(pallet.package_id, "le listing donne son colis à la palette")
@@ -898,3 +899,73 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self.assertEqual(picking.state, "done")
         self.assertEqual(pallet.package_id.location_id, self.bin)
         self.assertEqual(pallet.package_id.quant_ids.quantity, 10)
+
+    # ------------------------------------------------------------------
+    # Cas joués sans fiche jusqu'au 3 novembre 2026, repris sur une
+    # réception contrôlée : wms_scan_enforce dépend désormais de
+    # wms_reception_control, et une réception 3PL a toujours sa fiche.
+    # ------------------------------------------------------------------
+    def _scanned_line(self, picking):
+        line = picking.move_line_ids.filtered("wms_scan_package_id")
+        self.assertEqual(len(line), 1)
+        return line
+
+    def test_pallet_with_its_location_typed_by_hand_is_refused(self):
+        """La palette scannée, l'emplacement saisi à la main : refusé."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        screen = self._screen(picking)
+        self._read_pallet(screen, pallet)
+        screen.manual_entry = True
+        screen.location_dest_id = self.bin
+        screen.product_qty = 60
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertTrue(picking.move_line_ids.filtered("qty_picked"))
+        self.assertFalse(picking.move_line_ids.wms_scan_location_dest_id)
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            self._validate(picking)
+        self.assertNotEqual(picking.state, "done")
+
+    def test_scanned_goods_put_into_another_pallet_are_refused(self):
+        """Après le scan, la ligne passe sur un autre colis : la palette de
+        la fiche n'a plus de ligne scannée."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        self._scan(picking, pallet, self.bin)
+        other = self.env["stock.package"].create({"name": "PAL-CTL-AUTRE"})
+        self._scanned_line(picking).result_package_id = other
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            self._validate(picking)
+        self.assertNotEqual(picking.state, "done")
+
+    def test_scanned_line_without_destination_pallet_is_refused(self):
+        """Après le scan, la ligne perd sa palette de destination : rien ne
+        dit plus ce qui a été rangé."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        self._scan(picking, pallet, self.bin)
+        self._scanned_line(picking).result_package_id = False
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            self._validate(picking)
+        self.assertNotEqual(picking.state, "done")
+
+    def test_draft_reception_without_lines_is_refused(self):
+        """Laissée en brouillon, sans ligne : la validation la prépare
+        d'après sa fiche, puis la garde juge les lignes nées ainsi."""
+        picking, _pallet = self._announced_reception(confirm=False)
+        self.assertEqual(picking.state, "draft")
+        self.assertFalse(picking.move_line_ids)
+        self._control(picking, self.bin)
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            self._validate(picking)
+        self.assertNotEqual(picking.state, "done")
+
+    def test_unarmed_type_validates_a_controlled_reception_without_scan(self):
+        """« Scan bloquant » décoché : la réception contrôlée se valide sans
+        scan."""
+        picking, pallet = self._announced_reception()
+        picking.picking_type_id.wms_scan_required = False
+        self._control(picking, self.bin)
+        self.assertIs(self._validate(picking), True)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(pallet.package_id.location_id, self.bin)

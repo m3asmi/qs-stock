@@ -8,6 +8,9 @@ sortaient de l'écran (y = 817 et 974 sur 740), dix-sept cibles faisaient moins
 de 48 px, la bande violette prenait 203 px et le nom du colis était coupé.
 Seul le rendu du client web le montre : ces tests mesurent dans un navigateur,
 sur une sortie dont l'article, le lot et un message de refus sont posés.
+En saisie manuelle, le bouton qui ouvre le colis choisi faisait 24 × 48 px à
+360 et 412 px (rejeu du 3 novembre 2026) : elle est mesurée aussi, hors place
+de la quantité.
 """
 
 from odoo.fields import Command
@@ -17,6 +20,9 @@ MEASURE = """
 (async () => {
     const phone = %(phone)s;
     const opens = %(opens)s;
+    // En saisie manuelle, l'écran est plus long : la place de la quantité
+    // n'y est pas mesurée (rejeu du 3 novembre 2026, signalé à part).
+    const manual = %(manual)s;
     const env = odoo.__WOWL_DEBUG__.root.env;
     const action = await env.services.orm.call(
         "stock.picking", "action_barcode_scan", [[%(picking_id)d]]
@@ -24,7 +30,7 @@ MEASURE = """
     await env.services.orm.write(
         "wiz.stock.barcodes.read.picking", [action.res_id],
         {product_id: %(product_id)d, lot_id: %(lot_id)d, package_id: %(package_id)d,
-         message_type: "more_match",
+         manual_entry: manual, message_type: "more_match",
          message: "%(package_name)s (Code-barres introuvable avec les valeurs sur cet écran)"}
     );
     await env.services.action.doAction(action);
@@ -123,7 +129,9 @@ MEASURE = """
     // La case de quantité n'est couverte par rien, la barre collée du bas
     // comprise : son point central est la case elle-même, sans défiler.
     const quantity = find("[name='product_qty'] input");
-    if (quantity) {
+    if (manual) {
+        // Non mesurée en saisie manuelle.
+    } else if (quantity) {
         const box = quantity.getBoundingClientRect();
         const hit = document.elementFromPoint(box.left + box.width / 2,
             box.top + box.height / 2);
@@ -148,7 +156,7 @@ MEASURE = """
             quantity: "[name='product_qty'] input",
             bar: ".oe_stock_barcodes_bottombar",
         };
-        for (const [label, selector] of Object.entries(places)) {
+        for (const [label, selector] of Object.entries(manual ? {} : places)) {
             const element = find(selector);
             const box = element && visible(element) && element.getBoundingClientRect();
             if (!box || box.top < 0 || box.bottom > innerHeight) {
@@ -319,13 +327,14 @@ class ScanScreenDenseCase(HttpCase):
             }
         )
 
-    def _assert_dense(self, phone, opens=False):
+    def _assert_dense(self, phone, opens=False, manual=False):
         self.browser_js(
             "/odoo",
             MEASURE
             % {
                 "phone": "true" if phone else "false",
                 "opens": "true" if opens else "false",
+                "manual": "true" if manual else "false",
                 "picking_id": self.picking.id,
                 "product_id": self.product.id,
                 "lot_id": self.lot.id,
@@ -359,6 +368,26 @@ class TestScanScreenDense412(ScanScreenDenseCase):
         self.picking.partner_id.name = "A"
         self.package.name = "P1"
         self._assert_dense(phone=True, opens=True)
+
+
+@tagged("post_install", "-at_install", "wms_scan_enforce")
+class TestScanScreenDenseManual360(ScanScreenDenseCase):
+    browser_size = "360x740"
+
+    def test_manual_entry_with_a_package_fits_a_small_phone(self):
+        """À 360 px, en saisie manuelle avec un colis choisi, les mêmes
+        mesures hors place de la quantité : aucune cible sous 48 px, le
+        bouton qui ouvre le colis compris."""
+        self._assert_dense(phone=True, manual=True)
+
+
+@tagged("post_install", "-at_install", "wms_scan_enforce")
+class TestScanScreenDenseManual412(ScanScreenDenseCase):
+    browser_size = "412x839"
+
+    def test_manual_entry_with_a_package_fits_a_phone(self):
+        """Les mêmes mesures en saisie manuelle à 412 px."""
+        self._assert_dense(phone=True, manual=True)
 
 
 @tagged("post_install", "-at_install", "wms_scan_enforce")

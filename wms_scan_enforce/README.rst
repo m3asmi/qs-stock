@@ -26,7 +26,10 @@ n'a rien à compter (pas de palette lue, palette déjà comptée), il refuse et 
 compte rien ; une palette réservée ne sort plus sans avoir été lue (sonde du
 29 octobre 2026). Il compte toute la palette lue, même quand la réservation
 n'en mettait qu'une partie sur la sortie : une palette entière part entière
-(règle de Rachid du 2 novembre 2026). Ailleurs, il compte comme dans
+(règle de Rachid du 2 novembre 2026 ; test
+``test_plus_n_counts_only_the_scanned_pallet`` de
+``tests/test_plus_n_pallet_scan.py`` : 40 cartons comptés sur une palette où la
+réservation n'en mettait que 20). Ailleurs, il compte comme dans
 ``stock_barcodes``.
 
 Sur la même sortie, une palette ne sort que lue d'un code, comme au rangement

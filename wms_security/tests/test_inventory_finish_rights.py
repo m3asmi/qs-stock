@@ -8,6 +8,18 @@ from odoo.tests.common import TransactionCase, new_test_user
 
 
 class TestInventoryFinishRights(TransactionCase):
+    # Avec qs_stock_inventory_variance, le pont wms_inventory_variance_bridge
+    # applique les comptages dans la campagne du socle : ces cas y tournent par
+    # sa sous-classe, et ici sans lui (passage inverse de la porte de test).
+    skip_under_bridge = True
+
+    def setUp(self):
+        super().setUp()
+        if self.skip_under_bridge and self.env["ir.module.module"].search_count(
+            [("name", "=", "wms_inventory_variance_bridge"), ("state", "=", "installed")]
+        ):
+            self.skipTest("wms_inventory_variance_bridge est installé")
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -67,9 +79,11 @@ class TestInventoryFinishRights(TransactionCase):
         cls.adjustment.action_state_to_in_progress()
 
     def _counted(self, quantity):
-        quant = self.quant.with_user(self.storekeeper).with_context(inventory_mode=True)
-        quant.inventory_quantity = quantity
+        self._count(self.quant.with_user(self.storekeeper), quantity)
         self.assertTrue(self.quant.inventory_quantity_set)
+
+    def _count(self, quant, quantity):
+        quant.with_context(inventory_mode=True).inventory_quantity = quantity
 
     def test_the_adjustment_holds_the_quant(self):
         self.assertEqual(self.adjustment.state, "in_progress")
@@ -158,7 +172,7 @@ class TestInventoryFinishRights(TransactionCase):
         self.adjustment.action_state_to_in_progress()
         self.assertEqual(self.adjustment.stock_quant_ids, self.quant | owner_quant)
         self._counted(7)
-        owner_quant.with_context(inventory_mode=True).inventory_quantity = 4
+        self._count(owner_quant, 4)
         self.adjustment.with_user(self.manager).action_state_to_done()
         self.assertEqual(self.adjustment.state, "done")
         self.assertEqual(self.quant.quantity, 7)

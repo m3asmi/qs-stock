@@ -350,8 +350,12 @@ $wms-scan-muted: #4a5058; // texte secondaire : 7,6:1 sur le gris clair
             padding: 0 $wms-scan-edge !important;
         }
 
+        // L'en-tête de la quantité est une rangée de grille, aux marges de
+        // côté négatives que les groupes, sans leur retrait, ne compensent
+        // plus : sans marge, il tient dans sa case et le volet de scan ne
+        // défile pas sur le côté (7 px à 360 et 412 px avant).
         [name="option_qty_header"] {
-            margin-top: 0 !important;
+            margin: 0 !important;
         }
 
         // Les trois boutons de la ligne à faire (reliquat, attente) sur une

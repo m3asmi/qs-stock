@@ -96,6 +96,30 @@ MEASURE = """
             || pack.scrollWidth > pack.clientWidth + 1) {
         faults.push("package name cut: " + (pack ? packName : "absent"));
     }
+    // Le colis pris seul sur sa ligne, son icône à côté ; la destination et
+    // ses boutons sur la ligne suivante. Sous 768 px, la règle du cœur qui
+    // défait tout titre h5 d'une case de formulaire laissait un nom court à
+    // côté des boutons (rejeu du 3 novembre 2026, PAL-00008).
+    const packRow = find(".wms_scan_pack_row");
+    const source = find(".wms_scan_pack_source");
+    if (packRow && source && visible(source)) {
+        const own = source.getBoundingClientRect();
+        const beside = [...packRow.children].filter((child) => child !== source
+            && visible(child) && !child.matches("strong, .oe_span_small_icon")
+            && child.getBoundingClientRect().top < own.bottom - 1);
+        if (beside.length) {
+            faults.push("package not alone on its line: " + beside.map((child) =>
+                child.getAttribute("name") || child.className).join("; "));
+        }
+        const icon = [...packRow.children].find((child) =>
+            child.matches(".oe_span_small_icon") && visible(child));
+        const mark = icon && icon.getBoundingClientRect();
+        if (mark && (own.left < mark.right || own.top >= mark.bottom)) {
+            faults.push("package icon not beside its name");
+        }
+    } else {
+        faults.push("package row absent");
+    }
     // La case de quantité n'est couverte par rien, la barre collée du bas
     // comprise : son point central est la case elle-même, sans défiler.
     const quantity = find("[name='product_qty'] input");

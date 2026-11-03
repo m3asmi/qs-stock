@@ -224,9 +224,12 @@
             <xpath expr="//group[@name='quant_package']/div" position="attributes">
                 <attribute name="class" add="wms_scan_pack_row" separator=" "/>
             </xpath>
-            <!-- Sans h5 : sous 768 px, la règle du cœur qui défait tout titre
-                 d'une case de formulaire (all: unset) battait la règle de la
-                 ligne du colis ; wms_scan_pack_source garde le titre au PC. -->
+            <!-- Sans h5 pour les deux colis : sous 768 px, la règle du cœur qui
+                 défait tout titre d'une case de formulaire (all: unset) battait
+                 la règle de la ligne du colis ; en saisie manuelle, la
+                 destination prenait la largeur de sa case de saisie et poussait
+                 la quantité sous la barre du bas (3 novembre 2026). Leurs
+                 classes gardent le titre au PC. -->
             <xpath expr="//group[@name='quant_package']//field[@name='package_id']" position="attributes">
                 <attribute name="style"/>
                 <attribute name="class" add="wms_scan_pack_source" remove="h5" separator=" "/>
@@ -234,7 +237,7 @@
             </xpath>
             <xpath expr="//group[@name='quant_package']//field[@name='result_package_id']" position="attributes">
                 <attribute name="style"/>
-                <attribute name="class" add="wms_scan_pack_result" separator=" "/>
+                <attribute name="class" add="wms_scan_pack_result" remove="h5" separator=" "/>
             </xpath>
         </field>
     </record>

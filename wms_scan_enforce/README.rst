@@ -174,8 +174,12 @@ changent. Héritage de vue et feuille de style de ce module :
 Le colis pris perd la classe ``h5`` de ``stock_barcodes`` (rejeu du 3 novembre
 2026, PAL-00008) : sous 768 px, le cœur défait tout titre d'une case de
 formulaire (``all: unset``), ce qui battait la règle de la ligne du colis et
-laissait un nom court à côté des boutons. Au PC, la classe
-``wms_scan_pack_source`` lui rend l'allure du titre. La largeur du colis compte
+laissait un nom court à côté des boutons. Le colis de destination la perd
+aussi : en saisie manuelle, il prenait la largeur de sa case de saisie, ses
+boutons passaient sur une troisième rangée et la quantité sous la barre du bas
+à 360 px (3 novembre 2026). Au PC, les classes ``wms_scan_pack_source`` et
+``wms_scan_pack_result`` leur rendent l'allure du titre. Un nom long de l'un ou de
+l'autre passe à la ligne au lieu de finir en points. La largeur du colis compte
 la marge de 1 % que ``stock_barcodes`` pose devant lui : son icône reste à sa
 gauche au téléphone.
 

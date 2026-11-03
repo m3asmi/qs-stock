@@ -9,8 +9,9 @@ de 48 px, la bande violette prenait 203 px et le nom du colis était coupé.
 Seul le rendu du client web le montre : ces tests mesurent dans un navigateur,
 sur une sortie dont l'article, le lot et un message de refus sont posés.
 En saisie manuelle, le bouton qui ouvre le colis choisi faisait 24 × 48 px à
-360 et 412 px (rejeu du 3 novembre 2026) : elle est mesurée aussi, hors place
-de la quantité.
+360 et 412 px (rejeu du 3 novembre 2026), et à 360 px la quantité passait sous
+la barre du bas et hors de l'écran (y = 701 sur 740) : elle est mesurée aussi,
+avec les mêmes mesures.
 """
 
 from odoo.fields import Command
@@ -20,8 +21,7 @@ MEASURE = """
 (async () => {
     const phone = %(phone)s;
     const opens = %(opens)s;
-    // En saisie manuelle, l'écran est plus long : la place de la quantité
-    // n'y est pas mesurée (rejeu du 3 novembre 2026, signalé à part).
+    // La saisie manuelle rend le colis, l'article et le lot modifiables.
     const manual = %(manual)s;
     const env = odoo.__WOWL_DEBUG__.root.env;
     const action = await env.services.orm.call(
@@ -30,6 +30,7 @@ MEASURE = """
     await env.services.orm.write(
         "wiz.stock.barcodes.read.picking", [action.res_id],
         {product_id: %(product_id)d, lot_id: %(lot_id)d, package_id: %(package_id)d,
+         result_package_id: %(result_package_id)s,
          manual_entry: manual, message_type: "more_match",
          message: "%(package_name)s (Code-barres introuvable avec les valeurs sur cet écran)"}
     );
@@ -102,6 +103,18 @@ MEASURE = """
             || pack.scrollWidth > pack.clientWidth + 1) {
         faults.push("package name cut: " + (pack ? packName : "absent"));
     }
+    // Le nom du colis de destination se lit en entier lui aussi : sans le
+    // titre h5, sa case partage sa ligne avec ses trois boutons.
+    const destinationName = "%(result_package_name)s";
+    if (destinationName) {
+        const destination = find(".wms_scan_pack_result input, .wms_scan_pack_result a, "
+            + ".wms_scan_pack_result span");
+        const shown = destination && (destination.value || destination.textContent.trim());
+        if (!destination || !visible(destination) || shown !== destinationName
+                || destination.scrollWidth > destination.clientWidth + 1) {
+            faults.push("destination name cut: " + (destination ? shown : "absent"));
+        }
+    }
     // Le colis pris seul sur sa ligne, son icône à côté ; la destination et
     // ses boutons sur la ligne suivante. Sous 768 px, la règle du cœur qui
     // défait tout titre h5 d'une case de formulaire laissait un nom court à
@@ -129,9 +142,7 @@ MEASURE = """
     // La case de quantité n'est couverte par rien, la barre collée du bas
     // comprise : son point central est la case elle-même, sans défiler.
     const quantity = find("[name='product_qty'] input");
-    if (manual) {
-        // Non mesurée en saisie manuelle.
-    } else if (quantity) {
+    if (quantity) {
         const box = quantity.getBoundingClientRect();
         const hit = document.elementFromPoint(box.left + box.width / 2,
             box.top + box.height / 2);
@@ -156,7 +167,7 @@ MEASURE = """
             quantity: "[name='product_qty'] input",
             bar: ".oe_stock_barcodes_bottombar",
         };
-        for (const [label, selector] of Object.entries(manual ? {} : places)) {
+        for (const [label, selector] of Object.entries(places)) {
             const element = find(selector);
             const box = element && visible(element) && element.getBoundingClientRect();
             if (!box || box.top < 0 || box.bottom > innerHeight) {
@@ -327,7 +338,7 @@ class ScanScreenDenseCase(HttpCase):
             }
         )
 
-    def _assert_dense(self, phone, opens=False, manual=False):
+    def _assert_dense(self, phone, opens=False, manual=False, result_package=None):
         self.browser_js(
             "/odoo",
             MEASURE
@@ -340,6 +351,8 @@ class ScanScreenDenseCase(HttpCase):
                 "lot_id": self.lot.id,
                 "package_id": self.package.id,
                 "package_name": self.package.name,
+                "result_package_id": result_package.id if result_package else "false",
+                "result_package_name": result_package.name if result_package else "",
             },
             ready="odoo.isReady",
             login="admin",
@@ -376,8 +389,9 @@ class TestScanScreenDenseManual360(ScanScreenDenseCase):
 
     def test_manual_entry_with_a_package_fits_a_small_phone(self):
         """À 360 px, en saisie manuelle avec un colis choisi, les mêmes
-        mesures hors place de la quantité : aucune cible sous 48 px, le
-        bouton qui ouvre le colis compris."""
+        mesures : lot, quantité et barre sans défiler, quantité que la barre
+        ne couvre pas, aucune cible sous 48 px, le bouton qui ouvre le colis
+        compris."""
         self._assert_dense(phone=True, manual=True)
 
 
@@ -399,6 +413,20 @@ class TestScanScreenDenseLongPackage(ScanScreenDenseCase):
         entier, sans défilement de côté ni texte sous 4,5:1."""
         self.package.name = "PALETTE-SOURCE/2026/CHAMBRE-FROIDE-A/RANGEE-12/000003"
         self._assert_dense(phone=False)
+
+
+@tagged("post_install", "-at_install", "wms_scan_enforce")
+class TestScanScreenDenseLongDestination(ScanScreenDenseCase):
+    browser_size = "360x740"
+
+    def test_a_long_destination_name_reads_whole_on_a_phone(self):
+        """À 360 px, un colis de destination au nom long se lit en entier, sans
+        défilement de côté : sans le titre h5, sa case partage sa ligne avec
+        ses trois boutons, et le cœur tronque un nom en lecture seule."""
+        destination = self.env["stock.package"].create(
+            {"name": "PAL-DEST-QUAI2-CHAMBRE1-20261103-00042"}
+        )
+        self._assert_dense(phone=False, result_package=destination)
 
 
 @tagged("post_install", "-at_install", "wms_scan_enforce")

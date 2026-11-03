@@ -167,7 +167,10 @@ pris a sa propre ligne et son nom entier, à la ligne s'il est long ; la
 destination et ses boutons suivent. Le transfert, le client et le colis pris
 restent des liens qui ouvrent leur fiche, de 48 px au moins au téléphone, même
 pour un nom court ; en saisie manuelle, le bouton qui ouvre le colis choisi fait
-aussi 48 px de large (24 px avant, rejeu du 3 novembre 2026). Au-dessus de 768 px, seules la bande, le bloc colis et la barre collée
+aussi 48 px de large (24 px avant, rejeu du 3 novembre 2026). Le volet de scan
+ne défile pas sur le côté, avant tout article, avec un article posé et sa
+quantité à saisir, et en saisie manuelle (7 px avant, rejeu du 3 novembre 2026).
+Au-dessus de 768 px, seules la bande, le bloc colis et la barre collée
 changent. Héritage de vue et feuille de style de ce module :
 ``stock_barcodes`` n'est pas modifié.
 

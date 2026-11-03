@@ -11,7 +11,10 @@ sur une sortie dont l'article, le lot et un message de refus sont posés.
 En saisie manuelle, le bouton qui ouvre le colis choisi faisait 24 × 48 px à
 360 et 412 px (rejeu du 3 novembre 2026), et à 360 px la quantité passait sous
 la barre du bas et hors de l'écran (y = 701 sur 740) : elle est mesurée aussi,
-avec les mêmes mesures.
+avec les mêmes mesures. Avec un article posé et sa quantité à saisir, le volet
+de scan défilait de 7 px sur le côté à 360 et 412 px (rejeu 6 du 3 novembre
+2026) : le volet entier est mesuré dans les trois états de l'écran, avant tout
+article, avec un article posé et sa quantité à saisir, et en saisie manuelle.
 """
 
 from odoo.fields import Command
@@ -273,6 +276,78 @@ MEASURE = """
 })().catch((error) => console.error(error.message));
 """
 
+PANE = """
+(async () => {
+    const env = odoo.__WOWL_DEBUG__.root.env;
+    const find = (selector) => document.querySelector(selector);
+    const shown = (element) => {
+        const box = element.getBoundingClientRect();
+        return box.width > 0 && box.height > 0;
+    };
+    const CARD = ".oe_stock_barcordes_content [name='todo_line_display_ids'] "
+        + ".o_kanban_record:not(.o_kanban_ghost)";
+    const states = {
+        "before any product": {},
+        "quantity to enter": {product_id: %(product_id)d},
+        "manual entry": {product_id: %(product_id)d, manual_entry: true},
+    };
+    const faults = [];
+    let previous = null;
+    for (const [state, values] of Object.entries(states)) {
+        const action = await env.services.orm.call(
+            "stock.picking", "action_barcode_scan", [[%(picking_id)d]]
+        );
+        if (Object.keys(values).length) {
+            await env.services.orm.write(
+                "wiz.stock.barcodes.read.picking", [action.res_id], values
+            );
+        }
+        await env.services.action.doAction(action);
+        // La case de quantité paraît dès qu'un article est posé.
+        const product = "product_id" in values;
+        const ready = () => find(".oe_stock_barcordes_content") !== previous && find(CARD)
+            && (!product || find("[name='product_qty'] input"));
+        const deadline = Date.now() + 20000;
+        while (!ready() && Date.now() < deadline) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        const pane = find(".oe_stock_barcordes_content");
+        previous = pane;
+        if (!pane || !find(CARD)) {
+            faults.push(state + ": todo card absent");
+            continue;
+        }
+        if (product && !find("[name='product_qty'] input")) {
+            faults.push(state + ": quantity box absent");
+            continue;
+        }
+        if (pane.scrollWidth > pane.clientWidth) {
+            faults.push(state + ": pane holds " + pane.scrollWidth + " px in "
+                + pane.clientWidth + " px");
+        }
+        // Chaque rangée tient dans le volet : rien ne passe sa boîte, d'un
+        // côté ni de l'autre.
+        const outer = pane.getBoundingClientRect();
+        const left = outer.left + pane.clientLeft;
+        const right = left + pane.clientWidth;
+        for (const row of [...pane.querySelectorAll(".row")].filter(shown)) {
+            const box = row.getBoundingClientRect();
+            if (box.left < left - 0.5 || box.right > right + 0.5) {
+                faults.push(state + ": row " + (row.getAttribute("name") || row.className)
+                    + " " + Math.round(box.left) + "-" + Math.round(box.right)
+                    + " outside the pane " + Math.round(left) + "-" + Math.round(right));
+            }
+        }
+    }
+    if (faults.length) {
+        console.error("scan pane wider than its box: " + faults.join(", "));
+    } else {
+        console.log("test successful");
+    }
+})().catch((error) => console.error(error.message));
+"""
+
 
 class ScanScreenDenseCase(HttpCase):
     """Une sortie d'un colis entier d'un article suivi par lot, avec un client."""
@@ -358,6 +433,16 @@ class ScanScreenDenseCase(HttpCase):
             login="admin",
         )
 
+    def _assert_pane_fits(self):
+        """Le volet de scan avant tout article, avec un article posé et sa
+        quantité à saisir, puis en saisie manuelle, sur une même page."""
+        self.browser_js(
+            "/odoo",
+            PANE % {"picking_id": self.picking.id, "product_id": self.product.id},
+            ready="odoo.isReady",
+            login="admin",
+        )
+
 
 @tagged("post_install", "-at_install", "wms_scan_enforce")
 class TestScanScreenDense360(ScanScreenDenseCase):
@@ -370,6 +455,11 @@ class TestScanScreenDense360(ScanScreenDenseCase):
         ouvrent leur fiche."""
         self._assert_dense(phone=True, opens=True)
 
+    def test_the_scan_pane_holds_every_state_on_a_small_phone(self):
+        """À 360 px, le volet de scan n'est pas plus large que sa boîte et
+        chacune de ses rangées y tient, dans les trois états de l'écran."""
+        self._assert_pane_fits()
+
 
 @tagged("post_install", "-at_install", "wms_scan_enforce")
 class TestScanScreenDense412(ScanScreenDenseCase):
@@ -381,6 +471,10 @@ class TestScanScreenDense412(ScanScreenDenseCase):
         self.picking.partner_id.name = "A"
         self.package.name = "P1"
         self._assert_dense(phone=True, opens=True)
+
+    def test_the_scan_pane_holds_every_state_on_a_phone(self):
+        """La même mesure du volet à 412 px."""
+        self._assert_pane_fits()
 
 
 @tagged("post_install", "-at_install", "wms_scan_enforce")

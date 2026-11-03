@@ -6,13 +6,18 @@
          l'assistant de relevé manuel ne nomment aucune vue. À priorité égale,
          Odoo prend la vue primaire de plus petit nom, et la liste en lecture
          seule de wms_3pl_billing (« wms.stock.snapshot.billing.tree ») passait
-         devant : elle ne porte pas le bouton « Créer un relevé manuel ». -->
+         devant : elle ne porte pas le bouton « Créer un relevé manuel ».
+         Pas de « Nouveau » : les relevés sont produits par les tâches
+         planifiées et par l'assistant. Une ligne quotidienne tapée à la main
+         prenait sans message la place de celle de la tâche du jour, qui saute
+         une ligne déjà présente. Le module n'a pas de formulaire de relevé :
+         cette liste était le seul chemin vers une création à l'écran. -->
     <record id="view_wms_stock_snapshot_list" model="ir.ui.view">
         <field name="name">wms.stock.snapshot.list</field>
         <field name="model">wms.stock.snapshot</field>
         <field name="priority">10</field>
         <field name="arch" type="xml">
-            <list string="Stock Snapshots" default_group_by="owner_id">
+            <list string="Stock Snapshots" default_group_by="owner_id" create="0">
                 <field name="date"/>
                 <field name="owner_id"/>
                 <field name="location_id"/>

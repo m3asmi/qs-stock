@@ -13,6 +13,15 @@ Stock Snapshot
 Relevés de stock à date (mensuels, quotidiens avec rétention), alerte de
 péremption (DLC) et alerte de dépassement du seuil forfaitaire.
 
+Usage
+-----
+
+La liste des relevés n'a pas de bouton « Nouveau » : les relevés sont produits
+par les tâches planifiées et par l'assistant « Créer un relevé manuel ». Tapée
+à la main, une ligne quotidienne prenait sans message la place de celle de la
+tâche du jour, qui saute une ligne déjà présente. Le modèle, lui, ne change
+pas : un relevé quotidien ou manuel reste créable et modifiable par le code.
+
 Configuration
 -------------
 

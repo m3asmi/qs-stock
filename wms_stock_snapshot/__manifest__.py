@@ -2,7 +2,7 @@
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 {
     "name": "Stock Snapshot",
-    "version": "20.0.2.4.0",
+    "version": "20.0.2.4.1",
     "author": "Qamar Soft",
     "summary": (
         "Stock-at-a-date snapshots (monthly/daily with retention) + DLC/expiry email alerts "

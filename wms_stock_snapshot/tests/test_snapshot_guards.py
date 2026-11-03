@@ -15,6 +15,8 @@ message, un test serait satisfait par un refus d'ACL et ne prouverait pas que
 c'est la garde de la porte qui a refusé.
 """
 
+from lxml import etree
+
 from odoo import fields
 from odoo.exceptions import AccessError
 from odoo.tests.common import TransactionCase, tagged
@@ -163,6 +165,26 @@ class TestManualSnapshotForManagers(SnapshotFixtureMixin, TransactionCase):
             self._sees_the_button(self.responsable),
             "la liste des relevés doit porter « Créer un relevé manuel » pour "
             "le responsable logistique",
+        )
+
+    def test_the_snapshot_list_offers_no_new_button(self):
+        """Fiche D.7 — un relevé ne se tape pas à la main sur la liste.
+
+        Le responsable a le droit de créer : Odoo laisse alors l'attribut
+        absent, et le client affiche « Nouveau ». Une ligne quotidienne tapée
+        avant la tâche du jour en prenait la place sans message, la tâche
+        sautant une ligne déjà présente. Le module n'a pas de formulaire de
+        relevé : la liste était le seul chemin vers une création à l'écran.
+        """
+        root = etree.fromstring(self._snapshot_list_arch(self.responsable))
+        self.assertIn(
+            (root.get("create") or "").lower(),
+            ("0", "false"),
+            "la liste des relevés ne doit pas proposer « Nouveau »",
+        )
+        self.assertTrue(
+            self._sees_the_button(self.responsable),
+            "« Créer un relevé manuel » reste sur la liste",
         )
 
     def _receive_without_picking(self, qty):

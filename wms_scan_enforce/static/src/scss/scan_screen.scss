@@ -246,24 +246,6 @@ $wms-scan-muted: #4a5058; // texte secondaire : 7,6:1 sur le gris clair
             flex: 1 1 calc(99% - 2rem);
             width: auto !important;
             min-width: 0;
-
-            // Au PC, l'allure du titre h5 que la vue retire : sous 768 px, le
-            // cœur défait tout titre d'une case de formulaire (all: unset), et
-            // cette règle-là battait la ligne du colis.
-            @media (min-width: 768px) {
-                font-size: 1.1em;
-                font-weight: 500;
-                line-height: 1.2;
-            }
-
-            // En lecture seule, le cœur tronque le nom (text-truncate) : un
-            // nom long passe à la ligne au lieu de finir en points.
-            .o_form_uri,
-            span {
-                white-space: normal !important;
-                overflow-wrap: anywhere;
-                overflow: visible !important;
-            }
         }
 
         > .wms_scan_pack_source + span {
@@ -275,6 +257,31 @@ $wms-scan-muted: #4a5058; // texte secondaire : 7,6:1 sur le gris clair
             width: auto !important;
             min-width: 0;
             margin: 0 !important;
+        }
+
+        // En lecture seule, le cœur tronque le nom des deux colis
+        // (text-truncate) : un nom long passe à la ligne au lieu de finir en
+        // points.
+        > .wms_scan_pack_source,
+        > .wms_scan_pack_result {
+            .o_form_uri,
+            span {
+                white-space: normal !important;
+                overflow-wrap: anywhere;
+                overflow: visible !important;
+            }
+        }
+
+        // Au PC, l'allure du titre h5 que la vue retire aux deux colis : sous
+        // 768 px, le cœur défait tout titre d'une case de formulaire (all:
+        // unset), et cette règle-là battait la ligne du colis.
+        @media (min-width: 768px) {
+            > .wms_scan_pack_source,
+            > .wms_scan_pack_result {
+                font-size: 1.1em;
+                font-weight: 500;
+                line-height: 1.2;
+            }
         }
 
         > button {

@@ -98,6 +98,14 @@ serveur, jamais lue dans le contexte. Une réception annoncée, dont les palette
 ont leur colis dès la confirmation du listing, reste soumise au scan. À la
 réception, un mouvement sans ligne ne reçoit rien et n'est pas refusé.
 
+Le module dépend de ``wms_reception_control`` (03/11/2026, scan de cohabitation
+d'l10n_ma) : il étend avec ``super()`` ``_wms_scanned_destination`` et
+``_wms_align_expected_moves_on_control``, que ``wms_reception_control`` définit
+sans ``super()``. Sans cette dépendance, ``wms_reception_control`` installé après
+posait ses définitions au-dessus : le refus d'une palette non prouvée à
+l'emplacement de sa fiche sautait, et l'emplacement scanné n'était plus lu
+(``tests/test_reception_control_chain.py``).
+
 Sur une réception avec listing, une palette annoncée n'est jamais exemptée.
 Une palette en plus du listing, dont le colis naît à la validation, l'est aussi
 (décision du 17 octobre 2026), mais seulement si aucune palette annoncée du

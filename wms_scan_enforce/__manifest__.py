@@ -4,7 +4,7 @@
     "name": "Scan Enforce",
     "summary": "Scan bloquant à la sortie et contrôle au chargement : match "
     "sur six dimensions, BL non validable sur écart non traité",
-    "version": "20.0.2.5.0",
+    "version": "20.0.2.6.0",
     "category": "Warehouse Management",
     "author": "Qamar Soft",
     "license": "AGPL-3",
@@ -29,6 +29,11 @@
         # Le code QR de l'étiquette palette se lit au scan comme son code-barres
         # (décision du 8 octobre 2026) ; son format est défini par l'étiquette.
         "wms_package_label",
+        # Le rangement d'une réception contrôlée : _wms_scanned_destination et
+        # _wms_align_expected_moves_on_control sont étendues ici avec super() ;
+        # sans cette dépendance, wms_reception_control installé après posait
+        # ses définitions au-dessus des nôtres (scan de cohabitation, 03/11).
+        "wms_reception_control",
     ],
     "data": [
         "security/wms_scan_enforce_groups.xml",

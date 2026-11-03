@@ -170,6 +170,14 @@ pour un nom court. Au-dessus de 768 px, seules la bande, le bloc colis et la bar
 changent. Héritage de vue et feuille de style de ce module :
 ``stock_barcodes`` n'est pas modifié.
 
+Le colis pris perd la classe ``h5`` de ``stock_barcodes`` (rejeu du 3 novembre
+2026, PAL-00008) : sous 768 px, le cœur défait tout titre d'une case de
+formulaire (``all: unset``), ce qui battait la règle de la ligne du colis et
+laissait un nom court à côté des boutons. Au PC, la classe
+``wms_scan_pack_source`` lui rend l'allure du titre. La largeur du colis compte
+la marge de 1 % que ``stock_barcodes`` pose devant lui : son icône reste à sa
+gauche au téléphone.
+
 L'en-tête de l'écran dit en français ce qu'il reste à faire : les options de
 scan des sorties, des entrées et des transferts internes de ``stock_barcodes``
 portent le vocabulaire du groupe « Réception rangée » (« Scanner Palette »),

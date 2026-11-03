@@ -240,10 +240,21 @@ $wms-scan-muted: #4a5058; // texte secondaire : 7,6:1 sur le gris clair
             flex: 0 0 auto;
         }
 
+        // 99 % : stock_barcodes pose 1 % de marge à gauche du colis ; à 100 %,
+        // le nom passait sous son icône au téléphone.
         > .wms_scan_pack_source {
-            flex: 1 1 calc(100% - 2rem);
+            flex: 1 1 calc(99% - 2rem);
             width: auto !important;
             min-width: 0;
+
+            // Au PC, l'allure du titre h5 que la vue retire : sous 768 px, le
+            // cœur défait tout titre d'une case de formulaire (all: unset), et
+            // cette règle-là battait la ligne du colis.
+            @media (min-width: 768px) {
+                font-size: 1.1em;
+                font-weight: 500;
+                line-height: 1.2;
+            }
 
             // En lecture seule, le cœur tronque le nom (text-truncate) : un
             // nom long passe à la ligne au lieu de finir en points.

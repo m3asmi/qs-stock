@@ -1,7 +1,11 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 
+from contextlib import suppress
+
+from odoo import Command
 from odoo.exceptions import ValidationError
+from odoo.tests import Form
 from odoo.tests.common import TransactionCase, tagged
 
 #: Les cinq types d'agrément ONSSA nationaux. Les numéros d'agrément sont les
@@ -270,12 +274,22 @@ class TestWmsOnssa(TransactionCase):
         La version précédente comptait dans une base qui n'en contient aucun :
         elle passait à vide et aurait été verte même sans le module. Ici on
         crée d'abord, ce qui rend le zéro significatif.
+
+        Sans données de démonstration, aucun article stockable des données ne
+        manque de catégorie : le test tente donc aussi d'en créer un sans
+        catégorie. Refusé, il n'existe pas ; si le refus disparaissait, il
+        serait créé et compté comme orphelin.
         """
         created = self.env["product.template"].create({
             "name": "Article de contrôle",
             "is_storable": True,
             "wms_zone_category_id": self._master("ALIMENTAIRE_AMBIANT").id,
         })
+        unrefused = self.env["product.template"]
+        with suppress(ValidationError), self.env.cr.savepoint():
+            unrefused = self.env["product.template"].create(
+                {"name": "Article de contrôle sans catégorie", "is_storable": True}
+            )
         # Le périmètre : les articles du test et ceux des données de wms et de
         # mkz. Un décompte global dépendrait des autres modules installés :
         # avec l10n_ma, leurs articles n'ont pas à porter de catégorie ONSSA.
@@ -285,6 +299,7 @@ class TestWmsOnssa(TransactionCase):
         ])
         scope = (
             created
+            | unrefused
             | self.env["product.template"].browse(
                 data.filtered(lambda row: row.model == "product.template").mapped("res_id")
             )
@@ -357,12 +372,29 @@ class TestWmsOnssa(TransactionCase):
     # 5. Portée de l'obligation de catégorie : stockable seulement
     # ------------------------------------------------------------------
     def test_storable_product_requires_a_category(self):
-        """Une marchandise stockable sans catégorie est refusée."""
+        """Une marchandise stockable sans catégorie est refusée, par create
+        comme par l'écran de l'article.
+
+        Lots activés, comme dans un entrepôt qui suit ses lots, l'écran ne
+        montre plus la bascule « stockable » mais le choix du suivi
+        (store_by), qui rend l'article stockable par son inverse : c'est ce
+        chemin que l'écran prend ici. La bascule seule envoie is_storable à
+        create, le chemin du premier bloc.
+        """
         with self.assertRaises(ValidationError):
             with self.env.cr.savepoint():
                 self.env["product.template"].create(
                     {"name": "Marchandise sans categorie", "is_storable": True}
                 )
+        self.env.user.group_ids = [
+            Command.link(self.env.ref("stock.group_production_lot").id)
+        ]
+        form = Form(self.env["product.template"])
+        form.name = "Marchandise sans categorie, par l'ecran"
+        form.store_by = "quantity"
+        with self.assertRaises(ValidationError):
+            with self.env.cr.savepoint():
+                form.save()
 
     def test_service_product_needs_no_category(self):
         """Un article de service n'est entrepose nulle part.

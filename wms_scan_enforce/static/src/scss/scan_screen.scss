@@ -408,6 +408,13 @@ $wms-scan-muted: #4a5058; // texte secondaire : 7,6:1 sur le gris clair
             min-width: $wms-scan-target;
         }
 
+        // Le bouton qui ouvre la fiche d'un champ (le colis choisi en saisie
+        // manuelle) : une règle du cœur, plus précise, lui donne 24 px de
+        // large (rejeu du 3 novembre 2026).
+        .o_external_button {
+            min-width: $wms-scan-target !important;
+        }
+
         .o_field_widget[name="product_qty"] input {
             font-size: 1.5rem;
             font-weight: 600;

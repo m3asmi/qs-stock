@@ -473,12 +473,18 @@ class ContractLine(models.Model):
         contract = self.contract_id
         state = contract.x_wms_validation_state
         if state not in ("validated", "invoiced"):
+            # L'état se lit comme à l'écran, dans la langue de l'utilisateur.
+            labels = dict(
+                contract._fields["x_wms_validation_state"]._description_selection(
+                    self.env
+                )
+            )
             raise UserError(
                 _(
                     "Contract '%s' must be validated by the DG before billing quantities "
                     "can be computed. Current state: %s",
                     contract.name,
-                    state or "draft",
+                    labels.get(state or "draft", state),
                 )
             )
 

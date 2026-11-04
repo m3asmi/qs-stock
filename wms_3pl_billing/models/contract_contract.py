@@ -1415,20 +1415,18 @@ class ContractContract(models.Model):
                 self.env.company.name,
             )
             return 0
+        lang = self.env.company.partner_id.lang
         template.with_context(
-            wms_period_start=period_start,
-            wms_period_end=period_end,
+            # Les dates s'écrivent dans la langue de la société, comme les mois
+            # rattrapés, jamais en ISO.
+            wms_period_start=format_date(self.env, period_start, lang_code=lang),
+            wms_period_end=format_date(self.env, period_end, lang_code=lang),
             wms_invoice_rows=rows,
             wms_invoice_count=len(moves),
             wms_error_count=error_count,
             wms_error_rows=failures or [],
             wms_caught_up_months=", ".join(
-                format_date(
-                    self.env,
-                    month,
-                    lang_code=self.env.company.partner_id.lang,
-                    date_format="MMMM y",
-                )
+                format_date(self.env, month, lang_code=lang, date_format="MMMM y")
                 for month in caught_up_months or []
             ),
         ).send_mail(

@@ -179,8 +179,14 @@ class StockPicking(models.Model):
         if new_type.code != "outgoing" or not new_type._wms_scan_enforced():
             return self.env["stock.move.line"]
         unarmed = self.filtered(lambda picking: not wms_scan_armed(picking))
-        return (unarmed.move_line_ids | unarmed.move_ids.move_line_ids).filtered(
+        return unarmed._wms_forced_unscanned_lines()
+
+    def _wms_forced_unscanned_lines(self):
+        """Les lignes « terminées » de ces bons qui n'ont pas été scannées : une
+        ligne scannée puis « terminée » l'a été (relecture 34)."""
+        return (self.move_line_ids | self.move_ids.move_line_ids).filtered(
             lambda line: line.barcode_scan_state == "done_forced"
+            and not line.barcode_scanned
         )
 
     def _wms_check_type_keeps_scan(self, picking_type_id):

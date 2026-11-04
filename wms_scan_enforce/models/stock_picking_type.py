@@ -91,6 +91,37 @@ class StockPickingType(models.Model):
             to_arm.write({"wms_scan_required": True})
         return records
 
+    def write(self, vals):
+        """Armer un type note, sur chacun de ses bons ouverts, les lignes
+        « terminées » sans scan avant l'armement, comme le passage d'un bon sur
+        un type armé (relecture 34, décision du lead du 04/11/2026). Le passage
+        de la société en 3PL arme par cette écriture : il est couvert."""
+        arming = self.browse()
+        if vals.get("wms_scan_required"):
+            arming = self.filtered(lambda picking_type: not picking_type.wms_scan_required)
+        result = super().write(vals)
+        if arming:
+            arming._wms_note_forced_lines()
+        return result
+
+    def _wms_note_forced_lines(self):
+        # Importé ici : ``stock_move_line`` dépend de ``stock_picking``.
+        from .stock_move_line import line_note_values, post_forced_notes
+
+        armed = self.filtered(
+            lambda picking_type: picking_type.code == "outgoing"
+            and picking_type._wms_scan_enforced()
+        )
+        if not armed:
+            return
+        pickings = self.env["stock.picking"].search(
+            [("picking_type_id", "in", armed.ids), ("state", "not in", ("done", "cancel"))]
+        )
+        lines = pickings._wms_forced_unscanned_lines()
+        post_forced_notes(
+            self.env, [(line.picking_id, line_note_values(line)) for line in lines]
+        )
+
     def action_barcode_scan(self):
         """Icône code-barres de la carte du type, dans l'application Code-barres.
 

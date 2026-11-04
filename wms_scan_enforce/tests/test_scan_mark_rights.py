@@ -952,6 +952,27 @@ class TestScanMarkRights(OutboundRequestCase):
         self.assertIn(self.manager.name, str(notes.body))
         self.assertIn(str(line.qty_picked), str(notes.body))
 
+    def test_arming_an_operation_type_notes_its_finished_lines(self):
+        """Le responsable arme le type de sortie lui-même : sur chaque bon
+        ouvert du type, la note de fin sans scan est posée pour la ligne
+        « terminée » non scannée, pas pour celle scannée puis « terminée »
+        (relecture 34, décision du lead du 04/11/2026)."""
+        picking_type = self.picking.picking_type_id
+        picking_type.sudo().wms_scan_required = False
+        self.line.qty_picked = self.line.quantity
+        self.line.sudo().barcode_scan_state = "done_forced"
+        scanned = self.line.copy({"quantity": 1, "qty_picked": 1})
+        scanned.sudo().write({"barcode_scanned": True, "barcode_scan_state": "done_forced"})
+        before = self.picking.message_ids
+        picking_type.with_user(self.manager).wms_scan_required = True
+        # Filtré sur l'article et la ligne, jamais sur le texte de la note.
+        notes = (self.picking.message_ids - before).filtered(
+            lambda message: self.line.product_id.display_name in str(message.body)
+        )
+        self.assertEqual(len(notes), 1)
+        self.assertIn(self.manager.name, str(notes.body))
+        self.assertIn(str(self.line.qty_picked), str(notes.body))
+
     def test_arming_a_transfer_with_a_scanned_line_is_for_the_manager(self):
         """Une ligne « scannée » sur un bon non armé : sa marque a pu changer
         de palette ou de quantité depuis, hors de la règle armée ; passer le

@@ -12,8 +12,11 @@ _logger = logging.getLogger(__name__)
 _WMS_SCAN_ARMED_CODES = ("outgoing",)
 # Ce qui, écrit sur un type, peut le faire appliquer le scan bloquant.
 _WMS_ARMING_KEYS = ("wms_scan_required", "company_id", "code")
-# L'écriture englobante (société devenue 3PL) juge déjà l'armement.
+# L'écriture englobante (société devenue 3PL) juge déjà l'armement. La valeur
+# est un objet, comparé par ``is`` : un contexte venu du client (JSON) ne peut
+# pas la porter (relecture 37).
 WMS_ARMING_JUDGED = "wms_scan_arming_judged"
+WMS_ARMING_JUDGED_TOKEN = object()
 
 
 class StockPickingType(models.Model):
@@ -99,7 +102,8 @@ class StockPickingType(models.Model):
         """Un type de sortie qui devient appliqué (``_wms_scan_enforced``) passe
         par ``_wms_judge_arming``, comme dans l'écriture de la société
         (relectures 34 à 36, décision du lead du 04/11/2026)."""
-        if self.env.context.get(WMS_ARMING_JUDGED) or not set(_WMS_ARMING_KEYS) & vals.keys():
+        judged = self.env.context.get(WMS_ARMING_JUDGED) is WMS_ARMING_JUDGED_TOKEN
+        if judged or not set(_WMS_ARMING_KEYS) & vals.keys():
             return super().write(vals)
         return self._wms_judge_arming(
             self, lambda: super(StockPickingType, self).write(vals)

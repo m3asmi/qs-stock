@@ -1010,6 +1010,20 @@ class TestScanMarkRights(OutboundRequestCase):
         self.env.invalidate_all()
         self.assertFalse(picking_type._wms_scan_enforced())
 
+    def test_a_forged_arming_context_still_gets_the_check(self):
+        """Le drapeau de l'écriture de la société, envoyé à ``True`` par un
+        client, ne dispense pas l'armement du type de son contrôle (relecture
+        37, décision du lead du 04/11/2026)."""
+        picking_type = self.picking.picking_type_id
+        picking_type.sudo().wms_scan_required = False
+        elsewhere = self._marked_unarmed_line(mark=False).picking_id
+        self.line.sudo().picking_id = elsewhere
+        forged = picking_type.with_user(self.manager).with_context(
+            wms_scan_arming_judged=True
+        )
+        with self.assertRaisesRegex(AccessError, elsewhere.name):
+            forged.wms_scan_required = True
+
     def test_arming_a_transfer_with_a_scanned_line_is_for_the_manager(self):
         """Une ligne « scannée » sur un bon non armé : sa marque a pu changer
         de palette ou de quantité depuis, hors de la règle armée ; passer le

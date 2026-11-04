@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 from odoo import models
 
-from .stock_picking_type import WMS_ARMING_JUDGED
+from .stock_picking_type import WMS_ARMING_JUDGED, WMS_ARMING_JUDGED_TOKEN
 
 
 class ResCompany(models.Model):
@@ -24,7 +24,7 @@ class ResCompany(models.Model):
         picking_types = (
             self.env["stock.picking.type"]
             .sudo()
-            .with_context(active_test=False, **{WMS_ARMING_JUDGED: True})
+            .with_context(active_test=False, **{WMS_ARMING_JUDGED: WMS_ARMING_JUDGED_TOKEN})
         )
         outgoing = picking_types.search(
             [("code", "=", "outgoing"), ("company_id", "in", becoming.ids)]

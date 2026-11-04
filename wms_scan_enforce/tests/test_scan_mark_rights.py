@@ -666,7 +666,7 @@ class TestScanMarkRights(OutboundRequestCase):
     # découpes d'Odoo (reliquat, fusion) la laissent sur son bon ou sur son
     # reliquat (relecture 12, décision du lead du 04/11/2026).
 
-    def _marked_unarmed_line(self):
+    def _marked_unarmed_line(self, mark=True):
         request = self._make_request()
         self._import(
             request,
@@ -677,8 +677,9 @@ class TestScanMarkRights(OutboundRequestCase):
         unarmed.picking_type_id = self.picking.picking_type_id.warehouse_id.int_type_id
         self.assertFalse(unarmed.picking_type_id.wms_scan_required)
         line = unarmed.move_line_ids[:1]
-        line.qty_picked = line.quantity
-        line.sudo().barcode_scan_state = "done_forced"
+        if mark:
+            line.qty_picked = line.quantity
+            line.sudo().barcode_scan_state = "done_forced"
         return line
 
     def test_a_marked_line_cannot_move_onto_an_armed_exit(self):
@@ -715,19 +716,40 @@ class TestScanMarkRights(OutboundRequestCase):
         self.env.invalidate_all()
         self.assertEqual(move.picking_id, home)
 
-    def test_a_line_sent_to_another_transfer_is_still_judged(self):
-        """Une ligne non scannée de la sortie armée, passée par le cariste sur
-        un autre bon en gardant son mouvement, puis prélevée : la validation
-        de la sortie l'expédie avec son mouvement, et la juge donc
-        (relecture 14, décision du lead du 04/11/2026)."""
+    def test_a_line_of_an_armed_exit_stays_on_its_transfer(self):
+        """Une ligne du mouvement d'une sortie armée reste sur le bon de ce
+        mouvement : la passer seule sur un autre bon est refusé au cariste,
+        rien ne reste (relecture 15, décision du lead du 04/11/2026)."""
         other = self._marked_unarmed_line().picking_id
-        line = self.line.with_user(self.cariste)
-        line.write({"picking_id": other.id})
-        self.assertEqual(self.line.move_id.picking_id, self.picking)
-        line.qty_picked = self.line.quantity
+        with self.assertRaises(AccessError):
+            self.line.with_user(self.cariste).write({"picking_id": other.id})
+        self.env.invalidate_all()
+        self.assertEqual(self.line.picking_id, self.picking)
+
+    def test_a_move_sent_to_an_exit_is_judged_with_its_lines(self):
+        """Un mouvement sans marque passé par le cariste d'un bon non armé sur
+        la sortie armée : ses lignes restent sur l'ancien bon, mais la
+        validation de la sortie les expédie avec lui, et les juge donc
+        (relecture 14)."""
+        line = self._marked_unarmed_line(mark=False)
+        line.move_id.with_user(self.cariste).write({"picking_id": self.picking.id})
+        self.assertNotEqual(line.picking_id, self.picking)
+        line.with_user(self.cariste).qty_picked = line.quantity
         with self.assertRaisesRegex(UserError, "n'ont pas été scannées"):
             self.picking.with_user(self.cariste).button_validate()
         self.assertNotEqual(self.picking.state, "done")
+
+    def test_a_forged_backorder_link_does_not_carry_a_mark(self):
+        """Le cariste pose sur la sortie armée un lien de reliquat vers un bon
+        non armé, puis y passe le mouvement aux lignes marquées : refusé, la
+        marque n'a pas été gagnée sous la règle armée (relecture 15)."""
+        line = self._marked_unarmed_line()
+        home = line.move_id.picking_id
+        self.picking.with_user(self.cariste).backorder_id = home
+        with self.assertRaises(AccessError):
+            line.move_id.with_user(self.cariste).write({"picking_id": self.picking.id})
+        self.env.invalidate_all()
+        self.assertEqual(line.move_id.picking_id, home)
 
     def test_odoo_backorder_keeps_the_marked_lines(self):
         """Le reliquat d'Odoo emporte un mouvement aux lignes marquées vers

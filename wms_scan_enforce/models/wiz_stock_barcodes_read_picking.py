@@ -18,6 +18,7 @@ def _exit_lines(pickings):
     """Les lignes des bons et de leurs mouvements."""
     return pickings.move_line_ids | pickings.move_ids.move_line_ids
 
+
 # La palette et l'emplacement lus par l'écran au rangement ne s'écrivent que
 # par le scan : capacité privée, non sérialisable, qu'un appel RPC ne peut pas
 # forger.

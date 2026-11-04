@@ -236,6 +236,31 @@ class TestScanMarkRights(OutboundRequestCase):
         self.assertEqual(other.move_line_ids, reserved)
         self.assertEqual(other.move_ids.barcode_backorder_action, backorder_action)
 
+    def test_resetting_a_card_with_another_transfers_line_is_refused(self):
+        """La remise à zéro d'une carte qui porte la ligne d'un autre bon est
+        refusée, comme « terminée » et « + N » : la quantité prélevée de cette
+        ligne ne bouge pas (relecture 29, décision du lead du 04/11/2026)."""
+        request = self._make_request()
+        self._import(
+            request,
+            [list(HEADER), ["REF-A", "PA-082", "Article A", 10, "carton", "", "", ""]],
+        )
+        other = request.action_generate_picking()
+        other.action_assign()
+        foreign = other.move_line_ids[:1]
+        foreign.qty_picked = 1
+        screen, cards = self._screen_and_cards(self.cariste)
+        card = cards.create(
+            {
+                "wiz_barcode_id": screen.id,
+                "line_ids": foreign.ids,
+                "stock_move_ids": foreign.move_id.ids,
+            }
+        )
+        with self.assertRaisesRegex(AccessError, "scan screen"):
+            card.action_reset_lines()
+        self.assertEqual(foreign.qty_picked, 1)
+
     def test_a_line_finished_by_a_manager_counts_as_scanned(self):
         """Une ligne déjà « terminée » par un responsable compte comme scannée :
         « terminée » de l'utilisateur du stock passe sur sa carte, sans
@@ -868,6 +893,23 @@ class TestScanMarkRights(OutboundRequestCase):
         vaudrait un scan, refusé ; le responsable le peut (relecture 18,
         décision du lead du 04/11/2026)."""
         picking = self._marked_unarmed_line().picking_id
+        armed_type = self.picking.picking_type_id
+        with self.assertRaises(AccessError):
+            picking.with_user(self.cariste).picking_type_id = armed_type
+        self.env.invalidate_all()
+        self.assertNotEqual(picking.picking_type_id, armed_type)
+        picking.with_user(self.manager).picking_type_id = armed_type
+        self.assertEqual(picking.picking_type_id, armed_type)
+
+    def test_arming_a_transfer_with_a_scanned_line_is_for_the_manager(self):
+        """Une ligne « scannée » sur un bon non armé : sa marque a pu changer
+        de palette ou de quantité depuis, hors de la règle armée ; passer le
+        bon sur le type de la sortie armée est au responsable (relecture 29,
+        décision du lead du 04/11/2026)."""
+        line = self._marked_unarmed_line(mark=False)
+        line.qty_picked = line.quantity
+        line.sudo().barcode_scanned = True
+        picking = line.picking_id
         armed_type = self.picking.picking_type_id
         with self.assertRaises(AccessError):
             picking.with_user(self.cariste).picking_type_id = armed_type

@@ -47,6 +47,13 @@ class WizStockBarcodesReadTodo(models.TransientModel):
                 WizStockBarcodesReadTodo, with_scan_mark_guard(self)
             ).action_todo_next()
 
+    def action_reset_lines(self):
+        # La remise à zéro écrit les lignes de la carte : celle d'un autre bon
+        # est refusée, comme « terminée » et « + N » (relecture 29).
+        if not self.env.su and not self._wms_card_on_its_screen():
+            raise _scan_mark_error(self)
+        return super().action_reset_lines()
+
     def operation_quantities(self):
         # « + N » marque « scannées » les lignes qu'il compte.
         if not self._wms_card_on_its_screen():

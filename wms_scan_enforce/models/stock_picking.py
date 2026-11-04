@@ -164,7 +164,9 @@ class StockPicking(models.Model):
 
         Dans l'autre sens, armer une sortie qui porte une ligne « terminée »
         hors de la règle armée en ferait un scan : au responsable aussi
-        (relecture 18, décision du lead du 04/11/2026).
+        (relecture 18, décision du lead du 04/11/2026). Une ligne « scannée »
+        aussi : sa marque, prise hors de la règle armée, a pu changer de
+        palette ou de quantité depuis (relecture 29).
         """
         if self.env.su or self.env.user.has_group("stock.group_stock_manager"):
             return
@@ -178,7 +180,7 @@ class StockPicking(models.Model):
                     and picking.picking_type_id._wms_scan_enforced()
                 )
                 and any(
-                    line.barcode_scan_state == "done_forced"
+                    line.barcode_scanned or line.barcode_scan_state == "done_forced"
                     for line in picking.move_line_ids | picking.move_ids.move_line_ids
                 )
             )
@@ -186,8 +188,8 @@ class StockPicking(models.Model):
                 raise AccessError(
                     self.env._(
                         "Only a stock manager can move %(pickings)s, which holds "
-                        "lines finished without a scan, to an operation type that "
-                        "requires the scan.",
+                        "lines marked scanned or finished, to an operation type "
+                        "that requires the scan.",
                         pickings=", ".join(forced.mapped("name")),
                     )
                 )

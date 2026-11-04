@@ -257,8 +257,8 @@ msgstr "Seul un responsable du stock peut passer %(pickings)s sur un type d'opé
 #. module: wms_scan_enforce
 #. odoo-python
 #: code:addons/wms_scan_enforce/models/stock_picking.py:0
-msgid "Only a stock manager can move %(pickings)s, which holds lines finished without a scan, to an operation type that requires the scan."
-msgstr "Seul un responsable du stock peut passer %(pickings)s, qui porte des lignes terminées sans scan, sur un type d'opération qui exige le scan."
+msgid "Only a stock manager can move %(pickings)s, which holds lines marked scanned or finished, to an operation type that requires the scan."
+msgstr "Seul un responsable du stock peut passer %(pickings)s, qui porte des lignes marquées scannées ou terminées, sur un type d'opération qui exige le scan."
 
 #. module: wms_scan_enforce
 #. odoo-python

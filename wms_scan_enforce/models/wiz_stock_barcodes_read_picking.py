@@ -1268,7 +1268,13 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # (``stock_barcodes`` : ``_process_stock_move_line``, ``done_forced``) :
         # elle seule en a la permission. « Forcer » marque « done_forced » les
         # lignes de l'écran : sur une sortie armée, la règle de « terminée » y
-        # tient à l'écriture de la ligne (``stock_move_line``).
+        # tient à l'écriture de la ligne (``stock_move_line``). Il pose le scan
+        # des lignes avant ce refus : un point de sauvegarde l'annule avec lui.
+        if self.env.context.get("force_create_move") and not self.env.su:
+            with self.env.cr.savepoint():
+                return super(
+                    WizStockBarcodesReadPicking, with_scan_mark_guard(self)
+                ).action_done()
         return super(WizStockBarcodesReadPicking, with_scan_mark_guard(self)).action_done()
 
     def _process_stock_move_line(self):

@@ -10,11 +10,12 @@ rangement, lui, n'accepte que la palette lue d'un code. Décision de Rachid du
 
 from datetime import date
 
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 from odoo.tests import Form, tagged
 
 from odoo.addons.wms_outbound_request.tests.common import OutboundRequestCase
+from odoo.addons.wms_scan_enforce.models.stock_move_line import with_scan_mark_guard
 
 CHOSEN_BY_HAND = "was chosen by hand"
 PLUS_N_REFUSAL = 'Scan the pallet before "+ N".'
@@ -343,8 +344,14 @@ class TestExitPalletScanRequired(OutboundRequestCase):
             .with_user(self.picker)
             .create({"wiz_barcode_id": screen.id, "stock_move_ids": picking.move_ids.ids})
         )
-        with self.assertRaisesRegex(UserError, "stock manager"):
+        # La carte peut être refusée dès la garde de son écran (AccessError) ;
+        # la suppression, elle, refuse quel que soit l'écran (UserError).
+        with self.assertRaises((AccessError, UserError)):
             card.with_context(barcode_backorder_action="pending").action_todo_next()
+        self.env.invalidate_all()
+        self.assertEqual(picking.move_line_ids, lines)
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            with_scan_mark_guard(lines.with_user(self.picker)).unlink()
         self.env.invalidate_all()
         self.assertEqual(picking.move_line_ids, lines)
 

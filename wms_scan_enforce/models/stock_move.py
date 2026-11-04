@@ -16,12 +16,19 @@ class StockMove(models.Model):
         """Clore la demande d'un mouvement d'une sortie armée sans que des
         lignes scannées la couvrent (carte « terminée » sans ligne, écriture
         directe) revient au responsable du stock, noté au bon (décision du lead
-        du 04/11/2026)."""
-        trace = []
-        if vals.get("barcode_backorder_action") in _CLOSING_ACTIONS:
-            trace = self._wms_uncovered_trace()
+        du 04/11/2026).
+
+        Jugée après l'écriture, sur la demande écrite, dans un point de
+        sauvegarde : refusée, rien ne reste. Seuls les mouvements dont la
+        décision change sont jugés : la réécrire ne clôt rien de plus."""
+        action = vals.get("barcode_backorder_action")
+        if action not in _CLOSING_ACTIONS or self.env.su:
+            return super().write(vals)
+        changed = self.filtered(lambda move: move.barcode_backorder_action != action)
+        with self.env.cr.savepoint():
+            result = super().write(vals)
+            trace = changed._wms_uncovered_trace()
             check_forced(self.env, trace)
-        result = super().write(vals)
         post_forced_notes(self.env, trace)
         return result
 

@@ -438,24 +438,44 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         l'écran, que le client peut écrire."""
         if not self.package_id or not self.product_id:
             return self.env["stock.location"]
-        stock = (
-            self.package_id.sudo()
-            .quant_ids.filtered(lambda quant: quant.quantity > 0)
-            .location_id
-        )
-        if stock != self.location_id:
+        if self._wms_pallet_stock_location() != self.location_id:
             return self.env["stock.location"]
         lines = self._wms_exit_pickings().move_line_ids.filtered(
             lambda line: line.package_id == self.package_id
             and line.product_id == self.product_id
             and line.location_id == self.location_id
             and line.state not in ("done", "cancel")
+            and line.picking_id.picking_type_id._wms_scan_enforced()
             and line.picking_id.picking_type_id.code == "outgoing"
-            and line.picking_id.picking_type_id.wms_scan_required
         )
         return lines.location_id[:1]
 
+    def _wms_pallet_stock_location(self):
+        """Là où est le stock de la palette de l'écran, lu en base."""
+        return (
+            self.package_id.sudo()
+            .quant_ids.filtered(lambda quant: quant.quantity > 0)
+            .location_id
+        )
+
+    def _wms_pallet_elsewhere(self):
+        """Sur une sortie sous scan bloquant, la palette lue est rangée en un
+        seul autre emplacement que celui de l'écran : la ligne d'où elle
+        partait n'est plus là où elle est, et l'écran, que le client peut
+        écrire, ne la fait pas compter ailleurs."""
+        if not self.package_id or not any(
+            picking.picking_type_code == "outgoing"
+            and picking.picking_type_id._wms_scan_enforced()
+            for picking in self._wms_exit_pickings()
+        ):
+            return False
+        stock = self._wms_pallet_stock_location()
+        return len(stock) == 1 and stock != self.location_id
+
     def _check_guided_values(self):
+        if self._wms_pallet_elsewhere():
+            self._set_messagge_info("more_match", _("Wrong location"))
+            return False
         location = self._wms_swap_location() or self._wms_own_line_location()
         if not location:
             return super()._check_guided_values()

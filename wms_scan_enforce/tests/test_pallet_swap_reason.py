@@ -233,6 +233,13 @@ class TestPalletSwapReason(OutboundRequestCase):
         line = picking.move_line_ids.filtered(lambda ml: ml.package_id == package)
         elsewhere = self._moved_to_another_position(package)
         self.assertNotEqual(line.location_id, elsewhere)
+        # Une autre palette du même article reste à l'emplacement de la ligne :
+        # le stock disponible là ne suffit pas à faire compter la palette lue.
+        self._make_pallet(
+            self.product, 30, owner=self.alpha, expiry_date=date(2027, 5, 1), name="M3"
+        ).package_id.quant_ids.sudo().write(
+            {"location_id": line.location_id.id, "owner_id": self.alpha.id}
+        )
         screen = self._scan_screen(picking)
         screen._barcode_scanned = package.name
         screen._on_barcode_scanned()

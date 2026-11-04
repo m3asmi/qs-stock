@@ -115,17 +115,17 @@ class StockPickingType(models.Model):
         sur le type, société devenue 3PL, ou les deux. Les types de sortie qui
         le franchissent pendant ``write()`` passent par ``_wms_after_arming`` ;
         un refus annule l'écriture."""
-        unenforced = picking_types.filtered(
-            lambda picking_type: picking_type.code == "outgoing"
-            and not picking_type._wms_scan_enforced()
-        )
+        # Le code est lu des deux côtés : un type coché qui devient de sortie
+        # s'arme aussi (relecture 38).
+        def enforced_exit(picking_type):
+            return picking_type.code == "outgoing" and picking_type._wms_scan_enforced()
+
+        unenforced = picking_types.filtered(lambda picking_type: not enforced_exit(picking_type))
         if not unenforced:
             return write()
         with self.env.cr.savepoint():
             result = write()
-            unenforced.filtered(
-                lambda picking_type: picking_type._wms_scan_enforced()
-            )._wms_after_arming()
+            unenforced.filtered(enforced_exit)._wms_after_arming()
         return result
 
     def _wms_after_arming(self):

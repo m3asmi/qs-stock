@@ -1010,6 +1010,21 @@ class TestScanMarkRights(OutboundRequestCase):
         self.env.invalidate_all()
         self.assertFalse(picking_type._wms_scan_enforced())
 
+    def test_a_ticked_type_turned_outgoing_gets_the_check(self):
+        """Un type coché, interne, devient de sortie : il s'arme, le contrôle
+        de placement refuse la ligne posée ailleurs (relecture 38, décision du
+        lead du 04/11/2026)."""
+        picking_type = self.picking.picking_type_id
+        picking_type.sudo().write({"code": "internal"})
+        picking_type.sudo().wms_scan_required = True
+        self.assertFalse(picking_type.code == "outgoing")
+        elsewhere = self._marked_unarmed_line(mark=False).picking_id
+        self.line.sudo().picking_id = elsewhere
+        with self.assertRaisesRegex(AccessError, elsewhere.name):
+            picking_type.with_user(self.manager).code = "outgoing"
+        self.env.invalidate_all()
+        self.assertEqual(picking_type.code, "internal")
+
     def test_a_forged_arming_context_still_gets_the_check(self):
         """Le drapeau de l'écriture de la société, envoyé à ``True`` par un
         client, ne dispense pas l'armement du type de son contrôle (relecture

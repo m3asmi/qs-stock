@@ -620,8 +620,9 @@ class TestScanMarkRights(OutboundRequestCase):
         """Une valeur par défaut personnelle (``ir.default``) « scannée » ne
         marque pas une ligne créée hors de l'écran : la création est jugée sur
         la ligne créée, refusée, rien ne reste (relecture 21, décision du lead
-        du 04/11/2026)."""
-        self.env["ir.default"].with_user(self.cariste).set(
+        du 04/11/2026). Posée en sudo : un utilisateur ne la pose plus
+        (relecture 25)."""
+        self.env["ir.default"].set(
             "stock.move.line", "barcode_scanned", True, user_id=self.cariste.id
         )
         before = self.line.move_id.move_line_ids
@@ -629,6 +630,43 @@ class TestScanMarkRights(OutboundRequestCase):
             self.env["stock.move.line"].with_user(self.cariste).create(self._line_vals())
         self.env.invalidate_all()
         self.assertEqual(self.line.move_id.move_line_ids, before)
+
+    def test_a_scan_mark_never_has_a_personal_default(self):
+        """Une valeur par défaut personnelle sur la marque, « scannée » ou
+        « terminée », est refusée à l'utilisateur, à la création comme à
+        l'écriture (relecture 25, décision du lead du 04/11/2026)."""
+        defaults = self.env["ir.default"].with_user(self.cariste)
+        for field_name, value in (
+            ("barcode_scanned", True),
+            ("barcode_scan_state", "done_forced"),
+        ):
+            with self.assertRaises(AccessError):
+                defaults.set(
+                    "stock.move.line", field_name, value, user_id=self.cariste.id
+                )
+        # Une valeur par défaut permise, passée ensuite sur la marque.
+        defaults.set("res.partner", "comment", "x", user_id=self.cariste.id)
+        own = defaults.search([("user_id", "=", self.cariste.id)])
+        self.assertTrue(own)
+        mark = self.env["ir.model.fields"]._get("stock.move.line", "barcode_scanned")
+        with self.assertRaises(AccessError):
+            own.write({"field_id": mark.id, "json_value": "true"})
+
+    def test_an_empty_card_after_a_refused_default_creates_an_unmarked_line(self):
+        """Le défaut personnel refusé, la carte sans réservation, en attente,
+        réserve à nouveau sous la permission de l'écran : la ligne créée n'est
+        pas marquée (relecture 25)."""
+        with self.assertRaises(AccessError):
+            self.env["ir.default"].with_user(self.cariste).set(
+                "stock.move.line", "barcode_scanned", True, user_id=self.cariste.id
+            )
+        move = self.line.move_id
+        move._do_unreserve()
+        screen, cards = self._screen_and_cards(self.cariste)
+        card = cards.create({"wiz_barcode_id": screen.id, "stock_move_ids": move.ids})
+        card.with_context(barcode_backorder_action="pending").action_todo_next()
+        self.assertTrue(move.move_line_ids)
+        self.assertFalse(move.move_line_ids.filtered("barcode_scanned"))
 
     def _scanned_line(self):
         self.line.qty_picked = self.line.quantity

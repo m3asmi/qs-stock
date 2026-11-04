@@ -715,6 +715,20 @@ class TestScanMarkRights(OutboundRequestCase):
         self.line.with_user(self.cariste).write({"qty_picked": self.line.quantity})
         self.assertFalse(self.line.barcode_scanned)
 
+    def test_picked_toggled_after_the_scan_loses_the_mark(self):
+        """« prélevée » décochée puis recochée : OCA remet la quantité
+        prélevée à zéro, puis à la quantité réservée ; la quantité attestée
+        monterait sans scan, la marque tombe (relecture 27, décision du lead
+        du 04/11/2026)."""
+        self.line.qty_picked = 1
+        self.line.sudo().barcode_scanned = True
+        self.assertLess(self.line.qty_picked, self.line.quantity)
+        cariste_line = self.line.with_user(self.cariste)
+        cariste_line.write({"picked": False})
+        cariste_line.write({"picked": True})
+        self.assertEqual(self.line.qty_picked, self.line.quantity)
+        self.assertFalse(self.line.barcode_scanned)
+
     def test_a_unit_changed_after_the_scan_loses_the_mark(self):
         """Une ligne scannée pour 1 unité, son unité passée à la douzaine :
         la quantité qu'elle atteste changerait, la marque tombe (relecture

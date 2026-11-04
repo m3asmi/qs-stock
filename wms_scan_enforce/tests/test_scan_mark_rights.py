@@ -14,6 +14,7 @@ from odoo.fields import Command
 from odoo.tests import tagged
 
 from odoo.addons.wms_outbound_request.tests.common import HEADER, OutboundRequestCase
+from odoo.addons.wms_scan_enforce.models.stock_move_line import with_scan_mark_guard
 
 
 @tagged("post_install", "-at_install", "wms_scan_enforce")
@@ -408,7 +409,7 @@ class TestScanMarkRights(OutboundRequestCase):
     def test_the_cards_the_screen_builds_still_close(self):
         """Les trois cartes que l'écran monte (OCA ``_prepare_fill_record_values``)
         se ferment comme avant : par ligne scannée, par mouvement dont toutes
-        les lignes sont scannées, et mouvement sans réservation par le
+        les lignes sont scannées, et mouvement sans réservation clos par le
         responsable, avec la trace."""
         other = self._second_move()
         self.line.qty_picked = self.line.quantity
@@ -443,8 +444,70 @@ class TestScanMarkRights(OutboundRequestCase):
                 "stock_move_ids": other.ids,
                 "is_extra_line": True,
             }
-        ).with_context(**pending).action_todo_next()
+        ).action_todo_next()
+        self.assertEqual(other.barcode_backorder_action, "create_backorder")
         self.assertEqual(len(self.picking.message_ids - before), 1)
+
+    def test_a_card_cannot_finish_its_unscanned_line_through_another_move(self):
+        """Une carte qui porte une ligne non scannée du bon armé et un autre
+        mouvement dont les lignes sont scannées : « terminée » en attente
+        marquerait la ligne « done_forced » ; l'utilisateur du stock est
+        refusé (relecture 7, décision du lead du 04/11/2026)."""
+        other = self._second_move()
+        other.move_line_ids.qty_picked = 1
+        other.move_line_ids.sudo().barcode_scanned = True
+        self.line.qty_picked = self.line.quantity
+        screen, cards = self._screen_and_cards(self.cariste)
+        card = cards.create(
+            {
+                "wiz_barcode_id": screen.id,
+                "line_ids": self.line.ids,
+                "stock_move_ids": other.ids,
+            }
+        )
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            card.with_context(barcode_backorder_action="pending").action_todo_next()
+        self.assertNotEqual(self.line.barcode_scan_state, "done_forced")
+
+    def test_the_screen_cannot_finish_an_unscanned_line_for_a_stock_user(self):
+        """« Forcer » finit les lignes de l'écran par l'écriture de
+        « done_forced » sous la permission de l'écran (``stock_barcodes``
+        ``action_done``), après le choix du bon, même quand l'écran n'en avait
+        pas : la règle tient sur cette écriture, au responsable seul, avec la
+        note (relecture 7, décision du lead du 04/11/2026)."""
+        self.line.qty_picked = self.line.quantity
+        line = with_scan_mark_guard(self.line.with_user(self.cariste))
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            line.write({"barcode_scan_state": "done_forced"})
+        self.assertNotEqual(self.line.barcode_scan_state, "done_forced")
+        before = self.picking.message_ids
+        with_scan_mark_guard(self.line.with_user(self.manager)).write(
+            {"barcode_scan_state": "done_forced"}
+        )
+        self.assertEqual(self.line.barcode_scan_state, "done_forced")
+        self.assertEqual(len(self.picking.message_ids - before), 1)
+
+    def test_closing_a_demand_without_scan_is_for_the_manager(self):
+        """Clore la demande d'un mouvement armé non couverte par des lignes
+        scannées (reliquat ou abandon, champ d'OCA) revient au responsable,
+        noté au bon, même par une écriture directe ; la remise « en attente »
+        reste libre (décision du lead du 04/11/2026)."""
+        moves = self.picking.move_ids
+        for action in ("create_backorder", "skip_backorder"):
+            with self.assertRaisesRegex(UserError, "stock manager"):
+                moves.with_user(self.cariste).write({"barcode_backorder_action": action})
+        self.assertEqual(moves.barcode_backorder_action, "pending")
+        moves.with_user(self.cariste).write({"barcode_backorder_action": "pending"})
+        before = self.picking.message_ids
+        moves.with_user(self.manager).write({"barcode_backorder_action": "skip_backorder"})
+        self.assertEqual(moves.barcode_backorder_action, "skip_backorder")
+        self.assertEqual(len(self.picking.message_ids - before), 1)
+
+    def test_stock_user_still_unreserves_natively(self):
+        """Hors de l'écran, annuler la réservation reste à l'utilisateur du
+        stock : Odoo supprime les lignes réservées, sans refus."""
+        self.picking.with_user(self.cariste).do_unreserve()
+        self.assertFalse(self.picking.move_line_ids)
 
     def test_stock_manager_forces_an_armed_exit_line_with_a_trace(self):
         """Le responsable du stock garde « terminée » : validation forcée,

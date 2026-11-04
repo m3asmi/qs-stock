@@ -337,7 +337,12 @@ class TestExitPalletScanRequired(OutboundRequestCase):
     def _force_with_p(self, user):
         """P scannée sur l'écran de ``user``, Q prise au bureau, puis « Forcer »."""
         picking = self._partial_exit()
-        screen = self._screen(picking.with_user(user).action_barcode_scan())
+        action = picking.with_user(user).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(user)
+            .browse(action["res_id"])
+        )
         q_line = self._office_picked_q(picking)
         self._scan(screen, self.pallet_p)
         screen.product_qty = 10

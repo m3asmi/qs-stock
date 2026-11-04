@@ -769,6 +769,21 @@ class TestScanMarkRights(OutboundRequestCase):
         line.with_user(self.cariste).write({"lot_name": "LOT-438-B"})
         self.assertFalse(line.barcode_scanned)
 
+    def test_a_move_product_changed_after_the_scan_loses_the_mark(self):
+        """Le cariste écrit un autre article sur le mouvement de la ligne
+        scannée : la ligne n'est plus sur un mouvement de son article, la
+        marque tombe et la validation refuse (relecture 39, décision du lead
+        du 04/11/2026)."""
+        line, _other = self._scanned_line()
+        product = self.env["product.product"].create(
+            {"name": "Autre article 438", "is_storable": True}
+        )
+        line.move_id.with_user(self.cariste).write({"product_id": product.id})
+        self.assertFalse(line.barcode_scanned)
+        with self.assertRaises(UserError):
+            self.picking.with_user(self.cariste).button_validate()
+        self.assertNotEqual(self.picking.state, "done")
+
     def test_a_quant_changed_after_the_scan_loses_the_mark(self):
         """Le cariste écrit sur la ligne scannée le quant d'une autre palette :
         le cœur y recopie la palette et le lot du quant (``_copy_quant_info``),

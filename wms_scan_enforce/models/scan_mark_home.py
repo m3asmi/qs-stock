@@ -79,14 +79,18 @@ class StockMove(models.Model):
     _inherit = "stock.move"
 
     def write(self, vals):
-        if self.env.su or "picking_id" not in vals:
+        if self.env.su or not {"picking_id", "product_id"} & vals.keys():
             return super().write(vals)
         # Tout mouvement qui porte des lignes : ``picking_id`` ne les suit pas,
         # et une ligne restée sur l'ancien bon y serait « terminée » sans
         # responsable (relecture 16).
-        homes = {move: move.picking_id for move in self if move.move_line_ids}
+        homes = {}
+        if "picking_id" in vals:
+            homes = {move: move.picking_id for move in self if move.move_line_ids}
         if not homes:
-            return super().write(vals)
+            result = super().write(vals)
+            self._wms_unmark_other_products(vals)
+            return result
         with self.env.cr.savepoint():
             result = super().write(vals)
             for move, home in homes.items():
@@ -105,4 +109,16 @@ class StockMove(models.Model):
                 # été prise : elle tombe (relecture 22).
                 if wms_scan_armed(home) and not _scan_mark_allowed(move):
                     unmark_lines(move.move_line_ids.filtered(_marked))
+        self._wms_unmark_other_products(vals)
         return result
+
+    def _wms_unmark_other_products(self, vals):
+        """Une ligne marquée reste sur un mouvement de son article
+        (``_mark_holds``) : l'article du mouvement changé, la marque tombe
+        (relecture 39, décision du lead du 04/11/2026)."""
+        if "product_id" in vals:
+            unmark_lines(
+                self.move_line_ids.filtered(
+                    lambda line: _marked(line) and line.product_id != line.move_id.product_id
+                )
+            )

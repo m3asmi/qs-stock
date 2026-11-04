@@ -1197,6 +1197,34 @@ class TestPartialPalletScan(OutboundRequestCase):
         )
         self.assertEqual(self.pallet_30.barcode, code)
 
+    def test_a_pallet_barcode_never_takes_a_namesake_package(self):
+        """Un autre colis, avec du stock, porte le même nom que celui de la
+        palette : son code-barres ne prend ni ce colis ni ses cartons."""
+        package = self.pallet_30.package_id
+        package.name = "COLIS-444-DOUBLE"
+        picking = self._outgoing_picking([(self.product_plain, 30)])
+        # Créé après la réservation : la sortie ne réserve que la palette.
+        namesake = self.env["stock.package"].create({"name": "COLIS-444-DOUBLE"})
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product_plain.id,
+                "location_id": self.shelf.id,
+                "quantity": 5,
+                "package_id": namesake.id,
+                "owner_id": self.alpha.id,
+            }
+        )
+        screen = self._scan_screen(picking)
+        screen._barcode_scanned = self.pallet_30.barcode
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertEqual(screen.package_id, package, screen.message)
+        self.assertFalse(
+            picking.move_line_ids.filtered(
+                lambda line: line.package_id == namesake and line.qty_picked
+            )
+        )
+
     def test_an_unknown_code_reads_no_pallet(self):
         """Un code qui n'est ni un colis ni le code-barres d'une palette ne
         pose rien sur l'écran."""

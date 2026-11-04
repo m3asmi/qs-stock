@@ -308,7 +308,12 @@ class WmsWarehouseMap(models.AbstractModel):
                 by_zone.setdefault(zone, []).append(entry)
                 in_a_zone.append(entry)
         zones = [
-            {"id": zone.id, "name": zone.display_name, **self._wms_fill_bar(entries)}
+            {
+                "id": zone.id,
+                "name": zone.display_name,
+                "short_name": zone.name,
+                **self._wms_fill_bar(entries),
+            }
             for zone, entries in by_zone.items()
         ]
         return {

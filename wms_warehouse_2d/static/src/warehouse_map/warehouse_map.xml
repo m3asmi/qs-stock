@@ -125,7 +125,7 @@
                 </div>
                 <t t-foreach="this.state.zoneFill.zones" t-as="zone" t-key="zone.id">
                     <div t-attf-class="wms-zone-bar fill-{{ zone.fill_state }}">
-                        <span class="wms-zone-bar-name" t-att-title="zone.name"><t t-out="zone.name"/></span>
+                        <span class="wms-zone-bar-name" t-att-title="zone.name"><t t-out="zone.short_name"/></span>
                         <div class="wms-zone-bar-track">
                             <div class="wms-zone-bar-value" t-attf-style="width:{{ zone.fill_percent || 0 }}%"/>
                         </div>

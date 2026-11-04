@@ -698,6 +698,16 @@ class TestWmsWarehouseMap(TransactionCase):
         self.assertEqual([bar["id"] for bar in only_a["zones"]], [zone_a.id])
         self.assertEqual(only_a["all"]["fill_percent"], 50)
 
+    def test_zone_bars_carry_the_short_name_beside_the_full_path(self):
+        """Le nom court de la zone sert à l'affichage, le chemin complet à l'infobulle."""
+        if "zone_location_id" not in self.env["stock.location"]._fields:
+            self.skipTest("stock_location_zone absent de cette installation")
+        zone = self._zone_with("ZBAR-S", ("ZS1", 4, 1))
+        bar = self._zone_bars(zone_id=zone.id)["zones"][0]
+        self.assertEqual(bar["short_name"], "ZBAR-S")
+        self.assertEqual(bar["name"], zone.display_name)
+        self.assertNotEqual(bar["name"], bar["short_name"])
+
     def test_zone_bars_leave_blocked_positions_out(self):
         """Comme pour les cases : une position bloquée ne fait pas baisser le taux."""
         if "zone_location_id" not in self.env["stock.location"]._fields:

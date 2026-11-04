@@ -51,11 +51,21 @@ class WizStockBarcodesReadTodo(models.TransientModel):
         """La carte a un écran, et ses lignes et mouvements sont ceux des bons
         de cet écran, d'où l'écran tire ses cartes (``fill_todo_records``).
         Une carte montée sur d'autres lignes ou mouvements est refusée d'emblée :
-        « terminée » supprimerait sinon les réservations d'un autre bon."""
+        « terminée » supprimerait sinon les réservations d'un autre bon. Sur
+        l'écran d'un lot, une carte dont les lignes et les mouvements viennent
+        de bons différents l'est aussi : ses lignes d'un bon non armé
+        termineraient les mouvements d'un bon armé (relecture 4 de la tâche
+        438)."""
         wizard = self.wiz_barcode_id
         if not wizard:
             return False
         pickings = wizard._wms_exit_pickings()
+        if (
+            self.line_ids
+            and self.stock_move_ids
+            and self.line_ids.move_id.picking_id != self.stock_move_ids.picking_id
+        ):
+            return False
         return not (
             self.line_ids - pickings.move_line_ids
             or self.stock_move_ids - pickings.move_ids

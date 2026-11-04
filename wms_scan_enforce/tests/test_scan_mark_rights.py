@@ -901,6 +901,24 @@ class TestScanMarkRights(OutboundRequestCase):
         picking.with_user(self.manager).picking_type_id = armed_type
         self.assertEqual(picking.picking_type_id, armed_type)
 
+    def test_the_manager_arming_a_finished_line_notes_it_on_the_transfer(self):
+        """Le responsable passe sur le type de la sortie armée un bon dont une
+        ligne est « terminée » et une autre « scannée » : la note de fin sans
+        scan est posée au bon pour la première seule, à son nom (relecture 32,
+        décision du lead du 04/11/2026)."""
+        line = self._marked_unarmed_line()
+        picking = line.picking_id
+        scanned = line.copy({"quantity": 1, "qty_picked": 1})
+        scanned.sudo().barcode_scanned = True
+        before = picking.message_ids
+        picking.with_user(self.manager).picking_type_id = self.picking.picking_type_id
+        notes = (picking.message_ids - before).filtered(
+            lambda message: "finished without a scan" in str(message.body)
+        )
+        self.assertEqual(len(notes), 1)
+        self.assertIn(self.manager.name, str(notes.body))
+        self.assertIn(line.product_id.display_name, str(notes.body))
+
     def test_arming_a_transfer_with_a_scanned_line_is_for_the_manager(self):
         """Une ligne « scannée » sur un bon non armé : sa marque a pu changer
         de palette ou de quantité depuis, hors de la règle armée ; passer le

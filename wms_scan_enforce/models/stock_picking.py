@@ -158,11 +158,30 @@ class StockPicking(models.Model):
         # armée, pas seulement à l'écriture d'une ligne (relecture 30). Importé
         # ici : ``scan_mark_home`` dépend de ce module par ``stock_move_line``.
         from .scan_mark_home import _check_on_its_move_transfer
+        from .stock_move_line import line_note_values, post_forced_notes
 
+        forced = self._wms_forced_lines_to_arm(vals["picking_type_id"])
         with self.env.cr.savepoint():
             result = super().write(vals)
             _check_on_its_move_transfer(self.move_ids.move_line_ids)
+            # Le responsable qui arme un bon aux lignes « terminées » hors de la
+            # règle armée le note au bon, comme l'écran (relecture 32).
+            post_forced_notes(
+                self.env, [(line.picking_id, line_note_values(line)) for line in forced]
+            )
         return result
+
+    def _wms_forced_lines_to_arm(self, picking_type_id):
+        """Les lignes « terminées » des bons non armés que ce type arme."""
+        from .stock_move_line import wms_scan_armed
+
+        new_type = self.env["stock.picking.type"].browse(picking_type_id)
+        if new_type.code != "outgoing" or not new_type._wms_scan_enforced():
+            return self.env["stock.move.line"]
+        unarmed = self.filtered(lambda picking: not wms_scan_armed(picking))
+        return (unarmed.move_line_ids | unarmed.move_ids.move_line_ids).filtered(
+            lambda line: line.barcode_scan_state == "done_forced"
+        )
 
     def _wms_check_type_keeps_scan(self, picking_type_id):
         """Un bon dont le type exige le scan ne passe pas sur un type qui ne

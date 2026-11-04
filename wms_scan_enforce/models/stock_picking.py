@@ -64,6 +64,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.tools.misc import format_date
 
+from .scan_mark_home import _check_on_its_move_transfer
 from .wms_loading_discrepancy import DIMENSIONS
 
 _logger = logging.getLogger(__name__)
@@ -149,9 +150,17 @@ class StockPicking(models.Model):
     def write(self, vals):
         if "wms_first_scan_datetime" in vals and not has_first_scan_guard(self):
             raise AccessError(_("The first scan of a delivery is set by the scan."))
-        if vals.get("picking_type_id"):
-            self._wms_check_type_keeps_scan(vals["picking_type_id"])
-        return super().write(vals)
+        if not vals.get("picking_type_id"):
+            return super().write(vals)
+        self._wms_check_type_keeps_scan(vals["picking_type_id"])
+        if self.env.su:
+            return super().write(vals)
+        # L'invariant ligne/mouvement tient dès qu'un bon devient une sortie
+        # armée, pas seulement à l'écriture d'une ligne (relecture 30).
+        with self.env.cr.savepoint():
+            result = super().write(vals)
+            _check_on_its_move_transfer(self.move_ids.move_line_ids)
+        return result
 
     def _wms_check_type_keeps_scan(self, picking_type_id):
         """Un bon dont le type exige le scan ne passe pas sur un type qui ne

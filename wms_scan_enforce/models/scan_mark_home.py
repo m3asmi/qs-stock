@@ -38,7 +38,18 @@ def _check_on_its_move_transfer(lines):
     for line in lines:
         picking = line.move_id.picking_id
         if wms_scan_armed(picking) and line.picking_id != picking:
-            raise _home_error(lines.env)
+            # Nommés, pour que le responsable sache quoi remettre en place
+            # (relecture 30, décision du lead du 04/11/2026).
+            raise AccessError(
+                lines.env._(
+                    "A move line of an exit that requires a scan stays on its "
+                    "transfer: the line %(line)s is on %(line_picking)s, its move "
+                    "on %(picking)s.",
+                    line=line.display_name,
+                    line_picking=line.picking_id.name or "-",
+                    picking=picking.name,
+                )
+            )
 
 
 class StockMoveLine(models.Model):

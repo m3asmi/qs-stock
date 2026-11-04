@@ -226,6 +226,16 @@ msgstr "Destination scannée"
 
 #. module: wms_scan_enforce
 #. odoo-python
+#: code:addons/wms_scan_enforce/models/scan_mark_home.py:0
+msgid ""
+"A move line of an exit that requires a scan stays on its transfer: the line "
+"%(line)s is on %(line_picking)s, its move on %(picking)s."
+msgstr ""
+"Une ligne d'une sortie à scan exigé reste sur son transfert : la ligne "
+"%(line)s est sur %(line_picking)s, son mouvement sur %(picking)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
 #: code:addons/wms_scan_enforce/models/stock_move_line.py:0
 msgid "A move line is marked scanned by the scan screen only."
 msgstr "Seul l'écran de scan marque une ligne de mouvement comme scannée."

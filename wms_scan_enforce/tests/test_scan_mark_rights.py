@@ -1044,6 +1044,24 @@ class TestScanMarkRights(OutboundRequestCase):
         self.env.invalidate_all()
         self.assertEqual(line.move_id.picking_id, home)
 
+    def test_arming_a_transfer_whose_line_sits_elsewhere_is_refused(self):
+        """Deux bons non armés : une ligne du mouvement de A posée sur B. Armer A
+        en ferait une ligne de sortie armée « terminée » sur l'écran non armé
+        de B : l'invariant tient dès l'armement, le refus nomme la ligne et les
+        deux bons, au responsable aussi (relecture 30, décision du lead du
+        04/11/2026)."""
+        line = self._marked_unarmed_line(mark=False)
+        home = line.picking_id
+        elsewhere = self._marked_unarmed_line(mark=False).picking_id
+        line.sudo().picking_id = elsewhere
+        armed_type = self.picking.picking_type_id
+        before = home.picking_type_id
+        for user in (self.cariste, self.manager):
+            with self.assertRaisesRegex(AccessError, elsewhere.name):
+                home.with_user(user).picking_type_id = armed_type
+            self.env.invalidate_all()
+            self.assertEqual(home.picking_type_id, before)
+
     def test_odoo_backorder_keeps_the_marked_lines(self):
         """Le reliquat d'Odoo emporte un mouvement aux lignes marquées vers
         son bon reliquat : rien n'est refusé, la marque suit."""

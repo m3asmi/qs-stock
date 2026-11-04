@@ -605,6 +605,25 @@ class TestScanMarkRights(OutboundRequestCase):
         self.env.invalidate_all()
         self.assertTrue(self.line.exists())
 
+    def test_a_forged_scan_default_does_not_mark_reassigned_lines(self):
+        """« terminée » d'une carte sans réservation, en attente, réserve à
+        nouveau sous la permission de l'écran : une valeur par défaut du
+        contexte RPC n'y marque pas les lignes créées scannées (relecture 19,
+        décision du lead du 04/11/2026)."""
+        move = self.line.move_id
+        move._do_unreserve()
+        self.assertFalse(move.move_line_ids)
+        screen, cards = self._screen_and_cards(self.cariste)
+        card = cards.create({"wiz_barcode_id": screen.id, "stock_move_ids": move.ids})
+        card.with_context(
+            barcode_backorder_action="pending",
+            default_barcode_scanned=True,
+            default_barcode_scan_state="done_forced",
+        ).action_todo_next()
+        self.assertTrue(move.move_line_ids)
+        self.assertFalse(move.move_line_ids.filtered("barcode_scanned"))
+        self.assertNotIn("done_forced", move.move_line_ids.mapped("barcode_scan_state"))
+
     def test_a_caught_card_refusal_leaves_the_card_open(self):
         """Un appelant serveur qui attrape le refus de « terminée » ne garde
         pas la carte terminée : ``assertRaises`` ouvre son propre point de

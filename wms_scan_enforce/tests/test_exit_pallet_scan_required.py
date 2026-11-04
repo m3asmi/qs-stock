@@ -392,6 +392,30 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         self.assertFalse(self._scanned_qty(picking, self.pallet_p))
         self.assertEqual(picking.message_ids, before)
 
+    def test_force_without_a_read_pallet_is_for_the_manager(self):
+        """« Forcer » sans palette lue d'un code, l'article et la quantité
+        saisis : sur une sortie armée, la ligne qu'il finit ne serait pas
+        scannée ; au responsable seul, rien n'est écrit pour le cariste
+        (relecture 19, décision du lead du 04/11/2026)."""
+        picking = self._partial_exit()
+        action = picking.with_user(self.picker).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+        screen.product_id = picking.move_ids.product_id[:1]
+        screen.product_qty = 10
+        self.assertFalse(screen.package_id)
+        lines = picking.move_line_ids
+        before = picking.message_ids
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            screen.action_force_done()
+        self.env.invalidate_all()
+        self.assertEqual(picking.move_line_ids, lines)
+        self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))
+        self.assertEqual(picking.message_ids, before)
+
     def test_a_caught_force_refusal_keeps_no_scan(self):
         """Un appelant serveur qui attrape le refus de « Forcer » ne garde pas
         le scan de P : ``assertRaises`` ouvre son propre point de sauvegarde,

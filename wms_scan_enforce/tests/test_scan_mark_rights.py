@@ -591,8 +591,11 @@ class TestScanMarkRights(OutboundRequestCase):
         scannée, que la carte « terminée » en attente supprimerait, suit la
         règle des lignes réservées (relecture 11, décision du lead du
         04/11/2026)."""
-        self.line.quantity = 0
+        # Prélevée en partie, puis réservation retirée : le prélevé reste
+        # (``stock_move_line_qty_picked`` ``write``).
         self.line.qty_picked = 1
+        self.line.quantity = 0
+        self.assertEqual(self.line.qty_picked, 1)
         screen, cards = self._screen_and_cards(self.cariste)
         card = cards.create(
             {"wiz_barcode_id": screen.id, "stock_move_ids": self.line.move_id.ids}
@@ -608,7 +611,15 @@ class TestScanMarkRights(OutboundRequestCase):
         sauvegarde, d'où un ``try`` nu (relecture 11)."""
         self.line.qty_picked = self.line.quantity
         screen, cards = self._screen_and_cards(self.cariste)
-        card = cards.create({"wiz_barcode_id": screen.id, "line_ids": self.line.ids})
+        card = cards.create(
+            {
+                "wiz_barcode_id": screen.id,
+                "line_ids": self.line.ids,
+                "product_id": self.line.product_id.id,
+                "uom_id": self.line.product_id.uom_id.id,
+                "product_uom_qty": self.line.quantity,
+            }
+        )
         refused = False
         try:
             card.action_todo_next()

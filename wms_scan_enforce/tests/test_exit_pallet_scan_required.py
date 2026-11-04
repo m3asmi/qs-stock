@@ -406,6 +406,7 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         )
         screen.product_id = picking.move_ids.product_id[:1]
         screen.location_id = picking.move_line_ids[:1].location_id
+        screen.lot_id = self.lot
         screen.product_qty = 10
         self.assertFalse(screen.package_id)
         # Les conditions de l'écran passent : le refus vient de « Forcer ».

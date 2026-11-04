@@ -88,16 +88,13 @@ def _sets_scan_mark(vals):
     )
 
 
-def _may_create_scan_mark(records, vals_list):
-    """Une ligne créée porte la marque si ses valeurs la posent, ou une valeur
-    par défaut du contexte que ses valeurs ne remplacent pas."""
-    context = records.env.context
-    defaults = {
-        fname: context[f"default_{fname}"]
-        for fname in ("barcode_scanned", "barcode_scan_state")
-        if f"default_{fname}" in context
-    }
-    return any(_sets_scan_mark({**defaults, **vals}) for vals in vals_list)
+def _marked(line):
+    return line.barcode_scanned or line.barcode_scan_state == "done_forced"
+
+
+# Ce que la marque atteste : changé hors de l'écran, elle tombe (relecture 21,
+# décision du lead du 04/11/2026).
+_MARKED_IDENTITY = ("package_id", "lot_id", "product_id")
 
 
 def _is_scan(vals):
@@ -240,18 +237,18 @@ class StockMoveLine(models.Model):
         # Un scan ne se pose que par un utilisateur du stock : la règle
         # générale des lignes de mouvement (``wms_security``) le garantit, et
         # refuse d'abord un utilisateur sans rôle de stock.
-        if _may_create_scan_mark(self, vals_list) and not _scan_mark_allowed(self):
-            # Le point de sauvegarde défait la création refusée, même pour un
-            # appelant qui intercepterait l'erreur.
+        # Jugée sur la ligne créée, quelle que soit la source de la marque :
+        # valeurs, contexte, valeur par défaut personnelle (relecture 21). Le
+        # point de sauvegarde défait la création refusée, même pour un
+        # appelant qui intercepterait l'erreur.
+        if _scan_mark_allowed(self):
+            lines = super().create(vals_list)
+        else:
             with self.env.cr.savepoint():
-                super().create(vals_list)
-                raise _scan_mark_error(self)
-        lines = super().create(vals_list)
-        marked = lines.filtered(
-            lambda line: line.barcode_scanned
-            or line.barcode_scan_state == "done_forced"
-        )
-        marked._wms_note_first_scan()
+                lines = super().create(vals_list)
+                if any(map(_marked, lines)):
+                    raise _scan_mark_error(self)
+        lines.filtered(_marked)._wms_note_first_scan()
         return lines
 
     def write(self, vals):
@@ -272,11 +269,27 @@ class StockMoveLine(models.Model):
             # « terminée » de la carte, « Forcer » de l'écran.
             trace = _forced_trace(self)
             check_forced(self.env, trace)
+        unmarked = self._wms_identity_changed(vals)
         result = super().write(vals)
         post_forced_notes(self.env, trace)
+        if unmarked:
+            unmarked.write({"barcode_scanned": False, "barcode_scan_state": "pending"})
         if _is_scan(vals):
             self._wms_note_first_scan()
         return result
+
+    def _wms_identity_changed(self, vals):
+        """Les lignes marquées d'une sortie armée dont l'écriture change, hors
+        de l'écran, la palette, le lot ou l'article : leur marque ne vaut que
+        pour ce qui a été scanné."""
+        fields = [name for name in _MARKED_IDENTITY if name in vals]
+        if not fields or _scan_mark_allowed(self):
+            return self.browse()
+        return self.filtered(
+            lambda line: _marked(line)
+            and wms_scan_armed(line.picking_id)
+            and any(line[name].id != (vals[name] or False) for name in fields)
+        )
 
     def unlink(self):
         # L'écran supprime les lignes d'un mouvement « en attente » (carte,

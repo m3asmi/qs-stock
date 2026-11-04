@@ -605,6 +605,59 @@ class TestScanMarkRights(OutboundRequestCase):
         self.env.invalidate_all()
         self.assertTrue(self.line.exists())
 
+    def _line_vals(self, quantity=1):
+        return {
+            "move_id": self.line.move_id.id,
+            "picking_id": self.picking.id,
+            "product_id": self.line.product_id.id,
+            "uom_id": self.line.uom_id.id,
+            "location_id": self.line.location_id.id,
+            "location_dest_id": self.line.location_dest_id.id,
+            "quantity": quantity,
+        }
+
+    def test_a_personal_default_does_not_mark_a_created_line(self):
+        """Une valeur par défaut personnelle (``ir.default``) « scannée » ne
+        marque pas une ligne créée hors de l'écran : la création est jugée sur
+        la ligne créée, refusée, rien ne reste (relecture 21, décision du lead
+        du 04/11/2026)."""
+        self.env["ir.default"].with_user(self.cariste).set(
+            "stock.move.line", "barcode_scanned", True, user_id=self.cariste.id
+        )
+        before = self.line.move_id.move_line_ids
+        with self.assertRaises(AccessError):
+            self.env["stock.move.line"].with_user(self.cariste).create(self._line_vals())
+        self.env.invalidate_all()
+        self.assertEqual(self.line.move_id.move_line_ids, before)
+
+    def _scanned_line(self):
+        self.line.qty_picked = self.line.quantity
+        self.line.sudo().barcode_scanned = True
+        self.assertTrue(self.line.barcode_scanned)
+        return self.line, self.env["stock.package"].create({"name": "Q-438"})
+
+    def test_a_pallet_changed_after_its_scan_loses_the_mark(self):
+        """Le cariste scanne P, puis écrit la palette Q sur la ligne : la marque
+        ne vaut que pour ce qui a été scanné, elle tombe, et la validation
+        refuse la ligne non scannée (relecture 21, décision du lead du
+        04/11/2026)."""
+        line, other = self._scanned_line()
+        line.with_user(self.cariste).write({"package_id": other.id})
+        self.assertFalse(line.barcode_scanned)
+        self.assertNotEqual(line.barcode_scan_state, "done_forced")
+        with self.assertRaisesRegex(UserError, "n'ont pas été scannées"):
+            self.picking.with_user(self.cariste).button_validate()
+        self.assertNotEqual(self.picking.state, "done")
+
+    def test_the_screen_rescan_keeps_its_mark(self):
+        """La palette écrite par l'écran, sous sa permission, garde la
+        marque qu'il pose."""
+        line, other = self._scanned_line()
+        with_scan_mark_guard(line.with_user(self.cariste)).write(
+            {"package_id": other.id}
+        )
+        self.assertTrue(line.barcode_scanned)
+
     def test_a_forged_scan_default_does_not_mark_reassigned_lines(self):
         """« terminée » d'une carte sans réservation, en attente, réserve à
         nouveau sous la permission de l'écran : une valeur par défaut du

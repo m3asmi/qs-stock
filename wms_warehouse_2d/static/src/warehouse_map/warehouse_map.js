@@ -127,10 +127,12 @@ class WarehouseMap extends Component {
             selectedOwnerId: null,
             selectedChamberId: null,
             selectedZoneId: null,
+            selectedLevel: null,
             selectedCategoryId: null,
             owners: [],
             chambers: [],
             zones: [],
+            levels: [],
             productCategories: [],
             popoverLocation: null,
             popoverAnchor: null,
@@ -186,12 +188,14 @@ class WarehouseMap extends Component {
             this.state.owners = filters.owners || [];
             this.state.chambers = filters.chambers || [];
             this.state.zones = filters.zones || [];
+            this.state.levels = filters.levels || [];
             this.state.productCategories = filters.product_categories || [];
         } catch {
             // Non-fatal: the filters simply won't populate
             this.state.owners = [];
             this.state.chambers = [];
             this.state.zones = [];
+            this.state.levels = [];
             this.state.productCategories = [];
         }
     }
@@ -214,6 +218,9 @@ class WarehouseMap extends Component {
             }
             if (this.state.selectedZoneId) {
                 kwargs.zone_id = this.state.selectedZoneId;
+            }
+            if (this.state.selectedLevel) {
+                kwargs.level = this.state.selectedLevel;
             }
             if (this.state.selectedCategoryId) {
                 kwargs.product_category_id = this.state.selectedCategoryId;
@@ -292,6 +299,12 @@ class WarehouseMap extends Component {
 
     onZoneChange(ev) {
         this.state.selectedZoneId = this._parseSelection(ev);
+        this._reload();
+    }
+
+    onLevelChange(ev) {
+        // Un niveau est un code (« 10 », « A »), pas un identifiant : pas de parseInt.
+        this.state.selectedLevel = ev.target.value || null;
         this._reload();
     }
 

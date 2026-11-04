@@ -176,6 +176,12 @@ msgstr "Toutes les chambres"
 #. module: wms_warehouse_2d
 #. odoo-javascript
 #: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "All levels"
+msgstr "Tous les niveaux"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
 msgid "All zones"
 msgstr "Toutes les zones"
 

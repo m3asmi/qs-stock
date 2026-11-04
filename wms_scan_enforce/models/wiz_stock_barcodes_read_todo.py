@@ -19,6 +19,18 @@ class WizStockBarcodesReadTodo(models.TransientModel):
         wizard = self.wiz_barcode_id
         if not wizard:
             return False
+        # Lot déverrouillé : l'écran n'a ni bon ni lot, OCA n'y tire aucune
+        # carte et en masque le bouton ; ses candidats sont tous les mouvements
+        # de l'article. Une carte n'y est qu'au responsable (relecture 33,
+        # décision du lead du 04/11/2026).
+        unlocked = (
+            "picking_batch_id" in wizard._fields
+            and wizard.picking_mode == "picking_batch"
+            and not wizard.picking_id
+            and not wizard.picking_batch_id
+        )
+        if unlocked and not self.env.user.has_group("stock.group_stock_manager"):
+            return False
         pickings = wizard._wms_exit_pickings()
         return not (
             self.line_ids - pickings.move_line_ids

@@ -354,6 +354,37 @@ class TestScanMarkRights(OutboundRequestCase):
             card.action_todo_next()
         self.assertNotEqual(self.line.barcode_scan_state, "done_forced")
 
+    def test_an_unlocked_batch_screen_takes_no_card_from_a_stock_user(self):
+        """Lot déverrouillé : l'écran n'a ni bon ni lot, ses candidats sont tous
+        les mouvements de l'article, quel que soit leur lot. Une carte y est
+        refusée à l'utilisateur du stock, la ligne inchangée (relecture 33,
+        décision du lead du 04/11/2026)."""
+        module = self.env["ir.module.module"]._get("stock_barcodes_picking_batch")
+        if module.state != "installed":
+            self.skipTest("stock_barcodes_picking_batch n'est pas installé")
+        batch = self.env["stock.picking.batch"].create(
+            {"picking_ids": [Command.set(self.picking.ids)]}
+        )
+        action = batch.with_user(self.cariste).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.cariste)
+            .browse(action["res_id"])
+        )
+        screen.candidate_picking_batch_ids.with_context(
+            wiz_barcode_id=screen.id
+        ).action_unlock_picking_batch()
+        self.assertFalse(screen.picking_batch_id)
+        self.line.qty_picked = self.line.quantity
+        card = (
+            self.env["wiz.stock.barcodes.read.todo"]
+            .with_user(self.cariste)
+            .create({"wiz_barcode_id": screen.id, "line_ids": self.line.ids})
+        )
+        with self.assertRaisesRegex(AccessError, "scan screen"):
+            card.action_todo_next()
+        self.assertNotEqual(self.line.barcode_scan_state, "done_forced")
+
     def test_a_card_mixing_two_transfers_is_refused(self):
         """Sur l'écran d'un lot, une carte qui porte les lignes du bon non armé
         et le mouvement du bon armé ne ferme pas ce mouvement par
@@ -912,12 +943,14 @@ class TestScanMarkRights(OutboundRequestCase):
         scanned.sudo().barcode_scanned = True
         before = picking.message_ids
         picking.with_user(self.manager).picking_type_id = self.picking.picking_type_id
+        # Filtré sur l'article et la ligne, jamais sur le texte de la note, qui
+        # suit la langue du responsable.
         notes = (picking.message_ids - before).filtered(
-            lambda message: "finished without a scan" in str(message.body)
+            lambda message: line.product_id.display_name in str(message.body)
         )
         self.assertEqual(len(notes), 1)
         self.assertIn(self.manager.name, str(notes.body))
-        self.assertIn(line.product_id.display_name, str(notes.body))
+        self.assertIn(str(line.qty_picked), str(notes.body))
 
     def test_arming_a_transfer_with_a_scanned_line_is_for_the_manager(self):
         """Une ligne « scannée » sur un bon non armé : sa marque a pu changer

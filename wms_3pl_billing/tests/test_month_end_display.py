@@ -9,12 +9,18 @@ dates de période en ISO (2026-09-01).
 
 import datetime
 
+from freezegun import freeze_time
+
 from odoo.exceptions import UserError
 from odoo.tests import tagged
 
 from .common_invoice_generation import TestWmsInvoiceGenerationBase
 
 SEPTEMBER = (datetime.date(2026, 9, 1), datetime.date(2026, 9, 30))
+
+
+class _Rollback(Exception):
+    """Défait la fin de mois de référence, faite sous un point de reprise."""
 
 
 @tagged("post_install", "-at_install")
@@ -63,6 +69,77 @@ class TestMonthEndDisplay(TestWmsInvoiceGenerationBase):
         message = str(caught.exception)
         self.assertIn("État actuel : Brouillon", message)
         self.assertNotIn("draft", message)
+
+    def _draft_contract(self):
+        """Un second contrat, resté en brouillon, avec du stock et un tarif."""
+        owner = self.env["res.partner"].create({"name": "QA 445 Draft Owner"})
+        self._wms_pallets(3, owner=owner)
+        contract = self.Contract.create(
+            {
+                "name": "QA 445 draft contract",
+                "partner_id": owner.id,
+                "company_id": self.env.company.id,
+            }
+        )
+        self.env["wms.tariff.config"].create(
+            {
+                "contract_id": contract.id,
+                "tariff_model": "storage",
+                "rate_storage": 10.0,
+                "rate_storage_late": 5.0,
+                "late_rule": "none",
+            }
+        ).action_validate()
+        self.env["contract.line"].create(
+            {
+                "contract_id": contract.id,
+                "product_id": self.product.id,
+                "name": "Storage",
+                "qty_type": "wms_storage",
+                "quantity": 1.0,
+                "price_unit": 10.0,
+                "recurring_rule_type": "monthly",
+                "recurring_interval": 1,
+                "date_start": self.period_start,
+            }
+        )
+        return contract
+
+    def _month_end_as_english_user(self, company_lang):
+        """La fin de mois de mai lancée par un utilisateur anglophone :
+        les libellés des lignes facturées et le dernier courriel."""
+        self.env.company.partner_id.lang = company_lang
+        logger = "odoo.addons.wms_3pl_billing.models.contract_contract"
+        with freeze_time("2026-06-01 10:00:00"), self.assertLogs(logger, "ERROR"):
+            self.Contract.with_context(lang="en_US").action_wms_billing_month_end()
+        move = self.env["account.move"].search(
+            [("x_wms_contract_id", "=", self.contract.id)]
+        )
+        self.assertEqual(len(move), 1)
+        mail = self.env["mail.mail"].search(
+            [("model", "=", "res.company"), ("res_id", "=", self.env.company.id)],
+            order="id desc",
+            limit=1,
+        )
+        return move.invoice_line_ids.mapped("name"), mail.body_html
+
+    def test_an_english_user_sends_the_french_cause_with_its_label(self):
+        """Lancée par un utilisateur anglophone pour une société française,
+        la fin de mois écrit la cause d'un contrat non validé en français,
+        avec « Brouillon » ; les lignes de facture restent celles d'une
+        société anglophone : seul le courriel change de langue."""
+        self.env.user.lang = "en_US"
+        self._validate_and_confirm()
+        self._draft_contract()
+        with self.assertRaises(_Rollback), self.env.cr.savepoint():
+            reference, _body = self._month_end_as_english_user("en_US")
+            raise _Rollback
+        self.env.invalidate_all()
+        lines, body = self._month_end_as_english_user("fr_FR")
+        self.assertIn("doit être validé par la DG", body)
+        self.assertIn("État actuel : Brouillon", body)
+        self.assertNotIn("Draft", body)
+        self.assertEqual(lines, reference)
 
     def test_the_period_dates_are_written_in_french(self):
         """Les dates de la période s'écrivent dans la langue de la société,

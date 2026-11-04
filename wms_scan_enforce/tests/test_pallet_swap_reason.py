@@ -198,12 +198,16 @@ class TestPalletSwapReason(OutboundRequestCase):
         return picking
 
     def _scan_reserved(self, screen, picking, package):
+        """La palette de 30 est prise entière : son scan la compte, sans
+        « Enregistrer » (décision de Rachid du 2 novembre 2026)."""
         line = picking.move_line_ids.filtered(lambda ml: ml.package_id == package)
-        self._scan(screen, package, 30)
-        self.assertEqual(screen.location_id, line.location_id)
+        screen._barcode_scanned = package.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
         self.assertFalse(screen.wms_swap_required, "une palette du bon")
-        self.assertTrue(screen.action_confirm(), screen.message)
-        self.assertEqual(line.qty_picked, 30)
+        self.assertEqual(line.qty_picked, 30, screen.message)
+        self.assertTrue(line.barcode_scanned)
+        self.assertEqual(line.location_id, package.quant_ids.location_id)
         self.assertFalse(line.wms_swap_reason)
 
     def _scan_both(self, order):

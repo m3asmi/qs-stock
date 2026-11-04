@@ -429,8 +429,26 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             return location
         return self.env["stock.location"]
 
+    def _wms_own_line_location(self):
+        """L'emplacement de l'écran quand c'est celui d'une ligne de la sortie
+        portant la palette scannée : une palette réservée se prend là où elle
+        est, dans n'importe quel ordre, même si la carte guidée montre l'autre
+        emplacement du mouvement (rejeu MKZ/OUT/00002 du 4 novembre 2026).
+        L'emplacement vient de la ligne, jamais de l'écran seul."""
+        if not self.package_id or not self.product_id:
+            return self.env["stock.location"]
+        lines = self._wms_exit_pickings().move_line_ids.filtered(
+            lambda line: line.package_id == self.package_id
+            and line.product_id == self.product_id
+            and line.location_id == self.location_id
+            and line.state not in ("done", "cancel")
+            and line.picking_id.picking_type_id.code == "outgoing"
+            and line.picking_id.picking_type_id.wms_scan_required
+        )
+        return lines.location_id[:1]
+
     def _check_guided_values(self):
-        location = self._wms_swap_location()
+        location = self._wms_swap_location() or self._wms_own_line_location()
         if not location:
             return super()._check_guided_values()
         # Le temps du contrôle seulement : une confirmation refusée laisse la

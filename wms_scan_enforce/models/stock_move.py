@@ -52,8 +52,11 @@ class StockMove(models.Model):
                 for line in move.move_line_ids
                 if line.barcode_scanned or line.barcode_scan_state == "done_forced"
             )
-            if move.product_id.uom_id.compare(covered, move.product_qty) >= 0:
+            uom = move.product_id.uom_id
+            if uom.compare(covered, move.product_qty) >= 0:
                 continue
+            # La note dit l'écart non couvert ; un mouvement n'a ni lot ni
+            # palette.
             trace.append(
                 (
                     move.picking_id,
@@ -61,8 +64,8 @@ class StockMove(models.Model):
                         "product": move.product_id.display_name,
                         "lot": "-",
                         "package": "-",
-                        "qty": move.product_uom_qty,
-                        "uom": move.uom_id.name,
+                        "qty": uom.round(move.product_qty - covered),
+                        "uom": uom.name,
                     },
                 )
             )

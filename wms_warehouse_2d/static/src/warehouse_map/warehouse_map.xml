@@ -112,7 +112,7 @@
             </div>
 
             <!-- Fill bars: all zones, then one per zone -->
-            <div t-if="this.state.zoneFill and this.state.zoneFill.all" class="wms-zone-bars">
+            <div t-if="this.state.zoneFill and this.state.zoneFill.all and !this.state.errorMessage" class="wms-zone-bars">
                 <div t-attf-class="wms-zone-bar fill-{{ this.state.zoneFill.all.fill_state }}">
                     <span class="wms-zone-bar-name">All zones</span>
                     <div class="wms-zone-bar-track">

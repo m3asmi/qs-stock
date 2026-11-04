@@ -251,9 +251,12 @@ class StockPicking(models.Model):
         s'il y en a, toutes sinon, comme Odoo (``stock.move._action_done``
         supprime une ligne non prélevée d'un mouvement prélevé, et laisse en
         reliquat un mouvement non prélevé). Une ligne restée réservée sans
-        être prise par le scan ne sort pas : elle ne bloque rien."""
+        être prise par le scan ne sort pas : elle ne bloque rien. Les lignes
+        des mouvements du bon en sont, même passées sur un autre bon :
+        ``stock.move._action_done`` les expédie avec leur mouvement
+        (relecture 14, décision du lead du 04/11/2026)."""
         self.ensure_one()
-        lines = self.move_line_ids
+        lines = self.move_line_ids | self.move_ids.move_line_ids
         return lines.filtered("picked") or lines
 
     def _wms_check_scan_points(self):

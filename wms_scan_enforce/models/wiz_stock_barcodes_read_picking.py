@@ -1296,7 +1296,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             pickings = self._wms_exit_pickings() or self.env["stock.move"].search(
                 self._prepare_stock_moves_domain()
             ).picking_id
-            scanned =set(_exit_lines(pickings).filtered("barcode_scanned").ids)
+            scanned = set(_exit_lines(pickings).filtered("barcode_scanned").ids)
             with self.env.cr.savepoint():
                 result = super(
                     WizStockBarcodesReadPicking, with_scan_mark_guard(self)

@@ -659,6 +659,16 @@ class TestScanMarkRights(OutboundRequestCase):
         self.line.with_user(self.cariste).write({"qty_picked": self.line.quantity})
         self.assertFalse(self.line.barcode_scanned)
 
+    def test_a_unit_changed_after_the_scan_loses_the_mark(self):
+        """Une ligne scannée pour 1 unité, son unité passée à la douzaine :
+        la quantité qu'elle atteste changerait, la marque tombe (relecture
+        24, décision du lead du 04/11/2026)."""
+        self.line.qty_picked = 1
+        self.line.sudo().barcode_scanned = True
+        dozen = self.env.ref("uom.product_uom_dozen")
+        self.line.with_user(self.cariste).write({"uom_id": dozen.id})
+        self.assertFalse(self.line.barcode_scanned)
+
     def test_the_screen_rescan_keeps_its_mark(self):
         """La palette écrite par l'écran, sous sa permission, garde la
         marque qu'il pose."""

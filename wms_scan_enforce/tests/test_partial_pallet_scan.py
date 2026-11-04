@@ -1225,6 +1225,34 @@ class TestPartialPalletScan(OutboundRequestCase):
             )
         )
 
+    def test_a_failed_pallet_barcode_read_writes_no_scan_proof(self):
+        """La palette lue par son code-barres n'a de stock qu'hors de l'entrepôt,
+        un colis du même nom en a : la lecture échoue, et aucune preuve de scan
+        n'est écrite pour le colis déjà sur l'écran (décision du lead du 4
+        novembre)."""
+        package = self.pallet_30.package_id
+        package.name = "COLIS-444-DEHORS"
+        picking = self._outgoing_picking([(self.product_lot, 40)])
+        package.quant_ids.sudo().write({"location_id": self.customer_loc.id})
+        namesake = self.env["stock.package"].create({"name": "COLIS-444-DEHORS"})
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product_plain.id,
+                "location_id": self.shelf.id,
+                "quantity": 5,
+                "package_id": namesake.id,
+                "owner_id": self.alpha.id,
+            }
+        )
+        screen = self._scan_screen(picking)
+        screen.package_id = self.pallet_40.package_id
+        self.assertFalse(screen.wms_scanned_package_id)
+        screen._barcode_scanned = self.pallet_30.barcode
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertFalse(screen.wms_scanned_package_id, screen.message)
+        self.assertNotEqual(screen.package_id, namesake)
+
     def test_an_unknown_code_reads_no_pallet(self):
         """Un code qui n'est ni un colis ni le code-barres d'une palette ne
         pose rien sur l'écran."""

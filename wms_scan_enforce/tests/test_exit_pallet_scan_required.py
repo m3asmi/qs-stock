@@ -323,3 +323,47 @@ class TestExitPalletScanRequired(OutboundRequestCase):
             todo.operation_quantities()
         self.assertEqual(refusal.exception.args[0], PLUS_N_REFUSAL)
         self.assertEqual(self._counted(picking | internal), before)
+
+    def _office_picked_q(self, picking):
+        """Q prise au bureau, sans scan : sa ligne a des cartons, pas de marque."""
+        line = picking.move_line_ids.filtered(
+            lambda ml: ml.package_id == self.pallet_q.package_id
+        )
+        line.qty_picked = line.quantity
+        self.assertFalse(line.barcode_scanned)
+        self.assertNotEqual(line.barcode_scan_state, "done_forced")
+        return line
+
+    def _force_with_p(self, user):
+        """P scannée sur l'écran de ``user``, Q prise au bureau, puis « Forcer »."""
+        picking = self._partial_exit()
+        screen = self._screen(picking.with_user(user).action_barcode_scan())
+        q_line = self._office_picked_q(picking)
+        self._scan(screen, self.pallet_p)
+        screen.product_qty = 10
+        return picking, screen, q_line
+
+    def test_force_is_refused_to_a_stock_user_on_an_armed_exit(self):
+        """« Forcer » suit la règle de « terminée » : sur une sortie armée,
+        l'utilisateur du stock ne finit pas sans scan la ligne de Q, et rien
+        n'est écrit (décision du lead du 04/11/2026)."""
+        picking, screen, q_line = self._force_with_p(self.picker)
+        before = picking.message_ids
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            screen.action_force_done()
+        self.env.invalidate_all()
+        self.assertNotEqual(q_line.barcode_scan_state, "done_forced")
+        self.assertFalse(self._scanned_qty(picking, self.pallet_p))
+        self.assertEqual(picking.message_ids, before)
+
+    def test_force_by_a_stock_manager_is_noted_on_the_exit(self):
+        manager = self.picker.copy({"name": "Responsable 390", "login": "resp.390"})
+        manager.group_ids += self.env.ref("stock.group_stock_manager")
+        picking, screen, q_line = self._force_with_p(manager)
+        before = picking.message_ids
+        self.assertTrue(screen.action_force_done(), screen.message)
+        self.assertEqual(q_line.barcode_scan_state, "done_forced")
+        trace = picking.message_ids - before
+        self.assertEqual(len(trace), 1)
+        self.assertIn("Responsable 390", trace.body)
+        self.assertIn(self.pallet_q.package_id.name, trace.body)

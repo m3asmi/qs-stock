@@ -204,6 +204,49 @@ class TestScanMarkRights(OutboundRequestCase):
             card.operation_quantities()
         self.assertFalse(foreign.barcode_scanned)
 
+    def test_an_empty_card_on_another_transfer_is_refused(self):
+        """Une carte sans ligne, montée sur le mouvement d'un autre bon, est
+        refusée d'emblée, au responsable aussi : « terminée » en attente
+        supprimerait sinon les réservations de cet autre bon (décision du lead
+        du 04/11/2026)."""
+        request = self._make_request()
+        self._import(
+            request,
+            [list(HEADER), ["REF-A", "PA-082", "Article A", 10, "carton", "", "", ""]],
+        )
+        other = request.action_generate_picking()
+        other.action_assign()
+        reserved = other.move_line_ids
+        self.assertTrue(reserved)
+        for user in (self.cariste, self.manager):
+            screen, cards = self._screen_and_cards(user)
+            card = cards.create(
+                {
+                    "wiz_barcode_id": screen.id,
+                    "stock_move_ids": other.move_ids.ids,
+                    "product_id": other.move_ids.product_id.id,
+                    "uom_id": other.move_ids.uom_id.id,
+                    "product_uom_qty": other.move_ids.product_uom_qty,
+                }
+            )
+            with self.assertRaisesRegex(AccessError, "scan screen"):
+                card.with_context(barcode_backorder_action="pending").action_todo_next()
+        self.assertEqual(other.move_line_ids, reserved)
+        self.assertNotEqual(other.move_ids.barcode_backorder_action, "pending")
+
+    def test_a_line_finished_by_a_manager_counts_as_scanned(self):
+        """Une ligne déjà « terminée » par un responsable compte comme scannée :
+        « terminée » de l'utilisateur du stock passe sur sa carte, sans
+        nouvelle note."""
+        self.line.qty_picked = self.line.quantity
+        self.line.sudo().barcode_scan_state = "done_forced"
+        before = self.picking.message_ids
+        screen, cards = self._screen_and_cards(self.cariste)
+        card = cards.create({"wiz_barcode_id": screen.id, "line_ids": self.line.ids})
+        card.action_todo_next()
+        self.assertEqual(self.line.barcode_scan_state, "done_forced")
+        self.assertEqual(self.picking.message_ids, before)
+
     def _screen_and_cards(self, user):
         action = self.picking.with_user(user).action_barcode_scan()
         screen = (

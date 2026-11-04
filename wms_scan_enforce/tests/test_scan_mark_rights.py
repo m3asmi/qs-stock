@@ -1,12 +1,15 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
-"""Un scan se pose par un utilisateur du stock (16 octobre 2026).
+"""Un scan se pose par l'écran de scan seul (4 novembre 2026).
 
 Tout utilisateur interne écrit les lignes de mouvement (droit natif d'Odoo) ;
-seul un utilisateur du stock, ou du code en sudo, peut y poser un scan.
+seul un utilisateur du stock en écrit une (16 octobre 2026). La marque
+« scannée » (``barcode_scanned``, ou l'état ``done_forced``) ne se pose que par
+l'écran de scan, ou par du code en sudo : un utilisateur du stock qui l'écrit
+par le serveur contournerait la règle « une palette ne sort que scannée ».
 """
 
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 from odoo.tests import tagged
 
@@ -51,6 +54,15 @@ class TestScanMarkRights(OutboundRequestCase):
                 ],
             }
         )
+        cls.manager = cls.env["res.users"].create(
+            {
+                "name": "Stock manager",
+                "login": "manager@scan-rights.test",
+                "group_ids": [
+                    Command.set([cls.env.ref("stock.group_stock_manager").id])
+                ],
+            }
+        )
 
     def setUp(self):
         super().setUp()
@@ -91,10 +103,157 @@ class TestScanMarkRights(OutboundRequestCase):
             ).create(vals)
         self.assertFalse(self.picking.wms_first_scan_datetime)
 
-    def test_stock_user_marks_the_scan_as_before(self):
-        self.line.with_user(self.cariste).write({"barcode_scanned": True})
-        self.assertTrue(self.line.barcode_scanned)
-        self.assertTrue(self.picking.wms_first_scan_datetime)
+    def test_stock_users_cannot_mark_a_scan_outside_the_screen(self):
+        # Un contexte envoyé par le client ne porte pas la permission de l'écran.
+        forged = {"_wms_scan_enforce_scan_mark_guard": True}
+        for user in (self.cariste, self.manager):
+            for vals in (
+                {"barcode_scanned": True},
+                {"barcode_scan_state": "done_forced"},
+            ):
+                for line in (self.line, self.line.with_context(**forged)):
+                    with self.assertRaisesRegex(AccessError, "scan screen"):
+                        line.with_user(user).write(vals)
+        self.assertFalse(self.line.barcode_scanned)
+        self.assertNotEqual(self.line.barcode_scan_state, "done_forced")
+        self.assertFalse(self.picking.wms_first_scan_datetime)
+
+    def test_stock_user_cannot_create_a_scanned_line_outside_the_screen(self):
+        vals = {
+            "picking_id": self.picking.id,
+            "move_id": self.line.move_id.id,
+            "product_id": self.line.product_id.id,
+            "location_id": self.line.location_id.id,
+            "location_dest_id": self.line.location_dest_id.id,
+            "quantity": 1,
+        }
+        for user in (self.cariste, self.manager):
+            lines = self.env["stock.move.line"].with_user(user)
+            for mark in (
+                {"barcode_scanned": True},
+                {"barcode_scan_state": "done_forced"},
+            ):
+                with self.assertRaisesRegex(AccessError, "scan screen"):
+                    lines.create(dict(vals, **mark))
+            with self.assertRaisesRegex(AccessError, "scan screen"):
+                lines.with_context(default_barcode_scanned=True).create(vals)
+        self.assertEqual(self.picking.move_line_ids, self.line)
+        self.assertFalse(self.picking.wms_first_scan_datetime)
+
+    def test_a_caught_refusal_leaves_no_mark(self):
+        """Un appelant serveur qui intercepte le refus ne garde rien : ni la
+        marque écrite, ni la ligne créée. Sans ``assertRaises``, qui poserait
+        son propre point de sauvegarde."""
+        vals = {
+            "picking_id": self.picking.id,
+            "move_id": self.line.move_id.id,
+            "product_id": self.line.product_id.id,
+            "location_id": self.line.location_id.id,
+            "location_dest_id": self.line.location_dest_id.id,
+            "quantity": 1,
+            "barcode_scanned": True,
+        }
+        refused = 0
+        for user in (self.cariste, self.manager):
+            try:
+                self.line.with_user(user).write({"barcode_scanned": True})
+            except AccessError:
+                refused += 1
+            try:
+                self.env["stock.move.line"].with_user(user).create(vals)
+            except AccessError:
+                refused += 1
+        self.assertEqual(refused, 4)
+        self.env.invalidate_all()
+        self.assertFalse(self.line.barcode_scanned)
+        self.assertEqual(self.picking.move_line_ids, self.line)
+        self.assertFalse(self.picking.wms_first_scan_datetime)
+
+    def test_a_screen_card_marks_only_the_lines_of_its_screen(self):
+        """La carte « terminée » de l'écran marque les lignes du bon de son
+        écran ; montée par le serveur sur la ligne d'un autre bon, elle est
+        refusée et ne marque rien, ni par « terminée », ni par « + N »."""
+        # Alpha a 200 cartons de A : la seconde demande en trouve encore.
+        request = self._make_request()
+        self._import(
+            request,
+            [list(HEADER), ["REF-A", "PA-082", "Article A", 10, "carton", "", "", ""]],
+        )
+        other = request.action_generate_picking()
+        other.action_assign()
+        foreign = other.move_line_ids[:1]
+        self.assertTrue(foreign)
+        screen, cards = self._screen_and_cards(self.cariste)
+        card = cards.create({"wiz_barcode_id": screen.id, "line_ids": foreign.ids})
+        with self.assertRaisesRegex(AccessError, "scan screen"):
+            card.action_todo_next()
+        self.assertNotEqual(foreign.barcode_scan_state, "done_forced")
+        card = cards.create(
+            {
+                "wiz_barcode_id": screen.id,
+                "stock_move_ids": foreign.move_id.ids,
+                "line_ids": foreign.ids,
+                "product_id": foreign.product_id.id,
+                "uom_id": foreign.product_id.uom_id.id,
+                "product_uom_qty": foreign.quantity,
+            }
+        )
+        # Refusé par la garde de la ligne, ou avant elle par le scan bloquant
+        # d'une sortie armée : dans les deux cas, rien n'est marqué.
+        with self.assertRaises((AccessError, UserError)):
+            card.operation_quantities()
+        self.assertFalse(foreign.barcode_scanned)
+
+    def _screen_and_cards(self, user):
+        action = self.picking.with_user(user).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(user)
+            .browse(action["res_id"])
+        )
+        return screen, self.env["wiz.stock.barcodes.read.todo"].with_user(user)
+
+    def _done_card(self, user):
+        """La carte « terminée » de l'écran sur la ligne du bon, prise
+        complète : la carte ne réécrit pas la quantité de la ligne, ce qui
+        recalculerait son état de scan."""
+        self.line.qty_picked = self.line.quantity
+        screen, cards = self._screen_and_cards(user)
+        return cards.create({"wiz_barcode_id": screen.id, "line_ids": self.line.ids})
+
+    def test_stock_user_must_scan_on_an_armed_exit(self):
+        """Sur une sortie armée, « terminée » sans scan est refusée à un
+        utilisateur du stock : il scanne (décision du lead du 04/11/2026)."""
+        self.assertTrue(self.picking.picking_type_id._wms_scan_enforced())
+        card = self._done_card(self.cariste)
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            card.action_todo_next()
+        self.assertNotEqual(self.line.barcode_scan_state, "done_forced")
+
+    def test_stock_manager_forces_an_armed_exit_line_with_a_trace(self):
+        """Le responsable du stock garde « terminée » : validation forcée,
+        notée au bon (qui, quelle ligne)."""
+        before = self.picking.message_ids
+        self._done_card(self.manager).action_todo_next()
+        self.assertEqual(self.line.barcode_scan_state, "done_forced")
+        trace = self.picking.message_ids - before
+        self.assertEqual(len(trace), 1)
+        self.assertIn("Stock manager", trace.body)
+        self.assertIn(self.line.product_id.display_name, trace.body)
+
+    def test_unarmed_exit_keeps_the_done_card(self):
+        """Sans scan exigé, « terminée » reste à l'utilisateur du stock, sans
+        trace."""
+        self.picking.picking_type_id.wms_scan_required = False
+        before = self.picking.message_ids
+        self._done_card(self.cariste).action_todo_next()
+        self.assertEqual(self.line.barcode_scan_state, "done_forced")
+        self.assertEqual(self.picking.message_ids, before)
+
+    def test_stock_user_may_clear_a_scan_mark(self):
+        self.line.write({"barcode_scanned": True})
+        self.line.with_user(self.cariste).write({"barcode_scanned": False})
+        self.assertFalse(self.line.barcode_scanned)
 
     def test_sudo_code_marks_the_scan(self):
         self.line.with_user(self.office_user).sudo().write({"barcode_scanned": True})

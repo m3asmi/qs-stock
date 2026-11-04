@@ -5,6 +5,8 @@ from collections import defaultdict
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError
 
+from .stock_move_line import with_scan_mark_guard
+
 # La palette et l'emplacement lus par l'écran au rangement ne s'écrivent que
 # par le scan : capacité privée, non sérialisable, qu'un appel RPC ne peut pas
 # forger.
@@ -1142,7 +1144,16 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             ]
         return domain
 
+    def action_done(self):
+        # La confirmation de l'écran pose la marque « scannée » des lignes
+        # (``stock_barcodes`` : ``_process_stock_move_line``, ``done_forced``) :
+        # elle seule en a la permission.
+        return super(WizStockBarcodesReadPicking, with_scan_mark_guard(self)).action_done()
+
     def _process_stock_move_line(self):
+        return with_scan_mark_guard(self)._wms_process_stock_move_line()
+
+    def _wms_process_stock_move_line(self):
         astray = (
             not self.env.context.get("wms_pallet_rescan_counted")
             and self._wms_astray_putaway_lines()

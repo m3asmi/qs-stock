@@ -23,6 +23,7 @@ from odoo.addons.wms_reception_listing.tests.common import (
     ReceptionListingCase,
     make_xlsx,
 )
+from odoo.addons.wms_scan_enforce.models.stock_move_line import with_scan_mark_guard
 
 _REFUSAL = "Cannot validate the putaway|Impossible de valider le rangement"
 RECEPTION_PUTAWAY_GROUP = (
@@ -620,7 +621,9 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         control = self._control(picking, self.bin)
         extra = self._extra_pallet(control, pallet, 10)
         self._scan(picking, pallet, self.bin, qty=20)
-        self._pallet_lines(picking, pallet).with_user(self.picker).copy(
+        # La copie tient lieu du « + N » de l'écran, qui seul pose la marque.
+        lines = self._pallet_lines(picking, pallet).with_user(self.picker)
+        with_scan_mark_guard(lines).copy(
             {"quantity": 40, "qty_picked": 40, "location_dest_id": picking.location_dest_id.id}
         )
         self.assertEqual(len(self._pallet_lines(picking, pallet)), 2)

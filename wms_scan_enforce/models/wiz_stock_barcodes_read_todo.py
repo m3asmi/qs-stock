@@ -3,15 +3,73 @@
 from odoo import _, models
 from odoo.exceptions import UserError
 
+from .stock_move_line import with_scan_mark_guard
+
 
 class WizStockBarcodesReadTodo(models.TransientModel):
     _inherit = "wiz.stock.barcodes.read.todo"
 
+    def _wms_card_on_its_screen(self):
+        """La carte a un écran, et ses lignes et mouvements sont ceux des bons
+        de cet écran, d'où l'écran tire ses cartes (``fill_todo_records``).
+        Elle seule reçoit la permission de marquer ; une carte montée sur
+        d'autres lignes passe sans elle, et la garde de la ligne refuse."""
+        wizard = self.wiz_barcode_id
+        if not wizard:
+            return False
+        pickings = wizard._wms_exit_pickings()
+        return not (
+            self.line_ids - pickings.move_line_ids
+            or self.stock_move_ids - pickings.move_ids
+        )
+
+    def action_todo_next(self):
+        """La carte de l'écran marque ses lignes « done_forced ».
+
+        Sur une sortie armée, une ligne non scannée ne se termine ainsi que par
+        un responsable du stock, validation forcée notée au bon (qui, quelle
+        ligne) ; l'utilisateur du stock la scanne (décision du lead du
+        04/11/2026). Sans scan exigé, rien ne change."""
+        if not self._wms_card_on_its_screen():
+            return super().action_todo_next()
+        forced = self.env["stock.move.line"]
+        if not self.env.su and self._wms_screen_scan_required():
+            forced = self.line_ids.filtered(lambda line: not line.barcode_scanned)
+        if forced and not self.env.user.has_group("stock.group_stock_manager"):
+            raise UserError(
+                _("Scan the pallet: only a stock manager finishes a line without a scan.")
+            )
+        trace = [
+            (line.picking_id, line.product_id.display_name, line.package_id.name)
+            for line in forced
+        ]
+        res = super(WizStockBarcodesReadTodo, with_scan_mark_guard(self)).action_todo_next()
+        for picking, product, package in trace:
+            picking.message_post(
+                body=_(
+                    "Line finished without a scan by %(user)s: %(product)s, pallet %(package)s.",
+                    user=self.env.user.name,
+                    product=product,
+                    package=package or "-",
+                ),
+                subtype_xmlid="mail.mt_note",
+            )
+        return res
+
     def operation_quantities(self):
+        # « + N » marque « scannées » les lignes qu'il compte.
+        if not self._wms_card_on_its_screen():
+            return self._wms_operation_quantities()
+        return with_scan_mark_guard(self)._wms_operation_quantities()
+
+    def _wms_operation_quantities(self):
         """Sur une sortie armée d'une société 3PL, « + N » qui ne compte rien
         refuse : pas de palette lue sur l'écran, aucune ligne de cette palette,
         ou sa ligne déjà comptée. ``stock_barcodes`` n'avertirait que d'un manque
-        de stock ; le refus dit quoi faire, et rien n'est écrit."""
+        de stock ; le refus dit quoi faire, et rien n'est écrit.
+
+        La carte pose la marque « scannée » des lignes qu'elle compte : elle
+        seule en a la permission."""
         if not self._wms_screen_scan_required():
             return super().operation_quantities()
         lines = (self.stock_move_ids | self.line_ids.move_id).move_line_ids

@@ -49,6 +49,48 @@ def _check_putaway_scan_guard(records, vals):
         )
 
 
+# La marque « scannée » d'une ligne n'est posée que par l'écran de scan : la
+# règle « une palette ne sort que scannée » la lit (``_wms_scan_pending``). Le
+# code en sudo (installation, tâches planifiées) la pose comme avant.
+_SCAN_MARK_GUARD = object()
+_SCAN_MARK_GUARD_KEY = "_wms_scan_enforce_scan_mark_guard"
+
+
+def with_scan_mark_guard(records):
+    return records.with_context(**{_SCAN_MARK_GUARD_KEY: _SCAN_MARK_GUARD})
+
+
+def _scan_mark_allowed(records):
+    return (
+        records.env.su
+        or records.env.context.get(_SCAN_MARK_GUARD_KEY) is _SCAN_MARK_GUARD
+    )
+
+
+def _scan_mark_error(records):
+    return AccessError(
+        records.env._("A move line is marked scanned by the scan screen only.")
+    )
+
+
+def _sets_scan_mark(vals):
+    return bool(vals.get("barcode_scanned")) or (
+        vals.get("barcode_scan_state") == "done_forced"
+    )
+
+
+def _may_create_scan_mark(records, vals_list):
+    """Une ligne créée porte la marque si ses valeurs la posent, ou une valeur
+    par défaut du contexte que ses valeurs ne remplacent pas."""
+    context = records.env.context
+    defaults = {
+        fname: context[f"default_{fname}"]
+        for fname in ("barcode_scanned", "barcode_scan_state")
+        if f"default_{fname}" in context
+    }
+    return any(_sets_scan_mark({**defaults, **vals}) for vals in vals_list)
+
+
 def _is_scan(vals):
     return bool(vals.get("barcode_scanned")) or (
         vals.get("barcode_scan_state") in _SCANNED_STATES
@@ -121,17 +163,33 @@ class StockMoveLine(models.Model):
             _check_pallet_swap_guard(self, vals)
             _check_putaway_scan_guard(self, vals)
         # Un scan ne se pose que par un utilisateur du stock : la règle
-        # générale des lignes de mouvement (``wms_security``) le garantit.
+        # générale des lignes de mouvement (``wms_security``) le garantit, et
+        # refuse d'abord un utilisateur sans rôle de stock.
+        if _may_create_scan_mark(self, vals_list) and not _scan_mark_allowed(self):
+            # Le point de sauvegarde défait la création refusée, même pour un
+            # appelant qui intercepterait l'erreur.
+            with self.env.cr.savepoint():
+                super().create(vals_list)
+                raise _scan_mark_error(self)
         lines = super().create(vals_list)
-        lines.filtered(
+        marked = lines.filtered(
             lambda line: line.barcode_scanned
             or line.barcode_scan_state == "done_forced"
-        )._wms_note_first_scan()
+        )
+        marked._wms_note_first_scan()
         return lines
 
     def write(self, vals):
         _check_pallet_swap_guard(self, vals)
         _check_putaway_scan_guard(self, vals)
+        if _sets_scan_mark(vals) and not _scan_mark_allowed(self):
+            # Après la règle générale des lignes (``wms_security``), qui refuse
+            # d'abord un utilisateur sans rôle de stock ; le point de
+            # sauvegarde défait l'écriture refusée, même pour un appelant qui
+            # intercepterait l'erreur.
+            with self.env.cr.savepoint():
+                super().write(vals)
+                raise _scan_mark_error(self)
         result = super().write(vals)
         if _is_scan(vals):
             self._wms_note_first_scan()
@@ -179,6 +237,12 @@ class StockMoveLine(models.Model):
         « prélevée » depuis le bureau le serait sans scan. La règle « une
         palette ne sort que scannée » lit donc ``barcode_scanned``, que seul
         l'écran pose (décision du lead du 01/11/2026).
+
+        La marque « terminée » (``done_forced``) compte comme un scan : sur une
+        sortie armée, la carte de l'écran ne la pose sur une ligne non scannée
+        que pour un responsable du stock, validation forcée notée au bon
+        (``wiz.stock.barcodes.read.todo.action_todo_next``, décision du lead du
+        04/11/2026, qui revient sur celle du 01/11).
 
         La quantité jugée est celle que la ligne fera sortir
         (``_wms_loaded_qty``) : une ligne sans réservation dont la prise est

@@ -137,6 +137,15 @@ rattaché à aucun bon, affiche « Ouvrez une opération de la liste pour la
 scanner. ». Sur un type non armé, hors société 3PL, et pour l'inventaire,
 l'écran d'OCA reste.
 
+La marque « scannée » d'une ligne de mouvement (``barcode_scanned``, ou l'état
+« Done forced ») ne se pose que par l'écran de scan (4 novembre 2026) : un
+utilisateur, responsable du stock compris, qui l'écrit ou crée une ligne
+marquée par le serveur est refusé, sinon la règle « une palette ne sort que
+scannée » se contournerait. Le code en sudo la pose comme avant ; retirer la
+marque reste libre. Sur une sortie armée, « terminée » sur une ligne non
+scannée est refusée à l'utilisateur du stock, qui scanne ; le responsable du
+stock la garde, en validation forcée notée au bon (qui, quelle ligne).
+
 Au téléphone, l'écran de scan des transferts tient dans la largeur (recette du
 29 octobre 2026) : la photo de l'article ne s'affiche que s'il en a une ; une
 petite corbeille vide le colis, l'article ou le lot, celles de l'article et du

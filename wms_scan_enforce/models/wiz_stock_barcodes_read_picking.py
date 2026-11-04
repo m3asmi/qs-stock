@@ -1291,8 +1291,12 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             unread = not (
                 self.package_id and self.package_id == self.wms_scanned_package_id
             )
-            pickings = self._wms_exit_pickings()
-            scanned = set(_exit_lines(pickings).filtered("barcode_scanned").ids)
+            # Sans bon sur l'écran, OCA prend le sien parmi les bons des
+            # mouvements candidats pendant la confirmation (relecture 23).
+            pickings = self._wms_exit_pickings() or self.env["stock.move"].search(
+                self._prepare_stock_moves_domain()
+            ).picking_id
+            scanned =set(_exit_lines(pickings).filtered("barcode_scanned").ids)
             with self.env.cr.savepoint():
                 result = super(
                     WizStockBarcodesReadPicking, with_scan_mark_guard(self)

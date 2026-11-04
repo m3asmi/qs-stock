@@ -106,11 +106,14 @@ def _pickings(line):
 
 def _mark_holds(line, before):
     """La marque vaut encore : ni la palette, ni le lot, ni l'article n'ont
-    changé, la ligne reste sur un mouvement de son article, et ses bons sont
-    ceux où elle a été prise ou leurs reliquats."""
-    origin, identity = before
+    changé, la quantité prélevée n'a pas monté (une palette entamée ne compte
+    que par « + N », décision de Rachid du 02/11/2026, relecture 23), la ligne
+    reste sur un mouvement de son article, et ses bons sont ceux où elle a été
+    prise ou leurs reliquats."""
+    origin, identity, picked = before
     return (
         identity == tuple(line[name] for name in _MARKED_IDENTITY)
+        and line.uom_id.compare(line.qty_picked, picked) <= 0
         and (not line.move_id or line.move_id.product_id == line.product_id)
         and all(
             picking in origin or picking.backorder_id in origin
@@ -317,12 +320,16 @@ class StockMoveLine(models.Model):
         la marque atteste ou le bon où elle a été prise : leurs bons et leur
         palette, lot et article d'avant. La marque ne vaut que pour ce qui a
         été scanné, là où il l'a été."""
-        if not set(_MARKED_IDENTITY + _MARKED_HOME) & vals.keys():
+        if not set(_MARKED_IDENTITY + _MARKED_HOME + ("qty_picked",)) & vals.keys():
             return {}
         if _scan_mark_allowed(self):
             return {}
         return {
-            line: (_pickings(line), tuple(line[name] for name in _MARKED_IDENTITY))
+            line: (
+                _pickings(line),
+                tuple(line[name] for name in _MARKED_IDENTITY),
+                line.qty_picked,
+            )
             for line in self
             if _marked(line)
         }

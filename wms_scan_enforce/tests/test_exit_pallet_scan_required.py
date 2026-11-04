@@ -390,12 +390,12 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         le scan de P : ``assertRaises`` ouvre son propre point de sauvegarde,
         d'où un ``try`` nu (relecture 9, décision du lead du 04/11/2026)."""
         picking, screen, q_line = self._force_with_p(self.picker)
+        refused = False
         try:
             screen.action_force_done()
-        except UserError:
-            pass
-        else:
-            self.fail("« Forcer » passed for a stock user on an armed exit")
+        except UserError as error:
+            refused = "stock manager" in str(error)
+        self.assertTrue(refused, "« Forcer » passed for a stock user on an armed exit")
         self.env.invalidate_all()
         self.assertFalse(self._scanned_qty(picking, self.pallet_p))
         self.assertNotEqual(q_line.barcode_scan_state, "done_forced")

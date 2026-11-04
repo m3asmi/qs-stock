@@ -1,0 +1,88 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+"""Une marque de scan ne vaut que sur le bon où elle a été posée (relecture
+12, décision du lead du 04/11/2026).
+
+Une ligne scannée ou « terminée » sur un autre bon, déplacée vers une sortie
+armée (elle, ou son mouvement), y passerait la validation sans scan ni
+responsable : refusé hors sudo. Les gestes d'Odoo gardent la marque sur son
+bon ou sur son reliquat : la fusion de mouvements (même bon, même article), le
+rattachement d'une ligne créée au mouvement de son bon, et le reliquat, qui
+passe d'abord ses mouvements sur le bon reliquat, puis leurs lignes.
+
+Chargé après ``stock_move_line`` et ``stock_move`` : ces écritures enveloppent
+les leurs, dans un point de sauvegarde ; refusée, rien ne reste, même pour un
+appelant qui intercepterait l'erreur."""
+
+from odoo import models
+from odoo.exceptions import AccessError
+
+from .stock_move_line import wms_scan_armed
+
+
+def _marked(line):
+    return line.barcode_scanned or line.barcode_scan_state == "done_forced"
+
+
+def _home_error(env):
+    return AccessError(
+        env._("A scanned move line stays on the transfer it was scanned on.")
+    )
+
+
+class StockMoveLine(models.Model):
+    _inherit = "stock.move.line"
+
+    def write(self, vals):
+        if self.env.su or not {"move_id", "picking_id"} & vals.keys():
+            return super().write(vals)
+        # Le bon d'une ligne est celui de son mouvement, sinon le sien.
+        homes = {
+            line: line.move_id.picking_id or line.picking_id
+            for line in self
+            if _marked(line)
+        }
+        if not homes:
+            return super().write(vals)
+        with self.env.cr.savepoint():
+            result = super().write(vals)
+            for line, home in homes.items():
+                move = line.move_id
+                picking = move.picking_id or line.picking_id
+                if not wms_scan_armed(picking):
+                    continue
+                if not (
+                    move
+                    and line.picking_id == picking == home
+                    and move.product_id == line.product_id
+                ):
+                    raise _home_error(self.env)
+        return result
+
+
+class StockMove(models.Model):
+    _inherit = "stock.move"
+
+    def write(self, vals):
+        if self.env.su or "picking_id" not in vals:
+            return super().write(vals)
+        homes = {
+            move: move.picking_id
+            for move in self
+            if any(map(_marked, move.move_line_ids))
+        }
+        if not homes:
+            return super().write(vals)
+        with self.env.cr.savepoint():
+            result = super().write(vals)
+            for move, home in homes.items():
+                picking = move.picking_id
+                # Le reliquat d'Odoo passe le mouvement sur un bon dont il est
+                # le reliquat.
+                if (
+                    wms_scan_armed(picking)
+                    and picking != home
+                    and picking.backorder_id != home
+                ):
+                    raise _home_error(self.env)
+        return result

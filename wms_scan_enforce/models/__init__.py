@@ -7,6 +7,7 @@ from . import res_config_settings
 from . import stock_picking
 from . import stock_move_line
 from . import stock_move
+from . import scan_mark_home
 from . import wiz_stock_barcodes_read
 from . import wiz_stock_barcodes_read_picking
 from . import wiz_stock_barcodes_read_todo

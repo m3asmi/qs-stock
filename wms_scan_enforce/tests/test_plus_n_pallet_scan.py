@@ -228,6 +228,48 @@ class TestPlusNPalletScan(OutboundRequestCase):
         self.assertIsNone(self._plus_n(screen))
         self.assertEqual(sum(self._counted_quantities(picking)), 40)
 
+    def _picked_pallet_line(self, picking):
+        """La ligne de P déjà prélevée à sa réservation (20 sur 50) et
+        scannée."""
+        line = picking.move_line_ids.filtered(
+            lambda ml: ml.package_id == self.pallet_p.package_id
+        )
+        self.assertEqual(len(line), 1)
+        self.assertLess(line.quantity, 40)
+        line.sudo().write({"qty_picked": line.quantity, "barcode_scanned": True})
+        return line
+
+    def test_plus_n_on_an_already_picked_line_goes_through(self):
+        """La ligne de la palette lue déjà prélevée à sa réservation : « + N »
+        met le reste libre de la palette sur une ligne neuve, scannée, et ne
+        refuse pas (relecture 13, flux MKZ du cariste, décision du lead du
+        04/11/2026)."""
+        picking = self._outgoing_picking(50)
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_p)
+        line = self._picked_pallet_line(picking)
+        before = picking.move_line_ids
+        self.assertIsNone(self._plus_n(screen))
+        new = picking.move_line_ids - before
+        self.assertTrue(new)
+        self.assertEqual(new.package_id, self.pallet_p.package_id)
+        self.assertTrue(all(new.mapped("barcode_scanned")))
+        scanned = picking.move_line_ids.filtered("barcode_scanned")
+        self.assertEqual(sum(scanned.mapped("qty_picked")), 40)
+        self.assertIn(line, scanned)
+
+    def test_plus_n_on_a_hand_chosen_pallet_still_refuses(self):
+        """La même ligne prélevée, la palette choisie à la main sans être lue :
+        « + N » refuse, et aucune ligne neuve ne reste."""
+        picking = self._outgoing_picking(50)
+        screen = self._scan_screen(picking)
+        screen.package_id = self.pallet_p.package_id
+        self.assertFalse(screen.wms_scanned_package_id)
+        self._picked_pallet_line(picking)
+        before = picking.move_line_ids
+        self.assertEqual(self._plus_n(screen), REFUSAL)
+        self.assertEqual(picking.move_line_ids, before)
+
     def _counted_quantities(self, picking):
         return [
             line.qty_picked for line in picking.move_line_ids if line.barcode_scanned

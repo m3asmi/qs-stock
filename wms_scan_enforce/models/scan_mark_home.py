@@ -7,7 +7,8 @@ Une ligne scannée ou « terminée » sur un autre bon, déplacée vers une sort
 armée (elle, ou son mouvement), y passerait la validation sans scan ni
 responsable : refusé hors sudo. Et une ligne du mouvement d'une sortie armée
 reste sur le bon de ce mouvement (relecture 15), des deux côtés : ni la ligne
-seule, ni son mouvement sans elle (relecture 16) ; restée sur un autre bon,
+seule, ni son mouvement sans elle (relecture 16), ni à la création (relecture
+17) ; restée sur un autre bon,
 elle y serait « terminée » sans responsable. Les gestes d'Odoo gardent
 la marque sur son bon ou sur son reliquat : la fusion de mouvements (même bon,
 même article), le rattachement d'une ligne créée au mouvement de son bon, et
@@ -19,7 +20,7 @@ Chargé après ``stock_move_line`` et ``stock_move`` : ces écritures enveloppen
 les leurs, dans un point de sauvegarde ; refusée, rien ne reste, même pour un
 appelant qui intercepterait l'erreur."""
 
-from odoo import models
+from odoo import api, models
 from odoo.exceptions import AccessError
 
 from .stock_move_line import wms_scan_armed
@@ -35,8 +36,27 @@ def _home_error(env):
     )
 
 
+def _check_on_its_move_transfer(lines):
+    """Invariant (relectures 15 et 17) : une ligne du mouvement d'une sortie
+    armée est sur le bon de ce mouvement ; la validation et l'écran la jugent
+    là."""
+    for line in lines:
+        picking = line.move_id.picking_id
+        if wms_scan_armed(picking) and line.picking_id != picking:
+            raise _home_error(lines.env)
+
+
 class StockMoveLine(models.Model):
     _inherit = "stock.move.line"
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if self.env.su:
+            return super().create(vals_list)
+        with self.env.cr.savepoint():
+            lines = super().create(vals_list)
+            _check_on_its_move_transfer(lines)
+        return lines
 
     def write(self, vals):
         if self.env.su or not {"move_id", "picking_id"} & vals.keys():
@@ -49,13 +69,7 @@ class StockMoveLine(models.Model):
         }
         with self.env.cr.savepoint():
             result = super().write(vals)
-            for line in self:
-                # Invariant (relecture 15) : une ligne du mouvement d'une
-                # sortie armée reste sur le bon de ce mouvement ; la
-                # validation et l'écran la jugent là.
-                picking = line.move_id.picking_id
-                if wms_scan_armed(picking) and line.picking_id != picking:
-                    raise _home_error(self.env)
+            _check_on_its_move_transfer(self)
             for line, home in homes.items():
                 move = line.move_id
                 picking = move.picking_id or line.picking_id

@@ -50,8 +50,10 @@ class WizStockBarcodesReadTodo(models.TransientModel):
     def _wms_card_on_its_screen(self):
         """La carte a un écran, et ses lignes et mouvements sont ceux des bons
         de cet écran, d'où l'écran tire ses cartes (``fill_todo_records``).
-        Une carte montée sur d'autres lignes ou mouvements est refusée d'emblée :
-        « terminée » supprimerait sinon les réservations d'un autre bon. Sur
+        Une carte montée sur d'autres lignes ou mouvements est refusée à tout
+        utilisateur à l'écran ; le code serveur sous sudo passe, comme les
+        droits d'Odoo. « terminée » supprimerait sinon les réservations d'un
+        autre bon. Sur
         l'écran d'un lot, une carte dont les lignes et les mouvements viennent
         de bons différents l'est aussi : ses lignes d'un bon non armé
         termineraient les mouvements d'un bon armé (relecture 4 de la tâche
@@ -80,6 +82,7 @@ class WizStockBarcodesReadTodo(models.TransientModel):
         palette, quantité) ; l'utilisateur du stock scanne (décision du lead du
         04/11/2026). Sans scan exigé, rien ne change."""
         if not self._wms_card_on_its_screen():
+            # Refusée à tout utilisateur ; sudo, le chemin serveur de confiance, passe.
             if self.env.su:
                 return super().action_todo_next()
             raise _scan_mark_error(self)

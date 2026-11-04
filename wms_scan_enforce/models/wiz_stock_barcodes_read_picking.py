@@ -1000,6 +1000,9 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if pallet_package:
             quants = quants.filtered(lambda q: q.package_id.id == pallet_package)
             if not quants:
+                # Rien de la palette n'est lu : l'écran ne la montre pas, et
+                # ``process_barcode_package_id`` refuse alors la lecture.
+                self.package_id = False
                 return None
         # ``stock_barcodes`` remplace la destination par la palette scannée,
         # cadenas ou non : la destination verrouillée est remise.

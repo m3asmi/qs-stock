@@ -6,6 +6,10 @@ Tests for wms.warehouse.map.get_map_data().
 These are Python-only unit tests; JS/OWL behaviour is validated manually
 in Chromium per the task spec (no headless JS test harness available).
 """
+from datetime import timedelta
+from unittest.mock import patch
+
+from odoo import fields
 from odoo.tests.common import TransactionCase
 from odoo.tools.translate import code_translations
 
@@ -694,6 +698,16 @@ class TestWmsWarehouseMap(TransactionCase):
         self.assertEqual([bar["id"] for bar in only_a["zones"]], [zone_a.id])
         self.assertEqual(only_a["all"]["fill_percent"], 50)
 
+    def test_zone_bars_carry_the_short_name_beside_the_full_path(self):
+        """Le nom court de la zone sert à l'affichage, le chemin complet à l'infobulle."""
+        if "zone_location_id" not in self.env["stock.location"]._fields:
+            self.skipTest("stock_location_zone absent de cette installation")
+        zone = self._zone_with("ZBAR-S", ("ZS1", 4, 1))
+        bar = self._zone_bars(zone_id=zone.id)["zones"][0]
+        self.assertEqual(bar["short_name"], "ZBAR-S")
+        self.assertEqual(bar["name"], zone.display_name)
+        self.assertNotEqual(bar["name"], bar["short_name"])
+
     def test_zone_bars_leave_blocked_positions_out(self):
         """Comme pour les cases : une position bloquée ne fait pas baisser le taux."""
         if "zone_location_id" not in self.env["stock.location"]._fields:
@@ -769,6 +783,79 @@ class TestWmsWarehouseMap(TransactionCase):
         bars = self._zone_bars(level="no-such-level")
         self.assertIsNone(bars["all"])
         self.assertEqual(bars["zones"], [])
+
+    def _aged_location(self, name, *days):
+        """Une position portant un quant par âge donné, en jours."""
+        location = self._capped_location(name, slots=4)
+        for age in days:
+            self.env["stock.quant"].create(
+                {
+                    "product_id": self.product.id,
+                    "location_id": location.id,
+                    "quantity": 1.0,
+                    "in_date": fields.Datetime.now() - timedelta(days=age),
+                }
+            )
+        return location
+
+    def test_stock_age_is_that_of_the_oldest_stock(self):
+        """L'âge d'une position est celui de son stock le plus ancien."""
+        fresh = self._aged_location("AGEA", 10)
+        aging = self._aged_location("AGEB", 40)
+        old = self._aged_location("AGEC", 120)
+        mixed = self._aged_location("AGED", 5, 100)
+        empty = self._aged_location("AGEE")
+        self.assertEqual(self._map_entry(fresh)["age_state"], "fresh")
+        self.assertEqual(self._map_entry(aging)["age_state"], "aging")
+        self.assertEqual(self._map_entry(old)["age_state"], "old")
+        self.assertEqual(self._map_entry(mixed)["age_state"], "old")
+        self.assertEqual(self._map_entry(mixed)["age_days"], 100)
+        self.assertEqual(self._map_entry(empty)["age_state"], "none")
+        self.assertIsNone(self._map_entry(empty)["age_days"])
+
+    def test_stock_age_thresholds_come_from_one_overridable_method(self):
+        """Les seuils (30 et 90 jours) viennent d'une seule méthode."""
+        self.assertEqual(self.MapService._wms_age_thresholds(), (30, 90))
+        location = self._aged_location("AGEF", 10)
+        with patch.object(
+            type(self.MapService), "_wms_age_thresholds", return_value=(5, 15)
+        ):
+            self.assertEqual(self._map_entry(location)["age_state"], "aging")
+            legend = self.MapService.get_map_data()["meta"]["age_legend"]
+        self.assertIn("5", legend[0]["label"])
+
+    def test_tile_and_positions_carry_the_age(self):
+        """La case prend sa position la plus ancienne, chaque position son âge."""
+        young = self._aged_location("AGEG", 10)
+        older = self._aged_location("AGEH", 100)
+        young.write({"rack": "AG"})
+        older.write({"rack": "AG"})
+        tile = next(
+            t for t in self.MapService.get_map_data()["tiles"] if t["rack"] == "AG"
+        )
+        self.assertEqual(tile["age_state"], "old")
+        ages = {p["location_id"]: p["age_state"] for p in tile["positions"]}
+        self.assertEqual(ages, {young.id: "fresh", older.id: "old"})
+
+    def test_tile_age_counts_the_stock_of_blocked_positions(self):
+        """Un vieux stock dans une position bloquée vieillit tout de même la case."""
+        fresh = self._aged_location("AGEI", 10)
+        stuck = self._aged_location("AGEJ", 120)
+        fresh.write({"rack": "AB"})
+        stuck.write({"rack": "AB", "wms_inactive_reason": "maintenance"})
+        tile = next(
+            t for t in self.MapService.get_map_data()["tiles"] if t["rack"] == "AB"
+        )
+        self.assertEqual(tile["age_state"], "old")
+
+    def test_age_legend_lists_the_four_states(self):
+        """La légende nomme les quatre états, seuils compris."""
+        legend = self.MapService.get_map_data()["meta"]["age_legend"]
+        self.assertEqual(
+            [item["state"] for item in legend], ["fresh", "aging", "old", "none"]
+        )
+        self.assertIn("30", legend[0]["label"])
+        self.assertIn("90", legend[2]["label"])
 
     def test_product_category_filter_marks_matching_cells(self):
         """Filtre de contenu : la categorie signale les cellules, sans vider le plan."""

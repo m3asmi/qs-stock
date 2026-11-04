@@ -146,6 +146,8 @@ class WarehouseMap extends Component {
             // service (get_map_data), pas devinée côté client.
             emptyReason: null,
             zoneFill: null,
+            ageLegend: [],
+            colorBy: "fill",
         });
 
         this._refreshTimer = null;
@@ -205,7 +207,17 @@ class WarehouseMap extends Component {
         if (this._isUnmounted) {
             return;
         }
-        this.state.errorMessage = null;
+        // L'erreur reste affichée tant qu'aucun chargement ne réussit : une
+        // actualisation automatique ne remontre pas le plan d'un autre filtre.
+        // Un geste de l'utilisateur (filtre, bouton) lève le drapeau « loading »
+        // et efface l'erreur.
+        if (this.state.loading) {
+            this.state.errorMessage = null;
+        }
+        // Seule la réponse au dernier chargement lancé s'affiche : un filtre
+        // changé vite ne se fait pas écraser par une réponse plus ancienne.
+        this._loadSeq = (this._loadSeq || 0) + 1;
+        const loadSeq = this._loadSeq;
         try {
             // Use ORM call_kw to invoke the AbstractModel method via standard
             // Odoo JSON-RPC — this keeps within the Odoo security model and
@@ -232,7 +244,7 @@ class WarehouseMap extends Component {
                 [],
                 kwargs
             );
-            if (this._isUnmounted) {
+            if (this._isUnmounted || loadSeq !== this._loadSeq) {
                 return;
             }
             // Lus, jamais modifiés : rendre réactifs quelques milliers
@@ -243,13 +255,18 @@ class WarehouseMap extends Component {
             this.state.racks = data.meta ? data.meta.racks : [];
             this.state.total = data.meta ? data.meta.total : 0;
             this.state.zoneFill = data.meta ? data.meta.zone_fill || null : null;
+            this.state.ageLegend = data.meta ? data.meta.age_legend || [] : [];
             this.state.emptyReason = data.meta ? data.meta.empty_reason || null : null;
             // Format horaire de la langue de l'utilisateur, pas celui du
             // navigateur : un poste en anglais affichait « 8:19:21 AM » dans
             // une interface en français.
             this.state.lastRefreshed = DateTime.now().toFormat(localization.timeFormat);
+            this.state.errorMessage = null;
         } catch (err) {
-            if (!this._isUnmounted) {
+            if (!this._isUnmounted && loadSeq === this._loadSeq) {
+                // Le plan d'avant n'est plus montré sous l'erreur : sa fiche
+                // ouverte se ferme.
+                this.state.popoverLocation = null;
                 this.state.errorMessage =
                     _t("Échec du chargement du plan de l'entrepôt.") +
                     " " +
@@ -257,8 +274,9 @@ class WarehouseMap extends Component {
                         _t("Consultez le journal du serveur pour le détail."));
             }
         } finally {
-            // finally still runs after the unmounted early-return above.
-            if (!this._isUnmounted) {
+            // finally still runs after the early returns above: a superseded
+            // load leaves the spinner to the load that replaced it.
+            if (!this._isUnmounted && loadSeq === this._loadSeq) {
                 this.state.loading = false;
             }
         }
@@ -499,9 +517,21 @@ class WarehouseMap extends Component {
         return classes.join(" ");
     }
 
+    /** Couleur d'une case ou d'une position : son remplissage, ou son âge. */
+    colourClass(item) {
+        if (this.state.colorBy === "age") {
+            return `age-${item.age_state}`;
+        }
+        return `fill-${item.fill_state}`;
+    }
+
+    onColorByChange(ev) {
+        this.state.colorBy = ev.target.value === "age" ? "age" : "fill";
+    }
+
     /** La case du rayonnage, grisée avec toutes ses positions. */
     rackTileClass(tile, view) {
-        const classes = ["wms-rack-tile", `fill-${tile.fill_state}`];
+        const classes = ["wms-rack-tile", this.colourClass(tile)];
         if (this.isRackGrayed(tile, view)) {
             classes.push("grayed-out");
         }
@@ -519,7 +549,7 @@ class WarehouseMap extends Component {
 
     /** Case d'une position : sa couleur, la recherche et les filtres. */
     positionClass(position, view) {
-        const classes = ["wms-position-cell", `fill-${position.fill_state}`];
+        const classes = ["wms-position-cell", this.colourClass(position)];
         if (view.highlighted.has(position.location_id)) {
             classes.push("highlighted");
         }
@@ -552,6 +582,11 @@ class WarehouseMap extends Component {
      * (`sprintf` de web) ne réduit pas « %% », qui s'affichait tel quel.
      */
     cellAriaLabel(entry) {
+        if (this.state.colorBy === "age") {
+            // En mode âge, la couleur dit l'âge : le libellé le dit aussi.
+            const item = this.state.ageLegend.find((l) => l.state === entry.age_state);
+            return `${entry.name}, ${item ? item.label : ""}`;
+        }
         return _t("%(name)s, %(fill)s%", {
             name: entry.name,
             fill: entry.fill_percent,

@@ -726,6 +726,28 @@ class TestScanMarkRights(OutboundRequestCase):
         self.env.invalidate_all()
         self.assertEqual(self.line.picking_id, self.picking)
 
+    def test_a_line_created_off_its_move_transfer_is_refused(self):
+        """Le cariste crée une ligne du mouvement de la sortie armée posée sur
+        un bon non armé, où une carte la terminerait sans responsable :
+        refusé, rien ne reste (relecture 17, décision du lead du
+        04/11/2026)."""
+        other = self._marked_unarmed_line(mark=False).picking_id
+        before = self.line.move_id.move_line_ids
+        with self.assertRaises(AccessError):
+            self.env["stock.move.line"].with_user(self.cariste).create(
+                {
+                    "move_id": self.line.move_id.id,
+                    "picking_id": other.id,
+                    "product_id": self.line.product_id.id,
+                    "uom_id": self.line.uom_id.id,
+                    "location_id": self.line.location_id.id,
+                    "location_dest_id": self.line.location_dest_id.id,
+                    "quantity": 1,
+                }
+            )
+        self.env.invalidate_all()
+        self.assertEqual(self.line.move_id.move_line_ids, before)
+
     def test_a_move_with_lines_cannot_move_onto_an_armed_exit(self):
         """Un mouvement sans marque passé par le cariste d'un bon non armé sur
         la sortie armée laisserait ses lignes sur l'ancien bon, où une carte

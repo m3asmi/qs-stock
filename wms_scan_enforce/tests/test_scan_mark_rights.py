@@ -682,6 +682,20 @@ class TestScanMarkRights(OutboundRequestCase):
             line.sudo().barcode_scan_state = "done_forced"
         return line
 
+    def test_arming_a_transfer_with_a_forced_line_is_for_the_manager(self):
+        """Une ligne « terminée » sans responsable sur un bon non armé, puis le
+        bon passé par le cariste sur le type de la sortie armée : la marque
+        vaudrait un scan, refusé ; le responsable le peut (relecture 18,
+        décision du lead du 04/11/2026)."""
+        picking = self._marked_unarmed_line().picking_id
+        armed_type = self.picking.picking_type_id
+        with self.assertRaises(AccessError):
+            picking.with_user(self.cariste).picking_type_id = armed_type
+        self.env.invalidate_all()
+        self.assertNotEqual(picking.picking_type_id, armed_type)
+        picking.with_user(self.manager).picking_type_id = armed_type
+        self.assertEqual(picking.picking_type_id, armed_type)
+
     def test_a_marked_line_cannot_move_onto_an_armed_exit(self):
         """Une ligne « terminée » sur un bon non armé, rattachée par le
         cariste au mouvement d'une sortie armée : refusé, rien ne reste."""

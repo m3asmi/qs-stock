@@ -57,7 +57,16 @@ _SCAN_MARK_GUARD_KEY = "_wms_scan_enforce_scan_mark_guard"
 
 
 def with_scan_mark_guard(records):
-    return records.with_context(**{_SCAN_MARK_GUARD_KEY: _SCAN_MARK_GUARD})
+    """La permission de l'écran, sans les valeurs par défaut de marque du
+    contexte : une valeur forgée par un appel RPC marquerait sinon les lignes
+    que l'écran crée (relecture 19)."""
+    context = {
+        key: value
+        for key, value in records.env.context.items()
+        if key not in ("default_barcode_scanned", "default_barcode_scan_state")
+    }
+    context[_SCAN_MARK_GUARD_KEY] = _SCAN_MARK_GUARD
+    return records.with_env(records.env(context=context))
 
 
 def _scan_mark_allowed(records):

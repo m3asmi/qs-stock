@@ -3,7 +3,45 @@
 from odoo import _, models
 from odoo.exceptions import UserError
 
-from .stock_move_line import with_scan_mark_guard
+from .stock_move_line import _scan_mark_error, with_scan_mark_guard
+
+
+def unscanned_line(line):
+    """Une ligne ni scannée, ni « terminée » par un responsable."""
+    return not line.barcode_scanned and line.barcode_scan_state != "done_forced"
+
+
+def line_note_values(line):
+    return {
+        "product": line.product_id.display_name,
+        "lot": line.lot_id.name or "-",
+        "package": line.package_id.name or "-",
+        "qty": line.qty_picked,
+        "uom": line.uom_id.name,
+    }
+
+
+def check_forced(env, trace):
+    """Une validation forcée sans scan sur une sortie armée revient au
+    responsable du stock (décision du lead du 04/11/2026)."""
+    if trace and not env.su and not env.user.has_group("stock.group_stock_manager"):
+        raise UserError(
+            env._("Scan the pallet: only a stock manager finishes a line without a scan.")
+        )
+
+
+def post_forced_notes(env, trace):
+    """La note au bon de chaque ligne finie sans scan : qui, quelle ligne."""
+    for picking, values in trace:
+        picking.message_post(
+            body=env._(
+                "Line finished without a scan by %(user)s: %(product)s, lot "
+                "%(lot)s, pallet %(package)s, %(qty)s %(uom)s.",
+                user=env.user.name,
+                **values,
+            ),
+            subtype_xmlid="mail.mt_note",
+        )
 
 
 class WizStockBarcodesReadTodo(models.TransientModel):
@@ -12,8 +50,8 @@ class WizStockBarcodesReadTodo(models.TransientModel):
     def _wms_card_on_its_screen(self):
         """La carte a un écran, et ses lignes et mouvements sont ceux des bons
         de cet écran, d'où l'écran tire ses cartes (``fill_todo_records``).
-        Elle seule reçoit la permission de marquer ; une carte montée sur
-        d'autres lignes passe sans elle, et la garde de la ligne refuse."""
+        Une carte montée sur d'autres lignes ou mouvements est refusée d'emblée :
+        « terminée » supprimerait sinon les réservations d'un autre bon."""
         wizard = self.wiz_barcode_id
         if not wizard:
             return False
@@ -32,23 +70,13 @@ class WizStockBarcodesReadTodo(models.TransientModel):
         palette, quantité) ; l'utilisateur du stock scanne (décision du lead du
         04/11/2026). Sans scan exigé, rien ne change."""
         if not self._wms_card_on_its_screen():
-            return super().action_todo_next()
+            if self.env.su:
+                return super().action_todo_next()
+            raise _scan_mark_error(self)
         trace = [] if self.env.su else self._wms_forced_trace()
-        if trace and not self.env.user.has_group("stock.group_stock_manager"):
-            raise UserError(
-                _("Scan the pallet: only a stock manager finishes a line without a scan.")
-            )
+        check_forced(self.env, trace)
         res = super(WizStockBarcodesReadTodo, with_scan_mark_guard(self)).action_todo_next()
-        for picking, values in trace:
-            picking.message_post(
-                body=_(
-                    "Line finished without a scan by %(user)s: %(product)s, lot "
-                    "%(lot)s, pallet %(package)s, %(qty)s %(uom)s.",
-                    user=self.env.user.name,
-                    **values,
-                ),
-                subtype_xmlid="mail.mt_note",
-            )
+        post_forced_notes(self.env, trace)
         return res
 
     def _wms_forced_trace(self):
@@ -59,21 +87,9 @@ class WizStockBarcodesReadTodo(models.TransientModel):
         armé n'exige aucun scan."""
         armed = self._wms_pallet_scan_required
         lines = self.line_ids.filtered(
-            lambda line: not line.barcode_scanned and armed(line.picking_id)
+            lambda line: unscanned_line(line) and armed(line.picking_id)
         )
-        trace = [
-            (
-                line.picking_id,
-                {
-                    "product": line.product_id.display_name,
-                    "lot": line.lot_id.name or "-",
-                    "package": line.package_id.name or "-",
-                    "qty": line.qty_picked,
-                    "uom": line.uom_id.name,
-                },
-            )
-            for line in lines
-        ]
+        trace = [(line.picking_id, line_note_values(line)) for line in lines]
         if not self.line_ids:
             trace += [
                 (
@@ -94,7 +110,9 @@ class WizStockBarcodesReadTodo(models.TransientModel):
     def operation_quantities(self):
         # « + N » marque « scannées » les lignes qu'il compte.
         if not self._wms_card_on_its_screen():
-            return self._wms_operation_quantities()
+            if self.env.su:
+                return self._wms_operation_quantities()
+            raise _scan_mark_error(self)
         return with_scan_mark_guard(self)._wms_operation_quantities()
 
     def _wms_operation_quantities(self):

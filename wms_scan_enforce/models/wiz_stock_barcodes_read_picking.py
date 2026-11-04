@@ -6,6 +6,12 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError
 
 from .stock_move_line import with_scan_mark_guard
+from .wiz_stock_barcodes_read_todo import (
+    check_forced,
+    line_note_values,
+    post_forced_notes,
+    unscanned_line,
+)
 
 # La palette et l'emplacement lus par l'écran au rangement ne s'écrivent que
 # par le scan : capacité privée, non sérialisable, qu'un appel RPC ne peut pas
@@ -1148,7 +1154,28 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # La confirmation de l'écran pose la marque « scannée » des lignes
         # (``stock_barcodes`` : ``_process_stock_move_line``, ``done_forced``) :
         # elle seule en a la permission.
-        return super(WizStockBarcodesReadPicking, with_scan_mark_guard(self)).action_done()
+        if self.env.su or not self.env.context.get("force_create_move"):
+            return super(WizStockBarcodesReadPicking, with_scan_mark_guard(self)).action_done()
+        # « Forcer » : ``stock_barcodes`` marque « done_forced » toutes les
+        # lignes prélevées de l'écran. Sur une sortie armée, celles qui ne sont
+        # pas scannées suivent la règle de « terminée » : responsable du stock
+        # seul, note au bon ; refusé, rien ne reste.
+        candidates = self._wms_exit_pickings().move_line_ids.filtered(
+            lambda line: line.qty_picked
+            and unscanned_line(line)
+            and line.picking_code == "outgoing"
+            and line.picking_id.picking_type_id._wms_scan_enforced()
+        )
+        with self.env.cr.savepoint():
+            res = super(WizStockBarcodesReadPicking, with_scan_mark_guard(self)).action_done()
+            forced = candidates.exists().filtered(
+                lambda line: line.barcode_scan_state == "done_forced"
+                and not line.barcode_scanned
+            )
+            trace = [(line.picking_id, line_note_values(line)) for line in forced]
+            check_forced(self.env, trace)
+        post_forced_notes(self.env, trace)
+        return res
 
     def _process_stock_move_line(self):
         return with_scan_mark_guard(self)._wms_process_stock_move_line()

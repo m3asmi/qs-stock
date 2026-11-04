@@ -271,12 +271,14 @@ class StockMoveLine(models.Model):
 
     def unlink(self):
         # L'écran supprime les lignes d'un mouvement « en attente » (carte,
-        # opérations détaillées) : une ligne réservée non scannée d'une sortie
-        # armée suit la règle de « terminée ». Hors de l'écran, annuler une
-        # réservation reste un geste natif.
+        # opérations détaillées) : une ligne réservée ou prélevée, non scannée,
+        # d'une sortie armée suit la règle de « terminée ». Hors de l'écran,
+        # annuler une réservation reste un geste natif.
         trace = []
         if self.env.context.get(_SCAN_MARK_GUARD_KEY) is _SCAN_MARK_GUARD:
-            trace = _forced_trace(self.filtered("quantity"))
+            trace = _forced_trace(
+                self.filtered(lambda line: line.quantity or line.qty_picked)
+            )
             check_forced(self.env, trace)
         result = super().unlink()
         post_forced_notes(self.env, trace)

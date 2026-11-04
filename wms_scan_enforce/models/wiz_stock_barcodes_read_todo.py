@@ -40,7 +40,12 @@ class WizStockBarcodesReadTodo(models.TransientModel):
             if self.env.su:
                 return super().action_todo_next()
             raise _scan_mark_error(self)
-        return super(WizStockBarcodesReadTodo, with_scan_mark_guard(self)).action_todo_next()
+        # Le refus tombe après qu'OCA a écrit la carte : un point de
+        # sauvegarde l'annule avec lui, comme pour « Forcer ».
+        with self.env.cr.savepoint():
+            return super(
+                WizStockBarcodesReadTodo, with_scan_mark_guard(self)
+            ).action_todo_next()
 
     def operation_quantities(self):
         # « + N » marque « scannées » les lignes qu'il compte.

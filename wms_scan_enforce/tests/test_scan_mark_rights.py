@@ -705,6 +705,24 @@ class TestScanMarkRights(OutboundRequestCase):
             self.picking.with_user(self.cariste).button_validate()
         self.assertNotEqual(self.picking.state, "done")
 
+    def test_a_quant_changed_after_the_scan_loses_the_mark(self):
+        """Le cariste écrit sur la ligne scannée le quant d'une autre palette :
+        le cœur y recopie la palette et le lot du quant (``_copy_quant_info``),
+        la marque tombe (relecture 28, décision du lead du 04/11/2026)."""
+        line, other = self._scanned_line()
+        quants = self.env["stock.quant"].sudo()
+        quants._update_available_quantity(
+            line.product_id, line.location_id, line.quantity,
+            lot_id=line.lot_id, package_id=other, owner_id=line.owner_id,
+        )
+        quant = quants._gather(
+            line.product_id, line.location_id, lot_id=line.lot_id,
+            package_id=other, owner_id=line.owner_id, strict=True,
+        )
+        line.with_user(self.cariste).write({"quant_id": quant.id})
+        self.assertEqual(line.package_id, other)
+        self.assertFalse(line.barcode_scanned)
+
     def test_a_picked_quantity_raised_after_the_scan_loses_the_mark(self):
         """Une palette entamée scannée ne compte que par « + N » (décision de
         Rachid du 02/11/2026) : la quantité prélevée montée par le serveur, la

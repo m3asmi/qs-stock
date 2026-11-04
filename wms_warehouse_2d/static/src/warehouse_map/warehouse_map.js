@@ -207,7 +207,17 @@ class WarehouseMap extends Component {
         if (this._isUnmounted) {
             return;
         }
-        this.state.errorMessage = null;
+        // L'erreur reste affichée tant qu'aucun chargement ne réussit : une
+        // actualisation automatique ne remontre pas le plan d'un autre filtre.
+        // Un geste de l'utilisateur (filtre, bouton) lève le drapeau « loading »
+        // et efface l'erreur.
+        if (this.state.loading) {
+            this.state.errorMessage = null;
+        }
+        // Seule la réponse au dernier chargement lancé s'affiche : un filtre
+        // changé vite ne se fait pas écraser par une réponse plus ancienne.
+        this._loadSeq = (this._loadSeq || 0) + 1;
+        const loadSeq = this._loadSeq;
         try {
             // Use ORM call_kw to invoke the AbstractModel method via standard
             // Odoo JSON-RPC — this keeps within the Odoo security model and
@@ -234,7 +244,7 @@ class WarehouseMap extends Component {
                 [],
                 kwargs
             );
-            if (this._isUnmounted) {
+            if (this._isUnmounted || loadSeq !== this._loadSeq) {
                 return;
             }
             // Lus, jamais modifiés : rendre réactifs quelques milliers
@@ -251,8 +261,12 @@ class WarehouseMap extends Component {
             // navigateur : un poste en anglais affichait « 8:19:21 AM » dans
             // une interface en français.
             this.state.lastRefreshed = DateTime.now().toFormat(localization.timeFormat);
+            this.state.errorMessage = null;
         } catch (err) {
-            if (!this._isUnmounted) {
+            if (!this._isUnmounted && loadSeq === this._loadSeq) {
+                // Le plan d'avant n'est plus montré sous l'erreur : sa fiche
+                // ouverte se ferme.
+                this.state.popoverLocation = null;
                 this.state.errorMessage =
                     _t("Échec du chargement du plan de l'entrepôt.") +
                     " " +
@@ -260,8 +274,9 @@ class WarehouseMap extends Component {
                         _t("Consultez le journal du serveur pour le détail."));
             }
         } finally {
-            // finally still runs after the unmounted early-return above.
-            if (!this._isUnmounted) {
+            // finally still runs after the early returns above: a superseded
+            // load leaves the spinner to the load that replaced it.
+            if (!this._isUnmounted && loadSeq === this._loadSeq) {
                 this.state.loading = false;
             }
         }

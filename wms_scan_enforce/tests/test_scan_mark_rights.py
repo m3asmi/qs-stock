@@ -645,7 +645,7 @@ class TestScanMarkRights(OutboundRequestCase):
                     "stock.move.line", field_name, value, user_id=self.cariste.id
                 )
         # Une valeur par défaut permise, passée ensuite sur la marque.
-        defaults.set("res.partner", "comment", "x", user_id=self.cariste.id)
+        defaults.set("stock.move.line", "lot_name", "x", user_id=self.cariste.id)
         own = defaults.search([("user_id", "=", self.cariste.id)])
         self.assertTrue(own)
         mark = self.env["ir.model.fields"]._get("stock.move.line", "barcode_scanned")

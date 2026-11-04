@@ -106,11 +106,16 @@ class TestMonthEndDisplay(TestWmsInvoiceGenerationBase):
         return contract
 
     def _month_end_as_english_user(self, company_lang):
-        """La fin de mois de mai lancée par un utilisateur anglophone :
-        les libellés des lignes facturées et le dernier courriel."""
-        self.env.company.partner_id.lang = company_lang
+        """La fin de mois de juin lancée par un utilisateur anglophone :
+        les libellés des lignes facturées et le dernier courriel. 22:30 UTC
+        le 30 juin, 00:30 le 1er juillet à Paris : juin est révolu."""
+        company = self.env.company
+        company.partner_id.lang = company_lang
+        company.partner_id.tz = "Europe/Paris"
+        if "wms_closing_tz" in company._fields:
+            company.wms_closing_tz = "Europe/Paris"
         logger = "odoo.addons.wms_3pl_billing.models.contract_contract"
-        with freeze_time("2026-06-01 10:00:00"), self.assertLogs(logger, "ERROR"):
+        with freeze_time("2026-06-30 22:30:00"), self.assertLogs(logger, "ERROR"):
             self.Contract.with_context(lang="en_US").action_wms_billing_month_end()
         move = self.env["account.move"].search(
             [("x_wms_contract_id", "=", self.contract.id)]

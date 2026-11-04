@@ -122,6 +122,7 @@ class WmsWarehouseMap(models.AbstractModel):
 
         # Build location data
         result_locations = []
+        zone_of = {}
         corridors = set()
         racks = set()
 
@@ -136,6 +137,8 @@ class WmsWarehouseMap(models.AbstractModel):
             if not corridor and not rack:
                 continue
 
+            if "zone_location_id" in loc._fields and loc.zone_location_id:
+                zone_of[loc.id] = loc.zone_location_id
             corridors.add(corridor)
             racks.add(rack)
 
@@ -188,6 +191,7 @@ class WmsWarehouseMap(models.AbstractModel):
             "corridors": sorted_corridors,
             "racks": sorted_racks,
             "total": len(result_locations),
+            "zone_fill": self._wms_zone_fill(result_locations, zone_of),
         }
         if not result_locations:
             # Deux causes très différentes derrière une grille vide, et
@@ -213,6 +217,55 @@ class WmsWarehouseMap(models.AbstractModel):
     # ------------------------------------------------------------------
     # Cases du plan
     # ------------------------------------------------------------------
+
+    @api.model
+    def _wms_fill_bar(self, entries):
+        """Taux moyen d'un groupe de positions, comme celui d'une case.
+
+        Une position bloquée n'est pas une place libre : elle ne fait pas
+        baisser le taux. La couleur suit la règle des cases : pleine
+        seulement si toute position disponible l'est. Un groupe entièrement
+        bloqué ou dont aucune position disponible n'est connue n'a pas de
+        taux, et ne s'annonce jamais « vide ».
+        """
+        available = [e for e in entries if e["fill_state"] != "blocked"]
+        bucket = self._wms_tile_fill_bucket([e["fill_state"] for e in entries])
+        if all(e["fill_state"] == "unknown" for e in available):
+            percent = None
+        else:
+            percent = int(
+                round(sum(e["fill_percent"] for e in available) / len(available))
+            )
+        return {
+            "fill_percent": percent,
+            "fill_state": bucket,
+            "fill_state_label": fill_state_label(self.env, bucket),
+            "position_count": len(entries),
+        }
+
+    @api.model
+    def _wms_zone_fill(self, locations, zone_of):
+        """Barres de remplissage : une par zone et une pour toutes les zones.
+
+        Calculées sur les positions que les filtres en cours ont gardées.
+        Une position sans zone n'entre dans aucune barre, « toutes » comprise ;
+        ``all`` vaut ``None`` quand aucune position gardée n'a de zone.
+        """
+        by_zone = {}
+        in_a_zone = []
+        for entry in locations:
+            zone = zone_of.get(entry["id"])
+            if zone:
+                by_zone.setdefault(zone, []).append(entry)
+                in_a_zone.append(entry)
+        zones = [
+            {"id": zone.id, "name": zone.display_name, **self._wms_fill_bar(entries)}
+            for zone, entries in by_zone.items()
+        ]
+        return {
+            "all": self._wms_fill_bar(in_a_zone) if in_a_zone else None,
+            "zones": sorted(zones, key=lambda zone: zone["name"]),
+        }
 
     @api.model
     def _wms_build_tiles(self, locations):

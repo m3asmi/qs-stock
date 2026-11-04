@@ -104,6 +104,32 @@
                 </div>
             </div>
 
+            <!-- Fill bars: all zones, then one per zone -->
+            <div t-if="this.state.zoneFill and this.state.zoneFill.all" class="wms-zone-bars">
+                <div t-attf-class="wms-zone-bar fill-{{ this.state.zoneFill.all.fill_state }}">
+                    <span class="wms-zone-bar-name">All zones</span>
+                    <div class="wms-zone-bar-track">
+                        <div class="wms-zone-bar-value" t-attf-style="width:{{ this.state.zoneFill.all.fill_percent || 0 }}%"/>
+                    </div>
+                    <span class="wms-zone-bar-percent">
+                        <t t-if="this.state.zoneFill.all.fill_percent === null"><t t-out="this.state.zoneFill.all.fill_state_label"/></t>
+                        <t t-else=""><t t-out="this.state.zoneFill.all.fill_percent"/>%</t>
+                    </span>
+                </div>
+                <t t-foreach="this.state.zoneFill.zones" t-as="zone" t-key="zone.id">
+                    <div t-attf-class="wms-zone-bar fill-{{ zone.fill_state }}">
+                        <span class="wms-zone-bar-name" t-att-title="zone.name"><t t-out="zone.name"/></span>
+                        <div class="wms-zone-bar-track">
+                            <div class="wms-zone-bar-value" t-attf-style="width:{{ zone.fill_percent || 0 }}%"/>
+                        </div>
+                        <span class="wms-zone-bar-percent">
+                            <t t-if="zone.fill_percent === null"><t t-out="zone.fill_state_label"/></t>
+                            <t t-else=""><t t-out="zone.fill_percent"/>%</t>
+                        </span>
+                    </div>
+                </t>
+            </div>
+
             <!-- Legend -->
             <div class="wms-map-legend">
                 <div class="wms-legend-item">

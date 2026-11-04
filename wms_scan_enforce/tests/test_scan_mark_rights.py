@@ -328,6 +328,50 @@ class TestScanMarkRights(OutboundRequestCase):
             card.action_todo_next()
         self.assertNotEqual(self.line.barcode_scan_state, "done_forced")
 
+    def test_a_card_mixing_two_transfers_is_refused(self):
+        """Sur l'écran d'un lot, une carte qui porte les lignes du bon non armé
+        et le mouvement du bon armé est refusée comme une carte étrangère : en
+        attente, « terminée » supprimerait sinon les réservations du bon armé
+        (relecture 4, décision du lead du 04/11/2026)."""
+        module = self.env["ir.module.module"]._get("stock_barcodes_picking_batch")
+        if module.state != "installed":
+            self.skipTest("stock_barcodes_picking_batch n'est pas installé")
+        request = self._make_request()
+        self._import(
+            request,
+            [list(HEADER), ["REF-A", "PA-082", "Article A", 10, "carton", "", "", ""]],
+        )
+        unarmed = request.action_generate_picking()
+        unarmed.action_assign()
+        self.env["stock.picking.batch"].create(
+            {"picking_ids": [Command.set((self.picking | unarmed).ids)]}
+        )
+        unarmed.picking_type_id = self.picking.picking_type_id.warehouse_id.int_type_id
+        reserved = self.picking.move_line_ids
+        action = self.picking.batch_id.with_user(self.cariste).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.cariste)
+            .browse(action["res_id"])
+        )
+        free = unarmed.move_line_ids[:1]
+        free.qty_picked = free.quantity
+        card = (
+            self.env["wiz.stock.barcodes.read.todo"]
+            .with_user(self.cariste)
+            .create(
+                {
+                    "wiz_barcode_id": screen.id,
+                    "line_ids": free.ids,
+                    "stock_move_ids": self.picking.move_ids.ids,
+                }
+            )
+        )
+        with self.assertRaisesRegex(AccessError, "scan screen"):
+            card.with_context(barcode_backorder_action="pending").action_todo_next()
+        self.assertEqual(self.picking.move_line_ids, reserved)
+        self.assertNotEqual(free.barcode_scan_state, "done_forced")
+
     def test_stock_manager_forces_an_armed_exit_line_with_a_trace(self):
         """Le responsable du stock garde « terminée » : validation forcée,
         notée au bon (qui, quelle ligne)."""

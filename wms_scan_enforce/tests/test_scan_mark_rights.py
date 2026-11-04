@@ -248,6 +248,42 @@ class TestScanMarkRights(OutboundRequestCase):
             card.action_todo_next()
         self.assertEqual(self.picking.move_line_ids, self.line)
 
+    def test_a_batch_screen_judges_each_transfer(self):
+        """Sur l'écran d'un lot, chaque ligne est jugée sur son propre bon : le
+        bon non armé garde « terminée » pour l'utilisateur du stock, le bon
+        armé la lui refuse."""
+        module = self.env["ir.module.module"]._get("stock_barcodes_picking_batch")
+        if module.state != "installed":
+            self.skipTest("stock_barcodes_picking_batch n'est pas installé")
+        request = self._make_request()
+        self._import(
+            request,
+            [list(HEADER), ["REF-A", "PA-082", "Article A", 10, "carton", "", "", ""]],
+        )
+        unarmed = request.action_generate_picking()
+        unarmed.action_assign()
+        batch = self.env["stock.picking.batch"].create(
+            {"picking_ids": [Command.set((self.picking | unarmed).ids)]}
+        )
+        unarmed.picking_type_id = self.picking.picking_type_id.warehouse_id.int_type_id
+        self.assertFalse(unarmed.picking_type_id.wms_scan_required)
+        action = batch.with_user(self.cariste).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.cariste)
+            .browse(action["res_id"])
+        )
+        cards = self.env["wiz.stock.barcodes.read.todo"].with_user(self.cariste)
+        free = unarmed.move_line_ids[:1]
+        free.qty_picked = free.quantity
+        cards.create({"wiz_barcode_id": screen.id, "line_ids": free.ids}).action_todo_next()
+        self.assertEqual(free.barcode_scan_state, "done_forced")
+        self.line.qty_picked = self.line.quantity
+        card = cards.create({"wiz_barcode_id": screen.id, "line_ids": self.line.ids})
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            card.action_todo_next()
+        self.assertNotEqual(self.line.barcode_scan_state, "done_forced")
+
     def test_stock_manager_forces_an_armed_exit_line_with_a_trace(self):
         """Le responsable du stock garde « terminée » : validation forcée,
         notée au bon (qui, quelle ligne)."""

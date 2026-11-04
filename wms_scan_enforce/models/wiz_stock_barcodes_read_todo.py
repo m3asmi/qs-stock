@@ -33,9 +33,7 @@ class WizStockBarcodesReadTodo(models.TransientModel):
         04/11/2026). Sans scan exigé, rien ne change."""
         if not self._wms_card_on_its_screen():
             return super().action_todo_next()
-        trace = []
-        if not self.env.su and self._wms_screen_scan_required():
-            trace = self._wms_forced_trace()
+        trace = [] if self.env.su else self._wms_forced_trace()
         if trace and not self.env.user.has_group("stock.group_stock_manager"):
             raise UserError(
                 _("Scan the pallet: only a stock manager finishes a line without a scan.")
@@ -56,8 +54,13 @@ class WizStockBarcodesReadTodo(models.TransientModel):
     def _wms_forced_trace(self):
         """Ce que « terminée » finit sans scan, lu avant qu'OCA ne réécrive ou
         ne supprime les lignes : (bon, valeurs de la note) par ligne non
-        scannée, ou par mouvement d'une carte sans ligne."""
-        lines = self.line_ids.filtered(lambda line: not line.barcode_scanned)
+        scannée, ou par mouvement d'une carte sans ligne, d'un bon armé. Chaque
+        ligne est jugée sur son propre bon : sur l'écran d'un lot, le bon non
+        armé n'exige aucun scan."""
+        armed = self._wms_pallet_scan_required
+        lines = self.line_ids.filtered(
+            lambda line: not line.barcode_scanned and armed(line.picking_id)
+        )
         trace = [
             (
                 line.picking_id,
@@ -79,11 +82,12 @@ class WizStockBarcodesReadTodo(models.TransientModel):
                         "product": move.product_id.display_name,
                         "lot": "-",
                         "package": "-",
-                        "qty": move.quantity,
+                        "qty": move.product_uom_qty,
                         "uom": move.uom_id.name,
                     },
                 )
                 for move in self.stock_move_ids
+                if armed(move.picking_id)
             ]
         return trace
 

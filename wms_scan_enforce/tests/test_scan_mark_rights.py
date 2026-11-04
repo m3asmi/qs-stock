@@ -740,12 +740,14 @@ class TestScanMarkRights(OutboundRequestCase):
         self.assertNotEqual(self.picking.state, "done")
 
     def test_a_forged_backorder_link_does_not_carry_a_mark(self):
-        """Le cariste pose sur la sortie armée un lien de reliquat vers un bon
-        non armé, puis y passe le mouvement aux lignes marquées : refusé, la
-        marque n'a pas été gagnée sous la règle armée (relecture 15)."""
+        """Le cariste veut poser sur la sortie armée un lien de reliquat vers un
+        bon non armé, pour y passer le mouvement aux lignes marquées : le lien
+        ne se pose pas à la main (``wms_outbound_request``), et le mouvement
+        reste sur son bon (relecture 15)."""
         line = self._marked_unarmed_line()
         home = line.move_id.picking_id
-        self.picking.with_user(self.cariste).backorder_id = home
+        with self.assertRaisesRegex(UserError, "never by hand"):
+            self.picking.with_user(self.cariste).backorder_id = home
         with self.assertRaises(AccessError):
             line.move_id.with_user(self.cariste).write({"picking_id": self.picking.id})
         self.env.invalidate_all()

@@ -5,10 +5,14 @@
 
 Une ligne scannée ou « terminée » sur un autre bon, déplacée vers une sortie
 armée (elle, ou son mouvement), y passerait la validation sans scan ni
-responsable : refusé hors sudo. Les gestes d'Odoo gardent la marque sur son
-bon ou sur son reliquat : la fusion de mouvements (même bon, même article), le
-rattachement d'une ligne créée au mouvement de son bon, et le reliquat, qui
-passe d'abord ses mouvements sur le bon reliquat, puis leurs lignes.
+responsable : refusé hors sudo. Et une ligne du mouvement d'une sortie armée
+reste sur le bon de ce mouvement (relecture 15) : passée seule sur un autre
+bon, elle y serait « terminée » sans responsable. Les gestes d'Odoo gardent
+la marque sur son bon ou sur son reliquat : la fusion de mouvements (même bon,
+même article), le rattachement d'une ligne créée au mouvement de son bon, et
+le reliquat, qui passe d'abord ses mouvements sur le bon reliquat, puis leurs
+lignes. Le lien de reliquat lui-même ne se pose pas à la main
+(``wms_outbound_request``).
 
 Chargé après ``stock_move_line`` et ``stock_move`` : ces écritures enveloppent
 les leurs, dans un point de sauvegarde ; refusée, rien ne reste, même pour un
@@ -26,7 +30,7 @@ def _marked(line):
 
 def _home_error(env):
     return AccessError(
-        env._("A scanned move line stays on the transfer it was scanned on.")
+        env._("A move line of an exit that requires a scan stays on its transfer.")
     )
 
 
@@ -42,19 +46,20 @@ class StockMoveLine(models.Model):
             for line in self
             if _marked(line)
         }
-        if not homes:
-            return super().write(vals)
         with self.env.cr.savepoint():
             result = super().write(vals)
+            for line in self:
+                # Invariant (relecture 15) : une ligne du mouvement d'une
+                # sortie armée reste sur le bon de ce mouvement ; la
+                # validation et l'écran la jugent là.
+                picking = line.move_id.picking_id
+                if wms_scan_armed(picking) and line.picking_id != picking:
+                    raise _home_error(self.env)
             for line, home in homes.items():
                 move = line.move_id
                 picking = move.picking_id or line.picking_id
-                if not wms_scan_armed(picking):
-                    continue
-                if not (
-                    move
-                    and line.picking_id == picking == home
-                    and move.product_id == line.product_id
+                if wms_scan_armed(picking) and not (
+                    move and picking == home and move.product_id == line.product_id
                 ):
                     raise _home_error(self.env)
         return result

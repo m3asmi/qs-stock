@@ -52,6 +52,29 @@ def _check_putaway_scan_guard(records, vals):
 # La marque « scannée » d'une ligne n'est posée que par l'écran de scan : la
 # règle « une palette ne sort que scannée » la lit (``_wms_scan_pending``). Le
 # code en sudo (installation, tâches planifiées) la pose comme avant.
+def _check_marked_homes(homes):
+    """Une marque ne vaut que sur le bon où elle a été posée (relecture 12,
+    décision du lead du 04/11/2026). Une ligne marquée qui finit sur une
+    sortie armée y reste sur son bon d'avant, sur un mouvement du même article
+    et du même bon qu'elle : la fusion, le rattachement d'une ligne créée et
+    le reliquat d'Odoo, qui déplace d'abord ses mouvements, le sont. Tout
+    autre déplacement est refusé hors sudo."""
+    for line, home in homes.items():
+        move = line.move_id
+        picking = move.picking_id or line.picking_id
+        if not wms_scan_armed(picking):
+            continue
+        if (
+            move
+            and line.picking_id == picking == home
+            and move.product_id == line.product_id
+        ):
+            continue
+        raise AccessError(
+            line.env._("A scanned move line stays on the transfer it was scanned on.")
+        )
+
+
 _SCAN_MARK_GUARD = object()
 _SCAN_MARK_GUARD_KEY = "_wms_scan_enforce_scan_mark_guard"
 
@@ -246,6 +269,28 @@ class StockMoveLine(models.Model):
         return lines
 
     def write(self, vals):
+        homes = self._wms_marked_homes(vals)
+        if not homes:
+            return self._wms_write(vals)
+        # Refusée, la ligne reste où elle était, même pour un appelant qui
+        # intercepterait l'erreur.
+        with self.env.cr.savepoint():
+            result = self._wms_write(vals)
+            _check_marked_homes(homes)
+        return result
+
+    def _wms_marked_homes(self, vals):
+        """{ligne marquée : son bon} avant une écriture qui la déplace, hors
+        sudo. Le bon d'une ligne est celui de son mouvement, sinon le sien."""
+        if self.env.su or not {"move_id", "picking_id"} & vals.keys():
+            return {}
+        return {
+            line: line.move_id.picking_id or line.picking_id
+            for line in self
+            if line.barcode_scanned or line.barcode_scan_state == "done_forced"
+        }
+
+    def _wms_write(self, vals):
         _check_pallet_swap_guard(self, vals)
         _check_putaway_scan_guard(self, vals)
         if _sets_scan_mark(vals) and not _scan_mark_allowed(self):

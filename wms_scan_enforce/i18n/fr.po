@@ -232,6 +232,13 @@ msgstr "Seul l'écran de scan marque une ligne de mouvement comme scannée."
 
 #. module: wms_scan_enforce
 #. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move.py:0
+#: code:addons/wms_scan_enforce/models/stock_move_line.py:0
+msgid "A scanned move line stays on the transfer it was scanned on."
+msgstr "Une ligne scannée reste sur le transfert où elle a été scannée."
+
+#. module: wms_scan_enforce
+#. odoo-python
 #: code:addons/wms_scan_enforce/models/stock_move_line.py:0
 msgid "The scanned pallet and location are recorded by the scan."
 msgstr "La palette et l'emplacement scannés sont enregistrés par le scan."

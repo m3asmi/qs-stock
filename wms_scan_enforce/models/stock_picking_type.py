@@ -99,13 +99,19 @@ class StockPickingType(models.Model):
         arming = self.browse()
         if vals.get("wms_scan_required"):
             arming = self.filtered(lambda picking_type: not picking_type.wms_scan_required)
-        result = super().write(vals)
-        if arming:
-            arming._wms_note_forced_lines()
+        if not arming:
+            return super().write(vals)
+        with self.env.cr.savepoint():
+            result = super().write(vals)
+            arming._wms_after_arming()
         return result
 
-    def _wms_note_forced_lines(self):
+    def _wms_after_arming(self):
+        """L'invariant ligne/mouvement tient dès l'armement du type, comme à
+        celui d'un bon (relecture 35) ; puis les lignes « terminées » sans scan
+        sont notées."""
         # Importé ici : ``stock_move_line`` dépend de ``stock_picking``.
+        from .scan_mark_home import _check_on_its_move_transfer
         from .stock_move_line import line_note_values, post_forced_notes
 
         armed = self.filtered(
@@ -117,6 +123,9 @@ class StockPickingType(models.Model):
         pickings = self.env["stock.picking"].search(
             [("picking_type_id", "in", armed.ids), ("state", "not in", ("done", "cancel"))]
         )
+        # Invariant de données, pas de droits : sous sudo aussi, car le passage
+        # de la société en 3PL arme ses types sous sudo (décision du lead).
+        _check_on_its_move_transfer(pickings.move_ids.move_line_ids)
         lines = pickings._wms_forced_unscanned_lines()
         post_forced_notes(
             self.env, [(line.picking_id, line_note_values(line)) for line in lines]

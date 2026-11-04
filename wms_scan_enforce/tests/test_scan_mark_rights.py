@@ -973,6 +973,27 @@ class TestScanMarkRights(OutboundRequestCase):
         self.assertIn(self.manager.name, str(notes.body))
         self.assertIn(str(self.line.qty_picked), str(notes.body))
 
+    def test_arming_a_type_whose_line_sits_elsewhere_is_refused(self):
+        """Type non armé : une ligne du mouvement de A posée sur un bon interne
+        B. Le responsable arme le type de A : refusé, la ligne et les deux bons
+        nommés, le type reste non armé (relecture 35, décision du lead du
+        04/11/2026)."""
+        picking_type = self.picking.picking_type_id
+        picking_type.sudo().wms_scan_required = False
+        elsewhere = self._marked_unarmed_line(mark=False).picking_id
+        self.line.sudo().picking_id = elsewhere
+        with self.assertRaisesRegex(AccessError, elsewhere.name):
+            picking_type.with_user(self.manager).wms_scan_required = True
+        self.env.invalidate_all()
+        self.assertFalse(picking_type.wms_scan_required)
+        # La société qui devient 3PL arme ses types sous sudo : même refus.
+        company = self.picking.company_id
+        company.sudo().wms_3pl = False
+        with self.assertRaisesRegex(AccessError, elsewhere.name):
+            company.sudo().wms_3pl = True
+        self.env.invalidate_all()
+        self.assertFalse(picking_type.wms_scan_required)
+
     def test_arming_a_transfer_with_a_scanned_line_is_for_the_manager(self):
         """Une ligne « scannée » sur un bon non armé : sa marque a pu changer
         de palette ou de quantité depuis, hors de la règle armée ; passer le

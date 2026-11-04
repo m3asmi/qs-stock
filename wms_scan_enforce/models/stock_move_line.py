@@ -1,7 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 from odoo import api, fields, models
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 
 from .stock_picking import with_first_scan_guard
 
@@ -97,6 +97,72 @@ def _is_scan(vals):
     )
 
 
+# Finir sans scan, sur une sortie armée, revient au responsable du stock, noté
+# au bon (décision du lead du 04/11/2026). La règle tient là où tout chemin de
+# l'écran aboutit : la marque « done_forced » d'une ligne, la suppression d'une
+# ligne réservée par l'écran, la clôture de la demande d'un mouvement
+# (``stock_move``), quel que soit le bouton qui y mène.
+
+
+def wms_scan_armed(picking):
+    """Le bon sort sous le scan bloquant : sortie d'un type armé dans une
+    société 3PL."""
+    return (
+        picking.picking_type_code == "outgoing"
+        and picking.picking_type_id._wms_scan_enforced()
+    )
+
+
+def unscanned_line(line):
+    """Une ligne ni scannée, ni « terminée » par un responsable."""
+    return not line.barcode_scanned and line.barcode_scan_state != "done_forced"
+
+
+def line_note_values(line):
+    return {
+        "product": line.product_id.display_name,
+        "lot": line.lot_id.name or "-",
+        "package": line.package_id.name or "-",
+        "qty": line.qty_picked,
+        "uom": line.uom_id.name,
+    }
+
+
+def check_forced(env, trace):
+    """Refuser à qui n'est pas responsable du stock ce que ``trace`` finit
+    sans scan."""
+    if trace and not env.su and not env.user.has_group("stock.group_stock_manager"):
+        raise UserError(
+            env._("Scan the pallet: only a stock manager finishes a line without a scan.")
+        )
+
+
+def post_forced_notes(env, trace):
+    """La note au bon de chaque ligne finie sans scan : qui, quelle ligne."""
+    for picking, values in trace:
+        picking.message_post(
+            body=env._(
+                "Line finished without a scan by %(user)s: %(product)s, lot "
+                "%(lot)s, pallet %(package)s, %(qty)s %(uom)s.",
+                user=env.user.name,
+                **values,
+            ),
+            subtype_xmlid="mail.mt_note",
+        )
+
+
+def _forced_trace(lines):
+    """(bon, valeurs de la note) des lignes non scannées d'une sortie armée ;
+    rien en sudo."""
+    if lines.env.su:
+        return []
+    return [
+        (line.picking_id, line_note_values(line))
+        for line in lines
+        if unscanned_line(line) and wms_scan_armed(line.picking_id)
+    ]
+
+
 class StockMoveLine(models.Model):
     """Deux règles de scan sur la ligne de mouvement.
 
@@ -190,10 +256,37 @@ class StockMoveLine(models.Model):
             with self.env.cr.savepoint():
                 super().write(vals)
                 raise _scan_mark_error(self)
+        trace = []
+        if vals.get("barcode_scan_state") == "done_forced" and not vals.get(
+            "barcode_scanned"
+        ):
+            # « terminée » de la carte, « Forcer » de l'écran.
+            trace = _forced_trace(self)
+            check_forced(self.env, trace)
         result = super().write(vals)
+        post_forced_notes(self.env, trace)
         if _is_scan(vals):
             self._wms_note_first_scan()
         return result
+
+    def unlink(self):
+        # L'écran supprime les lignes d'un mouvement « en attente » (carte,
+        # opérations détaillées) : une ligne réservée non scannée d'une sortie
+        # armée suit la règle de « terminée ». Hors de l'écran, annuler une
+        # réservation reste un geste natif.
+        trace = []
+        if self.env.context.get(_SCAN_MARK_GUARD_KEY) is _SCAN_MARK_GUARD:
+            trace = _forced_trace(self.filtered("quantity"))
+            check_forced(self.env, trace)
+        result = super().unlink()
+        post_forced_notes(self.env, trace)
+        return result
+
+    def action_barcode_detailed_operation_unlink(self):
+        # Le bouton des opérations détaillées de l'écran.
+        return super(
+            StockMoveLine, with_scan_mark_guard(self)
+        ).action_barcode_detailed_operation_unlink()
 
     def _wms_note_first_scan(self):
         pickings = self.picking_id.filtered(
@@ -239,10 +332,9 @@ class StockMoveLine(models.Model):
         l'écran pose (décision du lead du 01/11/2026).
 
         La marque « terminée » (``done_forced``) compte comme un scan : sur une
-        sortie armée, la carte de l'écran ne la pose sur une ligne non scannée
-        que pour un responsable du stock, validation forcée notée au bon
-        (``wiz.stock.barcodes.read.todo.action_todo_next``, décision du lead du
-        04/11/2026, qui revient sur celle du 01/11).
+        sortie armée, elle ne se pose sur une ligne non scannée que pour un
+        responsable du stock, validation forcée notée au bon (``write``,
+        décision du lead du 04/11/2026, qui revient sur celle du 01/11).
 
         La quantité jugée est celle que la ligne fera sortir
         (``_wms_loaded_qty``) : une ligne sans réservation dont la prise est

@@ -6,44 +6,6 @@ from odoo.exceptions import UserError
 from .stock_move_line import _scan_mark_error, with_scan_mark_guard
 
 
-def unscanned_line(line):
-    """Une ligne ni scannée, ni « terminée » par un responsable."""
-    return not line.barcode_scanned and line.barcode_scan_state != "done_forced"
-
-
-def line_note_values(line):
-    return {
-        "product": line.product_id.display_name,
-        "lot": line.lot_id.name or "-",
-        "package": line.package_id.name or "-",
-        "qty": line.qty_picked,
-        "uom": line.uom_id.name,
-    }
-
-
-def check_forced(env, trace):
-    """Une validation forcée sans scan sur une sortie armée revient au
-    responsable du stock (décision du lead du 04/11/2026)."""
-    if trace and not env.su and not env.user.has_group("stock.group_stock_manager"):
-        raise UserError(
-            env._("Scan the pallet: only a stock manager finishes a line without a scan.")
-        )
-
-
-def post_forced_notes(env, trace):
-    """La note au bon de chaque ligne finie sans scan : qui, quelle ligne."""
-    for picking, values in trace:
-        picking.message_post(
-            body=env._(
-                "Line finished without a scan by %(user)s: %(product)s, lot "
-                "%(lot)s, pallet %(package)s, %(qty)s %(uom)s.",
-                user=env.user.name,
-                **values,
-            ),
-            subtype_xmlid="mail.mt_note",
-        )
-
-
 class WizStockBarcodesReadTodo(models.TransientModel):
     _inherit = "wiz.stock.barcodes.read.todo"
 
@@ -70,57 +32,15 @@ class WizStockBarcodesReadTodo(models.TransientModel):
         (demande non réservée), ne se termine ainsi que par un responsable du
         stock, validation forcée notée au bon (qui, quelle ligne : article, lot,
         palette, quantité) ; l'utilisateur du stock scanne (décision du lead du
-        04/11/2026). Sans scan exigé, rien ne change."""
+        04/11/2026). Sans scan exigé, rien ne change. La règle tient sur ce que
+        la carte écrit (``stock_move_line``, ``stock_move``), quelles que soient
+        ses lignes et ses mouvements."""
         if not self._wms_card_on_its_screen():
             # Refusée à tout utilisateur ; sudo, le chemin serveur de confiance, passe.
             if self.env.su:
                 return super().action_todo_next()
             raise _scan_mark_error(self)
-        trace = [] if self.env.su else self._wms_forced_trace()
-        check_forced(self.env, trace)
-        res = super(WizStockBarcodesReadTodo, with_scan_mark_guard(self)).action_todo_next()
-        post_forced_notes(self.env, trace)
-        return res
-
-    def _wms_forced_trace(self):
-        """Ce que « terminée » finit sans scan, lu avant qu'OCA ne réécrive ou
-        ne supprime les lignes : (bon, valeurs de la note) par ligne non
-        scannée, ou par mouvement d'une carte sans ligne, d'un bon armé. Chaque
-        ligne est jugée sur son propre bon : sur l'écran d'un lot, le bon non
-        armé n'exige aucun scan.
-
-        En attente, OCA supprime toutes les lignes des mouvements de la carte,
-        aux mêmes conditions que ci-dessous : la trace juge alors ces lignes,
-        et chaque mouvement sans ligne, quelles que soient les lignes que porte
-        la carte (relectures 4 et 6 de la tâche 438)."""
-        armed = self._wms_pallet_scan_required
-        deletes = (
-            self.is_extra_line or not self.is_stock_move_line_origin
-        ) and self.env.context.get("barcode_backorder_action") == "pending"
-        judged = self.stock_move_ids.move_line_ids if deletes else self.line_ids
-        lines = judged.filtered(
-            lambda line: unscanned_line(line) and armed(line.picking_id)
-        )
-        trace = [(line.picking_id, line_note_values(line)) for line in lines]
-        if deletes or not self.line_ids:
-            moves = self.stock_move_ids
-            if deletes:
-                moves = moves.filtered(lambda move: not move.move_line_ids)
-            trace += [
-                (
-                    move.picking_id,
-                    {
-                        "product": move.product_id.display_name,
-                        "lot": "-",
-                        "package": "-",
-                        "qty": move.product_uom_qty,
-                        "uom": move.uom_id.name,
-                    },
-                )
-                for move in moves
-                if armed(move.picking_id)
-            ]
-        return trace
+        return super(WizStockBarcodesReadTodo, with_scan_mark_guard(self)).action_todo_next()
 
     def operation_quantities(self):
         # « + N » marque « scannées » les lignes qu'il compte.

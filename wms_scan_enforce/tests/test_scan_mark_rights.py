@@ -725,7 +725,7 @@ class TestScanMarkRights(OutboundRequestCase):
         line.write({"picking_id": other.id})
         self.assertEqual(self.line.move_id.picking_id, self.picking)
         line.qty_picked = self.line.quantity
-        with self.assertRaises(UserError):
+        with self.assertRaisesRegex(UserError, "n'ont pas été scannées"):
             self.picking.with_user(self.cariste).button_validate()
         self.assertNotEqual(self.picking.state, "done")
 

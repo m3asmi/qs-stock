@@ -26,35 +26,66 @@ class WizStockBarcodesReadTodo(models.TransientModel):
     def action_todo_next(self):
         """La carte de l'écran marque ses lignes « done_forced ».
 
-        Sur une sortie armée, une ligne non scannée ne se termine ainsi que par
-        un responsable du stock, validation forcée notée au bon (qui, quelle
-        ligne) ; l'utilisateur du stock la scanne (décision du lead du
+        Sur une sortie armée, une ligne non scannée, ou une carte sans ligne
+        (demande non réservée), ne se termine ainsi que par un responsable du
+        stock, validation forcée notée au bon (qui, quelle ligne : article, lot,
+        palette, quantité) ; l'utilisateur du stock scanne (décision du lead du
         04/11/2026). Sans scan exigé, rien ne change."""
         if not self._wms_card_on_its_screen():
             return super().action_todo_next()
-        forced = self.env["stock.move.line"]
+        trace = []
         if not self.env.su and self._wms_screen_scan_required():
-            forced = self.line_ids.filtered(lambda line: not line.barcode_scanned)
-        if forced and not self.env.user.has_group("stock.group_stock_manager"):
+            trace = self._wms_forced_trace()
+        if trace and not self.env.user.has_group("stock.group_stock_manager"):
             raise UserError(
                 _("Scan the pallet: only a stock manager finishes a line without a scan.")
             )
-        trace = [
-            (line.picking_id, line.product_id.display_name, line.package_id.name)
-            for line in forced
-        ]
         res = super(WizStockBarcodesReadTodo, with_scan_mark_guard(self)).action_todo_next()
-        for picking, product, package in trace:
+        for picking, values in trace:
             picking.message_post(
                 body=_(
-                    "Line finished without a scan by %(user)s: %(product)s, pallet %(package)s.",
+                    "Line finished without a scan by %(user)s: %(product)s, lot "
+                    "%(lot)s, pallet %(package)s, %(qty)s %(uom)s.",
                     user=self.env.user.name,
-                    product=product,
-                    package=package or "-",
+                    **values,
                 ),
                 subtype_xmlid="mail.mt_note",
             )
         return res
+
+    def _wms_forced_trace(self):
+        """Ce que « terminée » finit sans scan, lu avant qu'OCA ne réécrive ou
+        ne supprime les lignes : (bon, valeurs de la note) par ligne non
+        scannée, ou par mouvement d'une carte sans ligne."""
+        lines = self.line_ids.filtered(lambda line: not line.barcode_scanned)
+        trace = [
+            (
+                line.picking_id,
+                {
+                    "product": line.product_id.display_name,
+                    "lot": line.lot_id.name or "-",
+                    "package": line.package_id.name or "-",
+                    "qty": line.qty_picked,
+                    "uom": line.uom_id.name,
+                },
+            )
+            for line in lines
+        ]
+        if not self.line_ids:
+            trace += [
+                (
+                    move.picking_id,
+                    {
+                        "product": move.product_id.display_name,
+                        "lot": "-",
+                        "package": "-",
+                        "qty": move.quantity,
+                        "uom": move.uom_id.name,
+                    },
+                )
+                for move in self.stock_move_ids
+            ]
+        return trace
 
     def operation_quantities(self):
         # « + N » marque « scannées » les lignes qu'il compte.

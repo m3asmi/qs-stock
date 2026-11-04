@@ -230,16 +230,39 @@ class TestScanMarkRights(OutboundRequestCase):
             card.action_todo_next()
         self.assertNotEqual(self.line.barcode_scan_state, "done_forced")
 
+    def test_stock_user_cannot_close_an_empty_card_on_an_armed_exit(self):
+        """Une carte sans ligne (demande non réservée) ne se ferme pas non plus
+        par l'utilisateur du stock sur une sortie armée."""
+        screen, cards = self._screen_and_cards(self.cariste)
+        card = cards.create(
+            {
+                "wiz_barcode_id": screen.id,
+                "stock_move_ids": self.line.move_id.ids,
+                "product_id": self.line.product_id.id,
+                "uom_id": self.line.product_id.uom_id.id,
+                "product_uom_qty": self.line.quantity,
+            }
+        )
+        self.assertFalse(card.line_ids)
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            card.action_todo_next()
+        self.assertEqual(self.picking.move_line_ids, self.line)
+
     def test_stock_manager_forces_an_armed_exit_line_with_a_trace(self):
         """Le responsable du stock garde « terminée » : validation forcée,
         notée au bon (qui, quelle ligne)."""
         before = self.picking.message_ids
-        self._done_card(self.manager).action_todo_next()
+        card = self._done_card(self.manager)
+        lot = self.line.lot_id.name or "-"
+        qty = self.line.qty_picked
+        card.action_todo_next()
         self.assertEqual(self.line.barcode_scan_state, "done_forced")
         trace = self.picking.message_ids - before
         self.assertEqual(len(trace), 1)
         self.assertIn("Stock manager", trace.body)
         self.assertIn(self.line.product_id.display_name, trace.body)
+        self.assertIn(f"lot {lot}", trace.body)
+        self.assertIn(f"{qty} {self.line.uom_id.name}", trace.body)
 
     def test_unarmed_exit_keeps_the_done_card(self):
         """Sans scan exigé, « terminée » reste à l'utilisateur du stock, sans

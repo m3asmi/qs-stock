@@ -143,8 +143,9 @@ utilisateur, responsable du stock compris, qui l'écrit ou crée une ligne
 marquée par le serveur est refusé, sinon la règle « une palette ne sort que
 scannée » se contournerait. Le code en sudo la pose comme avant ; retirer la
 marque reste libre. Sur une sortie armée, « terminée » sur une ligne non
-scannée est refusée à l'utilisateur du stock, qui scanne ; le responsable du
-stock la garde, en validation forcée notée au bon (qui, quelle ligne).
+scannée, ou sur une carte sans ligne, est refusée à l'utilisateur du stock, qui
+scanne ; le responsable du stock la garde, en validation forcée notée au bon
+(qui, article, lot, palette, quantité).
 
 Au téléphone, l'écran de scan des transferts tient dans la largeur (recette du
 29 octobre 2026) : la photo de l'article ne s'affiche que s'il en a une ; une

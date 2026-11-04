@@ -382,6 +382,8 @@ msgstr ""
 #. odoo-python
 #: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_todo.py:0
 msgid ""
-"Line finished without a scan by %(user)s: %(product)s, pallet %(package)s."
+"Line finished without a scan by %(user)s: %(product)s, lot %(lot)s, pallet "
+"%(package)s, %(qty)s %(uom)s."
 msgstr ""
-"Ligne terminée sans scan par %(user)s : %(product)s, palette %(package)s."
+"Ligne terminée sans scan par %(user)s : %(product)s, lot %(lot)s, palette "
+"%(package)s, %(qty)s %(uom)s."

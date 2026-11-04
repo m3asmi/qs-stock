@@ -199,9 +199,9 @@ class TestScanMarkRights(OutboundRequestCase):
                 "product_uom_qty": foreign.quantity,
             }
         )
-        # Refusé par la garde de la ligne, ou avant elle par le scan bloquant
-        # d'une sortie armée : dans les deux cas, rien n'est marqué.
-        with self.assertRaises((AccessError, UserError)):
+        # Refusé par la garde de propriété de la carte, avant la règle du
+        # « + N » d'une sortie armée (UserError), qui ne prouverait pas la garde.
+        with self.assertRaises(AccessError):
             card.operation_quantities()
         self.assertFalse(foreign.barcode_scanned)
 
@@ -502,6 +502,40 @@ class TestScanMarkRights(OutboundRequestCase):
         moves.with_user(self.manager).write({"barcode_backorder_action": "skip_backorder"})
         self.assertEqual(moves.barcode_backorder_action, "skip_backorder")
         self.assertEqual(len(self.picking.message_ids - before), 1)
+
+    def _partial_line(self):
+        """La ligne réserve toute la demande ; 1 seule unité est prélevée."""
+        move = self.line.move_id
+        self.assertEqual(move.move_line_ids, self.line)
+        self.assertGreater(self.line.quantity, 1)
+        self.line.qty_picked = 1
+        return move
+
+    def test_a_partial_scan_does_not_cover_the_demand(self):
+        """Un scan partiel (1 sur la réservation) ne couvre que ce qu'il a
+        prélevé : abandonner le reste revient au responsable, noté au bon
+        (relecture 8, décision du lead du 04/11/2026)."""
+        move = self._partial_line()
+        self.line.sudo().barcode_scanned = True
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            move.with_user(self.cariste).write({"barcode_backorder_action": "skip_backorder"})
+        self.assertEqual(move.barcode_backorder_action, "pending")
+        before = self.picking.message_ids
+        move.with_user(self.manager).write({"barcode_backorder_action": "skip_backorder"})
+        self.assertEqual(move.barcode_backorder_action, "skip_backorder")
+        self.assertEqual(len(self.picking.message_ids - before), 1)
+
+    def test_a_partly_finished_line_covers_what_was_picked(self):
+        """« terminée » finit une ligne avec ce qui a été prélevé
+        (``stock_barcodes`` ``action_todo_next``) : une ligne « done_forced »
+        couvre son prélevé, pas sa réservation."""
+        move = self._partial_line()
+        self.line.sudo().barcode_scan_state = "done_forced"
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            move.with_user(self.cariste).write({"barcode_backorder_action": "skip_backorder"})
+        self.line.qty_picked = self.line.quantity
+        move.with_user(self.cariste).write({"barcode_backorder_action": "skip_backorder"})
+        self.assertEqual(move.barcode_backorder_action, "skip_backorder")
 
     def test_stock_user_still_unreserves_natively(self):
         """Hors de l'écran, annuler la réservation reste à l'utilisateur du

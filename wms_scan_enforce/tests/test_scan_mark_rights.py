@@ -726,18 +726,17 @@ class TestScanMarkRights(OutboundRequestCase):
         self.env.invalidate_all()
         self.assertEqual(self.line.picking_id, self.picking)
 
-    def test_a_move_sent_to_an_exit_is_judged_with_its_lines(self):
+    def test_a_move_with_lines_cannot_move_onto_an_armed_exit(self):
         """Un mouvement sans marque passé par le cariste d'un bon non armé sur
-        la sortie armée : ses lignes restent sur l'ancien bon, mais la
-        validation de la sortie les expédie avec lui, et les juge donc
-        (relecture 14)."""
+        la sortie armée laisserait ses lignes sur l'ancien bon, où une carte
+        les terminerait sans responsable : refusé, rien ne reste (relecture
+        16, décision du lead du 04/11/2026)."""
         line = self._marked_unarmed_line(mark=False)
-        line.move_id.with_user(self.cariste).write({"picking_id": self.picking.id})
-        self.assertNotEqual(line.picking_id, self.picking)
-        line.with_user(self.cariste).qty_picked = line.quantity
-        with self.assertRaisesRegex(UserError, "n'ont pas été scannées"):
-            self.picking.with_user(self.cariste).button_validate()
-        self.assertNotEqual(self.picking.state, "done")
+        home = line.move_id.picking_id
+        with self.assertRaises(AccessError):
+            line.move_id.with_user(self.cariste).write({"picking_id": self.picking.id})
+        self.env.invalidate_all()
+        self.assertEqual(line.move_id.picking_id, home)
 
     def test_a_forged_backorder_link_does_not_carry_a_mark(self):
         """Le cariste veut poser sur la sortie armée un lien de reliquat vers un

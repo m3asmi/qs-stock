@@ -146,6 +146,8 @@ class WarehouseMap extends Component {
             // service (get_map_data), pas devinée côté client.
             emptyReason: null,
             zoneFill: null,
+            ageLegend: [],
+            colorBy: "fill",
         });
 
         this._refreshTimer = null;
@@ -243,6 +245,7 @@ class WarehouseMap extends Component {
             this.state.racks = data.meta ? data.meta.racks : [];
             this.state.total = data.meta ? data.meta.total : 0;
             this.state.zoneFill = data.meta ? data.meta.zone_fill || null : null;
+            this.state.ageLegend = data.meta ? data.meta.age_legend || [] : [];
             this.state.emptyReason = data.meta ? data.meta.empty_reason || null : null;
             // Format horaire de la langue de l'utilisateur, pas celui du
             // navigateur : un poste en anglais affichait « 8:19:21 AM » dans
@@ -499,9 +502,21 @@ class WarehouseMap extends Component {
         return classes.join(" ");
     }
 
+    /** Couleur d'une case ou d'une position : son remplissage, ou son âge. */
+    colourClass(item) {
+        if (this.state.colorBy === "age") {
+            return `age-${item.age_state}`;
+        }
+        return `fill-${item.fill_state}`;
+    }
+
+    onColorByChange(ev) {
+        this.state.colorBy = ev.target.value === "age" ? "age" : "fill";
+    }
+
     /** La case du rayonnage, grisée avec toutes ses positions. */
     rackTileClass(tile, view) {
-        const classes = ["wms-rack-tile", `fill-${tile.fill_state}`];
+        const classes = ["wms-rack-tile", this.colourClass(tile)];
         if (this.isRackGrayed(tile, view)) {
             classes.push("grayed-out");
         }
@@ -519,7 +534,7 @@ class WarehouseMap extends Component {
 
     /** Case d'une position : sa couleur, la recherche et les filtres. */
     positionClass(position, view) {
-        const classes = ["wms-position-cell", `fill-${position.fill_state}`];
+        const classes = ["wms-position-cell", this.colourClass(position)];
         if (view.highlighted.has(position.location_id)) {
             classes.push("highlighted");
         }
@@ -552,6 +567,11 @@ class WarehouseMap extends Component {
      * (`sprintf` de web) ne réduit pas « %% », qui s'affichait tel quel.
      */
     cellAriaLabel(entry) {
+        if (this.state.colorBy === "age") {
+            // En mode âge, la couleur dit l'âge : le libellé le dit aussi.
+            const item = this.state.ageLegend.find((l) => l.state === entry.age_state);
+            return `${entry.name}, ${item ? item.label : ""}`;
+        }
         return _t("%(name)s, %(fill)s%", {
             name: entry.name,
             fill: entry.fill_percent,

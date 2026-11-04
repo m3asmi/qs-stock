@@ -58,6 +58,13 @@
                 </select>
                 <select
                     class="o_input wms-owner-select"
+                    t-on-change="this.onColorByChange"
+                >
+                    <option value="fill" t-att-selected="this.state.colorBy === 'fill'">Colour by fill</option>
+                    <option value="age" t-att-selected="this.state.colorBy === 'age'">Colour by stock age</option>
+                </select>
+                <select
+                    class="o_input wms-owner-select"
                     t-on-change="this.onLevelChange"
                 >
                     <option value="">All levels</option>
@@ -132,6 +139,15 @@
 
             <!-- Legend -->
             <div class="wms-map-legend">
+                <t t-if="this.state.colorBy === 'age'">
+                    <t t-foreach="this.state.ageLegend" t-as="item" t-key="item.state">
+                        <div class="wms-legend-item">
+                            <div t-attf-class="wms-legend-dot age-{{ item.state }}"/>
+                            <span><t t-out="item.label"/></span>
+                        </div>
+                    </t>
+                </t>
+                <t t-else="">
                 <div class="wms-legend-item">
                     <div class="wms-legend-dot empty"/>
                     <span>Empty</span>
@@ -152,6 +168,7 @@
                     <div class="wms-legend-dot unknown"/>
                     <span>Unknown</span>
                 </div>
+                </t>
                 <span class="text-muted">
                     Each rack: its overall state, then one column per level and one row per depth, from the corridor.
                 </span>

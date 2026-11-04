@@ -487,7 +487,40 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         self.guided_location_id = guided
         return res
 
+    def _wms_pallet_barcode_package(self):
+        """Le colis de la palette dont le code lu est le code-barres, quand ce
+        code ne nomme aucun colis : ``wms.pallet.barcode`` est le champ sur
+        lequel repose le scan, et le colis peut porter un autre nom (code-barres
+        tapé à la création, colis renommé ensuite). Le nom d'un colis l'emporte ;
+        la palette se cherche dans les sociétés de l'utilisateur."""
+        packages = self.env["stock.package"]
+        if not self.barcode or packages.search_count(
+            [("name", "=", self.barcode)], limit=1
+        ):
+            return packages
+        return (
+            self.env["wms.pallet"]
+            .search(
+                [
+                    ("barcode", "=", self.barcode),
+                    ("company_id", "in", self.env.companies.ids),
+                ],
+                limit=1,
+            )
+            .package_id
+        )
+
     def process_barcode_package_id(self):
+        package = self._wms_pallet_barcode_package()
+        if package:
+            # Lu comme le nom de son colis, ce que fait déjà la saisie manuelle
+            # (``onchange_package_id``) : les règles qui suivent sont les mêmes.
+            scanned = self.barcode
+            self.barcode = package.name
+            try:
+                return self.process_barcode_package_id()
+            finally:
+                self.barcode = scanned
         before = {name: self[name] for name in _QUANT_SCAN_FIELDS}
         self._wms_follow_other_pallet()
         res = super().process_barcode_package_id()

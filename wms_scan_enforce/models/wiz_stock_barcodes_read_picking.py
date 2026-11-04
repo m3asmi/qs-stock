@@ -434,8 +434,16 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         portant la palette scannée : une palette réservée se prend là où elle
         est, dans n'importe quel ordre, même si la carte guidée montre l'autre
         emplacement du mouvement (rejeu MKZ/OUT/00002 du 4 novembre 2026).
-        L'emplacement vient de la ligne, jamais de l'écran seul."""
+        L'emplacement vient de la ligne et du stock de la palette, jamais de
+        l'écran, que le client peut écrire."""
         if not self.package_id or not self.product_id:
+            return self.env["stock.location"]
+        stock = (
+            self.package_id.sudo()
+            .quant_ids.filtered(lambda quant: quant.quantity > 0)
+            .location_id
+        )
+        if stock != self.location_id:
             return self.env["stock.location"]
         lines = self._wms_exit_pickings().move_line_ids.filtered(
             lambda line: line.package_id == self.package_id

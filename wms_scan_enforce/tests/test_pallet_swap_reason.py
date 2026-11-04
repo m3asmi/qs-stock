@@ -225,6 +225,24 @@ class TestPalletSwapReason(OutboundRequestCase):
     def test_reserved_pallets_on_two_locations_second_one_first(self):
         self._scan_both((1, 0))
 
+    def test_a_line_location_written_on_the_screen_is_not_where_the_pallet_is(self):
+        """La palette réservée a quitté l'emplacement de sa ligne : le client qui
+        remet cet emplacement sur l'écran ne la fait pas compter là."""
+        picking = self._two_locations_exit()
+        package = self.pallets[1].package_id
+        line = picking.move_line_ids.filtered(lambda ml: ml.package_id == package)
+        elsewhere = self._moved_to_another_position(package)
+        self.assertNotEqual(line.location_id, elsewhere)
+        screen = self._scan_screen(picking)
+        screen._barcode_scanned = package.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        screen.package_id = package
+        screen.location_id = line.location_id
+        screen.product_qty = 30
+        self.assertFalse(screen.action_confirm())
+        self.assertFalse(line.qty_picked)
+
     def test_a_pallet_reserved_for_another_delivery_does_not_move_the_screen(self):
         picking = self._outgoing_picking()
         _reserved, other = self._reserved_and_other(picking)

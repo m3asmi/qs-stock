@@ -1215,10 +1215,8 @@ class TestPartialPalletScan(OutboundRequestCase):
             }
         )
         screen = self._scan_screen(picking)
-        screen._barcode_scanned = self.pallet_30.barcode
-        screen._on_barcode_scanned()
-        screen.dummy_on_barcode_scanned()
-        self.assertEqual(screen.package_id, package, screen.message)
+        # Prise entière, la palette est comptée à son scan, et l'écran la laisse.
+        self._scan_whole(screen, self.pallet_30, code=self.pallet_30.barcode)
         self.assertFalse(
             picking.move_line_ids.filtered(
                 lambda line: line.package_id == namesake and line.qty_picked

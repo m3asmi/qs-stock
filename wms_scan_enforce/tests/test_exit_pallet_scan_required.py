@@ -397,6 +397,15 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         saisis : sur une sortie armée, la ligne qu'il finit ne serait pas
         scannée ; au responsable seul, rien n'est écrit pour le cariste
         (relecture 19, décision du lead du 04/11/2026)."""
+        self._force_unread_pallet_is_refused(unlocked=False)
+
+    def test_force_on_an_unlocked_screen_is_for_the_manager(self):
+        """Écran sans bon, un seul bon candidat : OCA le prend pendant la
+        confirmation de « Forcer », qui est jugée sur lui (relecture 23,
+        décision du lead du 04/11/2026)."""
+        self._force_unread_pallet_is_refused(unlocked=True)
+
+    def _force_unread_pallet_is_refused(self, unlocked):
         picking = self._partial_exit()
         action = picking.with_user(self.picker).action_barcode_scan()
         screen = (
@@ -404,6 +413,8 @@ class TestExitPalletScanRequired(OutboundRequestCase):
             .with_user(self.picker)
             .browse(action["res_id"])
         )
+        if unlocked:
+            screen.picking_id = False
         screen.product_id = picking.move_ids.product_id[:1]
         screen.location_id = picking.move_line_ids[:1].location_id
         screen.lot_id = self.lot

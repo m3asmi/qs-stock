@@ -649,6 +649,16 @@ class TestScanMarkRights(OutboundRequestCase):
             self.picking.with_user(self.cariste).button_validate()
         self.assertNotEqual(self.picking.state, "done")
 
+    def test_a_picked_quantity_raised_after_the_scan_loses_the_mark(self):
+        """Une palette entamée scannée ne compte que par « + N » (décision de
+        Rachid du 02/11/2026) : la quantité prélevée montée par le serveur, la
+        marque tombe (relecture 23, décision du lead du 04/11/2026). « + N »,
+        lui, la garde : test_plus_n_counts_only_the_scanned_pallet."""
+        self.line.qty_picked = 1
+        self.line.sudo().barcode_scanned = True
+        self.line.with_user(self.cariste).write({"qty_picked": self.line.quantity})
+        self.assertFalse(self.line.barcode_scanned)
+
     def test_the_screen_rescan_keeps_its_mark(self):
         """La palette écrite par l'écran, sous sa permission, garde la
         marque qu'il pose."""

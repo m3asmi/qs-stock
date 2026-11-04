@@ -324,6 +324,30 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         self.assertEqual(refusal.exception.args[0], PLUS_N_REFUSAL)
         self.assertEqual(self._counted(picking | internal), before)
 
+    def test_an_unlocked_batch_card_cannot_unreserve_an_unscanned_exit(self):
+        """Lot déverrouillé : l'écran n'a ni bon ni lot. Une carte « terminée »
+        en attente sur un mouvement d'un bon candidat supprimerait ses lignes
+        réservées non scannées : la suppression le refuse à l'utilisateur du
+        stock, quel que soit l'écran (relecture 9, décision du lead du
+        04/11/2026)."""
+        picking = self._outgoing_picking()
+        screen = self._batch_screen(self._batch(picking))
+        screen.candidate_picking_batch_ids.with_context(
+            wiz_barcode_id=screen.id
+        ).action_unlock_picking_batch()
+        self.assertFalse(screen.picking_batch_id)
+        lines = picking.move_line_ids
+        self.assertTrue(lines)
+        card = (
+            self.env["wiz.stock.barcodes.read.todo"]
+            .with_user(self.picker)
+            .create({"wiz_barcode_id": screen.id, "stock_move_ids": picking.move_ids.ids})
+        )
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            card.with_context(barcode_backorder_action="pending").action_todo_next()
+        self.env.invalidate_all()
+        self.assertEqual(picking.move_line_ids, lines)
+
     def _office_picked_q(self, picking):
         """Q prise au bureau, sans scan : sa ligne a des cartons, pas de marque."""
         line = picking.move_line_ids.filtered(
@@ -360,6 +384,21 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         self.assertNotEqual(q_line.barcode_scan_state, "done_forced")
         self.assertFalse(self._scanned_qty(picking, self.pallet_p))
         self.assertEqual(picking.message_ids, before)
+
+    def test_a_caught_force_refusal_keeps_no_scan(self):
+        """Un appelant serveur qui attrape le refus de « Forcer » ne garde pas
+        le scan de P : ``assertRaises`` ouvre son propre point de sauvegarde,
+        d'où un ``try`` nu (relecture 9, décision du lead du 04/11/2026)."""
+        picking, screen, q_line = self._force_with_p(self.picker)
+        try:
+            screen.action_force_done()
+        except UserError:
+            pass
+        else:
+            self.fail("« Forcer » passed for a stock user on an armed exit")
+        self.env.invalidate_all()
+        self.assertFalse(self._scanned_qty(picking, self.pallet_p))
+        self.assertNotEqual(q_line.barcode_scan_state, "done_forced")
 
     def test_force_by_a_stock_manager_is_noted_on_the_exit(self):
         manager = self.env["res.users"].create(

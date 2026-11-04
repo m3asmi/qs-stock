@@ -524,6 +524,27 @@ class TestScanMarkRights(OutboundRequestCase):
         move.with_user(self.manager).write({"barcode_backorder_action": "skip_backorder"})
         self.assertEqual(move.barcode_backorder_action, "skip_backorder")
         self.assertEqual(len(self.picking.message_ids - before), 1)
+        # La même décision, réécrite, ne clôt rien de plus : pas de nouvelle
+        # note (relecture 9).
+        move.with_user(self.manager).write({"barcode_backorder_action": "skip_backorder"})
+        self.assertEqual(len(self.picking.message_ids - before), 1)
+
+    def test_raising_the_demand_while_closing_it_is_judged_on_the_new_one(self):
+        """Une écriture qui relève la demande et la clôt est jugée sur la
+        demande écrite, pas sur l'ancienne déjà couverte ; refusée, rien ne
+        reste (relecture 9, décision du lead du 04/11/2026)."""
+        move = self.line.move_id
+        self.assertEqual(move.move_line_ids, self.line)
+        self.line.qty_picked = self.line.quantity
+        self.line.sudo().barcode_scanned = True
+        demand = move.product_uom_qty
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            move.with_user(self.cariste).write(
+                {"product_uom_qty": demand * 2, "barcode_backorder_action": "skip_backorder"}
+            )
+        self.env.invalidate_all()
+        self.assertEqual(move.product_uom_qty, demand)
+        self.assertEqual(move.barcode_backorder_action, "pending")
 
     def test_a_partly_finished_line_covers_what_was_picked(self):
         """« terminée » finit une ligne avec ce qui a été prélevé

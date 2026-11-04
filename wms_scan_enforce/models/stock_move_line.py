@@ -320,7 +320,11 @@ class StockMoveLine(models.Model):
         la marque atteste ou le bon où elle a été prise : leurs bons et leur
         palette, lot et article d'avant. La marque ne vaut que pour ce qui a
         été scanné, là où il l'a été."""
-        if not set(_MARKED_IDENTITY + _MARKED_HOME + ("qty_picked",)) & vals.keys():
+        # ``quant_id`` réécrit l'identité dans ``write`` du cœur
+        # (``_copy_quant_info`` : article, lot, palette), seule clé à le faire
+        # (relecture 28, décision du lead du 04/11/2026).
+        watched = _MARKED_IDENTITY + _MARKED_HOME + ("qty_picked", "quant_id")
+        if not set(watched) & vals.keys():
             return {}
         if _scan_mark_allowed(self):
             return {}

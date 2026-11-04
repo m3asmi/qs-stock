@@ -405,8 +405,14 @@ class TestExitPalletScanRequired(OutboundRequestCase):
             .browse(action["res_id"])
         )
         screen.product_id = picking.move_ids.product_id[:1]
+        screen.location_id = picking.move_line_ids[:1].location_id
         screen.product_qty = 10
         self.assertFalse(screen.package_id)
+        # Les conditions de l'écran passent : le refus vient de « Forcer ».
+        self.assertTrue(
+            screen.with_context(force_create_move=True).check_done_conditions(),
+            screen.message,
+        )
         lines = picking.move_line_ids
         before = picking.message_ids
         with self.assertRaisesRegex(UserError, "stock manager"):

@@ -7,10 +7,16 @@ from odoo.exceptions import AccessError
 
 from .stock_move_line import (
     check_forced,
+    line_note_values,
     post_forced_notes,
     with_scan_mark_guard,
     wms_scan_armed,
 )
+
+
+def _exit_lines(pickings):
+    """Les lignes des bons et de leurs mouvements."""
+    return pickings.move_line_ids | pickings.move_ids.move_line_ids
 
 # La palette et l'emplacement lus par l'écran au rangement ne s'écrivent que
 # par le scan : capacité privée, non sérialisable, qu'un appel RPC ne peut pas
@@ -1276,36 +1282,31 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # tient à l'écriture de la ligne (``stock_move_line``). Il pose le scan
         # des lignes avant ce refus : un point de sauvegarde l'annule avec lui.
         if self.env.context.get("force_create_move") and not self.env.su:
-            # Sans palette lue d'un code, ce que « Forcer » finit n'est pas
-            # scanné : sur une sortie armée, au responsable, noté au bon
-            # (relecture 19, décision du lead du 04/11/2026).
-            trace = self._wms_force_unread_trace()
-            check_forced(self.env, trace)
+            # Sans palette lue d'un code, les lignes que « Forcer » marque
+            # « scannées » ne le sont pas : sur une sortie armée, au
+            # responsable, une note par ligne au bon qui la reçoit. Jugé après
+            # coup, sur ce qui a été marqué : rien de marqué, rien de noté
+            # (relectures 19 et 20, décisions du lead du 04/11/2026).
+            unread = not (
+                self.package_id and self.package_id == self.wms_scanned_package_id
+            )
+            pickings = self._wms_exit_pickings()
+            scanned = set(_exit_lines(pickings).filtered("barcode_scanned").ids)
             with self.env.cr.savepoint():
                 result = super(
                     WizStockBarcodesReadPicking, with_scan_mark_guard(self)
                 ).action_done()
+                marked = _exit_lines(pickings).filtered(
+                    lambda line: unread
+                    and line.barcode_scanned
+                    and line.id not in scanned
+                    and wms_scan_armed(line.picking_id)
+                )
+                trace = [(line.picking_id, line_note_values(line)) for line in marked]
+                check_forced(self.env, trace)
             post_forced_notes(self.env, trace)
             return result
         return super(WizStockBarcodesReadPicking, with_scan_mark_guard(self)).action_done()
-
-    def _wms_force_unread_trace(self):
-        """(bon, valeurs de la note) des sorties armées de l'écran quand sa
-        palette n'a pas été lue d'un code."""
-        if self.package_id and self.package_id == self.wms_scanned_package_id:
-            return []
-        values = {
-            "product": self.product_id.display_name,
-            "lot": self.lot_id.name or "-",
-            "package": self.package_id.name or "-",
-            "qty": self.product_qty,
-            "uom": self.product_uom_id.name or self.product_id.uom_id.name,
-        }
-        return [
-            (picking, values)
-            for picking in self._wms_exit_pickings()
-            if wms_scan_armed(picking)
-        ]
 
     def _process_stock_move_line(self):
         return with_scan_mark_guard(self)._wms_process_stock_move_line()

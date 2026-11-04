@@ -218,6 +218,7 @@ class TestScanMarkRights(OutboundRequestCase):
         other.action_assign()
         reserved = other.move_line_ids
         self.assertTrue(reserved)
+        backorder_action = other.move_ids.barcode_backorder_action
         for user in (self.cariste, self.manager):
             screen, cards = self._screen_and_cards(user)
             card = cards.create(
@@ -232,7 +233,7 @@ class TestScanMarkRights(OutboundRequestCase):
             with self.assertRaisesRegex(AccessError, "scan screen"):
                 card.with_context(barcode_backorder_action="pending").action_todo_next()
         self.assertEqual(other.move_line_ids, reserved)
-        self.assertNotEqual(other.move_ids.barcode_backorder_action, "pending")
+        self.assertEqual(other.move_ids.barcode_backorder_action, backorder_action)
 
     def test_a_line_finished_by_a_manager_counts_as_scanned(self):
         """Une ligne déjà « terminée » par un responsable compte comme scannée :

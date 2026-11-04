@@ -357,8 +357,22 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         self.assertEqual(picking.message_ids, before)
 
     def test_force_by_a_stock_manager_is_noted_on_the_exit(self):
-        manager = self.picker.copy({"name": "Responsable 390", "login": "resp.390"})
-        manager.group_ids += self.env.ref("stock.group_stock_manager")
+        manager = self.env["res.users"].create(
+            {
+                "name": "Responsable 390",
+                "login": "responsable.390",
+                "group_ids": [
+                    Command.set(
+                        [
+                            self.env.ref("stock.group_stock_manager").id,
+                            self.env.ref("stock.group_tracking_lot").id,
+                            self.env.ref("stock.group_production_lot").id,
+                        ]
+                    )
+                ],
+            }
+        )
+        self.assertTrue(manager.has_group("stock.group_stock_manager"))
         picking, screen, q_line = self._force_with_p(manager)
         before = picking.message_ids
         self.assertTrue(screen.action_force_done(), screen.message)

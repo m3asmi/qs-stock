@@ -9,7 +9,7 @@
         <record id="mail_template_month_end_review" model="mail.template">
             <field name="name">factures brouillon de fin de mois à vérifier</field>
             <field name="model_id" ref="base.model_res_company"/>
-            <field name="subject">[{{ env.company.name }}] Fin de mois : {{ ctx.get('wms_invoice_count') }} facture(s) brouillon{{ ' — %s contrat(s) en échec' % ctx.get('wms_error_count') if ctx.get('wms_error_count') else '' }}</field>
+            <field name="subject">[{{ env.company.name }}] Fin de mois : {{ '%d' % (ctx.get('wms_invoice_count') or 0) }} facture(s) brouillon{{ ' — %s contrat(s) en échec' % ctx.get('wms_error_count') if ctx.get('wms_error_count') else '' }}</field>
             <field name="email_from">{{ env.company.email_formatted or env.company.name }}</field>
             <field name="body_html" type="html">
 <div style="margin: 0px; padding: 0px; font-size: 13px;">

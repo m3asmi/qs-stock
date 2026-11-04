@@ -413,8 +413,6 @@ class TestExitPalletScanRequired(OutboundRequestCase):
             .with_user(self.picker)
             .browse(action["res_id"])
         )
-        if unlocked:
-            screen.picking_id = False
         screen.product_id = picking.move_ids.product_id[:1]
         screen.location_id = picking.move_line_ids[:1].location_id
         screen.lot_id = self.lot
@@ -425,6 +423,10 @@ class TestExitPalletScanRequired(OutboundRequestCase):
             screen.with_context(force_create_move=True).check_done_conditions(),
             screen.message,
         )
+        if unlocked:
+            # Après les conditions, qui prennent le bon candidat (OCA) : c'est
+            # la confirmation de « Forcer » qui doit le reprendre.
+            screen.picking_id = False
         lines = picking.move_line_ids
         before = picking.message_ids
         with self.assertRaisesRegex(UserError, "stock manager"):

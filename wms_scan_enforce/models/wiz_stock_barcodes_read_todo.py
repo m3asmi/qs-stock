@@ -53,21 +53,11 @@ class WizStockBarcodesReadTodo(models.TransientModel):
         Une carte montée sur d'autres lignes ou mouvements est refusée à tout
         utilisateur à l'écran ; le code serveur sous sudo passe, comme les
         droits d'Odoo. « terminée » supprimerait sinon les réservations d'un
-        autre bon. Sur
-        l'écran d'un lot, une carte dont les lignes et les mouvements viennent
-        de bons différents l'est aussi : ses lignes d'un bon non armé
-        termineraient les mouvements d'un bon armé (relecture 4 de la tâche
-        438)."""
+        autre bon."""
         wizard = self.wiz_barcode_id
         if not wizard:
             return False
         pickings = wizard._wms_exit_pickings()
-        if (
-            self.line_ids
-            and self.stock_move_ids
-            and self.line_ids.move_id.picking_id != self.stock_move_ids.picking_id
-        ):
-            return False
         return not (
             self.line_ids - pickings.move_line_ids
             or self.stock_move_ids - pickings.move_ids
@@ -97,13 +87,25 @@ class WizStockBarcodesReadTodo(models.TransientModel):
         ne supprime les lignes : (bon, valeurs de la note) par ligne non
         scannée, ou par mouvement d'une carte sans ligne, d'un bon armé. Chaque
         ligne est jugée sur son propre bon : sur l'écran d'un lot, le bon non
-        armé n'exige aucun scan."""
+        armé n'exige aucun scan.
+
+        En attente, OCA supprime toutes les lignes des mouvements de la carte,
+        aux mêmes conditions que ci-dessous : la trace juge alors ces lignes,
+        et chaque mouvement sans ligne, quelles que soient les lignes que porte
+        la carte (relectures 4 et 6 de la tâche 438)."""
         armed = self._wms_pallet_scan_required
-        lines = self.line_ids.filtered(
+        deletes = (
+            self.is_extra_line or not self.is_stock_move_line_origin
+        ) and self.env.context.get("barcode_backorder_action") == "pending"
+        judged = self.stock_move_ids.move_line_ids if deletes else self.line_ids
+        lines = judged.filtered(
             lambda line: unscanned_line(line) and armed(line.picking_id)
         )
         trace = [(line.picking_id, line_note_values(line)) for line in lines]
-        if not self.line_ids:
+        if deletes or not self.line_ids:
+            moves = self.stock_move_ids
+            if deletes:
+                moves = moves.filtered(lambda move: not move.move_line_ids)
             trace += [
                 (
                     move.picking_id,
@@ -115,7 +117,7 @@ class WizStockBarcodesReadTodo(models.TransientModel):
                         "uom": move.uom_id.name,
                     },
                 )
-                for move in self.stock_move_ids
+                for move in moves
                 if armed(move.picking_id)
             ]
         return trace

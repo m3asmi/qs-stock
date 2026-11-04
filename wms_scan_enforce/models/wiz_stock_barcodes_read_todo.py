@@ -62,14 +62,24 @@ class WizStockBarcodesReadTodo(models.TransientModel):
         de stock ; le refus dit quoi faire, et rien n'est écrit.
 
         La carte pose la marque « scannée » des lignes qu'elle compte : elle
-        seule en a la permission."""
+        seule en a la permission. Une ligne neuve compte aussi : OCA y met le
+        stock libre de la palette au-delà d'une ligne déjà prélevée
+        (``_operation_quantities_new_line``, relecture 13). Refusé, rien ne
+        reste, même pour un appelant qui intercepterait l'erreur."""
         if not self._wms_screen_scan_required():
             return super().operation_quantities()
-        lines = (self.stock_move_ids | self.line_ids.move_id).move_line_ids
-        before = [(line.barcode_scanned, line.qty_picked) for line in lines]
-        res = super().operation_quantities()
-        if before == [(line.barcode_scanned, line.qty_picked) for line in lines]:
-            raise UserError(_('Scan the pallet before "+ N".'))
+        moves = self.stock_move_ids | self.line_ids.move_id
+        before = {
+            line: (line.barcode_scanned, line.qty_picked) for line in moves.move_line_ids
+        }
+        with self.env.cr.savepoint():
+            res = super().operation_quantities()
+            after = {
+                line: (line.barcode_scanned, line.qty_picked)
+                for line in moves.move_line_ids
+            }
+            if before == after:
+                raise UserError(_('Scan the pallet before "+ N".'))
         return res
 
     def _get_operation_quantities_lines(self):

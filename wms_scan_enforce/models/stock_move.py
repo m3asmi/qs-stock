@@ -42,7 +42,9 @@ class StockMove(models.Model):
         ``skip_backorder`` d'``stock_barcodes``) abandonne la demande que les
         lignes scannées ou « terminées » ne couvrent pas : sur une sortie armée,
         le responsable seul, noté au bon avec l'écart. Avec un reliquat, rien
-        n'est abandonné."""
+        n'est abandonné. L'écart se mesure avant la validation, et la note se
+        pose après : une validation qui échoue n'en laisse pas (relecture 13)."""
+        trace = []
         if not self.env.su:
             abandoned = (
                 self
@@ -59,8 +61,9 @@ class StockMove(models.Model):
                 < 0
             )._wms_gap_trace()
             check_forced(self.env, trace)
-            post_forced_notes(self.env, trace)
-        return super()._action_done(cancel_backorder=cancel_backorder)
+        result = super()._action_done(cancel_backorder=cancel_backorder)
+        post_forced_notes(self.env, trace)
+        return result
 
     def _wms_covered_qty(self):
         """Ce que les lignes scannées ou « terminées » ont prélevé, dans

@@ -78,6 +78,7 @@ class WmsWarehouseMap(models.AbstractModel):
         chamber_id=None,
         zone_id=None,
         product_category_id=None,
+        level=None,
     ):
         """Return structured map data for the OWL warehouse map component.
 
@@ -86,6 +87,9 @@ class WmsWarehouseMap(models.AbstractModel):
         :param chamber_id: optional int (wms.chamber id), structural filter
         :param zone_id: optional int (stock.location id of a zone), structural filter
         :param product_category_id: optional int (product.category id), content filter
+        :param level: optional str (stock.location level, e.g. "10"), structural
+            filter: only the positions of that level are drawn, so every tile
+            percentage is computed on them alone
         :returns: dict with keys:
             - locations: list of location dicts
             - tiles: one dict per corridor × rack cell, aggregating its
@@ -96,7 +100,7 @@ class WmsWarehouseMap(models.AbstractModel):
         Quant = self.env["stock.quant"]
 
         locations = Location.search(
-            self._wms_location_domain(warehouse_id, chamber_id, zone_id)
+            self._wms_location_domain(warehouse_id, chamber_id, zone_id, level)
         )
 
         # Build quant data: group quants by location (respecting user access)
@@ -341,7 +345,9 @@ class WmsWarehouseMap(models.AbstractModel):
     # ------------------------------------------------------------------
 
     @api.model
-    def _wms_location_domain(self, warehouse_id=None, chamber_id=None, zone_id=None):
+    def _wms_location_domain(
+        self, warehouse_id=None, chamber_id=None, zone_id=None, level=None
+    ):
         """Domaine des emplacements portés par le plan, filtres de structure inclus."""
         Location = self.env["stock.location"]
         domain = [
@@ -363,6 +369,8 @@ class WmsWarehouseMap(models.AbstractModel):
             domain.append(("wms_chamber_id", "=", chamber_id))
         if zone_id and "zone_location_id" in Location._fields:
             domain.append(("zone_location_id", "=", zone_id))
+        if level:
+            domain.append(("level", "=", level))
         return domain
 
     @api.model
@@ -387,7 +395,7 @@ class WmsWarehouseMap(models.AbstractModel):
 
     @api.model
     def get_map_filters(self, warehouse_id=None):
-        """Valeurs proposées par les quatre filtres du plan.
+        """Valeurs proposées par les filtres du plan.
 
         Les listes sont construites depuis les emplacements réellement portés
         par le plan : proposer une chambre absente du plan enverrait
@@ -414,7 +422,9 @@ class WmsWarehouseMap(models.AbstractModel):
             .search([("location_id", "in", locations.ids)])
             .mapped("product_id.categ_id")
         ]
+        levels = sorted({loc.level for loc in locations if loc.level}, key=_natural_key)
         return {
+            "levels": levels,
             "chambers": self._wms_sorted_by_name(chambers),
             "zones": self._wms_sorted_by_name(zones),
             "product_categories": self._wms_sorted_by_name(categories),

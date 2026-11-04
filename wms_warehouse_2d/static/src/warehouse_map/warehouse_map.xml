@@ -58,6 +58,20 @@
                 </select>
                 <select
                     class="o_input wms-owner-select"
+                    t-on-change="this.onLevelChange"
+                >
+                    <option value="">All levels</option>
+                    <t t-foreach="this.state.levels" t-as="level" t-key="level">
+                        <option
+                            t-att-value="level"
+                            t-att-selected="this.state.selectedLevel === level"
+                        >
+                            <t t-out="level"/>
+                        </option>
+                    </t>
+                </select>
+                <select
+                    class="o_input wms-owner-select"
                     t-on-change="this.onCategoryChange"
                 >
                     <option value="">All product categories</option>

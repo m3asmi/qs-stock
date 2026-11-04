@@ -569,6 +569,94 @@ class TestWmsWarehouseMap(TransactionCase):
             "L'emplacement de la zone demandee doit rester au plan",
         )
 
+    def _level_location(self, name, level, slots=4, packages_inside=0):
+        """Une position du rayonnage « LV », au niveau demandé."""
+        location = self._capped_location(
+            name, slots=slots, packages_inside=packages_inside
+        )
+        location.write({"rack": "LV", "level": level})
+        return location
+
+    def _level_tile(self, **kwargs):
+        tiles = [
+            tile
+            for tile in self.MapService.get_map_data(**kwargs)["tiles"]
+            if tile["rack"] == "LV"
+        ]
+        self.assertEqual(len(tiles), 1, "Un seul rayonnage LV au plan")
+        return tiles[0]
+
+    def test_level_filter_keeps_only_that_level(self):
+        """Filtre de structure : le niveau retire les positions des autres niveaux."""
+        low = self._level_location("LVA", "10", slots=4, packages_inside=1)
+        high = self._level_location("LVB", "20", slots=5, packages_inside=4)
+        self.assertIsNotNone(self._map_entry(low, level="10"))
+        self.assertIsNone(
+            self._map_entry(high, level="10"),
+            "Une position d'un autre niveau ne doit plus figurer au plan",
+        )
+        # Sans filtre, les deux niveaux restent au plan.
+        self.assertIsNotNone(self._map_entry(high))
+
+    def test_level_filter_computes_the_tile_on_the_kept_positions(self):
+        """Le taux de la case ne porte que sur les positions gardées."""
+        self._level_location("LVA", "10", slots=4, packages_inside=1)  # 25 %
+        self._level_location("LVB", "20", slots=5, packages_inside=4)  # 80 %
+        tile = self._level_tile(level="10")
+        self.assertEqual(tile["position_count"], 1)
+        self.assertEqual(tile["fill_percent"], 25)
+        self.assertNotEqual(self._level_tile()["fill_percent"], 25)
+
+    def test_level_filter_still_leaves_blocked_positions_out_of_the_rate(self):
+        """Une position bloquée du niveau gardé ne fait pas baisser le taux."""
+        self._level_location("LVA", "10", slots=4, packages_inside=1)
+        self.env["stock.location"].create(
+            {
+                "name": "LVBLOCK",
+                "usage": "internal",
+                "location_id": self.parent_loc.id,
+                "corridor": "Z",
+                "rack": "LV",
+                "level": "10",
+                "wms_inactive_reason": "maintenance",
+            }
+        )
+        tile = self._level_tile(level="10")
+        self.assertEqual(tile["position_count"], 2)
+        self.assertEqual(tile["fill_percent"], 25)
+
+    def test_level_filter_combines_with_owner_and_zone(self):
+        """Le niveau se combine avec les filtres de contenu et de structure."""
+        low = self._level_location("LVA", "10", slots=4, packages_inside=1)
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": low.id,
+                "quantity": 3.0,
+                "owner_id": self.owner.id,
+            }
+        )
+        entry = self._map_entry(low, level="10", owner_id=self.owner.id)
+        self.assertIsNotNone(entry)
+        self.assertGreaterEqual(entry["quant_count"], 1)
+        self.assertIsNone(self._map_entry(low, level="20", owner_id=self.owner.id))
+        if "zone_location_id" in self.env["stock.location"]._fields:
+            self.parent_loc.is_zone = True
+            self.assertIsNotNone(
+                self._map_entry(low, level="10", zone_id=self.parent_loc.id)
+            )
+            self.assertIsNone(
+                self._map_entry(low, level="20", zone_id=self.parent_loc.id)
+            )
+
+    def test_filters_list_the_levels_in_natural_order(self):
+        """« 2 » vient avant « 10 », et un emplacement sans niveau n'en propose pas."""
+        self._level_location("LVA", "10")
+        self._level_location("LVB", "2")
+        levels = self.MapService.get_map_filters()["levels"]
+        self.assertEqual([lvl for lvl in levels if lvl in ("2", "10")], ["2", "10"])
+        self.assertNotIn("", levels)
+
     def test_product_category_filter_marks_matching_cells(self):
         """Filtre de contenu : la categorie signale les cellules, sans vider le plan."""
         location = self._capped_location("CATEG", slots=2, packages_inside=1)

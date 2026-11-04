@@ -161,11 +161,36 @@ class StockPicking(models.Model):
         un type non armé, un rangement ou une sortie se validerait sans scan.
         Le responsable, qui peut déjà décocher « Scan bloquant » sur le type,
         garde ce geste (décision du 18 octobre 2026).
+
+        Dans l'autre sens, armer une sortie qui porte une ligne « terminée »
+        hors de la règle armée en ferait un scan : au responsable aussi
+        (relecture 18, décision du lead du 04/11/2026).
         """
         if self.env.su or self.env.user.has_group("stock.group_stock_manager"):
             return
         new_type = self.env["stock.picking.type"].browse(picking_type_id)
         if new_type.wms_scan_required:
+            if new_type.code != "outgoing" or not new_type._wms_scan_enforced():
+                return
+            forced = self.filtered(
+                lambda picking: not (
+                    picking.picking_type_code == "outgoing"
+                    and picking.picking_type_id._wms_scan_enforced()
+                )
+                and any(
+                    line.barcode_scan_state == "done_forced"
+                    for line in picking.move_line_ids | picking.move_ids.move_line_ids
+                )
+            )
+            if forced:
+                raise AccessError(
+                    self.env._(
+                        "Only a stock manager can move %(pickings)s, which holds "
+                        "lines finished without a scan, to an operation type that "
+                        "requires the scan.",
+                        pickings=", ".join(forced.mapped("name")),
+                    )
+                )
             return
         # Hors société logistique 3PL, le scan ne bloque pas : rien à garder.
         armed = self.filtered(

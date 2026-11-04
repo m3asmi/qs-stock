@@ -186,6 +186,41 @@ class TestPalletSwapReason(OutboundRequestCase):
         self.assertFalse(screen.wms_swap_required)
         self.assertTrue(screen.action_confirm(), screen.message)
 
+    def _two_locations_exit(self):
+        """Une sortie de 60 qui réserve M1 et M2, sur deux emplacements : un
+        mouvement, deux lignes (rejeu MKZ/OUT/00002 du 4 novembre 2026)."""
+        position = self._moved_to_another_position(self.pallets[1].package_id)
+        picking = self._outgoing_picking(cartons=60)
+        packages = self.pallets[0].package_id | self.pallets[1].package_id
+        self.assertEqual(len(picking.move_ids), 1)
+        self.assertEqual(picking.move_line_ids.package_id, packages)
+        self.assertIn(position, picking.move_line_ids.location_id)
+        return picking
+
+    def _scan_reserved(self, screen, picking, package):
+        line = picking.move_line_ids.filtered(lambda ml: ml.package_id == package)
+        self._scan(screen, package, 30)
+        self.assertEqual(screen.location_id, line.location_id)
+        self.assertFalse(screen.wms_swap_required, "une palette du bon")
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertEqual(line.qty_picked, 30)
+        self.assertFalse(line.wms_swap_reason)
+
+    def _scan_both(self, order):
+        """Une palette réservée par la sortie se scanne là où elle est, si cet
+        emplacement est celui d'une de ses lignes, dans un ordre quelconque."""
+        picking = self._two_locations_exit()
+        screen = self._scan_screen(picking)
+        for index in order:
+            self._scan_reserved(screen, picking, self.pallets[index].package_id)
+            screen.action_clean_values()
+
+    def test_reserved_pallets_on_two_locations_first_one_first(self):
+        self._scan_both((0, 1))
+
+    def test_reserved_pallets_on_two_locations_second_one_first(self):
+        self._scan_both((1, 0))
+
     def test_a_pallet_reserved_for_another_delivery_does_not_move_the_screen(self):
         picking = self._outgoing_picking()
         _reserved, other = self._reserved_and_other(picking)

@@ -172,9 +172,10 @@ class TestPartialPalletScan(OutboundRequestCase):
             .browse(action["res_id"])
         )
 
-    def _scan(self, screen, pallet):
-        """Scanner le code de la palette, comme le fait le client web."""
-        screen._barcode_scanned = pallet.package_id.name
+    def _scan(self, screen, pallet, code=None):
+        """Scanner le code de la palette, comme le fait le client web : le nom
+        de son colis, ou ``code``."""
+        screen._barcode_scanned = code or pallet.package_id.name
         screen._on_barcode_scanned()
         screen.dummy_on_barcode_scanned()
         self.assertEqual(screen.package_id, pallet.package_id, screen.message)
@@ -189,18 +190,19 @@ class TestPartialPalletScan(OutboundRequestCase):
         screen.product_qty = cartons
         self.assertTrue(screen.action_confirm(), screen.message)
 
-    def _scan_whole(self, screen, pallet, leaves=True):
+    def _scan_whole(self, screen, pallet, leaves=True, code=None):
         """Une palette que la sortie prend entière : son scan la compte toute,
         sans saisie ni « Enregistrer », et l'écran la laisse (décision de
         Rachid du 2 novembre 2026). Un écran qui garde ses valeurs garde
-        aussi la palette (``leaves=False``), comme après « Enregistrer »."""
+        aussi la palette (``leaves=False``), comme après « Enregistrer ».
+        ``code`` : le code lu, le nom du colis par défaut."""
         package = pallet.package_id
         cartons = sum(
             quant.quantity
             for quant in package.quant_ids
             if quant.quantity > 0 and quant.location_id.usage == "internal"
         )
-        screen._barcode_scanned = package.name
+        screen._barcode_scanned = code or package.name
         screen._on_barcode_scanned()
         screen.dummy_on_barcode_scanned()
         counted = screen.picking_id.move_line_ids.filtered(
@@ -1141,3 +1143,147 @@ class TestPartialPalletScan(OutboundRequestCase):
                 )
                 self._scan(screen, self.pallet_40)
                 self.assertEqual(screen.result_package_id, destination)
+
+    # ------------------------------------------------------------------
+    # Le code-barres de la palette (tâche 444)
+    # ------------------------------------------------------------------
+    def _barcode_of(self, pallet):
+        """Le code-barres de la palette, qui ne nomme aucun colis."""
+        code = pallet.barcode
+        self.assertTrue(code)
+        self.assertFalse(
+            self.env["stock.package"].search_count([("name", "=", code)]),
+            "le code-barres de la palette n'est pas le nom d'un colis",
+        )
+        return code
+
+    def test_a_whole_pallet_is_read_by_its_barcode(self):
+        """Le code-barres de la palette, autre que le nom de son colis, la lit :
+        prise entière, elle est comptée à son scan."""
+        picking = self._outgoing_picking([(self.product_plain, 30)])
+        self._scan_whole(
+            self._scan_screen(picking),
+            self.pallet_30,
+            code=self._barcode_of(self.pallet_30),
+        )
+        self.assertEqual(
+            picking.move_line_ids.filtered("barcode_scanned").package_id,
+            self.pallet_30.package_id,
+        )
+
+    def test_a_partial_pallet_is_read_by_its_barcode(self):
+        """Lue par son code-barres, une palette entamée suit les mêmes règles :
+        elle attend ses cartons, puis garde son reste."""
+        picking = self._outgoing_picking([(self.product_lot, 20)])
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_40, code=self._barcode_of(self.pallet_40))
+        self.assertFalse(screen.product_qty, "une palette entamée n'est pas proposée")
+        screen.product_qty = 20
+        self.assertTrue(screen.action_confirm(), screen.message)
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self._assert_rest(self.pallet_40, 20)
+
+    def test_a_renamed_package_is_read_by_its_pallet_barcode(self):
+        """Le colis renommé après la création de la palette : le code-barres de
+        la palette, figé, la lit encore."""
+        code = self.pallet_30.barcode
+        self.pallet_30.package_id.name = "COLIS-RENOMME-444"
+        picking = self._outgoing_picking([(self.product_plain, 30)])
+        self._scan_whole(
+            self._scan_screen(picking),
+            self.pallet_30,
+            code=self._barcode_of(self.pallet_30),
+        )
+        self.assertEqual(self.pallet_30.barcode, code)
+
+    def test_a_pallet_barcode_never_takes_a_namesake_package(self):
+        """Un autre colis, avec du stock, porte le même nom que celui de la
+        palette : son code-barres ne prend ni ce colis ni ses cartons."""
+        package = self.pallet_30.package_id
+        package.name = "COLIS-444-DOUBLE"
+        picking = self._outgoing_picking([(self.product_plain, 30)])
+        # Créé après la réservation : la sortie ne réserve que la palette.
+        namesake = self.env["stock.package"].create({"name": "COLIS-444-DOUBLE"})
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product_plain.id,
+                "location_id": self.shelf.id,
+                "quantity": 5,
+                "package_id": namesake.id,
+                "owner_id": self.alpha.id,
+            }
+        )
+        screen = self._scan_screen(picking)
+        # Prise entière, la palette est comptée à son scan, et l'écran la laisse.
+        self._scan_whole(screen, self.pallet_30, code=self.pallet_30.barcode)
+        self.assertFalse(
+            picking.move_line_ids.filtered(
+                lambda line: line.package_id == namesake and line.qty_picked
+            )
+        )
+
+    def test_a_failed_pallet_barcode_read_writes_no_scan_proof(self):
+        """La palette lue par son code-barres n'a de stock qu'hors de l'entrepôt,
+        un colis du même nom en a : la lecture échoue, et aucune preuve de scan
+        n'est écrite pour le colis déjà sur l'écran (décision du lead du 4
+        novembre)."""
+        package = self.pallet_30.package_id
+        package.name = "COLIS-444-DEHORS"
+        picking = self._outgoing_picking([(self.product_lot, 40)])
+        package.quant_ids.sudo().write({"location_id": self.customer_loc.id})
+        namesake = self.env["stock.package"].create({"name": "COLIS-444-DEHORS"})
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product_plain.id,
+                "location_id": self.shelf.id,
+                "quantity": 5,
+                "package_id": namesake.id,
+                "owner_id": self.alpha.id,
+            }
+        )
+        screen = self._scan_screen(picking)
+        screen.package_id = self.pallet_40.package_id
+        self.assertFalse(screen.wms_scanned_package_id)
+        screen._barcode_scanned = self.pallet_30.barcode
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertFalse(screen.wms_scanned_package_id, screen.message)
+        self.assertNotEqual(screen.package_id, namesake)
+
+    def test_a_failed_read_of_the_shown_pallet_writes_no_scan_proof(self):
+        """Le colis de la palette est déjà sur l'écran, sans stock lisible, et un
+        colis du même nom en a : son code-barres n'écrit aucune preuve de scan
+        (décision du lead du 4 novembre, avant la mise en service MKZ)."""
+        package = self.pallet_30.package_id
+        package.name = "COLIS-444-AFFICHE"
+        picking = self._outgoing_picking([(self.product_lot, 40)])
+        package.quant_ids.sudo().write({"location_id": self.customer_loc.id})
+        namesake = self.env["stock.package"].create({"name": "COLIS-444-AFFICHE"})
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product_plain.id,
+                "location_id": self.shelf.id,
+                "quantity": 5,
+                "package_id": namesake.id,
+                "owner_id": self.alpha.id,
+            }
+        )
+        screen = self._scan_screen(picking)
+        screen.package_id = package
+        self.assertFalse(screen.wms_scanned_package_id)
+        screen._barcode_scanned = self.pallet_30.barcode
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertFalse(screen.wms_scanned_package_id, screen.message)
+
+    def test_an_unknown_code_reads_no_pallet(self):
+        """Un code qui n'est ni un colis ni le code-barres d'une palette ne
+        pose rien sur l'écran."""
+        picking = self._outgoing_picking([(self.product_plain, 30)])
+        screen = self._scan_screen(picking)
+        screen._barcode_scanned = "INCONNU-444"
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertFalse(screen.package_id)
+        self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))

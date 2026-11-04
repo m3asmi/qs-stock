@@ -140,6 +140,32 @@ class TestPalletSwapReason(OutboundRequestCase):
         self.assertEqual(line.qty_picked, 10)
         self.assertEqual(line.wms_swap_replaced_package_id, reserved)
 
+    def test_a_pallet_barcode_follows_its_package_beside_a_namesake(self):
+        """Tâche 444 : la palette lue par son code-barres, sur une autre position,
+        est suivie là où est son colis, même quand un autre colis du même nom a
+        du stock à l'emplacement de l'écran (décision du lead du 4 novembre)."""
+        picking = self._outgoing_picking()
+        _reserved, other = self._reserved_and_other(picking)
+        pallet = next(p for p in self.pallets if p.package_id == other)
+        position = self._moved_to_another_position(other)
+        other.name = "COLIS-444-HOMONYME"
+        namesake = self.env["stock.package"].create({"name": "COLIS-444-HOMONYME"})
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product_four.id,
+                "location_id": self.shelf.id,
+                "quantity": 5,
+                "package_id": namesake.id,
+                "owner_id": self.alpha.id,
+            }
+        )
+        screen = self._scan_screen(picking)
+        screen._barcode_scanned = pallet.barcode
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertEqual(screen.package_id, other, screen.message)
+        self.assertEqual(screen.location_id, position, "l'écran suit la palette")
+
     def test_a_location_written_on_the_screen_is_not_the_pallet_location(self):
         """Le client écrit l'emplacement de l'écran : le motif ne couvre que
         l'emplacement où la palette se trouve."""

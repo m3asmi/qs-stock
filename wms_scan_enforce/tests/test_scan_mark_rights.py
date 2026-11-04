@@ -488,10 +488,10 @@ class TestScanMarkRights(OutboundRequestCase):
         self.assertEqual(len(self.picking.message_ids - before), 1)
 
     def test_closing_a_demand_without_scan_is_for_the_manager(self):
-        """Clore la demande d'un mouvement armé non couverte par des lignes
-        scannées (reliquat ou abandon, champ d'OCA) revient au responsable,
-        noté au bon, même par une écriture directe ; la remise « en attente »
-        reste libre (décision du lead du 04/11/2026)."""
+        """Clore la demande d'un mouvement armé dont aucune ligne n'est
+        scannée (carte vide : reliquat ou abandon, champ d'OCA) revient au
+        responsable, noté au bon, même par une écriture directe ; la remise
+        « en attente » reste libre (décision du lead du 04/11/2026)."""
         moves = self.picking.move_ids
         for action in ("create_backorder", "skip_backorder"):
             with self.assertRaisesRegex(UserError, "stock manager"):
@@ -502,6 +502,10 @@ class TestScanMarkRights(OutboundRequestCase):
         moves.with_user(self.manager).write({"barcode_backorder_action": "skip_backorder"})
         self.assertEqual(moves.barcode_backorder_action, "skip_backorder")
         self.assertEqual(len(self.picking.message_ids - before), 1)
+        # La même décision, réécrite, ne clôt rien de plus : pas de nouvelle
+        # note (relecture 9).
+        moves.with_user(self.manager).write({"barcode_backorder_action": "skip_backorder"})
+        self.assertEqual(len(self.picking.message_ids - before), 1)
 
     def _partial_line(self):
         """La ligne réserve toute la demande ; 1 seule unité est prélevée."""
@@ -511,46 +515,63 @@ class TestScanMarkRights(OutboundRequestCase):
         self.line.qty_picked = 1
         return move
 
+    # L'abandon de la demande non couverte se juge à la validation, là où il
+    # a lieu (``stock_barcodes`` ``stock.move._action_done``, ou « Pas de
+    # reliquat » d'Odoo) : décision du lead du 04/11/2026, relecture 11.
+
     def test_a_partial_scan_does_not_cover_the_demand(self):
         """Un scan partiel (1 sur la réservation) ne couvre que ce qu'il a
-        prélevé : abandonner le reste revient au responsable, noté au bon
-        (relecture 8, décision du lead du 04/11/2026)."""
+        prélevé : abandonner le reste à la validation revient au responsable,
+        noté au bon avec l'écart (relectures 8 et 10)."""
         move = self._partial_line()
         self.line.sudo().barcode_scanned = True
+        move.with_user(self.cariste).write({"barcode_backorder_action": "skip_backorder"})
         with self.assertRaisesRegex(UserError, "stock manager"):
-            move.with_user(self.cariste).write({"barcode_backorder_action": "skip_backorder"})
-        self.assertEqual(move.barcode_backorder_action, "pending")
+            move.with_user(self.cariste)._action_done()
+        self.env.invalidate_all()
+        self.assertNotEqual(move.state, "done")
         before = self.picking.message_ids
-        move.with_user(self.manager).write({"barcode_backorder_action": "skip_backorder"})
-        self.assertEqual(move.barcode_backorder_action, "skip_backorder")
-        self.assertEqual(len(self.picking.message_ids - before), 1)
-        # La note dit l'écart non couvert, pas la demande (relecture 10).
         gap = move.product_qty - 1
+        move.with_user(self.manager)._action_done()
+        self.assertEqual(move.state, "done")
         self.assertIn(
             f"lot -, pallet -, {gap} {move.product_id.uom_id.name}.",
             str((self.picking.message_ids - before).body),
         )
-        # La même décision, réécrite, ne clôt rien de plus : pas de nouvelle
-        # note (relecture 9).
-        move.with_user(self.manager).write({"barcode_backorder_action": "skip_backorder"})
-        self.assertEqual(len(self.picking.message_ids - before), 1)
 
-    def test_raising_the_demand_while_closing_it_is_judged_on_the_new_one(self):
-        """Une écriture qui relève la demande et la clôt est jugée sur la
-        demande écrite, pas sur l'ancienne déjà couverte ; refusée, rien ne
-        reste (relecture 9, décision du lead du 04/11/2026)."""
+    def test_odoo_no_backorder_is_judged_too(self):
+        """« Pas de reliquat » d'Odoo abandonne le reste de même : refusé à
+        l'utilisateur du stock sur une sortie armée."""
+        move = self._partial_line()
+        self.line.sudo().barcode_scanned = True
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            move.with_user(self.cariste)._action_done(cancel_backorder=True)
+        self.env.invalidate_all()
+        self.assertNotEqual(move.state, "done")
+
+    def test_a_backorder_is_not_an_abandonment(self):
+        """Avec un reliquat, rien n'est abandonné : la validation partielle
+        reste à l'utilisateur du stock."""
+        move = self._partial_line()
+        self.line.sudo().barcode_scanned = True
+        move.with_user(self.cariste).write({"barcode_backorder_action": "create_backorder"})
+        move.with_user(self.cariste)._action_done()
+        self.assertEqual(move.state, "done")
+
+    def test_raising_the_demand_after_the_scan_is_judged_at_validation(self):
+        """La demande relevée après un scan complet n'est plus couverte :
+        l'abandonner à la validation revient au responsable, quelle que soit
+        l'écriture qui l'a relevée (relectures 9 et 11)."""
         move = self.line.move_id
         self.assertEqual(move.move_line_ids, self.line)
         self.line.qty_picked = self.line.quantity
         self.line.sudo().barcode_scanned = True
-        demand = move.product_uom_qty
+        move.with_user(self.cariste).write({"barcode_backorder_action": "skip_backorder"})
+        move.with_user(self.cariste).write({"product_uom_qty": move.product_uom_qty * 2})
         with self.assertRaisesRegex(UserError, "stock manager"):
-            move.with_user(self.cariste).write(
-                {"product_uom_qty": demand * 2, "barcode_backorder_action": "skip_backorder"}
-            )
+            move.with_user(self.cariste)._action_done()
         self.env.invalidate_all()
-        self.assertEqual(move.product_uom_qty, demand)
-        self.assertEqual(move.barcode_backorder_action, "pending")
+        self.assertNotEqual(move.state, "done")
 
     def test_a_partly_finished_line_covers_what_was_picked(self):
         """« terminée » finit une ligne avec ce qui a été prélevé
@@ -558,11 +579,45 @@ class TestScanMarkRights(OutboundRequestCase):
         couvre son prélevé, pas sa réservation."""
         move = self._partial_line()
         self.line.sudo().barcode_scan_state = "done_forced"
-        with self.assertRaisesRegex(UserError, "stock manager"):
-            move.with_user(self.cariste).write({"barcode_backorder_action": "skip_backorder"})
-        self.line.qty_picked = self.line.quantity
         move.with_user(self.cariste).write({"barcode_backorder_action": "skip_backorder"})
-        self.assertEqual(move.barcode_backorder_action, "skip_backorder")
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            move.with_user(self.cariste)._action_done()
+        self.line.qty_picked = self.line.quantity
+        move.with_user(self.cariste)._action_done()
+        self.assertEqual(move.state, "done")
+
+    def test_a_picked_unreserved_line_is_not_deleted_by_a_stock_user(self):
+        """Une ligne prélevée sans réservation (quantité réservée nulle), non
+        scannée, que la carte « terminée » en attente supprimerait, suit la
+        règle des lignes réservées (relecture 11, décision du lead du
+        04/11/2026)."""
+        self.line.quantity = 0
+        self.line.qty_picked = 1
+        screen, cards = self._screen_and_cards(self.cariste)
+        card = cards.create(
+            {"wiz_barcode_id": screen.id, "stock_move_ids": self.line.move_id.ids}
+        )
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            card.with_context(barcode_backorder_action="pending").action_todo_next()
+        self.env.invalidate_all()
+        self.assertTrue(self.line.exists())
+
+    def test_a_caught_card_refusal_leaves_the_card_open(self):
+        """Un appelant serveur qui attrape le refus de « terminée » ne garde
+        pas la carte terminée : ``assertRaises`` ouvre son propre point de
+        sauvegarde, d'où un ``try`` nu (relecture 11)."""
+        self.line.qty_picked = self.line.quantity
+        screen, cards = self._screen_and_cards(self.cariste)
+        card = cards.create({"wiz_barcode_id": screen.id, "line_ids": self.line.ids})
+        refused = False
+        try:
+            card.action_todo_next()
+        except UserError as error:
+            refused = "stock manager" in str(error)
+        self.assertTrue(refused, "« terminée » passed for a stock user on an armed exit")
+        self.env.invalidate_all()
+        self.assertNotEqual(card.state, "done_forced")
+        self.assertNotEqual(self.line.barcode_scan_state, "done_forced")
 
     def test_stock_user_still_unreserves_natively(self):
         """Hors de l'écran, annuler la réservation reste à l'utilisateur du

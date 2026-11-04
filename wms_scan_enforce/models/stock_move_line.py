@@ -95,6 +95,34 @@ def _marked(line):
 # Ce que la marque atteste : changé hors de l'écran, elle tombe (relecture 21,
 # décision du lead du 04/11/2026).
 _MARKED_IDENTITY = ("package_id", "lot_id", "product_id")
+# Où elle a été prise : la ligne qui quitte ce bon la perd, sauf vers son
+# reliquat (relecture 22, décision du lead du 04/11/2026).
+_MARKED_HOME = ("move_id", "picking_id")
+
+
+def _pickings(line):
+    return line.picking_id | line.move_id.picking_id
+
+
+def _mark_holds(line, before):
+    """La marque vaut encore : ni la palette, ni le lot, ni l'article n'ont
+    changé, la ligne reste sur un mouvement de son article, et ses bons sont
+    ceux où elle a été prise ou leurs reliquats."""
+    origin, identity = before
+    return (
+        identity == tuple(line[name] for name in _MARKED_IDENTITY)
+        and (not line.move_id or line.move_id.product_id == line.product_id)
+        and all(
+            picking in origin or picking.backorder_id in origin
+            for picking in _pickings(line)
+        )
+    )
+
+
+def unmark_lines(lines):
+    """Retirer la marque, scan et « terminée » compris."""
+    if lines:
+        lines.write({"barcode_scanned": False, "barcode_scan_state": "pending"})
 
 
 def _is_scan(vals):
@@ -269,27 +297,35 @@ class StockMoveLine(models.Model):
             # « terminée » de la carte, « Forcer » de l'écran.
             trace = _forced_trace(self)
             check_forced(self.env, trace)
-        unmarked = self._wms_identity_changed(vals)
+        marks = self._wms_marks_before(vals)
         result = super().write(vals)
         post_forced_notes(self.env, trace)
-        if unmarked:
-            unmarked.write({"barcode_scanned": False, "barcode_scan_state": "pending"})
+        unmark_lines(
+            self.browse(
+                line.id
+                for line, before in marks.items()
+                if not _mark_holds(line, before)
+                and any(map(wms_scan_armed, before[0] | _pickings(line)))
+            )
+        )
         if _is_scan(vals):
             self._wms_note_first_scan()
         return result
 
-    def _wms_identity_changed(self, vals):
-        """Les lignes marquées d'une sortie armée dont l'écriture change, hors
-        de l'écran, la palette, le lot ou l'article : leur marque ne vaut que
-        pour ce qui a été scanné."""
-        fields = [name for name in _MARKED_IDENTITY if name in vals]
-        if not fields or _scan_mark_allowed(self):
-            return self.browse()
-        return self.filtered(
-            lambda line: _marked(line)
-            and wms_scan_armed(line.picking_id)
-            and any(line[name].id != (vals[name] or False) for name in fields)
-        )
+    def _wms_marks_before(self, vals):
+        """Les lignes marquées dont l'écriture, hors de l'écran, touche ce que
+        la marque atteste ou le bon où elle a été prise : leurs bons et leur
+        palette, lot et article d'avant. La marque ne vaut que pour ce qui a
+        été scanné, là où il l'a été."""
+        if not set(_MARKED_IDENTITY + _MARKED_HOME) & vals.keys():
+            return {}
+        if _scan_mark_allowed(self):
+            return {}
+        return {
+            line: (_pickings(line), tuple(line[name] for name in _MARKED_IDENTITY))
+            for line in self
+            if _marked(line)
+        }
 
     def unlink(self):
         # L'écran supprime les lignes d'un mouvement « en attente » (carte,

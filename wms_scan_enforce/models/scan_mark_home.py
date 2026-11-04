@@ -3,16 +3,15 @@
 """Une marque de scan ne vaut que sur le bon où elle a été posée (relecture
 12, décision du lead du 04/11/2026).
 
-Une ligne scannée ou « terminée » sur un autre bon, déplacée vers une sortie
-armée (elle, ou son mouvement), y passerait la validation sans scan ni
-responsable : refusé hors sudo. Et une ligne du mouvement d'une sortie armée
-reste sur le bon de ce mouvement (relecture 15), des deux côtés : ni la ligne
-seule, ni son mouvement sans elle (relecture 16), ni à la création (relecture
-17) ; restée sur un autre bon,
-elle y serait « terminée » sans responsable. Les gestes d'Odoo gardent
-la marque sur son bon ou sur son reliquat : la fusion de mouvements (même bon,
-même article), le rattachement d'une ligne créée au mouvement de son bon, et
-le reliquat, qui passe d'abord ses mouvements sur le bon reliquat, puis leurs
+Une ligne scannée ou « terminée » qui quitte, hors de l'écran, le bon où la
+marque a été prise la perd, sauf vers son reliquat (relecture 22,
+``stock_move_line``) ; son mouvement qui quitte ce bon aussi. Et une ligne du
+mouvement d'une sortie armée reste sur le bon de ce mouvement (relecture 15),
+des deux côtés : ni la ligne seule, ni son mouvement sans elle (relecture 16),
+ni à la création (relecture 17) ; restée sur un autre bon, elle y serait
+« terminée » sans responsable. Les gestes d'Odoo gardent la marque sur son bon
+ou sur son reliquat : la fusion de mouvements (même bon, même article), et le
+reliquat, qui passe d'abord ses mouvements sur le bon reliquat, puis leurs
 lignes. Le lien de reliquat lui-même ne se pose pas à la main
 (``wms_outbound_request``).
 
@@ -23,11 +22,7 @@ appelant qui intercepterait l'erreur."""
 from odoo import api, models
 from odoo.exceptions import AccessError
 
-from .stock_move_line import wms_scan_armed
-
-
-def _marked(line):
-    return line.barcode_scanned or line.barcode_scan_state == "done_forced"
+from .stock_move_line import _marked, _scan_mark_allowed, unmark_lines, wms_scan_armed
 
 
 def _home_error(env):
@@ -61,22 +56,11 @@ class StockMoveLine(models.Model):
     def write(self, vals):
         if self.env.su or not {"move_id", "picking_id"} & vals.keys():
             return super().write(vals)
-        # Le bon d'une ligne est celui de son mouvement, sinon le sien.
-        homes = {
-            line: line.move_id.picking_id or line.picking_id
-            for line in self
-            if _marked(line)
-        }
+        # Une ligne marquée qui quitte son bon perd sa marque (relecture 22,
+        # ``stock_move_line``) : il reste à tenir l'invariant.
         with self.env.cr.savepoint():
             result = super().write(vals)
             _check_on_its_move_transfer(self)
-            for line, home in homes.items():
-                move = line.move_id
-                picking = move.picking_id or line.picking_id
-                if wms_scan_armed(picking) and not (
-                    move and picking == home and move.product_id == line.product_id
-                ):
-                    raise _home_error(self.env)
         return result
 
 
@@ -98,10 +82,12 @@ class StockMove(models.Model):
                 picking = move.picking_id
                 # Le reliquat d'Odoo passe le mouvement sur un bon dont il est
                 # le reliquat.
-                if (
-                    wms_scan_armed(picking)
-                    and picking != home
-                    and picking.backorder_id != home
-                ):
+                if picking == home or picking.backorder_id == home:
+                    continue
+                if wms_scan_armed(picking):
                     raise _home_error(self.env)
+                # Ailleurs, ses lignes marquées quittent le bon où la marque a
+                # été prise : elle tombe (relecture 22).
+                if wms_scan_armed(home) and not _scan_mark_allowed(move):
+                    unmark_lines(move.move_line_ids.filtered(_marked))
         return result

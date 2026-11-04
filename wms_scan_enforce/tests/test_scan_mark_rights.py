@@ -768,28 +768,62 @@ class TestScanMarkRights(OutboundRequestCase):
         picking.with_user(self.manager).picking_type_id = armed_type
         self.assertEqual(picking.picking_type_id, armed_type)
 
-    def test_a_marked_line_cannot_move_onto_an_armed_exit(self):
+    def test_a_marked_line_moved_onto_an_armed_exit_loses_its_mark(self):
         """Une ligne « terminée » sur un bon non armé, rattachée par le
-        cariste au mouvement d'une sortie armée : refusé, rien ne reste."""
+        cariste au mouvement d'une sortie armée : elle y arrive sans marque
+        (relecture 22, décision du lead du 04/11/2026)."""
         line = self._marked_unarmed_line()
-        home = line.move_id
-        with self.assertRaises(AccessError):
-            line.with_user(self.cariste).write(
-                {"move_id": self.line.move_id.id, "picking_id": self.picking.id}
-            )
-        self.env.invalidate_all()
-        self.assertEqual(line.move_id, home)
+        line.with_user(self.cariste).write(
+            {"move_id": self.line.move_id.id, "picking_id": self.picking.id}
+        )
+        self.assertEqual(line.picking_id, self.picking)
+        self.assertNotEqual(line.barcode_scan_state, "done_forced")
 
-    def test_a_marked_line_cannot_reach_an_armed_exit_in_two_writes(self):
-        """Le bon d'abord, le mouvement ensuite : la ligne garde le bon de son
-        mouvement, et le second pas est refusé."""
+    def test_a_marked_line_put_on_an_armed_exit_alone_loses_its_mark(self):
+        """Le bon seul, son mouvement resté sur le bon non armé : la carte de
+        la sortie armée la verrait « terminée » ; elle y arrive sans marque
+        (relecture 22, point 1)."""
         line = self._marked_unarmed_line()
-        cariste_line = line.with_user(self.cariste)
-        with self.assertRaises(AccessError):
-            cariste_line.write({"picking_id": self.picking.id, "move_id": False})
-        cariste_line.write({"picking_id": self.picking.id})
-        with self.assertRaises(AccessError):
-            cariste_line.write({"move_id": self.line.move_id.id})
+        line.with_user(self.cariste).write({"picking_id": self.picking.id})
+        self.assertEqual(line.picking_id, self.picking)
+        self.assertNotEqual(line.barcode_scan_state, "done_forced")
+
+    def test_a_scan_carried_through_an_unarmed_transfer_is_lost(self):
+        """Une ligne scannée sur la sortie armée, passée par le cariste sur le
+        mouvement d'un bon non armé, puis ce bon armé : la
+        marque prise sur la sortie ne vaut pas sur l'autre bon (relecture 22,
+        point 2)."""
+        self.line.qty_picked = self.line.quantity
+        self.line.sudo().barcode_scanned = True
+        other = self._marked_unarmed_line(mark=False)
+        self.line.with_user(self.cariste).write(
+            {"move_id": other.move_id.id, "picking_id": other.picking_id.id}
+        )
+        self.assertFalse(self.line.barcode_scanned)
+        other.picking_id.with_user(self.cariste).picking_type_id = (
+            self.picking.picking_type_id
+        )
+        self.assertFalse(self.line.barcode_scanned)
+
+    def test_a_scanned_move_leaving_its_exit_loses_the_mark(self):
+        """Le mouvement scanné de la sortie armée, passé par le cariste sur un
+        bon non armé : ses lignes perdent la marque (relecture 22)."""
+        self.line.qty_picked = self.line.quantity
+        self.line.sudo().barcode_scanned = True
+        other = self._marked_unarmed_line(mark=False).picking_id
+        self.line.move_id.with_user(self.cariste).write({"picking_id": other.id})
+        self.assertFalse(self.line.barcode_scanned)
+
+    def test_odoo_merge_in_the_same_transfer_keeps_the_mark(self):
+        """La fusion d'Odoo rattache la ligne scannée au mouvement du même
+        article sur le même bon : la marque reste (relecture 22)."""
+        other = self._second_move()
+        line = other.move_line_ids[:1]
+        line.qty_picked = line.quantity
+        line.sudo().barcode_scanned = True
+        other.with_user(self.cariste)._merge_moves(merge_into=self.line.move_id)
+        self.assertEqual(line.move_id, self.line.move_id)
+        self.assertTrue(line.barcode_scanned)
 
     def test_a_move_with_marked_lines_cannot_move_onto_an_armed_exit(self):
         """Le mouvement de la ligne « terminée », passé par le cariste sur la

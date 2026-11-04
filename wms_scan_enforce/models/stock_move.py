@@ -27,7 +27,11 @@ class StockMove(models.Model):
 
     def _wms_uncovered_trace(self):
         """(bon, valeurs de la note) des mouvements d'une sortie armée dont la
-        demande dépasse les lignes scannées ou « terminées » ; rien en sudo."""
+        demande dépasse ce que les lignes scannées ou « terminées » ont
+        prélevé ; rien en sudo. Une ligne couvre son prélevé, jamais sa
+        réservation : un scan partiel laisse ``barcode_scanned`` posé
+        (``stock_barcodes`` ``_process_stock_move_line``), et « terminée » finit
+        la ligne avec son prélevé (``action_todo_next``)."""
         if self.env.su:
             return []
         trace = []
@@ -35,10 +39,11 @@ class StockMove(models.Model):
             if not wms_scan_armed(move.picking_id):
                 continue
             covered = sum(
-                move.move_line_ids.filtered(
-                    lambda line: line.barcode_scanned
-                    or line.barcode_scan_state == "done_forced"
-                ).mapped("quantity_product_uom")
+                line.uom_id._compute_quantity(
+                    line.qty_picked, move.product_id.uom_id, round=False
+                )
+                for line in move.move_line_ids
+                if line.barcode_scanned or line.barcode_scan_state == "done_forced"
             )
             if move.product_id.uom_id.compare(covered, move.product_qty) >= 0:
                 continue

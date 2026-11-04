@@ -146,7 +146,7 @@ class TestStockBarcodesGs1(TransactionCase):
         line = self._lines(self.flour)
         self.assertEqual(len(line), 1)
         self.assertEqual(line.lot_id.name, "L123")
-        self.assertEqual(line.quantity, 12)
+        self.assertEqual(line.qty_picked, 12)
         self.assertEqual(line.lot_id.expiration_date, datetime(2026, 12, 31))
         self.assertEqual(line.expiration_date, datetime(2026, 12, 31))
 
@@ -160,13 +160,13 @@ class TestStockBarcodesGs1(TransactionCase):
         line = self._lines(self.flour)
         self.assertEqual(line.lot_id.name, "L123")
         self.assertEqual(line.lot_id.expiration_date.date(), date(2026, 12, 31))
-        self.assertEqual(line.quantity, 1)
+        self.assertEqual(line.qty_picked, 1)
 
     def test_ordinary_code_reads_as_before(self):
         """An EAN-13 starting with 10 is the product it names, not a lot."""
         wizard = self._wizard()
         self._scan(wizard, "1012345678907")
-        self.assertEqual(self._lines(self.sugar).quantity, 1)
+        self.assertEqual(self._lines(self.sugar).qty_picked, 1)
 
     def test_without_gs1_nomenclature_nothing_changes(self):
         self.env.company.nomenclature_id = self.env.ref("barcodes.default_barcode_nomenclature")
@@ -179,7 +179,7 @@ class TestStockBarcodesGs1(TransactionCase):
         """(3102)001250 is 12.50 kg: 12,500 g for a product kept in grams."""
         wizard = self._wizard()
         self._scan(wizard, f"01{GTIN_SALT}3102001250")
-        self.assertEqual(self._lines(self.salt).quantity, 12500)
+        self.assertEqual(self._lines(self.salt).qty_picked, 12500)
 
     def test_label_quantity_in_another_kind_of_unit_is_refused(self):
         wizard = self._wizard()
@@ -229,7 +229,7 @@ class TestStockBarcodesGs1(TransactionCase):
         wizard.product_qty = 4
         self.assertTrue(wizard.action_confirm())
         line = self._lines(self.flour)
-        self.assertEqual(line.quantity, 4)
+        self.assertEqual(line.qty_picked, 4)
         self.assertEqual(line.lot_id.name, "L9")
 
     def test_label_cleared_after_each_confirmation(self):
@@ -462,7 +462,7 @@ class TestStockBarcodesGs1(TransactionCase):
         self._scan(self._wizard(), f"01{GTIN_FLOUR}10L70{FNC1}21SN9{FNC1}3012")
         line = self._lines(self.flour)
         self.assertEqual(line.lot_id.name, "L70")
-        self.assertEqual(line.quantity, 12)
+        self.assertEqual(line.qty_picked, 12)
 
     def test_label_lot_replaces_another_lot_of_the_screen(self):
         """The label's lot wins over a different lot on the screen, with or without expiry
@@ -482,7 +482,7 @@ class TestStockBarcodesGs1(TransactionCase):
             lines = self._lines(self.flour).filtered(
                 lambda move_line, name=label_lot: move_line.lot_id.name == name
             )
-            self.assertEqual(lines.quantity, 12, label_lot)
+            self.assertEqual(lines.qty_picked, 12, label_lot)
         self.assertEqual(self._lot_named("PC"), lot_pc)
         self.assertFalse(
             self.receipt.move_line_ids.filtered(lambda move_line: move_line.lot_id == lot_pa)
@@ -506,7 +506,7 @@ class TestStockBarcodesGs1(TransactionCase):
         self.assertTrue(wizard.action_confirm(), wizard.message)
         line = self._lines(self.flour)
         self.assertEqual(line.lot_id.name, "PB")
-        self.assertEqual(line.quantity, 12)
+        self.assertEqual(line.qty_picked, 12)
 
     def test_label_quantities_are_compared_exactly_in_one_unit(self):
         """Two quantities of one label agree only in one unit and exactly as read, digits and
@@ -527,7 +527,7 @@ class TestStockBarcodesGs1(TransactionCase):
             self.assertTrue(wizard.manual_entry, code)
             self.assertFalse(self._lines(self.butter), code)
         self._scan(self._wizard(), f"01{GTIN_BUTTER}31040100003102000100")
-        self.assertEqual(self._lines(self.butter).quantity, 1)
+        self.assertEqual(self._lines(self.butter).qty_picked, 1)
 
     def test_expiry_starts_the_label_day_in_the_user_timezone(self):
         wizard = self._wizard(tz="Asia/Tokyo")

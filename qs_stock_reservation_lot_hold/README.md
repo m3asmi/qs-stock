@@ -22,5 +22,8 @@ this module, the quality team could not isolate a committed lot, nor a recall ho
   committed lot unblocked and reports it in the server log, and still blocks the others.
   It runs as the superuser, past the commitment's guard: without this module it would
   free the commitment without a word.
+- The "Committed Stock Availability" view counts what a lot on hold (pending or blocked) has
+  on hand and not reserved as held, in its own "Held" column, and leaves it out of the
+  available quantity: available = on hand - reserved - held.
 
-No data, view or access right.
+No data or access right; one view extension.

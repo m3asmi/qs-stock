@@ -12,6 +12,7 @@
     "application": False,
     "installable": True,
     "depends": ["stock", "account_asset_management"],
+    "excludes": ["account_asset"],
     "data": [
         "security/ir.access.csv",
         "views/account_asset_views.xml",

@@ -61,8 +61,10 @@ or by direct write.
   to-do never hides it), while it stays open; it never releases anything.
 - Inventory, Products, "Committed Stock Availability" (`qs.stock.commitment.availability`, SQL
   view): per company, product, lot and internal location, the quantity on hand (quants), the
-  quantity reserved by committed commitments, the quantity reserved otherwise and the available
-  quantity (on hand minus all reserved), in the product's unit.
+  quantity reserved by committed commitments, the quantity reserved otherwise, the quantity held
+  and the available quantity (on hand minus all reserved and held), in the product's unit. Held
+  is zero here: a module that keeps stock from use returns it by `_held_qty_sql()`, as
+  `qs_stock_reservation_lot_hold` does for a lot on hold.
 
 The lines follow their commitment: committing, releasing or cancelling it changes every line the
 same way, and is refused, with nothing written, when a line cannot make that change (a line

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl). -->
+<odoo>
+    <record id="qs_stock_commitment_availability_view_list" model="ir.ui.view">
+        <field name="name">qs.stock.commitment.availability.list.lot.hold</field>
+        <field name="model">qs.stock.commitment.availability</field>
+        <field
+            name="inherit_id"
+            ref="qs_stock_reservation.qs_stock_commitment_availability_view_list"
+        />
+        <field name="arch" type="xml">
+            <field name="available_qty" position="before">
+                <field name="held_qty" sum="Total" />
+            </field>
+        </field>
+    </record>
+
+    <record id="qs_stock_commitment_availability_view_form" model="ir.ui.view">
+        <field name="name">qs.stock.commitment.availability.form.lot.hold</field>
+        <field name="model">qs.stock.commitment.availability</field>
+        <field
+            name="inherit_id"
+            ref="qs_stock_reservation.qs_stock_commitment_availability_view_form"
+        />
+        <field name="arch" type="xml">
+            <field name="available_qty" position="before">
+                <field name="held_qty" />
+            </field>
+        </field>
+    </record>
+</odoo>

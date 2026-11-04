@@ -2,7 +2,7 @@
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 {
     "name": "Warehouse 2D Map",
-    "version": "20.0.2.2.0",
+    "version": "20.0.2.3.0",
     "author": "Qamar Soft",
     "summary": "OWL interactive 2D warehouse floor plan with fill-state and owner filtering.",
     "category": "Inventory",

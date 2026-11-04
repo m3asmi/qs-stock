@@ -9,6 +9,12 @@ $wms-full-color: #f44336;
 // clair : les deux ne veulent pas dire la même chose au cariste.
 $wms-blocked-color: #757575;
 $wms-unknown-color: #bdbdbd;
+// Couleur par âge du stock : une échelle bleue, pour ne jamais se lire comme
+// le vert/orange/rouge du remplissage.
+$wms-age-fresh-color: #4fc3f7;
+$wms-age-aging-color: #1976d2;
+$wms-age-old-color: #0d2a6b;
+$wms-age-none-color: #cfd8dc;
 $wms-highlighted-border: #1565c0;
 $wms-grayed-opacity: 0.35;
 
@@ -70,6 +76,10 @@ $wms-grayed-opacity: 0.35;
             &.full { background: $wms-full-color; }
             &.blocked { background: $wms-blocked-color; }
             &.unknown { background: $wms-unknown-color; }
+            &.age-fresh { background: $wms-age-fresh-color; }
+            &.age-aging { background: $wms-age-aging-color; }
+            &.age-old { background: $wms-age-old-color; }
+            &.age-none { background: $wms-age-none-color; }
         }
     }
 
@@ -222,6 +232,10 @@ $wms-grayed-opacity: 0.35;
         &.fill-full     { background: $wms-full-color; }
         &.fill-blocked  { background: $wms-blocked-color; }
         &.fill-unknown  { background: $wms-unknown-color; }
+        &.age-fresh     { background: $wms-age-fresh-color; }
+        &.age-aging     { background: $wms-age-aging-color; }
+        &.age-old       { background: $wms-age-old-color; }
+        &.age-none      { background: $wms-age-none-color; }
 
         &.grayed-out {
             opacity: $wms-grayed-opacity;
@@ -255,6 +269,10 @@ $wms-grayed-opacity: 0.35;
         &.fill-full     { background: $wms-full-color; }
         &.fill-blocked  { background: $wms-blocked-color; }
         &.fill-unknown  { background: $wms-unknown-color; }
+        &.age-fresh     { background: $wms-age-fresh-color; }
+        &.age-aging     { background: $wms-age-aging-color; }
+        &.age-old       { background: $wms-age-old-color; }
+        &.age-none      { background: $wms-age-none-color; }
 
         &.highlighted {
             outline: 2px solid $wms-highlighted-border;

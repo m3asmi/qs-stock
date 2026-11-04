@@ -257,3 +257,39 @@ msgstr "Aucun emplacement ne correspond aux filtres en cours."
 #: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.js:0
 msgid "%(name)s, %(fill)s%"
 msgstr "%(name)s, %(fill)s %"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Colour by fill"
+msgstr "Colorer par remplissage"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Colour by stock age"
+msgstr "Colorer par âge du stock"
+
+#. module: wms_warehouse_2d
+#. odoo-python
+#: code:addons/wms_warehouse_2d/models/wms_warehouse_map.py:0
+msgid "%(low)s to %(high)s days"
+msgstr "%(low)s à %(high)s jours"
+
+#. module: wms_warehouse_2d
+#. odoo-python
+#: code:addons/wms_warehouse_2d/models/wms_warehouse_map.py:0
+msgid "No stock"
+msgstr "Aucun stock"
+
+#. module: wms_warehouse_2d
+#. odoo-python
+#: code:addons/wms_warehouse_2d/models/wms_warehouse_map.py:0
+msgid "%(days)s days or more"
+msgstr "%(days)s jours ou plus"
+
+#. module: wms_warehouse_2d
+#. odoo-python
+#: code:addons/wms_warehouse_2d/models/wms_warehouse_map.py:0
+msgid "Under %(days)s days"
+msgstr "Moins de %(days)s jours"

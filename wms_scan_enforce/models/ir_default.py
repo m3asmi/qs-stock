@@ -16,15 +16,19 @@ _MARK_FIELDS = ("barcode_scanned", "barcode_scan_state")
 class IrDefault(models.Model):
     _inherit = "ir.default"
 
+    # Jugé après super(), dans un point de sauvegarde : un refus attrapé ne
+    # laisse aucune valeur par défaut enregistrée (relecture 26).
     @api.model_create_multi
     def create(self, vals_list):
-        defaults = super().create(vals_list)
-        defaults._wms_check_no_scan_mark()
+        with self.env.cr.savepoint():
+            defaults = super().create(vals_list)
+            defaults._wms_check_no_scan_mark()
         return defaults
 
     def write(self, vals):
-        result = super().write(vals)
-        self._wms_check_no_scan_mark()
+        with self.env.cr.savepoint():
+            result = super().write(vals)
+            self._wms_check_no_scan_mark()
         return result
 
     def _wms_check_no_scan_mark(self):

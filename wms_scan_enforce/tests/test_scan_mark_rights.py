@@ -524,6 +524,12 @@ class TestScanMarkRights(OutboundRequestCase):
         move.with_user(self.manager).write({"barcode_backorder_action": "skip_backorder"})
         self.assertEqual(move.barcode_backorder_action, "skip_backorder")
         self.assertEqual(len(self.picking.message_ids - before), 1)
+        # La note dit l'écart non couvert, pas la demande (relecture 10).
+        gap = move.product_qty - 1
+        self.assertIn(
+            f"lot -, pallet -, {gap} {move.product_id.uom_id.name}.",
+            str((self.picking.message_ids - before).body),
+        )
         # La même décision, réécrite, ne clôt rien de plus : pas de nouvelle
         # note (relecture 9).
         move.with_user(self.manager).write({"barcode_backorder_action": "skip_backorder"})

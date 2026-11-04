@@ -715,6 +715,20 @@ class TestScanMarkRights(OutboundRequestCase):
         self.env.invalidate_all()
         self.assertEqual(move.picking_id, home)
 
+    def test_a_line_sent_to_another_transfer_is_still_judged(self):
+        """Une ligne non scannée de la sortie armée, passée par le cariste sur
+        un autre bon en gardant son mouvement, puis prélevée : la validation
+        de la sortie l'expédie avec son mouvement, et la juge donc
+        (relecture 14, décision du lead du 04/11/2026)."""
+        other = self._marked_unarmed_line().picking_id
+        line = self.line.with_user(self.cariste)
+        line.write({"picking_id": other.id})
+        self.assertEqual(self.line.move_id.picking_id, self.picking)
+        line.qty_picked = self.line.quantity
+        with self.assertRaises(UserError):
+            self.picking.with_user(self.cariste).button_validate()
+        self.assertNotEqual(self.picking.state, "done")
+
     def test_odoo_backorder_keeps_the_marked_lines(self):
         """Le reliquat d'Odoo emporte un mouvement aux lignes marquées vers
         son bon reliquat : rien n'est refusé, la marque suit."""

@@ -6,8 +6,9 @@
 Une ligne scannée ou « terminée » sur un autre bon, déplacée vers une sortie
 armée (elle, ou son mouvement), y passerait la validation sans scan ni
 responsable : refusé hors sudo. Et une ligne du mouvement d'une sortie armée
-reste sur le bon de ce mouvement (relecture 15) : passée seule sur un autre
-bon, elle y serait « terminée » sans responsable. Les gestes d'Odoo gardent
+reste sur le bon de ce mouvement (relecture 15), des deux côtés : ni la ligne
+seule, ni son mouvement sans elle (relecture 16) ; restée sur un autre bon,
+elle y serait « terminée » sans responsable. Les gestes d'Odoo gardent
 la marque sur son bon ou sur son reliquat : la fusion de mouvements (même bon,
 même article), le rattachement d'une ligne créée au mouvement de son bon, et
 le reliquat, qui passe d'abord ses mouvements sur le bon reliquat, puis leurs
@@ -71,11 +72,10 @@ class StockMove(models.Model):
     def write(self, vals):
         if self.env.su or "picking_id" not in vals:
             return super().write(vals)
-        homes = {
-            move: move.picking_id
-            for move in self
-            if any(map(_marked, move.move_line_ids))
-        }
+        # Tout mouvement qui porte des lignes : ``picking_id`` ne les suit pas,
+        # et une ligne restée sur l'ancien bon y serait « terminée » sans
+        # responsable (relecture 16).
+        homes = {move: move.picking_id for move in self if move.move_line_ids}
         if not homes:
             return super().write(vals)
         with self.env.cr.savepoint():

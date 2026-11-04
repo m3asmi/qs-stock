@@ -510,17 +510,25 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             .package_id
         )
 
-    def process_barcode_package_id(self):
+    def _wms_read_as_pallet_package(self, process):
+        """Rejouer ``process`` avec le nom du colis de la palette lue par son
+        code-barres, ce que fait déjà la saisie manuelle (``onchange_package_id``) :
+        les règles qui suivent sont les mêmes. ``None`` quand le code lu n'est
+        pas le code-barres d'une palette à traduire."""
         package = self._wms_pallet_barcode_package()
-        if package:
-            # Lu comme le nom de son colis, ce que fait déjà la saisie manuelle
-            # (``onchange_package_id``) : les règles qui suivent sont les mêmes.
-            scanned = self.barcode
-            self.barcode = package.name
-            try:
-                return self.process_barcode_package_id()
-            finally:
-                self.barcode = scanned
+        if not package:
+            return None
+        scanned = self.barcode
+        self.barcode = package.name
+        try:
+            return process()
+        finally:
+            self.barcode = scanned
+
+    def process_barcode_package_id(self):
+        res = self._wms_read_as_pallet_package(self.process_barcode_package_id)
+        if res is not None:
+            return res
         before = {name: self[name] for name in _QUANT_SCAN_FIELDS}
         self._wms_follow_other_pallet()
         res = super().process_barcode_package_id()
@@ -540,6 +548,9 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         return res
 
     def process_barcode_result_package_id(self):
+        res = self._wms_read_as_pallet_package(self.process_barcode_result_package_id)
+        if res is not None:
+            return res
         res = super().process_barcode_result_package_id()
         # À la réception, la palette rangée est le colis de destination : elle
         # n'a pas encore de stock, ``process_barcode_package_id`` ne la lit pas.

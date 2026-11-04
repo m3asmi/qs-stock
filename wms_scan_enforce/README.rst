@@ -39,7 +39,8 @@ fait en saisie manuelle ne vaut pas lecture. L'écran d'un lot de transferts
 (``stock_barcodes_picking_batch``) suit les sorties de son lot.
 
 L'écran lit une palette par le nom de son colis ou par son code-barres
-(``wms.pallet.barcode``), quand le code lu ne nomme aucun colis : un
+(``wms.pallet.barcode``), quand le code lu ne nomme aucun colis, comme colis
+pris et, au rangement d'une réception, comme colis de destination : un
 code-barres tapé à la création ou un colis renommé ensuite n'empêchent plus le
 scan. La palette se cherche dans les sociétés de l'utilisateur, et les règles
 qui suivent sont celles du nom du colis (tâche 444, 4 novembre 2026).

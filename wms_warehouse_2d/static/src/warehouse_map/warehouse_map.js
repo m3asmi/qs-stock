@@ -145,6 +145,7 @@ class WarehouseMap extends Component {
             // correspond au filtre en cours. Distinction fournie par le
             // service (get_map_data), pas devinée côté client.
             emptyReason: null,
+            zoneFill: null,
         });
 
         this._refreshTimer = null;
@@ -241,6 +242,7 @@ class WarehouseMap extends Component {
             this.state.corridors = data.meta ? data.meta.corridors : [];
             this.state.racks = data.meta ? data.meta.racks : [];
             this.state.total = data.meta ? data.meta.total : 0;
+            this.state.zoneFill = data.meta ? data.meta.zone_fill || null : null;
             this.state.emptyReason = data.meta ? data.meta.empty_reason || null : null;
             // Format horaire de la langue de l'utilisateur, pas celui du
             // navigateur : un poste en anglais affichait « 8:19:21 AM » dans

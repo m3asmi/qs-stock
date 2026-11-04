@@ -73,6 +73,57 @@ $wms-grayed-opacity: 0.35;
         }
     }
 
+    .wms-zone-bars {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 20px;
+        margin-bottom: 12px;
+        font-size: 0.8rem;
+        // Beaucoup de zones ne repoussent pas le plan hors de l'écran.
+        max-height: 6.5rem;
+        overflow-y: auto;
+
+        .wms-zone-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 220px;
+            flex: 1 1 220px;
+            max-width: 320px;
+
+            &.fill-empty .wms-zone-bar-value { background: $wms-empty-color; }
+            &.fill-partial .wms-zone-bar-value { background: $wms-partial-color; }
+            &.fill-full .wms-zone-bar-value { background: $wms-full-color; }
+            &.fill-blocked .wms-zone-bar-value { background: $wms-blocked-color; }
+            &.fill-unknown .wms-zone-bar-value { background: $wms-unknown-color; }
+        }
+
+        .wms-zone-bar-name {
+            flex: 0 0 120px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .wms-zone-bar-track {
+            flex: 1;
+            height: 8px;
+            border-radius: 4px;
+            background: #e0e0e0;
+            overflow: hidden;
+        }
+
+        .wms-zone-bar-value {
+            height: 100%;
+        }
+
+        .wms-zone-bar-percent {
+            flex: 0 0 auto;
+            min-width: 38px;
+            text-align: right;
+        }
+    }
+
     .wms-map-error-banner {
         background: #fff3e0;
         border: 1px solid #ffe0b2;

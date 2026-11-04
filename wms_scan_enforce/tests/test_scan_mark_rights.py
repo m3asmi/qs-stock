@@ -661,6 +661,72 @@ class TestScanMarkRights(OutboundRequestCase):
         self.assertEqual(self.line.barcode_scan_state, "done_forced")
         self.assertEqual(self.picking.message_ids, before)
 
+    # Une marque ne vaut que sur le bon où elle a été posée : déplacer une
+    # ligne marquée vers une sortie armée est refusé hors sudo ; les
+    # découpes d'Odoo (reliquat, fusion) la laissent sur son bon ou sur son
+    # reliquat (relecture 12, décision du lead du 04/11/2026).
+
+    def _marked_unarmed_line(self):
+        request = self._make_request()
+        self._import(
+            request,
+            [list(HEADER), ["REF-A", "PA-082", "Article A", 10, "carton", "", "", ""]],
+        )
+        unarmed = request.action_generate_picking()
+        unarmed.action_assign()
+        unarmed.picking_type_id = self.picking.picking_type_id.warehouse_id.int_type_id
+        self.assertFalse(unarmed.picking_type_id.wms_scan_required)
+        line = unarmed.move_line_ids[:1]
+        line.qty_picked = line.quantity
+        line.sudo().barcode_scan_state = "done_forced"
+        return line
+
+    def test_a_marked_line_cannot_move_onto_an_armed_exit(self):
+        """Une ligne « terminée » sur un bon non armé, rattachée par le
+        cariste au mouvement d'une sortie armée : refusé, rien ne reste."""
+        line = self._marked_unarmed_line()
+        home = line.move_id
+        with self.assertRaises(AccessError):
+            line.with_user(self.cariste).write(
+                {"move_id": self.line.move_id.id, "picking_id": self.picking.id}
+            )
+        self.env.invalidate_all()
+        self.assertEqual(line.move_id, home)
+
+    def test_a_marked_line_cannot_reach_an_armed_exit_in_two_writes(self):
+        """Le bon d'abord, le mouvement ensuite : la ligne garde le bon de son
+        mouvement, et le second pas est refusé."""
+        line = self._marked_unarmed_line()
+        cariste_line = line.with_user(self.cariste)
+        with self.assertRaises(AccessError):
+            cariste_line.write({"picking_id": self.picking.id, "move_id": False})
+        cariste_line.write({"picking_id": self.picking.id})
+        with self.assertRaises(AccessError):
+            cariste_line.write({"move_id": self.line.move_id.id})
+
+    def test_a_move_with_marked_lines_cannot_move_onto_an_armed_exit(self):
+        """Le mouvement de la ligne « terminée », passé par le cariste sur la
+        sortie armée : refusé, rien ne reste."""
+        line = self._marked_unarmed_line()
+        move = line.move_id
+        home = move.picking_id
+        with self.assertRaises(AccessError):
+            move.with_user(self.cariste).write({"picking_id": self.picking.id})
+        self.env.invalidate_all()
+        self.assertEqual(move.picking_id, home)
+
+    def test_odoo_backorder_keeps_the_marked_lines(self):
+        """Le reliquat d'Odoo emporte un mouvement aux lignes marquées vers
+        son bon reliquat : rien n'est refusé, la marque suit."""
+        other = self._second_move()
+        other.move_line_ids.qty_picked = 1
+        other.move_line_ids.sudo().barcode_scanned = True
+        self.picking.with_user(self.cariste)._create_backorder(backorder_moves=other)
+        backorder = other.picking_id
+        self.assertEqual(backorder.backorder_id, self.picking)
+        self.assertEqual(other.move_line_ids.picking_id, backorder)
+        self.assertTrue(other.move_line_ids.barcode_scanned)
+
     def test_stock_user_may_clear_a_scan_mark(self):
         self.line.write({"barcode_scanned": True})
         self.line.with_user(self.cariste).write({"barcode_scanned": False})

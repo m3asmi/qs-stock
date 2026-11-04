@@ -652,6 +652,24 @@ class TestScanMarkRights(OutboundRequestCase):
         with self.assertRaises(AccessError):
             own.write({"field_id": mark.id, "json_value": "true"})
 
+    def test_a_caught_default_refusal_leaves_no_default(self):
+        """Un appelant serveur qui attrape le refus ne garde pas la valeur par
+        défaut : rien n'est enregistré (relecture 26, décision du lead du
+        04/11/2026). Attrapé sans ``assertRaises``, qui a son propre point de
+        sauvegarde."""
+        refused = False
+        try:
+            self.env["ir.default"].with_user(self.cariste).set(
+                "stock.move.line", "barcode_scanned", True, user_id=self.cariste.id
+            )
+        except AccessError:
+            refused = True
+        self.assertTrue(refused)
+        mark = self.env["ir.model.fields"]._get("stock.move.line", "barcode_scanned")
+        self.assertFalse(
+            self.env["ir.default"].search([("field_id", "=", mark.id)])
+        )
+
     def test_an_empty_card_after_a_refused_default_creates_an_unmarked_line(self):
         """Le défaut personnel refusé, la carte sans réservation, en attente,
         réserve à nouveau sous la permission de l'écran : la ligne créée n'est

@@ -64,7 +64,6 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.tools.misc import format_date
 
-from .scan_mark_home import _check_on_its_move_transfer
 from .wms_loading_discrepancy import DIMENSIONS
 
 _logger = logging.getLogger(__name__)
@@ -156,7 +155,10 @@ class StockPicking(models.Model):
         if self.env.su:
             return super().write(vals)
         # L'invariant ligne/mouvement tient dès qu'un bon devient une sortie
-        # armée, pas seulement à l'écriture d'une ligne (relecture 30).
+        # armée, pas seulement à l'écriture d'une ligne (relecture 30). Importé
+        # ici : ``scan_mark_home`` dépend de ce module par ``stock_move_line``.
+        from .scan_mark_home import _check_on_its_move_transfer
+
         with self.env.cr.savepoint():
             result = super().write(vals)
             _check_on_its_move_transfer(self.move_ids.move_line_ids)

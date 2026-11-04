@@ -1062,6 +1062,22 @@ class TestScanMarkRights(OutboundRequestCase):
             self.env.invalidate_all()
             self.assertEqual(home.picking_type_id, before)
 
+    def test_a_finished_move_cannot_reach_a_backorder_armed_since(self):
+        """Le reliquat vide d'un bon non armé, passé par le cariste sur le type
+        de la sortie armée : le mouvement « terminé » du bon d'origine n'y
+        passe pas, sa ligne resterait « terminée » sans responsable sur le bon
+        non armé (relecture 31, décision du lead du 04/11/2026)."""
+        line = self._marked_unarmed_line()
+        home = line.picking_id
+        cariste_home = home.with_user(self.cariste)
+        backorder = cariste_home._create_backorder_picking()
+        self.assertEqual(backorder.backorder_id, home)
+        backorder.picking_type_id = self.picking.picking_type_id
+        with self.assertRaises(AccessError):
+            line.move_id.with_user(self.cariste).write({"picking_id": backorder.id})
+        self.env.invalidate_all()
+        self.assertEqual(line.move_id.picking_id, home)
+
     def test_odoo_backorder_keeps_the_marked_lines(self):
         """Le reliquat d'Odoo emporte un mouvement aux lignes marquées vers
         son bon reliquat : rien n'est refusé, la marque suit."""

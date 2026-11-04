@@ -92,8 +92,12 @@ class StockMove(models.Model):
             for move, home in homes.items():
                 picking = move.picking_id
                 # Le reliquat d'Odoo passe le mouvement sur un bon dont il est
-                # le reliquat.
-                if picking == home or picking.backorder_id == home:
+                # le reliquat, du même type ; un reliquat armé depuis d'un bon
+                # non armé n'en est plus un pour la marque (relecture 31).
+                if picking == home or (
+                    picking.backorder_id == home
+                    and wms_scan_armed(picking) == wms_scan_armed(home)
+                ):
                     continue
                 if wms_scan_armed(picking):
                     raise _home_error(self.env)

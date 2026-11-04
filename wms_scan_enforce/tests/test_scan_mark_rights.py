@@ -330,9 +330,10 @@ class TestScanMarkRights(OutboundRequestCase):
 
     def test_a_card_mixing_two_transfers_is_refused(self):
         """Sur l'écran d'un lot, une carte qui porte les lignes du bon non armé
-        et le mouvement du bon armé est refusée comme une carte étrangère : en
-        attente, « terminée » supprimerait sinon les réservations du bon armé
-        (relecture 4, décision du lead du 04/11/2026)."""
+        et le mouvement du bon armé ne ferme pas ce mouvement par
+        l'utilisateur du stock : en attente, « terminée » supprimerait sinon
+        les réservations du bon armé sans scan (relecture 4, décision du lead
+        du 04/11/2026)."""
         module = self.env["ir.module.module"]._get("stock_barcodes_picking_batch")
         if module.state != "installed":
             self.skipTest("stock_barcodes_picking_batch n'est pas installé")
@@ -367,10 +368,83 @@ class TestScanMarkRights(OutboundRequestCase):
                 }
             )
         )
-        with self.assertRaisesRegex(AccessError, "scan screen"):
+        with self.assertRaisesRegex(UserError, "stock manager"):
             card.with_context(barcode_backorder_action="pending").action_todo_next()
         self.assertEqual(self.picking.move_line_ids, reserved)
         self.assertNotEqual(free.barcode_scan_state, "done_forced")
+
+    def _second_move(self):
+        """Un second mouvement réservé sur le bon armé, non fusionné au
+        premier."""
+        move = self.line.move_id.copy(
+            {"picking_id": self.picking.id, "product_uom_qty": 5}
+        )
+        move._action_confirm(merge=False)
+        move._action_assign()
+        self.assertTrue(move.move_line_ids)
+        return move
+
+    def test_a_scanned_line_cannot_carry_another_move_away(self):
+        """Une carte qui porte une ligne scannée du mouvement A et le mouvement
+        B, non scanné, du même bon armé : « terminée » en attente supprimerait
+        les réservations de B ; l'utilisateur du stock est refusé, comme pour
+        B lui-même (relecture 6, décision du lead du 04/11/2026)."""
+        other = self._second_move()
+        reserved = other.move_line_ids
+        self.line.qty_picked = self.line.quantity
+        self.line.sudo().barcode_scanned = True
+        screen, cards = self._screen_and_cards(self.cariste)
+        card = cards.create(
+            {
+                "wiz_barcode_id": screen.id,
+                "line_ids": self.line.ids,
+                "stock_move_ids": other.ids,
+            }
+        )
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            card.with_context(barcode_backorder_action="pending").action_todo_next()
+        self.assertEqual(other.move_line_ids, reserved)
+
+    def test_the_cards_the_screen_builds_still_close(self):
+        """Les trois cartes que l'écran monte (OCA ``_prepare_fill_record_values``)
+        se ferment comme avant : par ligne scannée, par mouvement dont toutes
+        les lignes sont scannées, et mouvement sans réservation par le
+        responsable, avec la trace."""
+        other = self._second_move()
+        self.line.qty_picked = self.line.quantity
+        self.line.sudo().barcode_scanned = True
+        screen, cards = self._screen_and_cards(self.cariste)
+        pending = {"barcode_backorder_action": "pending"}
+        cards.create(
+            {
+                "wiz_barcode_id": screen.id,
+                "line_ids": self.line.ids,
+                "stock_move_ids": self.line.move_id.ids,
+                "is_stock_move_line_origin": True,
+            }
+        ).with_context(**pending).action_todo_next()
+        self.assertEqual(self.line.barcode_scan_state, "done_forced")
+        other.move_line_ids.qty_picked = 1
+        other.move_line_ids.sudo().barcode_scanned = True
+        cards.create(
+            {
+                "wiz_barcode_id": screen.id,
+                "line_ids": other.move_line_ids.ids,
+                "stock_move_ids": other.ids,
+            }
+        ).with_context(**pending).action_todo_next()
+        self.assertEqual(other.barcode_backorder_action, "pending")
+        other.move_line_ids.unlink()
+        before = self.picking.message_ids
+        screen, cards = self._screen_and_cards(self.manager)
+        cards.create(
+            {
+                "wiz_barcode_id": screen.id,
+                "stock_move_ids": other.ids,
+                "is_extra_line": True,
+            }
+        ).with_context(**pending).action_todo_next()
+        self.assertEqual(len(self.picking.message_ids - before), 1)
 
     def test_stock_manager_forces_an_armed_exit_line_with_a_trace(self):
         """Le responsable du stock garde « terminée » : validation forcée,

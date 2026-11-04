@@ -45,7 +45,7 @@
                     </div>
                     <div>
                         <label for="wms_swap_reason"/>
-                        <field name="wms_swap_reason"
+                        <field name="wms_swap_reason" class="w-100"
                                placeholder="Reason required to take this pallet"/>
                     </div>
                 </div>

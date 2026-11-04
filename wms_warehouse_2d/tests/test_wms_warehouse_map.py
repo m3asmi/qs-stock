@@ -6,6 +6,10 @@ Tests for wms.warehouse.map.get_map_data().
 These are Python-only unit tests; JS/OWL behaviour is validated manually
 in Chromium per the task spec (no headless JS test harness available).
 """
+from datetime import timedelta
+from unittest.mock import patch
+
+from odoo import fields
 from odoo.tests.common import TransactionCase
 from odoo.tools.translate import code_translations
 
@@ -656,6 +660,202 @@ class TestWmsWarehouseMap(TransactionCase):
         levels = self.MapService.get_map_filters()["levels"]
         self.assertEqual([lvl for lvl in levels if lvl in ("2", "10")], ["2", "10"])
         self.assertNotIn("", levels)
+
+    def _zone_with(self, name, *specs):
+        """Une zone neuve portant des positions ``(nom, places, palettes[, niveau])``."""
+        zone = self.env["stock.location"].create(
+            {
+                "name": name,
+                "usage": "internal",
+                "location_id": self.warehouse.lot_stock_id.location_id.id,
+                "is_zone": True,
+            }
+        )
+        for spec in specs:
+            location = self._capped_location(spec[0], slots=spec[1], packages_inside=spec[2])
+            location.write({"location_id": zone.id})
+            if len(spec) > 3:
+                location.write({"level": spec[3]})
+        return zone
+
+    def _zone_bars(self, **kwargs):
+        meta = self.MapService.get_map_data(**kwargs)["meta"]
+        return meta["zone_fill"]
+
+    def test_zone_bars_give_the_mean_fill_of_each_zone(self):
+        """Une barre par zone : le taux moyen de ses positions, plus « toutes »."""
+        if "zone_location_id" not in self.env["stock.location"]._fields:
+            self.skipTest("stock_location_zone absent de cette installation")
+        zone_a = self._zone_with("ZBAR-A", ("ZA1", 4, 1), ("ZA2", 4, 3))  # 25 %, 75 %
+        zone_b = self._zone_with("ZBAR-B", ("ZB1", 4, 4))  # 100 %
+        bars = {bar["id"]: bar for bar in self._zone_bars()["zones"]}
+        self.assertEqual(bars[zone_a.id]["fill_percent"], 50)
+        self.assertEqual(bars[zone_a.id]["position_count"], 2)
+        self.assertEqual(bars[zone_a.id]["name"], zone_a.display_name)
+        self.assertEqual(bars[zone_b.id]["fill_percent"], 100)
+        self.assertEqual(bars[zone_b.id]["fill_state"], "full")
+        only_a = self._zone_bars(zone_id=zone_a.id)
+        self.assertEqual([bar["id"] for bar in only_a["zones"]], [zone_a.id])
+        self.assertEqual(only_a["all"]["fill_percent"], 50)
+
+    def test_zone_bars_carry_the_short_name_beside_the_full_path(self):
+        """Le nom court de la zone sert à l'affichage, le chemin complet à l'infobulle."""
+        if "zone_location_id" not in self.env["stock.location"]._fields:
+            self.skipTest("stock_location_zone absent de cette installation")
+        zone = self._zone_with("ZBAR-S", ("ZS1", 4, 1))
+        bar = self._zone_bars(zone_id=zone.id)["zones"][0]
+        self.assertEqual(bar["short_name"], "ZBAR-S")
+        self.assertEqual(bar["name"], zone.display_name)
+        self.assertNotEqual(bar["name"], bar["short_name"])
+
+    def test_zone_bars_leave_blocked_positions_out(self):
+        """Comme pour les cases : une position bloquée ne fait pas baisser le taux."""
+        if "zone_location_id" not in self.env["stock.location"]._fields:
+            self.skipTest("stock_location_zone absent de cette installation")
+        zone = self._zone_with("ZBAR-C", ("ZC1", 4, 1))  # 25 %
+        blocked = self._capped_location("ZC2", slots=4)
+        blocked.write({"location_id": zone.id, "wms_inactive_reason": "maintenance"})
+        bar = self._zone_bars(zone_id=zone.id)["zones"][0]
+        self.assertEqual(bar["position_count"], 2)
+        self.assertEqual(bar["fill_percent"], 25)
+
+    def test_zone_bars_follow_the_level_filter(self):
+        """Les barres se calculent sur les positions gardées par les filtres."""
+        if "zone_location_id" not in self.env["stock.location"]._fields:
+            self.skipTest("stock_location_zone absent de cette installation")
+        zone = self._zone_with("ZBAR-D", ("ZD1", 4, 1, "10"), ("ZD2", 4, 3, "20"))
+        both = self._zone_bars(zone_id=zone.id)
+        self.assertEqual(both["zones"][0]["fill_percent"], 50)
+        level_10 = self._zone_bars(zone_id=zone.id, level="10")
+        self.assertEqual(level_10["zones"][0]["fill_percent"], 25)
+        self.assertEqual(level_10["all"]["fill_percent"], 25)
+
+    def test_zone_bar_of_blocked_positions_stays_blocked(self):
+        """Une zone entièrement bloquée reste grise, sans taux."""
+        if "zone_location_id" not in self.env["stock.location"]._fields:
+            self.skipTest("stock_location_zone absent de cette installation")
+        zone = self._zone_with("ZBAR-E")
+        blocked = self._capped_location("ZE1", slots=4)
+        blocked.write({"location_id": zone.id, "wms_inactive_reason": "maintenance"})
+        bar = self._zone_bars(zone_id=zone.id)["zones"][0]
+        self.assertEqual(bar["fill_state"], "blocked")
+        self.assertIsNone(bar["fill_percent"])
+        self.assertEqual(self._zone_bars(zone_id=zone.id)["all"]["fill_state"], "blocked")
+
+    def test_zone_bar_of_unknown_positions_stays_unknown(self):
+        """Une zone sans position vérifiée ne s'annonce pas vide."""
+        # Une position « inconnue » (ni plafond ni état connus) ne se fabrique pas
+        # avec les champs de la base : on éprouve la règle sur les positions.
+        bar_of = self.MapService._wms_fill_bar
+        unknown = {"fill_state": "unknown", "fill_percent": 0}
+        known = {"fill_state": "partial", "fill_percent": 50}
+        only_unknown = bar_of([unknown, unknown])
+        self.assertEqual(only_unknown["fill_state"], "unknown")
+        self.assertIsNone(only_unknown["fill_percent"])
+        # Comme pour une case : une position inconnue compte pour 0 %.
+        mixed = bar_of([unknown, known])
+        self.assertEqual(mixed["fill_percent"], 25)
+        self.assertEqual(mixed["fill_state"], "partial")
+        self.assertEqual(mixed["position_count"], 2)
+
+    def test_zone_bar_is_full_only_when_every_available_position_is_full(self):
+        """Même règle que les cases : une place libre empêche « pleine »."""
+        full = {"fill_state": "full", "fill_percent": 100}
+        empty = {"fill_state": "empty", "fill_percent": 0}
+        bar = self.MapService._wms_fill_bar([full] * 5 + [empty])
+        self.assertEqual(bar["fill_percent"], 83)
+        self.assertEqual(bar["fill_state"], "partial")
+        self.assertEqual(self.MapService._wms_fill_bar([full] * 2)["fill_state"], "full")
+
+    def test_all_zones_bar_ignores_positions_outside_every_zone(self):
+        """« Toutes les zones » ne compte que les positions rangées dans une zone."""
+        if "zone_location_id" not in self.env["stock.location"]._fields:
+            self.skipTest("stock_location_zone absent de cette installation")
+        self._zone_with("ZBAR-G", ("ZG1", 4, 1, "zl"))  # 25 %
+        outside = self._capped_location("ZG2", slots=4, packages_inside=4)  # 100 %
+        outside.write({"level": "zl"})
+        bars = self._zone_bars(level="zl")
+        self.assertEqual(bars["all"]["fill_percent"], 25)
+        self.assertEqual(len(bars["zones"]), 1)
+
+    def test_zone_bars_are_empty_when_nothing_matches(self):
+        """Aucune position gardée : pas de barre « toutes », pas de zone."""
+        bars = self._zone_bars(level="no-such-level")
+        self.assertIsNone(bars["all"])
+        self.assertEqual(bars["zones"], [])
+
+    def _aged_location(self, name, *days):
+        """Une position portant un quant par âge donné, en jours."""
+        location = self._capped_location(name, slots=4)
+        for age in days:
+            self.env["stock.quant"].create(
+                {
+                    "product_id": self.product.id,
+                    "location_id": location.id,
+                    "quantity": 1.0,
+                    "in_date": fields.Datetime.now() - timedelta(days=age),
+                }
+            )
+        return location
+
+    def test_stock_age_is_that_of_the_oldest_stock(self):
+        """L'âge d'une position est celui de son stock le plus ancien."""
+        fresh = self._aged_location("AGEA", 10)
+        aging = self._aged_location("AGEB", 40)
+        old = self._aged_location("AGEC", 120)
+        mixed = self._aged_location("AGED", 5, 100)
+        empty = self._aged_location("AGEE")
+        self.assertEqual(self._map_entry(fresh)["age_state"], "fresh")
+        self.assertEqual(self._map_entry(aging)["age_state"], "aging")
+        self.assertEqual(self._map_entry(old)["age_state"], "old")
+        self.assertEqual(self._map_entry(mixed)["age_state"], "old")
+        self.assertEqual(self._map_entry(mixed)["age_days"], 100)
+        self.assertEqual(self._map_entry(empty)["age_state"], "none")
+        self.assertIsNone(self._map_entry(empty)["age_days"])
+
+    def test_stock_age_thresholds_come_from_one_overridable_method(self):
+        """Les seuils (30 et 90 jours) viennent d'une seule méthode."""
+        self.assertEqual(self.MapService._wms_age_thresholds(), (30, 90))
+        location = self._aged_location("AGEF", 10)
+        with patch.object(
+            type(self.MapService), "_wms_age_thresholds", return_value=(5, 15)
+        ):
+            self.assertEqual(self._map_entry(location)["age_state"], "aging")
+            legend = self.MapService.get_map_data()["meta"]["age_legend"]
+        self.assertIn("5", legend[0]["label"])
+
+    def test_tile_and_positions_carry_the_age(self):
+        """La case prend sa position la plus ancienne, chaque position son âge."""
+        young = self._aged_location("AGEG", 10)
+        older = self._aged_location("AGEH", 100)
+        young.write({"rack": "AG"})
+        older.write({"rack": "AG"})
+        tile = next(
+            t for t in self.MapService.get_map_data()["tiles"] if t["rack"] == "AG"
+        )
+        self.assertEqual(tile["age_state"], "old")
+        ages = {p["location_id"]: p["age_state"] for p in tile["positions"]}
+        self.assertEqual(ages, {young.id: "fresh", older.id: "old"})
+
+    def test_tile_age_counts_the_stock_of_blocked_positions(self):
+        """Un vieux stock dans une position bloquée vieillit tout de même la case."""
+        fresh = self._aged_location("AGEI", 10)
+        stuck = self._aged_location("AGEJ", 120)
+        fresh.write({"rack": "AB"})
+        stuck.write({"rack": "AB", "wms_inactive_reason": "maintenance"})
+        tile = next(
+            t for t in self.MapService.get_map_data()["tiles"] if t["rack"] == "AB"
+        )
+        self.assertEqual(tile["age_state"], "old")
+
+    def test_age_legend_lists_the_four_states(self):
+        """La légende nomme les quatre états, seuils compris."""
+        legend = self.MapService.get_map_data()["meta"]["age_legend"]
+        self.assertEqual(
+            [item["state"] for item in legend], ["fresh", "aging", "old", "none"]
+        )
+        self.assertIn("30", legend[0]["label"])
+        self.assertIn("90", legend[2]["label"])
 
     def test_product_category_filter_marks_matching_cells(self):
         """Filtre de contenu : la categorie signale les cellules, sans vider le plan."""

@@ -400,9 +400,14 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             or not picking_type.wms_scan_required
         ):
             return
+        # La palette lue par son code-barres est suivie par son colis même, pas
+        # par son nom qu'un autre colis peut porter.
+        pallet_package = self.env.context.get("wms_pallet_package_id")
         quants = self.env["stock.quant"].search(
             [
-                ("package_id.name", "=", self.barcode),
+                ("package_id", "=", pallet_package)
+                if pallet_package
+                else ("package_id.name", "=", self.barcode),
                 ("quantity", ">", 0.0),
                 ("location_id.usage", "=", "internal"),
             ]
@@ -437,8 +442,54 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             return location
         return self.env["stock.location"]
 
+    def _wms_own_line_location(self):
+        """L'emplacement de l'écran quand c'est celui d'une ligne de la sortie
+        portant la palette scannée : une palette réservée se prend là où elle
+        est, dans n'importe quel ordre, même si la carte guidée montre l'autre
+        emplacement du mouvement (rejeu MKZ/OUT/00002 du 4 novembre 2026).
+        L'emplacement vient de la ligne et du stock de la palette, jamais de
+        l'écran, que le client peut écrire."""
+        if not self.package_id or not self.product_id:
+            return self.env["stock.location"]
+        if self._wms_pallet_stock_location() != self.location_id:
+            return self.env["stock.location"]
+        lines = self._wms_exit_pickings().move_line_ids.filtered(
+            lambda line: line.package_id == self.package_id
+            and line.product_id == self.product_id
+            and line.location_id == self.location_id
+            and line.state not in ("done", "cancel")
+            and line.picking_id.picking_type_id._wms_scan_enforced()
+            and line.picking_id.picking_type_id.code == "outgoing"
+        )
+        return lines.location_id[:1]
+
+    def _wms_pallet_stock_location(self):
+        """Là où est le stock de la palette de l'écran, lu en base."""
+        return (
+            self.package_id.sudo()
+            .quant_ids.filtered(lambda quant: quant.quantity > 0)
+            .location_id
+        )
+
+    def _wms_pallet_elsewhere(self):
+        """Sur une sortie sous scan bloquant, la palette lue est rangée en un
+        seul autre emplacement que celui de l'écran : la ligne d'où elle
+        partait n'est plus là où elle est, et l'écran, que le client peut
+        écrire, ne la fait pas compter ailleurs."""
+        if not self.package_id or not any(
+            picking.picking_type_code == "outgoing"
+            and picking.picking_type_id._wms_scan_enforced()
+            for picking in self._wms_exit_pickings()
+        ):
+            return False
+        stock = self._wms_pallet_stock_location()
+        return len(stock) == 1 and stock != self.location_id
+
     def _check_guided_values(self):
-        location = self._wms_swap_location()
+        if self._wms_pallet_elsewhere():
+            self._set_messagge_info("more_match", _("Wrong location"))
+            return False
+        location = self._wms_swap_location() or self._wms_own_line_location()
         if not location:
             return super()._check_guided_values()
         # Le temps du contrôle seulement : une confirmation refusée laisse la
@@ -449,10 +500,60 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         self.guided_location_id = guided
         return res
 
+    def _wms_pallet_barcode_package(self):
+        """Le colis de la palette dont le code lu est le code-barres, quand ce
+        code ne nomme aucun colis : ``wms.pallet.barcode`` est le champ sur
+        lequel repose le scan, et le colis peut porter un autre nom (code-barres
+        tapé à la création, colis renommé ensuite). Le nom d'un colis l'emporte ;
+        la palette se cherche dans les sociétés de l'utilisateur."""
+        packages = self.env["stock.package"]
+        if not self.barcode or packages.search_count(
+            [("name", "=", self.barcode)], limit=1
+        ):
+            return packages
+        return (
+            self.env["wms.pallet"]
+            .search(
+                [
+                    ("barcode", "=", self.barcode),
+                    ("company_id", "in", self.env.companies.ids),
+                ],
+                limit=1,
+            )
+            .package_id
+        )
+
+    def _wms_read_pallet_as_taken_package(self, package):
+        """Lire comme colis pris le colis de la palette lue par son code-barres,
+        sous son nom, ce que fait déjà la saisie manuelle (``onchange_package_id``) :
+        les règles qui suivent sont les mêmes. Un autre colis peut porter ce nom
+        (``stock.package.name`` n'est pas unique) : seul le stock de celui de la
+        palette est suivi et lu (``_wms_follow_other_pallet``,
+        ``set_info_from_quants``), et un écran qui afficherait un autre colis
+        est remis comme avant le scan, sans preuve de scan."""
+        scanned = self.barcode
+        self.barcode = package.name
+        try:
+            return self.with_context(
+                wms_pallet_package_id=package.id
+            ).process_barcode_package_id()
+        finally:
+            self.barcode = scanned
+
     def process_barcode_package_id(self):
+        if not self.env.context.get("wms_pallet_package_id"):
+            package = self._wms_pallet_barcode_package()
+            if package:
+                return self._wms_read_pallet_as_taken_package(package)
         before = {name: self[name] for name in _QUANT_SCAN_FIELDS}
         self._wms_follow_other_pallet()
         res = super().process_barcode_package_id()
+        # Lue par son code-barres, la palette n'est lue que si l'écran affiche
+        # son colis : sinon rien n'en reste, ni preuve de scan.
+        pallet_package = self.env.context.get("wms_pallet_package_id")
+        if res and pallet_package and self.package_id.id != pallet_package:
+            self.update(before)
+            return False
         if not res:
             self.location_id = before["location_id"]
         # La palette d'un autre client est refusée dès le scan, et rien n'en
@@ -469,7 +570,15 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         return res
 
     def process_barcode_result_package_id(self):
-        res = super().process_barcode_result_package_id()
+        package = self._wms_pallet_barcode_package()
+        if package:
+            # Le colis de la palette même, jamais un homonyme pris par son nom
+            # (``stock_barcodes`` garde le premier colis de ce nom).
+            res = self.env.user.has_group("stock.group_tracking_lot")
+            if res:
+                self.result_package_id = package
+        else:
+            res = super().process_barcode_result_package_id()
         # À la réception, la palette rangée est le colis de destination : elle
         # n'a pas encore de stock, ``process_barcode_package_id`` ne la lit pas.
         # Ailleurs, la palette rangée reste le colis pris.
@@ -893,6 +1002,16 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             self.result_package_id = False
 
     def set_info_from_quants(self, quants):
+        # Une palette lue par son code-barres ne prend que le stock de son colis,
+        # pas celui d'un colis qui porte le même nom.
+        pallet_package = self.env.context.get("wms_pallet_package_id")
+        if pallet_package:
+            quants = quants.filtered(lambda q: q.package_id.id == pallet_package)
+            if not quants:
+                # Rien de la palette n'est lu : l'écran ne la montre pas, et
+                # ``process_barcode_package_id`` refuse alors la lecture.
+                self.package_id = False
+                return None
         # ``stock_barcodes`` remplace la destination par la palette scannée,
         # cadenas ou non : la destination verrouillée est remise.
         locked = self.keep_result_package and self.result_package_id

@@ -152,7 +152,8 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         screen._on_barcode_scanned()
         screen.dummy_on_barcode_scanned()
 
-    def _scan(self, picking, pallet, location, qty=60, accepted=True):
+    def _scan(self, picking, pallet, location, qty=60, accepted=True, code=None):
+        """``code`` : le code lu pour la palette, le nom de son colis par défaut."""
         action = picking.with_user(self.picker).action_barcode_scan()
         screen = (
             self.env["wiz.stock.barcodes.read.picking"]
@@ -160,7 +161,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
             .browse(action["res_id"])
         )
         for barcode in (
-            pallet.package_id.name,
+            code or pallet.package_id.name,
             self.product_a.barcode,
             "L-PUT-1",
             location.barcode,
@@ -204,6 +205,27 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self.assertEqual(picking.state, "done")
         self.assertEqual(pallet.package_id.location_id, self.bin)
         self.assertEqual(pallet.package_id.quant_ids.location_id, self.bin)
+
+    def test_pallet_read_by_its_barcode_at_the_putaway(self):
+        """Au rangement, la palette dont le colis porte un autre nom se lit
+        par son code-barres, comme colis de destination (tâche 444)."""
+        picking, pallet = self._announced_reception()
+        pallet.package_id.name = "COLIS-444-RECEPTION"
+        self.assertNotEqual(pallet.barcode, pallet.package_id.name)
+        self._control(picking, self.bin)
+        self._scan(picking, pallet, self.bin, code=pallet.barcode)
+        self.assertIs(self._validate(picking), True)
+        self.assertEqual(pallet.package_id.quant_ids.location_id, self.bin)
+
+    def test_pallet_barcode_reads_its_own_package_beside_a_namesake(self):
+        """Un colis plus ancien porte le même nom que celui de la palette : son
+        code-barres lit le colis de la palette, jamais l'homonyme."""
+        namesake = self.env["stock.package"].create({"name": "COLIS-444-DOUBLE"})
+        picking, pallet = self._announced_reception()
+        pallet.package_id.name = "COLIS-444-DOUBLE"
+        self._control(picking, self.bin)
+        self._scan(picking, pallet, self.bin, code=pallet.barcode)
+        self.assertNotEqual(pallet.package_id, namesake)
 
     def test_pallet_scanned_elsewhere_than_the_controlled_location_is_refused(self):
         picking, pallet = self._announced_reception()

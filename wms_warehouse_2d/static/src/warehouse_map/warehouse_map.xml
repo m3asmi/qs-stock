@@ -58,6 +58,13 @@
                 </select>
                 <select
                     class="o_input wms-owner-select"
+                    t-on-change="this.onColorByChange"
+                >
+                    <option value="fill" t-att-selected="this.state.colorBy === 'fill'">Colour by fill</option>
+                    <option value="age" t-att-selected="this.state.colorBy === 'age'">Colour by stock age</option>
+                </select>
+                <select
+                    class="o_input wms-owner-select"
                     t-on-change="this.onLevelChange"
                 >
                     <option value="">All levels</option>
@@ -104,8 +111,43 @@
                 </div>
             </div>
 
+            <!-- Fill bars: all zones, then one per zone -->
+            <div t-if="this.state.zoneFill and this.state.zoneFill.all and !this.state.errorMessage" class="wms-zone-bars">
+                <div t-attf-class="wms-zone-bar fill-{{ this.state.zoneFill.all.fill_state }}">
+                    <span class="wms-zone-bar-name">All zones</span>
+                    <div class="wms-zone-bar-track">
+                        <div class="wms-zone-bar-value" t-attf-style="width:{{ this.state.zoneFill.all.fill_percent || 0 }}%"/>
+                    </div>
+                    <span class="wms-zone-bar-percent">
+                        <t t-if="this.state.zoneFill.all.fill_percent === null"><t t-out="this.state.zoneFill.all.fill_state_label"/></t>
+                        <t t-else=""><t t-out="this.state.zoneFill.all.fill_percent"/>%</t>
+                    </span>
+                </div>
+                <t t-foreach="this.state.zoneFill.zones" t-as="zone" t-key="zone.id">
+                    <div t-attf-class="wms-zone-bar fill-{{ zone.fill_state }}">
+                        <span class="wms-zone-bar-name" t-att-title="zone.name"><t t-out="zone.short_name"/></span>
+                        <div class="wms-zone-bar-track">
+                            <div class="wms-zone-bar-value" t-attf-style="width:{{ zone.fill_percent || 0 }}%"/>
+                        </div>
+                        <span class="wms-zone-bar-percent">
+                            <t t-if="zone.fill_percent === null"><t t-out="zone.fill_state_label"/></t>
+                            <t t-else=""><t t-out="zone.fill_percent"/>%</t>
+                        </span>
+                    </div>
+                </t>
+            </div>
+
             <!-- Legend -->
             <div class="wms-map-legend">
+                <t t-if="this.state.colorBy === 'age'">
+                    <t t-foreach="this.state.ageLegend" t-as="item" t-key="item.state">
+                        <div class="wms-legend-item">
+                            <div t-attf-class="wms-legend-dot age-{{ item.state }}"/>
+                            <span><t t-out="item.label"/></span>
+                        </div>
+                    </t>
+                </t>
+                <t t-else="">
                 <div class="wms-legend-item">
                     <div class="wms-legend-dot empty"/>
                     <span>Empty</span>
@@ -126,6 +168,7 @@
                     <div class="wms-legend-dot unknown"/>
                     <span>Unknown</span>
                 </div>
+                </t>
                 <span class="text-muted">
                     Each rack: its overall state, then one column per level and one row per depth, from the corridor.
                 </span>

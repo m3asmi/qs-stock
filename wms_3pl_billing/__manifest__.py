@@ -3,7 +3,7 @@
 {
     "name": "3PL Billing Engine",
     "summary": "Four-tariff 3PL billing: storage (rule-of-23), handling, insurance, forfait",
-    "version": "20.0.3.9.0",
+    "version": "20.0.3.10.0",
     "author": "Qamar Soft",
     "license": "AGPL-3",
     "category": "Warehouse",

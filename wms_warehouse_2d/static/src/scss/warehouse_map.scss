@@ -9,6 +9,12 @@ $wms-full-color: #f44336;
 // clair : les deux ne veulent pas dire la même chose au cariste.
 $wms-blocked-color: #757575;
 $wms-unknown-color: #bdbdbd;
+// Couleur par âge du stock : une échelle bleue, pour ne jamais se lire comme
+// le vert/orange/rouge du remplissage.
+$wms-age-fresh-color: #4fc3f7;
+$wms-age-aging-color: #1976d2;
+$wms-age-old-color: #0d2a6b;
+$wms-age-none-color: #cfd8dc;
 $wms-highlighted-border: #1565c0;
 $wms-grayed-opacity: 0.35;
 
@@ -70,6 +76,61 @@ $wms-grayed-opacity: 0.35;
             &.full { background: $wms-full-color; }
             &.blocked { background: $wms-blocked-color; }
             &.unknown { background: $wms-unknown-color; }
+            &.age-fresh { background: $wms-age-fresh-color; }
+            &.age-aging { background: $wms-age-aging-color; }
+            &.age-old { background: $wms-age-old-color; }
+            &.age-none { background: $wms-age-none-color; }
+        }
+    }
+
+    .wms-zone-bars {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 20px;
+        margin-bottom: 12px;
+        font-size: 0.8rem;
+        // Beaucoup de zones ne repoussent pas le plan hors de l'écran.
+        max-height: 6.5rem;
+        overflow-y: auto;
+
+        .wms-zone-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 220px;
+            flex: 1 1 220px;
+            max-width: 320px;
+
+            &.fill-empty .wms-zone-bar-value { background: $wms-empty-color; }
+            &.fill-partial .wms-zone-bar-value { background: $wms-partial-color; }
+            &.fill-full .wms-zone-bar-value { background: $wms-full-color; }
+            &.fill-blocked .wms-zone-bar-value { background: $wms-blocked-color; }
+            &.fill-unknown .wms-zone-bar-value { background: $wms-unknown-color; }
+        }
+
+        .wms-zone-bar-name {
+            flex: 0 0 120px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .wms-zone-bar-track {
+            flex: 1;
+            height: 8px;
+            border-radius: 4px;
+            background: #e0e0e0;
+            overflow: hidden;
+        }
+
+        .wms-zone-bar-value {
+            height: 100%;
+        }
+
+        .wms-zone-bar-percent {
+            flex: 0 0 auto;
+            min-width: 38px;
+            text-align: right;
         }
     }
 
@@ -171,6 +232,10 @@ $wms-grayed-opacity: 0.35;
         &.fill-full     { background: $wms-full-color; }
         &.fill-blocked  { background: $wms-blocked-color; }
         &.fill-unknown  { background: $wms-unknown-color; }
+        &.age-fresh     { background: $wms-age-fresh-color; }
+        &.age-aging     { background: $wms-age-aging-color; }
+        &.age-old       { background: $wms-age-old-color; }
+        &.age-none      { background: $wms-age-none-color; }
 
         &.grayed-out {
             opacity: $wms-grayed-opacity;
@@ -204,6 +269,10 @@ $wms-grayed-opacity: 0.35;
         &.fill-full     { background: $wms-full-color; }
         &.fill-blocked  { background: $wms-blocked-color; }
         &.fill-unknown  { background: $wms-unknown-color; }
+        &.age-fresh     { background: $wms-age-fresh-color; }
+        &.age-aging     { background: $wms-age-aging-color; }
+        &.age-old       { background: $wms-age-old-color; }
+        &.age-none      { background: $wms-age-none-color; }
 
         &.highlighted {
             outline: 2px solid $wms-highlighted-border;

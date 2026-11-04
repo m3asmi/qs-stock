@@ -140,6 +140,32 @@ class TestPalletSwapReason(OutboundRequestCase):
         self.assertEqual(line.qty_picked, 10)
         self.assertEqual(line.wms_swap_replaced_package_id, reserved)
 
+    def test_a_pallet_barcode_follows_its_package_beside_a_namesake(self):
+        """Tâche 444 : la palette lue par son code-barres, sur une autre position,
+        est suivie là où est son colis, même quand un autre colis du même nom a
+        du stock à l'emplacement de l'écran (décision du lead du 4 novembre)."""
+        picking = self._outgoing_picking()
+        _reserved, other = self._reserved_and_other(picking)
+        pallet = next(p for p in self.pallets if p.package_id == other)
+        position = self._moved_to_another_position(other)
+        other.name = "COLIS-444-HOMONYME"
+        namesake = self.env["stock.package"].create({"name": "COLIS-444-HOMONYME"})
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product_four.id,
+                "location_id": self.shelf.id,
+                "quantity": 5,
+                "package_id": namesake.id,
+                "owner_id": self.alpha.id,
+            }
+        )
+        screen = self._scan_screen(picking)
+        screen._barcode_scanned = pallet.barcode
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertEqual(screen.package_id, other, screen.message)
+        self.assertEqual(screen.location_id, position, "l'écran suit la palette")
+
     def test_a_location_written_on_the_screen_is_not_the_pallet_location(self):
         """Le client écrit l'emplacement de l'écran : le motif ne couvre que
         l'emplacement où la palette se trouve."""
@@ -185,6 +211,70 @@ class TestPalletSwapReason(OutboundRequestCase):
         self.assertEqual(screen.location_id, location)
         self.assertFalse(screen.wms_swap_required)
         self.assertTrue(screen.action_confirm(), screen.message)
+
+    def _two_locations_exit(self):
+        """Une sortie de 60 qui réserve M1 et M2, sur deux emplacements : un
+        mouvement, deux lignes (rejeu MKZ/OUT/00002 du 4 novembre 2026)."""
+        position = self._moved_to_another_position(self.pallets[1].package_id)
+        picking = self._outgoing_picking(cartons=60)
+        packages = self.pallets[0].package_id | self.pallets[1].package_id
+        self.assertEqual(len(picking.move_ids), 1)
+        self.assertEqual(picking.move_line_ids.package_id, packages)
+        self.assertIn(position, picking.move_line_ids.location_id)
+        return picking
+
+    def _scan_reserved(self, screen, picking, package):
+        """La palette de 30 est prise entière : son scan la compte, sans
+        « Enregistrer » (décision de Rachid du 2 novembre 2026)."""
+        line = picking.move_line_ids.filtered(lambda ml: ml.package_id == package)
+        screen._barcode_scanned = package.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertFalse(screen.wms_swap_required, "une palette du bon")
+        self.assertEqual(line.qty_picked, 30, screen.message)
+        self.assertTrue(line.barcode_scanned)
+        self.assertEqual(line.location_id, package.quant_ids.location_id)
+        self.assertFalse(line.wms_swap_reason)
+
+    def _scan_both(self, order):
+        """Une palette réservée par la sortie se scanne là où elle est, si cet
+        emplacement est celui d'une de ses lignes, dans un ordre quelconque."""
+        picking = self._two_locations_exit()
+        screen = self._scan_screen(picking)
+        for index in order:
+            self._scan_reserved(screen, picking, self.pallets[index].package_id)
+            screen.action_clean_values()
+
+    def test_reserved_pallets_on_two_locations_first_one_first(self):
+        self._scan_both((0, 1))
+
+    def test_reserved_pallets_on_two_locations_second_one_first(self):
+        self._scan_both((1, 0))
+
+    def test_a_line_location_written_on_the_screen_is_not_where_the_pallet_is(self):
+        """La palette réservée a quitté l'emplacement de sa ligne : le client qui
+        remet cet emplacement sur l'écran ne la fait pas compter là."""
+        picking = self._two_locations_exit()
+        package = self.pallets[1].package_id
+        line = picking.move_line_ids.filtered(lambda ml: ml.package_id == package)
+        elsewhere = self._moved_to_another_position(package)
+        self.assertNotEqual(line.location_id, elsewhere)
+        # Une autre palette du même article reste à l'emplacement de la ligne :
+        # le stock disponible là ne suffit pas à faire compter la palette lue.
+        self._make_pallet(
+            self.product, 30, owner=self.alpha, expiry_date=date(2027, 5, 1), name="M3"
+        ).package_id.quant_ids.sudo().write(
+            {"location_id": line.location_id.id, "owner_id": self.alpha.id}
+        )
+        screen = self._scan_screen(picking)
+        screen._barcode_scanned = package.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        screen.package_id = package
+        screen.location_id = line.location_id
+        screen.product_qty = 30
+        self.assertFalse(screen.action_confirm())
+        self.assertFalse(line.qty_picked)
 
     def test_a_pallet_reserved_for_another_delivery_does_not_move_the_screen(self):
         picking = self._outgoing_picking()

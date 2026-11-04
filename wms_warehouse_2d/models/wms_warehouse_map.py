@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 import re
 
-from odoo import api, models
+from odoo import api, fields, models
 from odoo.tools.misc import format_date, formatLang
 
 #: Seuil d'occupation : « Orange : emplacement partiellement occupé (< 80 %) ;
@@ -11,6 +11,10 @@ from odoo.tools.misc import format_date, formatLang
 #: plus une palette entière, l'annoncer « partiel » enverrait le cariste pour
 #: rien.
 FULL_THRESHOLD_PERCENT = 80
+
+#: États d'âge du stock, du plus récent au plus ancien : une case prend l'âge
+#: de sa position la plus ancienne.
+AGE_STATES = ("none", "fresh", "aging", "old")
 
 # fill_state values from stock_location_fill_state module
 FILL_STATE_MAP = {
@@ -122,6 +126,7 @@ class WmsWarehouseMap(models.AbstractModel):
 
         # Build location data
         result_locations = []
+        zone_of = {}
         corridors = set()
         racks = set()
 
@@ -136,6 +141,8 @@ class WmsWarehouseMap(models.AbstractModel):
             if not corridor and not rack:
                 continue
 
+            if "zone_location_id" in loc._fields and loc.zone_location_id:
+                zone_of[loc.id] = loc.zone_location_id
             corridors.add(corridor)
             racks.add(rack)
 
@@ -143,6 +150,7 @@ class WmsWarehouseMap(models.AbstractModel):
             loc_quants = quant_by_location.get(loc.id, [])
             top_products = self._build_product_summary(loc_quants)
             owner_breakdown = self._build_owner_breakdown(loc_quants)
+            age_days, age_state = self._wms_stock_age(loc_quants)
 
             slots = self._wms_capacity_slots(loc)
             fill_percent = self._compute_fill_percent(
@@ -166,6 +174,8 @@ class WmsWarehouseMap(models.AbstractModel):
                     "fill_state": bucket,
                     "fill_state_label": fill_state_label(self.env, bucket),
                     "fill_percent": fill_percent,
+                    "age_days": age_days,
+                    "age_state": age_state,
                     "blocked": blocked,
                     "blocked_reason": self._wms_blocked_reason(loc),
                     "top_products": top_products,
@@ -188,6 +198,8 @@ class WmsWarehouseMap(models.AbstractModel):
             "corridors": sorted_corridors,
             "racks": sorted_racks,
             "total": len(result_locations),
+            "zone_fill": self._wms_zone_fill(result_locations, zone_of),
+            "age_legend": self._wms_age_legend(),
         }
         if not result_locations:
             # Deux causes très différentes derrière une grille vide, et
@@ -213,6 +225,101 @@ class WmsWarehouseMap(models.AbstractModel):
     # ------------------------------------------------------------------
     # Cases du plan
     # ------------------------------------------------------------------
+
+    @api.model
+    def _wms_age_thresholds(self):
+        """Jours à partir desquels le stock est « vieillissant », puis « ancien ».
+
+        Valeurs neutres : un client les redéfinit dans son propre dépôt.
+        """
+        return (30, 90)
+
+    @api.model
+    def _wms_stock_age(self, quants):
+        """``(jours, état)`` du stock le plus ancien d'une position.
+
+        Une position sans stock daté n'a pas d'âge : ``(None, "none")``.
+        """
+        dates = [quant.in_date for quant in quants if quant.quantity > 0 and quant.in_date]
+        if not dates:
+            return None, "none"
+        days = max((fields.Datetime.now() - min(dates)).days, 0)
+        aging, old = self._wms_age_thresholds()
+        if days >= old:
+            return days, "old"
+        if days >= aging:
+            return days, "aging"
+        return days, "fresh"
+
+    @api.model
+    def _wms_age_legend(self):
+        """Légende de la couleur par âge, seuils compris."""
+        aging, old = self._wms_age_thresholds()
+        labels = {
+            "fresh": self.env._("Under %(days)s days", days=aging),
+            "aging": self.env._(
+                "%(low)s to %(high)s days", low=aging, high=old - 1
+            ),
+            "old": self.env._("%(days)s days or more", days=old),
+            "none": self.env._("No stock"),
+        }
+        return [
+            {"state": state, "label": label} for state, label in labels.items()
+        ]
+
+    @api.model
+    def _wms_fill_bar(self, entries):
+        """Taux moyen d'un groupe de positions, comme celui d'une case.
+
+        Une position bloquée n'est pas une place libre : elle ne fait pas
+        baisser le taux. La couleur suit la règle des cases : pleine
+        seulement si toute position disponible l'est. Un groupe entièrement
+        bloqué ou dont aucune position disponible n'est connue n'a pas de
+        taux, et ne s'annonce jamais « vide ».
+        """
+        available = [e for e in entries if e["fill_state"] != "blocked"]
+        bucket = self._wms_tile_fill_bucket([e["fill_state"] for e in entries])
+        if all(e["fill_state"] == "unknown" for e in available):
+            percent = None
+        else:
+            percent = int(
+                round(sum(e["fill_percent"] for e in available) / len(available))
+            )
+        return {
+            "fill_percent": percent,
+            "fill_state": bucket,
+            "fill_state_label": fill_state_label(self.env, bucket),
+            "position_count": len(entries),
+        }
+
+    @api.model
+    def _wms_zone_fill(self, locations, zone_of):
+        """Barres de remplissage : une par zone et une pour toutes les zones.
+
+        Calculées sur les positions que les filtres en cours ont gardées.
+        Une position sans zone n'entre dans aucune barre, « toutes » comprise ;
+        ``all`` vaut ``None`` quand aucune position gardée n'a de zone.
+        """
+        by_zone = {}
+        in_a_zone = []
+        for entry in locations:
+            zone = zone_of.get(entry["id"])
+            if zone:
+                by_zone.setdefault(zone, []).append(entry)
+                in_a_zone.append(entry)
+        zones = [
+            {
+                "id": zone.id,
+                "name": zone.display_name,
+                "short_name": zone.name,
+                **self._wms_fill_bar(entries),
+            }
+            for zone, entries in by_zone.items()
+        ]
+        return {
+            "all": self._wms_fill_bar(in_a_zone) if in_a_zone else None,
+            "zones": sorted(zones, key=lambda zone: zone["name"]),
+        }
 
     @api.model
     def _wms_build_tiles(self, locations):
@@ -252,6 +359,9 @@ class WmsWarehouseMap(models.AbstractModel):
                     ),
                     "fill_state": bucket,
                     "fill_state_label": fill_state_label(self.env, bucket),
+                    "age_state": max(
+                        (e["age_state"] for e in entries), key=AGE_STATES.index
+                    ),
                     **self._wms_rack_layout(entries),
                 }
             )
@@ -277,6 +387,7 @@ class WmsWarehouseMap(models.AbstractModel):
                     "level_index": level_index[entry["level"]],
                     "depth_index": slots[entry["id"]] - 1,
                     "fill_state": entry["fill_state"],
+                    "age_state": entry["age_state"],
                 }
                 for entry in entries
             ],

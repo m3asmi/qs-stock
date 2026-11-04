@@ -143,7 +143,7 @@ class TestMonthEndDisplay(TestWmsInvoiceGenerationBase):
         lines, body = self._month_end_as_english_user("fr_FR")
         self.assertIn("doit être validé par la DG", body)
         self.assertIn("État actuel : Brouillon", body)
-        self.assertNotIn("Draft", body)
+        self.assertNotIn("Current state", body)
         self.assertEqual(lines, reference)
 
     def test_the_period_dates_are_written_in_french(self):

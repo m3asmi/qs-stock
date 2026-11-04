@@ -957,6 +957,14 @@ class ContractContract(models.Model):
         """
         if isinstance(error, UserError) and error.args:
             cause = str(error.args[0])
+            # Le courriel part dans la langue de la société, quel que soit
+            # l'utilisateur qui lance la fin de mois : la cause d'un contrat
+            # non validé y est réécrite, le calcul de facturation n'y passe pas.
+            line = contract.contract_line_ids[:1]
+            if line and cause == line._wms_not_validated_message():
+                cause = line.with_context(
+                    lang=self.env.company.partner_id.lang
+                )._wms_not_validated_message()
         else:
             cause = _("Technical error; the server log gives the detail.")
         return {

@@ -470,23 +470,24 @@ class ContractLine(models.Model):
 
     def _check_contract_validated(self):
         """Raise UserError if the contract is not validated or invoiced."""
+        if self.contract_id.x_wms_validation_state not in ("validated", "invoiced"):
+            raise UserError(self._wms_not_validated_message())
+
+    def _wms_not_validated_message(self):
+        """La cause d'un contrat non validé, dans la langue de l'environnement,
+        son état lu comme à l'écran. La fin de mois la réécrit dans la langue
+        de la société pour son courriel (_wms_month_end_failure)."""
         contract = self.contract_id
         state = contract.x_wms_validation_state
-        if state not in ("validated", "invoiced"):
-            # L'état se lit comme à l'écran, dans la langue de l'utilisateur.
-            labels = dict(
-                contract._fields["x_wms_validation_state"]._description_selection(
-                    self.env
-                )
-            )
-            raise UserError(
-                _(
-                    "Contract '%s' must be validated by the DG before billing quantities "
-                    "can be computed. Current state: %s",
-                    contract.name,
-                    labels.get(state or "draft", state),
-                )
-            )
+        labels = dict(
+            contract._fields["x_wms_validation_state"]._description_selection(self.env)
+        )
+        return self.env._(
+            "Contract '%s' must be validated by the DG before billing quantities "
+            "can be computed. Current state: %s",
+            contract.name,
+            labels.get(state or "draft", state),
+        )
 
     def _get_tariff_config(self, period_first_date):
         """Return the tariff version in force for this line's billing period.

@@ -93,8 +93,9 @@ def _marked(line):
 
 
 # Ce que la marque atteste : changé hors de l'écran, elle tombe (relecture 21,
-# décision du lead du 04/11/2026).
-_MARKED_IDENTITY = ("package_id", "lot_id", "product_id", "uom_id")
+# décision du lead du 04/11/2026). ``lot_name`` devient le lot à la validation
+# d'un type qui crée ses lots (relecture 36).
+_MARKED_IDENTITY = ("package_id", "lot_id", "lot_name", "product_id", "uom_id")
 # Où elle a été prise : la ligne qui quitte ce bon la perd, sauf vers son
 # reliquat (relecture 22, décision du lead du 04/11/2026).
 _MARKED_HOME = ("move_id", "picking_id")

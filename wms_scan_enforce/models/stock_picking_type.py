@@ -10,6 +10,10 @@ _logger = logging.getLogger(__name__)
 # portes (create(), post_init_hook) l'appellent toutes ;
 # aucune ne peut donc diverger des autres (TASK-104).
 _WMS_SCAN_ARMED_CODES = ("outgoing",)
+# Ce qui, écrit sur un type, peut le faire appliquer le scan bloquant.
+_WMS_ARMING_KEYS = ("wms_scan_required", "company_id", "code")
+# L'écriture englobante (société devenue 3PL) juge déjà l'armement.
+WMS_ARMING_JUDGED = "wms_scan_arming_judged"
 
 
 class StockPickingType(models.Model):
@@ -92,18 +96,32 @@ class StockPickingType(models.Model):
         return records
 
     def write(self, vals):
-        """Armer un type note, sur chacun de ses bons ouverts, les lignes
-        « terminées » sans scan avant l'armement, comme le passage d'un bon sur
-        un type armé (relecture 34, décision du lead du 04/11/2026). Le passage
-        de la société en 3PL arme par cette écriture : il est couvert."""
-        arming = self.browse()
-        if vals.get("wms_scan_required"):
-            arming = self.filtered(lambda picking_type: not picking_type.wms_scan_required)
-        if not arming:
+        """Un type de sortie qui devient appliqué (``_wms_scan_enforced``) passe
+        par ``_wms_judge_arming``, comme dans l'écriture de la société
+        (relectures 34 à 36, décision du lead du 04/11/2026)."""
+        if self.env.context.get(WMS_ARMING_JUDGED) or not set(_WMS_ARMING_KEYS) & vals.keys():
             return super().write(vals)
+        return self._wms_judge_arming(
+            self, lambda: super(StockPickingType, self).write(vals)
+        )
+
+    @api.model
+    def _wms_judge_arming(self, picking_types, write):
+        """L'armement est le passage de « non appliqué » à « appliqué » : coché
+        sur le type, société devenue 3PL, ou les deux. Les types de sortie qui
+        le franchissent pendant ``write()`` passent par ``_wms_after_arming`` ;
+        un refus annule l'écriture."""
+        unenforced = picking_types.filtered(
+            lambda picking_type: picking_type.code == "outgoing"
+            and not picking_type._wms_scan_enforced()
+        )
+        if not unenforced:
+            return write()
         with self.env.cr.savepoint():
-            result = super().write(vals)
-            arming._wms_after_arming()
+            result = write()
+            unenforced.filtered(
+                lambda picking_type: picking_type._wms_scan_enforced()
+            )._wms_after_arming()
         return result
 
     def _wms_after_arming(self):

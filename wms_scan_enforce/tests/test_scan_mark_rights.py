@@ -761,6 +761,14 @@ class TestScanMarkRights(OutboundRequestCase):
             self.picking.with_user(self.cariste).button_validate()
         self.assertNotEqual(self.picking.state, "done")
 
+    def test_a_lot_name_changed_after_the_scan_loses_the_mark(self):
+        """Le nom de lot devient le lot à la validation d'un type qui crée ses
+        lots : écrit hors de l'écran sur la ligne scannée, la marque tombe
+        (relecture 36, décision du lead du 04/11/2026)."""
+        line, _other = self._scanned_line()
+        line.with_user(self.cariste).write({"lot_name": "LOT-438-B"})
+        self.assertFalse(line.barcode_scanned)
+
     def test_a_quant_changed_after_the_scan_loses_the_mark(self):
         """Le cariste écrit sur la ligne scannée le quant d'une autre palette :
         le cœur y recopie la palette et le lot du quant (``_copy_quant_info``),
@@ -993,6 +1001,14 @@ class TestScanMarkRights(OutboundRequestCase):
             company.sudo().wms_3pl = True
         self.env.invalidate_all()
         self.assertFalse(picking_type.wms_scan_required)
+        # Type déjà coché hors 3PL, puis la société devient 3PL : même refus
+        # (relecture 36, décision du lead du 04/11/2026).
+        picking_type.sudo().wms_scan_required = True
+        self.assertFalse(picking_type._wms_scan_enforced())
+        with self.assertRaisesRegex(AccessError, elsewhere.name):
+            company.sudo().wms_3pl = True
+        self.env.invalidate_all()
+        self.assertFalse(picking_type._wms_scan_enforced())
 
     def test_arming_a_transfer_with_a_scanned_line_is_for_the_manager(self):
         """Une ligne « scannée » sur un bon non armé : sa marque a pu changer

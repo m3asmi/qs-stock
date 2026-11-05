@@ -978,8 +978,8 @@ msgstr "référence client obligatoire."
 #. module: wms_reception_listing
 #. odoo-python
 #: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
-msgid "duplicate of an earlier line in the same file."
-msgstr "doublon d'une ligne précédente du même fichier."
+msgid "duplicate of an earlier line in the same listing."
+msgstr "doublon d'une ligne précédente de la même liste."
 
 #. module: wms_reception_listing
 #. odoo-python

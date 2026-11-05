@@ -283,6 +283,10 @@ class TestReceptionListing(ReceptionListingCase):
         listing.action_confirm()
         pallets = listing.line_ids.pallet_id
         self.assertEqual(len(pallets), 2)
+        # Guide A.2 : les palettes créées sont au format Euro par défaut.
+        self.assertEqual(
+            pallets.dimension_id, self.env.ref("wms_pallet.pallet_dimension_euro")
+        )
         self.assertEqual(listing.state, "confirmed")
         self.assertTrue(listing.picking_id)
         # Depuis R1 (2026-09-23), la réception annoncée porte ses lignes

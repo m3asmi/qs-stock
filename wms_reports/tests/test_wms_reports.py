@@ -18,6 +18,8 @@ Tests verify:
 """
 from datetime import date
 
+from lxml import html as lxml_html
+
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
@@ -310,13 +312,17 @@ class TestWmsQwebReports(TransactionCase):
         html, _mime = report._render_qweb_html(
             "wms_reports.report_wms_delivery_note", with_photo.ids
         )
-        html = html.decode()
-        self.assertIn('alt="photo"', html)
-        product_id = self.product_with_img.id
+        # La source se lit sur l'image de la photo elle-même : le logo du
+        # propriétaire est aussi une image en data URI.
+        photos = lxml_html.fromstring(html).xpath("//img[@alt='photo']")
+        self.assertEqual(len(photos), 1)
+        src = photos[0].get("src")
+        product_url = f"/web/image/product.product/{self.product_with_img.id}/image_128"
+        data_prefix = "data:image/png;base64,"
         self.assertTrue(
-            f"/web/image/product.product/{product_id}/image_128" in html
-            or "data:image/png;base64," in html,
-            "the photo <img> does not point at the product image",
+            src == product_url
+            or (src.startswith(data_prefix) and len(src) > len(data_prefix)),
+            f"the photo <img> does not carry the product image: {src[:80]}",
         )
 
         without_photo = self._make_picking_with_move_line(product=self.product_no_img)

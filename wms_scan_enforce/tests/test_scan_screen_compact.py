@@ -195,7 +195,8 @@ class TestScanScreenCompact(TransactionCase):
         self.assertEqual(button.get("data-hotkey"), "3")
         self.assertEqual(
             button.get("invisible"),
-            "(is_extra_line == False) and (is_stock_move_line_origin == True)",
+            "((is_extra_line == False) and (is_stock_move_line_origin == True))"
+            " or qty_done == 0",
         )
         self.assertEqual(
             self._classes(button), {"btn", "btn-warning", "float-end", "btn-sm"}

@@ -775,9 +775,9 @@ class TestScanMarkRights(OutboundRequestCase):
         marque tombe et la validation refuse (relecture 39, décision du lead
         du 04/11/2026)."""
         line, _other = self._scanned_line()
-        product = self.env["product.product"].create(
-            {"name": "Autre article 438", "is_storable": True}
-        )
+        # Copie de l'article de la ligne : elle garde la catégorie sanitaire
+        # que `wms_onssa_ma` exige en installation combinée.
+        product = line.product_id.copy({"name": "Autre article 438"})
         line.move_id.with_user(self.cariste).write({"product_id": product.id})
         self.assertFalse(line.barcode_scanned)
         with self.assertRaises(UserError):
@@ -1230,6 +1230,19 @@ class TestScanMarkRights(OutboundRequestCase):
             line.move_id.with_user(self.cariste).write({"picking_id": backorder.id})
         self.env.invalidate_all()
         self.assertEqual(line.move_id.picking_id, home)
+
+    def test_a_finished_line_moved_to_a_backorder_armed_since_loses_the_mark(self):
+        """La ligne « terminée » d'un bon non armé, passée seule sur un
+        mouvement de son reliquat armé depuis : la marque tombe, comme pour le
+        mouvement (relecture 40, décision du lead du 04/11/2026)."""
+        line = self._marked_unarmed_line()
+        home = line.picking_id
+        backorder = home.with_user(self.cariste)._create_backorder_picking()
+        backorder.picking_type_id = self.picking.picking_type_id
+        move = line.move_id.copy({"picking_id": backorder.id})
+        line.with_user(self.cariste).write({"move_id": move.id, "picking_id": backorder.id})
+        self.assertFalse(line.barcode_scanned)
+        self.assertNotEqual(line.barcode_scan_state, "done_forced")
 
     def test_odoo_backorder_keeps_the_marked_lines(self):
         """Le reliquat d'Odoo emporte un mouvement aux lignes marquées vers

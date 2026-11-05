@@ -116,8 +116,14 @@ def _mark_holds(line, before):
         identity == tuple(line[name] for name in _MARKED_IDENTITY)
         and line.uom_id.compare(line.qty_picked, picked) <= 0
         and (not line.move_id or line.move_id.product_id == line.product_id)
+        # Un reliquat armé depuis d'un bon non armé n'en est plus un pour la
+        # marque, comme pour le mouvement (relectures 31 et 40).
         and all(
-            picking in origin or picking.backorder_id in origin
+            picking in origin
+            or (
+                picking.backorder_id in origin
+                and wms_scan_armed(picking) == wms_scan_armed(picking.backorder_id)
+            )
             for picking in _pickings(line)
         )
     )

@@ -8,6 +8,7 @@ from odoo.exceptions import AccessError
 from .stock_move_line import (
     check_forced,
     line_note_values,
+    mark_counts_on,
     post_forced_notes,
     with_scan_mark_guard,
     wms_scan_armed,
@@ -1312,7 +1313,16 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             pickings = self._wms_exit_pickings() or self.env["stock.move"].search(
                 self._prepare_stock_moves_domain()
             ).picking_id
-            scanned = set(_exit_lines(pickings).filtered("barcode_scanned").ids)
+            # Une marque qui ne vaut pas sur sa sortie armée (prise hors de la
+            # règle armée) n'en dispense pas (relecture codex de la tâche 462).
+            scanned = set(
+                _exit_lines(pickings)
+                .filtered(
+                    lambda line: line.barcode_scanned
+                    and mark_counts_on(line, line.picking_id)
+                )
+                .ids
+            )
             with self.env.cr.savepoint():
                 result = super(
                     WizStockBarcodesReadPicking, with_scan_mark_guard(self)

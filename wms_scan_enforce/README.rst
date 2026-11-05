@@ -157,6 +157,16 @@ palette, quantité). Une ligne déjà finie par un responsable compte comme
 scannée. Une carte montée sur les lignes ou mouvements d'un autre bon que ceux
 de son écran est refusée à tous.
 
+Une marque ne vaut un scan, à la validation d'une sortie armée, que prise sur ce
+bon pendant qu'il était armé, ou sur le bon dont il est le reliquat d'Odoo, armé
+lui aussi (tâche 462) : la ligne garde le bon de sa marque (« Marque de scan
+prise sur »). Une ligne ou un mouvement déplacé hors de l'écran vers un autre
+bon, ou une marque prise sur un bon armé seulement ensuite, n'est pas refusé à
+l'écriture : la ligne reste à scanner, et la validation la refuse. « terminée »
+sur une telle ligne suit la règle du responsable ci-dessus, et une ligne dont
+la palette, le lot, l'article ou la quantité prélevée change pendant que son
+bon n'est pas armé garde sa marque, mais plus le bon de sa marque.
+
 Au téléphone, l'écran de scan des transferts tient dans la largeur (recette du
 29 octobre 2026) : la photo de l'article ne s'affiche que s'il en a une ; une
 petite corbeille vide le colis, l'article ou le lot, celles de l'article et du

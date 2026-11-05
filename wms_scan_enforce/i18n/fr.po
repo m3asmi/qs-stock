@@ -225,14 +225,15 @@ msgid "Scanned Destination"
 msgstr "Destination scannée"
 
 #. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_move_line__wms_mark_picking_id
+msgid "Scan Mark Taken On"
+msgstr "Marque de scan prise sur"
+
+#. module: wms_scan_enforce
 #. odoo-python
-#: code:addons/wms_scan_enforce/models/scan_mark_home.py:0
-msgid ""
-"A move line of an exit that requires a scan stays on its transfer: the line "
-"%(line)s is on %(line_picking)s, its move on %(picking)s."
-msgstr ""
-"Une ligne d'une sortie à scan exigé reste sur son transfert : la ligne "
-"%(line)s est sur %(line_picking)s, son mouvement sur %(picking)s."
+#: code:addons/wms_scan_enforce/models/stock_move_line.py:0
+msgid "The transfer of a scan mark is recorded by the scan."
+msgstr "Le transfert d'une marque de scan est enregistré par le scan."
 
 #. module: wms_scan_enforce
 #. odoo-python
@@ -248,12 +249,6 @@ msgstr "La marque de scan d'une ligne de mouvement n'a jamais de valeur par déf
 
 #. module: wms_scan_enforce
 #. odoo-python
-#: code:addons/wms_scan_enforce/models/scan_mark_home.py:0
-msgid "A move line of an exit that requires a scan stays on its transfer."
-msgstr "Une ligne d'une sortie à scan exigé reste sur son transfert."
-
-#. module: wms_scan_enforce
-#. odoo-python
 #: code:addons/wms_scan_enforce/models/stock_move_line.py:0
 msgid "The scanned pallet and location are recorded by the scan."
 msgstr "La palette et l'emplacement scannés sont enregistrés par le scan."
@@ -263,12 +258,6 @@ msgstr "La palette et l'emplacement scannés sont enregistrés par le scan."
 #: code:addons/wms_scan_enforce/models/stock_picking.py:0
 msgid "Only a stock manager can move %(pickings)s to an operation type that does not require the scan."
 msgstr "Seul un responsable du stock peut passer %(pickings)s sur un type d'opération qui n'exige pas le scan."
-
-#. module: wms_scan_enforce
-#. odoo-python
-#: code:addons/wms_scan_enforce/models/stock_picking.py:0
-msgid "Only a stock manager can move %(pickings)s, which holds lines marked scanned or finished, to an operation type that requires the scan."
-msgstr "Seul un responsable du stock peut passer %(pickings)s, qui porte des lignes marquées scannées ou terminées, sur un type d'opération qui exige le scan."
 
 #. module: wms_scan_enforce
 #. odoo-python

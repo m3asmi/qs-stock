@@ -87,7 +87,11 @@ class ResCompany(models.Model):
         sequence = self._qs_sscc_sequence()
         # A standard sequence draws outside the transaction: a refusal after the draw would
         # still spend the number. The check after the draw stays for two pallets named at once.
-        if len(str(sequence.number_next_actual)) > serial_length:
+        # The record that draws (a date-range subsequence when the sequence uses them), its
+        # next number reread: nextval does not invalidate the cached one.
+        current = sequence._get_current_sequence()
+        current.invalidate_recordset(["number_next_actual"])
+        if len(str(current.number_next_actual)) > serial_length:
             self._qs_raise_sscc_exhausted()
         serial = sequence.next_by_id()
         if len(serial) > serial_length:

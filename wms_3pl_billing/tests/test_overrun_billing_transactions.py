@@ -22,6 +22,7 @@ from odoo.tests import tagged
 from odoo.tests.common import new_test_user
 
 from .common_overrun_billing import TestWmsOverrunBillingBase
+from .scan_mark import screen_scan
 
 
 def _wms_category_vals(env):
@@ -156,6 +157,7 @@ class TestOverrunBillingTransactionSafety(TestWmsOverrunBillingBase):
             # `quantity`) ne s'est pas encore réconcilié avec la quantité
             # posée ci-dessus au moment de la création. Ce module ne dépend
             # pas de `wms_scan_enforce` : le champ peut être absent.
+            move_line = screen_scan(move_line)
             move_line.barcode_scanned = True
             move_line.barcode_scan_state = "done"
         picking.with_context(skip_backorder=True).button_validate()

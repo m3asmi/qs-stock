@@ -27,6 +27,7 @@ from odoo.addons.wms_stock_snapshot.models.wms_stock_snapshot import (
 )
 
 from .common_received_pallets import create_received_pallets
+from .scan_mark import screen_scan
 
 
 def _wms_category_vals(env):
@@ -375,7 +376,7 @@ class TestWmsInvoiceGenerationBase(AccountTestInvoicingCommon):
             # défaut — un scan réel sur ce funnel partagé, plutôt qu'un
             # désarmement du type d'opération. Ce module ne dépend pas de
             # `wms_scan_enforce` : le champ peut être absent.
-            move.move_line_ids.write({"barcode_scanned": True})
+            screen_scan(move.move_line_ids).write({"barcode_scanned": True})
         self._validate_fixture_picking(picking)
         picking.write({"date_done": done_at})
         picking.move_line_ids.write({"date": done_at})

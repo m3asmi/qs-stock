@@ -25,6 +25,7 @@ from odoo.addons.wms_stock_snapshot.models.wms_stock_snapshot import (
 )
 
 from .common_received_pallets import create_received_pallets
+from .scan_mark import screen_scan
 
 
 def _wms_category_vals(env):
@@ -673,7 +674,7 @@ class TestWmsBillingQuantity(common.TransactionCase):
                 # désarmement du type dans ce funnel partagé. Ce module ne
                 # dépend pas de `wms_scan_enforce` : le champ peut être
                 # absent en installation isolée.
-                ml.barcode_scanned = True
+                screen_scan(ml).barcode_scanned = True
 
         if picking_type_code == "incoming":
             _add_reception_control(

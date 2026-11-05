@@ -3,22 +3,102 @@
 from odoo import _, models
 from odoo.exceptions import UserError
 
+from .stock_move_line import _scan_mark_error, with_scan_mark_guard
+
 
 class WizStockBarcodesReadTodo(models.TransientModel):
     _inherit = "wiz.stock.barcodes.read.todo"
 
+    def _wms_card_on_its_screen(self):
+        """La carte a un écran, et ses lignes et mouvements sont ceux des bons
+        de cet écran, d'où l'écran tire ses cartes (``fill_todo_records``).
+        Une carte montée sur d'autres lignes ou mouvements est refusée à tout
+        utilisateur à l'écran ; le code serveur sous sudo passe, comme les
+        droits d'Odoo. « terminée » supprimerait sinon les réservations d'un
+        autre bon."""
+        wizard = self.wiz_barcode_id
+        if not wizard:
+            return False
+        # Lot déverrouillé : l'écran n'a ni bon ni lot, OCA n'y tire aucune
+        # carte et en masque le bouton ; ses candidats sont tous les mouvements
+        # de l'article. Une carte n'y est qu'au responsable (relecture 33,
+        # décision du lead du 04/11/2026).
+        unlocked = (
+            "picking_batch_id" in wizard._fields
+            and wizard.picking_mode == "picking_batch"
+            and not wizard.picking_id
+            and not wizard.picking_batch_id
+        )
+        if unlocked and not self.env.user.has_group("stock.group_stock_manager"):
+            return False
+        pickings = wizard._wms_exit_pickings()
+        return not (
+            self.line_ids - pickings.move_line_ids
+            or self.stock_move_ids - pickings.move_ids
+        )
+
+    def action_todo_next(self):
+        """La carte de l'écran marque ses lignes « done_forced ».
+
+        Sur une sortie armée, une ligne non scannée, ou une carte sans ligne
+        (demande non réservée), ne se termine ainsi que par un responsable du
+        stock, validation forcée notée au bon (qui, quelle ligne : article, lot,
+        palette, quantité) ; l'utilisateur du stock scanne (décision du lead du
+        04/11/2026). Sans scan exigé, rien ne change. La règle tient sur ce que
+        la carte écrit (``stock_move_line``, ``stock_move``), quelles que soient
+        ses lignes et ses mouvements."""
+        if not self._wms_card_on_its_screen():
+            # Refusée à tout utilisateur ; sudo, le chemin serveur de confiance, passe.
+            if self.env.su:
+                return super().action_todo_next()
+            raise _scan_mark_error(self)
+        # Le refus tombe après qu'OCA a écrit la carte : un point de
+        # sauvegarde l'annule avec lui, comme pour « Forcer ».
+        with self.env.cr.savepoint():
+            return super(
+                WizStockBarcodesReadTodo, with_scan_mark_guard(self)
+            ).action_todo_next()
+
+    def action_reset_lines(self):
+        # La remise à zéro écrit les lignes de la carte : celle d'un autre bon
+        # est refusée, comme « terminée » et « + N » (relecture 29).
+        if not self.env.su and not self._wms_card_on_its_screen():
+            raise _scan_mark_error(self)
+        return super().action_reset_lines()
+
     def operation_quantities(self):
+        # « + N » marque « scannées » les lignes qu'il compte.
+        if not self._wms_card_on_its_screen():
+            if self.env.su:
+                return self._wms_operation_quantities()
+            raise _scan_mark_error(self)
+        return with_scan_mark_guard(self)._wms_operation_quantities()
+
+    def _wms_operation_quantities(self):
         """Sur une sortie armée d'une société 3PL, « + N » qui ne compte rien
         refuse : pas de palette lue sur l'écran, aucune ligne de cette palette,
         ou sa ligne déjà comptée. ``stock_barcodes`` n'avertirait que d'un manque
-        de stock ; le refus dit quoi faire, et rien n'est écrit."""
+        de stock ; le refus dit quoi faire, et rien n'est écrit.
+
+        La carte pose la marque « scannée » des lignes qu'elle compte : elle
+        seule en a la permission. Une ligne neuve compte aussi : OCA y met le
+        stock libre de la palette au-delà d'une ligne déjà prélevée
+        (``_operation_quantities_new_line``, relecture 13). Refusé, rien ne
+        reste, même pour un appelant qui intercepterait l'erreur."""
         if not self._wms_screen_scan_required():
             return super().operation_quantities()
-        lines = (self.stock_move_ids | self.line_ids.move_id).move_line_ids
-        before = [(line.barcode_scanned, line.qty_picked) for line in lines]
-        res = super().operation_quantities()
-        if before == [(line.barcode_scanned, line.qty_picked) for line in lines]:
-            raise UserError(_('Scan the pallet before "+ N".'))
+        moves = self.stock_move_ids | self.line_ids.move_id
+        before = {
+            line: (line.barcode_scanned, line.qty_picked) for line in moves.move_line_ids
+        }
+        with self.env.cr.savepoint():
+            res = super().operation_quantities()
+            after = {
+                line: (line.barcode_scanned, line.qty_picked)
+                for line in moves.move_line_ids
+            }
+            if before == after:
+                raise UserError(_('Scan the pallet before "+ N".'))
         return res
 
     def _get_operation_quantities_lines(self):

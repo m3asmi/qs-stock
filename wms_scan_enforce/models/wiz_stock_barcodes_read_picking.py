@@ -5,6 +5,20 @@ from collections import defaultdict
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError
 
+from .stock_move_line import (
+    check_forced,
+    line_note_values,
+    post_forced_notes,
+    with_scan_mark_guard,
+    wms_scan_armed,
+)
+
+
+def _exit_lines(pickings):
+    """Les lignes des bons et de leurs mouvements."""
+    return pickings.move_line_ids | pickings.move_ids.move_line_ids
+
+
 # La palette et l'emplacement lus par l'écran au rangement ne s'écrivent que
 # par le scan : capacité privée, non sérialisable, qu'un appel RPC ne peut pas
 # forger.
@@ -1261,7 +1275,48 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             ]
         return domain
 
+    def action_done(self):
+        # La confirmation de l'écran pose la marque « scannée » des lignes
+        # (``stock_barcodes`` : ``_process_stock_move_line``, ``done_forced``) :
+        # elle seule en a la permission. « Forcer » marque « done_forced » les
+        # lignes de l'écran : sur une sortie armée, la règle de « terminée » y
+        # tient à l'écriture de la ligne (``stock_move_line``). Il pose le scan
+        # des lignes avant ce refus : un point de sauvegarde l'annule avec lui.
+        if self.env.context.get("force_create_move") and not self.env.su:
+            # Sans palette lue d'un code, les lignes que « Forcer » marque
+            # « scannées » ne le sont pas : sur une sortie armée, au
+            # responsable, une note par ligne au bon qui la reçoit. Jugé après
+            # coup, sur ce qui a été marqué : rien de marqué, rien de noté
+            # (relectures 19 et 20, décisions du lead du 04/11/2026).
+            unread = not (
+                self.package_id and self.package_id == self.wms_scanned_package_id
+            )
+            # Sans bon sur l'écran, OCA prend le sien parmi les bons des
+            # mouvements candidats pendant la confirmation (relecture 23).
+            pickings = self._wms_exit_pickings() or self.env["stock.move"].search(
+                self._prepare_stock_moves_domain()
+            ).picking_id
+            scanned = set(_exit_lines(pickings).filtered("barcode_scanned").ids)
+            with self.env.cr.savepoint():
+                result = super(
+                    WizStockBarcodesReadPicking, with_scan_mark_guard(self)
+                ).action_done()
+                marked = _exit_lines(pickings).filtered(
+                    lambda line: unread
+                    and line.barcode_scanned
+                    and line.id not in scanned
+                    and wms_scan_armed(line.picking_id)
+                )
+                trace = [(line.picking_id, line_note_values(line)) for line in marked]
+                check_forced(self.env, trace)
+            post_forced_notes(self.env, trace)
+            return result
+        return super(WizStockBarcodesReadPicking, with_scan_mark_guard(self)).action_done()
+
     def _process_stock_move_line(self):
+        return with_scan_mark_guard(self)._wms_process_stock_move_line()
+
+    def _wms_process_stock_move_line(self):
         astray = (
             not self.env.context.get("wms_pallet_rescan_counted")
             and self._wms_astray_putaway_lines()

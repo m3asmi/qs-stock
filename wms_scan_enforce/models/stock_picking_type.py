@@ -10,6 +10,13 @@ _logger = logging.getLogger(__name__)
 # portes (create(), post_init_hook) l'appellent toutes ;
 # aucune ne peut donc diverger des autres (TASK-104).
 _WMS_SCAN_ARMED_CODES = ("outgoing",)
+# Ce qui, écrit sur un type, peut le faire appliquer le scan bloquant.
+_WMS_ARMING_KEYS = ("wms_scan_required", "company_id", "code")
+# L'écriture englobante (société devenue 3PL) juge déjà l'armement. La valeur
+# est un objet, comparé par ``is`` : un contexte venu du client (JSON) ne peut
+# pas la porter (relecture 37).
+WMS_ARMING_JUDGED = "wms_scan_arming_judged"
+WMS_ARMING_JUDGED_TOKEN = object()
 
 
 class StockPickingType(models.Model):
@@ -90,6 +97,61 @@ class StockPickingType(models.Model):
         if to_arm:
             to_arm.write({"wms_scan_required": True})
         return records
+
+    def write(self, vals):
+        """Un type de sortie qui devient appliqué (``_wms_scan_enforced``) passe
+        par ``_wms_judge_arming``, comme dans l'écriture de la société
+        (relectures 34 à 36, décision du lead du 04/11/2026)."""
+        judged = self.env.context.get(WMS_ARMING_JUDGED) is WMS_ARMING_JUDGED_TOKEN
+        if judged or not set(_WMS_ARMING_KEYS) & vals.keys():
+            return super().write(vals)
+        return self._wms_judge_arming(
+            self, lambda: super(StockPickingType, self).write(vals)
+        )
+
+    @api.model
+    def _wms_judge_arming(self, picking_types, write):
+        """L'armement est le passage de « non appliqué » à « appliqué » : coché
+        sur le type, société devenue 3PL, ou les deux. Les types de sortie qui
+        le franchissent pendant ``write()`` passent par ``_wms_after_arming`` ;
+        un refus annule l'écriture."""
+        # Le code est lu des deux côtés : un type coché qui devient de sortie
+        # s'arme aussi (relecture 38).
+        def enforced_exit(picking_type):
+            return picking_type.code == "outgoing" and picking_type._wms_scan_enforced()
+
+        unenforced = picking_types.filtered(lambda picking_type: not enforced_exit(picking_type))
+        if not unenforced:
+            return write()
+        with self.env.cr.savepoint():
+            result = write()
+            unenforced.filtered(enforced_exit)._wms_after_arming()
+        return result
+
+    def _wms_after_arming(self):
+        """L'invariant ligne/mouvement tient dès l'armement du type, comme à
+        celui d'un bon (relecture 35) ; puis les lignes « terminées » sans scan
+        sont notées."""
+        # Importé ici : ``stock_move_line`` dépend de ``stock_picking``.
+        from .scan_mark_home import _check_on_its_move_transfer
+        from .stock_move_line import line_note_values, post_forced_notes
+
+        armed = self.filtered(
+            lambda picking_type: picking_type.code == "outgoing"
+            and picking_type._wms_scan_enforced()
+        )
+        if not armed:
+            return
+        pickings = self.env["stock.picking"].search(
+            [("picking_type_id", "in", armed.ids), ("state", "not in", ("done", "cancel"))]
+        )
+        # Invariant de données, pas de droits : sous sudo aussi, car le passage
+        # de la société en 3PL arme ses types sous sudo (décision du lead).
+        _check_on_its_move_transfer(pickings.move_ids.move_line_ids)
+        lines = pickings._wms_forced_unscanned_lines()
+        post_forced_notes(
+            self.env, [(line.picking_id, line_note_values(line)) for line in lines]
+        )
 
     def action_barcode_scan(self):
         """Icône code-barres de la carte du type, dans l'application Code-barres.

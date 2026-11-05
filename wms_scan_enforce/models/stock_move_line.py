@@ -1,7 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 from odoo import api, fields, models
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 
 from .stock_picking import with_first_scan_guard
 
@@ -49,10 +49,162 @@ def _check_putaway_scan_guard(records, vals):
         )
 
 
+# La marque « scannée » d'une ligne n'est posée que par l'écran de scan : la
+# règle « une palette ne sort que scannée » la lit (``_wms_scan_pending``). Le
+# code en sudo (installation, tâches planifiées) la pose comme avant.
+_SCAN_MARK_GUARD = object()
+_SCAN_MARK_GUARD_KEY = "_wms_scan_enforce_scan_mark_guard"
+
+
+def with_scan_mark_guard(records):
+    """La permission de l'écran, sans les valeurs par défaut de marque du
+    contexte : une valeur forgée par un appel RPC marquerait sinon les lignes
+    que l'écran crée (relecture 19)."""
+    context = {
+        key: value
+        for key, value in records.env.context.items()
+        if key not in ("default_barcode_scanned", "default_barcode_scan_state")
+    }
+    context[_SCAN_MARK_GUARD_KEY] = _SCAN_MARK_GUARD
+    return records.with_env(records.env(context=context))
+
+
+def _scan_mark_allowed(records):
+    return (
+        records.env.su
+        or records.env.context.get(_SCAN_MARK_GUARD_KEY) is _SCAN_MARK_GUARD
+    )
+
+
+def _scan_mark_error(records):
+    return AccessError(
+        records.env._("A move line is marked scanned by the scan screen only.")
+    )
+
+
+def _sets_scan_mark(vals):
+    return bool(vals.get("barcode_scanned")) or (
+        vals.get("barcode_scan_state") == "done_forced"
+    )
+
+
+def _marked(line):
+    return line.barcode_scanned or line.barcode_scan_state == "done_forced"
+
+
+# Ce que la marque atteste : changé hors de l'écran, elle tombe (relecture 21,
+# décision du lead du 04/11/2026). ``lot_name`` devient le lot à la validation
+# d'un type qui crée ses lots (relecture 36).
+_MARKED_IDENTITY = ("package_id", "lot_id", "lot_name", "product_id", "uom_id")
+# Où elle a été prise : la ligne qui quitte ce bon la perd, sauf vers son
+# reliquat (relecture 22, décision du lead du 04/11/2026).
+_MARKED_HOME = ("move_id", "picking_id")
+
+
+def _pickings(line):
+    return line.picking_id | line.move_id.picking_id
+
+
+def _mark_holds(line, before):
+    """La marque vaut encore : ni la palette, ni le lot, ni l'article n'ont
+    changé, la quantité prélevée n'a pas monté (une palette entamée ne compte
+    que par « + N », décision de Rachid du 02/11/2026, relecture 23), la ligne
+    reste sur un mouvement de son article, et ses bons sont ceux où elle a été
+    prise ou leurs reliquats."""
+    origin, identity, picked = before
+    return (
+        identity == tuple(line[name] for name in _MARKED_IDENTITY)
+        and line.uom_id.compare(line.qty_picked, picked) <= 0
+        and (not line.move_id or line.move_id.product_id == line.product_id)
+        # Un reliquat armé depuis d'un bon non armé n'en est plus un pour la
+        # marque, comme pour le mouvement (relectures 31 et 40).
+        and all(
+            picking in origin
+            or (
+                picking.backorder_id in origin
+                and wms_scan_armed(picking) == wms_scan_armed(picking.backorder_id)
+            )
+            for picking in _pickings(line)
+        )
+    )
+
+
+def unmark_lines(lines):
+    """Retirer la marque, scan et « terminée » compris."""
+    if lines:
+        lines.write({"barcode_scanned": False, "barcode_scan_state": "pending"})
+
+
 def _is_scan(vals):
     return bool(vals.get("barcode_scanned")) or (
         vals.get("barcode_scan_state") in _SCANNED_STATES
     )
+
+
+# Finir sans scan, sur une sortie armée, revient au responsable du stock, noté
+# au bon (décision du lead du 04/11/2026). La règle tient là où tout chemin de
+# l'écran aboutit : la marque « done_forced » d'une ligne, la suppression d'une
+# ligne réservée par l'écran, la clôture de la demande d'un mouvement
+# (``stock_move``), quel que soit le bouton qui y mène.
+
+
+def wms_scan_armed(picking):
+    """Le bon sort sous le scan bloquant : sortie d'un type armé dans une
+    société 3PL."""
+    return (
+        picking.picking_type_code == "outgoing"
+        and picking.picking_type_id._wms_scan_enforced()
+    )
+
+
+def unscanned_line(line):
+    """Une ligne ni scannée, ni « terminée » par un responsable."""
+    return not line.barcode_scanned and line.barcode_scan_state != "done_forced"
+
+
+def line_note_values(line):
+    return {
+        "product": line.product_id.display_name,
+        "lot": line.lot_id.name or "-",
+        "package": line.package_id.name or "-",
+        "qty": line.qty_picked,
+        "uom": line.uom_id.name,
+    }
+
+
+def check_forced(env, trace):
+    """Refuser à qui n'est pas responsable du stock ce que ``trace`` finit
+    sans scan."""
+    if trace and not env.su and not env.user.has_group("stock.group_stock_manager"):
+        raise UserError(
+            env._("Scan the pallet: only a stock manager finishes a line without a scan.")
+        )
+
+
+def post_forced_notes(env, trace):
+    """La note au bon de chaque ligne finie sans scan : qui, quelle ligne."""
+    for picking, values in trace:
+        picking.message_post(
+            body=env._(
+                "Line finished without a scan by %(user)s: %(product)s, lot "
+                "%(lot)s, pallet %(package)s, %(qty)s %(uom)s.",
+                user=env.user.name,
+                **values,
+            ),
+            subtype_xmlid="mail.mt_note",
+        )
+
+
+def _forced_trace(lines):
+    """(bon, valeurs de la note) des lignes non scannées d'une sortie armée ;
+    rien en sudo."""
+    if lines.env.su:
+        return []
+    return [
+        (line.picking_id, line_note_values(line))
+        for line in lines
+        if unscanned_line(line) and wms_scan_armed(line.picking_id)
+    ]
 
 
 class StockMoveLine(models.Model):
@@ -121,21 +273,98 @@ class StockMoveLine(models.Model):
             _check_pallet_swap_guard(self, vals)
             _check_putaway_scan_guard(self, vals)
         # Un scan ne se pose que par un utilisateur du stock : la règle
-        # générale des lignes de mouvement (``wms_security``) le garantit.
-        lines = super().create(vals_list)
-        lines.filtered(
-            lambda line: line.barcode_scanned
-            or line.barcode_scan_state == "done_forced"
-        )._wms_note_first_scan()
+        # générale des lignes de mouvement (``wms_security``) le garantit, et
+        # refuse d'abord un utilisateur sans rôle de stock.
+        # Jugée sur la ligne créée, quelle que soit la source de la marque :
+        # valeurs, contexte, valeur par défaut personnelle (relecture 21). Le
+        # point de sauvegarde défait la création refusée, même pour un
+        # appelant qui intercepterait l'erreur.
+        if _scan_mark_allowed(self):
+            lines = super().create(vals_list)
+        else:
+            with self.env.cr.savepoint():
+                lines = super().create(vals_list)
+                if any(map(_marked, lines)):
+                    raise _scan_mark_error(self)
+        lines.filtered(_marked)._wms_note_first_scan()
         return lines
 
     def write(self, vals):
         _check_pallet_swap_guard(self, vals)
         _check_putaway_scan_guard(self, vals)
+        if _sets_scan_mark(vals) and not _scan_mark_allowed(self):
+            # Après la règle générale des lignes (``wms_security``), qui refuse
+            # d'abord un utilisateur sans rôle de stock ; le point de
+            # sauvegarde défait l'écriture refusée, même pour un appelant qui
+            # intercepterait l'erreur.
+            with self.env.cr.savepoint():
+                super().write(vals)
+                raise _scan_mark_error(self)
+        trace = []
+        if vals.get("barcode_scan_state") == "done_forced" and not vals.get(
+            "barcode_scanned"
+        ):
+            # « terminée » de la carte, « Forcer » de l'écran.
+            trace = _forced_trace(self)
+            check_forced(self.env, trace)
+        marks = self._wms_marks_before(vals)
         result = super().write(vals)
+        post_forced_notes(self.env, trace)
+        unmark_lines(
+            self.browse(
+                line.id
+                for line, before in marks.items()
+                if not _mark_holds(line, before)
+                and any(map(wms_scan_armed, before[0] | _pickings(line)))
+            )
+        )
         if _is_scan(vals):
             self._wms_note_first_scan()
         return result
+
+    def _wms_marks_before(self, vals):
+        """Les lignes marquées dont l'écriture, hors de l'écran, touche ce que
+        la marque atteste ou le bon où elle a été prise : leurs bons et leur
+        palette, lot et article d'avant. La marque ne vaut que pour ce qui a
+        été scanné, là où il l'a été."""
+        # ``quant_id`` réécrit l'identité dans ``write`` du cœur
+        # (``_copy_quant_info`` : article, lot, palette), seule clé à le faire
+        # (relecture 28, décision du lead du 04/11/2026).
+        watched = _MARKED_IDENTITY + _MARKED_HOME + ("qty_picked", "quant_id")
+        if not set(watched) & vals.keys():
+            return {}
+        if _scan_mark_allowed(self):
+            return {}
+        return {
+            line: (
+                _pickings(line),
+                tuple(line[name] for name in _MARKED_IDENTITY),
+                line.qty_picked,
+            )
+            for line in self
+            if _marked(line)
+        }
+
+    def unlink(self):
+        # L'écran supprime les lignes d'un mouvement « en attente » (carte,
+        # opérations détaillées) : une ligne réservée ou prélevée, non scannée,
+        # d'une sortie armée suit la règle de « terminée ». Hors de l'écran,
+        # annuler une réservation reste un geste natif.
+        trace = []
+        if self.env.context.get(_SCAN_MARK_GUARD_KEY) is _SCAN_MARK_GUARD:
+            trace = _forced_trace(
+                self.filtered(lambda line: line.quantity or line.qty_picked)
+            )
+            check_forced(self.env, trace)
+        result = super().unlink()
+        post_forced_notes(self.env, trace)
+        return result
+
+    def action_barcode_detailed_operation_unlink(self):
+        # Le bouton des opérations détaillées de l'écran.
+        return super(
+            StockMoveLine, with_scan_mark_guard(self)
+        ).action_barcode_detailed_operation_unlink()
 
     def _wms_note_first_scan(self):
         pickings = self.picking_id.filtered(
@@ -179,6 +408,11 @@ class StockMoveLine(models.Model):
         « prélevée » depuis le bureau le serait sans scan. La règle « une
         palette ne sort que scannée » lit donc ``barcode_scanned``, que seul
         l'écran pose (décision du lead du 01/11/2026).
+
+        La marque « terminée » (``done_forced``) compte comme un scan : sur une
+        sortie armée, elle ne se pose sur une ligne non scannée que pour un
+        responsable du stock, validation forcée notée au bon (``write``,
+        décision du lead du 04/11/2026, qui revient sur celle du 01/11).
 
         La quantité jugée est celle que la ligne fera sortir
         (``_wms_loaded_qty``) : une ligne sans réservation dont la prise est

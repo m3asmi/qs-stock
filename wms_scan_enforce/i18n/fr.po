@@ -226,6 +226,34 @@ msgstr "Destination scannée"
 
 #. module: wms_scan_enforce
 #. odoo-python
+#: code:addons/wms_scan_enforce/models/scan_mark_home.py:0
+msgid ""
+"A move line of an exit that requires a scan stays on its transfer: the line "
+"%(line)s is on %(line_picking)s, its move on %(picking)s."
+msgstr ""
+"Une ligne d'une sortie à scan exigé reste sur son transfert : la ligne "
+"%(line)s est sur %(line_picking)s, son mouvement sur %(picking)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move_line.py:0
+msgid "A move line is marked scanned by the scan screen only."
+msgstr "Seul l'écran de scan marque une ligne de mouvement comme scannée."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/ir_default.py:0
+msgid "A move line's scan mark never has a default value."
+msgstr "La marque de scan d'une ligne de mouvement n'a jamais de valeur par défaut."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/scan_mark_home.py:0
+msgid "A move line of an exit that requires a scan stays on its transfer."
+msgstr "Une ligne d'une sortie à scan exigé reste sur son transfert."
+
+#. module: wms_scan_enforce
+#. odoo-python
 #: code:addons/wms_scan_enforce/models/stock_move_line.py:0
 msgid "The scanned pallet and location are recorded by the scan."
 msgstr "La palette et l'emplacement scannés sont enregistrés par le scan."
@@ -235,6 +263,12 @@ msgstr "La palette et l'emplacement scannés sont enregistrés par le scan."
 #: code:addons/wms_scan_enforce/models/stock_picking.py:0
 msgid "Only a stock manager can move %(pickings)s to an operation type that does not require the scan."
 msgstr "Seul un responsable du stock peut passer %(pickings)s sur un type d'opération qui n'exige pas le scan."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Only a stock manager can move %(pickings)s, which holds lines marked scanned or finished, to an operation type that requires the scan."
+msgstr "Seul un responsable du stock peut passer %(pickings)s, qui porte des lignes marquées scannées ou terminées, sur un type d'opération qui exige le scan."
 
 #. module: wms_scan_enforce
 #. odoo-python
@@ -363,3 +397,21 @@ msgstr "Scanner {}"
 #: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_todo.py:0
 msgid "Scan the pallet before \"+ N\"."
 msgstr "Scannez la palette avant « + N »."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_todo.py:0
+msgid "Scan the pallet: only a stock manager finishes a line without a scan."
+msgstr ""
+"Scannez la palette : seul un responsable du stock termine une ligne sans "
+"scan."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_todo.py:0
+msgid ""
+"Line finished without a scan by %(user)s: %(product)s, lot %(lot)s, pallet "
+"%(package)s, %(qty)s %(uom)s."
+msgstr ""
+"Ligne terminée sans scan par %(user)s : %(product)s, lot %(lot)s, palette "
+"%(package)s, %(qty)s %(uom)s."

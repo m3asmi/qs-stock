@@ -1,11 +1,14 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 from . import wms_loading_discrepancy
+from . import ir_default
 from . import res_company
 from . import stock_picking_type
 from . import res_config_settings
 from . import stock_picking
 from . import stock_move_line
+from . import stock_move
+from . import scan_mark_home
 from . import wiz_stock_barcodes_read
 from . import wiz_stock_barcodes_read_picking
 from . import wiz_stock_barcodes_read_todo

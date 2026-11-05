@@ -10,11 +10,12 @@ rangement, lui, n'accepte que la palette lue d'un code. Décision de Rachid du
 
 from datetime import date
 
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 from odoo.tests import Form, tagged
 
 from odoo.addons.wms_outbound_request.tests.common import OutboundRequestCase
+from odoo.addons.wms_scan_enforce.models.stock_move_line import with_scan_mark_guard
 
 CHOSEN_BY_HAND = "was chosen by hand"
 PLUS_N_REFUSAL = 'Scan the pallet before "+ N".'
@@ -323,3 +324,155 @@ class TestExitPalletScanRequired(OutboundRequestCase):
             todo.operation_quantities()
         self.assertEqual(refusal.exception.args[0], PLUS_N_REFUSAL)
         self.assertEqual(self._counted(picking | internal), before)
+
+    def test_an_unlocked_batch_card_cannot_unreserve_an_unscanned_exit(self):
+        """Lot déverrouillé : l'écran n'a ni bon ni lot. Une carte « terminée »
+        en attente sur un mouvement d'un bon candidat supprimerait ses lignes
+        réservées non scannées : la suppression le refuse à l'utilisateur du
+        stock, quel que soit l'écran (relecture 9, décision du lead du
+        04/11/2026)."""
+        picking = self._outgoing_picking()
+        screen = self._batch_screen(self._batch(picking))
+        screen.candidate_picking_batch_ids.with_context(
+            wiz_barcode_id=screen.id
+        ).action_unlock_picking_batch()
+        self.assertFalse(screen.picking_batch_id)
+        lines = picking.move_line_ids
+        self.assertTrue(lines)
+        card = (
+            self.env["wiz.stock.barcodes.read.todo"]
+            .with_user(self.picker)
+            .create({"wiz_barcode_id": screen.id, "stock_move_ids": picking.move_ids.ids})
+        )
+        # La carte peut être refusée dès la garde de son écran (AccessError) ;
+        # la suppression, elle, refuse quel que soit l'écran (UserError).
+        with self.assertRaises((AccessError, UserError)):
+            card.with_context(barcode_backorder_action="pending").action_todo_next()
+        self.env.invalidate_all()
+        self.assertEqual(picking.move_line_ids, lines)
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            with_scan_mark_guard(lines.with_user(self.picker)).unlink()
+        self.env.invalidate_all()
+        self.assertEqual(picking.move_line_ids, lines)
+
+    def _office_picked_q(self, picking):
+        """Q prise au bureau, sans scan : sa ligne a des cartons, pas de marque."""
+        line = picking.move_line_ids.filtered(
+            lambda ml: ml.package_id == self.pallet_q.package_id
+        )
+        line.qty_picked = line.quantity
+        self.assertFalse(line.barcode_scanned)
+        self.assertNotEqual(line.barcode_scan_state, "done_forced")
+        return line
+
+    def _force_with_p(self, user):
+        """P scannée sur l'écran de ``user``, Q prise au bureau, puis « Forcer »."""
+        picking = self._partial_exit()
+        action = picking.with_user(user).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(user)
+            .browse(action["res_id"])
+        )
+        q_line = self._office_picked_q(picking)
+        self._scan(screen, self.pallet_p)
+        screen.product_qty = 10
+        return picking, screen, q_line
+
+    def test_force_is_refused_to_a_stock_user_on_an_armed_exit(self):
+        """« Forcer » suit la règle de « terminée » : sur une sortie armée,
+        l'utilisateur du stock ne finit pas sans scan la ligne de Q, et rien
+        n'est écrit (décision du lead du 04/11/2026)."""
+        picking, screen, q_line = self._force_with_p(self.picker)
+        before = picking.message_ids
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            screen.action_force_done()
+        self.env.invalidate_all()
+        self.assertNotEqual(q_line.barcode_scan_state, "done_forced")
+        self.assertFalse(self._scanned_qty(picking, self.pallet_p))
+        self.assertEqual(picking.message_ids, before)
+
+    def test_force_without_a_read_pallet_is_for_the_manager(self):
+        """« Forcer » sans palette lue d'un code, l'article et la quantité
+        saisis : sur une sortie armée, la ligne qu'il finit ne serait pas
+        scannée ; au responsable seul, rien n'est écrit pour le cariste
+        (relecture 19, décision du lead du 04/11/2026)."""
+        self._force_unread_pallet_is_refused(unlocked=False)
+
+    def test_force_on_an_unlocked_screen_is_for_the_manager(self):
+        """Écran sans bon, un seul bon candidat : OCA le prend pendant la
+        confirmation de « Forcer », qui est jugée sur lui (relecture 23,
+        décision du lead du 04/11/2026)."""
+        self._force_unread_pallet_is_refused(unlocked=True)
+
+    def _force_unread_pallet_is_refused(self, unlocked):
+        picking = self._partial_exit()
+        action = picking.with_user(self.picker).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+        screen.product_id = picking.move_ids.product_id[:1]
+        screen.location_id = picking.move_line_ids[:1].location_id
+        screen.lot_id = self.lot
+        screen.product_qty = 10
+        self.assertFalse(screen.package_id)
+        # Les conditions de l'écran passent : le refus vient de « Forcer ».
+        self.assertTrue(
+            screen.with_context(force_create_move=True).check_done_conditions(),
+            screen.message,
+        )
+        if unlocked:
+            # Après les conditions, qui prennent le bon candidat (OCA) : c'est
+            # la confirmation de « Forcer » qui doit le reprendre.
+            screen.picking_id = False
+        lines = picking.move_line_ids
+        before = picking.message_ids
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            screen.action_force_done()
+        self.env.invalidate_all()
+        self.assertEqual(picking.move_line_ids, lines)
+        self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))
+        self.assertEqual(picking.message_ids, before)
+
+    def test_a_caught_force_refusal_keeps_no_scan(self):
+        """Un appelant serveur qui attrape le refus de « Forcer » ne garde pas
+        le scan de P : ``assertRaises`` ouvre son propre point de sauvegarde,
+        d'où un ``try`` nu (relecture 9, décision du lead du 04/11/2026)."""
+        picking, screen, q_line = self._force_with_p(self.picker)
+        refused = False
+        try:
+            screen.action_force_done()
+        except UserError as error:
+            refused = "stock manager" in str(error)
+        self.assertTrue(refused, "« Forcer » passed for a stock user on an armed exit")
+        self.env.invalidate_all()
+        self.assertFalse(self._scanned_qty(picking, self.pallet_p))
+        self.assertNotEqual(q_line.barcode_scan_state, "done_forced")
+
+    def test_force_by_a_stock_manager_is_noted_on_the_exit(self):
+        manager = self.env["res.users"].create(
+            {
+                "name": "Responsable 390",
+                "login": "responsable.390",
+                "group_ids": [
+                    Command.set(
+                        [
+                            self.env.ref("stock.group_stock_manager").id,
+                            self.env.ref("stock.group_tracking_lot").id,
+                            self.env.ref("stock.group_production_lot").id,
+                        ]
+                    )
+                ],
+            }
+        )
+        self.assertTrue(manager.has_group("stock.group_stock_manager"))
+        picking, screen, q_line = self._force_with_p(manager)
+        before = picking.message_ids
+        self.assertTrue(screen.action_force_done(), screen.message)
+        self.assertEqual(q_line.barcode_scan_state, "done_forced")
+        trace = picking.message_ids - before
+        self.assertEqual(len(trace), 1)
+        self.assertIn("Responsable 390", trace.body)
+        self.assertIn(self.pallet_q.package_id.name, trace.body)

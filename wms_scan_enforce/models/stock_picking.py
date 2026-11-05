@@ -152,42 +152,7 @@ class StockPicking(models.Model):
         if not vals.get("picking_type_id"):
             return super().write(vals)
         self._wms_check_type_keeps_scan(vals["picking_type_id"])
-        if self.env.su:
-            return super().write(vals)
-        # L'invariant ligne/mouvement tient dès qu'un bon devient une sortie
-        # armée, pas seulement à l'écriture d'une ligne (relecture 30). Importé
-        # ici : ``scan_mark_home`` dépend de ce module par ``stock_move_line``.
-        from .scan_mark_home import _check_on_its_move_transfer
-        from .stock_move_line import line_note_values, post_forced_notes
-
-        forced = self._wms_forced_lines_to_arm(vals["picking_type_id"])
-        with self.env.cr.savepoint():
-            result = super().write(vals)
-            _check_on_its_move_transfer(self.move_ids.move_line_ids)
-            # Le responsable qui arme un bon aux lignes « terminées » hors de la
-            # règle armée le note au bon, comme l'écran (relecture 32).
-            post_forced_notes(
-                self.env, [(line.picking_id, line_note_values(line)) for line in forced]
-            )
-        return result
-
-    def _wms_forced_lines_to_arm(self, picking_type_id):
-        """Les lignes « terminées » des bons non armés que ce type arme."""
-        from .stock_move_line import wms_scan_armed
-
-        new_type = self.env["stock.picking.type"].browse(picking_type_id)
-        if new_type.code != "outgoing" or not new_type._wms_scan_enforced():
-            return self.env["stock.move.line"]
-        unarmed = self.filtered(lambda picking: not wms_scan_armed(picking))
-        return unarmed._wms_forced_unscanned_lines()
-
-    def _wms_forced_unscanned_lines(self):
-        """Les lignes « terminées » de ces bons qui n'ont pas été scannées : une
-        ligne scannée puis « terminée » l'a été (relecture 34)."""
-        return (self.move_line_ids | self.move_ids.move_line_ids).filtered(
-            lambda line: line.barcode_scan_state == "done_forced"
-            and not line.barcode_scanned
-        )
+        return super().write(vals)
 
     def _wms_check_type_keeps_scan(self, picking_type_id):
         """Un bon dont le type exige le scan ne passe pas sur un type qui ne
@@ -198,37 +163,14 @@ class StockPicking(models.Model):
         Le responsable, qui peut déjà décocher « Scan bloquant » sur le type,
         garde ce geste (décision du 18 octobre 2026).
 
-        Dans l'autre sens, armer une sortie qui porte une ligne « terminée »
-        hors de la règle armée en ferait un scan : au responsable aussi
-        (relecture 18, décision du lead du 04/11/2026). Une ligne « scannée »
-        aussi : sa marque, prise hors de la règle armée, a pu changer de
-        palette ou de quantité depuis (relecture 29).
+        Dans l'autre sens, armer une sortie reste libre : une marque prise hors
+        de la règle armée n'y vaut pas un scan à la validation
+        (``mark_counts_on``, tâche 462).
         """
         if self.env.su or self.env.user.has_group("stock.group_stock_manager"):
             return
         new_type = self.env["stock.picking.type"].browse(picking_type_id)
         if new_type.wms_scan_required:
-            if new_type.code != "outgoing" or not new_type._wms_scan_enforced():
-                return
-            forced = self.filtered(
-                lambda picking: not (
-                    picking.picking_type_code == "outgoing"
-                    and picking.picking_type_id._wms_scan_enforced()
-                )
-                and any(
-                    line.barcode_scanned or line.barcode_scan_state == "done_forced"
-                    for line in picking.move_line_ids | picking.move_ids.move_line_ids
-                )
-            )
-            if forced:
-                raise AccessError(
-                    self.env._(
-                        "Only a stock manager can move %(pickings)s, which holds "
-                        "lines marked scanned or finished, to an operation type "
-                        "that requires the scan.",
-                        pickings=", ".join(forced.mapped("name")),
-                    )
-                )
             return
         # Hors société logistique 3PL, le scan ne bloque pas : rien à garder.
         armed = self.filtered(
@@ -310,17 +252,27 @@ class StockPicking(models.Model):
                 snapshots.pop(picking_id, None)
 
     def _wms_leaving_lines(self):
-        """Les lignes que la validation fait sortir : les lignes prélevées
-        s'il y en a, toutes sinon, comme Odoo (``stock.move._action_done``
-        supprime une ligne non prélevée d'un mouvement prélevé, et laisse en
-        reliquat un mouvement non prélevé). Une ligne restée réservée sans
-        être prise par le scan ne sort pas : elle ne bloque rien. Les lignes
-        des mouvements du bon en sont, même passées sur un autre bon :
-        ``stock.move._action_done`` les expédie avec leur mouvement
-        (relecture 14, décision du lead du 04/11/2026)."""
+        """Les lignes que la validation fait sortir, celles d'Odoo 20 et elles
+        seules. Ce sont les lignes des mouvements du bon, même passées sur un
+        autre bon : ``stock.move._action_done`` les expédie avec leur
+        mouvement (relecture 14) ; une ligne du bon dont le mouvement est
+        ailleurs part avec ce mouvement, pas avec ce bon. Sans mouvement
+        prélevé (hors inventaire), ``_pre_action_done_hook`` les prélève tous
+        dès qu'un mouvement a une quantité : toutes leurs lignes sortent
+        (relecture codex de la tâche 462) ; sans quantité, rien ne sort. Sinon,
+        seules les lignes prélevées des mouvements prélevés sortent :
+        ``_action_done`` supprime les autres lignes d'un mouvement prélevé, et
+        laisse en reliquat un mouvement non prélevé ; une ligne restée réservée
+        sans être prise par le scan ne bloque rien."""
         self.ensure_one()
-        lines = self.move_line_ids | self.move_ids.move_line_ids
-        return lines.filtered("picked") or lines
+        moves = self.move_ids
+        if not any(
+            move.picked for move in moves if move.location_dest_usage != "inventory"
+        ):
+            if any(move.quantity for move in moves):
+                return moves.move_line_ids
+            return moves.move_line_ids.browse()
+        return moves.filtered("picked").move_line_ids.filtered("picked")
 
     def _wms_check_scan_points(self):
         """Le scan bloquant, et les deux points de contrôle.
@@ -342,7 +294,7 @@ class StockPicking(models.Model):
         if not picking_type.wms_scan_required:
             return
         unscanned = self._wms_leaving_lines().filtered(
-            lambda line: line._wms_scan_pending()
+            lambda line: line._wms_scan_pending(self)
         )
         if unscanned:
             raise UserError(
@@ -1110,7 +1062,7 @@ class StockPicking(models.Model):
         }
         for picking in self:
             pending = picking._wms_leaving_lines().filtered(
-                lambda line: line._wms_scan_pending()
+                lambda line: line._wms_scan_pending(picking)
             )
             if pending or not picking.move_line_ids:
                 raise UserError(
@@ -1226,16 +1178,15 @@ class StockPicking(models.Model):
                 ("picking_type_id.wms_scan_required", "=", True),
                 ("state", "=", "assigned"),
                 ("scheduled_date", "<", fields.Datetime.now()),
-                # Préfiltre large : l'état « fait » d'une ligne prélevée au
-                # bureau ne dit pas qu'elle a été scannée (_wms_scan_pending).
-                ("move_line_ids.barcode_scan_state", "!=", "done_forced"),
+                # Pas de préfiltre sur la marque : une ligne « terminée » hors
+                # de la règle armée reste à scanner (tâche 462).
             ],
             order="scheduled_date, id",
         )
         # Même critère que la garde de validation (_wms_check_scan_points).
         return pickings.filtered(
             lambda picking: picking.move_line_ids.filtered(
-                lambda line: line._wms_scan_pending()
+                lambda line: line._wms_scan_pending(picking)
             )
         )
 

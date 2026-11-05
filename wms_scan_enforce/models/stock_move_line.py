@@ -76,6 +76,13 @@ def _scan_mark_allowed(records):
     )
 
 
+def _check_mark_origin_guard(records, vals):
+    if "wms_mark_picking_id" in vals and not _scan_mark_allowed(records):
+        raise AccessError(
+            records.env._("The transfer of a scan mark is recorded by the scan.")
+        )
+
+
 def _scan_mark_error(records):
     return AccessError(
         records.env._("A move line is marked scanned by the scan screen only.")
@@ -90,6 +97,25 @@ def _sets_scan_mark(vals):
 
 def _marked(line):
     return line.barcode_scanned or line.barcode_scan_state == "done_forced"
+
+
+def mark_counts_on(line, picking):
+    """La marque de la ligne vaut un scan à la validation de ``picking``.
+
+    Sur une sortie armée, une marque ne vaut que là où elle a été prise sous la
+    règle armée (``wms_mark_picking_id``) : ce bon, ou le bon dont il est le
+    reliquat d'Odoo, armé lui aussi. Une marque prise sur un bon non armé, ou
+    sur un autre bon, laisse la ligne à scanner (tâche 462, qui remplace les
+    gardes de déplacement des relectures 12 à 40)."""
+    if not _marked(line):
+        return False
+    if not wms_scan_armed(picking):
+        return True
+    origin = line.wms_mark_picking_id
+    return bool(origin) and (
+        origin == picking
+        or (origin == picking.backorder_id and wms_scan_armed(origin))
+    )
 
 
 # Ce que la marque atteste : changé hors de l'écran, elle tombe (relecture 21,
@@ -157,11 +183,6 @@ def wms_scan_armed(picking):
     )
 
 
-def unscanned_line(line):
-    """Une ligne ni scannée, ni « terminée » par un responsable."""
-    return not line.barcode_scanned and line.barcode_scan_state != "done_forced"
-
-
 def line_note_values(line):
     return {
         "product": line.product_id.display_name,
@@ -196,14 +217,16 @@ def post_forced_notes(env, trace):
 
 
 def _forced_trace(lines):
-    """(bon, valeurs de la note) des lignes non scannées d'une sortie armée ;
-    rien en sudo."""
+    """(bon, valeurs de la note) des lignes d'une sortie armée dont la marque
+    n'y vaut pas un scan ; rien en sudo. Une marque prise hors de la règle
+    armée ne dispense pas de la règle de « terminée » (tâche 462)."""
     if lines.env.su:
         return []
     return [
         (line.picking_id, line_note_values(line))
         for line in lines
-        if unscanned_line(line) and wms_scan_armed(line.picking_id)
+        if wms_scan_armed(line.picking_id)
+        and not mark_counts_on(line, line.picking_id)
     ]
 
 
@@ -267,11 +290,22 @@ class StockMoveLine(models.Model):
         copy=False,
     )
 
+    # Le bon où la marque a été prise sous la règle armée ; vide pour une
+    # marque prise hors d'elle. Posé avec la marque, retiré avec elle.
+    wms_mark_picking_id = fields.Many2one(
+        comodel_name="stock.picking",
+        string="Scan Mark Taken On",
+        readonly=True,
+        copy=False,
+        index="btree_not_null",
+    )
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
             _check_pallet_swap_guard(self, vals)
             _check_putaway_scan_guard(self, vals)
+            _check_mark_origin_guard(self, vals)
         # Un scan ne se pose que par un utilisateur du stock : la règle
         # générale des lignes de mouvement (``wms_security``) le garantit, et
         # refuse d'abord un utilisateur sans rôle de stock.
@@ -286,12 +320,14 @@ class StockMoveLine(models.Model):
                 lines = super().create(vals_list)
                 if any(map(_marked, lines)):
                     raise _scan_mark_error(self)
+        lines._wms_sync_mark_origin()
         lines.filtered(_marked)._wms_note_first_scan()
         return lines
 
     def write(self, vals):
         _check_pallet_swap_guard(self, vals)
         _check_putaway_scan_guard(self, vals)
+        _check_mark_origin_guard(self, vals)
         if _sets_scan_mark(vals) and not _scan_mark_allowed(self):
             # Après la règle générale des lignes (``wms_security``), qui refuse
             # d'abord un utilisateur sans rôle de stock ; le point de
@@ -310,17 +346,41 @@ class StockMoveLine(models.Model):
         marks = self._wms_marks_before(vals)
         result = super().write(vals)
         post_forced_notes(self.env, trace)
-        unmark_lines(
-            self.browse(
-                line.id
-                for line, before in marks.items()
-                if not _mark_holds(line, before)
-                and any(map(wms_scan_armed, before[0] | _pickings(line)))
-            )
+        broken = self.browse(
+            line.id for line, before in marks.items() if not _mark_holds(line, before)
         )
+        armed = broken.filtered(
+            lambda line: any(map(wms_scan_armed, marks[line][0] | _pickings(line)))
+        )
+        unmark_lines(armed)
+        # Hors de la règle armée, la marque reste, mais n'atteste plus ce qui a
+        # été scanné : elle ne vaudra plus si le bon est armé (tâche 462).
+        stale = (broken - armed).filtered("wms_mark_picking_id")
+        if stale:
+            with_scan_mark_guard(stale).write({"wms_mark_picking_id": False})
+        if {"barcode_scanned", "barcode_scan_state"} & vals.keys():
+            self._wms_sync_mark_origin(taken=_sets_scan_mark(vals))
         if _is_scan(vals):
             self._wms_note_first_scan()
         return result
+
+    def _wms_sync_mark_origin(self, taken=True):
+        """Poser le bon de la marque sur les lignes qui viennent d'être
+        marquées (``taken``) : leur bon s'il est armé, rien sinon ; le retirer
+        des lignes qui ne sont plus marquées."""
+        no_picking = self.env["stock.picking"]
+        targets = {}
+        for line in self:
+            if not _marked(line):
+                target = no_picking
+            elif taken:
+                target = line.picking_id if wms_scan_armed(line.picking_id) else no_picking
+            else:
+                continue
+            if line.wms_mark_picking_id != target:
+                targets[target] = targets.get(target, self.browse()) | line
+        for target, lines in targets.items():
+            with_scan_mark_guard(lines).write({"wms_mark_picking_id": target.id})
 
     def _wms_marks_before(self, vals):
         """Les lignes marquées dont l'écriture, hors de l'écran, touche ce que
@@ -399,7 +459,7 @@ class StockMoveLine(models.Model):
             return self.result_package_id
         return self.package_id
 
-    def _wms_scan_pending(self):
+    def _wms_scan_pending(self, picking):
         """La ligne reste à scanner : elle prend des cartons, sans scan ni
         marque « terminée » posée depuis l'écran.
 
@@ -417,12 +477,14 @@ class StockMoveLine(models.Model):
         La quantité jugée est celle que la ligne fera sortir
         (``_wms_loaded_qty``) : une ligne sans réservation dont la prise est
         posée au bureau sort elle aussi, ``stock_move_line_qty_picked``
-        recopiant la prise dans la quantité à la validation."""
+        recopiant la prise dans la quantité à la validation.
+
+        La marque est jugée à la validation de ``picking`` : sur une sortie
+        armée, elle ne vaut que prise sur ce bon ou sur celui dont il est le
+        reliquat (``mark_counts_on``)."""
         self.ensure_one()
-        return (
-            self.uom_id.compare(self._wms_loaded_qty(), 0) > 0
-            and not self.barcode_scanned
-            and self.barcode_scan_state != "done_forced"
+        return self.uom_id.compare(self._wms_loaded_qty(), 0) > 0 and not (
+            mark_counts_on(self, picking)
         )
 
     def _wms_loaded_qty(self):

@@ -2,7 +2,14 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 from odoo import models
 
-from .stock_move_line import check_forced, post_forced_notes, wms_scan_armed
+from .stock_move_line import (
+    _marked,
+    check_forced,
+    mark_counts_on,
+    post_forced_notes,
+    unmark_lines,
+    wms_scan_armed,
+)
 
 # Le choix de reliquat d'``stock_barcodes`` qui clôt la demande du mouvement à
 # la validation ; « en attente » la laisse ouverte.
@@ -23,19 +30,33 @@ class StockMove(models.Model):
         « terminé » (carte « terminée » sans ligne, écriture directe) revient
         au responsable. Seuls les mouvements dont la décision change sont
         jugés : la réécrire ne clôt rien de plus."""
-        action = vals.get("barcode_backorder_action")
-        if action not in _CLOSING_ACTIONS or self.env.su:
+        if self.env.su:
             return super().write(vals)
-        empty = self.filtered(
-            lambda move: move.barcode_backorder_action != action
-            and wms_scan_armed(move.picking_id)
-            and not move._wms_covered_qty()
-        )
-        trace = empty._wms_gap_trace()
-        check_forced(self.env, trace)
+        action = vals.get("barcode_backorder_action")
+        trace = []
+        if action in _CLOSING_ACTIONS:
+            empty = self.filtered(
+                lambda move: move.barcode_backorder_action != action
+                and wms_scan_armed(move.picking_id)
+                and not move._wms_covered_qty()
+            )
+            trace = empty._wms_gap_trace()
+            check_forced(self.env, trace)
         result = super().write(vals)
         post_forced_notes(self.env, trace)
+        self._wms_unmark_other_products(vals)
         return result
+
+    def _wms_unmark_other_products(self, vals):
+        """Une ligne marquée reste sur un mouvement de son article
+        (``_mark_holds``) : l'article du mouvement changé, la marque tombe
+        (relecture 39, décision du lead du 04/11/2026)."""
+        if "product_id" in vals:
+            unmark_lines(
+                self.move_line_ids.filtered(
+                    lambda line: _marked(line) and line.product_id != line.move_id.product_id
+                )
+            )
 
     def _action_done(self, cancel_backorder=False):
         """Valider sans reliquat (« Pas de reliquat » d'Odoo, ou le choix
@@ -70,14 +91,16 @@ class StockMove(models.Model):
         l'unité du produit. Une ligne couvre son prélevé, jamais sa
         réservation : un scan partiel laisse ``barcode_scanned`` posé
         (``stock_barcodes`` ``_process_stock_move_line``), et « terminée » finit
-        la ligne avec son prélevé (``action_todo_next``)."""
+        la ligne avec son prélevé (``action_todo_next``). Sur une sortie armée,
+        la marque ne compte que prise sur le bon du mouvement ou sur celui dont
+        il est le reliquat (``mark_counts_on``)."""
         self.ensure_one()
         return sum(
             line.uom_id._compute_quantity(
                 line.qty_picked, self.product_id.uom_id, round=False
             )
             for line in self.move_line_ids
-            if line.barcode_scanned or line.barcode_scan_state == "done_forced"
+            if mark_counts_on(line, self.picking_id)
         )
 
     def _wms_gap_trace(self):

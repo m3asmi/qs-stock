@@ -9,12 +9,18 @@ l'écran de scan, ou par du code en sudo : un utilisateur du stock qui l'écrit
 par le serveur contournerait la règle « une palette ne sort que scannée ».
 """
 
+import importlib.util
+from pathlib import Path
+
+from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 from odoo.tests import tagged
 
 from odoo.addons.wms_outbound_request.tests.common import HEADER, OutboundRequestCase
 from odoo.addons.wms_scan_enforce.models.stock_move_line import with_scan_mark_guard
+
+MIGRATION = Path(__file__).parents[1] / "migrations" / "20.0.2.7.0" / "post-migrate.py"
 
 
 @tagged("post_install", "-at_install", "wms_scan_enforce")
@@ -920,10 +926,27 @@ class TestScanMarkRights(OutboundRequestCase):
         self.assertEqual(self.line.barcode_scan_state, "done_forced")
         self.assertEqual(self.picking.message_ids, before)
 
-    # Une marque ne vaut que sur le bon où elle a été posée : déplacer une
-    # ligne marquée vers une sortie armée est refusé hors sudo ; les
-    # découpes d'Odoo (reliquat, fusion) la laissent sur son bon ou sur son
-    # reliquat (relecture 12, décision du lead du 04/11/2026).
+    # Une marque ne vaut que sur le bon où elle a été posée sous la règle
+    # armée (``wms_mark_picking_id``) : à la validation, une ligne déplacée
+    # hors de l'écran, ou marquée sur un bon non armé, reste à scanner ; les
+    # découpes d'Odoo (reliquat, fusion) la laissent valoir sur son bon ou
+    # sur son reliquat (tâche 462, qui remplace les gardes de déplacement
+    # des relectures 12 à 40).
+
+    def _pending(self, picking):
+        """Les lignes que la validation de ``picking`` refuserait."""
+        return picking._wms_leaving_lines().filtered(
+            lambda line: line._wms_scan_pending(picking)
+        )
+
+    def _scan_on_screen(self, line):
+        line.qty_picked = line.quantity
+        with_scan_mark_guard(line.with_user(self.cariste)).barcode_scanned = True
+
+    def _assert_refused_at_validation(self, picking, line):
+        self.assertIn(line, self._pending(picking))
+        with self.assertRaisesRegex(UserError, "n'ont pas été scannées"):
+            picking.with_user(self.cariste)._wms_check_scan_points()
 
     def _marked_unarmed_line(self, mark=True):
         request = self._make_request()
@@ -941,139 +964,135 @@ class TestScanMarkRights(OutboundRequestCase):
             line.sudo().barcode_scan_state = "done_forced"
         return line
 
-    def test_arming_a_transfer_with_a_forced_line_is_for_the_manager(self):
-        """Une ligne « terminée » sans responsable sur un bon non armé, puis le
-        bon passé par le cariste sur le type de la sortie armée : la marque
-        vaudrait un scan, refusé ; le responsable le peut (relecture 18,
-        décision du lead du 04/11/2026)."""
-        picking = self._marked_unarmed_line().picking_id
-        armed_type = self.picking.picking_type_id
+    def test_the_screen_scan_records_its_transfer(self):
+        """Le scan à l'écran d'une sortie armée pose le bon de la marque : la
+        ligne passe à la validation ; la marque retirée, le bon de la marque
+        l'est aussi (tâche 462)."""
+        self._scan_on_screen(self.line)
+        self.assertEqual(self.line.wms_mark_picking_id, self.picking)
+        self.assertNotIn(self.line, self._pending(self.picking))
+        self.line.with_user(self.cariste).write({"barcode_scanned": False})
+        self.assertFalse(self.line.wms_mark_picking_id)
+
+    def test_a_manager_done_on_an_armed_exit_records_its_transfer(self):
+        """« terminée » d'un responsable sur la sortie armée pose le bon de la
+        marque : la ligne passe à la validation (tâche 462)."""
+        self._done_card(self.manager).action_todo_next()
+        self.assertEqual(self.line.barcode_scan_state, "done_forced")
+        self.assertEqual(self.line.wms_mark_picking_id, self.picking)
+        self.assertNotIn(self.line, self._pending(self.picking))
+
+    def test_the_mark_transfer_is_written_by_the_scan_only(self):
+        """Le bon de la marque, écrit ou posé à la création hors de l'écran et
+        hors sudo : refusé, rien n'est écrit (tâche 462)."""
         with self.assertRaises(AccessError):
-            picking.with_user(self.cariste).picking_type_id = armed_type
+            self.line.with_user(self.cariste).write(
+                {"wms_mark_picking_id": self.picking.id}
+            )
         self.env.invalidate_all()
-        self.assertNotEqual(picking.picking_type_id, armed_type)
-        picking.with_user(self.manager).picking_type_id = armed_type
-        self.assertEqual(picking.picking_type_id, armed_type)
+        self.assertFalse(self.line.wms_mark_picking_id)
+        before = self.line.move_id.move_line_ids
+        with self.assertRaises(AccessError):
+            self.env["stock.move.line"].with_user(self.cariste).create(
+                {
+                    "move_id": self.line.move_id.id,
+                    "picking_id": self.picking.id,
+                    "product_id": self.line.product_id.id,
+                    "uom_id": self.line.uom_id.id,
+                    "location_id": self.line.location_id.id,
+                    "location_dest_id": self.line.location_dest_id.id,
+                    "quantity": 1,
+                    "wms_mark_picking_id": self.picking.id,
+                }
+            )
+        self.env.invalidate_all()
+        self.assertEqual(self.line.move_id.move_line_ids, before)
 
-    def test_the_manager_arming_a_finished_line_notes_it_on_the_transfer(self):
-        """Le responsable passe sur le type de la sortie armée un bon dont une
-        ligne est « terminée » et une autre « scannée » : la note de fin sans
-        scan est posée au bon pour la première seule, à son nom (relecture 32,
-        décision du lead du 04/11/2026)."""
-        line = self._marked_unarmed_line()
-        picking = line.picking_id
-        scanned = line.copy({"quantity": 1, "qty_picked": 1})
-        scanned.sudo().barcode_scanned = True
-        before = picking.message_ids
-        picking.with_user(self.manager).picking_type_id = self.picking.picking_type_id
-        # Filtré sur l'article et la ligne, jamais sur le texte de la note, qui
-        # suit la langue du responsable.
-        notes = (picking.message_ids - before).filtered(
-            lambda message: line.product_id.display_name in str(message.body)
-        )
-        self.assertEqual(len(notes), 1)
-        self.assertIn(self.manager.name, str(notes.body))
-        self.assertIn(str(line.qty_picked), str(notes.body))
+    def test_a_mark_taken_unarmed_does_not_count_once_armed(self):
+        """Une ligne « terminée » ou « scannée » sur un bon non armé, puis le
+        bon passé par le cariste sur le type de la sortie armée : l'armement
+        n'est plus refusé, la ligne reste à scanner à la validation
+        (relectures 18 et 29, tâche 462)."""
+        armed_type = self.picking.picking_type_id
+        for forced in (True, False):
+            with self.subTest(forced=forced):
+                line = self._marked_unarmed_line(mark=forced)
+                if not forced:
+                    line.qty_picked = line.quantity
+                    line.sudo().barcode_scanned = True
+                self.assertFalse(line.wms_mark_picking_id)
+                picking = line.picking_id
+                picking.with_user(self.cariste).picking_type_id = armed_type
+                self.assertEqual(picking.picking_type_id, armed_type)
+                self._assert_refused_at_validation(picking, line)
 
-    def test_arming_an_operation_type_notes_its_finished_lines(self):
-        """Le responsable arme le type de sortie lui-même : sur chaque bon
-        ouvert du type, la note de fin sans scan est posée pour la ligne
-        « terminée » non scannée, pas pour celle scannée puis « terminée »
-        (relecture 34, décision du lead du 04/11/2026)."""
+    def _done_while_unarmed(self):
+        """La ligne de la sortie « terminée » pendant que son type n'est pas
+        armé, puis le type armé à nouveau : la marque n'y vaut pas."""
         picking_type = self.picking.picking_type_id
         picking_type.sudo().wms_scan_required = False
         self.line.qty_picked = self.line.quantity
         self.line.sudo().barcode_scan_state = "done_forced"
-        scanned = self.line.copy({"quantity": 1, "qty_picked": 1})
-        scanned.sudo().write({"barcode_scanned": True, "barcode_scan_state": "done_forced"})
-        before = self.picking.message_ids
-        picking_type.with_user(self.manager).wms_scan_required = True
-        # Filtré sur l'article et la ligne, jamais sur le texte de la note.
-        notes = (self.picking.message_ids - before).filtered(
-            lambda message: self.line.product_id.display_name in str(message.body)
-        )
-        self.assertEqual(len(notes), 1)
-        self.assertIn(self.manager.name, str(notes.body))
-        self.assertIn(str(self.line.qty_picked), str(notes.body))
+        picking_type.sudo().wms_scan_required = True
+        self.assertFalse(self.line.wms_mark_picking_id)
 
-    def test_arming_a_type_whose_line_sits_elsewhere_is_refused(self):
-        """Type non armé : une ligne du mouvement de A posée sur un bon interne
-        B. Le responsable arme le type de A : refusé, la ligne et les deux bons
-        nommés, le type reste non armé (relecture 35, décision du lead du
-        04/11/2026)."""
+    def test_done_over_a_mark_taken_unarmed_follows_the_manager_rule(self):
+        """« terminée » sur une ligne dont la marque ne vaut pas sur la sortie
+        armée : refusée au cariste, rien ne change ; le responsable la finit,
+        notée au bon, et la marque vaut alors (relecture codex de la tâche
+        462)."""
+        self._done_while_unarmed()
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            self._done_card(self.cariste).action_todo_next()
+        self.assertFalse(self.line.wms_mark_picking_id)
+        self.assertIn(self.line, self._pending(self.picking))
+        notes = len(self.picking.message_ids)
+        self._done_card(self.manager).action_todo_next()
+        self.assertEqual(self.line.wms_mark_picking_id, self.picking)
+        self.assertNotIn(self.line, self._pending(self.picking))
+        self.assertGreater(len(self.picking.message_ids), notes)
+
+    def test_a_mark_changed_while_unarmed_does_not_count_once_rearmed(self):
+        """Ligne scannée sur la sortie armée ; le type désarmé, le cariste
+        monte la quantité prélevée : la marque reste, mais perd son bon ; le
+        type armé à nouveau, la ligne est à scanner (relecture codex de la
+        tâche 462)."""
+        self._scan_on_screen(self.line)
         picking_type = self.picking.picking_type_id
         picking_type.sudo().wms_scan_required = False
-        elsewhere = self._marked_unarmed_line(mark=False).picking_id
-        self.line.sudo().picking_id = elsewhere
-        with self.assertRaisesRegex(AccessError, elsewhere.name):
-            picking_type.with_user(self.manager).wms_scan_required = True
-        self.env.invalidate_all()
-        self.assertFalse(picking_type.wms_scan_required)
-        # La société qui devient 3PL arme ses types sous sudo : même refus.
+        self.line.with_user(self.cariste).qty_picked = self.line.quantity + 1
+        self.assertTrue(self.line.barcode_scanned)
+        self.assertFalse(self.line.wms_mark_picking_id)
+        picking_type.sudo().wms_scan_required = True
+        self._assert_refused_at_validation(self.picking, self.line)
+
+    def test_the_daily_report_names_an_exit_finished_unarmed(self):
+        """Le relevé quotidien nomme la sortie en retard dont la seule ligne
+        est « terminée » hors de la règle armée (relecture codex de la tâche
+        462)."""
+        self._done_while_unarmed()
+        self.picking.sudo().scheduled_date = fields.Datetime.subtract(
+            fields.Datetime.now(), days=1
+        )
+        self.assertIn(self.picking, self.env["stock.picking"]._wms_unscanned_pickings())
+
+    def test_arming_a_type_leaves_marks_taken_before_pending(self):
+        """Type non armé : une ligne « terminée » sur sa sortie. Le responsable
+        arme le type, puis la société redevient 3PL : rien n'est refusé, la
+        ligne reste à scanner à la validation (relectures 34 à 38, tâche
+        462)."""
+        picking_type = self.picking.picking_type_id
+        picking_type.sudo().wms_scan_required = False
+        self.line.qty_picked = self.line.quantity
+        self.line.sudo().barcode_scan_state = "done_forced"
+        self.assertFalse(self.line.wms_mark_picking_id)
+        picking_type.with_user(self.manager).wms_scan_required = True
+        self._assert_refused_at_validation(self.picking, self.line)
         company = self.picking.company_id
         company.sudo().wms_3pl = False
-        with self.assertRaisesRegex(AccessError, elsewhere.name):
-            company.sudo().wms_3pl = True
-        self.env.invalidate_all()
-        self.assertFalse(picking_type.wms_scan_required)
-        # Type déjà coché hors 3PL, puis la société devient 3PL : même refus
-        # (relecture 36, décision du lead du 04/11/2026).
-        picking_type.sudo().wms_scan_required = True
-        self.assertFalse(picking_type._wms_scan_enforced())
-        with self.assertRaisesRegex(AccessError, elsewhere.name):
-            company.sudo().wms_3pl = True
-        self.env.invalidate_all()
-        self.assertFalse(picking_type._wms_scan_enforced())
-
-    def test_a_ticked_type_turned_outgoing_gets_the_check(self):
-        """Un type coché, interne, devient de sortie : il s'arme, le contrôle
-        de placement refuse la ligne posée ailleurs (relecture 38, décision du
-        lead du 04/11/2026)."""
-        # L'autre bon se prépare sur le type de sortie, avant qu'il passe
-        # interne : sa demande n'en trouverait plus le type, et le bon resterait
-        # sans ligne réservée.
-        elsewhere = self._marked_unarmed_line(mark=False).picking_id
-        self.assertTrue(elsewhere)
-        picking_type = self.picking.picking_type_id
-        picking_type.sudo().write({"code": "internal"})
-        picking_type.sudo().wms_scan_required = True
-        self.assertFalse(picking_type.code == "outgoing")
-        self.line.sudo().picking_id = elsewhere
-        with self.assertRaisesRegex(AccessError, elsewhere.name):
-            picking_type.with_user(self.manager).code = "outgoing"
-        self.env.invalidate_all()
-        self.assertEqual(picking_type.code, "internal")
-
-    def test_a_forged_arming_context_still_gets_the_check(self):
-        """Le drapeau de l'écriture de la société, envoyé à ``True`` par un
-        client, ne dispense pas l'armement du type de son contrôle (relecture
-        37, décision du lead du 04/11/2026)."""
-        picking_type = self.picking.picking_type_id
-        picking_type.sudo().wms_scan_required = False
-        elsewhere = self._marked_unarmed_line(mark=False).picking_id
-        self.line.sudo().picking_id = elsewhere
-        forged = picking_type.with_user(self.manager).with_context(
-            wms_scan_arming_judged=True
-        )
-        with self.assertRaisesRegex(AccessError, elsewhere.name):
-            forged.wms_scan_required = True
-
-    def test_arming_a_transfer_with_a_scanned_line_is_for_the_manager(self):
-        """Une ligne « scannée » sur un bon non armé : sa marque a pu changer
-        de palette ou de quantité depuis, hors de la règle armée ; passer le
-        bon sur le type de la sortie armée est au responsable (relecture 29,
-        décision du lead du 04/11/2026)."""
-        line = self._marked_unarmed_line(mark=False)
-        line.qty_picked = line.quantity
-        line.sudo().barcode_scanned = True
-        picking = line.picking_id
-        armed_type = self.picking.picking_type_id
-        with self.assertRaises(AccessError):
-            picking.with_user(self.cariste).picking_type_id = armed_type
-        self.env.invalidate_all()
-        self.assertNotEqual(picking.picking_type_id, armed_type)
-        picking.with_user(self.manager).picking_type_id = armed_type
-        self.assertEqual(picking.picking_type_id, armed_type)
+        company.sudo().wms_3pl = True
+        self.assertTrue(picking_type._wms_scan_enforced())
+        self._assert_refused_at_validation(self.picking, self.line)
 
     def test_a_marked_line_moved_onto_an_armed_exit_loses_its_mark(self):
         """Une ligne « terminée » sur un bon non armé, rattachée par le
@@ -1112,14 +1131,15 @@ class TestScanMarkRights(OutboundRequestCase):
         )
         self.assertFalse(self.line.barcode_scanned)
 
-    def test_a_scanned_move_leaving_its_exit_loses_the_mark(self):
+    def test_a_scanned_move_leaving_its_exit_is_pending_elsewhere(self):
         """Le mouvement scanné de la sortie armée, passé par le cariste sur un
-        bon non armé : ses lignes perdent la marque (relecture 22)."""
-        self.line.qty_picked = self.line.quantity
-        self.line.sudo().barcode_scanned = True
+        bon non armé, puis ce bon armé : la marque, prise sur la sortie, ne
+        vaut pas sur l'autre bon (relecture 22, tâche 462)."""
+        self._scan_on_screen(self.line)
         other = self._marked_unarmed_line(mark=False).picking_id
         self.line.move_id.with_user(self.cariste).write({"picking_id": other.id})
-        self.assertFalse(self.line.barcode_scanned)
+        other.with_user(self.cariste).picking_type_id = self.picking.picking_type_id
+        self._assert_refused_at_validation(other, self.line)
 
     def test_odoo_merge_in_the_same_transfer_keeps_the_mark(self):
         """La fusion d'Odoo rattache la ligne scannée au mouvement du même
@@ -1132,108 +1152,122 @@ class TestScanMarkRights(OutboundRequestCase):
         self.assertEqual(line.move_id, self.line.move_id)
         self.assertTrue(line.barcode_scanned)
 
-    def test_a_move_with_marked_lines_cannot_move_onto_an_armed_exit(self):
-        """Le mouvement de la ligne « terminée », passé par le cariste sur la
-        sortie armée : refusé, rien ne reste."""
+    def test_a_scanned_line_left_by_its_move_does_not_hide_the_others(self):
+        """Sortie armée à deux mouvements : la ligne scannée de l'un reste sur
+        la sortie quand le cariste passe son mouvement sur un autre bon.
+        Aucun mouvement de la sortie n'est alors prélevé, Odoo les prélèverait
+        tous : la validation refuse la ligne non scannée de l'autre
+        (relecture codex de la tâche 462)."""
+        product = self._make_product("Article F 462", "PF-462")
+        self._make_pallet(product, 50, owner=self.alpha, name="F462")
+        request = self._make_request()
+        self._import(
+            request,
+            [
+                list(HEADER),
+                ["REF-A", "PA-082", "Article A", 10, "carton", "", "", ""],
+                ["REF-F", "PF-462", "Article F", 10, "carton", "", "", ""],
+            ],
+        )
+        picking = request.action_generate_picking()
+        picking.action_assign()
+        self.assertEqual(len(picking.move_ids), 2)
+        scanned, other = picking.move_ids[0], picking.move_ids[1]
+        self._scan_on_screen(scanned.move_line_ids[:1])
+        elsewhere = self._marked_unarmed_line(mark=False).picking_id
+        scanned.with_user(self.cariste).write({"picking_id": elsewhere.id})
+        self.assertFalse(any(picking.move_ids.mapped("picked")))
+        self._assert_refused_at_validation(picking, other.move_line_ids[:1])
+
+    def test_a_move_with_marked_lines_moved_onto_an_armed_exit_is_pending(self):
+        """Le mouvement de la ligne « terminée » d'un bon non armé, passé par
+        le cariste sur la sortie armée : rien n'est refusé, la ligne reste à
+        scanner à la validation de la sortie (tâche 462)."""
         line = self._marked_unarmed_line()
-        move = line.move_id
-        home = move.picking_id
-        with self.assertRaises(AccessError):
-            move.with_user(self.cariste).write({"picking_id": self.picking.id})
-        self.env.invalidate_all()
-        self.assertEqual(move.picking_id, home)
+        line.move_id.with_user(self.cariste).write({"picking_id": self.picking.id})
+        self._assert_refused_at_validation(self.picking, line)
 
-    def test_a_line_of_an_armed_exit_stays_on_its_transfer(self):
-        """Une ligne du mouvement d'une sortie armée reste sur le bon de ce
-        mouvement : la passer seule sur un autre bon est refusé au cariste,
-        rien ne reste (relecture 15, décision du lead du 04/11/2026)."""
+    def test_a_scanned_line_moved_off_its_exit_is_pending(self):
+        """Une ligne scannée de la sortie armée, passée seule par le cariste
+        sur un autre bon : rien n'est refusé, la validation de la sortie la
+        refuse (relecture 15, tâche 462)."""
+        self._scan_on_screen(self.line)
         other = self._marked_unarmed_line().picking_id
-        with self.assertRaises(AccessError):
-            self.line.with_user(self.cariste).write({"picking_id": other.id})
-        self.env.invalidate_all()
-        self.assertEqual(self.line.picking_id, self.picking)
+        self.line.with_user(self.cariste).write({"picking_id": other.id})
+        self._assert_refused_at_validation(self.picking, self.line)
 
-    def test_a_line_created_off_its_move_transfer_is_refused(self):
+    def test_a_line_created_off_its_move_transfer_is_pending(self):
         """Le cariste crée une ligne du mouvement de la sortie armée posée sur
-        un bon non armé, où une carte la terminerait sans responsable :
-        refusé, rien ne reste (relecture 17, décision du lead du
-        04/11/2026)."""
+        un bon non armé, où une carte la termine sans responsable : rien n'est
+        refusé, la marque prise là ne vaut pas à la validation de la sortie
+        (relecture 17, tâche 462)."""
         other = self._marked_unarmed_line(mark=False).picking_id
-        before = self.line.move_id.move_line_ids
-        with self.assertRaises(AccessError):
-            self.env["stock.move.line"].with_user(self.cariste).create(
-                {
-                    "move_id": self.line.move_id.id,
-                    "picking_id": other.id,
-                    "product_id": self.line.product_id.id,
-                    "uom_id": self.line.uom_id.id,
-                    "location_id": self.line.location_id.id,
-                    "location_dest_id": self.line.location_dest_id.id,
-                    "quantity": 1,
-                }
-            )
-        self.env.invalidate_all()
-        self.assertEqual(self.line.move_id.move_line_ids, before)
+        line = self.env["stock.move.line"].with_user(self.cariste).create(
+            {
+                "move_id": self.line.move_id.id,
+                "picking_id": other.id,
+                "product_id": self.line.product_id.id,
+                "uom_id": self.line.uom_id.id,
+                "location_id": self.line.location_id.id,
+                "location_dest_id": self.line.location_dest_id.id,
+                "quantity": 1,
+            }
+        )
+        line.qty_picked = 1
+        line.sudo().barcode_scan_state = "done_forced"
+        self.assertFalse(line.wms_mark_picking_id)
+        self._assert_refused_at_validation(self.picking, line)
 
-    def test_a_move_with_lines_cannot_move_onto_an_armed_exit(self):
-        """Un mouvement sans marque passé par le cariste d'un bon non armé sur
-        la sortie armée laisserait ses lignes sur l'ancien bon, où une carte
-        les terminerait sans responsable : refusé, rien ne reste (relecture
-        16, décision du lead du 04/11/2026)."""
+    def test_a_move_moved_onto_an_armed_exit_leaves_its_lines_pending(self):
+        """Un mouvement passé par le cariste d'un bon non armé sur la sortie
+        armée laisse ses lignes sur l'ancien bon, où une carte les termine
+        sans responsable : la validation de la sortie les refuse (relecture
+        16, tâche 462)."""
         line = self._marked_unarmed_line(mark=False)
-        home = line.move_id.picking_id
-        with self.assertRaises(AccessError):
-            line.move_id.with_user(self.cariste).write({"picking_id": self.picking.id})
-        self.env.invalidate_all()
-        self.assertEqual(line.move_id.picking_id, home)
+        line.move_id.with_user(self.cariste).write({"picking_id": self.picking.id})
+        line.qty_picked = line.quantity
+        line.sudo().barcode_scan_state = "done_forced"
+        self.assertNotEqual(line.picking_id, self.picking)
+        self._assert_refused_at_validation(self.picking, line)
 
     def test_a_forged_backorder_link_does_not_carry_a_mark(self):
         """Le cariste veut poser sur la sortie armée un lien de reliquat vers un
-        bon non armé, pour y passer le mouvement aux lignes marquées : le lien
-        ne se pose pas à la main (``wms_outbound_request``), et le mouvement
-        reste sur son bon (relecture 15)."""
+        bon non armé, pour y faire valoir les lignes marquées : le lien ne se
+        pose pas à la main (``wms_outbound_request``), et le mouvement passé
+        sur la sortie y reste à scanner (relecture 15, tâche 462)."""
         line = self._marked_unarmed_line()
         home = line.move_id.picking_id
         with self.assertRaisesRegex(UserError, "never by hand"):
             self.picking.with_user(self.cariste).backorder_id = home
-        with self.assertRaises(AccessError):
-            line.move_id.with_user(self.cariste).write({"picking_id": self.picking.id})
-        self.env.invalidate_all()
-        self.assertEqual(line.move_id.picking_id, home)
+        line.move_id.with_user(self.cariste).write({"picking_id": self.picking.id})
+        self._assert_refused_at_validation(self.picking, line)
 
-    def test_arming_a_transfer_whose_line_sits_elsewhere_is_refused(self):
-        """Deux bons non armés : une ligne du mouvement de A posée sur B. Armer A
-        en ferait une ligne de sortie armée « terminée » sur l'écran non armé
-        de B : l'invariant tient dès l'armement, le refus nomme la ligne et les
-        deux bons, au responsable aussi (relecture 30, décision du lead du
-        04/11/2026)."""
+    def test_arming_a_transfer_whose_line_sits_elsewhere_leaves_it_pending(self):
+        """Deux bons non armés : une ligne du mouvement de A posée sur B, où
+        une carte la termine. A passé par le cariste sur le type de la sortie
+        armée : rien n'est refusé, la ligne reste à scanner à la validation de
+        A (relecture 30, tâche 462)."""
         line = self._marked_unarmed_line(mark=False)
         home = line.picking_id
         elsewhere = self._marked_unarmed_line(mark=False).picking_id
         line.sudo().picking_id = elsewhere
-        armed_type = self.picking.picking_type_id
-        before = home.picking_type_id
-        for user in (self.cariste, self.manager):
-            with self.assertRaisesRegex(AccessError, elsewhere.name):
-                home.with_user(user).picking_type_id = armed_type
-            self.env.invalidate_all()
-            self.assertEqual(home.picking_type_id, before)
+        line.qty_picked = line.quantity
+        line.sudo().barcode_scan_state = "done_forced"
+        home.with_user(self.cariste).picking_type_id = self.picking.picking_type_id
+        self._assert_refused_at_validation(home, line)
 
-    def test_a_finished_move_cannot_reach_a_backorder_armed_since(self):
+    def test_a_finished_move_on_a_backorder_armed_since_is_pending(self):
         """Le reliquat vide d'un bon non armé, passé par le cariste sur le type
-        de la sortie armée : le mouvement « terminé » du bon d'origine n'y
-        passe pas, sa ligne resterait « terminée » sans responsable sur le bon
-        non armé (relecture 31, décision du lead du 04/11/2026)."""
+        de la sortie armée, puis le mouvement « terminé » du bon d'origine
+        passé sur ce reliquat : la marque, prise hors de la règle armée, n'y
+        vaut pas (relecture 31, tâche 462)."""
         line = self._marked_unarmed_line()
         home = line.picking_id
-        cariste_home = home.with_user(self.cariste)
-        backorder = cariste_home._create_backorder_picking()
+        backorder = home.with_user(self.cariste)._create_backorder_picking()
         self.assertEqual(backorder.backorder_id, home)
         backorder.picking_type_id = self.picking.picking_type_id
-        with self.assertRaises(AccessError):
-            line.move_id.with_user(self.cariste).write({"picking_id": backorder.id})
-        self.env.invalidate_all()
-        self.assertEqual(line.move_id.picking_id, home)
+        line.move_id.with_user(self.cariste).write({"picking_id": backorder.id})
+        self._assert_refused_at_validation(backorder, line)
 
     def test_a_finished_line_moved_to_a_backorder_armed_since_loses_the_mark(self):
         """La ligne « terminée » d'un bon non armé, passée seule sur un
@@ -1259,6 +1293,38 @@ class TestScanMarkRights(OutboundRequestCase):
         self.assertEqual(backorder.backorder_id, self.picking)
         self.assertEqual(other.move_line_ids.picking_id, backorder)
         self.assertTrue(other.move_line_ids.barcode_scanned)
+        # La marque, prise sur la sortie, vaut sur son reliquat (tâche 462).
+        self.assertEqual(other.move_line_ids.wms_mark_picking_id, self.picking)
+        self.assertFalse(self._pending(backorder) & other.move_line_ids)
+
+    def test_migration_gives_open_armed_marks_their_transfer(self):
+        """La migration 20.0.2.7.0 pose le bon de la marque sur les lignes
+        marquées des sorties armées ouvertes ; une ligne marquée d'un bon non
+        armé, ou d'un bon annulé, reste sans bon (tâche 462)."""
+        self._scan_on_screen(self.line)
+        unarmed = self._marked_unarmed_line()
+        cancelled = self._marked_unarmed_line(mark=False)
+        cancelled.picking_id.picking_type_id = self.picking.picking_type_id
+        self._scan_on_screen(cancelled)
+        lines = self.line | unarmed | cancelled
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE stock_picking SET state = 'cancel' WHERE id = %s",
+            [cancelled.picking_id.id],
+        )
+        self.env.cr.execute(
+            "UPDATE stock_move_line SET wms_mark_picking_id = NULL WHERE id IN %s",
+            [tuple(lines.ids)],
+        )
+        self.env.invalidate_all()
+        spec = importlib.util.spec_from_file_location("wms_scan_enforce_mig_2_7", MIGRATION)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.migrate(self.env.cr, "20.0.2.6.5")
+        self.env.invalidate_all()
+        self.assertEqual(self.line.wms_mark_picking_id, self.picking)
+        self.assertFalse(unarmed.wms_mark_picking_id)
+        self.assertFalse(cancelled.wms_mark_picking_id)
 
     def test_stock_user_may_clear_a_scan_mark(self):
         self.line.write({"barcode_scanned": True})

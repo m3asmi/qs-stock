@@ -436,6 +436,33 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))
         self.assertEqual(picking.message_ids, before)
 
+    def test_force_without_a_read_pallet_over_a_mark_taken_unarmed(self):
+        """Lignes marquées « scannées » pendant que le type n'était pas armé,
+        puis le type armé : « Forcer » sans palette lue reste au responsable,
+        la marque prise hors de la règle armée n'en dispense pas (relecture
+        codex de la tâche 462)."""
+        picking = self._partial_exit()
+        picking_type = picking.picking_type_id
+        picking_type.sudo().wms_scan_required = False
+        picking.move_line_ids.sudo().barcode_scanned = True
+        picking_type.sudo().wms_scan_required = True
+        self.assertFalse(picking.move_line_ids.wms_mark_picking_id)
+        action = picking.with_user(self.picker).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+        screen.product_id = picking.move_ids.product_id[:1]
+        screen.location_id = picking.move_line_ids[:1].location_id
+        screen.lot_id = self.lot
+        screen.product_qty = 10
+        self.assertFalse(screen.package_id)
+        with self.assertRaisesRegex(UserError, "stock manager"):
+            screen.action_force_done()
+        self.env.invalidate_all()
+        self.assertFalse(picking.move_line_ids.wms_mark_picking_id)
+
     def test_a_caught_force_refusal_keeps_no_scan(self):
         """Un appelant serveur qui attrape le refus de « Forcer » ne garde pas
         le scan de P : ``assertRaises`` ouvre son propre point de sauvegarde,

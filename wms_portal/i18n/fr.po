@@ -207,3 +207,13 @@ msgstr "Stock à la date du"
 #: model_terms:ir.ui.view,arch_db:wms_portal.portal_my_stock
 msgid "View History / Download"
 msgstr "Voir l'historique / Télécharger"
+
+#. module: wms_portal
+#: model:portal.entry,name:portal_discuss.portal_entry_discuss
+msgid "Discuss"
+msgstr "Discussion"
+
+#. module: wms_portal
+#: model:portal.entry,description:portal_discuss.portal_entry_discuss
+msgid "Access your conversations"
+msgstr "Accédez à vos conversations"

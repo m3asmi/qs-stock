@@ -42,3 +42,4 @@ from . import test_service_event_chatter  # noqa: F401
 from . import test_analysis_views  # noqa: F401
 from . import test_month_end_display  # noqa: F401
 from . import test_company_field_labels  # noqa: F401
+from . import test_profile_refusals  # noqa: F401

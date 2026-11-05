@@ -1261,11 +1261,14 @@ class WizStockBarcodesReadPicking(models.TransientModel):
 
     def _get_candidate_line_domain(self):
         domain = super()._get_candidate_line_domain()
-        if self.picking_type_code == "outgoing":
+        if self.picking_type_code in ("outgoing", "incoming"):
             # Odoo pose la palette en destination de la ligne réservée quand
-            # la réservation la prend entière : une ligne pas encore scannée se
-            # reprend quelle que soit sa destination ; une ligne scannée garde
-            # le colis où le magasinier l'a mise.
+            # la réservation la prend entière ; à la réception, la ligne en
+            # attente n'a pas encore de palette, et la palette scannée la
+            # laissait de côté pour en créer une autre (recette MKZ W.1 du
+            # 5 novembre 2026 : 160 pour une demande de 80). Une ligne pas
+            # encore scannée se reprend quelle que soit sa destination ; une
+            # ligne scannée garde le colis où le magasinier l'a mise.
             domain = [
                 leaf for leaf in domain if leaf[0] != "result_package_id"
             ] + [

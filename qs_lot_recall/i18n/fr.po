@@ -1060,6 +1060,7 @@ msgstr ""
 "son ouverture et sa clôture."
 
 #. module: qs_lot_recall
+#. odoo-python
 #: code:addons/qs_lot_recall/wizard/qs_lot_recall_exposure.py:0
 msgid "The results of a search are written by the search only."
 msgstr "Les résultats d'une recherche ne sont écrits que par la recherche."

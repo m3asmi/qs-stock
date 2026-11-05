@@ -436,3 +436,43 @@ $wms-scan-muted: #4a5058; // texte secondaire : 7,6:1 sur le gris clair
         }
     }
 }
+
+// Un seul mouvement en attente (revue du 4 novembre 2026, 360 px) : la carte
+// « à faire » en montre déjà la quantité, la liste n'en garde que l'article et
+// ses boutons (modifier, « + N »). L'article reste : rien ne prouve que les deux
+// cartes parlent du même mouvement (le « Précédent » de la carte « à faire »
+// peut ouvrir un autre). Aucun bouton ne disparaît ; avec plusieurs mouvements,
+// ou sans carte « à faire » (hors mode guidé), rien ne change.
+.o_form_view:has([name="todo_line_display_ids"] .o_kanban_record:not(.o_kanban_ghost))
+    [name="pending_move_ids"] {
+    // Les cases vides du kanban portent aussi la classe « o_kanban_record ».
+    .o_kanban_record:nth-child(1 of :not(.o_kanban_ghost)):nth-last-child(1 of :not(.o_kanban_ghost)) {
+        .indent {
+            display: none !important;
+        }
+    }
+}
+
+// Le cadre blanc vide sous l'en-tête (revue du 4 novembre 2026, 360 px) : la
+// liste des transferts candidats d'OCA dessine sa carte même quand le texte de
+// la note est masqué (contexte « hide_note ») : un cadre vide. Sans texte, on ne
+// l'affiche pas ; avec un texte, rien ne change.
+.o_form_view [name="candidate_picking_ids"]:not(:has(.oe_kanban_details .fw-bold:not(:empty))) {
+    display: none;
+}
+
+// L'avertissement de palette (revue du 4 novembre 2026, 360 px) : l'intitulé
+// du motif se lit à la taille du texte de l'alerte, comme les lignes qui
+// l'entourent, et sans le « ? » seul de l'aide du champ : le champ dit déjà,
+// en indication, ce qu'on attend de lui.
+.wms_swap_alert {
+    .o_form_label {
+        font-size: inherit;
+        font-weight: normal;
+        margin-bottom: 0;
+
+        sup {
+            display: none;
+        }
+    }
+}

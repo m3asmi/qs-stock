@@ -632,6 +632,14 @@ class TestInventoryVariance(InventoryVarianceCommon):
         self.assertEqual((counted | uncounted).mapped("quantity"), [100.0, 100.0])
         self.assertTrue(counted.inventory_quantity_set)
         self.assertEqual(campaign.state, "in_progress")
+        # A count with no counter (a line counted before the module recorded
+        # counters, as an upgrade leaves it) is refused too.
+        self._count(uncounted, 90, self.counter)
+        uncounted.sudo().qs_counter_id = False
+        self.assertTrue(uncounted.inventory_quantity_set)
+        with self.assertRaisesRegex(UserError, "has no count entered"):
+            self._apply(uncounted, self.validator)
+        self.assertEqual(uncounted.quantity, 100.0)
 
     def test_recount_confirmed_only_on_a_line_waiting_for_one(self):
         """Confirming a recount on a line within the threshold is refused and

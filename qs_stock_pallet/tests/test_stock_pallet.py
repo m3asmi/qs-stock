@@ -626,9 +626,11 @@ class TestStockPallet(BaseCommon):
 
     def test_palletize_without_packages_per_pallet_refused(self):
         picking = self._receipt_in_cartons(2)
-        self._assert_palletize_refused(
-            picking, "number of packages per pallet", packages_per_pallet=0
-        )
+        for size in (0, -1):
+            with self.subTest(size=size):
+                self._assert_palletize_refused(
+                    picking, "number of packages per pallet", packages_per_pallet=size
+                )
 
     def test_palletize_packages_when_there_is_none_refused(self):
         self._assert_palletize_refused(self._receipt(self.product, 2), "no package to palletize")

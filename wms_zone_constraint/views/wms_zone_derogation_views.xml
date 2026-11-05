@@ -5,7 +5,10 @@
         <field name="name">wms.zone.derogation.list</field>
         <field name="model">wms.zone.derogation</field>
         <field name="arch" type="xml">
-            <list string="Dérogations sanitaires" default_order="derogation_datetime desc">
+            <!-- Une dérogation se crée par l'assistant seul : depuis la fiche,
+                 demandeur et horodatage restent vides et rien ne s'enregistre. -->
+            <list string="Dérogations sanitaires" default_order="derogation_datetime desc"
+                  create="0">
                 <field name="pallet_ref"/>
                 <field name="product_id"/>
                 <field name="location_id"/>
@@ -26,7 +29,7 @@
         <field name="name">wms.zone.derogation.form</field>
         <field name="model">wms.zone.derogation</field>
         <field name="arch" type="xml">
-            <form string="Dérogation sanitaire">
+            <form string="Dérogation sanitaire" create="0">
                 <header>
                     <button name="action_confirm" type="object" string="Confirmer (deux mains)"
                             class="oe_highlight" invisible="state != 'draft'"/>

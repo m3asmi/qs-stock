@@ -239,6 +239,35 @@ class TestZoneDerogationFlow(TestZoneDerogationBase):
                 }
             )
 
+    def test_refusals_name_the_group_by_its_label(self):
+        """Un refus nomme le groupe par son libellé, lu sur le groupe, jamais
+        par son nom technique (rejeu MKZ B.5 du 04/11/2026)."""
+        request = self.env.ref("wms_security.group_derogation_request")
+        authorize = self.env.ref("wms_security.group_derogation_authorize")
+        with self.assertRaises(AccessError) as created:
+            self.env(user=self.user_no_group)["wms.zone.derogation"].create(
+                {
+                    "product_id": self.product_fish.id,
+                    "location_id": self.loc_zone_produce.id,
+                    "justification": "Tentative sans profil autorisé.",
+                }
+            )
+        pending = self.env(user=self.user_request_only)["wms.zone.derogation"].create(
+            {
+                "product_id": self.product_fish.id,
+                "location_id": self.loc_zone_produce.id,
+                "justification": "Demande à confirmer par un autre profil.",
+            }
+        )
+        with self.assertRaises(AccessError) as confirmed:
+            pending.with_user(self.user_finance).action_confirm()
+        created_text = str(created.exception)
+        self.assertIn(request.name, created_text)
+        self.assertIn(authorize.name, created_text)
+        self.assertIn(authorize.name, str(confirmed.exception))
+        for text in (created_text, str(confirmed.exception)):
+            self.assertNotIn("group_derogation", text)
+
     def test_10_flow010_authorized_user_creates_active_derogation_and_move_passes(self):
         env_auth = self.env(user=self.user_authorize)
         derog = env_auth["wms.zone.derogation"].create(

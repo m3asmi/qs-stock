@@ -84,15 +84,23 @@ class ResCompany(models.Model):
         if not prefix:
             return False
         serial_length = SSCC_LENGTH - 2 - len(prefix)
-        serial = self._qs_sscc_sequence().next_by_id()
+        sequence = self._qs_sscc_sequence()
+        # A standard sequence draws outside the transaction: a refusal after the draw would
+        # still spend the number. The check after the draw stays for two pallets named at once.
+        if len(str(sequence.number_next_actual)) > serial_length:
+            self._qs_raise_sscc_exhausted()
+        serial = sequence.next_by_id()
         if len(serial) > serial_length:
-            raise UserError(
-                self.env._(
-                    "The SSCC serial numbers of %(company)s are exhausted for the GS1 "
-                    "company prefix %(prefix)s.",
-                    company=self.name,
-                    prefix=prefix,
-                )
-            )
+            self._qs_raise_sscc_exhausted()
         body = "%d%s%s" % (self.qs_sscc_extension_digit, prefix, serial.zfill(serial_length))
         return body + str(sscc_check_digit(body))
+
+    def _qs_raise_sscc_exhausted(self):
+        raise UserError(
+            self.env._(
+                "The SSCC serial numbers of %(company)s are exhausted for the GS1 "
+                "company prefix %(prefix)s.",
+                company=self.name,
+                prefix=self.qs_gs1_company_prefix,
+            )
+        )

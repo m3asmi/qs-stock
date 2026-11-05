@@ -163,6 +163,17 @@ class TestStockPallet(BaseCommon):
         self.assertFalse(carton.valid_sscc)
         self.assertFalse(carton.qs_sscc_company_id)
 
+    def test_exhausted_sscc_refused_without_drawing(self):
+        """Prefix A leaves 9 digits to the serial: from 10**9 on, a pallet is refused and the
+        sequence keeps its next number (a standard sequence is not rolled back)."""
+        sequence = self.company._qs_sscc_sequence()
+        sequence.number_next_actual = 10**9
+        packages = self.env["stock.package"].search_count([])
+        with self.assertRaisesRegex(UserError, "are exhausted for the GS1 company prefix"):
+            self.env["stock.package"].create({"package_type_id": self.pallet_type.id})
+        self.assertEqual(sequence.number_next_actual, 10**9)
+        self.assertEqual(self.env["stock.package"].search_count([]), packages)
+
     def test_duplicate_sscc_refused(self):
         first, second = self.env["stock.package"].create(
             [{"package_type_id": self.pallet_type.id} for _i in range(2)]

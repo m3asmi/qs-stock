@@ -1798,3 +1798,8 @@ msgstr "%(contract)s (%(client)s, %(month)s) : %(cause)s"
 #: code:addons/wms_3pl_billing/models/contract_contract.py:0
 msgid "Technical error; the server log gives the detail."
 msgstr "Erreur technique ; le journal du serveur en donne le détail."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_res_company__wms_insurance_rate
+msgid "Insurance Rate (contracts)"
+msgstr "Taux de couverture du risque (contrats)"

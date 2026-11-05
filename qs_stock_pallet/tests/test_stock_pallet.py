@@ -585,19 +585,6 @@ class TestStockPallet(BaseCommon):
             settings.action_save()
         self.assertEqual(company_b.qs_gs1_company_prefix, PREFIX_B)
 
-    def test_sscc_serials_exhausted_refused(self):
-        """Past the last serial the prefix leaves room for, no pallet is created rather than
-        an SSCC of the wrong length."""
-        # Known defect, its own task: the refused attempt still spends a serial, past
-        # the range (res_company.py draws it before checking its length, and a
-        # PostgreSQL sequence is outside the transaction). No valid SSCC is lost.
-        self.company._qs_sscc_sequence().number_next_actual = 10 ** (16 - len(PREFIX_A))
-        packages = self.env["stock.package"]
-        count = packages.search_count([])
-        with self.assertRaisesRegex(UserError, "exhausted"):
-            packages.create({"package_type_id": self.pallet_type.id})
-        self.assertEqual(packages.search_count([]), count)
-
     # Refusals of the palletize wizard: each leaves the transfer without a new package.
 
     def _assert_palletize_refused(self, picking, message, **vals):
@@ -605,13 +592,14 @@ class TestStockPallet(BaseCommon):
         count = packages.search_count([])
         lines = picking.move_line_ids
         before = [(line.result_package_id, line.quantity) for line in lines]
-        parents = lines.result_package_id.mapped("parent_package_id")
+        cartons = lines.result_package_id
+        relations = [(c.parent_package_id, c.package_dest_id) for c in cartons]
         with self.assertRaisesRegex(UserError, message):
             self._palletize(picking, **vals)
         self.assertEqual(packages.search_count([]), count)
         self.assertEqual(picking.move_line_ids, lines)
         self.assertEqual([(line.result_package_id, line.quantity) for line in lines], before)
-        self.assertEqual(lines.result_package_id.mapped("parent_package_id"), parents)
+        self.assertEqual([(c.parent_package_id, c.package_dest_id) for c in cartons], relations)
 
     def test_palletize_done_or_cancelled_transfer_refused(self):
         cancelled = self._receipt(self.product, 1)

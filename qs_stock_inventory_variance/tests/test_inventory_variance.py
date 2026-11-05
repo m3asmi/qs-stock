@@ -641,6 +641,7 @@ class TestInventoryVariance(InventoryVarianceCommon):
         with self.assertRaisesRegex(UserError, "has no count entered"):
             self._apply(uncounted, self.validator)
         self.assertEqual(uncounted.quantity, 100.0)
+        self.assertFalse(campaign.sudo().qs_variance_line_ids)
 
     def test_recount_confirmed_only_on_a_line_waiting_for_one(self):
         """Confirming a recount on a line within the threshold is refused and

@@ -100,7 +100,7 @@ class WmsInitialStockImportLine(models.Model):
         readonly=True,
         index=True,
     )
-    rejection_reason = fields.Text(readonly=True)
+    rejection_reason = fields.Text(string="Rejection Code", readonly=True)
     # Le motif tel que l'écran le montre : le préfixe enregistré, que lisent
     # les compteurs, devient son libellé dans la langue du lecteur.
     rejection_message = fields.Text(

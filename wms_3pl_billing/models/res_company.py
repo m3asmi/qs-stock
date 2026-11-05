@@ -14,5 +14,6 @@ class ResCompany(models.Model):
     # le contrat lisait celui qu'aucune vue n'affiche et facturait zéro.
     wms_insurance_rate = fields.Float(
         related="wms_taux_assurance",
+        string="Insurance Rate (contracts)",
         readonly=False,
     )

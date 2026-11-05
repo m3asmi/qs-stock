@@ -1278,6 +1278,19 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             ]
         return domain
 
+    def _update_stock_move_line(self, line, sml_vals):
+        # Une ligne de réception ne réserve aucun stock : elle prend la
+        # quantité scannée. Gardant toute la demande, la ligne remplie par la
+        # première palette restait à côté de celle de la palette suivante, et
+        # la réception dépassait sa demande.
+        if (
+            self.picking_type_code == "incoming"
+            and "qty_picked" in sml_vals
+            and line.move_id._should_bypass_reservation(line.location_id)
+        ):
+            sml_vals = dict(sml_vals, quantity=sml_vals["qty_picked"])
+        return super()._update_stock_move_line(line, sml_vals)
+
     def action_done(self):
         # La confirmation de l'écran pose la marque « scannée » des lignes
         # (``stock_barcodes`` : ``_process_stock_move_line``, ``done_forced``) :

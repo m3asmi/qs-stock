@@ -100,6 +100,31 @@ class TestStockCommitment(BaseCommon):
         self.assertEqual(set(commitment.line_ids.mapped("state")), {"draft"})
         self.assertEqual(commitment.line_ids.company_id, self.company)
 
+    def test_refuse_create_out_of_draft(self):
+        commitments = self.env["qs.stock.commitment"]
+        lines = self.env["qs.stock.commitment.line"]
+        draft = self._commitment()
+        commitments_before = commitments.search_count([])
+        lines_before = lines.search_count([])
+        env = self.env(user=self.committer)
+        for state in ("committed", "handed_over", "released", "cancelled"):
+            with self.subTest(state=state):
+                with self.assertRaisesRegex(UserError, "commitment is created in draft"):
+                    self._commitment(env=env, state=state)
+                with self.assertRaisesRegex(UserError, "commitment line is created in draft"):
+                    env["qs.stock.commitment.line"].create(
+                        {
+                            "commitment_id": draft.id,
+                            "product_id": self.product.id,
+                            "location_id": self.stock_loc.id,
+                            "quantity": 1,
+                            "state": state,
+                        }
+                    )
+                self.assertEqual(commitments.search_count([]), commitments_before)
+                self.assertEqual(lines.search_count([]), lines_before)
+        self.assertEqual(len(draft.line_ids), 2)
+
     # 2. constraints
 
     def test_refuse_zero_quantity(self):

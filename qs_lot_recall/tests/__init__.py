@@ -10,3 +10,4 @@ from . import test_alert_rights
 from . import test_notification_send
 from . import test_recall
 from . import test_recall_rights
+from . import test_code_translations

@@ -193,3 +193,23 @@ class TestReceptionMultiLotScan(OutboundRequestCase):
         self.assertEqual(first.qty_picked, 12)
         others = picking.move_ids - first
         self.assertFalse(others.move_line_ids.filtered("qty_picked"))
+
+    def test_scanned_pallets_fill_the_pending_line(self):
+        """Recette MKZ W.1 (05/11/2026) : entre les scans et la validation, la
+        réception affichait 160 pour une demande de 80 ; la ligne en attente
+        restait à côté des lignes scannées. Deux palettes d'un même lot
+        remplissent la demande sans la dépasser."""
+        picking, pallets = self._reception()
+        lot, qty = self.lots[0], LOT_CARTONS[0][1]
+        move = picking.move_ids.filtered(
+            lambda move: move.wms_announced_lot_id == lot
+        )
+        self.assertEqual(sum(move.move_line_ids.mapped("quantity")), qty)
+        self._scan_lot(picking, pallets[0], lot, 6)
+        self._scan_lot(picking, pallets[1], lot, 4)
+        self.assertEqual(move.qty_picked, qty)
+        self.assertEqual(
+            sum(move.move_line_ids.mapped("quantity")),
+            qty,
+            "les scans remplissent la ligne en attente, sans s'y ajouter",
+        )

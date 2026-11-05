@@ -310,7 +310,14 @@ class TestWmsQwebReports(TransactionCase):
         html, _mime = report._render_qweb_html(
             "wms_reports.report_wms_delivery_note", with_photo.ids
         )
-        self.assertIn('alt="photo"', html.decode())
+        html = html.decode()
+        self.assertIn('alt="photo"', html)
+        product_id = self.product_with_img.id
+        self.assertTrue(
+            f"/web/image/product.product/{product_id}/image_128" in html
+            or "data:image/png;base64," in html,
+            "the photo <img> does not point at the product image",
+        )
 
         without_photo = self._make_picking_with_move_line(product=self.product_no_img)
         html, _mime = report._render_qweb_html(

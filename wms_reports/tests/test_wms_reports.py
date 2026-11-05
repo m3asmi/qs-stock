@@ -18,6 +18,8 @@ Tests verify:
 """
 from datetime import date
 
+from lxml import html as lxml_html
+
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
@@ -301,6 +303,33 @@ class TestWmsQwebReports(TransactionCase):
             "wms_reports.report_wms_delivery_note", picking.ids
         )
         self.assertTrue(html, "BL render returned empty HTML — field crash likely")
+
+    def test_delivery_note_prints_the_product_photo(self):
+        """Guide C.7 : le bon de livraison porte la photo de chaque article
+        qui en a une ; sans photo, la case reste vide."""
+        report = self.env["ir.actions.report"]
+        with_photo = self._make_picking_with_move_line(product=self.product_with_img)
+        html, _mime = report._render_qweb_html(
+            "wms_reports.report_wms_delivery_note", with_photo.ids
+        )
+        # La source se lit sur l'image de la photo elle-même : le logo du
+        # propriétaire est aussi une image en data URI.
+        photos = lxml_html.fromstring(html).xpath("//img[@alt='photo']")
+        self.assertEqual(len(photos), 1)
+        src = photos[0].get("src")
+        product_url = f"/web/image/product.product/{self.product_with_img.id}/image_128"
+        data_prefix = "data:image/png;base64,"
+        self.assertTrue(
+            src == product_url
+            or (src.startswith(data_prefix) and len(src) > len(data_prefix)),
+            f"the photo <img> does not carry the product image: {src[:80]}",
+        )
+
+        without_photo = self._make_picking_with_move_line(product=self.product_no_img)
+        html, _mime = report._render_qweb_html(
+            "wms_reports.report_wms_delivery_note", without_photo.ids
+        )
+        self.assertNotIn('alt="photo"', html.decode())
 
     def test_delivery_note_shows_owner_logo(self):
         """Rendered BL HTML must contain <img for owner logo when partner has an image."""

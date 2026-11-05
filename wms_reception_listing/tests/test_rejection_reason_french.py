@@ -370,3 +370,17 @@ class TestRejectionReasonFrench(ReceptionListingCase):
         self.assertFalse(
             rejected.filtered(lambda row: row.client_ref == "CLI-3").rejection_detail
         )
+
+    def test_unrecognised_file_format_is_refused_in_french(self):
+        """Guide A.1 : un fichier ni .xlsx ni .csv est refusé, en français."""
+        self.env = self.env(context=dict(self.env.context, lang="fr_FR"))
+        Listing = self.env["wms.reception.listing"]
+        before = Listing.search_count([("owner_id", "=", self.owner.id)])
+        with self.assertRaisesRegex(
+            UserError,
+            r"Type de fichier non pris en charge : 'pdf'\. Attendu : \.xlsx ou \.csv\.",
+        ):
+            self._import(make_csv([HEADER]), "listing.pdf")
+        self.assertEqual(
+            Listing.search_count([("owner_id", "=", self.owner.id)]), before
+        )

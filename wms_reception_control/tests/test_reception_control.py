@@ -583,6 +583,43 @@ class TestReceptionControl(TransactionCase):
         with self.assertRaises(ValidationError):
             self._add_line(self._make_control(), status="non_conform")
 
+    def test_reserve_line_requires_an_observation(self):
+        """Guide A.4 : une ligne « Avec réserve » sans observation est refusée."""
+        with self.assertRaisesRegex(ValidationError, "doit porter une observation"):
+            self._add_line(self._make_control(), status="with_reserve")
+        line = self._add_line(
+            self._make_control(), status="with_reserve", observation="Film déchiré"
+        )
+        self.assertEqual(line.line_status, "with_reserve")
+        # Même règle quand une ligne conforme passe « Avec réserve ».
+        conform = self._add_line(self._make_control())
+        with self.assertRaisesRegex(ValidationError, "doit porter une observation"):
+            conform.write({"line_status": "with_reserve"})
+
+    def test_receptionist_cannot_be_changed(self):
+        """Guide A.3 : le réceptionniste est l'utilisateur connecté, non modifiable."""
+        control = self._make_control()
+        receptionist = control.receptionist_id
+        self.assertEqual(receptionist, self.env.user)
+        other = self.env["res.users"].create(
+            {"name": "Autre réceptionniste", "login": "a3_other_receptionist"}
+        )
+        with self.assertRaisesRegex(
+            AccessError, "The receptionist identity cannot be changed."
+        ):
+            control.write({"receptionist_id": other.id})
+        self.assertEqual(control.receptionist_id, receptionist)
+        # À la création, un autre réceptionniste fourni est remplacé.
+        created = self.env["wms.reception.control"].create(
+            {
+                "picking_id": self._make_picking().id,
+                "owner_id": self.owner.id,
+                "company_id": self.env.company.id,
+                "receptionist_id": other.id,
+            }
+        )
+        self.assertEqual(created.receptionist_id, self.env.user)
+
     def test_inv060_controlled_quantity_must_match_stock_quantity(self):
         picking = self._make_picking()
         control = self._make_control(picking=picking)

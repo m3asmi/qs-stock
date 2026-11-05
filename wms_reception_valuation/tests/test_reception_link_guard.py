@@ -195,7 +195,11 @@ class TestReceptionLinkGuard(TransactionCase):
     # (ON DELETE SET NULL), hors de la garde d'écriture : la suppression d'une
     # réception qui porte des palettes suit donc la même règle que le lien.
     def test_operator_cannot_delete_a_reception_with_pallets(self):
-        with self.assertRaises(AccessError):
+        # Guide A.2 : le refus dit qui peut supprimer.
+        with self.assertRaisesRegex(
+            AccessError,
+            "Only a stock manager can delete a reception that carries pallets.",
+        ):
             self.picking.with_user(self.operator).unlink()
         self.assertTrue(self.picking.exists())
         self.assertEqual(self.linked.picking_id, self.picking)

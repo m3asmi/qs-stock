@@ -302,6 +302,22 @@ class TestWmsQwebReports(TransactionCase):
         )
         self.assertTrue(html, "BL render returned empty HTML — field crash likely")
 
+    def test_delivery_note_prints_the_product_photo(self):
+        """Guide C.7 : le bon de livraison porte la photo de chaque article
+        qui en a une ; sans photo, la case reste vide."""
+        report = self.env["ir.actions.report"]
+        with_photo = self._make_picking_with_move_line(product=self.product_with_img)
+        html, _mime = report._render_qweb_html(
+            "wms_reports.report_wms_delivery_note", with_photo.ids
+        )
+        self.assertIn('alt="photo"', html.decode())
+
+        without_photo = self._make_picking_with_move_line(product=self.product_no_img)
+        html, _mime = report._render_qweb_html(
+            "wms_reports.report_wms_delivery_note", without_photo.ids
+        )
+        self.assertNotIn('alt="photo"', html.decode())
+
     def test_delivery_note_shows_owner_logo(self):
         """Rendered BL HTML must contain <img for owner logo when partner has an image."""
         _1px_png = (

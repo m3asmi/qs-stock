@@ -107,6 +107,20 @@ class TestProfileRefusals(TransactionCase):
             tariff.action_validate()
         self.assertEqual(self.tariff.validation_state, "draft")
 
+    def test_only_tariff_proposers_see_the_propose_services_button(self):
+        """Guide D.4 : « Proposer les prestations », sur la fiche palette,
+        s'offre au profil qui propose les tarifs (la finance), pas au
+        responsable logistique."""
+        form = self.env.ref("wms_pallet.wms_pallet_view_form")
+        button = "action_wms_propose_service_events"
+
+        def arch(profile):
+            Pallet = self.env["wms.pallet"].with_user(self.users[profile])
+            return Pallet.get_view(form.id, "form")["arch"]
+
+        self.assertIn(button, arch("finance"))
+        self.assertNotIn(button, arch("responsable_logistique"))
+
     def test_finance_does_not_see_the_inventory_app(self):
         self.assertIn(self.env.ref(INVOICING).id, self._visible("finance"))
         self._assert_hidden("finance", INVENTORY)

@@ -203,6 +203,19 @@ class TestWmsCarrierNote(TransactionCase):
 
         self.assertNotIn(self.owner.name, html)
 
+    def test_carrier_note_names_neither_the_article_nor_its_value(self):
+        """Guide C.10 : ni le détail article par article, ni la valeur."""
+        self.product.write({"list_price": 987.65, "standard_price": 876.54})
+        picking = self._make_picking()
+        self._ship(picking, [self._make_pallet("PK-BORD-A1", weight=100.0)])
+
+        html = self._render(picking)
+
+        self.assertIn(picking.name, html)
+        self.assertNotIn(self.product.name, html)
+        for amount in ("987", "876"):
+            self.assertNotIn(amount, html)
+
     def test_carrier_note_names_the_recipient(self):
         picking = self._make_picking()
         self._ship(picking, [self._make_pallet("PK-BORD-3", weight=100.0)])

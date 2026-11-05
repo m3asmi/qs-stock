@@ -583,6 +583,29 @@ class TestReceptionControl(TransactionCase):
         with self.assertRaises(ValidationError):
             self._add_line(self._make_control(), status="non_conform")
 
+    def test_reserve_line_requires_an_observation(self):
+        """Guide A.4 : une ligne « Avec réserve » sans observation est refusée."""
+        with self.assertRaisesRegex(ValidationError, "doit porter une observation"):
+            self._add_line(self._make_control(), status="with_reserve")
+        line = self._add_line(
+            self._make_control(), status="with_reserve", observation="Film déchiré"
+        )
+        self.assertEqual(line.line_status, "with_reserve")
+
+    def test_receptionist_cannot_be_changed(self):
+        """Guide A.3 : le réceptionniste est l'utilisateur connecté, non modifiable."""
+        control = self._make_control()
+        receptionist = control.receptionist_id
+        self.assertEqual(receptionist, self.env.user)
+        other = self.env["res.users"].create(
+            {"name": "Autre réceptionniste", "login": "a3_other_receptionist"}
+        )
+        with self.assertRaisesRegex(
+            AccessError, "The receptionist identity cannot be changed."
+        ):
+            control.write({"receptionist_id": other.id})
+        self.assertEqual(control.receptionist_id, receptionist)
+
     def test_inv060_controlled_quantity_must_match_stock_quantity(self):
         picking = self._make_picking()
         control = self._make_control(picking=picking)

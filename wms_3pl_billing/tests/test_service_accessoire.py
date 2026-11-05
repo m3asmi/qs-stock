@@ -553,6 +553,19 @@ class TestWmsRepalletisationProposal(ServiceAccessoireMixin):
         self._propose(pallet).action_discard()
         self.assertFalse(self._generate(self.contract, self.current_period))
 
+    def test_a_discarded_proposal_can_no_longer_be_confirmed(self):
+        """Guide D.4 : une prestation écartée ne se confirme plus ; on en
+        saisit une nouvelle si elle a bien été rendue."""
+        pallet = self._pallet(lot_count=2)
+        discarded = self._propose(pallet)
+        discarded.action_discard()
+        with self.assertRaisesRegex(
+            UserError, "Une prestation écartée ne peut pas être confirmée"
+        ):
+            discarded.action_confirm()
+        self.assertEqual(set(discarded.mapped("state")), {"discarded"})
+        self.assertFalse(self._generate(self.contract, self.current_period))
+
     def test_proposing_twice_does_not_duplicate_the_charge(self):
         pallet = self._pallet(lot_count=2)
         first = self._propose(pallet)

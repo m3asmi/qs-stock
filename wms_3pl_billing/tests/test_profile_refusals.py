@@ -109,8 +109,8 @@ class TestProfileRefusals(TransactionCase):
 
     def test_only_tariff_proposers_see_the_propose_services_button(self):
         """Guide D.4 : « Proposer les prestations », sur la fiche palette,
-        s'offre au profil qui propose les tarifs (la finance), pas au
-        responsable logistique."""
+        s'offre au profil qui propose les tarifs (la finance), ni au
+        responsable logistique ni à l'opérateur."""
         form = self.env.ref("wms_pallet.wms_pallet_view_form")
         button = "action_wms_propose_service_events"
 
@@ -120,6 +120,7 @@ class TestProfileRefusals(TransactionCase):
 
         self.assertIn(button, arch("finance"))
         self.assertNotIn(button, arch("responsable_logistique"))
+        self.assertNotIn(button, arch("cariste"))
 
     def test_finance_does_not_see_the_inventory_app(self):
         self.assertIn(self.env.ref(INVOICING).id, self._visible("finance"))

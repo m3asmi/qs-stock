@@ -16,6 +16,7 @@ Tests verify:
 - Expedition report model returns empty list when no moves
 - Date constraint on expedition wizard enforced
 """
+import base64
 from datetime import date
 
 from lxml import html as lxml_html
@@ -317,12 +318,16 @@ class TestWmsQwebReports(TransactionCase):
         photos = lxml_html.fromstring(html).xpath("//img[@alt='photo']")
         self.assertEqual(len(photos), 1)
         src = photos[0].get("src")
-        product_url = f"/web/image/product.product/{self.product_with_img.id}/image_128"
-        data_prefix = "data:image/png;base64,"
-        self.assertTrue(
-            src == product_url
-            or (src.startswith(data_prefix) and len(src) > len(data_prefix)),
-            f"the photo <img> does not carry the product image: {src[:80]}",
+        # Les deux formes que le modèle peut rendre, toutes deux tirées de
+        # l'image de l'article livré, et d'aucune autre.
+        product = self.product_with_img
+        own_image = base64.b64encode(product.image_128.content).decode()
+        self.assertIn(
+            src,
+            {
+                f"/web/image/product.product/{product.id}/image_128",
+                f"data:image/png;base64,{own_image}",
+            },
         )
 
         without_photo = self._make_picking_with_move_line(product=self.product_no_img)

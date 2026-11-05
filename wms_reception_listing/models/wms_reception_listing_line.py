@@ -407,7 +407,8 @@ class WmsReceptionListingLine(models.Model):
                 "article '%s' is not in the catalogue "
                 "(ONSSA category is required and cannot be inferred)."
             ),
-            "duplicate_in_file": _("duplicate of an earlier line in the same file."),
+            # Vrai pour un fichier importé comme pour une saisie à la main.
+            "duplicate_in_file": _("duplicate of an earlier line in the same listing."),
             "duplicate_in_listing": _("duplicate of another line in this listing."),
             "already_imported": _("already imported in another listing."),
             "pallet_several_products": _(

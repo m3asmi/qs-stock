@@ -81,7 +81,7 @@ class TestRejectionReasonFrench(ReceptionListingCase):
         self.assertTrue(by_ref["CLI-2"].startswith("Article inconnu : "))
         self.assertEqual(
             by_ref["CLI-3"],
-            "Doublon : doublon d'une ligne précédente du même fichier.",
+            "Doublon : doublon d'une ligne précédente de la même liste.",
         )
         self.assertEqual(
             by_ref["CT-1"],
@@ -129,7 +129,7 @@ class TestRejectionReasonFrench(ReceptionListingCase):
                 "CLI-2": "Article inconnu : article 'ZZ-404' absent du catalogue "
                          "(la catégorie ONSSA est obligatoire et ne peut pas être "
                          "déduite).",
-                "CLI-3": "Doublon : doublon d'une ligne précédente du même fichier.",
+                "CLI-3": "Doublon : doublon d'une ligne précédente de la même liste.",
                 "CT-1": "Incohérence : la palette 'PAL-CT' présente des totaux de "
                         "cartons déclarés contradictoires.",
                 "CT-2": "Incohérence : la palette 'PAL-CT' présente des totaux de "
@@ -383,4 +383,17 @@ class TestRejectionReasonFrench(ReceptionListingCase):
             self._import(make_csv([HEADER]), "listing.pdf")
         self.assertEqual(
             Listing.search_count([("owner_id", "=", self.owner.id)]), before
+        )
+
+    def test_a_duplicate_is_read_in_arabic(self):
+        """Le doublon se lit en arabe, sans parler d'un fichier, puisqu'une
+        liste saisie à la main a le même motif."""
+        self.env["res.lang"]._activate_lang("ar_001")
+        listing = self._french_listing(lang="en_US")
+        duplicate = listing.line_ids.filtered(
+            lambda row: row.state == "rejected" and row.client_ref == "CLI-3"
+        )
+        self.assertEqual(
+            duplicate.with_context(lang="ar_001").rejection_message,
+            "تكرار: تكرار لسطر سابق في القائمة نفسها.",
         )

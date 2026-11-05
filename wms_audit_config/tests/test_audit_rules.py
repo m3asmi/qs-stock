@@ -4,8 +4,8 @@ from odoo.tests.common import TransactionCase
 
 from .test_business_day_wiring import _wms_category_vals
 
-#: Les six familles d'opérations critiques, telles que la tâche les
-#: déduit des endroits où le métier exige ailleurs une trace.
+#: Les dix familles d'opérations critiques : six que la tâche déduit des
+#: endroits où le métier exige ailleurs une trace, quatre de l'exigence MKZ.
 CRITICAL_MODELS = (
     "wms.tariff.config",  # modification d'un tarif
     "wms.pallet",  # modification d'une valeur déclarée
@@ -31,7 +31,7 @@ class TestAuditRules(TransactionCase):
         )
 
     def test_every_critical_family_is_audited(self):
-        """Les six familles portent une règle réellement abonnée."""
+        """Les dix familles portent une règle réellement abonnée."""
         for model_name in CRITICAL_MODELS:
             with self.subTest(model=model_name):
                 rule = self._rule_for(model_name)

@@ -88,12 +88,16 @@ class ResCompany(models.Model):
         # A standard sequence draws outside the transaction: a refusal after the draw would
         # still spend the number. The check after the draw stays for two pallets named at once.
         # The record that draws (a date-range subsequence when the sequence uses them), its
-        # next number reread: nextval does not invalidate the cached one.
-        current = sequence._get_current_sequence()
+        # next number reread: nextval does not invalidate the cached one. One date for the
+        # check and the draw, so that both pick the same subsequence.
+        sequence_date = self.env.context.get("ir_sequence_date") or fields.Date.context_today(
+            self
+        )
+        current = sequence._get_current_sequence(sequence_date=sequence_date)
         current.invalidate_recordset(["number_next_actual"])
         if len(str(current.number_next_actual)) > serial_length:
             self._qs_raise_sscc_exhausted()
-        serial = sequence.next_by_id()
+        serial = sequence.next_by_id(sequence_date=sequence_date)
         if len(serial) > serial_length:
             self._qs_raise_sscc_exhausted()
         body = "%d%s%s" % (self.qs_sscc_extension_digit, prefix, serial.zfill(serial_length))

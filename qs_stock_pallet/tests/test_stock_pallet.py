@@ -180,6 +180,26 @@ class TestStockPallet(BaseCommon):
         self.assertEqual(sequence.number_next_actual, 10**9)
         self.assertEqual(Package.search_count([]), packages)
 
+    def test_exhausted_date_range_refused_without_drawing(self):
+        """With subsequences per date range, the check and the draw take the same range: the
+        range of the sequence date is exhausted while today's is not, and the pallet is
+        refused without spending a number of that range."""
+        sequence = self.company._qs_sscc_sequence()
+        sequence.use_date_range = True
+        old_range = self.env["ir.sequence.date_range"].create(
+            {
+                "sequence_id": sequence.id,
+                "date_from": "2020-01-01",
+                "date_to": "2020-12-31",
+                "number_next_actual": 10**9,
+            }
+        )
+        Package = self.env["stock.package"].with_context(ir_sequence_date="2020-06-01")
+        with self.assertRaisesRegex(UserError, "are exhausted for the GS1 company prefix"):
+            Package.create({"package_type_id": self.pallet_type.id})
+        old_range.invalidate_recordset(["number_next_actual"])
+        self.assertEqual(old_range.number_next_actual, 10**9)
+
     def test_duplicate_sscc_refused(self):
         first, second = self.env["stock.package"].create(
             [{"package_type_id": self.pallet_type.id} for _i in range(2)]

@@ -1,8 +1,8 @@
 # Arabic translation for wms_portal
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
-# L'historique de stock téléchargé, PDF et XLSX, et lui seul : les pages du
-# portail n'ont pas de traduction arabe.
+# L'historique de stock téléchargé, PDF et XLSX, et la carte « Discuss » du cœur,
+# que portal_discuss laisse vide : les autres pages du portail n'ont pas de traduction arabe.
 msgid ""
 msgstr ""
 "Project-Id-Version: Odoo wms_portal 20.0\n"
@@ -77,3 +77,13 @@ msgstr "سجل المخزون —"
 #: code:addons/wms_portal/report/report_stock_history_xlsx.py:0
 msgid "Stock at Date"
 msgstr "المخزون بتاريخ"
+
+#. module: wms_portal
+#: model:portal.entry,name:portal_discuss.portal_entry_discuss
+msgid "Discuss"
+msgstr "المحادثات"
+
+#. module: wms_portal
+#: model:portal.entry,description:portal_discuss.portal_entry_discuss
+msgid "Access your conversations"
+msgstr "اطّلع على محادثاتك"

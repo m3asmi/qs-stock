@@ -3,7 +3,7 @@
 {
     "name": "Owner-Scoped Client Portal",
     "summary": "3PL client portal: real-time stock view + downloadable history (XLSX/PDF)",
-    "version": "20.0.2.0.0",
+    "version": "20.0.2.0.1",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "AGPL-3",
@@ -12,6 +12,9 @@
     # socle 19.0 et rendrait le stock du jour sous une date ancienne.
     "depends": [
         "portal",
+        # La carte « Discuss » du portail est traduite ici : portal_discuss
+        # (déjà installé avec mail et portal) doit être chargé avant.
+        "portal_discuss",
         "stock",
         "stock_owner_restriction",
         "report_xlsx",

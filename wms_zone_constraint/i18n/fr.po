@@ -611,3 +611,15 @@ msgstr "Catégories sanitaires"
 #: model_terms:ir.ui.view,arch_db:wms_zone_constraint.view_wms_zone_category_form
 msgid "Zone Storage Category"
 msgstr "Catégorie sanitaire"
+
+#. module: wms_zone_constraint
+#. odoo-javascript
+#: code:addons/web/static/src/views/fields/reference/reference_field.js:0
+msgid "Select a model..."
+msgstr "Sélectionnez un modèle..."
+
+#. module: wms_zone_constraint
+#. odoo-javascript
+#: code:addons/web/static/src/views/fields/reference/reference_field.js:0
+msgid "Search a record..."
+msgstr "Rechercher un enregistrement..."

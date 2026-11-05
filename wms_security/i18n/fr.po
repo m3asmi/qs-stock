@@ -98,3 +98,13 @@ msgstr "Seul un responsable du stock peut déplacer un mouvement fait vers un au
 #: code:addons/wms_security/models/stock_move_line.py:0
 msgid "Only a stock manager can move a done move line to another transfer."
 msgstr "Seul un responsable du stock peut déplacer une ligne de mouvement faite vers un autre transfert."
+
+#. module: wms_security
+#: model:ir.ui.menu,name:stock.menu_stock_jobs
+msgid "Jobs"
+msgstr "Tâches"
+
+#. module: wms_security
+#: model:ir.ui.menu,name:stock.stock_picking_batch_menu
+msgid "Batch Transfers"
+msgstr "Transferts par lot"

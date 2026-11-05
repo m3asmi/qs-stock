@@ -164,8 +164,9 @@ class TestLotHoldHardening(BaseCommon):
         )
         self.assertEqual(package.location_id, self.quarantine_loc)
         self.assertEqual(lot.qs_hold_state, "blocked")
-        with self.assertRaises(UserError):
+        with self.assertRaisesRegex(UserError, "are available in"):
             self._operation(lot, 1)
+        self.assertEqual(self.env["stock.move"].search_count([("origin", "=", lot.name)]), 2)
 
     # 3. blocking a lot keeps its open receipt, not its delivery nor transfer
 

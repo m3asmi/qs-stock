@@ -1,5 +1,5 @@
 # Copyright 2026 Qamar Soft
-# License AGPL-3 or later (https://www.gnu.org/licenses/agpl).
+# License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
 import polib
 
 from odoo.tests import TransactionCase, tagged

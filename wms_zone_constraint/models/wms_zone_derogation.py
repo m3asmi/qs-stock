@@ -297,6 +297,13 @@ class WmsZoneDerogation(models.Model):
                     )
                 )
 
+    @api.model
+    def _group_label(self, xmlid):
+        """Libellé traduit d'un groupe de ``wms_security``, pour un message de
+        refus : lu en sudo, l'utilisateur refusé n'a pas toujours le droit de
+        lire les groupes."""
+        return self.env.ref(f"wms_security.{xmlid}").sudo().name
+
     @api.model_create_multi
     def create(self, vals_list):
         user = self.env.user
@@ -309,10 +316,12 @@ class WmsZoneDerogation(models.Model):
             if not self.env.su and not (has_request or has_authorize):
                 raise AccessError(
                     _(
-                        "Seul un porteur de "
-                        "wms_security.group_derogation_request ou "
-                        "group_derogation_authorize peut créer une "
-                        "dérogation sanitaire.")
+                        "Seul un porteur du groupe « %(request)s » ou "
+                        "« %(authorize)s » peut créer une dérogation "
+                        "sanitaire.",
+                        request=self._group_label("group_derogation_request"),
+                        authorize=self._group_label("group_derogation_authorize"),
+                    )
                 )
             justification = (vals.get("justification") or "").strip()
             if not justification:
@@ -471,9 +480,9 @@ class WmsZoneDerogation(models.Model):
             ):
                 raise AccessError(
                     _(
-                        "Seul un porteur de "
-                        "wms_security.group_derogation_authorize peut "
-                        "confirmer une dérogation."
+                        "Seul un porteur du groupe « %s » peut confirmer une "
+                        "dérogation.",
+                        self._group_label("group_derogation_authorize"),
                     )
                 )
             if derog.user_id.id == user.id:

@@ -15,6 +15,7 @@ from odoo.exceptions import UserError
 from odoo.tests import tagged
 
 from .common_invoice_generation import TestWmsInvoiceGenerationBase, _wms_category_vals
+from .scan_mark import screen_scan
 
 RATE_IN = 15.0
 RATE_OUT = 25.0
@@ -154,7 +155,7 @@ class TestHandlingPerPallet(TestWmsInvoiceGenerationBase):
         )
         if code != "incoming" and "barcode_scanned" in self.env["stock.move.line"]._fields:
             # wms_scan_enforce, absent des dépendances, arme les sorties.
-            picking.move_line_ids.write({"barcode_scanned": True})
+            screen_scan(picking.move_line_ids).write({"barcode_scanned": True})
         self._validate_fixture_picking(picking)
         picking.write({"date_done": done_at})
         picking.move_line_ids.write({"date": done_at})

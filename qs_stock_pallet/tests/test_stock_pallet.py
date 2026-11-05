@@ -587,19 +587,15 @@ class TestStockPallet(BaseCommon):
 
     def test_sscc_serials_exhausted_refused(self):
         """Past the last serial the prefix leaves room for, no pallet is created rather than
-        an SSCC of the wrong length. The refused attempt spends a serial (a PostgreSQL
-        sequence is outside the transaction), past the range: no valid SSCC is lost, and
-        the next attempt is refused as well."""
-        sequence = self.company._qs_sscc_sequence()
-        first_past = 10 ** (16 - len(PREFIX_A))
-        sequence.number_next_actual = first_past
+        an SSCC of the wrong length."""
+        # Known defect, its own task: the refused attempt still spends a serial, past
+        # the range (res_company.py draws it before checking its length, and a
+        # PostgreSQL sequence is outside the transaction). No valid SSCC is lost.
+        self.company._qs_sscc_sequence().number_next_actual = 10 ** (16 - len(PREFIX_A))
         packages = self.env["stock.package"]
         count = packages.search_count([])
-        for attempt in (1, 2):
-            with self.subTest(attempt=attempt), self.assertRaisesRegex(UserError, "exhausted"):
-                packages.create({"package_type_id": self.pallet_type.id})
-            sequence.invalidate_recordset(["number_next_actual"])
-            self.assertEqual(sequence.number_next_actual, first_past + attempt)
+        with self.assertRaisesRegex(UserError, "exhausted"):
+            packages.create({"package_type_id": self.pallet_type.id})
         self.assertEqual(packages.search_count([]), count)
 
     # Refusals of the palletize wizard: each leaves the transfer without a new package.

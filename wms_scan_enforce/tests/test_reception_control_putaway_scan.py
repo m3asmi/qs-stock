@@ -344,6 +344,113 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
             self._validate(picking)
         self.assertNotEqual(picking.state, "done")
 
+    def _declare_scanner_unavailable(self, picking):
+        self.env["wms.scanner.unavailable.wizard"].with_user(self.picker).create(
+            {"picking_id": picking.id, "reason": "Scanner en panne"}
+        ).action_declare()
+
+    def test_declared_scanner_lets_the_controlled_reception_pass(self):
+        """Guide A.4, décision du 6 novembre 2026 : sans scanner, la palette
+        se range à l'emplacement de la fiche, saisi à la main."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        self._declare_scanner_unavailable(picking)
+        self.assertIs(self._validate(picking, self.picker), True)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(pallet.package_id.quant_ids.location_id, self.bin)
+
+    def test_declared_scanner_keeps_the_location_typed_without_a_retained_one(self):
+        """Sans emplacement choisi au contrôle, l'emplacement saisi à la main
+        compte comme scanné : la palette y entre, pas à la destination de la
+        réception."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, None)
+        self.assertFalse(control.line_ids.validated_location_id)
+        self.assertTrue(picking.move_line_ids)
+        picking.move_line_ids.write(
+            {"location_dest_id": self.bin.id, "result_package_id": pallet.package_id.id}
+        )
+        self._declare_scanner_unavailable(picking)
+        self.assertIs(self._validate(picking, self.picker), True)
+        self.assertEqual(pallet.package_id.quant_ids.location_id, self.bin)
+
+    def test_declared_scanner_refuses_a_location_typed_in_another_warehouse(self):
+        """Saisi, l'emplacement garde les bornes d'un scan : celui d'un autre
+        entrepôt est refusé, pas remplacé par la destination du bon."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, None)
+        foreign = self.env["stock.warehouse"].create(
+            {"name": "Entrepôt saisi ailleurs", "code": "WSA"}
+        ).lot_stock_id
+        picking.move_line_ids.write(
+            {"location_dest_id": foreign.id, "result_package_id": pallet.package_id.id}
+        )
+        self._declare_scanner_unavailable(picking)
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            self._validate(picking)
+        self.assertNotEqual(picking.state, "done")
+
+    def test_declared_scanner_refuses_a_pallet_typed_at_two_locations(self):
+        """Comme deux scans : une palette saisie à deux emplacements est
+        refusée, sa seconde ligne n'est pas effacée."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, None)
+        line = picking.move_line_ids
+        self.assertEqual(len(line), 1)
+        line.write(
+            {
+                "location_dest_id": self.bin.id,
+                "result_package_id": pallet.package_id.id,
+                "quantity": 30,
+            }
+        )
+        line.copy(
+            {
+                "location_dest_id": self.other_bin.id,
+                "result_package_id": pallet.package_id.id,
+                "quantity": 30,
+            }
+        )
+        self._declare_scanner_unavailable(picking)
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            self._validate(picking)
+        self.assertNotEqual(picking.state, "done")
+
+    def test_declared_scanner_refuses_a_pallet_with_an_empty_line_elsewhere(self):
+        """Toutes lignes comprises : une ligne à zéro saisie à B et une ligne
+        à A pour la même palette, refusée, pas rangée à B."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, None)
+        line = picking.move_line_ids
+        self.assertEqual(len(line), 1)
+        line.write(
+            {
+                "location_dest_id": self.other_bin.id,
+                "result_package_id": pallet.package_id.id,
+                "quantity": 0,
+            }
+        )
+        line.copy(
+            {
+                "location_dest_id": self.bin.id,
+                "result_package_id": pallet.package_id.id,
+                "quantity": 60,
+            }
+        )
+        self._declare_scanner_unavailable(picking)
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            self._validate(picking)
+        self.assertNotEqual(picking.state, "done")
+
+    def test_declared_scanner_lets_the_sheet_override_an_earlier_scan(self):
+        """La palette lue ailleurs avant la panne : la fiche fait foi."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        self._scan(picking, pallet, self.other_bin)
+        self._declare_scanner_unavailable(picking)
+        self.assertIs(self._validate(picking), True)
+        self.assertEqual(pallet.package_id.quant_ids.location_id, self.bin)
+
     def test_line_counted_by_the_plus_n_button_is_refused(self):
         """Recette du 27 octobre 2026 : le bouton « + N » d'une ligne en
         attente compte la ligne comme scannée, sans palette ni emplacement

@@ -231,3 +231,80 @@ class TestDashboardStockReportFigures(TransactionCase):
             rows[self.opened.name][3], 3,
             "the stock report shows the received cartons of an opened pallet",
         )
+
+    def _two_lot_pallet(self):
+        """Une palette rangée qui porte deux lots : 10 cartons du premier, 30 du second."""
+        first, second = self.env["stock.lot"].create(
+            [
+                {"name": "FIG-MIX-A", "product_id": self.product.id},
+                {"name": "FIG-MIX-B", "product_id": self.product.id},
+            ]
+        )
+        package = self.env["stock.package"].create({"name": "FIG-MIX"})
+        self.env["stock.quant"].create(
+            {
+                "product_id": self.product.id,
+                "location_id": self.env["stock.warehouse"]
+                .search([("company_id", "=", self.env.company.id)], limit=1)
+                .lot_stock_id.id,
+                "quantity": 40,
+                "package_id": package.id,
+                "owner_id": self.owner.id,
+            }
+        )
+        pallet = self.env["wms.pallet"].create(
+            {
+                "owner_id": self.owner.id,
+                "product_id": self.product.id,
+                "carton_qty": 40,
+                "dimension_id": self.env.ref("wms_pallet.pallet_dimension_euro").id,
+                "package_id": package.id,
+                "lot_line_ids": [
+                    (0, 0, {"lot_id": lot.id, "carton_qty": qty, "expiry_date": dlc})
+                    for lot, qty, dlc in (
+                        (first, 10, date(2027, 3, 31)),
+                        (second, 30, date(2027, 5, 31)),
+                    )
+                ],
+            }
+        )
+        pallet.sudo().write({"state": "stored"})
+        return pallet
+
+    def test_situation_palettes_une_ligne_par_lot_en_xlsx(self):
+        """Une palette de deux lots donne deux lignes : lot, cartons et DLC de chacun."""
+        pallet = self._two_lot_pallet()
+        buffer = io.BytesIO()
+        workbook = xlsxwriter.Workbook(buffer, {"in_memory": True})
+        report = self.env["report.wms_dashboard.report_wms_dashboard_pallet_situation"]
+        report.generate_xlsx_report(
+            workbook,
+            {"owner_id": self.owner.id, "owner_name": "x", "only_in_stock": True},
+            self.env["wms.pallet"],
+        )
+        workbook.close()
+        sheet = load_workbook(io.BytesIO(buffer.getvalue())).active
+        lines = sorted(
+            (row[1], row[3], row[5].date())
+            for row in sheet.iter_rows(min_row=4, values_only=True)
+            if row[0] == pallet.name
+        )
+        self.assertEqual(
+            lines,
+            [("FIG-MIX-A", 10, date(2027, 3, 31)), ("FIG-MIX-B", 30, date(2027, 5, 31))],
+            "a two-lot pallet must show each lot with its own cartons and DLC",
+        )
+
+    def test_situation_palettes_une_ligne_par_lot_en_pdf(self):
+        """Le PDF montre aussi chacun des deux lots de la palette."""
+        self._two_lot_pallet()
+        html, _mime = self.env["ir.actions.report"]._render_qweb_html(
+            "wms_dashboard.report_wms_dashboard_pallet_situation",
+            [],
+            data={"owner_id": self.owner.id, "owner_name": "x", "only_in_stock": True},
+        )
+        html = html.decode() if isinstance(html, bytes) else html
+        self.assertIn("FIG-MIX-A", html)
+        self.assertIn(
+            "FIG-MIX-B", html, "the second lot of a two-lot pallet is missing from the PDF"
+        )

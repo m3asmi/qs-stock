@@ -3,8 +3,10 @@
 """Client report: "Situation stock" (temps réel/demande), "Palettes / cartons"
 (temps réel) and "Stock par lot" (à la demande) — three rows of the client
 report table, all satisfied by one owner-scoped, read-only listing of
-``wms.pallet`` grouped by lot. No amount is computed or recalculated here
-(Regression 4) : every figure read already exists on the pallet.
+``wms.pallet``, one line per pallet and lot: a pallet holding two lots shows
+each lot with its own cartons and DLC, read from its ``wms.pallet.lot`` lines
+as the month-end inventory does. No amount is computed or recalculated here
+(Regression 4) : every figure read already exists on the pallet or its lot line.
 """
 import logging
 
@@ -28,14 +30,35 @@ class WmsDashboardPalletReport(models.AbstractModel):
             domain.append(("state", "=", "stored"))
         return self.env["wms.pallet"].search(domain, order="lot_id, name")
 
+    def _get_rows(self, owner_id, only_in_stock):
+        """Une ligne par palette et par lot.
+
+        Le lot, ses cartons restants et sa DLC viennent de la ligne de lot :
+        ``pallet.lot_id`` n'est que le lot à la DLC la plus proche, et une
+        palette de deux lots y rangeait tous ses cartons. Une palette sans
+        ligne de lot garde sa propre ligne.
+        """
+        rows = []
+        for pallet in self._get_pallets(owner_id, only_in_stock):
+            for line in pallet.lot_line_ids.sorted(lambda line: line.id) or [None]:
+                source = line or pallet
+                rows.append(
+                    {
+                        "pallet": pallet,
+                        "lot": source.lot_id,
+                        "residual_carton_qty": source.residual_carton_qty,
+                        "expiry_date": source.expiry_date,
+                    }
+                )
+        return rows
+
     def _get_report_values(self, docids, data=None):
         owner_id = data and data.get("owner_id")
         owner_name = data and data.get("owner_name", "")
         only_in_stock = bool(data and data.get("only_in_stock"))
         owner = self.env["res.partner"].browse(owner_id) if owner_id else self.env["res.partner"]
-        pallets = self._get_pallets(owner_id, only_in_stock)
         return {
-            "docs": pallets,
+            "docs": self._get_rows(owner_id, only_in_stock),
             "owner": owner,
             "owner_name": owner_name,
             "only_in_stock": only_in_stock,
@@ -47,7 +70,7 @@ class WmsDashboardPalletReport(models.AbstractModel):
         owner_name = data and data.get("owner_name", "Unknown")
         only_in_stock = bool(data and data.get("only_in_stock"))
 
-        pallets = self._get_pallets(owner_id, only_in_stock)
+        rows = self._get_rows(owner_id, only_in_stock)
 
         bold = workbook.add_format({"bold": True})
         number_fmt = workbook.add_format({"num_format": "#,##0"})
@@ -75,19 +98,20 @@ class WmsDashboardPalletReport(models.AbstractModel):
             sheet.write(row, col, header, bold)
         row += 1
 
-        if not pallets:
+        if not rows:
             sheet.write(row, 0, "Aucune palette pour ce client.")
             return
 
-        for pallet in pallets:
+        for line in rows:
+            pallet = line["pallet"]
             sheet.write(row, 0, pallet.name)
-            sheet.write(row, 1, pallet.lot_id.name or "")
+            sheet.write(row, 1, line["lot"].name or "")
             sheet.write(row, 2, pallet.product_id.display_name)
-            # Les cartons encore sur la palette : une palette entamée ne porte
-            # plus ceux qu'elle a reçus.
-            sheet.write(row, 3, pallet.residual_carton_qty, number_fmt)
+            # Les cartons de ce lot encore sur la palette : une palette entamée
+            # ne porte plus ceux qu'elle a reçus.
+            sheet.write(row, 3, line["residual_carton_qty"], number_fmt)
             sheet.write(row, 4, "Oui" if pallet.is_open else "Non")
-            if pallet.expiry_date:
-                sheet.write_datetime(row, 5, pallet.expiry_date, date_fmt)
+            if line["expiry_date"]:
+                sheet.write_datetime(row, 5, line["expiry_date"], date_fmt)
             sheet.write(row, 6, pallet.location_id.complete_name or "")
             row += 1

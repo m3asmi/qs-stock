@@ -25,6 +25,10 @@ _TRANSITIONS = {
 # Set by the sequence and the workflow only.
 _WORKFLOW_FIELDS = {"name", "state"}
 
+# Marks, for the superuser only, the partial handover of a committed line: its
+# handed part becomes a line of its own, its rest stays committed.
+HANDOVER_SPLIT_KEY = "qs_stock_reservation.handover_split"
+
 
 def reset_workflow_defaults(model, defaults, fnames):
     """Give each of ``fnames`` its field's own default, or none: neither a
@@ -303,10 +307,11 @@ class QsStockCommitment(models.Model):
                 )
             )
 
-    def _reserve_stock(self):
-        """Reserve every line in full, or nothing: a line short of stock
-        raises and the savepoint drops the reservations already made."""
-        lines = self.line_ids
+    def _reserve_stock(self, lines=None):
+        """Reserve every line (all the lines of the commitments by default) in
+        full, or nothing: a line short of stock raises and the savepoint drops
+        the reservations already made."""
+        lines = self.line_ids if lines is None else lines
         # sudo: the committing user's group was checked by
         # check_commitment_state_change(); reservations are system records.
         reservations_env = self.env["stock.reservation"].sudo()
@@ -348,6 +353,8 @@ class QsStockCommitment(models.Model):
             commitment.alert_date = fields.Date.add(today, days=days)
 
     def _check_lines_editable(self):
+        if self.env.su and self.env.context.get(HANDOVER_SPLIT_KEY):
+            return
         for commitment in self:
             if commitment.state != "draft":
                 raise UserError(

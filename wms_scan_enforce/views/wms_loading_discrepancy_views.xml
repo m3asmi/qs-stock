@@ -6,7 +6,9 @@
         <field name="name">wms.loading.discrepancy.list</field>
         <field name="model">wms.loading.discrepancy</field>
         <field name="arch" type="xml">
-            <list string="Écarts de chargement" editable="bottom"
+            <!-- open_form_view : en liste éditable, un clic ne fait que saisir ;
+                 le bouton de ligne ouvre la fiche et son fil (recette MKZ C.6, 06/11). -->
+            <list string="Écarts de chargement" editable="bottom" open_form_view="1"
                   decoration-danger="state == 'open'"
                   decoration-muted="state == 'resolved'">
                 <field name="picking_id" readonly="1"/>

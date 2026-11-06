@@ -18,3 +18,4 @@ from . import test_company_scope
 from . import test_outbound_warehouse
 from . import test_header_buttons
 from . import test_analysis_views
+from . import test_finance_header_buttons

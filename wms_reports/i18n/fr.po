@@ -87,8 +87,8 @@ msgstr "Bordereau transporteur"
 
 #. module: wms_reports
 #: model:ir.actions.report,name:wms_reports.action_report_wms_delivery_note
-msgid "Delivery Note"
-msgstr "Bon de livraison"
+msgid "Warehousing Delivery Note"
+msgstr "Bon de livraison entreposage"
 
 #. module: wms_reports
 #: model:ir.model,name:wms_reports.model_report_wms_reports_report_wms_delivery_note

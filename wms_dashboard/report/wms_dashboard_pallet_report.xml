@@ -34,14 +34,15 @@
                         </thead>
                         <tbody>
                             <t t-if="docs">
-                                <t t-foreach="docs" t-as="pallet">
+                                <t t-foreach="docs" t-as="line">
+                                    <t t-set="pallet" t-value="line['pallet']"/>
                                     <tr>
                                         <td><span t-out="pallet.name"/></td>
-                                        <td><span t-out="pallet.lot_id.name or ''"/></td>
+                                        <td><span t-out="line['lot'].name or ''"/></td>
                                         <td><span t-out="pallet.product_id.display_name"/></td>
-                                        <td class="text-end"><span t-out="pallet.residual_carton_qty" t-options="{'widget': 'integer'}"/></td>
+                                        <td class="text-end"><span t-out="line['residual_carton_qty']" t-options="{'widget': 'integer'}"/></td>
                                         <td><span t-out="'Oui' if pallet.is_open else 'Non'"/></td>
-                                        <td><span t-field="pallet.expiry_date"/></td>
+                                        <td><span t-if="line['expiry_date']" t-out="line['expiry_date']" t-options="{'widget': 'date'}"/></td>
                                         <td><span t-out="pallet.location_id.complete_name or ''"/></td>
                                     </tr>
                                 </t>

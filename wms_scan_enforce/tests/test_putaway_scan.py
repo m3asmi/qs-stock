@@ -21,7 +21,10 @@ from odoo.addons.wms_outbound_request.tests.common import OutboundRequestCase
 
 
 @tagged("post_install", "-at_install", "wms_scan_enforce")
-class TestPutawayScan(OutboundRequestCase):
+class PutawayScanCase(OutboundRequestCase):
+    """Le décor et les gestes du rangement armé, sans cas : repris par
+    ``test_scanner_unavailable`` sans rejouer les cas de ce fichier."""
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -130,6 +133,8 @@ class TestPutawayScan(OutboundRequestCase):
             line.qty_picked = line.quantity_product_uom
         picking.move_ids.picked = True
 
+
+class TestPutawayScan(PutawayScanCase):
     # ------------------------------------------------------------------
     # Les cas
     # ------------------------------------------------------------------

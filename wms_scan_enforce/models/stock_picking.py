@@ -62,7 +62,7 @@ from markupsafe import Markup
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
-from odoo.tools.misc import format_date
+from odoo.tools.misc import format_date, format_datetime
 
 from .wms_loading_discrepancy import DIMENSIONS
 
@@ -82,6 +82,31 @@ def has_first_scan_guard(records):
 
 def with_first_scan_guard(records):
     return records.with_context(**{_FIRST_SCAN_GUARD_KEY: _FIRST_SCAN_GUARD})
+
+
+# La déclaration « Scanner indisponible » : même capacité privée, posée par
+# ``_wms_declare_scanner_unavailable`` seul.
+_SCANNER_UNAVAILABLE_GUARD = object()
+_SCANNER_UNAVAILABLE_GUARD_KEY = "_wms_scan_enforce_scanner_unavailable_guard"
+_SCANNER_UNAVAILABLE_FIELDS = frozenset(
+    (
+        "wms_scanner_unavailable_reason",
+        "wms_scanner_unavailable_user_id",
+        "wms_scanner_unavailable_datetime",
+    )
+)
+
+
+# Le message du fil qui la trace : créé sous ce jeton seul, jamais modifié.
+SCANNER_UNAVAILABLE_MESSAGE_TOKEN = object()
+SCANNER_UNAVAILABLE_MESSAGE_KEY = "_wms_scan_enforce_scanner_unavailable_message"
+
+
+def has_scanner_unavailable_guard(records):
+    return (
+        records.env.context.get(_SCANNER_UNAVAILABLE_GUARD_KEY)
+        is _SCANNER_UNAVAILABLE_GUARD
+    )
 
 
 # Par bon en cours de validation, le dernier colis qui existait quand elle a
@@ -134,6 +159,25 @@ class StockPicking(models.Model):
         string="Pallet Changes",
         compute="_compute_wms_pallet_swap_line_ids",
     )
+    # « Scanner indisponible » (décision de Rachid du 6 novembre 2026) : posé
+    # par l'assistant seul, jamais effacé ni remplacé, jamais recopié.
+    wms_type_scan_required = fields.Boolean(
+        related="picking_type_id.wms_scan_required", string="Scan Required"
+    )
+    wms_scanner_unavailable_reason = fields.Text(
+        string="Scanner Unavailable Reason", readonly=True, copy=False
+    )
+    wms_scanner_unavailable_user_id = fields.Many2one(
+        comodel_name="res.users",
+        string="Scanner Unavailable Declared By",
+        readonly=True,
+        copy=False,
+        # Supprimer le déclarant effacerait la déclaration sans la garde.
+        ondelete="restrict",
+    )
+    wms_scanner_unavailable_datetime = fields.Datetime(
+        string="Scanner Unavailable Declared On", readonly=True, copy=False
+    )
 
     # ------------------------------------------------------------------
     # La trace du premier scan : posée par le scan seul
@@ -144,11 +188,26 @@ class StockPicking(models.Model):
             "wms_first_scan_datetime" in vals for vals in vals_list
         ):
             raise AccessError(_("The first scan of a delivery is set by the scan."))
-        return super().create(vals_list)
+        # Jugé sur les bons créés, pas sur les valeurs passées : une valeur par
+        # défaut (contexte ``default_*``, ``ir.default``) s'ajoute plus bas.
+        pickings = super().create(vals_list)
+        if not has_scanner_unavailable_guard(self) and any(
+            picking[name] for picking in pickings for name in _SCANNER_UNAVAILABLE_FIELDS
+        ):
+            raise AccessError(
+                self.env._("Scanner unavailability is declared by its wizard only.")
+            )
+        return pickings
 
     def write(self, vals):
         if "wms_first_scan_datetime" in vals and not has_first_scan_guard(self):
             raise AccessError(_("The first scan of a delivery is set by the scan."))
+        if _SCANNER_UNAVAILABLE_FIELDS & vals.keys() and not (
+            has_scanner_unavailable_guard(self)
+        ):
+            raise AccessError(
+                self.env._("Scanner unavailability is declared by its wizard only.")
+            )
         if not vals.get("picking_type_id"):
             return super().write(vals)
         self._wms_check_type_keeps_scan(vals["picking_type_id"])
@@ -185,6 +244,78 @@ class StockPicking(models.Model):
                     pickings=", ".join(armed.mapped("name")),
                 )
             )
+
+    # ------------------------------------------------------------------
+    # « Scanner indisponible »
+    # ------------------------------------------------------------------
+    def action_wms_scanner_unavailable(self):
+        """Ouvrir l'assistant de déclaration sur ce bon."""
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": self.env._("Scanner Unavailable"),
+            "res_model": "wms.scanner.unavailable.wizard",
+            "view_mode": "form",
+            "target": "new",
+            "context": {"default_picking_id": self.id},
+        }
+
+    def _wms_declare_scanner_unavailable(self, reason):
+        """Poser la déclaration : motif, auteur, heure, et le message du fil.
+
+        Seulement sur un bon armé d'une société 3PL, ni fait ni annulé, et une
+        seule fois : la déclaration ne se remplace pas."""
+        self.ensure_one()
+        reason = (reason or "").strip()
+        if not reason:
+            raise UserError(
+                self.env._("Give the reason why the scanner is unavailable.")
+            )
+        if (
+            self.state in ("done", "cancel")
+            or not self.picking_type_id.wms_scan_required
+            or not self.company_id.wms_3pl
+        ):
+            raise UserError(
+                self.env._(
+                    "%(picking)s does not require the scan: there is nothing to "
+                    "declare.",
+                    picking=self.name,
+                )
+            )
+        if self.wms_scanner_unavailable_datetime:
+            raise UserError(
+                self.env._(
+                    "The scanner was already declared unavailable on %(picking)s "
+                    "by %(user)s.",
+                    picking=self.name,
+                    user=self.wms_scanner_unavailable_user_id.name,
+                )
+            )
+        now = fields.Datetime.now()
+        self.with_context(
+            **{_SCANNER_UNAVAILABLE_GUARD_KEY: _SCANNER_UNAVAILABLE_GUARD}
+        ).write(
+            {
+                "wms_scanner_unavailable_reason": reason,
+                "wms_scanner_unavailable_user_id": self.env.user.id,
+                "wms_scanner_unavailable_datetime": now,
+            }
+        )
+        # Un corps en texte est échappé par ``message_post``. Le sous-type rend
+        # le message intouchable (``mail_message.py``), posé ici seulement.
+        self.with_context(
+            **{SCANNER_UNAVAILABLE_MESSAGE_KEY: SCANNER_UNAVAILABLE_MESSAGE_TOKEN}
+        ).message_post(
+            subtype_xmlid="wms_scan_enforce.mt_scanner_unavailable",
+            body=self.env._(
+                "Scanner unavailable, declared by %(user)s on %(when)s. Lines typed "
+                "by hand count as scanned. Reason: %(reason)s",
+                user=self.env.user.name,
+                when=format_datetime(self.env, now),
+                reason=reason,
+            )
+        )
 
     @api.depends("move_line_ids.wms_swap_reason")
     def _compute_wms_pallet_swap_line_ids(self):
@@ -440,6 +571,15 @@ class StockPicking(models.Model):
                     shortages[product] = known | pallet
         return shortages
 
+    def _wms_declared_pallet_lines(self, package):
+        """Sous « Scanner indisponible », les lignes qui portent la palette :
+        toutes, quantités nulles comprises. L'alignement et le refus « deux
+        emplacements » lisent ce seul ensemble : une palette déclarée n'a
+        qu'une destination, toutes lignes comprises."""
+        return self.move_line_ids.filtered(
+            lambda line: line.result_package_id == package
+        )
+
     def _wms_scanned_destination(self, pallet):
         """L'emplacement où l'écran de scan a posé la palette, s'il est unique
         et interne à l'entrepôt de la réception : l'emplacement proposé par
@@ -453,9 +593,14 @@ class StockPicking(models.Model):
         package = pallet.package_id
         if not package:
             return super()._wms_scanned_destination(pallet)
-        scanned = self.move_line_ids.filtered(
-            lambda line: line.wms_scan_package_id == package
-        ).wms_scan_location_dest_id
+        if self.wms_scanner_unavailable_datetime:
+            # « Scanner indisponible » déclaré : l'emplacement saisi sur la
+            # ligne de la palette compte comme scanné, sous les mêmes bornes.
+            scanned = self._wms_declared_pallet_lines(package).location_dest_id
+        else:
+            scanned = self.move_line_ids.filtered(
+                lambda line: line.wms_scan_package_id == package
+            ).wms_scan_location_dest_id
         if (
             len(scanned) != 1
             or scanned.usage != "internal"
@@ -473,7 +618,63 @@ class StockPicking(models.Model):
         doit donc avoir posé sa palette à l'emplacement que la fiche lui donne,
         vérifié ici, avant que l'alignement n'en efface la trace.
         """
-        if self.picking_type_id.wms_scan_required:
+        # « Scanner indisponible » déclaré : l'emplacement saisi compte, un scan
+        # antérieur ailleurs ne le contredit plus (la fiche fait foi). Saisi,
+        # il garde les bornes d'un scan : interne, dans l'entrepôt du bon.
+        if (
+            self.picking_type_id.wms_scan_required
+            and self.wms_scanner_unavailable_datetime
+        ):
+            warehouse = self.location_dest_id.warehouse_id
+            outside = self.move_line_ids.filtered(
+                lambda line: line.quantity_product_uom > 0
+                and (
+                    line.location_dest_id.usage != "internal"
+                    or line.location_dest_id.warehouse_id != warehouse
+                )
+            )
+            if outside:
+                raise UserError(
+                    self.env._(
+                        "Cannot validate the putaway %(picking)s: the scanner is "
+                        "declared unavailable, and these lines go outside the "
+                        "warehouse of the transfer: %(lines)s.",
+                        picking=self.name,
+                        lines=", ".join(
+                            "%s → %s"
+                            % (
+                                line.result_package_id.name
+                                or line.product_id.display_name,
+                                line.location_dest_id.display_name,
+                            )
+                            for line in outside
+                        ),
+                    )
+                )
+            # Comme deux scans : une palette saisie à deux emplacements est
+            # refusée, l'alignement garderait l'un et effacerait l'autre.
+            # Mêmes lignes que l'alignement (``_wms_declared_pallet_lines``),
+            # quantités nulles comprises.
+            split = self.move_line_ids.result_package_id.filtered(
+                lambda package: len(
+                    self._wms_declared_pallet_lines(package).location_dest_id
+                )
+                > 1
+            )
+            if split:
+                raise UserError(
+                    self.env._(
+                        "Cannot validate the putaway %(picking)s: the scanner is "
+                        "declared unavailable, and these pallets are typed at more "
+                        "than one location: %(pallets)s.",
+                        picking=self.name,
+                        pallets=", ".join(split.mapped("name")),
+                    )
+                )
+        if (
+            self.picking_type_id.wms_scan_required
+            and not self.wms_scanner_unavailable_datetime
+        ):
             destinations = {
                 line.pallet_id.package_id: self._wms_control_destination(line)
                 for line in self.wms_reception_control_ids.line_ids
@@ -552,20 +753,35 @@ class StockPicking(models.Model):
         shortages = self._wms_short_announced_pallets(exempt.product_id)
         withheld = exempt.filtered(lambda line: line.product_id in shortages)
         exempt -= withheld
+        # « Scanner indisponible » déclaré : la palette et l'emplacement saisis
+        # sur la ligne comptent comme lus. La palette reste exigée, et le colis
+        # de destination doit toujours être elle.
+        declared = bool(self.wms_scanner_unavailable_datetime)
         unscanned = self.move_line_ids.filtered(
             lambda line: line.quantity_product_uom > 0
             and line not in exempt
             and not (
                 line._wms_putaway_pallet()
-                and line.wms_scan_package_id == line._wms_putaway_pallet()
                 # Le stock part dans le colis de destination : ce doit être la
                 # palette scannée elle-même. Vide, la palette serait dépaquetée
                 # à l'arrivée.
                 and line.result_package_id == line._wms_putaway_pallet()
-                and line.wms_scan_location_dest_id == line.location_dest_id
+                and (
+                    declared
+                    or (
+                        line.wms_scan_package_id == line._wms_putaway_pallet()
+                        and line.wms_scan_location_dest_id == line.location_dest_id
+                    )
+                )
             )
         )
-        held = unscanned & withheld
+        # La déclaration ne lève pas le refus d'une palette en plus quand une
+        # palette annoncée du même article est comptée en deçà du listing.
+        held = (
+            withheld.filtered(lambda line: line.quantity_product_uom > 0)
+            if declared
+            else unscanned & withheld
+        )
         if held:
             raise AccessError(
                 self.env._(

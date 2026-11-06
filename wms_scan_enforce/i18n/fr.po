@@ -115,6 +115,7 @@ msgstr "Statut"
 
 #. module: wms_scan_enforce
 #: model:ir.model,name:wms_scan_enforce.model_stock_picking
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_scanner_unavailable_wizard__picking_id
 msgid "Transfer"
 msgstr "Transfert"
 
@@ -404,3 +405,116 @@ msgid ""
 msgstr ""
 "Ligne terminée sans scan par %(user)s : %(product)s, lot %(lot)s, palette "
 "%(package)s, %(qty)s %(uom)s."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_type_scan_required
+msgid "Scan Required"
+msgstr "Scan exigé"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_scanner_unavailable_reason
+msgid "Scanner Unavailable Reason"
+msgstr "Motif « Scanner indisponible »"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_scanner_unavailable_user_id
+msgid "Scanner Unavailable Declared By"
+msgstr "Scanner indisponible, déclaré par"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_scanner_unavailable_datetime
+msgid "Scanner Unavailable Declared On"
+msgstr "Scanner indisponible, déclaré le"
+
+#. module: wms_scan_enforce
+#: model:ir.model,name:wms_scan_enforce.model_wms_scanner_unavailable_wizard
+msgid "Declare the Scanner Unavailable"
+msgstr "Déclarer le scanner indisponible"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_scanner_unavailable_wizard__reason
+msgid "Reason"
+msgstr "Motif"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_picking_form_wms_scanner_unavailable
+msgid "Scanner Unavailable"
+msgstr "Scanner indisponible"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_scanner_unavailable_wizard_form
+msgid "Declare"
+msgstr "Déclarer"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_scanner_unavailable_wizard_form
+msgid "Cancel"
+msgstr "Annuler"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Scanner unavailability is declared by its wizard only."
+msgstr "« Scanner indisponible » ne se déclare que par son assistant."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Give the reason why the scanner is unavailable."
+msgstr "Indiquez pourquoi le scanner est indisponible."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "%(picking)s does not require the scan: there is nothing to declare."
+msgstr "%(picking)s n'exige pas le scan : il n'y a rien à déclarer."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid ""
+"The scanner was already declared unavailable on %(picking)s by %(user)s."
+msgstr ""
+"Le scanner a déjà été déclaré indisponible sur %(picking)s par %(user)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid ""
+"Scanner unavailable, declared by %(user)s on %(when)s. Lines typed by hand "
+"count as scanned. Reason: %(reason)s"
+msgstr ""
+"Scanner indisponible, déclaré par %(user)s le %(when)s. Les lignes saisies "
+"à la main comptent comme scannées. Motif : %(reason)s"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/mail_message.py:0
+msgid "The scanner unavailability message is written by its declaration."
+msgstr "Le message « Scanner indisponible » n'est écrit que par sa déclaration."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/mail_message.py:0
+msgid "The scanner unavailability message cannot be changed."
+msgstr "Le message « Scanner indisponible » ne se modifie pas."
+
+#. module: wms_scan_enforce
+#: model:mail.message.subtype,name:wms_scan_enforce.mt_scanner_unavailable
+#: model:mail.message.subtype,description:wms_scan_enforce.mt_scanner_unavailable
+msgid "Scanner unavailable"
+msgstr "Scanner indisponible"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Cannot validate the putaway %(picking)s: the scanner is declared unavailable, and these lines go outside the warehouse of the transfer: %(lines)s."
+msgstr "Impossible de valider le rangement %(picking)s : le scanner est déclaré indisponible, et ces lignes vont hors de l'entrepôt du bon : %(lines)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Cannot validate the putaway %(picking)s: the scanner is declared unavailable, and these pallets are typed at more than one location: %(pallets)s."
+msgstr "Impossible de valider le rangement %(picking)s : le scanner est déclaré indisponible, et ces palettes sont saisies à plus d'un emplacement : %(pallets)s."

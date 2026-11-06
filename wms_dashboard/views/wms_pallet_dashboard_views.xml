@@ -116,6 +116,9 @@
         <field name="res_model">wms.pallet</field>
         <field name="view_mode">list,pivot,graph,form</field>
         <field name="search_view_id" ref="view_wms_pallet_dashboard_search"/>
+        <!-- Une palette annulée n'est jamais arrivée (décision du 11 octobre 2026) :
+             ses cartons ne comptent pas dans un état de pilotage (recette MKZ D.1, 06/11). -->
+        <field name="domain">[('state', '!=', 'cancelled')]</field>
         <field name="context">{'search_default_group_owner': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">

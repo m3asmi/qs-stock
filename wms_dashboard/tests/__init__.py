@@ -4,3 +4,4 @@ from . import test_dashboard_reports
 from . import test_dashboard_client_reports
 from . import test_dashboard_report_figures
 from . import test_report_labels
+from . import test_dashboard_pallet_action

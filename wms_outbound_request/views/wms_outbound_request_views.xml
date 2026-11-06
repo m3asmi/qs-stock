@@ -34,15 +34,20 @@
                 <header>
                     <field name="state" widget="statusbar"
                            statusbar_visible="draft,proposed,done"/>
+                    <!-- Les boutons d'opération sont réservés à l'exploitation : la
+                         finance ne lit les demandes qu'en lecture, chaque clic lui
+                         finissait en refus d'accès (recette MKZ D.10, 06/11). -->
                     <!-- En brouillon, seul ce qui peut agir s'affiche (relevé MKZ
                          du 29 octobre 2026) : l'import refuse une demande qui a
                          des lignes ; proposer, générer et le rapport attendent une
                          ligne. Les autres états gardent leurs boutons. -->
                     <button name="action_open_import_wizard" type="object"
                             string="Import Excel" class="btn-primary"
+                            groups="stock.group_stock_user"
                             invisible="state != 'draft' or line_ids"/>
                     <button name="action_download_import_sample" type="object"
                             string="Sample File" icon="download"
+                            groups="stock.group_stock_user"
                             invisible="state != 'draft' or line_ids"/>
                     <!-- Une commande sans fichier : la ligne se saisit à la main,
                          qualifiée par la règle de l'import. -->
@@ -53,15 +58,18 @@
                             invisible="state != 'draft'"/>
                     <button name="action_propose_pallets" type="object"
                             string="Propose pallets"
+                            groups="stock.group_stock_user"
                             invisible="state not in ('draft', 'proposed') or (state == 'draft' and not line_ids)"/>
                     <!-- Un seul bouton principal par état : l'import en brouillon,
                          la génération une fois les palettes proposées. -->
                     <button name="action_generate_picking_and_open" type="object"
                             string="Generate delivery"
+                            groups="stock.group_stock_user"
                             invisible="state != 'draft' or not line_ids"/>
                     <button name="action_generate_picking_and_open" type="object"
                             string="Generate delivery"
                             class="btn-primary"
+                            groups="stock.group_stock_user"
                             invisible="state != 'proposed'"/>
                     <button name="action_open_import_report" type="object"
                             string="Import report"
@@ -74,6 +82,7 @@
                             groups="wms_outbound_request.group_outbound_line_entry"
                             invisible="state != 'done' or not picking_id or picking_state in ('done', 'cancel')"/>
                     <button name="action_cancel" type="object" string="Cancel"
+                            groups="stock.group_stock_user"
                             confirm="Annuler cette demande de sortie ? Le client devra en émettre une nouvelle."
                             invisible="state in ('done', 'cancel')"/>
                 </header>

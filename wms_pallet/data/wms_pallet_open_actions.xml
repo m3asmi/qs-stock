@@ -11,6 +11,9 @@
         <field name="model_id" ref="wms_pallet.model_wms_pallet"/>
         <field name="binding_model_id" ref="wms_pallet.model_wms_pallet"/>
         <field name="binding_view_types">list,form</field>
+        <!-- Réservé à l'exploitation : la finance lit les palettes sans pouvoir
+             les modifier, l'action lui finissait en refus (recette MKZ D.10, 06/11). -->
+        <field name="group_ids" eval="[Command.set([ref('stock.group_stock_user')])]"/>
         <field name="state">code</field>
         <field name="code">records._recompute_open_state()</field>
     </record>

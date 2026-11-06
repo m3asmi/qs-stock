@@ -106,7 +106,7 @@
                 <header>
                     <button name="action_confirm" type="object"
                             string="Confirmer" class="btn-primary"
-                            invisible="state == 'confirmed'"/>
+                            invisible="state in ('confirmed', 'discarded')"/>
                     <button name="action_discard" type="object"
                             string="Écarter"
                             invisible="state == 'discarded'"/>

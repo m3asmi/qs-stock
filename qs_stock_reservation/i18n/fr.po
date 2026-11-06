@@ -850,6 +850,12 @@ msgstr "Sans lot, la ligne engage une quantité de l'article."
 
 #. module: qs_stock_reservation
 #. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
+msgid "A commitment line is split by its handover only."
+msgstr "Une ligne d'engagement n'est scindée que par sa cession."
+
+#. module: qs_stock_reservation
+#. odoo-python
 #: code:addons/qs_stock_reservation/models/qs_stock_commitment.py:0
 #: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
 msgid "any"

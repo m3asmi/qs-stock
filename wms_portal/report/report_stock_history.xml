@@ -27,8 +27,12 @@
                 <t t-call="web.external_layout">
                     <div class="page">
                         <h2>Stock History — <t t-out="doc.history_date" t-options="{'widget': 'date'}"/></h2>
-                        <p>Owners: <t t-out="', '.join(doc.owner_partner_ids.mapped('display_name'))"/></p>
-                        <t t-set="doc_lines" t-value="doc._wms_lines()"/>
+                        <!-- Garde de périmètre appliquée une fois : l'en-tête, la colonne
+                             et les lignes lisent les mêmes lignes. -->
+                        <t t-set="doc_lines" t-value="[l for l in doc._wms_lines() if l.owner_id in doc.owner_partner_ids]"/>
+                        <!-- Seuls les propriétaires dont le stock est imprimé, chacun une fois :
+                             le périmètre compte aussi chaque contact du client. -->
+                        <p>Owners: <t t-out="', '.join(sorted(doc.env['res.partner'].union(*[line.owner_id for line in doc_lines]).mapped('display_name')))"/></p>
                         <!-- La colonne Propriétaire ne s'affiche que si les lignes
                              rendues couvrent plusieurs propriétaires. -->
                         <t t-set="show_owner_column" t-value="len(set(l.owner_id.id for l in doc_lines)) > 1"/>

@@ -9,3 +9,4 @@ from . import test_portal_internal_access
 from . import test_portal_history_lang
 from . import test_portal_display_format
 from . import test_portal_discuss_card_lang
+from . import test_portal_history_owners_line

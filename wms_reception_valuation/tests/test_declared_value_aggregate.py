@@ -13,6 +13,10 @@ from odoo.exceptions import UserError, ValidationError
 from odoo.tests import Form
 from odoo.tests.common import TransactionCase, new_test_user
 
+from odoo.addons.wms_reception_valuation.models.stock_picking import (
+    StockPicking as ValuationPicking,
+)
+
 
 def _wms_category_vals(env):
     if "wms_zone_category_id" not in env["product.template"]._fields:
@@ -366,6 +370,45 @@ class TestDeclaredValueAggregate(TransactionCase):
             form.declared_value = 1500.0
         picking.action_confirm()
         self.assertNotEqual(picking.state, "draft")
+
+    # ── Décision de Rachid du 4 novembre 2026 : chaque palette est valorisée ──
+
+    def test_a_pallet_at_zero_is_refused_beside_a_valued_one(self):
+        """1000 + 0 : le total est positif, la palette à zéro est refusée et
+        nommée ; 1000 + 500 passe. Le zéro reste permis en brouillon."""
+        picking = self._picking()
+        self._line(picking)
+        self._pallet(picking, 1000.0)
+        empty = self._pallet(picking, 0.0)
+        picking.invalidate_recordset()
+        self.assertAlmostEqual(picking.wms_valeur_declaree, 1000.0, places=2)
+        self.assertEqual(picking.state, "draft")
+        with self.assertRaises(ValidationError) as refusal:
+            picking.action_confirm()
+        message = str(refusal.exception.args[0])
+        self.assertIn(empty.name, message)
+        self.assertIn("« Palettes »", message)
+        self.assertEqual(picking.state, "draft")
+        empty.declared_value = 500.0
+        picking.action_confirm()
+        self.assertNotEqual(picking.state, "draft")
+
+    def test_a_pallet_at_zero_is_refused_at_validation(self):
+        """Même règle à « Valider » : une palette remise à zéro après la
+        confirmation est refusée, avant toute écriture de stock."""
+        picking = self._picking()
+        self._line(picking)
+        self._pallet(picking, 1000.0)
+        second = self._pallet(picking, 500.0)
+        picking.action_confirm()
+        second.declared_value = 0.0
+        # La garde de ce module est appelée directement : les modules installés
+        # après lui (fiche de contrôle, scan) refusent avant elle une réception
+        # que ce test ne contrôle pas.
+        with self.assertRaises(UserError) as refusal:
+            ValuationPicking.button_validate(picking)
+        self.assertIn(second.name, str(refusal.exception.args[0]))
+        self.assertNotEqual(picking.state, "done")
 
     def test_refusal_without_pallets_sends_to_its_tab(self):
         picking = self._picking(valeur_declaree=0.0)

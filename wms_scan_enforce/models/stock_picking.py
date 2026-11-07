@@ -479,10 +479,14 @@ class StockPicking(models.Model):
         Une réception sans listing n'a de colis qu'à la validation
         (``wms_reception_control``, ``_wms_pack_pallets``) : sa palette n'a pas
         pu être scannée avant, et ne l'est pas exigée (décision du 17 octobre
-        2026). Exemptée seulement si le colis est celui d'une palette et
-        qu'il n'existait pas quand ``button_validate`` de ce module a commencé
-        — un colis créé au scan, ou par une mise en colis automatique, n'en
-        est pas une. La note vient du cache du curseur, jamais du contexte.
+        2026). Exemptée seulement si le colis est celui d'une palette que la
+        fiche de contrôle compte, quel que soit le moment où il est né : un
+        « Valider » arrêté sur l'assistant de reliquat l'a déjà enregistré
+        (7 novembre 2026). Sur une réception d'un listing, une palette non
+        annoncée ne l'est que si son colis n'existait pas quand
+        ``button_validate`` de ce module a commencé — un colis créé au scan,
+        ou par une mise en colis automatique, n'en est pas une. La note vient
+        du cache du curseur, jamais du contexte.
 
         Une palette annoncée par un listing ne l'est jamais : elle a son colis
         dès la confirmation du listing, et un colis vidé à la main puis recréé
@@ -495,9 +499,19 @@ class StockPicking(models.Model):
         )
         if self.picking_type_code != "incoming" or last_package_id is None:
             return lines
-        born = self.move_line_ids.result_package_id.filtered(
-            lambda package: package.id > (last_package_id or 0)
-        )
+        packages = self.move_line_ids.result_package_id
+        if self.wms_reception_listing_id:
+            born = packages.filtered(
+                lambda package: package.id > (last_package_id or 0)
+            )
+        else:
+            # Sans listing, toute palette comptée sur la fiche, quel que soit le
+            # moment où son colis est né : un « Valider » arrêté sur l'assistant
+            # de reliquat a déjà enregistré le colis, et le bouton de
+            # l'assistant relance la validation (MKZ/IN/00010, 7 novembre 2026).
+            born = packages & (
+                self.sudo().wms_reception_control_ids.line_ids.pallet_id.package_id
+            )
         if not born:
             return lines
         # ``sudo`` : seuls les liens palette → colis et listing → palette sont lus.

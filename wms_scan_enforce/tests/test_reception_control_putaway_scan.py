@@ -1032,6 +1032,38 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self.assertEqual(pallet.package_id.location_id, self.bin)
         self.assertEqual(pallet.package_id.quant_ids.quantity, 10)
 
+    # Constat du 7 novembre 2026 (MKZ/IN/00010) : la dispense n'a pas joué, le
+    # colis de la palette étant né avant le « Valider » final. Un « Valider »
+    # refusé ne laisse rien (la transaction est annulée, colis compris) ; celui
+    # qui s'arrête sur l'assistant de reliquat, si.
+    def test_unannounced_pallet_stays_exempt_through_the_backorder_wizard(self):
+        """Un « Valider » qui s'arrête sur l'assistant de reliquat est
+        enregistré avec le colis né ; le bouton de l'assistant relance la
+        validation, où ce colis n'est plus nouveau."""
+        picking, pallet = self._unannounced_reception()
+        self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": self.product_a.id,
+                "product_uom_qty": 20,
+                "uom_id": self.product_a.uom_id.id,
+                "location_id": picking.location_id.id,
+                "location_dest_id": picking.location_dest_id.id,
+            }
+        )
+        action = self._validate(picking, self.picker)
+        self.assertIsInstance(action, dict, "attendu : l'assistant de reliquat")
+        self.assertEqual(action.get("res_model"), "stock.backorder.confirmation")
+        self.assertTrue(pallet.package_id, "le colis est né au premier clic")
+        wizard = Form(
+            self.env[action["res_model"]]
+            .with_user(self.picker)
+            .with_context(**action["context"])
+        ).save()
+        wizard.process()
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(pallet.package_id.location_id, self.bin)
+
     # ------------------------------------------------------------------
     # Cas joués sans fiche jusqu'au 3 novembre 2026, repris sur une
     # réception contrôlée : wms_scan_enforce dépend désormais de

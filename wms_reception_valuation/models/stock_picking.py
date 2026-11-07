@@ -127,6 +127,10 @@ class StockPicking(models.Model):
         # brouillon ne doit pas rouvrir une erreur que l'écran ne peut plus
         # corriger sans saisir la valeur.
         for picking in self:
+            # Palette par palette d'abord : le refus nomme celles sans valeur,
+            # même quand leur total est nul.
+            if picking._wms_requires_declared_value() and picking.state == "draft":
+                picking._wms_check_each_pallet_valued(ValidationError)
             if (
                 picking._wms_requires_declared_value()
                 and picking.state == "draft"
@@ -134,6 +138,27 @@ class StockPicking(models.Model):
             ):
                 raise ValidationError(self._wms_valeur_declaree_error(picking))
         return super().action_confirm()
+
+    def _wms_check_each_pallet_valued(self, error_class):
+        """Décision de Rachid du 4 novembre 2026 (MKZ) : une valeur déclarée
+        nulle est refusée sur chaque palette, pas seulement sur leur total ;
+        1000 + 0 ne passe plus. Mêmes moments et mêmes conditions que la règle
+        du total ; le zéro reste permis en brouillon."""
+        self.ensure_one()
+        empty = self._wms_valued_pallets().filtered(
+            lambda pallet: pallet.declared_value <= 0
+        )
+        if empty:
+            raise error_class(
+                _(
+                    "La valeur déclarée doit être positive sur chaque palette de "
+                    "la réception '%(picking)s' ; sans valeur : %(pallets)s. "
+                    "Ouvrez le bouton « Palettes » de la réception et saisissez "
+                    "la valeur déclarée de chaque palette.",
+                    picking=self.name,
+                    pallets=", ".join(empty.mapped("name")),
+                )
+            )
 
     @api.depends("wms_pallet_ids")
     def _compute_wms_pallet_count(self):
@@ -226,6 +251,8 @@ class StockPicking(models.Model):
 
     def button_validate(self):
         for picking in self:
+            if picking._wms_requires_declared_value():
+                picking._wms_check_each_pallet_valued(UserError)
             if (
                 picking._wms_requires_declared_value()
                 and picking.wms_valeur_declaree <= 0

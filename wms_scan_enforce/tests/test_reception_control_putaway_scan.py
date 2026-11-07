@@ -702,7 +702,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self.assertNotEqual(picking.state, "done")
 
     def _fresh_pallet(self, announced, user, product=None):
-        return (
+        pallet = (
             self.env["wms.pallet"]
             .with_user(user)
             .create(
@@ -716,6 +716,11 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
                 }
             )
         )
+        # Décision du 4 novembre 2026 : chaque palette d'une réception porte
+        # une valeur déclarée positive à « Valider » ; le coordinateur la
+        # saisit depuis le bouton « Palettes ».
+        self.env["wms.pallet"].browse(pallet.id).declared_value = 100.0
+        return pallet
 
     def test_announced_goods_cannot_move_to_a_fresh_pallet(self):
         """Le magasinier ne contourne pas le scan en mettant les marchandises

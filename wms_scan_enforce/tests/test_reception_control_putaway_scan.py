@@ -16,7 +16,7 @@ colis, que l'écran de scan lit comme palette de destination.
 
 from datetime import date, datetime
 
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import Form, tagged
 
 from odoo.addons.wms_reception_listing.tests.common import (
@@ -358,6 +358,36 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self.assertIs(self._validate(picking, self.picker), True)
         self.assertEqual(picking.state, "done")
         self.assertEqual(pallet.package_id.quant_ids.location_id, self.bin)
+
+    def test_declared_scanner_after_approval_lets_the_reception_pass(self):
+        """Constat du 7 novembre 2026 (MKZ/IN/00010) : le refus de scan ne
+        paraît qu'à « Valider », après les approbations. La déclaration reste
+        possible sur la réception approuvée, et la validation passe alors sur
+        la palette et l'emplacement de la fiche."""
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        picking.with_user(self.reviewers[0]).request_validation()
+        for reviewer in self.reviewers:
+            picking.with_user(reviewer).validate_tier()
+        picking.invalidate_recordset(["validation_status", "validated"])
+        self.assertEqual(picking.validation_status, "validated")
+        with self.assertRaisesRegex(UserError, _REFUSAL):
+            picking.with_user(self.picker).button_validate()
+        self._declare_scanner_unavailable(picking)
+        self.assertEqual(picking.wms_scanner_unavailable_user_id, self.picker)
+        self.assertIs(picking.with_user(self.picker).button_validate(), True)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(pallet.package_id.quant_ids.location_id, self.bin)
+
+    def test_declared_scanner_opens_no_other_field_under_validation(self):
+        """Seuls les trois champs de la déclaration entrent dans les
+        exceptions : l'origine d'une réception en validation reste fermée."""
+        picking, _pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        picking.with_user(self.reviewers[0]).request_validation()
+        self.assertTrue(picking.review_ids)
+        with self.assertRaises(ValidationError):
+            picking.with_user(self.picker).write({"origin": "RCT-SAISIE"})
 
     def test_declared_scanner_keeps_the_location_typed_without_a_retained_one(self):
         """Sans emplacement choisi au contrôle, l'emplacement saisi à la main

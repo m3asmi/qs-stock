@@ -213,6 +213,24 @@ class StockPicking(models.Model):
         self._wms_check_type_keeps_scan(vals["picking_type_id"])
         return super().write(vals)
 
+    # Le refus de scan ne paraît qu'à « Valider », après les approbations
+    # (constat du 7 novembre 2026) : la déclaration reste possible pendant et
+    # après la validation à étages. Ses trois champs seuls, posés par
+    # l'assistant seul (``write`` ci-dessus).
+    @api.model
+    def _get_under_validation_exceptions(self):
+        return list(
+            set(super()._get_under_validation_exceptions())
+            | _SCANNER_UNAVAILABLE_FIELDS
+        )
+
+    @api.model
+    def _get_after_validation_exceptions(self):
+        return list(
+            set(super()._get_after_validation_exceptions())
+            | _SCANNER_UNAVAILABLE_FIELDS
+        )
+
     def _wms_check_type_keeps_scan(self, picking_type_id):
         """Un bon dont le type exige le scan ne passe pas sur un type qui ne
         l'exige pas, sauf par un responsable du stock ou sous sudo.

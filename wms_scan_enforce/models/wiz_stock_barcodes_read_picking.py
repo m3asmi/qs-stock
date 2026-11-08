@@ -431,6 +431,51 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         ):
             self.location_id = location
 
+    def _wms_explain_pallet_of_another_picking(self):
+        """Sur l'écran d'une sortie, la palette refusée parce qu'un autre bon
+        la réserve le dit, et nomme ce bon, au lieu du message générique
+        d'OCA (rejeu 8 du 3 novembre 2026). Rien d'autre ne change : la
+        palette n'est pas prise."""
+        pickings = self._wms_exit_pickings()
+        if self.manual_entry or not any(
+            p.picking_type_id.code == "outgoing" for p in pickings
+        ):
+            return
+        pallet_package = self.env.context.get("wms_pallet_package_id")
+        package = (
+            self.env["stock.package"].browse(pallet_package)
+            if pallet_package
+            else self.env["stock.package"].search([("name", "=", self.barcode)])
+        )
+        if not package or package & pickings.move_line_ids.package_id:
+            return
+        others = (
+            self.env["stock.move.line"]
+            .search(
+                [
+                    ("package_id", "in", package.ids),
+                    ("state", "not in", ("done", "cancel")),
+                    ("picking_id", "not in", pickings.ids),
+                    ("picking_code", "=", "outgoing"),
+                    # La quantité d'une ligne ouverte est sa réservation.
+                    ("quantity", ">", 0.0),
+                ]
+            )
+            .picking_id
+        )
+        if not others:
+            return
+        self._set_messagge_info(
+            "more_match",
+            _(
+                "Pallet %(pallet)s is reserved for another delivery (%(pickings)s): "
+                "it is not taken here. Scan a pallet of this delivery or a free "
+                "pallet of the article.",
+                pallet=", ".join(package.mapped("name")),
+                pickings=", ".join(others.mapped("name")),
+            ),
+        )
+
     def _wms_in_exit_source(self, location):
         source = self.picking_id.location_id
         return bool(source) and location.parent_path.startswith(source.parent_path)
@@ -563,6 +608,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             return False
         if not res:
             self.location_id = before["location_id"]
+            self._wms_explain_pallet_of_another_picking()
         # La palette d'un autre client est refusée dès le scan, et rien n'en
         # reste sur l'écran : son client y filtrerait la recherche des palettes
         # suivantes (``stock_barcodes``). La confirmation la refuse encore, sur

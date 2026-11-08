@@ -288,6 +288,28 @@ class TestPalletSwapReason(OutboundRequestCase):
         self.assertNotEqual(screen.location_id, position)
         self.assertFalse(screen.package_id)
 
+    def test_a_pallet_reserved_for_another_delivery_is_refused_by_name(self):
+        """Rejeu 8 du 3 novembre 2026 : la palette réservée pour un autre bon
+        répondait le message générique d'OCA ; le cariste lit désormais
+        pourquoi elle n'est pas prise, et pour quel bon."""
+        picking = self._outgoing_picking(product=self.product_four)
+        other_picking = self._outgoing_picking(product=self.product_four)
+        other = other_picking.move_line_ids.package_id
+        self.assertEqual(len(other), 1)
+        self.assertNotIn(other, picking.move_line_ids.package_id)
+        position = self._moved_to_another_position(other)
+        screen = self._scan_screen(picking)
+        location = screen.location_id
+        screen._barcode_scanned = other.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertFalse(screen.package_id)
+        self.assertEqual(screen.location_id, location)
+        self.assertNotEqual(screen.location_id, position)
+        self.assertIn(other.name, screen.message)
+        self.assertIn(other_picking.name, screen.message)
+        self.assertIn("reserved for another delivery", screen.message)
+
     def test_a_pallet_of_another_article_does_not_move_the_screen(self):
         picking = self._outgoing_picking()
         other = self.four_pallets[0].package_id

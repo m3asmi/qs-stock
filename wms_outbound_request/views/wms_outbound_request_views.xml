@@ -142,6 +142,7 @@
                                     <field name="quantity_available" optional="hide" sum="Disponible"/>
                                     <field name="quantity" sum="Quantité"/>
                                     <field name="is_partial" string="Part."/>
+                                    <field name="pallet_id" optional="show"/>
                                     <field name="proposed_pallet_ids"
                                            widget="many2many_tags"/>
                                     <field name="proposed_location_ids"
@@ -297,6 +298,7 @@
                         </group>
                     </group>
                     <group string="Proposed preparation">
+                        <field name="pallet_id"/>
                         <field name="proposed_pallet_ids" widget="many2many_tags"/>
                         <field name="proposed_location_ids" widget="many2many_tags"/>
                     </group>

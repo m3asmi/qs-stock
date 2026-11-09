@@ -19,6 +19,9 @@ from odoo import models
 # (propriétaire attendu, ou False pour le stock propre ; stock sans
 # propriétaire effectif admis)
 RESERVE_SCOPE_KEY = "wms_reserve_scope"
+# Colis de la palette imposée d'un mouvement : la réservation n'y prend rien
+# d'autre (``stock.move.wms_restrict_pallet_id``).
+RESERVE_PACKAGE_KEY = "wms_reserve_package_id"
 
 
 class StockQuant(models.Model):
@@ -34,6 +37,18 @@ class StockQuant(models.Model):
         strict=False,
         qty=0,
     ):
+        # Le colis imposé entre dans le domaine de ``super()`` : le retrait
+        # « moins de colis » y choisit ses colis selon ``qty`` ; un filtre posé
+        # après pourrait écarter tout ce qu'il a retenu. La clé ne fait que
+        # restreindre : un autre colis demandé, ou le stock hors colis
+        # (``strict`` sans colis), ne donne rien.
+        imposed_id = self.env.context.get(RESERVE_PACKAGE_KEY)
+        if imposed_id:
+            if (package_id and package_id.id != imposed_id) or (
+                strict and not package_id
+            ):
+                return self.browse()
+            package_id = self.env["stock.package"].browse(imposed_id)
         quants = super()._gather(
             product_id,
             location_id,
@@ -43,6 +58,11 @@ class StockQuant(models.Model):
             strict=strict,
             qty=qty,
         )
+        if imposed_id and lot_id:
+            # Le domaine natif d'un lot admet aussi le stock sans lot, que
+            # ``stock_restrict_lot`` marquerait du lot demandé : sur la palette
+            # imposée, seul ce lot sert (lot et palette se combinent).
+            quants = quants.filtered(lambda quant: quant.lot_id == lot_id)
         scope = self.env.context.get(RESERVE_SCOPE_KEY)
         if scope is None:
             return quants

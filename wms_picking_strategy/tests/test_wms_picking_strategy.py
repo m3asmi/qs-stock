@@ -137,7 +137,14 @@ class TestWmsPickingStrategy(TransactionCase):
         return picking
 
     def _outbound_picking(
-        self, product, quantity, mode=None, pallet=None, partner=None, restrict_lot=None
+        self,
+        product,
+        quantity,
+        mode=None,
+        pallet=None,
+        partner=None,
+        restrict_lot=None,
+        restrict_pallet=None,
     ):
         """Créer et confirmer un bon de sortie.
 
@@ -170,6 +177,8 @@ class TestWmsPickingStrategy(TransactionCase):
         }
         if restrict_lot is not None:
             move_vals["restrict_lot_id"] = restrict_lot.id
+        if restrict_pallet is not None:
+            move_vals["wms_restrict_pallet_id"] = restrict_pallet.id
         self.env["stock.move"].create(move_vals)
         picking.action_confirm()
         return picking
@@ -1149,3 +1158,202 @@ class TestWmsPickingStrategy(TransactionCase):
             product, self._package_with_quant(product, 40, name="PACK-FREE-FIFO"), 40
         )
         self._assert_quarantine_never_reserved(product, held, "fifo")
+
+    # ------------------------------------------------------------------
+    # Palette imposée sur le mouvement (colonne « Palette » d'une demande)
+    # ------------------------------------------------------------------
+    def _imposed_pallet_stock(self, name, imposed_qty):
+        """Une palette proche (DLC 01/12), l'imposée (DLC lointaine), du vrac."""
+        product = self._product(name)
+        self._pallet(
+            product,
+            self._package_with_quant(product, 40, name="PACK-NEAR-%s" % name),
+            40,
+            expiry_date=date(2026, 12, 1),
+        )
+        imposed = self._pallet(
+            product,
+            self._package_with_quant(product, imposed_qty, name="PACK-IMP-%s" % name),
+            imposed_qty,
+            expiry_date=date(2027, 6, 1),
+        )
+        self._loose_quant(product, 20)
+        return product, imposed
+
+    def test_imposed_pallet_is_the_only_one_reserved(self):
+        product, imposed = self._imposed_pallet_stock("Article Imposee", 40)
+        picking = self._outbound_picking(product, 30, restrict_pallet=imposed)
+        move = picking.move_ids
+        self.assertEqual(move.state, "assigned")
+        self.assertEqual(move.move_line_ids.package_id, imposed.package_id)
+        self.assertFalse(picking.wms_native_topup)
+
+    def test_short_imposed_pallet_stays_partial_without_substitution(self):
+        product, imposed = self._imposed_pallet_stock("Article Imposee Courte", 10)
+        picking = self._outbound_picking(product, 30, restrict_pallet=imposed)
+        picking.action_assign()
+        move = picking.move_ids
+        self.assertEqual(move.state, "partially_available")
+        self.assertEqual(move.quantity, 10)
+        self.assertEqual(move.move_line_ids.package_id, imposed.package_id)
+        self.assertFalse(move.move_line_ids.filtered("wms_native_topup"))
+        self.assertFalse(picking.wms_native_topup)
+
+    def test_imposed_pallet_prevails_over_the_precise_pallet_mode(self):
+        product, imposed = self._imposed_pallet_stock("Article Imposee Precise", 40)
+        near = self.env["wms.pallet"].search(
+            [("product_id", "=", product.id), ("id", "!=", imposed.id)]
+        )
+        picking = self._outbound_picking(
+            product, 30, mode="palette_precise", pallet=near, restrict_pallet=imposed
+        )
+        self.assertEqual(picking.move_ids.move_line_ids.package_id, imposed.package_id)
+
+    def test_two_imposed_pallets_of_one_article_stay_two_moves(self):
+        product, imposed = self._imposed_pallet_stock("Article Imposee Double", 40)
+        near = self.env["wms.pallet"].search(
+            [("product_id", "=", product.id), ("id", "!=", imposed.id)]
+        )
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.picking_type_out.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+                "partner_id": self.owner.id,
+                "owner_id": self.owner.id,
+                "move_ids": [
+                    (
+                        0,
+                        0,
+                        {
+                            "product_id": product.id,
+                            "uom_id": product.uom_id.id,
+                            "product_uom_qty": 30,
+                            "location_id": self.stock.id,
+                            "location_dest_id": self.customer_loc.id,
+                            "wms_restrict_pallet_id": pallet.id,
+                        },
+                    )
+                    for pallet in (imposed, near)
+                ],
+            }
+        )
+        picking.action_confirm()
+        self.assertEqual(len(picking.move_ids), 2)
+        for move in picking.move_ids:
+            self.assertEqual(
+                move.move_line_ids.package_id, move.wms_restrict_pallet_id.package_id
+            )
+
+    def test_imposed_pallet_of_another_client_reserves_nothing(self):
+        product = self._product("Article Imposee Autre Client")
+        foreign = self._pallet(
+            product,
+            self._package_with_quant(
+                product, 40, name="PACK-IMP-OTHER", owner=self.other_owner
+            ),
+            40,
+            owner=self.other_owner,
+        )
+        self._pallet(
+            product, self._package_with_quant(product, 40, name="PACK-IMP-OWN"), 40
+        )
+        picking = self._outbound_picking(product, 10, restrict_pallet=foreign)
+        picking.action_assign()
+        self.assertFalse(picking.move_ids.move_line_ids)
+        self.assertEqual(picking.move_ids.state, "confirmed")
+
+    def test_imposed_pallet_is_reserved_under_least_packages_removal(self):
+        """Le retrait « moins de colis » choisit ses colis dans ``_gather`` :
+        il doit les choisir dans le seul colis imposé. Sinon il retient la
+        grande palette (un colis suffit), que la palette imposée écarte, et
+        rien n'est réservé."""
+        product = self._product("Article Imposee Moins De Colis")
+        product.categ_id = self.env["product.category"].create(
+            {
+                "name": "Moins de colis TASK-473",
+                "removal_strategy_id": self.env["product.removal"]
+                .search([("method", "=", "least_packages")], limit=1)
+                .id,
+            }
+        )
+        self._pallet(
+            product,
+            self._package_with_quant(product, 40, name="PACK-LP-BIG"),
+            40,
+        )
+        imposed = self._pallet(
+            product,
+            self._package_with_quant(product, 10, name="PACK-LP-IMP"),
+            10,
+        )
+        picking = self._outbound_picking(product, 30, restrict_pallet=imposed)
+        picking.action_assign()
+        move = picking.move_ids
+        self.assertEqual(move.move_line_ids.package_id, imposed.package_id)
+        self.assertEqual(move.quantity, 10)
+        self.assertEqual(move.state, "partially_available")
+
+    def test_forced_assign_of_an_imposed_pallet_never_takes_another_pallet(self):
+        """Une réservation forcée (``force_qty``) passe aussi par la palette
+        imposée : la palette proche et le vrac, disponibles, restent libres."""
+        product, imposed = self._imposed_pallet_stock("Article Imposee Forcee", 10)
+        picking = self._outbound_picking(product, 30, restrict_pallet=imposed)
+        move = picking.move_ids
+        self.assertEqual(move.quantity, 10)
+        move._action_assign(force_qty=20)
+        self.assertEqual(move.move_line_ids.package_id, imposed.package_id)
+        self.assertEqual(move.quantity, 10)
+
+    def test_imposed_pallet_cannot_be_changed_after_creation(self):
+        product, imposed = self._imposed_pallet_stock("Article Imposee Figee", 40)
+        near = self.env["wms.pallet"].search(
+            [("product_id", "=", product.id), ("id", "!=", imposed.id)]
+        )
+        move = self._outbound_picking(product, 30, restrict_pallet=imposed).move_ids
+        self.assertEqual(move.wms_restrict_pallet_id, imposed)
+        for value in (near.id, False):
+            with self.assertRaises(UserError):
+                move.write({"wms_restrict_pallet_id": value})
+        self.assertEqual(move.wms_restrict_pallet_id, imposed)
+        # La même palette réécrite, avec un autre champ, reste permise.
+        move.write({"wms_restrict_pallet_id": imposed.id, "priority": "1"})
+        self.assertEqual(move.priority, "1")
+
+    def test_no_imposed_pallet_can_be_set_on_an_existing_move(self):
+        product, imposed = self._imposed_pallet_stock("Article Imposee Ajout", 40)
+        move = self._outbound_picking(product, 30).move_ids
+        with self.assertRaises(UserError):
+            move.write({"wms_restrict_pallet_id": imposed.id})
+        self.assertFalse(move.wms_restrict_pallet_id)
+
+    def test_imposed_pallet_with_a_lot_never_takes_its_stock_without_lot(self):
+        """I6 : lot et palette se combinent. Le domaine natif d'un lot admet
+        aussi le stock sans lot (``lot_id`` False), que ``stock_restrict_lot``
+        marquerait du lot demandé : sur la palette imposée, seul ce lot sert."""
+        product = self._product("Article Imposee Lot", tracking="lot")
+        lot = self.env["stock.lot"].create(
+            {"name": "LOT-IMP-473", "product_id": product.id}
+        )
+        package = self._package_with_quant(product, 10, lot=lot, name="PACK-IMP-LOT")
+        self.env["stock.quant"].create(
+            {
+                "product_id": product.id,
+                "location_id": self.stock.id,
+                "quantity": 10,
+                "package_id": package.id,
+                "owner_id": self.owner.id,
+            }
+        )
+        imposed = self._pallet(product, package, 20, lot=lot)
+        picking = self._outbound_picking(
+            product, 15, restrict_lot=lot, restrict_pallet=imposed
+        )
+        picking.action_assign()
+        move = picking.move_ids
+        self.assertEqual(move.quantity, 10)
+        self.assertEqual(move.move_line_ids.package_id, package)
+        without_lot = self.env["stock.quant"].search(
+            [("package_id", "=", package.id), ("lot_id", "=", False)]
+        )
+        self.assertFalse(without_lot.reserved_quantity)

@@ -473,12 +473,69 @@ class TestWmsLoadingControl(OutboundRequestCase):
 
     def test_named_pallet_reference_must_be_loaded(self):
         _request, picking = self._prepared_picking(
-            [self._row("PL-083", 10, lot="LOT-001", pallet=self.pallet_lot_002.name)]
+            [self._row("PL-083", 10, lot="LOT-001", pallet=self.pallet_lot_001.name)]
         )
+        # L'import refuse une palette qui ne porte pas le lot demandé : l'écart
+        # se provoque après la réservation, comme au chargement réel.
+        line = picking.move_line_ids[0]
+        picking.move_ids.restrict_lot_id = False
+        line.lot_id = self.lot_002
+        line.package_id = self.pallet_lot_002.package_id
         gaps = picking._wms_refresh_loading_discrepancies()
         pallet_gaps = gaps.filtered(lambda gap: gap.dimension == "pallet")
         self.assertTrue(pallet_gaps, "la palette nommée par le client est opposable")
-        self.assertEqual(pallet_gaps.requested_value, self.pallet_lot_002.name)
+        self.assertEqual(pallet_gaps.requested_value, self.pallet_lot_001.name)
+
+    def test_pallet_named_by_its_client_reference_and_loaded_is_no_gap(self):
+        """Le fichier nomme la palette par la référence du client : l'import
+        la résout, le chargement de cette palette ne fait pas d'écart."""
+        self.pallet_lot_001.client_ref = "CLI-L01-473"
+        _request, picking = self._prepared_picking(
+            [self._row("PL-083", 10, lot="LOT-001", pallet="CLI-L01-473")]
+        )
+        self.assertEqual(
+            picking.move_line_ids.package_id, self.pallet_lot_001.package_id
+        )
+        gaps = picking._wms_refresh_loading_discrepancies()
+        self.assertFalse(gaps.filtered(lambda gap: gap.dimension == "pallet"))
+
+    def test_pallet_named_by_its_client_reference_loaded_with_another_is_a_gap(self):
+        self.pallet_lot_001.client_ref = "CLI-L01-473"
+        _request, picking = self._prepared_picking(
+            [self._row("PL-083", 10, lot="LOT-001", pallet="CLI-L01-473")]
+        )
+        line = picking.move_line_ids[0]
+        picking.move_ids.restrict_lot_id = False
+        line.lot_id = self.lot_002
+        line.package_id = self.pallet_lot_002.package_id
+        gaps = picking._wms_refresh_loading_discrepancies()
+        pallet_gaps = gaps.filtered(lambda gap: gap.dimension == "pallet")
+        self.assertTrue(pallet_gaps)
+        self.assertEqual(pallet_gaps.requested_value, self.pallet_lot_001.name)
+
+    def test_imposed_pallet_loaded_with_another_pallet_is_a_gap(self):
+        """Le scan de sortie accepte une palette libre de l'article : chargée
+        avec la palette imposée sur la même ligne, elle reste un écart."""
+        _request, picking = self._prepared_picking(
+            [self._row("PL-083", 10, lot="LOT-001", pallet=self.pallet_lot_001.name)]
+        )
+        picking.move_ids.restrict_lot_id = False
+        first = picking.move_line_ids[0]
+        first.quantity = 5
+        first.qty_picked = 5
+        first.copy(
+            {
+                "quantity": 5,
+                "qty_picked": 5,
+                "lot_id": self.lot_002.id,
+                "package_id": self.pallet_lot_002.package_id.id,
+            }
+        )
+        gaps = picking._wms_refresh_loading_discrepancies()
+        pallet_gaps = gaps.filtered(lambda gap: gap.dimension == "pallet")
+        self.assertTrue(pallet_gaps, "une autre palette que l'imposée est chargée")
+        self.assertEqual(pallet_gaps.requested_value, self.pallet_lot_001.name)
+        self.assertIn(self.pallet_lot_002.name, pallet_gaps.loaded_value)
 
     def test_several_gaps_on_one_line_are_all_listed(self):
         _request, picking = self._prepared_picking(

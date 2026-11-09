@@ -378,18 +378,26 @@ class WmsOutboundChange(models.Model):
         self._wms_check_availability()
 
     def _wms_resulting_lines(self):
-        """Les lignes servies après la modification : [(article, lot, cartons)]."""
+        """Les lignes servies après la modification :
+        [(article, lot, palette imposée, cartons)].
+
+        Une ligne gardée garde sa palette imposée (décision du 09/11) ; une
+        ligne ajoutée n'en a pas.
+        """
         self.ensure_one()
         rows_by_line = {row.request_line_id: row for row in self.line_ids}
+        no_pallet = self.env["wms.pallet"]
         result = []
         for line in self.request_id._wms_change_lines():
             row = rows_by_line.get(line)
             if not row:
-                result.append((line.product_id, line.lot_id, line.quantity))
+                result.append((line.product_id, line.lot_id, line.pallet_id, line.quantity))
             elif not row.remove:
-                result.append((row.product_id, row.new_lot_id, row.new_quantity))
+                result.append(
+                    (row.product_id, row.new_lot_id, line.pallet_id, row.new_quantity)
+                )
         for row in self.line_ids.filtered(lambda row: row.operation == "add"):
-            result.append((row.product_id, row.new_lot_id, row.new_quantity))
+            result.append((row.product_id, row.new_lot_id, no_pallet, row.new_quantity))
         return result
 
     def _wms_check_availability(self):
@@ -397,15 +405,19 @@ class WmsOutboundChange(models.Model):
 
         Contrairement à l'import, rien n'est réduit au disponible : une
         modification approuvée sert exactement ce qu'elle dit, ou n'est pas
-        appliquée (INV-127).
+        appliquée (INV-127). Comme à l'import, deux palettes imposées
+        différentes font deux lignes du même article et lot.
         """
         self.ensure_one()
         request = self.request_id
         by_product = {}
         by_lot = {}
-        for product, lot, quantity in self._wms_resulting_lines():
+        pallets_by_lot = {}
+        imposed = {}
+        for product, lot, pallet, quantity in self._wms_resulting_lines():
             key = (product, lot)
-            if key in by_lot:
+            pallets = pallets_by_lot.setdefault(key, set())
+            if pallets and (not pallet or not all(pallets) or pallet in pallets):
                 raise UserError(
                     _(
                         "The urgent change serves %(product)s%(lot)s twice: "
@@ -414,13 +426,68 @@ class WmsOutboundChange(models.Model):
                         lot=_(" lot %s", lot.name) if lot else "",
                     )
                 )
-            by_lot[key] = quantity
+            pallets.add(pallet)
+            by_lot[key] = by_lot.get(key, 0) + quantity
             by_product[product] = by_product.get(product, 0) + quantity
+            if pallet:
+                by_pallet = imposed.setdefault(pallet, {})
+                by_pallet[(product, lot)] = by_pallet.get((product, lot), 0) + quantity
         for (product, lot), quantity in by_lot.items():
             if lot:
                 self._wms_check_available(request, product, lot, quantity)
         for product, quantity in by_product.items():
             self._wms_check_available(request, product, None, quantity)
+        for pallet, quantities in imposed.items():
+            self._wms_check_imposed_pallet(request, pallet, quantities)
+
+    @api.model
+    def _wms_check_imposed_pallet(self, request, pallet, quantities):
+        """Une ligne à palette imposée reste servie par cette palette seule.
+
+        ``quantities`` : {(article, lot): cartons} des lignes qui l'imposent.
+        Un article ou un lot que la palette ne porte pas pour ce client, ou des
+        cartons au-delà de ce qu'elle garde, est refusé : aucune palette ne la
+        remplacerait. La réservation de cette demande lui reste acquise
+        (``_wms_pallet_available``).
+        """
+        total = 0
+        for (product, lot), quantity in quantities.items():
+            if pallet not in request._wms_owner_pallets(product, lot or None):
+                raise UserError(
+                    _(
+                        "The imposed pallet %(pallet)s holds no %(product)s%(lot)s "
+                        "of %(owner)s that can be served: keep the article and lot "
+                        "of its line.",
+                        pallet=pallet.name,
+                        product=product.display_name,
+                        lot=_(" lot %s", lot.name) if lot else "",
+                        owner=request.owner_id.display_name,
+                    )
+                )
+            if lot:
+                self._wms_check_pallet_cartons(
+                    request, pallet, product, lot, quantity
+                )
+            total += quantity
+        self._wms_check_pallet_cartons(
+            request, pallet, pallet.product_id, None, total
+        )
+
+    @api.model
+    def _wms_check_pallet_cartons(self, request, pallet, product, lot, quantity):
+        available = request._wms_pallet_available(pallet, lot or None)
+        if quantity > available:
+            raise UserError(
+                _(
+                    "The imposed pallet %(pallet)s has %(available)s carton(s) of "
+                    "%(product)s%(lot)s, the urgent change asks for %(quantity)s.",
+                    pallet=pallet.name,
+                    available=available,
+                    product=product.display_name,
+                    lot=_(" lot %s", lot.name) if lot else "",
+                    quantity=quantity,
+                )
+            )
 
     @api.model
     def _wms_check_available(self, request, product, lot, quantity):

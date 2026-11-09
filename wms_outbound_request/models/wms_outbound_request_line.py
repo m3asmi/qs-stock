@@ -82,6 +82,16 @@ class WmsOutboundRequestLine(models.Model):
         "ligne est servie au disponible et signalée au rapport.",
     )
     pallet_ref = fields.Char(string="Pallet Reference")
+    pallet_id = fields.Many2one(
+        comodel_name="wms.pallet",
+        string="Imposed Pallet",
+        readonly=True,
+        index="btree_not_null",
+        check_company=True,
+        help="Palette nommée par la colonne « Palette » du fichier client, "
+        "résolue à l'import : la seule que la proposition et la réservation "
+        "du bon de sortie prennent pour cette ligne, jamais remplacée.",
+    )
     lot_name = fields.Char(string="Lot")
     lot_id = fields.Many2one(
         comodel_name="stock.lot", string="Stock Lot", check_company=True

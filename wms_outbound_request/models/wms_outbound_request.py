@@ -31,6 +31,7 @@ from odoo.exceptions import AccessError, LockError, UserError, ValidationError
 from .security import (
     SERVER_GUARD_CONTEXT_KEY,
     has_server_guard,
+    with_code_defaults,
     with_server_guard,
     without_defaults,
 )
@@ -262,10 +263,11 @@ class WmsOutboundRequest(models.Model):
         if has_server_guard(self):
             return super().create(vals_list)
         # La garde ne lit que les valeurs : un ``default_<champ>`` du contexte
-        # de l'appelant poserait sinon un champ serveur dans ``super()``.
+        # de l'appelant ou un ``ir.default`` poserait sinon un champ serveur
+        # dans ``super()``.
         return super(
             WmsOutboundRequest, without_defaults(self, _SERVER_FIELDS)
-        ).create(vals_list)
+        ).create(with_code_defaults(self, vals_list, _SERVER_FIELDS))
 
     def write(self, vals):
         if _SERVER_FIELDS.intersection(vals) and not has_server_guard(self):

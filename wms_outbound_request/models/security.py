@@ -36,3 +36,20 @@ def without_defaults(recordset, field_names):
     return recordset.with_context(
         {key: value for key, value in recordset.env.context.items() if key not in keys}
     )
+
+
+def with_code_defaults(model, vals_list, field_names):
+    """The values, each of these fields absent from them written explicitly.
+
+    ``default_get`` also applies the ``ir.default`` values, and any internal
+    user may set a personal one for a model he may create: a field absent
+    from the values would take it past the guard that reads them. Written
+    here with the value the code gives it (its declared default, else
+    empty), no default source applies; a value present is kept.
+    """
+    empty = model.browse()
+    code_defaults = {}
+    for name in field_names:
+        field = model._fields[name]
+        code_defaults[name] = field.default(empty) if field.default else False
+    return [{**code_defaults, **vals} for vals in vals_list]

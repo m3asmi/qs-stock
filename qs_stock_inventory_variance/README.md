@@ -116,7 +116,7 @@ transfer keeps its reason. The approval by the warehouse manager stays with OCA
 
 ## Rights
 
-- **Inventory: Variance Validation** (privilege *Inventory variances*, supply chain category;
+- **Inventory variances / Validation** (privilege *Inventory variances*, supply chain category;
   implies Inventory User): applies a campaign with lines beyond the threshold it did not
   count. The inventory administrator does not get it by default.
 - Variance reasons (*Inventory > Configuration > Stock Variance Reasons*): one list per

@@ -24,10 +24,10 @@ link with stock commitments (`qs_stock_reservation`), recalls.
 
 ## Rights
 
-- Lots: Hold (privilege "Lot hold", supply chain category; implies Inventory User): holds and
-  blocks a lot; moves a held lot to quarantine, a sample or a destructive analysis, within
-  internal stock.
-- Lots: Release (implies Lots: Hold): also releases, grants a derogation, and sends a held lot
+- Lot hold / Hold (privilege "Lot hold", « Blocage des lots » in French, supply chain category;
+  implies Inventory User): holds and blocks a lot; moves a held lot to quarantine, a sample or a
+  destructive analysis, within internal stock.
+- Lot hold / Release (implies Lot hold / Hold): also releases, grants a derogation, and sends a held lot
   out of internal stock (return to the supplier, destruction, any other non-internal
   destination).
 - The inventory administrator gets neither: a storekeeper does not release a lot.
@@ -94,7 +94,7 @@ From the lot form (*Hold Operation*): quantity, internal source location, purpos
 destination; it creates and validates the move without reservation. Purposes: quarantine (to an
 internal location), sample and destructive analysis (any location but a view), return to the
 supplier (a vendor location) and destruction (an inventory location, a scrap move). Any
-destination that is not internal needs Lots: Release, whatever the purpose. The lot is taken
+destination that is not internal needs Lot hold / Release, whatever the purpose. The lot is taken
 wherever it lies in the source location, in a package or owned by a third party: one line per
 quant, the company's unpacked stock first, then the oldest. Each line keeps the quant's package
 as its source and its owner, who stays the owner at the destination; the package goes along

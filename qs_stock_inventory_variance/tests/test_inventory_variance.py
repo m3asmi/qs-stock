@@ -57,7 +57,7 @@ class TestInventoryVariance(InventoryVarianceCommon):
         for user, quants in refused:
             with (
                 self.subTest(user=user.login, lines=len(quants)),
-                self.assertRaisesRegex(AccessError, "Variance Validation"),
+                self.assertRaisesRegex(AccessError, "Inventory variances / Validation"),
             ):
                 self._apply(quants, user)
         self._apply(lines, self.validator)
@@ -311,7 +311,7 @@ class TestInventoryVariance(InventoryVarianceCommon):
         for user in (self.counter, self.recounter, self.storekeeper):
             with (
                 self.subTest(user=user.login),
-                self.assertRaisesRegex(AccessError, "Variance Validation"),
+                self.assertRaisesRegex(AccessError, "Inventory variances / Validation"),
             ):
                 self._apply(close, user)
         self._apply(close, self.validator)
@@ -385,7 +385,7 @@ class TestInventoryVariance(InventoryVarianceCommon):
         with self.assertRaisesRegex(UserError, "a recount must be entered"):
             self._keep_counted(line, self.second_validator)
         line.with_user(self.recounter).action_qs_confirm_recount()
-        with self.assertRaisesRegex(AccessError, "Variance Validation"):
+        with self.assertRaisesRegex(AccessError, "Inventory variances / Validation"):
             self._keep_counted(line, self.validator)
         self._keep_counted(line, self.second_validator)
         self.assertEqual(line.quantity, 90.0)
@@ -456,7 +456,7 @@ class TestInventoryVariance(InventoryVarianceCommon):
         short.with_user(self.storekeeper).action_clear_inventory_quantity()
         self._count(close, 99, self.storekeeper)
         close.with_user(self.storekeeper).qs_variance_reason_id = self.reason
-        with self.assertRaisesRegex(AccessError, "Variance Validation"):
+        with self.assertRaisesRegex(AccessError, "Inventory variances / Validation"):
             self._apply(close, self.storekeeper)
         self._apply(close, self.validator)
         self.assertEqual(close.quantity, 99.0)
@@ -498,7 +498,7 @@ class TestInventoryVariance(InventoryVarianceCommon):
         )
         self._count(other, 99, self.counter)
         other.qs_variance_reason_id = self.reason
-        with self.assertRaisesRegex(AccessError, "Variance Validation"):
+        with self.assertRaisesRegex(AccessError, "Inventory variances / Validation"):
             self._apply(other, self.counter)
 
     def test_merged_zero_count_needs_a_new_recount(self):
@@ -566,7 +566,7 @@ class TestInventoryVariance(InventoryVarianceCommon):
         self.assertTrue(counted.qs_recount_waiting)
         self._count(other, 99, self.storekeeper)
         other.qs_variance_reason_id = self.reason
-        with self.assertRaisesRegex(AccessError, "Variance Validation"):
+        with self.assertRaisesRegex(AccessError, "Inventory variances / Validation"):
             self._apply(other, self.storekeeper)
         with self.assertRaisesRegex(UserError, "give it a variance reason"):
             counted.with_user(self.storekeeper)._apply_inventory()
@@ -574,7 +574,7 @@ class TestInventoryVariance(InventoryVarianceCommon):
         with self.assertRaisesRegex(UserError, "a recount must be entered"):
             counted.with_user(self.validator)._apply_inventory()
         counted.with_user(self.recounter).action_qs_confirm_recount()
-        with self.assertRaisesRegex(AccessError, "Variance Validation"):
+        with self.assertRaisesRegex(AccessError, "Inventory variances / Validation"):
             counted.with_user(self.storekeeper)._apply_inventory()
         counted.with_user(self.validator)._apply_inventory()
         self.assertEqual(counted.quantity, 100.0)

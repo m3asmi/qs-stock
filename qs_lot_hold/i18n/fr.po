@@ -220,6 +220,7 @@ msgstr "Tenus"
 #. module: qs_lot_hold
 #: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decide__decision_type__hold
 #: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decision__decision_type__hold
+#: model:res.groups,name:qs_lot_hold.group_lot_hold
 #: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold
 msgid "Hold"
 msgstr "Mettre en attente"
@@ -329,22 +330,12 @@ msgstr "Libération du lot requise"
 #. module: qs_lot_hold
 #: model:res.groups.privilege,name:qs_lot_hold.res_groups_privilege_lot_hold
 msgid "Lot hold"
-msgstr "État des lots"
+msgstr "Blocage des lots"
 
 #. module: qs_lot_hold
 #: model:ir.model,name:qs_lot_hold.model_stock_lot
 msgid "Lot/Serial"
 msgstr "Lot/numéro de série"
-
-#. module: qs_lot_hold
-#: model:res.groups,name:qs_lot_hold.group_lot_hold
-msgid "Lots: Hold"
-msgstr "Lots : mise en attente"
-
-#. module: qs_lot_hold
-#: model:res.groups,name:qs_lot_hold.group_lot_release
-msgid "Lots: Release"
-msgstr "Lots : libération"
 
 #. module: qs_lot_hold
 #: model:ir.actions.server,name:qs_lot_hold.ir_cron_lot_block_expired_ir_actions_server
@@ -433,6 +424,7 @@ msgstr "Motif"
 #. module: qs_lot_hold
 #: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decide__decision_type__release
 #: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decision__decision_type__release
+#: model:res.groups,name:qs_lot_hold.group_lot_release
 #: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold
 msgid "Release"
 msgstr "Libérer"

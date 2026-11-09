@@ -11,7 +11,7 @@
     </record>
 
     <record id="group_stock_commitment" model="res.groups">
-        <field name="name">Stock Commitments</field>
+        <field name="name">User</field>
         <field name="sequence">10</field>
         <field name="privilege_id" ref="res_groups_privilege_stock_commitment" />
         <field name="implied_ids" eval="[(4, ref('stock.group_stock_user'))]" />

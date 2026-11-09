@@ -3,7 +3,7 @@
 """Un utilisateur ne voit les plans de réorganisation, et leurs lignes, que des
 sociétés qui lui sont permises."""
 from odoo import Command
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import new_test_user
 from odoo.tests.common import TransactionCase, tagged
 
@@ -67,6 +67,14 @@ class TestWmsReorgPlanCompanyIsolation(TransactionCase):
             company_id=cls.company_a.id,
             company_ids=[Command.set(cls.company_a.ids)],
         )
+        # Holds create, not write, on plans and lines (security/ir.access.csv).
+        cls.user_a = new_test_user(
+            cls.env,
+            login="reorg_create_guard_a",
+            groups="base.group_user,stock.group_stock_user",
+            company_id=cls.company_a.id,
+            company_ids=[Command.set(cls.company_a.ids)],
+        )
 
     def test_fixture_has_a_plan_in_each_company(self):
         self.assertEqual(self.plan_b.company_id, self.company_b)
@@ -115,6 +123,102 @@ class TestWmsReorgPlanCompanyIsolation(TransactionCase):
             self.plan_a.write({"company_id": self.company_b.id})
         with self.assertRaisesRegex(UserError, "company inconsistencies"):
             self.plan_a.line_ids.write({"plan_id": self.plan_b.id})
+
+    def _foreign_move(self):
+        """A stock move of the company, alien to any plan."""
+        line = self.plan_a.line_ids
+        return self.env["stock.move"].create(
+            {
+                "product_id": line.pallet_id.product_id.id,
+                "product_uom_qty": 1.0,
+                "uom_id": line.pallet_id.product_id.uom_id.id,
+                "location_id": line.source_location_id.id,
+                "location_dest_id": line.source_location_id.id,
+                "company_id": self.company_a.id,
+            }
+        )
+
+    def _line_vals(self, **extra):
+        line = self.plan_a.line_ids
+        return {
+            "pallet_id": line.pallet_id.id,
+            "source_location_id": line.source_location_id.id,
+            "reason": "Création",
+            **extra,
+        }
+
+    def test_plan_is_born_proposed_by_values(self):
+        """I3: the create values do not give a plan another state."""
+        plan = self.env["wms.reorg.plan"].with_user(self.user_a).create(
+            {"plan_type": "daily", "state": "accepted"}
+        )
+        self.assertEqual(plan.state, "proposed")
+
+    def test_plan_is_born_proposed_by_context(self):
+        """I3: a ``default_state`` context key does not either."""
+        plan = (
+            self.env["wms.reorg.plan"]
+            .with_user(self.user_a)
+            .with_context(default_state="accepted")
+            .create({"plan_type": "daily"})
+        )
+        self.assertEqual(plan.state, "proposed")
+
+    def test_plan_line_is_born_without_move_by_values(self):
+        """I4: a line, alone or through its plan, does not name a move."""
+        move = self._foreign_move()
+        with self.assertRaises(ValidationError):
+            self.env["wms.reorg.plan.line"].with_user(self.user_a).create(
+                self._line_vals(plan_id=self.plan_a.id, move_id=move.id)
+            )
+        with self.assertRaises(ValidationError):
+            self.env["wms.reorg.plan"].with_user(self.user_a).create(
+                {
+                    "plan_type": "daily",
+                    "line_ids": [Command.create(self._line_vals(move_id=move.id))],
+                }
+            )
+
+    def test_plan_line_is_born_without_move_by_context(self):
+        """I4: a ``default_move_id`` context key is ignored, alone or through
+        the plan."""
+        move = self._foreign_move()
+        line = (
+            self.env["wms.reorg.plan.line"]
+            .with_user(self.user_a)
+            .with_context(default_move_id=move.id)
+            .create(self._line_vals(plan_id=self.plan_a.id))
+        )
+        self.assertFalse(line.move_id)
+        plan = (
+            self.env["wms.reorg.plan"]
+            .with_user(self.user_a)
+            .with_context(default_move_id=move.id)
+            .create({"plan_type": "daily", "line_ids": [Command.create(self._line_vals())]})
+        )
+        self.assertTrue(plan.line_ids)
+        self.assertFalse(plan.line_ids.move_id)
+
+    def test_plan_line_is_born_without_move_by_user_default(self):
+        """I4: a personal default (``ir.default``), which any internal user may
+        set for himself, does not give a line a move, alone or through the plan."""
+        move = self._foreign_move()
+        self.env["ir.default"].with_user(self.user_a).set(
+            "wms.reorg.plan.line", "move_id", move.id, user_id=True
+        )
+        line = (
+            self.env["wms.reorg.plan.line"]
+            .with_user(self.user_a)
+            .create(self._line_vals(plan_id=self.plan_a.id))
+        )
+        self.assertFalse(line.move_id)
+        plan = (
+            self.env["wms.reorg.plan"]
+            .with_user(self.user_a)
+            .create({"plan_type": "daily", "line_ids": [Command.create(self._line_vals())]})
+        )
+        self.assertTrue(plan.line_ids)
+        self.assertFalse(plan.line_ids.move_id)
 
     def test_own_plan_still_moves_forward(self):
         self.plan_a.with_user(self.manager_a).action_accept()

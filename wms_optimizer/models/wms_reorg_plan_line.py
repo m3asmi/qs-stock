@@ -87,6 +87,23 @@ class WmsReorgPlanLine(models.Model):
         store=True,
     )
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        # Born without a move, alone or through its plan's line_ids: only the
+        # plan's execution (action_execute) links the line to its move.
+        for vals in vals_list:
+            if vals.get("move_id"):
+                raise ValidationError(
+                    _(
+                        "A reorganisation plan line is created without a "
+                        "transfer: only the plan's execution links it to one."
+                    )
+                )
+            # Set explicitly, so no default applies: neither a context
+            # default_move_id key nor a personal ir.default.
+            vals["move_id"] = False
+        return super().create(vals_list)
+
     @api.depends("dest_location_id", "move_id.state")
     def _compute_state(self):
         for line in self:

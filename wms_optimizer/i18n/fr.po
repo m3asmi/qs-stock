@@ -18,6 +18,16 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
+#. module: wms_optimizer
+#. odoo-python
+#: code:addons/wms_optimizer/models/wms_reorg_plan_line.py:0
+msgid ""
+"A reorganisation plan line is created without a transfer: only the plan's "
+"execution links it to one."
+msgstr ""
+"Une ligne de plan de réorganisation est créée sans transfert : seule "
+"l'exécution du plan l'y relie."
+
 
 #. module: wms_optimizer
 #. odoo-python

@@ -146,6 +146,9 @@ class WmsReorgPlan(models.Model):
                 vals["name"] = self.env["ir.sequence"].next_by_code(
                     "wms.reorg.plan"
                 ) or _("New")
+            # A plan is always born proposed: only action_accept,
+            # action_execute, action_mark_done and the cancel action move it.
+            vals["state"] = "proposed"
         return super().create(vals_list)
 
     # ------------------------------------------------------------------

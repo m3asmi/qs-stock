@@ -13,6 +13,15 @@ _logger = logging.getLogger(__name__)
 # appelant peut y poser True mais jamais cet objet (revue du 2026-10-03).
 _INTERNAL_WRITE = object()
 
+# Empty at creation, whoever the caller: set later by action_confirm,
+# action_plan_corrective_transfer and the corrective transfer's validation.
+_BORN_EMPTY_FIELDS = (
+    "confirmed_by_id",
+    "confirmed_datetime",
+    "corrective_move_id",
+    "corrective_picking_id",
+)
+
 # Nom de l'activité posée par le cron d'alerte, sur le patron
 # de wms_stock_snapshot.action_run_dlc_alert().
 _ALERT_ACTIVITY_NAME = "Dérogation sanitaire"
@@ -309,7 +318,6 @@ class WmsZoneDerogation(models.Model):
         user = self.env.user
         has_request = user.has_group("wms_security.group_derogation_request")
         has_authorize = user.has_group("wms_security.group_derogation_authorize")
-        two_hands = self.env.company.wms_derogation_two_hands
         for vals in vals_list:
             # failure_mode 3 (escalade de privilèges) : l'ACL seule ne
             # suffit pas, cette vérification explicite est la seconde ligne.
@@ -331,13 +339,31 @@ class WmsZoneDerogation(models.Model):
                         "non vide."
                     )
                 )
+            # Born unconfirmed and without corrective transfer: only
+            # action_confirm, action_plan_corrective_transfer and the transfer's
+            # validation set these fields, as write() already holds.
+            for born_empty in _BORN_EMPTY_FIELDS:
+                if vals.get(born_empty):
+                    raise ValidationError(
+                        _(
+                            "%s is empty when a sanitary derogation is created: "
+                            "it is set only by its confirmation or its corrective "
+                            "transfer.",
+                            born_empty,
+                        )
+                    )
+                # Set explicitly, so no default applies: neither a context
+                # default_<field> key nor a personal ir.default.
+                vals[born_empty] = False
             # Nominative et horodatée dès la création, jamais reprises du
             # payload appelant (INV-016) : sans quoi un appel ORM direct
             # pourrait usurper l'identité ou la date.
             vals["user_id"] = user.id
             vals["derogation_datetime"] = fields.Datetime.now()
             vals.setdefault("company_id", self.env.company.id)
-            if two_hands or not (self.env.su or has_authorize):
+            # The regime of the derogation's company, not the user's current one.
+            company = self.env["res.company"].browse(vals["company_id"])
+            if company.wms_derogation_two_hands or not (self.env.su or has_authorize):
                 # INV-084 : le réglage ajoute une étape, il n'en retire
                 # aucune — même un porteur d'autorisation passe par draft.
                 # Hors réglage, celui qui ne peut que demander (l'Opérateur,

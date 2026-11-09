@@ -307,6 +307,12 @@ msgstr "Lot"
 #. module: wms_zone_constraint
 #. odoo-python
 #: code:addons/wms_zone_constraint/models/wms_zone_derogation.py:0
+msgid "%s is empty when a sanitary derogation is created: it is set only by its confirmation or its corrective transfer."
+msgstr "%s est vide à la création d'une dérogation sanitaire : seules sa confirmation ou son transfert correctif le renseignent."
+
+#. module: wms_zone_constraint
+#. odoo-python
+#: code:addons/wms_zone_constraint/models/wms_zone_derogation.py:0
 msgid "The company of a sanitary derogation is set at its creation and never changes: create a new derogation in the right company."
 msgstr "La société d'une dérogation sanitaire est fixée à sa création et ne change plus : créez une nouvelle dérogation dans la bonne société."
 

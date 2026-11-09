@@ -500,7 +500,7 @@ class StockQuant(models.Model):
                 raise AccessError(
                     self.env._(
                         "%(campaign)s has lines beyond the recount threshold "
-                        "(%(lines)s): only a member of Inventory: Variance Validation "
+                        "(%(lines)s): only a member of Inventory variances / Validation "
                         "who counted or recounted none of them applies it.",
                         campaign=campaign.display_name,
                         lines=", ".join(names),

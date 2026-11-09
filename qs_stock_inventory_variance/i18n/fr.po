@@ -19,11 +19,11 @@ msgstr ""
 #: code:addons/qs_stock_inventory_variance/models/stock_quant.py:0
 msgid ""
 "%(campaign)s has lines beyond the recount threshold (%(lines)s): only a "
-"member of Inventory: Variance Validation who counted or recounted none of "
+"member of Inventory variances / Validation who counted or recounted none of "
 "them applies it."
 msgstr ""
 "%(campaign)s porte des lignes au-delà du seuil de recomptage (%(lines)s) : "
-"seul un membre d'Inventaire : validation des écarts qui n'en a compté ni "
+"seul un membre d'Écarts d'inventaire / Validation qui n'en a compté ni "
 "recompté aucune l'applique."
 
 #. module: qs_stock_inventory_variance
@@ -365,11 +365,6 @@ msgid "Inventory variances:"
 msgstr "Écarts d'inventaire :"
 
 #. module: qs_stock_inventory_variance
-#: model:res.groups,name:qs_stock_inventory_variance.group_inventory_variance_validator
-msgid "Inventory: Variance Validation"
-msgstr "Inventaire : validation des écarts"
-
-#. module: qs_stock_inventory_variance
 #: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__write_uid
 #: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_variance_reason__write_uid
 msgid "Last Updated by"
@@ -554,6 +549,11 @@ msgid "User who wrote the count of this line in its inventory campaign."
 msgstr ""
 "Utilisateur qui a saisi le comptage de cette ligne dans sa campagne "
 "d'inventaire."
+
+#. module: qs_stock_inventory_variance
+#: model:res.groups,name:qs_stock_inventory_variance.group_inventory_variance_validator
+msgid "Validation"
+msgstr "Validation"
 
 #. module: qs_stock_inventory_variance
 #: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document

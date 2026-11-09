@@ -92,8 +92,45 @@ msgstr "le lot '%s' est inconnu pour cet article."
 #. module: wms_outbound_request
 #. odoo-python
 #: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid " pallet '%(pallet)s': lot '%(lot)s' is unknown for this article."
+msgstr "palette '%(pallet)s' : le lot '%(lot)s' est inconnu pour cet article."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
 msgid " no stock of '%(product)s'%(lot)s belongs to %(owner)s."
 msgstr "aucun stock de '%(product)s'%(lot)s n'appartient à %(owner)s."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid ""
+" pallet '%(pallet)s' has no carton of '%(product)s'%(lot)s left to serve."
+msgstr ""
+"la palette '%(pallet)s' n'a plus aucun carton de '%(product)s'%(lot)s à "
+"servir."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid ""
+" pallet '%(pallet)s' holds no '%(product)s'%(lot)s of %(owner)s that can be "
+"served: unknown pallet, other client, other article or lot, or pallet not "
+"available."
+msgstr ""
+"la palette '%(pallet)s' ne porte aucun '%(product)s'%(lot)s de %(owner)s qui "
+"puisse être servi : palette inconnue, d'un autre client, d'un autre article "
+"ou lot, ou non disponible."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid ""
+" pallet '%s' designates several pallets of this client (reference or client "
+"reference): write the pallet reference."
+msgstr ""
+"la palette '%s' désigne plusieurs palettes de ce client (référence palette "
+"ou référence client) : indiquez la référence palette."
 
 #. module: wms_outbound_request
 #. odoo-python
@@ -383,6 +420,11 @@ msgstr "Si coché, de nouveaux messages demandent votre attention."
 #: model:ir.model.fields,help:wms_outbound_request.field_wms_outbound_request__message_has_sms_error
 msgid "If checked, some messages have a delivery error."
 msgstr "Si coché, certains messages ont une erreur de livraison."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__pallet_id
+msgid "Imposed Pallet"
+msgstr "Palette imposée"
 
 #. module: wms_outbound_request
 #. odoo-python
@@ -733,6 +775,18 @@ msgstr "La demande %s est déjà close (%s)."
 #: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
 msgid "Request %s has no accepted line: nothing to propose."
 msgstr "La demande %s n'a aucune ligne acceptée : rien à proposer."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid ""
+"Request %(name)s names the precise pallet %(precise)s, while its line "
+"%(sequence)s imposes the pallet %(pallet)s for the same article: choose one "
+"of the two."
+msgstr ""
+"La demande %(name)s désigne la palette précise %(precise)s, alors que sa "
+"ligne %(sequence)s impose la palette %(pallet)s pour le même article : "
+"choisissez l'une des deux."
 
 #. module: wms_outbound_request
 #. odoo-python
@@ -1434,6 +1488,26 @@ msgid ""
 msgstr ""
 "La modification urgente sert deux fois %(product)s%(lot)s : gardez une "
 "ligne par article et par lot."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"The imposed pallet %(pallet)s holds no %(product)s%(lot)s of %(owner)s that "
+"can be served: keep the article and lot of its line."
+msgstr ""
+"La palette imposée %(pallet)s ne porte aucun %(product)s%(lot)s de "
+"%(owner)s qui puisse être servi : gardez l'article et le lot de sa ligne."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"The imposed pallet %(pallet)s has %(available)s carton(s) of "
+"%(product)s%(lot)s, the urgent change asks for %(quantity)s."
+msgstr ""
+"La palette imposée %(pallet)s a %(available)s carton(s) de "
+"%(product)s%(lot)s, la modification urgente en demande %(quantity)s."
 
 #. module: wms_outbound_request
 #. odoo-python

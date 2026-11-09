@@ -683,6 +683,38 @@ class WmsOutboundRequest(models.Model):
         allowed = self._wms_owner_pallets(product, lot)
         return candidates.filtered(lambda pallet: pallet in allowed)
 
+    def _wms_line_candidates(self, line):
+        """La palette imposée de la ligne si le client la sert encore, sinon
+        les palettes de la stratégie. Une palette imposée n'est jamais
+        remplacée : prise ailleurs, elle ne laisse aucune proposition."""
+        self.ensure_one()
+        if not line.pallet_id:
+            return self._wms_strategy_candidates(line)
+        allowed = self._wms_owner_pallets(line.product_id, line.lot_id)
+        return line.pallet_id.filtered(lambda pallet: pallet in allowed)
+
+    def _wms_check_imposed_pallets_fit_strategy(self, lines):
+        """« Palette précise » et palette imposée d'une ligne du même article
+        doivent être la même palette : l'une ou l'autre serait trahie."""
+        self.ensure_one()
+        precise = self.strategy_pallet_id
+        if self.wms_picking_strategy != "palette_precise" or not precise:
+            return
+        for line in lines:
+            pallet = line.pallet_id
+            if pallet and line.product_id == precise.product_id and pallet != precise:
+                raise UserError(
+                    _(
+                        "Request %(name)s names the precise pallet %(precise)s, "
+                        "while its line %(sequence)s imposes the pallet "
+                        "%(pallet)s for the same article: choose one of the two.",
+                        name=self.name,
+                        precise=precise.name,
+                        sequence=line.sequence,
+                        pallet=pallet.name,
+                    )
+                )
+
     def _wms_state_label(self):
         """L'état tel que l'utilisateur le lit, dans sa langue, pour un message."""
         self.ensure_one()
@@ -714,10 +746,11 @@ class WmsOutboundRequest(models.Model):
             raise UserError(
                 _("Request %s has no accepted line: nothing to propose.", self.name)
             )
+        self._wms_check_imposed_pallets_fit_strategy(accepted)
         for line in accepted:
             chosen = self.env["wms.pallet"]
             remaining = line.quantity
-            for pallet in self._wms_strategy_candidates(line):
+            for pallet in self._wms_line_candidates(line):
                 if remaining <= 0:
                     break
                 available = self._wms_pallet_available(pallet, line.lot_id)
@@ -919,6 +952,10 @@ class WmsOutboundRequest(models.Model):
             # le tient sur toute la chaîne de réservation, et TASK-081 refuse
             # explicitement un lot imposé indisponible.
             vals["restrict_lot_id"] = line.lot_id.id
+        if line.pallet_id:
+            # La palette nommée par le client : la réservation ne prend que
+            # dans son colis, sans stratégie ni complément (wms_picking_strategy).
+            vals["wms_restrict_pallet_id"] = line.pallet_id.id
         return vals
 
     def action_cancel(self):

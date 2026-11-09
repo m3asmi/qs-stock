@@ -31,6 +31,16 @@ msgid "Stock Move"
 msgstr "Mouvement de stock"
 
 #. module: wms_picking_strategy
+#. odoo-python
+#: code:addons/wms_picking_strategy/models/stock_move.py:0
+msgid ""
+"The imposed pallet of a stock move is set when the move is created and "
+"cannot be changed (move(s): %s)."
+msgstr ""
+"La palette imposée d'un mouvement de stock est fixée à sa création et ne "
+"peut plus être changée (mouvement(s) : %s)."
+
+#. module: wms_picking_strategy
 #: model:ir.model,name:wms_picking_strategy.model_stock_picking
 msgid "Transfer"
 msgstr "Transfert"

@@ -96,7 +96,9 @@ class WmsOutboundLineAdd(models.TransientModel):
         for line in self.request_id.line_ids.filtered(
             lambda line: line.state == "accepted"
         ):
-            seen_keys.add(importer._duplicate_key(line.product_id, line.lot_name))
+            seen_keys.add(
+                importer._duplicate_key(line.product_id, line.lot_name, line.pallet_id)
+            )
             committed_product[line.product_id.id] = (
                 committed_product.get(line.product_id.id, 0) + line.quantity
             )

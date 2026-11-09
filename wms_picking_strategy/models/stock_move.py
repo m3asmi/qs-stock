@@ -29,18 +29,47 @@ stratégie n'est configurée (``stock.quant._get_removal_strategy``).
 import logging
 from datetime import date
 
-from odoo import _, models
+from odoo import _, fields, models
 from odoo.exceptions import UserError
 from odoo.tools.misc import formatLang
 
 from .security import with_server_guard
-from .stock_quant import RESERVE_SCOPE_KEY
+from .stock_quant import RESERVE_PACKAGE_KEY, RESERVE_SCOPE_KEY
 
 _logger = logging.getLogger(__name__)
 
 
 class StockMove(models.Model):
     _inherit = "stock.move"
+
+    wms_restrict_pallet_id = fields.Many2one(
+        comodel_name="wms.pallet",
+        string="Palette imposée",
+        readonly=True,
+        index="btree_not_null",
+        check_company=True,
+        help="Palette nommée par le client pour ce mouvement : la réservation "
+        "ne prend que dans son colis (et le lot imposé), sans stratégie ni "
+        "complément ; le reste éventuel reste à réserver. Gardée par le "
+        "reliquat d'un bon partiellement livré.",
+    )
+
+    def write(self, vals):
+        # La palette imposée est celle de la demande du client, posée à la
+        # création du mouvement (le reliquat et la scission la recopient) :
+        # aucune écriture ne la change ensuite, par aucune voie.
+        if "wms_restrict_pallet_id" in vals:
+            new_id = vals["wms_restrict_pallet_id"] or False
+            changed = self.filtered(lambda move: move.wms_restrict_pallet_id.id != new_id)
+            if changed:
+                raise UserError(
+                    _(
+                        "The imposed pallet of a stock move is set when the move is "
+                        "created and cannot be changed (move(s): %s).",
+                        ", ".join(changed.mapped("display_name")),
+                    )
+                )
+        return super().write(vals)
 
     def _action_assign(self, force_qty=False):
         # Une sortie de stock client sans client ne réserve rien. Ici, sans
@@ -49,6 +78,12 @@ class StockMove(models.Model):
         # le refus est rendu par ``stock.picking.action_assign``.
         moves = self - self._wms_client_outgoing_without_owner()
         kwargs = {"force_qty": force_qty}
+        # La palette imposée vaut aussi pour une réservation forcée
+        # (``force_qty``), qui ne prend alors que dans son colis.
+        imposed = moves._wms_with_imposed_pallet()
+        for move in imposed:
+            move._wms_assign_imposed_pallet(kwargs)
+        moves -= imposed
         if force_qty:
             return moves._wms_native_assign_by_owner(kwargs)
         oriented = moves.browse(
@@ -94,6 +129,38 @@ class StockMove(models.Model):
                     StockMove, batch._wms_scoped((owner_id, True))
                 )._action_assign(**kwargs)
         return res
+
+    def _prepare_merge_moves_distinct_fields(self):
+        # Deux palettes imposées du même article ne se fondent jamais en un
+        # mouvement : la fusion à la confirmation garderait l'une des deux.
+        distinct_fields = super()._prepare_merge_moves_distinct_fields()
+        distinct_fields.append("wms_restrict_pallet_id")
+        return distinct_fields
+
+    def _wms_with_imposed_pallet(self):
+        """Mouvements dont le client a nommé la palette, et qui réservent."""
+        return self.filtered(
+            lambda move: move.wms_restrict_pallet_id
+            and not move._should_bypass_reservation()
+        )
+
+    def _wms_assign_imposed_pallet(self, kwargs):
+        """Réserver dans le seul colis de la palette imposée.
+
+        Ni stratégie ni complément : la palette nommée par le client n'est
+        jamais remplacée, et ce qui y manque reste à réserver (mouvement
+        partiellement disponible). La réservation native s'exécute sous la
+        portée client habituelle et garde le lot imposé (``stock_restrict_lot``) ;
+        seul son choix de quants est limité au colis. Une palette sans colis
+        n'a rien à réserver.
+        """
+        self.ensure_one()
+        package = self.wms_restrict_pallet_id.package_id
+        if not package:
+            return None
+        return self.with_context(
+            **{RESERVE_PACKAGE_KEY: package.id}
+        )._wms_native_assign_by_owner(kwargs)
 
     def _wms_scoped(self, scope):
         """Ces mouvements, sous le filtre de propriétaire ``scope``."""

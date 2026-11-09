@@ -266,6 +266,7 @@ class WmsOutboundRequestImport(models.TransientModel):
         # deux lignes ne peuvent pas promettre deux fois le même carton.
         committed_product = {}
         committed_lot = {}
+        committed_pallet = {}
         # Le stock ne bouge pas pendant la lecture d'un fichier : le total
         # disponible est calculé une fois par (article, lot), les engagements
         # des lignes précédentes étant suivis à part.
@@ -292,6 +293,7 @@ class WmsOutboundRequestImport(models.TransientModel):
                     committed_product,
                     committed_lot,
                     availability_cache,
+                    committed_pallet=committed_pallet,
                 )
             )
         if vals_list:
@@ -356,12 +358,17 @@ class WmsOutboundRequestImport(models.TransientModel):
         availability_cache,
         product=None,
         manual=False,
+        committed_pallet=None,
     ):
         """Qualifier une ligne. ``product`` : l'article déjà choisi à la main,
         que la référence ne doit jamais remplacer par un homonyme.
 
         ``manual`` : ligne saisie à la main, qui ne change que le message du
         doublon — la règle est la même pour l'import et la saisie.
+
+        ``committed_pallet`` : cartons déjà engagés par les lignes précédentes
+        du fichier, par palette (``pallet.id``) et par palette et lot
+        (``(pallet.id, lot.id)``).
         """
         base = {
             "request_id": request.id,
@@ -415,32 +422,30 @@ class WmsOutboundRequestImport(models.TransientModel):
                 base, REASON_MISSING + _(" quantity must be positive.")
             )
 
-        # 5. Doublon interne au fichier — même grille que TASK-061.
-        key = self._duplicate_key(product, parsed["lot_name"])
-        if key in seen_keys:
-            if manual:
-                return self._rejected(
-                    base,
-                    REASON_DUPLICATE
-                    + _(
-                        " the request already has an accepted line for this "
-                        "article and lot: change the quantity of that line "
-                        "instead."
-                    ),
-                )
-            return self._rejected(
-                base,
-                REASON_DUPLICATE
-                + _(
-                    " an earlier line of the file already asks for this article "
-                    "and lot: merge the two quantities into one line."
-                ),
-            )
+        # 5. Doublon interne au fichier — même grille que TASK-061. Une ligne
+        # à palette n'est comparée ici qu'aux lignes sans palette ; la même
+        # palette se compare une fois la palette résolue (5 bis).
+        pallet_ref = parsed["pallet_ref"]
+        if self._is_duplicate(
+            seen_keys, product, parsed["lot_name"], pallet_named=bool(pallet_ref)
+        ):
+            return self._duplicate_rejected(base, manual)
 
         # 6. Lot demandé — il doit exister et appartenir au client.
         lot = self.env["stock.lot"]
         if parsed["lot_name"]:
             lot = self._find_lot(request, product, parsed["lot_name"])
+            if not lot and pallet_ref:
+                return self._rejected(
+                    base,
+                    REASON_UNAVAILABLE
+                    + _(
+                        " pallet '%(pallet)s': lot '%(lot)s' is unknown for this "
+                        "article.",
+                        pallet=pallet_ref,
+                        lot=parsed["lot_name"],
+                    ),
+                )
             if not lot:
                 return self._rejected(
                     base,
@@ -449,11 +454,44 @@ class WmsOutboundRequestImport(models.TransientModel):
                 )
             base["lot_id"] = lot.id
 
+        # 6 bis. Palette nommée — imposée, jamais remplacée (décision du 09/11).
+        pallet = self.env["wms.pallet"]
+        if pallet_ref:
+            pallet, reason = self._resolve_pallet(
+                request, product, lot, pallet_ref, availability_cache
+            )
+            if reason:
+                return self._rejected(base, reason)
+            base["pallet_id"] = pallet.id
+            # 5 bis. Même article, même lot, même palette : un doublon.
+            if self._duplicate_key(product, parsed["lot_name"], pallet) in seen_keys:
+                return self._duplicate_rejected(base, manual)
+
         # 7. Disponibilité chez ce propriétaire, et chez lui seul (INV-127).
+        if committed_pallet is None:
+            committed_pallet = {}
         available = self._remaining_available(
             request, product, lot, committed_product, committed_lot, availability_cache
         )
+        if pallet:
+            available = min(
+                available, self._pallet_remaining(request, pallet, lot, committed_pallet)
+            )
         base["quantity_available"] = available
+        if available <= 0 and pallet:
+            return self._rejected(
+                base,
+                REASON_UNAVAILABLE
+                + _(
+                    " pallet '%(pallet)s' has no carton of '%(product)s'%(lot)s "
+                    "left to serve.",
+                    pallet=pallet_ref,
+                    product=parsed["product_ref"],
+                    lot=_(" for lot '%s'", parsed["lot_name"])
+                    if parsed["lot_name"]
+                    else "",
+                ),
+            )
         if available <= 0:
             return self._rejected(
                 base,
@@ -467,7 +505,7 @@ class WmsOutboundRequestImport(models.TransientModel):
                     owner=request.owner_id.display_name,
                 ),
             )
-        seen_keys.add(key)
+        seen_keys.add(self._duplicate_key(product, parsed["lot_name"], pallet))
         retained = min(parsed["quantity"], available)
         committed_product[product.id] = (
             committed_product.get(product.id, 0) + retained
@@ -475,6 +513,11 @@ class WmsOutboundRequestImport(models.TransientModel):
         if lot:
             lot_key = (product.id, lot.id)
             committed_lot[lot_key] = committed_lot.get(lot_key, 0) + retained
+        if pallet:
+            for pallet_key in (pallet.id, (pallet.id, lot.id)) if lot else (pallet.id,):
+                committed_pallet[pallet_key] = (
+                    committed_pallet.get(pallet_key, 0) + retained
+                )
         base.update(
             {
                 "state": "accepted",
@@ -492,17 +535,95 @@ class WmsOutboundRequestImport(models.TransientModel):
         vals.update({"state": "rejected", "rejection_reason": reason})
         return vals
 
+    def _duplicate_rejected(self, base, manual):
+        if manual:
+            return self._rejected(
+                base,
+                REASON_DUPLICATE
+                + _(
+                    " the request already has an accepted line for this "
+                    "article and lot: change the quantity of that line "
+                    "instead."
+                ),
+            )
+        return self._rejected(
+            base,
+            REASON_DUPLICATE
+            + _(
+                " an earlier line of the file already asks for this article "
+                "and lot: merge the two quantities into one line."
+            ),
+        )
+
     @api.model
-    def _duplicate_key(self, product, lot_name):
-        """Clé de doublon d'une demande : l'article et le lot, un lot vide compris.
+    def _duplicate_key(self, product, lot_name, pallet=None):
+        """Clé de doublon d'une demande : l'article, le lot (vide compris) et la
+        palette imposée (``False`` sans palette).
 
         Décision de l'exploitant du 2026-09-24 : la référence client ne
         distingue plus deux lignes, à l'import comme à la saisie. Une seconde
         ligne du même article et du même lot se corrige en changeant la
         quantité de la première. Elle remplace la grille de TASK-061
-        (article, lot, référence client) que TASK-082 reprenait.
+        (article, lot, référence client) que TASK-082 reprenait. Décision du
+        09/11 : deux palettes imposées différentes distinguent deux lignes
+        (``_is_duplicate``).
         """
-        return (product.id, self._normalize_key(lot_name))
+        return (product.id, self._normalize_key(lot_name), pallet.id if pallet else False)
+
+    @api.model
+    def _is_duplicate(self, seen_keys, product, lot_name, pallet_named=False):
+        """Une ligne sans palette double toute ligne du même article et lot ;
+        une ligne à palette, avant résolution, double une ligne sans palette."""
+        key = self._duplicate_key(product, lot_name)
+        if pallet_named:
+            return key in seen_keys
+        return any(seen[:2] == key[:2] for seen in seen_keys)
+
+    def _resolve_pallet(self, request, product, lot, reference, cache):
+        """La palette que nomme le fichier, ou le motif de rejet.
+
+        Égalité exacte sur la référence palette ou la référence client, parmi
+        les seules palettes que le client peut faire sortir de cet article (et
+        de ce lot) : aucune recherche approchée, aucune palette d'un autre
+        client.
+        """
+        key = ("pallets", product.id, lot.id if lot else False)
+        if key not in cache:
+            cache[key] = request._wms_owner_pallets(product, lot)
+        matches = cache[key].filtered(
+            lambda pallet: reference in (pallet.name, pallet.client_ref)
+        )
+        if len(matches) > 1:
+            return matches.browse(), REASON_UNAVAILABLE + _(
+                " pallet '%s' designates several pallets of this client "
+                "(reference or client reference): write the pallet reference.",
+                reference,
+            )
+        if not matches:
+            return matches, REASON_UNAVAILABLE + _(
+                " pallet '%(pallet)s' holds no '%(product)s'%(lot)s of %(owner)s "
+                "that can be served: unknown pallet, other client, other "
+                "article or lot, or pallet not available.",
+                pallet=reference,
+                product=product.default_code or product.display_name,
+                lot=_(" for lot '%s'", lot.name) if lot else "",
+                owner=request.owner_id.display_name,
+            )
+        return matches, False
+
+    @api.model
+    def _pallet_remaining(self, request, pallet, lot, committed_pallet):
+        """Disponible de la palette (et du lot), engagements du fichier déduits."""
+        remaining = request._wms_pallet_available(pallet) - committed_pallet.get(
+            pallet.id, 0
+        )
+        if lot:
+            remaining = min(
+                remaining,
+                request._wms_pallet_available(pallet, lot)
+                - committed_pallet.get((pallet.id, lot.id), 0),
+            )
+        return max(remaining, 0)
 
     @api.model
     def _normalize_key(self, value):

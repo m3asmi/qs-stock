@@ -1175,6 +1175,24 @@ class StockPicking(models.Model):
                 }
             )
         )
+        if line.pallet_id:
+            # Palette résolue à l'import, par son nom ou la référence du
+            # client : on compare la palette elle-même, pas le texte du fichier.
+            # Toute autre palette chargée sur la ligne est un écart : le scan
+            # de sortie accepte une palette libre de l'article.
+            if loaded_pallets != line.pallet_id:
+                return [
+                    self._wms_gap_vals(
+                        "pallet",
+                        requested=line.pallet_id.name,
+                        loaded=", ".join(sorted(loaded_pallets.mapped("name")))
+                        or _("aucune palette"),
+                        line=line,
+                        move=move,
+                        product=line.product_id,
+                    )
+                ]
+            return []
         named = (line.pallet_ref or "").strip()
         if named:
             references = set(loaded_pallets.mapped("name")) | set(

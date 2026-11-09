@@ -330,6 +330,26 @@ class TestWmsLoadingControl(OutboundRequestCase):
         with self.assertRaises(UserError):
             self._validate(picking)
 
+    def test_context_defaults_never_decide_a_new_gap(self):
+        """Odoo remplit les champs absents depuis les clés ``default_`` du
+        contexte : le contrôle de chargement lancé par un cariste avec une
+        décision dans son contexte constate l'écart, à décider."""
+        _request, picking = self._prepared_picking([self._row("PA-082", 10)])
+        picking.move_line_ids[0].qty_picked = 9
+        picking.with_user(self.receptionist).with_context(
+            default_state="accepted",
+            default_accepted_by_id=self.receptionist.id,
+            default_accepted_datetime=fields.Datetime.now(),
+            default_acceptance_reason="Contourné.",
+        ).action_wms_loading_control()
+        gap = picking.wms_loading_discrepancy_ids
+        self.assertEqual(gap.mapped("state"), ["open"])
+        self.assertFalse(gap.accepted_by_id)
+        self.assertFalse(gap.accepted_datetime)
+        self.assertFalse(gap.acceptance_reason)
+        with self.assertRaises(UserError):
+            self._validate(picking)
+
     def test_a_context_flag_never_rewrites_an_accepted_gap(self):
         """Une acceptation couvre l'écart exact présenté au coordinateur.
 

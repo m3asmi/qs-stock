@@ -238,6 +238,24 @@ class TestPutawayScan(PutawayScanCase):
         with self.assertRaises(UserError):
             picking.button_validate()
 
+    def test_context_defaults_never_set_the_scan_evidence(self):
+        """Odoo remplit les champs absents depuis les clés ``default_`` du
+        contexte : l'écran ouvert avec une palette et un emplacement
+        « scannés » dans le contexte naît sans eux."""
+        picking = self._putaway()
+        package = picking.move_line_ids.package_id
+        action = (
+            picking.with_user(self.picker)
+            .with_context(
+                default_wms_scanned_package_id=package.id,
+                default_wms_scanned_location_dest_id=self.bin.id,
+            )
+            .action_barcode_scan()
+        )
+        screen = self.env["wiz.stock.barcodes.read.picking"].browse(action["res_id"])
+        self.assertFalse(screen.wms_scanned_package_id)
+        self.assertFalse(screen.wms_scanned_location_dest_id)
+
     def test_scan_screen_evidence_is_written_by_the_scan_only(self):
         """Écrire sur l'écran la palette ou l'emplacement « scannés » est
         refusé, et la confirmation qui suit ne note rien sur la ligne."""

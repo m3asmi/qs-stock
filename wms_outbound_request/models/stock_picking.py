@@ -16,7 +16,7 @@ rattacher.
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
-from .security import has_server_guard, with_server_guard
+from .security import has_server_guard, with_server_guard, without_defaults
 
 
 class StockPicking(models.Model):
@@ -62,7 +62,12 @@ class StockPicking(models.Model):
     def create(self, vals_list):
         for vals in vals_list:
             self._wms_check_origin_links_are_server_set(vals)
-        pickings = super().create(vals_list)
+        model = self
+        if not (self.env.su or has_server_guard(self)):
+            # La garde ne lit que les valeurs : un ``default_<lien>`` du
+            # contexte de l'appelant poserait sinon le lien dans ``super()``.
+            model = without_defaults(self, self._WMS_ORIGIN_LINK_FIELDS)
+        pickings = super(StockPicking, model).create(vals_list)
         pickings._wms_check_delivery_origin()
         return pickings
 

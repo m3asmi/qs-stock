@@ -213,6 +213,22 @@ class TestDirectDeliveryLock(OutboundRequestCase):
                     **{key: value}
                 ).create(self._vals())
 
+    def test_personal_defaults_never_set_an_origin_link(self):
+        """Une valeur par défaut personnelle (``ir.default``) n'ouvre pas
+        davantage la règle : la sortie est refusée comme sans elle."""
+        request, linked = self._generated_delivery(self.operator)
+        defaults = self.env["ir.default"].with_user(self.operator)
+        for name, value in (
+            ("wms_outbound_request_id", request.id),
+            ("backorder_id", linked.id),
+            ("return_id", self._receipt(done=True).id),
+        ):
+            with self.subTest(field=name):
+                defaults.set("stock.picking", name, value, user_id=True)
+                with self.assertRaisesRegex(ValidationError, "client request"):
+                    self._create_as(self.operator)
+                defaults.set("stock.picking", name, False, user_id=True)
+
     def test_context_defaults_never_set_a_request_server_field(self):
         """Ni l'état ni le bon d'une demande ne viennent d'une clé
         ``default_`` du contexte : elle naît en brouillon, sans bon."""
@@ -221,6 +237,22 @@ class TestDirectDeliveryLock(OutboundRequestCase):
             self.env["wms.outbound.request"]
             .with_user(self.operator)
             .with_context(default_state="done", default_picking_id=legacy.id)
+            .create({"owner_id": self.alpha.id, "requested_date": date(2026, 9, 7)})
+        )
+        self.assertEqual(request.state, "draft")
+        self.assertFalse(request.picking_id)
+
+    def test_personal_defaults_never_set_a_request_server_field(self):
+        """Une valeur par défaut personnelle (``ir.default``), que tout
+        utilisateur interne pose pour lui-même, ne pose pas davantage l'état
+        ni le bon d'une demande : elle naît en brouillon, sans bon."""
+        legacy = self.env["stock.picking"].create(self._vals())
+        defaults = self.env["ir.default"].with_user(self.operator)
+        defaults.set("wms.outbound.request", "state", "done", user_id=True)
+        defaults.set("wms.outbound.request", "picking_id", legacy.id, user_id=True)
+        request = (
+            self.env["wms.outbound.request"]
+            .with_user(self.operator)
             .create({"owner_id": self.alpha.id, "requested_date": date(2026, 9, 7)})
         )
         self.assertEqual(request.state, "draft")

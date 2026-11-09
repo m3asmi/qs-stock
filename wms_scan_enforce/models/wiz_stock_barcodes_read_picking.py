@@ -5,7 +5,10 @@ from collections import defaultdict
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError
 
-from odoo.addons.wms_outbound_request.models.security import without_defaults
+from odoo.addons.wms_outbound_request.models.security import (
+    with_code_defaults,
+    without_defaults,
+)
 
 from .stock_move_line import (
     check_forced,
@@ -130,10 +133,11 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if self._wms_has_scan_evidence_guard():
             return super().create(vals_list)
         # La garde ne lit que les valeurs : un ``default_<champ>`` du contexte
-        # de l'appelant poserait sinon la palette ou l'emplacement « scannés ».
+        # de l'appelant ou un ``ir.default`` poserait sinon la palette ou
+        # l'emplacement « scannés ».
         return super(
             WizStockBarcodesReadPicking, without_defaults(self, _SCAN_EVIDENCE_FIELDS)
-        ).create(vals_list)
+        ).create(with_code_defaults(self, vals_list, _SCAN_EVIDENCE_FIELDS))
 
     def write(self, vals):
         # ``action_confirm`` réécrit tout le cache de l'écran : une valeur

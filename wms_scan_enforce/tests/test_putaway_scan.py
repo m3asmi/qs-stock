@@ -256,6 +256,21 @@ class TestPutawayScan(PutawayScanCase):
         self.assertFalse(screen.wms_scanned_package_id)
         self.assertFalse(screen.wms_scanned_location_dest_id)
 
+    def test_personal_defaults_never_set_the_scan_evidence(self):
+        """Une valeur par défaut personnelle (``ir.default``) que le cariste
+        pose pour lui-même ne pose pas davantage la palette ni l'emplacement
+        « scannés » : l'écran naît sans eux."""
+        picking = self._putaway()
+        package = picking.move_line_ids.package_id
+        defaults = self.env["ir.default"].with_user(self.picker)
+        model = "wiz.stock.barcodes.read.picking"
+        defaults.set(model, "wms_scanned_package_id", package.id, user_id=True)
+        defaults.set(model, "wms_scanned_location_dest_id", self.bin.id, user_id=True)
+        action = picking.with_user(self.picker).action_barcode_scan()
+        screen = self.env[model].browse(action["res_id"])
+        self.assertFalse(screen.wms_scanned_package_id)
+        self.assertFalse(screen.wms_scanned_location_dest_id)
+
     def test_scan_screen_evidence_is_written_by_the_scan_only(self):
         """Écrire sur l'écran la palette ou l'emplacement « scannés » est
         refusé, et la confirmation qui suit ne note rien sur la ligne."""

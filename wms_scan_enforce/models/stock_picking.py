@@ -64,7 +64,10 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.tools.misc import format_date, format_datetime
 
-from odoo.addons.wms_outbound_request.models.security import without_defaults
+from odoo.addons.wms_outbound_request.models.security import (
+    with_code_defaults,
+    without_defaults,
+)
 
 from .wms_loading_discrepancy import _DECISION_FIELDS, DIMENSIONS
 
@@ -988,11 +991,12 @@ class StockPicking(models.Model):
         ]
         if new_vals:
             # Le contexte reste celui de l'appelant : ni une décision ni son
-            # motif ne viennent d'un ``default_<champ>``, l'écart naît à décider.
+            # motif ne viennent d'un ``default_<champ>`` ou d'un
+            # ``ir.default``, l'écart naît à décider.
+            decision_fields = _DECISION_FIELDS | {"acceptance_reason"}
             created = without_defaults(
-                model.sudo()._wms_internal(),
-                _DECISION_FIELDS | {"acceptance_reason"},
-            ).create(new_vals)
+                model.sudo()._wms_internal(), decision_fields
+            ).create(with_code_defaults(model, new_vals, decision_fields))
             for gap in created:
                 _logger.info(
                     "loading discrepancy detected on %s: %s | requested=%s "

@@ -350,6 +350,33 @@ class TestWmsLoadingControl(OutboundRequestCase):
         with self.assertRaises(UserError):
             self._validate(picking)
 
+    def test_personal_defaults_never_decide_a_new_gap(self):
+        """Une valeur par défaut personnelle (``ir.default``) du cariste ne
+        décide pas davantage l'écart : il naît ouvert, sans motif ni auteur.
+
+        Sans droit de création sur l'écart, le cariste ne peut poser lui-même
+        ces valeurs : elles le sont pour lui, comme le ferait un administrateur.
+        """
+        _request, picking = self._prepared_picking([self._row("PA-082", 10)])
+        picking.move_line_ids[0].qty_picked = 9
+        defaults = self.env["ir.default"].sudo()
+        user_id = self.receptionist.id
+        for name, value in (
+            ("state", "accepted"),
+            ("accepted_by_id", user_id),
+            ("accepted_datetime", fields.Datetime.now()),
+            ("acceptance_reason", "Contourné."),
+        ):
+            defaults.set("wms.loading.discrepancy", name, value, user_id=user_id)
+        picking.with_user(self.receptionist).action_wms_loading_control()
+        gap = picking.wms_loading_discrepancy_ids
+        self.assertEqual(gap.mapped("state"), ["open"])
+        self.assertFalse(gap.accepted_by_id)
+        self.assertFalse(gap.accepted_datetime)
+        self.assertFalse(gap.acceptance_reason)
+        with self.assertRaises(UserError):
+            self._validate(picking)
+
     def test_a_context_flag_never_rewrites_an_accepted_gap(self):
         """Une acceptation couvre l'écart exact présenté au coordinateur.
 

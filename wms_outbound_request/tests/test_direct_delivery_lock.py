@@ -7,6 +7,7 @@ pièce opposable. Seuls un retour, un reliquat, ou une dérogation motivée par
 un coordinateur ou un responsable logistique y échappent.
 """
 
+from datetime import date
 from unittest.mock import patch
 
 from odoo.exceptions import AccessError, UserError, ValidationError
@@ -193,6 +194,37 @@ class TestDirectDeliveryLock(OutboundRequestCase):
         legacy = self.env["stock.picking"].create(self._vals())
         with self.assertRaisesRegex(UserError, "never by hand"):
             legacy.with_user(self.operator).write({"backorder_id": linked.id})
+
+    def test_context_defaults_never_set_an_origin_link(self):
+        """Odoo remplit les champs absents depuis les clés ``default_`` du
+        contexte : un lien d'origine venu par là n'ouvre pas la règle, la
+        sortie est refusée comme sans la clé."""
+        request, linked = self._generated_delivery(self.operator)
+        for key, value in (
+            ("default_wms_outbound_request_id", request.id),
+            ("default_backorder_id", linked.id),
+            ("default_return_id", self._receipt(done=True).id),
+        ):
+            with (
+                self.subTest(key=key),
+                self.assertRaisesRegex(ValidationError, "client request"),
+            ):
+                self.env["stock.picking"].with_user(self.operator).with_context(
+                    **{key: value}
+                ).create(self._vals())
+
+    def test_context_defaults_never_set_a_request_server_field(self):
+        """Ni l'état ni le bon d'une demande ne viennent d'une clé
+        ``default_`` du contexte : elle naît en brouillon, sans bon."""
+        legacy = self.env["stock.picking"].create(self._vals())
+        request = (
+            self.env["wms.outbound.request"]
+            .with_user(self.operator)
+            .with_context(default_state="done", default_picking_id=legacy.id)
+            .create({"owner_id": self.alpha.id, "requested_date": date(2026, 9, 7)})
+        )
+        self.assertEqual(request.state, "draft")
+        self.assertFalse(request.picking_id)
 
     def test_an_illegitimate_parent_does_not_open_the_lock(self):
         """Même posé par le serveur, le lien ne vaut que ce que vaut le

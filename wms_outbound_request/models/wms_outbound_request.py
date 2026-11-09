@@ -28,7 +28,12 @@ from zoneinfo import ZoneInfo
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, LockError, UserError, ValidationError
 
-from .security import SERVER_GUARD_CONTEXT_KEY, has_server_guard, with_server_guard
+from .security import (
+    SERVER_GUARD_CONTEXT_KEY,
+    has_server_guard,
+    with_server_guard,
+    without_defaults,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -254,7 +259,13 @@ class WmsOutboundRequest(models.Model):
                     self.env["ir.sequence"].next_by_code("wms.outbound.request")
                     or _("New")
                 )
-        return super().create(vals_list)
+        if has_server_guard(self):
+            return super().create(vals_list)
+        # La garde ne lit que les valeurs : un ``default_<champ>`` du contexte
+        # de l'appelant poserait sinon un champ serveur dans ``super()``.
+        return super(
+            WmsOutboundRequest, without_defaults(self, _SERVER_FIELDS)
+        ).create(vals_list)
 
     def write(self, vals):
         if _SERVER_FIELDS.intersection(vals) and not has_server_guard(self):

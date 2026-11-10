@@ -131,7 +131,9 @@
             <xpath expr="//group[@name='option_qty_info']//field[@name='product_qty']" position="attributes">
                 <attribute name="options">{'hide_trailing_zeros': True}</attribute>
             </xpath>
-            <xpath expr="//field[@name='move_line_ids']//templates//field[@name='qty_picked']" position="attributes">
+            <!-- La vue parente d'une base non encore actualisée peut encore afficher
+                 quantity ; la vue récente affiche qty_picked. -->
+            <xpath expr="//field[@name='move_line_ids']//templates//field[@name='qty_picked' or @name='quantity']" position="attributes">
                 <attribute name="options">{'hide_trailing_zeros': True}</attribute>
             </xpath>
 

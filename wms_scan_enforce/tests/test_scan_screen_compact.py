@@ -123,6 +123,22 @@ class TestScanScreenCompact(TransactionCase):
             card_field = self._one(self.todo_arch, f"//templates//field[@name='{name}']")
             self.assertTrue(self._options(card_field).get("hide_trailing_zeros"), name)
 
+    def test_quantity_formatting_with_previous_barcode_parent(self):
+        """The earlier barcode card still assembles during a module upgrade."""
+        view = self.env.ref(PICKING_SCAN_VIEW)
+        parent = etree.fromstring(view.arch_db.encode())
+        fields = parent.xpath("//field[@name='move_line_ids']//field[@name='qty_picked']")
+        self.assertEqual(len(fields), 2)
+        for field in fields:
+            field.set("name", "quantity")
+        view.write({"arch_db": etree.tostring(parent, encoding="unicode")})
+
+        arch = etree.fromstring(view.get_combined_arch())
+        card_qty = self._one(
+            arch, "//field[@name='move_line_ids']//templates//field[@name='quantity']"
+        )
+        self.assertTrue(self._options(card_qty).get("hide_trailing_zeros"))
+
     def test_bottom_bar_buttons_carry_a_short_label(self):
         """Chaque bouton du bas dit ce qu'il fait ; les deux coches diffèrent."""
         bar = self._one(self.arch, f"//div[{has_class('oe_stock_barcodes_bottombar')}]")

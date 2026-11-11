@@ -246,16 +246,14 @@ class ContractContract(models.Model):
         """(début, fin) facturables du contrat ; ``None`` : pas de borne.
 
         Les bornes sont celles du référentiel contractuel, que la reconduction
-        tacite prolonge. Une résiliation (``contract_termination``, qui n'est
-        pas une dépendance) arrête le contrat à sa date quand elle est plus
-        tôt, comme ``wms_occupancy_record._contract_covers_datetime``.
+        tacite prolonge. Une résiliation (``contract_termination``) arrête le
+        contrat à sa date quand elle est plus tôt, comme
+        ``wms_occupancy_record._contract_covers_datetime``.
         """
         start = contract.wms_date_start or None
         end = contract.wms_date_end or None
-        if "is_terminated" in contract._fields and contract.is_terminated:
-            terminate_date = (
-                contract.terminate_date if "terminate_date" in contract._fields else False
-            )
+        if contract.is_terminated:
+            terminate_date = contract.terminate_date
             if terminate_date and (not end or terminate_date < end):
                 end = terminate_date
         return start, end
@@ -490,6 +488,9 @@ class ContractContract(models.Model):
         "active",
         "contract_line_ids",
         "wms_tariff_config_ids",
+        # Lever une résiliation ou la reculer peut créer un chevauchement.
+        "is_terminated",
+        "terminate_date",
     )
     def _check_wms_single_billing_contract(self):
         """Au plus un contrat de facturation actif par client et société à la fois."""
@@ -646,13 +647,6 @@ class ContractContract(models.Model):
             self.env["wms.service.event"].sudo().search(
                 [("contract_id", "in", self.ids)]
             )._check_company(["pallet_id", "picking_id", "invoice_line_id"])
-        # Les champs de contract_termination (dépendance facultative) ne
-        # peuvent pas figurer dans @api.constrains : lever une résiliation ou
-        # la reculer peut créer un chevauchement, vérifié ici.
-        if {"is_terminated", "terminate_date"}.intersection(vals) and (
-            "is_terminated" in self._fields
-        ):
-            self._check_wms_single_billing_contract()
         return result
 
     # ── Validation actions ─────────────────────────────────────────────────

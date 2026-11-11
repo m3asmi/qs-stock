@@ -619,10 +619,9 @@ class TestContractDates(TestWmsInvoiceGenerationBase):
     # ── critère 5 : résiliation ──────────────────────────────────────────
 
     def test_terminate_date_ends_the_billing_bounds(self):
-        """La règle, vérifiée sans dépendre de ``contract_termination``."""
+        """La règle, sur chaque ordre de ``terminate_date`` et ``wms_date_end``."""
 
         class Terminated:
-            _fields = {"is_terminated": None, "terminate_date": None}
             is_terminated = True
 
             def __init__(self, start, end, terminate_date):
@@ -638,8 +637,6 @@ class TestContractDates(TestWmsInvoiceGenerationBase):
         self.assertEqual(bounds(Terminated(False, False, False)), (None, None))
 
     def test_terminated_contract_stops_at_its_terminate_date(self):
-        if "is_terminated" not in self.Contract._fields:
-            self.skipTest("contract_termination n'est pas installé sur cette base")
         partner = self._client()
         contract = self._contract(partner, "Terminated", start=datetime.date(2026, 1, 1))
         contract.write({"is_terminated": True, "terminate_date": self._day(15)})
@@ -651,8 +648,6 @@ class TestContractDates(TestWmsInvoiceGenerationBase):
         self.assertEqual(self._billed(move, "wms_handling"), RATE_IN)
 
     def test_lifting_a_termination_into_overlap_is_refused(self):
-        if "is_terminated" not in self.Contract._fields:
-            self.skipTest("contract_termination n'est pas installé sur cette base")
         partner = self._client()
         first = self._contract(
             partner,

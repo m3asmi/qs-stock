@@ -6,12 +6,14 @@
         "Four-tariff 3PL billing: storage (month-end reduced rate: none, "
         "last 7 or 10 days, or fixed day), handling, insurance, forfait"
     ),
-    "version": "20.0.3.11.1",
+    "version": "20.0.3.12.0",
     "author": "Qamar Soft",
     "license": "AGPL-3",
     "category": "Warehouse",
     "depends": [
         "contract_variable_quantity",
+        # Une résiliation borne la facturation (is_terminated, terminate_date).
+        "contract_termination",
         # La notification de fin de mois déclare un mail.template.
         "mail",
         "wms_reception_valuation",

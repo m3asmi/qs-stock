@@ -9,7 +9,9 @@ from odoo.tools import float_compare, format_date
 
 from ._evidence_capability import (
     has_evidence_write_capability,
+    has_prior_credit_netting_capability,
     with_evidence_write_capability,
+    with_prior_credit_netting_capability,
 )
 from .contract_line import WMS_QTY_TYPE_KEYS
 
@@ -693,11 +695,9 @@ class AccountMove(models.Model):
                 default_values["x_wms_validation_state"] = "invoiced"
         reverse_moves = super(
             AccountMove,
-            with_evidence_write_capability(self).with_context(
-                wms_3pl_billing_net_prior_credits=True
-            ),
+            with_prior_credit_netting_capability(with_evidence_write_capability(self)),
         )._reverse_moves(default_values_list, cancel=cancel)
-        # Never leak the non-serializable capability on the returned recordset.
+        # Never leak the non-serializable capabilities on the returned recordset.
         reverse_moves = reverse_moves.with_env(self.env)
         reverse_moves._wms_reconcile_prior_credits()
         return reverse_moves
@@ -705,7 +705,7 @@ class AccountMove(models.Model):
     def _post(self, soft=True):
         # The whole posting, its write of the state and what Odoo does after.
         with _credit_cap_guard(self, structural=True):
-            if self.env.context.get("wms_3pl_billing_net_prior_credits"):
+            if has_prior_credit_netting_capability(self):
                 self._wms_net_prior_credits()
             return super()._post(soft)
 

@@ -2,7 +2,10 @@
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 {
     "name": "3PL Billing Engine",
-    "summary": "Four-tariff 3PL billing: storage (rule-of-23), handling, insurance, forfait",
+    "summary": (
+        "Four-tariff 3PL billing: storage (month-end reduced rate: none, "
+        "last 7 or 10 days, or fixed day), handling, insurance, forfait"
+    ),
     "version": "20.0.3.10.0",
     "author": "Qamar Soft",
     "license": "AGPL-3",

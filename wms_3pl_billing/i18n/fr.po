@@ -1803,3 +1803,17 @@ msgstr "Erreur technique ; le journal du serveur en donne le détail."
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_res_company__wms_insurance_rate
 msgid "Insurance Rate (contracts)"
 msgstr "Taux de couverture du risque (contrats)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_res_company__wms_month_end_auto
+msgid "Automatic Month-end Billing"
+msgstr "Facturation de fin de mois automatique"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_res_company__wms_month_end_auto
+msgid ""
+"The scheduled month-end billing bills this company. The month-end run by "
+"hand by the DG bills it either way."
+msgstr ""
+"La facturation de fin de mois planifiée facture cette société. La fin de "
+"mois lancée à la main par le DG la facture dans tous les cas."

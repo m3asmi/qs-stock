@@ -731,7 +731,10 @@ class ContractContract(models.Model):
         """Month-end billing cron entry point.
 
         ``companies`` borne la fin de mois à ces sociétés (lancement à la main
-        par le DG) ; la tâche planifiée n'en passe pas et les traite toutes.
+        par le DG), cochées ou non ; la tâche planifiée n'en passe pas et ne
+        traite que les sociétés où « Automatic Month-end Billing »
+        (``res.company.wms_month_end_auto``) est coché : une société décochée
+        n'a ni facture, ni relevé, ni récapitulatif de fin de mois.
 
         Facture le mois **révolu**, conformément au `post-paid` que déclarent
         les lignes de contrat : lancée en octobre, elle couvre septembre. Elle
@@ -749,8 +752,8 @@ class ContractContract(models.Model):
         Errors for individual contracts are caught and logged so one bad contract
         does not block the rest.
 
-        Une tâche planifiée voit les contrats de toutes les sociétés : chacune
-        est traitée sous elle-même, avec son jour local pour borner le mois
+        Une tâche planifiée voit les contrats de toutes les sociétés cochées :
+        chacune est traitée sous elle-même, avec son jour local pour borner le mois
         révolu, et reçoit son propre récapitulatif.
         """
         if not self.env.su and not self.env.user.has_group("wms_3pl_billing.group_dg"):
@@ -771,6 +774,8 @@ class ContractContract(models.Model):
         ]
         if companies is not None:
             domain.append(("company_id", "in", companies.ids))
+        else:
+            domain.append(("company_id.wms_month_end_auto", "=", True))
         contracts = self.search(domain)
         result = {"created_count": 0, "error_count": 0, "notified": 0, "failures": []}
         for company, company_contracts in contracts.grouped("company_id").items():

@@ -153,3 +153,72 @@ class TestMonthEndPerCompany(TestWmsInvoiceGenerationBase):
     def test_an_explicit_date_keeps_its_month(self):
         start, end = self.Contract._wms_billing_period(datetime.date(2026, 7, 1))
         self.assertEqual((str(start), str(end)), ("2026-06-01", "2026-06-30"))
+
+    # ── Réglage par société de la fin de mois automatique ──────────────────
+
+    def _contract_moves(self, contract):
+        return self.env["account.move"].search([("x_wms_contract_id", "=", contract.id)])
+
+    def _two_companies_b_unticked(self):
+        data = self._setup_two_company_month_end_storage(3.0, 7.0)
+        self._manager("fin_de_mois_auto_a", self.env.company)
+        self._manager("fin_de_mois_auto_b", data["other_company"])
+        data["other_company"].wms_month_end_auto = False
+        return data
+
+    def test_scheduled_run_skips_an_unticked_company(self):
+        """T1 : sans ``companies``, la société décochée n'a ni facture ni
+        récapitulatif ; la société cochée est facturée comme avant."""
+        data = self._two_companies_b_unticked()
+
+        result = self.Contract.action_wms_billing_month_end()
+
+        self.assertEqual(len(self._contract_moves(data["current_contract"])), 1)
+        self.assertFalse(self._contract_moves(data["other_contract"]))
+        self.assertEqual(len(self._month_end_mails(self.env.company)), 1)
+        self.assertFalse(self._month_end_mails(data["other_company"]))
+        self.assertEqual(result["created_count"], 1)
+
+    def test_explicit_companies_bill_an_unticked_company(self):
+        """T2 : avec ``companies``, chaque société passée est facturée, cochée
+        ou non."""
+        data = self._two_companies_b_unticked()
+
+        self.Contract.action_wms_billing_month_end(
+            companies=self.env.company | data["other_company"]
+        )
+
+        self.assertEqual(len(self._contract_moves(data["current_contract"])), 1)
+        self.assertEqual(len(self._contract_moves(data["other_contract"])), 1)
+
+    def test_dg_manual_run_bills_an_unticked_company(self):
+        """T3 : le lancement manuel du DG qui travaille sur A et B les facture
+        toutes deux, B décochée."""
+        data = self._two_companies_b_unticked()
+        companies = self.env.company | data["other_company"]
+        dg = new_test_user(
+            self.env,
+            login="fin_de_mois_auto_dg",
+            groups="base.group_user,wms_3pl_billing.group_dg,"
+            "account.group_account_manager",
+            company_id=self.env.company.id,
+            company_ids=[Command.set(companies.ids)],
+        )
+
+        self.env.ref("wms_3pl_billing.action_wms_billing_month_end_manual").with_user(
+            dg
+        ).run()
+
+        self.assertEqual(len(self._contract_moves(data["current_contract"])), 1)
+        self.assertEqual(len(self._contract_moves(data["other_contract"])), 1)
+
+    def test_a_new_company_is_ticked(self):
+        """T4 : une société neuve est cochée par défaut."""
+        company = self.env["res.company"].create({"name": "Fin de mois neuve"})
+        self.assertTrue(company.wms_month_end_auto)
+
+    def test_the_setting_is_on_the_company_form(self):
+        """T5 : le réglage est dans l'arch de la fiche société."""
+        view = self.env.ref("base.view_company_form")
+        arch = self.env["res.company"].get_view(view.id, "form")["arch"]
+        self.assertIn('name="wms_month_end_auto"', arch)

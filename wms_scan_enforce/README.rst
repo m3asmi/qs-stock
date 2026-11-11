@@ -18,7 +18,7 @@ Le bouton « Comparer à la demande client » du bon de sortie refait la
 comparaison. S'il reste un écart à traiter, il ouvre la liste des écarts du
 bon ; sinon (aucun écart, ou tous corrigés ou acceptés), le bon reste affiché
 avec « Aucun écart à traiter entre la demande … et le chargement de … »
-(recette MKZ du 29 octobre 2026).
+(recette client du 29 octobre 2026).
 
 Sur une sortie armée d'une société 3PL, le bouton « + N » d'une carte de
 mouvement en attente ne compte que les lignes de la palette de l'écran : s'il
@@ -136,7 +136,7 @@ peut déjà décocher « Scan bloquant » sur le type, le peut. Entre deux types
 armés, ou vers un type armé, le changement reste libre.
 
 Dans l'application Code-barres, l'écran de scan ne s'ouvre que sur un bon
-(recette MKZ du 29 octobre 2026). Sur un type armé d'une société 3PL, l'icône
+(recette client du 29 octobre 2026). Sur un type armé d'une société 3PL, l'icône
 code-barres de la carte du type ouvre la liste des opérations prêtes de ce type
 (celle de ``stock_barcodes``, filtre « Prêt »), dont chaque carte ouvre l'écran
 de scan de son bon ; l'icône du bandeau de cette liste, qui ouvrait un écran
@@ -223,7 +223,7 @@ et une étape où rien ne se scanne, comme la quantité, demande « Saisir
 Quantité » au lieu d'un « Scanner » sans suite. Une base installée reçoit ces
 noms par la migration 20.0.2.4.0, qui garde un nom changé à la main.
 
-Les autres groupes de ``stock_barcodes`` suivent (recette MKZ du 29 octobre
+Les autres groupes de ``stock_barcodes`` suivent (recette client du 29 octobre
 2026, où l'en-tête disait « Scanner Location ») : inventaire, opération
 (l'écran d'un bon dont le type n'a pas de groupe) et relocation, avec
 « Origine » et « Destination », « Emplacement » pour un écran à un seul
@@ -236,7 +236,7 @@ nom changé à la main.
 Au transfert interne (transfert correctif, réorganisation, levée de
 quarantaine), une palette à plusieurs lots se déplace entière : palette, puis
 destination, puis confirmation, chaque lot sur sa ligne réservée, la palette
-dans son colis (ligne 134 de la liste MKZ). Sans cadenas, son scan la pose
+dans son colis (ligne 134 de la liste client). Sans cadenas, son scan la pose
 comme colis de destination quand elle part entière.
 
 Limites

@@ -67,6 +67,13 @@ class AccountMove(models.Model):
             or self._wms_overrun_deferrals()
         )
 
+    def _wms_release_never_posted_evidence(self):
+        """After the base release, give the overrun episodes of these
+        never-posted drafts back to the month-end billing."""
+        res = super()._wms_release_never_posted_evidence()
+        self.env["wms.overrun.episode"]._wms_release_billing(self.sudo().line_ids)
+        return res
+
     def _wms_overrun_deferrals(self):
         # sudo : comme ci-dessus, la recherche se borne aux lignes de ces
         # factures.

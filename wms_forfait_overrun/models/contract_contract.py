@@ -58,6 +58,39 @@ class ContractContract(models.Model):
         )
         return move
 
+    def _wms_link_overrun_episode_invoice_lines(self, move):
+        """Geler les épisodes de dépassement facturés (TASK-057, INV-040).
+
+        Même patron transactionnel que
+        ``_wms_link_risk_coverage_invoice_lines`` de ``wms_3pl_billing``,
+        appliqué à ``wms.overrun.episode.billed`` : ce drapeau à sens unique
+        ne passe à ``True`` (et ``invoice_line_id`` n'est posé) qu'ICI,
+        strictement après le succès réel de
+        ``self.env["account.move"].create(...)`` dans
+        ``_generate_invoice_draft`` — jamais dans
+        ``contract.line._wms_forfait_overflow_episodes``, qui ne fait que
+        mémoriser les épisodes candidats. Si une exception survient
+        n'importe où avant cet appel, aucun épisode n'a été muté : il n'y a
+        rien à rembobiner.
+        """
+        res = super()._wms_link_overrun_episode_invoice_lines(move)
+        for inv_line in move.invoice_line_ids:
+            contract_line = inv_line.contract_line_id
+            if not contract_line or contract_line.qty_type != "wms_forfait":
+                continue
+            # Depuis INV-110, une ligne de forfait produit DEUX lignes de
+            # facture. L'épisode est la preuve financière du dépassement : il
+            # doit pointer la ligne qui le facture (rubrique B), jamais celle
+            # du forfait, qui ne le porte pas.
+            if inv_line.wms_forfait_portion != "overrun":
+                continue
+            episodes = contract_line._wms_pop_pending_overrun_episodes(
+                inv_line.wms_origin_month
+            )
+            if episodes:
+                episodes._wms_mark_billed(inv_line)
+        return res
+
     @api.model
     def _wms_overrun_deferral_recipients(self, company):
         """Les responsables administratifs de cette société, sinon son contact."""

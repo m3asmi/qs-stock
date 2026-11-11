@@ -1845,14 +1845,11 @@ class AccountMove(models.Model):
     def _wms_release_never_posted_evidence(self):
         """Give the evidence of these never-posted drafts back to the
         month-end billing, which rebuilds the period once. Extension point:
-        each one-way link checks the move itself. The services and the frozen
-        storage basis of a cancelled invoice need no release: both read its
-        state."""
+        each one-way link checks the move itself (wms_forfait_overrun extends
+        it with its overrun episodes). The services and the frozen storage
+        basis of a cancelled invoice need no release: both read its state."""
         lines = self.sudo().line_ids
         self.env["wms.pallet"]._wms_release_risk_coverage(lines)
-        # The same guard as the month-end billing: wms_forfait_overrun is optional.
-        if "wms.overrun.episode" in self.env:
-            self.env["wms.overrun.episode"]._wms_release_billing(lines)
 
     def button_cancel(self):
         """A draft that was never posted is cancelled with its evidence

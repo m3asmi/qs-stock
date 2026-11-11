@@ -150,7 +150,8 @@ class WmsOverrunEpisode(models.Model):
     )
     # Un épisode porte un niveau (des palettes, une valeur), pas un flux :
     # plusieurs épisodes ne s'additionnent pas. La facturation retient le plus
-    # fort du mois (INV-039, contract_line._wms_declared_surplus_value) ; les
+    # fort du mois (INV-039, _wms_declared_surplus_value de contract_line dans
+    # ce module) ; les
     # regroupements et le tableau croisé montrent donc le maximum.
     peak_overrun = fields.Integer(
         string="Pic de dépassement",

@@ -5,7 +5,7 @@
     "summary": "Variance lines kept per inventory campaign with their value, recount "
     "beyond a threshold, application by a validator who did not count, variance "
     "reasons, variance report, reason required on entries and exits without origin.",
-    "version": "20.0.1.0.1",
+    "version": "20.0.1.0.2",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "website": "https://github.com/m3asmi/qs-socle",

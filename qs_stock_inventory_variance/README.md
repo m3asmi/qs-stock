@@ -42,7 +42,8 @@ refused: it is counted in its campaign.
 - These fields (`qs_counter_id`, `qs_first_count_qty`, `qs_recount_user_id`,
   `qs_count_user_ids`, `qs_recount_required`) are written by the module only, in sudo: a value,
   a `default_` key in the context or any other key given by a caller is refused
-  (`AccessError`), except to the superuser.
+  (`AccessError`), except to the superuser. A personal default (`ir.default`) on them or on
+  `current_inventory_id` fills no new quant, even under sudo: they start empty.
 - **Campaign link.** `current_inventory_id` changes only through the campaign's own actions
   (*Begin Adjustments*, *Set to Done*, *Back to Draft*, the application), recognised by a
   marker on the database cursor, never by a context key: a line cannot leave its campaign to

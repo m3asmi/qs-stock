@@ -109,6 +109,9 @@ la période du constat (CGI 2026, articles 101-1°, 101-3° et 104-I ; MA-2 (c),
 
 * **Manquant** : mouvement fait de la société, d'un emplacement valorisé vers un emplacement
   d'inventaire (perte, rebut, écart de campagne), d'un article stocké. Un excédent n'a pas d'effet.
+* **Période**, au fuseau de la société (UTC s'il est vide), quel que soit celui de l'utilisateur : du
+  premier jour à 00:00 au dernier jour à 23:59:59 locaux. La clôture du stock et l'inventaire détaillé
+  restent, comme Odoo, arrêtés en fin de jour UTC.
 * **Justification**, lue quand l'assistant tourne : un rebut (natif, ou destruction d'un lot bloqué de
   ``qs_lot_hold``) est justifié s'il porte au moins une pièce jointe dans son champ **Procès-verbal de
   destruction**, au formulaire du rebut ; une pièce jointe au lot ne justifie rien. Un autre manquant

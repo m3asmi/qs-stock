@@ -197,6 +197,35 @@ class TestStockVatShortage(StockMaCommon):
         self.assertEqual(self._lines(entry), self._expected(120.0))
         self.assertEqual({move: sum(self._rows(move).mapped("amount")) for move in expected}, expected)
 
+    def test_period_at_the_time_zone_of_the_company(self):
+        """The period runs from its first to its last day at the time zone of the company, here
+        Asia/Tokyo (+09), not in UTC nor at the user's: a shortage of 45 on 30 April 20:00 UTC is of
+        1 May in Tokyo, of May and not April (40 untaxed units, then 5 × 5.00 = 25.00); one of 4 on
+        31 May 16:00 UTC is of 1 June. The same periods for a user at UTC and at Pacific/Honolulu
+        (-10), with that zone in the context too."""
+        product = self._product("Thon Tokyo", self.fifo)
+        self._stock(product)
+        self.company.tz = "Asia/Tokyo"
+        may_1 = self._move(product, 45, self._stock_location(), self.loss, at="2026-04-30 20:00:00")
+        june_1 = self._move(product, 4, self._stock_location(), self.loss, at="2026-05-31 16:00:00")
+        periods = {
+            (date(2026, 4, 1), date(2026, 4, 30)): self.env["stock.move"],
+            (date(2026, 5, 1), date(2026, 5, 31)): may_1,
+            (date(2026, 6, 1), date(2026, 6, 30)): june_1,
+        }
+        for zone in ("UTC", "Pacific/Honolulu"):
+            self.manager.tz = zone
+            shortages = self.env[SHORTAGE].with_user(self.manager).with_context(tz=zone).sudo()
+            for (date_from, date_to), expected in periods.items():
+                with self.subTest(zone=zone, period=date_from):
+                    self.assertEqual(shortages._l10n_ma_shortages(self.company, date_from, date_to), expected)
+
+        entry = self._entry(self._run(date(2026, 5, 1), date(2026, 5, 31)))
+
+        self.assertEqual(self._lines(entry), self._expected(25.0))
+        self.assertEqual(self._rows(may_1).move_id, entry)
+        self.assertFalse(self._rows(june_1))
+
     def test_same_instant_shortages_trace_once(self):
         """D3, shortages by date then id: two shortages of 30 at the same instant do not both take
         the 40 untaxed units; the second takes their last 10, then 20 of April: 100.00."""

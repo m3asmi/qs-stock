@@ -678,3 +678,15 @@ class TestStockPallet(BaseCommon):
         picking = self._receipt(self.product, 5)
         self._assert_palletize_refused(picking, "has no capacity", mode="quantity")
         self.assertFalse(picking.move_line_ids.result_package_id)
+
+    def test_palletize_with_exhausted_sscc_refused(self):
+        """Prefix A leaves 9 digits to the serial: with the sequence past 999999999, the
+        wizard creates no pallet, moves no carton and draws no serial."""
+        sequence = self.company._qs_sscc_sequence()
+        sequence.number_next_actual = 10**9
+        picking = self._receipt_in_cartons(2)
+        self._assert_palletize_refused(
+            picking, "are exhausted for the GS1 company prefix", user=self.stock_user
+        )
+        sequence.invalidate_recordset(["number_next_actual"])
+        self.assertEqual(sequence.number_next_actual, 10**9)

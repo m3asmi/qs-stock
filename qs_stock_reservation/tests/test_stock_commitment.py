@@ -2,7 +2,7 @@
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 from psycopg2.errors import NotNullViolation
 
-from odoo import Command
+from odoo import SUPERUSER_ID, Command
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import new_test_user, tagged
 from odoo.tools import mute_logger
@@ -602,3 +602,99 @@ class TestStockCommitment(BaseCommon):
         # The other commitment's reservation is left alone.
         commitment.action_cancel()
         self.assertEqual(reservation.state, "assigned")
+
+    # 6. author, set by the server
+
+    def _other_author(self):
+        return new_test_user(
+            self.env,
+            login="qs_named_author",
+            groups="qs_stock_reservation.group_stock_commitment",
+        )
+
+    def test_author_from_vals_is_the_caller(self):
+        other = self._other_author()
+        commitment = self._commitment(env=self.env(user=self.committer), user_id=other.id)
+        self.assertEqual(commitment.user_id, self.committer)
+        # The user named as author is not the one who releases it.
+        commitment.with_user(self.committer).action_commit()
+        with self.assertRaisesRegex(UserError, "Only its author"):
+            commitment.with_user(other).action_release()
+        self.assertEqual(commitment.state, "committed")
+
+    def test_author_from_context_default_is_the_caller(self):
+        other = self._other_author()
+        env = self.env(
+            user=self.committer,
+            context=dict(self.env.context, default_user_id=other.id),
+        )
+        commitment = self._commitment(env=env)
+        self.assertEqual(commitment.user_id, self.committer)
+
+    def test_author_from_personal_default_is_the_caller(self):
+        other = self._other_author()
+        self._set_personal_default("qs.stock.commitment", "user_id", other.id)
+        commitment = self._commitment(env=self.env(user=self.committer))
+        self.assertEqual(commitment.user_id, self.committer)
+
+    def test_author_from_vals_and_personal_default_is_the_caller(self):
+        # Another author sent both ways at once, as an RPC call of a real user can.
+        other = self._other_author()
+        self._set_personal_default("qs.stock.commitment", "user_id", other.id)
+        commitment = (
+            self.env["qs.stock.commitment"]
+            .with_user(self.committer)
+            .create(
+                {
+                    "origin": "SO-RPC",
+                    "user_id": other.id,
+                    "line_ids": [
+                        Command.create(
+                            {
+                                "product_id": self.product.id,
+                                "location_id": self.stock_loc.id,
+                                "quantity": 1,
+                            }
+                        )
+                    ],
+                }
+            )
+        )
+        self.assertEqual(commitment.user_id.id, self.committer.id)
+
+    def test_superuser_keeps_the_author_sent(self):
+        # Server code (textile's knitting order) creates as the superuser and
+        # names the caller as author.
+        as_superuser = self.env["qs.stock.commitment"].with_user(SUPERUSER_ID).sudo()
+        commitment = self._commitment(env=as_superuser.env, user_id=self.committer.id)
+        self.assertEqual(commitment.user_id, self.committer)
+        other = self._other_author()
+        commitment.with_user(SUPERUSER_ID).sudo().write({"user_id": other.id})
+        self.assertEqual(commitment.user_id, other)
+
+    def test_author_not_changed_by_write(self):
+        other = self._other_author()
+        draft = self._commitment(env=self.env(user=self.committer))
+        committed = self._commitment(env=self.env(user=self.committer))
+        committed.with_user(self.committer).action_commit()
+        for commitment in (draft, committed):
+            with self.subTest(state=commitment.state):
+                with self.assertRaisesRegex(AccessError, "qs_committer"):
+                    commitment.with_user(self.committer).write(
+                        {"user_id": other.id, "origin": "CHANGED"}
+                    )
+                self.assertEqual(commitment.user_id, self.committer)
+                self.assertEqual(commitment.origin, "SO-TEST")
+        # The same author written again is no change.
+        draft.with_user(self.committer).write(
+            {"user_id": self.committer.id, "origin": "SAME-AUTHOR"}
+        )
+        self.assertEqual(draft.user_id, self.committer)
+        self.assertEqual(draft.origin, "SAME-AUTHOR")
+
+    def test_copy_has_the_caller_as_author(self):
+        other = self._other_author()
+        original = self._commitment(env=self.env(user=self.committer))
+        duplicate = original.with_user(other).copy()
+        self.assertEqual(duplicate.user_id, other)
+        self.assertEqual(original.user_id, self.committer)

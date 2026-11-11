@@ -175,6 +175,12 @@ class QsStockCommitment(models.Model):
         for vals in vals_list:
             if vals.get("state", "draft") != "draft":
                 raise UserError(_("A stock commitment is created in draft."))
+            if not self.env.su:
+                # The author decides who releases or cancels: always the caller,
+                # written in vals so that neither a sent value, a default_* key
+                # nor a personal default names another. Server code, as the
+                # superuser, names the user it acts for.
+                vals["user_id"] = self.env.uid
             if not vals.get("name") or vals["name"] == _("New"):
                 company_id = with_defaults(self, vals, ["company_id"]).get("company_id")
                 company = self.env["res.company"].browse(company_id) or self.env.company
@@ -185,6 +191,7 @@ class QsStockCommitment(models.Model):
 
     def write(self, vals):
         check_commitment_write_rights(self, vals)
+        self._check_author_unchanged(vals)
         # The company is fixed at creation: another company means another commitment.
         if (
             "company_id" in vals
@@ -284,6 +291,21 @@ class QsStockCommitment(models.Model):
                     "or set a later alert date."
                 ),
                 user_id=commitment.user_id.id,
+            )
+
+    def _check_author_unchanged(self, vals):
+        # The author is set at creation, in every state, except by the superuser.
+        if self.env.su or "user_id" not in vals:
+            return
+        changed = self.filtered(lambda c: c.user_id.id != vals["user_id"])
+        if changed:
+            raise AccessError(
+                _(
+                    "%(author)s is the author of %(name)s: the author of a stock "
+                    "commitment is set at its creation and never changes.",
+                    author=changed[0].user_id.display_name,
+                    name=changed[0].name,
+                )
             )
 
     def _check_header_editable(self, vals):

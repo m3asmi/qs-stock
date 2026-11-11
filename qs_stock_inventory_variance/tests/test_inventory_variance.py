@@ -620,6 +620,42 @@ class TestInventoryVariance(InventoryVarianceCommon):
         )
         self.assertEqual(line.qs_count_user_ids, self.counter | self.storekeeper)
 
+    def test_uncounted_line_is_not_applied(self):
+        """Applying a campaign line nobody counted is refused, with the counted
+        line beside it: no quantity moves."""
+        campaign = self._campaign(self.products[:2])
+        counted, uncounted = self._lines(campaign)
+        self._count(counted, 100, self.counter)
+        self.assertFalse(uncounted.inventory_quantity_set)
+        with self.assertRaisesRegex(UserError, "has no count entered"):
+            self._apply(counted | uncounted, self.validator)
+        self.assertEqual((counted | uncounted).mapped("quantity"), [100.0, 100.0])
+        self.assertTrue(counted.inventory_quantity_set)
+        self.assertEqual(campaign.state, "in_progress")
+        self.assertFalse(campaign.sudo().qs_variance_line_ids)
+        # A count with no counter (a line counted before the module recorded
+        # counters, as an upgrade leaves it) is refused too.
+        self._count(uncounted, 90, self.counter)
+        uncounted.sudo().qs_counter_id = False
+        self.assertTrue(uncounted.inventory_quantity_set)
+        with self.assertRaisesRegex(UserError, "has no count entered"):
+            self._apply(uncounted, self.validator)
+        self.assertEqual(uncounted.quantity, 100.0)
+        self.assertFalse(campaign.sudo().qs_variance_line_ids)
+
+    def test_recount_confirmed_only_on_a_line_waiting_for_one(self):
+        """Confirming a recount on a line within the threshold is refused and
+        records no recount."""
+        campaign = self._campaign(self.products[:1])
+        line = self._lines(campaign)
+        self._count(line, 98, self.counter)
+        self.assertFalse(line.qs_recount_required)
+        with self.assertRaisesRegex(UserError, "does not wait for a recount"):
+            line.with_user(self.recounter).action_qs_confirm_recount()
+        self.assertRecordValues(
+            line, [{"qs_counter_id": self.counter.id, "qs_recount_user_id": False}]
+        )
+
     def test_personal_defaults_never_count(self):
         """A user's personal defaults on the count fields and the campaign link fill
         no new quant, created by the user, under the user's sudo or by Odoo's

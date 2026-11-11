@@ -594,3 +594,99 @@ class TestStockPallet(BaseCommon):
             self.env["qs.stock.sscc.settings"].with_user(self.stock_user).create(
                 {"gs1_company_prefix": "1234567"}
             )
+
+    def test_sscc_settings_saved_by_a_non_manager_refused(self):
+        """The save itself checks the group, not only the access to the form."""
+        settings = (
+            self.env["qs.stock.sscc.settings"]
+            .with_user(self.stock_user)
+            .sudo()
+            .create({"gs1_company_prefix": "123456789", "sscc_extension_digit": 5})
+        )
+        with self.assertRaisesRegex(AccessError, "Only an inventory administrator"):
+            settings.with_user(self.stock_user).action_save()
+        self.assertEqual(self.company.qs_gs1_company_prefix, PREFIX_A)
+        self.assertEqual(self.company.qs_sscc_extension_digit, 1)
+
+    def test_sscc_settings_of_a_company_outside_the_user_refused(self):
+        company_b = self.env["res.company"].create(
+            {"name": "Pallet Co B", "qs_gs1_company_prefix": PREFIX_B}
+        )
+        self.assertNotIn(company_b, self.stock_manager.company_ids)
+        settings = (
+            self.env["qs.stock.sscc.settings"]
+            .with_user(self.stock_manager)
+            .create({"company_id": company_b.id, "gs1_company_prefix": "123456789"})
+        )
+        with self.assertRaisesRegex(AccessError, "SSCC settings of this company"):
+            settings.action_save()
+        self.assertEqual(company_b.qs_gs1_company_prefix, PREFIX_B)
+
+    # Refusals of the palletize wizard: each leaves the transfer without a new package.
+
+    def _assert_palletize_refused(self, picking, message, **vals):
+        packages = self.env["stock.package"]
+        count = packages.search_count([])
+        lines = picking.move_line_ids
+        before = [(line.result_package_id, line.quantity) for line in lines]
+        cartons = lines.result_package_id
+        relations = [(c.parent_package_id, c.package_dest_id) for c in cartons]
+        with self.assertRaisesRegex(UserError, message):
+            self._palletize(picking, **vals)
+        self.assertEqual(packages.search_count([]), count)
+        self.assertEqual(picking.move_line_ids, lines)
+        self.assertEqual([(line.result_package_id, line.quantity) for line in lines], before)
+        self.assertEqual([(c.parent_package_id, c.package_dest_id) for c in cartons], relations)
+
+    def test_palletize_done_or_cancelled_transfer_refused(self):
+        cancelled = self._receipt(self.product, 1)
+        cancelled.action_cancel()
+        self._assert_palletize_refused(cancelled, "done or cancelled")
+        done = self._receipt_in_cartons(2)
+        done.move_ids.picked = True
+        done.button_validate()
+        self.assertEqual(done.state, "done")
+        self._assert_palletize_refused(done, "done or cancelled")
+
+    def test_palletize_pallet_type_of_another_company_refused(self):
+        company_b = self.env["res.company"].create({"name": "Pallet Co B"})
+        foreign_type = self.env["stock.package.type"].create(
+            {"name": "B pallet", "qs_is_pallet": True, "company_id": company_b.id}
+        )
+        picking = self._receipt_in_cartons(2)
+        self._assert_palletize_refused(
+            picking, "transfer's company", package_type_id=foreign_type.id
+        )
+
+    def test_palletize_without_packages_per_pallet_refused(self):
+        picking = self._receipt_in_cartons(2)
+        for size in (0, -1):
+            with self.subTest(size=size):
+                self._assert_palletize_refused(
+                    picking, "number of packages per pallet", packages_per_pallet=size
+                )
+
+    def test_palletize_packages_when_there_is_none_refused(self):
+        self._assert_palletize_refused(self._receipt(self.product, 2), "no package to palletize")
+
+    def test_palletize_quantities_when_all_is_packed_refused(self):
+        self._assert_palletize_refused(
+            self._receipt_in_cartons(2), "no unpacked quantity", mode="quantity"
+        )
+
+    def test_palletize_quantities_without_capacity_refused(self):
+        picking = self._receipt(self.product, 5)
+        self._assert_palletize_refused(picking, "has no capacity", mode="quantity")
+        self.assertFalse(picking.move_line_ids.result_package_id)
+
+    def test_palletize_with_exhausted_sscc_refused(self):
+        """Prefix A leaves 9 digits to the serial: with the sequence past 999999999, the
+        wizard creates no pallet, moves no carton and draws no serial."""
+        sequence = self.company._qs_sscc_sequence()
+        sequence.number_next_actual = 10**9
+        picking = self._receipt_in_cartons(2)
+        self._assert_palletize_refused(
+            picking, "are exhausted for the GS1 company prefix", user=self.stock_user
+        )
+        sequence.invalidate_recordset(["number_next_actual"])
+        self.assertEqual(sequence.number_next_actual, 10**9)

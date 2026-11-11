@@ -25,6 +25,9 @@ class WmsZoneCategory(models.Model):
     )
     onssa_approval_ref = fields.Char(
         string="ONSSA Approval",
+        # The categories are shared by every company of the database; the
+        # number is the approval one warehouse company holds.
+        company_dependent=True,
         help="Approval number the warehouse holds for this category. Opposable "
         "to an inspector, so it is data and not a label.",
     )

@@ -20,6 +20,8 @@ from odoo.exceptions import UserError, ValidationError
 from odoo.tests import new_test_user, tagged
 
 from odoo.addons.wms_3pl_billing.models._evidence_capability import (
+    has_evidence_write_capability,
+    has_prior_credit_netting_capability,
     with_evidence_write_capability,
 )
 
@@ -1274,3 +1276,72 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
         storage.quantity = 0.25
         draft.unlink()
         self.assertFalse(draft.exists())
+
+    # ── the prior credits are netted by "Reverse and create invoice" only ──
+
+    def _billing_dg(self, login):
+        return new_test_user(
+            self.env,
+            login=login,
+            groups="base.group_user,account.group_account_manager,"
+            "wms_3pl_billing.group_resp_admin,wms_3pl_billing.group_dg",
+            company_id=self.env.company.id,
+        )
+
+    def test_the_text_key_never_reduces_a_manual_credit_note(self):
+        """A billing user who posts a full credit note with the former
+        context key gets no netting: the note keeps its typed amount, and
+        the cap refuses it above what remains."""
+        invoice, _expected = self._billed_may()
+        self._approve(self._credit(invoice, ratio=0.5))
+        refund = self._credit(invoice)
+        typed = refund.amount_total
+        self.assertAlmostEqual(typed, invoice.amount_total, places=2)
+        dg = self._billing_dg("credit_text_key_dg")
+        forged = refund.with_user(dg).with_context(
+            wms_3pl_billing_net_prior_credits=True
+        )
+        forged.action_wms_invoice_validate()
+        with self.assertRaises(UserError):
+            forged.action_wms_invoice_confirm()
+        self.assertEqual(refund.state, "draft")
+        self.assertAlmostEqual(refund.amount_total, typed, places=2)
+
+    def test_reversal_returns_no_netting_capability(self):
+        """The reversal nets the prior credits, and the recordset it returns
+        carries neither its netting nor its evidence capability."""
+        invoice, _expected = self._billed_may()
+        partial = self._credit(invoice, ratio=0.5)
+        self._approve(partial)
+        dg = self._billing_dg("credit_token_dg")
+        reversal = invoice.with_user(dg)._reverse_moves(
+            [{"date": self.period_end, "invoice_date": self.period_end}],
+            cancel=True,
+        )
+        self.assertEqual(reversal.state, "posted")
+        self.assertAlmostEqual(
+            partial.amount_total + reversal.amount_total, invoice.amount_total, places=2
+        )
+        self.assertFalse(has_prior_credit_netting_capability(reversal))
+        self.assertFalse(has_evidence_write_capability(reversal))
+        self.assertEqual(reversal.env.uid, dg.id)
+
+    def test_a_partial_credit_from_the_wizard_is_not_netted(self):
+        """A credit note of the reversal wizard, its amount changed by hand,
+        is posted at that amount after a prior partial credit note."""
+        invoice, _expected = self._billed_may()
+        self._approve(self._credit(invoice, ratio=0.5))
+        wizard = (
+            self.env["account.move.reversal"]
+            .with_context(active_model="account.move", active_ids=invoice.ids)
+            .create({"reason": "Goodwill", "journal_id": invoice.journal_id.id})
+        )
+        wizard.refund_moves()
+        refund = wizard.new_move_ids
+        self.assertEqual(refund.state, "draft")
+        for line in refund.invoice_line_ids:
+            line.quantity = line.quantity * 0.25
+        typed = refund.amount_total
+        self._approve(refund.with_user(self._billing_dg("credit_wizard_dg")))
+        self.assertAlmostEqual(refund.amount_total, typed, places=2)
+        self.assertAlmostEqual(typed, invoice.amount_total * 0.25, places=2)

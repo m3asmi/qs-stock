@@ -52,3 +52,24 @@ def with_prior_risk_coverage_capability(records):
     return records.with_context(
         **{_PRIOR_RISK_COVERAGE_CONTEXT_KEY: _PRIOR_RISK_COVERAGE_CAPABILITY}
     )
+
+
+# « Extourner et créer une facture » : l'avoir complet ne crédite que ce que
+# les avoirs déjà validés de sa facture ont laissé. Seul ``_reverse_moves``
+# pose cette capacité ; ``_post`` la lit. Aucune clé de contexte venue d'un
+# appel RPC ne déclenche ce report.
+_PRIOR_CREDIT_NETTING_CONTEXT_KEY = "_wms_prior_credit_netting_capability"
+_PRIOR_CREDIT_NETTING_CAPABILITY = object()
+
+
+def has_prior_credit_netting_capability(records):
+    return (
+        records.env.context.get(_PRIOR_CREDIT_NETTING_CONTEXT_KEY)
+        is _PRIOR_CREDIT_NETTING_CAPABILITY
+    )
+
+
+def with_prior_credit_netting_capability(records):
+    return records.with_context(
+        **{_PRIOR_CREDIT_NETTING_CONTEXT_KEY: _PRIOR_CREDIT_NETTING_CAPABILITY}
+    )

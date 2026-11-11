@@ -86,7 +86,8 @@ WMS_PALLET_RECEIVED_STATES = ("stored", "shipped", "depleted")
 
 # Jeton process-local autorisant la seule transition d'écriture admise sur une
 # ligne d'assiette : le rattachement à sa ligne de facture. Même patron que
-# ``_evidence_capability`` et que ``wms.overrun.episode._MARK_BILLED_TOKEN`` —
+# ``_evidence_capability`` et que le ``_MARK_BILLED_TOKEN`` des épisodes de
+# ``wms_forfait_overrun`` —
 # une capacité que seul le chemin serveur de facturation détient, jamais un
 # groupe ni un ``sudo()``.
 _FREEZE_CONTEXT_KEY = "_wms_basis_freeze_capability"

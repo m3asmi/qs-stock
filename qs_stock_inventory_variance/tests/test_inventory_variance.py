@@ -57,7 +57,7 @@ class TestInventoryVariance(InventoryVarianceCommon):
         for user, quants in refused:
             with (
                 self.subTest(user=user.login, lines=len(quants)),
-                self.assertRaisesRegex(AccessError, "Variance Validation"),
+                self.assertRaisesRegex(AccessError, "Inventory variances / Validation"),
             ):
                 self._apply(quants, user)
         self._apply(lines, self.validator)
@@ -311,7 +311,7 @@ class TestInventoryVariance(InventoryVarianceCommon):
         for user in (self.counter, self.recounter, self.storekeeper):
             with (
                 self.subTest(user=user.login),
-                self.assertRaisesRegex(AccessError, "Variance Validation"),
+                self.assertRaisesRegex(AccessError, "Inventory variances / Validation"),
             ):
                 self._apply(close, user)
         self._apply(close, self.validator)
@@ -385,7 +385,7 @@ class TestInventoryVariance(InventoryVarianceCommon):
         with self.assertRaisesRegex(UserError, "a recount must be entered"):
             self._keep_counted(line, self.second_validator)
         line.with_user(self.recounter).action_qs_confirm_recount()
-        with self.assertRaisesRegex(AccessError, "Variance Validation"):
+        with self.assertRaisesRegex(AccessError, "Inventory variances / Validation"):
             self._keep_counted(line, self.validator)
         self._keep_counted(line, self.second_validator)
         self.assertEqual(line.quantity, 90.0)
@@ -456,7 +456,7 @@ class TestInventoryVariance(InventoryVarianceCommon):
         short.with_user(self.storekeeper).action_clear_inventory_quantity()
         self._count(close, 99, self.storekeeper)
         close.with_user(self.storekeeper).qs_variance_reason_id = self.reason
-        with self.assertRaisesRegex(AccessError, "Variance Validation"):
+        with self.assertRaisesRegex(AccessError, "Inventory variances / Validation"):
             self._apply(close, self.storekeeper)
         self._apply(close, self.validator)
         self.assertEqual(close.quantity, 99.0)
@@ -498,7 +498,7 @@ class TestInventoryVariance(InventoryVarianceCommon):
         )
         self._count(other, 99, self.counter)
         other.qs_variance_reason_id = self.reason
-        with self.assertRaisesRegex(AccessError, "Variance Validation"):
+        with self.assertRaisesRegex(AccessError, "Inventory variances / Validation"):
             self._apply(other, self.counter)
 
     def test_merged_zero_count_needs_a_new_recount(self):
@@ -566,7 +566,7 @@ class TestInventoryVariance(InventoryVarianceCommon):
         self.assertTrue(counted.qs_recount_waiting)
         self._count(other, 99, self.storekeeper)
         other.qs_variance_reason_id = self.reason
-        with self.assertRaisesRegex(AccessError, "Variance Validation"):
+        with self.assertRaisesRegex(AccessError, "Inventory variances / Validation"):
             self._apply(other, self.storekeeper)
         with self.assertRaisesRegex(UserError, "give it a variance reason"):
             counted.with_user(self.storekeeper)._apply_inventory()
@@ -574,7 +574,7 @@ class TestInventoryVariance(InventoryVarianceCommon):
         with self.assertRaisesRegex(UserError, "a recount must be entered"):
             counted.with_user(self.validator)._apply_inventory()
         counted.with_user(self.recounter).action_qs_confirm_recount()
-        with self.assertRaisesRegex(AccessError, "Variance Validation"):
+        with self.assertRaisesRegex(AccessError, "Inventory variances / Validation"):
             counted.with_user(self.storekeeper)._apply_inventory()
         counted.with_user(self.validator)._apply_inventory()
         self.assertEqual(counted.quantity, 100.0)
@@ -654,4 +654,95 @@ class TestInventoryVariance(InventoryVarianceCommon):
             line.with_user(self.recounter).action_qs_confirm_recount()
         self.assertRecordValues(
             line, [{"qs_counter_id": self.counter.id, "qs_recount_user_id": False}]
+        )
+
+    def test_personal_defaults_never_count(self):
+        """A user's personal defaults on the count fields and the campaign link fill
+        no new quant, created by the user, under the user's sudo or by Odoo's
+        inventory mode: the count is recorded from the user who enters it, and a
+        validator who counted still cannot apply."""
+        campaign = self._campaign(self.products[0])
+        other = self.env["stock.inventory"].create(
+            {
+                "name": "Other campaign",
+                "product_selection": "manual",
+                "location_ids": [Command.set(self.shelf.ids)],
+                "product_ids": [Command.set(self.products[1].ids)],
+            }
+        )
+        bin_ = self.env["stock.location"].create(
+            {"name": "Variance bin", "usage": "internal", "location_id": self.shelf.id}
+        )
+        defaults = {
+            "qs_counter_id": self.validator.id,
+            "qs_first_count_qty": 42.0,
+            "qs_recount_user_id": self.validator.id,
+            "qs_count_user_ids": [self.validator.id],
+            "qs_recount_required": True,
+            "current_inventory_id": other.id,
+        }
+        Default = self.env["ir.default"].with_user(self.counter)
+        for name, value in defaults.items():
+            Default.set("stock.quant", name, value, user_id=True)
+        Quant = self.env["stock.quant"].with_user(self.counter)
+        blank = {
+            "qs_counter_id": False,
+            "qs_first_count_qty": 0.0,
+            "qs_recount_user_id": False,
+            "qs_recount_required": False,
+            "current_inventory_id": False,
+        }
+        keyed = Quant.sudo().with_context(default_qs_counter_id=self.validator.id)
+        for label, model, product in (
+            ("user", Quant, self.products[1]),
+            ("sudo", Quant.sudo(), self.products[2]),
+            ("sudo with a default_ key", keyed, self.products[1]),
+        ):
+            with self.subTest(path=label):
+                quant = model.create({"product_id": product.id, "location_id": bin_.id})
+                self.assertRecordValues(quant, [blank])
+                self.assertFalse(quant.qs_count_user_ids)
+        # An explicit default_ key of the user is still refused.
+        with self.assertRaises(AccessError):
+            Quant.with_context(default_qs_counter_id=self.validator.id).create(
+                {"product_id": self.products[2].id, "location_id": bin_.id}
+            )
+        # Odoo's inventory mode creates the counted quant under the user's sudo: it
+        # joins the campaign of its scope and records the user who counted.
+        found = Quant.with_context(inventory_mode=True).create(
+            {"product_id": self.products[0].id, "location_id": bin_.id, "inventory_quantity": 4}
+        )
+        self.assertRecordValues(
+            found,
+            [
+                {
+                    "current_inventory_id": campaign.id,
+                    "qs_counter_id": self.counter.id,
+                    "qs_first_count_qty": 4.0,
+                    "qs_recount_user_id": False,
+                    "qs_recount_required": True,
+                }
+            ],
+        )
+        self.assertEqual(found.qs_count_user_ids, self.counter)
+        found.with_user(self.counter).write({"qs_variance_reason_id": self.reason.id})
+        with self.assertRaisesRegex(UserError, "a recount must be entered"):
+            self._apply(found, self.validator)
+        self._count(found, 4, self.recounter)
+        # The counter belongs to the validation group, but counted.
+        with self.assertRaisesRegex(AccessError, "Inventory variances / Validation"):
+            self._apply(found, self.counter)
+        self._apply(found, self.validator)
+        self.assertRecordValues(
+            campaign.qs_variance_line_ids,
+            [
+                {
+                    "counter_id": self.counter.id,
+                    "recount_user_id": self.recounter.id,
+                    "applied_by_id": self.validator.id,
+                }
+            ],
+        )
+        self.assertEqual(
+            campaign.qs_variance_line_ids.count_user_ids, self.counter | self.recounter
         )

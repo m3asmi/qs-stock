@@ -744,7 +744,6 @@ msgstr "Ligne d'engagement de stock"
 #. module: qs_stock_reservation
 #: model:ir.actions.act_window,name:qs_stock_reservation.qs_stock_commitment_action
 #: model:ir.ui.menu,name:qs_stock_reservation.qs_stock_commitment_menu
-#: model:res.groups,name:qs_stock_reservation.group_stock_commitment
 msgid "Stock Commitments"
 msgstr "Engagements de stock"
 
@@ -844,9 +843,20 @@ msgid "Unit"
 msgstr "Unité"
 
 #. module: qs_stock_reservation
+#: model:res.groups,name:qs_stock_reservation.group_stock_commitment
+msgid "User"
+msgstr "Utilisateur"
+
+#. module: qs_stock_reservation
 #: model:ir.model.fields,help:qs_stock_reservation.field_qs_stock_commitment_line__lot_id
 msgid "Without a lot, the line commits a quantity of the product."
 msgstr "Sans lot, la ligne engage une quantité de l'article."
+
+#. module: qs_stock_reservation
+#. odoo-python
+#: code:addons/qs_stock_reservation/models/qs_stock_commitment_line.py:0
+msgid "A commitment line is split by its handover only."
+msgstr "Une ligne d'engagement n'est scindée que par sa cession."
 
 #. module: qs_stock_reservation
 #. odoo-python

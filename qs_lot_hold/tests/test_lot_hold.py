@@ -671,3 +671,88 @@ class TestLotHold(BaseCommon):
             held.qs_hold_decision_ids,
             [{"decision_type": "hold", "state_from": "available", "state_to": "pending"}],
         )
+
+    # 12. a decision that does not fit the lot's hold state is refused
+
+    def test_decision_refused_out_of_its_states(self):
+        lot = self._lot("FREE")
+        with self.assertRaisesRegex(UserError, "does not apply to the current hold state"):
+            self._decide(lot, "release", self.releaser)
+        self.assertEqual(lot.qs_hold_state, "available")
+        self.assertFalse(lot.qs_hold_decision_ids)
+        self._decide(lot, "block", self.controller)
+        for decision_type in ("hold", "block"):
+            with self.subTest(decision_type=decision_type):
+                with self.assertRaisesRegex(
+                    UserError, "does not apply to the current hold state"
+                ):
+                    self._decide(lot, decision_type, self.controller)
+                self.assertEqual(lot.qs_hold_state, "blocked")
+                self.assertEqual(len(lot.qs_hold_decision_ids), 1)
+
+    # 13. the dedicated operation refuses what does not fit, and moves nothing
+
+    def _assert_nothing_moved(self, lot, moves_before):
+        moves = self.env["stock.move"].search_count([("product_id", "=", self.product.id)])
+        self.assertEqual(moves, moves_before)
+        self.assertEqual(self._quantity(lot, self.stock_loc), 10)
+        self.assertEqual(self._quantity(lot, self.quarantine_loc), 0)
+
+    def test_operation_refusals(self):
+        lot = self._lot("REFUSED")
+        self._stock(lot, 10)
+        moves_before = self.env["stock.move"].search_count(
+            [("product_id", "=", self.product.id)]
+        )
+        # A user outside the lot hold group, on a wizard made for them.
+        wizard = (
+            self.env["qs.stock.lot.hold.operation"]
+            .sudo()
+            .create(
+                {
+                    "lot_id": lot.id,
+                    "purpose": "quarantine",
+                    "quantity": 1,
+                    "location_id": self.stock_loc.id,
+                    "location_dest_id": self.quarantine_loc.id,
+                }
+            )
+        )
+        with self.assertRaisesRegex(AccessError, "not allowed to run a lot hold operation"):
+            wizard.with_user(self.stock_manager).action_confirm()
+        self._assert_nothing_moved(lot, moves_before)
+        # A source location that is not internal.
+        with self.assertRaisesRegex(UserError, "starts from an internal location"):
+            self._operation(
+                lot,
+                "quarantine",
+                1,
+                self.controller,
+                location=self.supplier_loc,
+                dest=self.quarantine_loc,
+            )
+        self._assert_nothing_moved(lot, moves_before)
+        # A destination that does not fit: a view, the wrong type for the
+        # purpose, the source itself.
+        for purpose, dest, user in (
+            ("sample", self.warehouse.view_location_id, self.releaser),
+            ("quarantine", self.customer_loc, self.releaser),
+            ("destruction", self.quarantine_loc, self.controller),
+            ("quarantine", self.stock_loc, self.controller),
+        ):
+            with self.subTest(purpose=purpose, dest=dest.name):
+                with self.assertRaisesRegex(UserError, "is not a valid destination"):
+                    self._operation(lot, purpose, 1, user, dest=dest)
+                self._assert_nothing_moved(lot, moves_before)
+        # A quantity that is not positive.
+        for quantity in (0, -1):
+            with self.subTest(quantity=quantity):
+                with self.assertRaisesRegex(UserError, "must be positive"):
+                    self._operation(
+                        lot, "quarantine", quantity, self.controller, dest=self.quarantine_loc
+                    )
+                self._assert_nothing_moved(lot, moves_before)
+        # More than the lot has in the source location.
+        with self.assertRaisesRegex(UserError, "are available in"):
+            self._operation(lot, "quarantine", 11, self.controller, dest=self.quarantine_loc)
+        self._assert_nothing_moved(lot, moves_before)

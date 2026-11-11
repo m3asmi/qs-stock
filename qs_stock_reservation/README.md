@@ -83,9 +83,13 @@ cancelled commitment can be deleted.
 
 ## Rights
 
-- Stock Commitments (privilege "Stock commitments", supply chain category; implies Inventory
-  User): creates, reads and modifies commitments, commits them, deletes a draft or cancelled one,
+- Stock commitments / User (privilege "Stock commitments", supply chain category; implies
+  Inventory User): creates, reads and modifies commitments, commits them, deletes a draft or cancelled one,
   and releases or cancels those it is the author of.
+- The author is the user who creates the commitment, whatever author is sent, given by a
+  `default_user_id` key or a personal default; a duplicate's author is the user who copies it.
+  It never changes afterwards, in any state. Only server code running as the superuser names
+  another author (the user it acts for).
 - Inventory User: reads commitments and the availability view.
 - Inventory Administrator: reads, releases and cancels any commitment. Without the Stock
   Commitments privilege, the server refuses any other change he writes on a commitment or a line

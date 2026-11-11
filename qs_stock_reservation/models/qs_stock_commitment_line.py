@@ -7,6 +7,7 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 
 from .qs_stock_commitment import (
     COMMITMENT_STATES,
+    HANDOVER_SPLIT_KEY,
     check_commitment_state_change,
     check_commitment_write_rights,
     reset_workflow_defaults,
@@ -226,6 +227,32 @@ class QsStockCommitmentLine(models.Model):
                     "are set by the system only."
                 )
             )
+
+    def _qs_split_off(self, quantity):
+        """Split ``quantity`` (in the line's unit) off this committed line, as
+        the superuser only: the new line carries it, committed like this one
+        (without a reservation of its own), on the same product, lot and
+        location; this line keeps the rest. The caller hands the new line over
+        and reserves the rest again."""
+        self.ensure_one()
+        if not self.env.su:
+            raise AccessError(_("A commitment line is split by its handover only."))
+        lines = self.with_context(**{HANDOVER_SPLIT_KEY: True})
+        part = lines.create(
+            {
+                "commitment_id": self.commitment_id.id,
+                "product_id": self.product_id.id,
+                "lot_id": self.lot_id.id,
+                "location_id": self.location_id.id,
+                "quantity": quantity,
+                "uom_id": self.uom_id.id,
+            }
+        )
+        # Created in draft (create's rule), then committed like its line: a
+        # line is handed over from committed only.
+        part.write({"state": "committed"})
+        lines.write({"quantity": self.quantity - quantity})
+        return part.with_env(self.env)
 
     def _prepare_reservation_vals(self):
         self.ensure_one()

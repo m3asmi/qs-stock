@@ -84,15 +84,31 @@ class ResCompany(models.Model):
         if not prefix:
             return False
         serial_length = SSCC_LENGTH - 2 - len(prefix)
-        serial = self._qs_sscc_sequence().next_by_id()
+        sequence = self._qs_sscc_sequence()
+        # A standard sequence draws outside the transaction: a refusal after the draw would
+        # still spend the number. The check after the draw stays for two pallets named at once.
+        # The record that draws (a date-range subsequence when the sequence uses them), its
+        # next number reread: nextval does not invalidate the cached one. One date for the
+        # check and the draw, so that both pick the same subsequence.
+        sequence_date = self.env.context.get("ir_sequence_date") or fields.Date.context_today(
+            self
+        )
+        current = sequence._get_current_sequence(sequence_date=sequence_date)
+        current.invalidate_recordset(["number_next_actual"])
+        if len(str(current.number_next_actual)) > serial_length:
+            self._qs_raise_sscc_exhausted()
+        serial = sequence.next_by_id(sequence_date=sequence_date)
         if len(serial) > serial_length:
-            raise UserError(
-                self.env._(
-                    "The SSCC serial numbers of %(company)s are exhausted for the GS1 "
-                    "company prefix %(prefix)s.",
-                    company=self.name,
-                    prefix=prefix,
-                )
-            )
+            self._qs_raise_sscc_exhausted()
         body = "%d%s%s" % (self.qs_sscc_extension_digit, prefix, serial.zfill(serial_length))
         return body + str(sscc_check_digit(body))
+
+    def _qs_raise_sscc_exhausted(self):
+        raise UserError(
+            self.env._(
+                "The SSCC serial numbers of %(company)s are exhausted for the GS1 "
+                "company prefix %(prefix)s.",
+                company=self.name,
+                prefix=self.qs_gs1_company_prefix,
+            )
+        )

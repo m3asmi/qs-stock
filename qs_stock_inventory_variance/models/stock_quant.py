@@ -110,7 +110,7 @@ class StockQuant(models.Model):
             if key.startswith("default_") and value
         }.union(*({name for name, value in vals.items() if value} for vals in vals_list))
         self._qs_check_protected(given, "current_inventory_id" in given)
-        quants = super().create(vals_list)
+        quants = super().create([self._qs_with_initial_count(vals) for vals in vals_list])
         if not self.env.cr.cache.get(FLOW_KEY):
             # A quant created with its count (a product found where none was
             # expected): the count joins the campaign whose scope holds it. The
@@ -304,6 +304,29 @@ class StockQuant(models.Model):
                     "campaign's own actions only."
                 )
             )
+
+    @api.model
+    def _qs_with_initial_count(self, vals):
+        """``vals`` with each count field and the campaign link it does not carry at
+        their initial value: for every caller, the superuser and sudo included (sudo
+        keeps the uid and its personal ir.default), no personal default fills them.
+        A value sent in vals is kept (refused outside the superuser and the module's
+        flows). The values Odoo creates in inventory mode are left as they are: Odoo
+        refuses any other field there, and creates the quant through a sudo create
+        that comes back here."""
+        if self._is_inventory_mode() and (
+            "inventory_quantity" in vals or "inventory_quantity_auto_apply" in vals
+        ):
+            return vals
+        return {
+            "qs_counter_id": False,
+            "qs_first_count_qty": 0.0,
+            "qs_recount_user_id": False,
+            "qs_count_user_ids": [],
+            "qs_recount_required": False,
+            "current_inventory_id": False,
+            **vals,
+        }
 
     def _qs_is_count_entry(self, vals):
         """Writing the counted quantity, or marking the line counted with the
@@ -500,7 +523,7 @@ class StockQuant(models.Model):
                 raise AccessError(
                     self.env._(
                         "%(campaign)s has lines beyond the recount threshold "
-                        "(%(lines)s): only a member of Inventory: Variance Validation "
+                        "(%(lines)s): only a member of Inventory variances / Validation "
                         "who counted or recounted none of them applies it.",
                         campaign=campaign.display_name,
                         lines=", ".join(names),

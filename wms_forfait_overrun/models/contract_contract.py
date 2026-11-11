@@ -3,7 +3,9 @@
 """Fin de mois : prévenir le responsable administratif des dépassements
 reportés pour un trou dans la série d'Occupation (décision du 11 octobre
 2026). Un courriel par société et par exécution, qui liste ses reports encore
-ouverts : un report non comblé est signalé à nouveau chaque mois."""
+ouverts : un report non comblé est signalé à nouveau chaque mois. La tâche
+planifiée ne prévient que les sociétés dont la fin de mois automatique est
+cochée."""
 
 import logging
 
@@ -112,13 +114,17 @@ class ContractContract(models.Model):
         """Un courriel par société listant ses reports ouverts ; rend leur nombre.
 
         ``companies`` : celles d'une fin de mois lancée à la main, seules
-        prévenues ; la tâche planifiée n'en passe pas et les prévient toutes."""
+        prévenues, cochées ou non ; la tâche planifiée n'en passe pas et ne
+        prévient que les sociétés où « Automatic Month-end Billing »
+        (``res.company.wms_month_end_auto``) est coché, comme sa facturation."""
         # sudo : la fin de mois tourne en service ; le report se lit seulement
         # par le responsable administratif. Chaque société reçoit ses seuls
         # reports, à ses seuls responsables.
         domain = [("state", "=", "open")]
         if companies is not None:
             domain.append(("company_id", "in", companies.ids))
+        else:
+            domain.append(("company_id.wms_month_end_auto", "=", True))
         deferrals = self.env["wms.overrun.deferral"].sudo().search(
             domain, order="date_start, id"
         )

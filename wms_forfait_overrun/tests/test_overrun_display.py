@@ -179,6 +179,63 @@ class TestOverrunDeferralNotice(TestWmsOverrunEpisodeBase):
         for technical in ("UTC", "wms.occupancy.record", "action_backfill"):
             self.assertNotIn(technical, mail.body_html)
 
+    def _open_deferral(self, company):
+        owner = self.env["res.partner"].create({"name": f"Client {company.name}"})
+        contract = self.env["contract.contract"].create(
+            {
+                "name": f"Contrat {company.name}",
+                "partner_id": owner.id,
+                "company_id": company.id,
+            }
+        )
+        return self.env["wms.overrun.deferral"].sudo().create(
+            {
+                "contract_id": contract.id,
+                "owner_id": owner.id,
+                "company_id": company.id,
+                "date_start": date(2026, 9, 1),
+                "date_end": date(2026, 9, 30),
+                "missing_count": 3,
+            }
+        )
+
+    def _two_companies_b_unticked(self):
+        company_b = self.env["res.company"].create({"name": "Report Société B"})
+        company_b.wms_month_end_auto = False
+        deferral_a = self._open_deferral(self.env.company)
+        deferral_b = self._open_deferral(company_b)
+        return company_b, deferral_a, deferral_b
+
+    def _notices(self, deferral):
+        return self.env["mail.mail"].search(
+            [("model", "=", "wms.overrun.deferral"), ("res_id", "=", deferral.id)]
+        )
+
+    def test_scheduled_run_skips_an_unticked_company(self):
+        """La fin de mois planifiée ne prévient pas une société où « Automatic
+        Month-end Billing » est décoché : elle n'est pas facturée non plus."""
+        _company_b, deferral_a, deferral_b = self._two_companies_b_unticked()
+        self.assertTrue(self.env.company.wms_month_end_auto, "précondition")
+
+        result = self.env["contract.contract"].sudo().action_wms_billing_month_end()
+
+        self.assertEqual(len(self._notices(deferral_a)), 1)
+        self.assertFalse(self._notices(deferral_b))
+        self.assertEqual(result["overrun_deferrals_notified"], 1)
+
+    def test_explicit_companies_notify_an_unticked_company(self):
+        """Une fin de mois lancée pour des sociétés précises les prévient
+        toutes, cochées ou non."""
+        company_b, deferral_a, deferral_b = self._two_companies_b_unticked()
+
+        result = self.env["contract.contract"].sudo().action_wms_billing_month_end(
+            companies=self.env.company | company_b
+        )
+
+        self.assertEqual(len(self._notices(deferral_a)), 1)
+        self.assertEqual(len(self._notices(deferral_b)), 1)
+        self.assertEqual(result["overrun_deferrals_notified"], 2)
+
     def _stored_bodies(self, template):
         self.env.flush_all()
         self.env.cr.execute(

@@ -3,7 +3,7 @@
 {
     "name": "Forfait Overrun Observation",
     "summary": "Historique d'Occupation horodaté par client, seuil forfaitaire figé au relevé",
-    "version": "20.0.3.2.1",
+    "version": "20.0.3.2.2",
     "author": "Qamar Soft",
     "license": "AGPL-3",
     "category": "Warehouse",

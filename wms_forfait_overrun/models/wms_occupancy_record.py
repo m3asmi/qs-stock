@@ -375,11 +375,7 @@ class WmsOccupancyRecord(models.Model):
         )
         if date_start and day < date_start:
             return False
-        if (
-            date_end is None
-            and "is_terminated" in contract._fields
-            and contract.is_terminated
-        ):
+        if date_end is None and contract.is_terminated:
             return False
         return not (date_end and day > date_end)
 

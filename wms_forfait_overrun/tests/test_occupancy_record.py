@@ -991,9 +991,6 @@ class TestOccupancyContractPeriod(TestWmsOccupancyRecordBase):
 
     def test_terminated_contract_produces_nothing_after_termination(self):
         """Contrat résilié : contract_termination écrit is_terminated sans désarchiver."""
-        contract_model = self.env["contract.contract"]
-        if "is_terminated" not in contract_model._fields:
-            self.skipTest("contract_termination n'est pas installé sur cette base")
         owner, contract, _tariff = self._make_owner_with_forfait(
             "Client Résilié", 10.0, date_start="2026-01-01"
         )
@@ -1011,20 +1008,11 @@ class TestOccupancyContractPeriod(TestWmsOccupancyRecordBase):
         )
         self.assertFalse(after, "Aucun relevé après la date de résiliation")
 
-    def test_terminated_contract_predicate_without_the_optional_module(self):
-        """Même règle, vérifiée sans dépendre de contract_termination.
-
-        Le module `contract_termination` n'est pas une dépendance de
-        `wms_forfait_overrun` (le filtre ne lit `is_terminated` que
-        « lorsque le champ existe ») et n'est pas installé sur la base de
-        test : le test d'intégration ci-dessus se saute donc. Ce test-ci
-        exerce le prédicat lui-même sur un contrat résilié simulé, pour que
-        la branche ne reste pas non couverte.
-        """
+    def test_terminated_contract_predicate_on_its_bounds(self):
+        """Le prédicat sur un contrat résilié simulé : avant et après la
+        date de résiliation, et résilié sans aucune date connue (clos)."""
 
         class _TerminatedContract:
-            _fields = {"is_terminated": None, "terminate_date": None}
-
             def __init__(self, terminate_date):
                 self.company_id = False
                 self.wms_date_start = date(2026, 1, 1)

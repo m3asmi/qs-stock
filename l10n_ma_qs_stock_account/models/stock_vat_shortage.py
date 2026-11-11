@@ -1,5 +1,5 @@
 from collections import defaultdict
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 from markupsafe import Markup
 
@@ -85,12 +85,20 @@ class L10nMaStockVatShortage(models.Model):
     def _l10n_ma_shortages(self, company, date_from, date_to):
         """The shortages of the period (invariant 2): done moves of the company from a valued location
         to an inventory one (loss, scrap, campaign variance), of a storable product, by date then id.
-        A surplus goes the other way and has no tax effect."""
+        A surplus goes the other way and has no tax effect. The period runs from `date_from` 00:00 to
+        the end of `date_to` at the time zone of the company (UTC without one), whoever runs it: the
+        VAT period is the company's. The stock closing and the detailed inventory stay at the end of
+        the day in UTC, as Odoo's (`_l10n_ma_stock_end_of_day`)."""
+        zone = self.with_context(tz=company.tz or "UTC").env.tz
+
+        def start_of(day):
+            return datetime.combine(day, time.min, tzinfo=zone).astimezone(UTC).replace(tzinfo=None)
+
         return self.env["stock.move"].with_context(active_test=False).search([
             ("company_id", "=", company.id),
             ("state", "=", "done"),
-            ("date", ">=", datetime.combine(date_from, time.min)),
-            ("date", "<=", company._l10n_ma_stock_end_of_day(date_to)),
+            ("date", ">=", start_of(date_from)),
+            ("date", "<", start_of(date_to + timedelta(days=1))),
             ("location_id.is_valued", "=", True),
             ("location_dest_id.usage", "=", "inventory"),
             ("product_id.is_storable", "=", True),

@@ -17,3 +17,11 @@ class ResCompany(models.Model):
         string="Insurance Rate (contracts)",
         readonly=False,
     )
+    # Coché par défaut : une société existante reste facturée par la tâche
+    # planifiée ; le lancement manuel du DG ne le lit pas.
+    wms_month_end_auto = fields.Boolean(
+        string="Automatic Month-end Billing",
+        default=True,
+        help="The scheduled month-end billing bills this company. The month-end "
+        "run by hand by the DG bills it either way.",
+    )

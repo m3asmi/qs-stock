@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- La tâche planifiée de fin de mois se règle par société, à côté du
+         réglage 3PL de la fiche société. -->
+    <record id="view_company_form_wms_month_end_auto" model="ir.ui.view">
+        <field name="name">res.company.form.wms.month.end.auto</field>
+        <field name="model">res.company</field>
+        <field name="inherit_id" ref="base.view_company_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='wms_3pl']" position="after">
+                <field name="wms_month_end_auto"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

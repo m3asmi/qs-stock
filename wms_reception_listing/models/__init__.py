@@ -10,3 +10,4 @@ from . import stock_package
 from . import wms_pallet
 from . import res_company
 from . import res_config_settings
+from . import product_product

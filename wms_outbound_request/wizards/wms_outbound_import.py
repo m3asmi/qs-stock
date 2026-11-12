@@ -636,10 +636,7 @@ class WmsOutboundRequestImport(models.TransientModel):
         libellé proche, et servir le mauvais est le défaut que cette tâche
         doit empêcher.
         """
-        return self.env["product.product"].search(
-            ["|", ("default_code", "=", reference), ("barcode", "=", reference)],
-            limit=1,
-        )
+        return self.env["product.product"]._wms_find_by_reference(reference)
 
     def _find_lot(self, request, product, lot_name):
         return self.env["stock.lot"].search(

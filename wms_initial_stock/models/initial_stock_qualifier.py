@@ -57,7 +57,6 @@ class InitialStockQualifier:
         self.engine = self.env["wms.location.engine"]
         # A line without a pallet format is a pallet of this one.
         self.default_dimension = record._wms_pallet_dimension()
-        self.reader = self.env["wms.reception.listing.import"]
         self.dimensions = None
         self.probes = {}
         self.owners = {}
@@ -190,7 +189,7 @@ class InitialStockQualifier:
             catalogue = self.env["product.product"].with_context(
                 allowed_company_ids=self.company.ids
             )
-            product = self.reader._find_product_from_reference(catalogue, reference)
+            product = catalogue._wms_find_by_reference(reference)
             category = product.product_tmpl_id.wms_zone_category_id
             reason = False
             if not product:

@@ -720,16 +720,9 @@ class WmsReceptionListingImport(models.TransientModel):
         ones (no company) are found: a product of another company the user
         also works in is unknown to the listing, so its line is rejected as an
         unknown product instead of failing the company check of the whole
-        import.
+        import. The lookup itself is ``product.product._wms_find_by_reference``.
         """
-        domain = [
-            "|",
-            ("default_code", "=", product_ref),
-            ("barcode", "=", product_ref),
-        ]
-        if company is not None:
-            domain.append(("company_id", "in", [False, company.id]))
-        return Product.search(domain, limit=1)
+        return Product._wms_find_by_reference(product_ref, company)
 
     def _get_file_duplicate_key(self, listing, product, parsed):
         """Build the normalized internal-file duplicate key (INV-053)."""

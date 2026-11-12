@@ -587,14 +587,8 @@ class WmsReceptionListingLine(models.Model):
         instead of failing the company check of the requalification.
         """
         line.ensure_one()
-        return self.env["product.product"].search(
-            [
-                "|",
-                ("default_code", "=", line.product_ref),
-                ("barcode", "=", line.product_ref),
-                ("company_id", "in", [False, line.company_id.id]),
-            ],
-            limit=1,
+        return self.env["product.product"]._wms_find_by_reference(
+            line.product_ref, line.company_id
         )
 
     def _has_requalification_duplicate(self, line, product):

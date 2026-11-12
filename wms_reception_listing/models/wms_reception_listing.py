@@ -605,7 +605,7 @@ class WmsReceptionListing(models.Model):
             dimension = self.env["wms.pallet.dimension"].search([], limit=1)
         # Read before the first lot of the listing is created.
         existing_lots = self._wms_existing_lots(
-            self.env["wms.reception.listing.line"].union(*groups)
+            self.env["wms.reception.listing.line"].union(groups)
         )
         created_pallets = pallet_model.browse()
         for group_lines in groups:

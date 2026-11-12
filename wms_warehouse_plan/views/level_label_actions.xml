@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Les étiquettes de niveau (« C1-R11-E4 ») sur la planche native des
+         étiquettes d'emplacement (stock.action_print_location_label_pdf) :
+         un niveau n'étant pas un emplacement, l'action native n'en imprime
+         pas ; celle-ci lui passe les codes des niveaux de la chambre ou du
+         casier choisi. -->
+    <record id="action_print_level_label_pdf" model="ir.actions.server">
+        <field name="name">Étiquettes des niveaux (PDF)</field>
+        <field name="model_id" ref="stock.model_stock_location"/>
+        <field name="binding_model_id" ref="stock.model_stock_location"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="binding_type">report</field>
+        <field name="state">code</field>
+        <field name="code">action = records._wms_action_print_level_labels()</field>
+    </record>
+</odoo>

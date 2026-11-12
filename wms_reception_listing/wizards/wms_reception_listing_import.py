@@ -664,7 +664,9 @@ class WmsReceptionListingImport(models.TransientModel):
         rejection = self._get_required_rejection_reason(parsed)
         if rejection:
             return self._rejected_vals(listing.id, seq, rejection, parsed)
-        product = self._find_product_from_reference(Product, parsed["product_ref"])
+        product = self._find_product_from_reference(
+            Product, parsed["product_ref"], listing.company_id
+        )
         if not product:
             return self._rejected_vals(
                 listing.id, seq,
@@ -711,16 +713,23 @@ class WmsReceptionListingImport(models.TransientModel):
             return Line._rejection_vals("quantity_not_positive")
         return False
 
-    def _find_product_from_reference(self, Product, product_ref):
-        """Find the catalogue product without creating one from listing data."""
-        return Product.search(
-            [
-                "|",
-                ("default_code", "=", product_ref),
-                ("barcode", "=", product_ref),
-            ],
-            limit=1,
-        )
+    def _find_product_from_reference(self, Product, product_ref, company=None):
+        """Find the catalogue product without creating one from listing data.
+
+        ``company``: the listing's company. Only its products and the shared
+        ones (no company) are found: a product of another company the user
+        also works in is unknown to the listing, so its line is rejected as an
+        unknown product instead of failing the company check of the whole
+        import.
+        """
+        domain = [
+            "|",
+            ("default_code", "=", product_ref),
+            ("barcode", "=", product_ref),
+        ]
+        if company is not None:
+            domain.append(("company_id", "in", [False, company.id]))
+        return Product.search(domain, limit=1)
 
     def _get_file_duplicate_key(self, listing, product, parsed):
         """Build the normalized internal-file duplicate key (INV-053)."""

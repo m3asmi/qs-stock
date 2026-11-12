@@ -1184,10 +1184,9 @@ class TestReceptionControl(TransactionCase):
 
     def test_reduced_stack_rejects_inventory_manager_without_tier_workflow(self):
         picking = self._make_picking()
-        if picking._has_reception_tier_process():
-            self.skipTest(
-                "The installed tier workflow provides the authority gate"
-            )
+        # La porte de test installe le workflow hiérarchique : sans lui pour
+        # cette réception, le refus doit tenir, au lieu d'être sauté.
+        self.patch(type(picking), "_has_reception_tier_process", lambda self: False)
         control = self._make_control(picking=picking)
         self._add_line(control)
         self._set_done_quantity(picking, 10.0)

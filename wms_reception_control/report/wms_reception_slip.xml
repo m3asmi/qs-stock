@@ -48,7 +48,9 @@
                                 <p class="mb-1"><strong>Driver:</strong> <span t-field="o.driver_name"/></p>
                                 <p class="mb-1" t-if="driver_identity"><strong>ID card number:</strong> <t t-out="driver_identity"/></p>
                                 <p class="mb-1"><strong>Seal number:</strong> <span t-field="o.seal_number"/></p>
-                                <p class="mb-1"><strong>Vehicle temperature:</strong> <span t-field="o.vehicle_temperature"/> °C</p>
+                                <!-- Un Float ne distingue pas 0 °C d'une mesure non
+                                     saisie : la ligne reste masquée à 0, comme sur le BL. -->
+                                <p class="mb-1" t-if="o.vehicle_temperature"><strong>Vehicle temperature:</strong> <span t-field="o.vehicle_temperature"/> °C</p>
                             </div>
                         </div>
 

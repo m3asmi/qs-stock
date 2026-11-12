@@ -233,6 +233,22 @@ class TestReceptionSlip(TransactionCase):
             self.assertIn(expected, html, expected)
         self.assertNotIn("Vehicle condition", html)
 
+    def test_slip_temperature_line_only_when_entered(self):
+        """Une température jamais saisie ne s'imprime pas « 0,0 °C ».
+
+        Même règle que le bon de livraison : un Float ne distingue pas 0 °C
+        d'une mesure absente, la ligne est masquée à 0.
+        """
+        control = self._control()
+        html = self._render(control, self.reception_user)
+        self.assertIn("Vehicle temperature:", html)
+        self.assertIn("-\N{ZERO WIDTH NO-BREAK SPACE}18.5", html)
+
+        control.vehicle_temperature = 0.0
+        html = self._render(control, self.reception_user)
+        self.assertNotIn("Vehicle temperature:", html)
+        self.assertNotIn("°C", html)
+
     def test_slip_hides_identity_number_without_access(self):
         control = self._control()
         html = self._render(control, self.finance_user)

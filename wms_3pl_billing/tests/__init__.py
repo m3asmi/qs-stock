@@ -44,3 +44,4 @@ from . import test_month_end_display  # noqa: F401
 from . import test_company_field_labels  # noqa: F401
 from . import test_profile_refusals  # noqa: F401
 from . import test_service_event_confirm_button  # noqa: F401
+from . import test_invoice_payment_term  # noqa: F401

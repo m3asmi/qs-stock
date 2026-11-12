@@ -1,14 +1,13 @@
 {
     "name": "Pallet",
     "summary": "Référentiel Palette : unité logistique de premier rang du WMS 3PL",
-    "version": "20.0.2.0.0",
+    "version": "20.0.3.0.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "AGPL-3",
     "depends": [
         "stock",
         "wms_zone_constraint",
-        "barcodes_generator_abstract",
     ],
     "data": [
         "data/wms_pallet_sequence.xml",

@@ -104,11 +104,6 @@ msgid "Activity Type Icon"
 msgstr "Icône de type d'activité"
 
 #. module: wms_pallet
-#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__generate_type
-msgid "Allow to generate barcode, including a number  (a base) in the final barcode.\n\n - 'Base Set Manually' : User should set manually the value of the barcode base\n - 'Base managed by Sequence': System will generate the base via a sequence"
-msgstr "Permet de générer un code-barres incluant un numéro (une base) dans le code-barres final.\n\n - « Base indiquée manuellement » : l'utilisateur doit indiquer lui-même la valeur de la base du code-barres\n - « Base gérée par séquence » : le système génère la base via une séquence"
-
-#. module: wms_pallet
 #: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__message_attachment_count
 msgid "Attachment Count"
 msgstr "Nombre de pièces jointes"
@@ -117,16 +112,6 @@ msgstr "Nombre de pièces jointes"
 #: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__barcode
 msgid "Barcode"
 msgstr "Code-barres"
-
-#. module: wms_pallet
-#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__barcode_base
-msgid "Barcode Base"
-msgstr "Base du code-barres"
-
-#. module: wms_pallet
-#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__barcode_rule_id
-msgid "Barcode Rule"
-msgstr "Règle de code-barres"
 
 #. module: wms_pallet
 #: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__lot_id
@@ -377,11 +362,6 @@ msgstr "Abonnés (Partenaires)"
 #: model:ir.model.fields,help:wms_pallet.field_wms_pallet__activity_type_icon
 msgid "Font awesome icon e.g. fa-tasks"
 msgstr "Icône Font Awesome par ex. fa-tasks"
-
-#. module: wms_pallet
-#: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__generate_type
-msgid "Generate Type"
-msgstr "Type de génération"
 
 #. module: wms_pallet
 #: model:ir.model.fields,field_description:wms_pallet.field_wms_pallet__has_message
@@ -695,11 +675,6 @@ msgid "Sanitary Category"
 msgstr "Catégorie sanitaire"
 
 #. module: wms_pallet
-#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__barcode_rule_id
-msgid "Select a rule to generate a barcode"
-msgstr "Sélectionnez une règle pour générer un code-barres."
-
-#. module: wms_pallet
 #: model:ir.model.fields.selection,name:wms_pallet.selection__wms_pallet__state__shipped
 msgid "Shipped"
 msgstr "Expédiée"
@@ -746,11 +721,6 @@ msgstr "Épaisseur (mm)"
 #: code:addons/wms_pallet/models/wms_pallet_lot.py:0
 msgid "This pallet belongs to a company you are not allowed to work in."
 msgstr "Cette palette appartient à une société dans laquelle vous n'êtes pas autorisé à travailler."
-
-#. module: wms_pallet
-#: model:ir.model.fields,help:wms_pallet.field_wms_pallet__barcode_base
-msgid "This value is used to generate barcode according to the setting of the barcode rule."
-msgstr "Cette valeur est utilisée pour générer le code-barres selon le paramétrage de la règle de code-barres."
 
 #. module: wms_pallet
 #: model_terms:ir.ui.view,arch_db:wms_pallet.wms_pallet_view_form

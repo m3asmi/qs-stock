@@ -56,7 +56,6 @@ class WmsPallet(models.Model):
     _name = "wms.pallet"
     _description = "Pallet"
     _inherit = [
-        "barcode.generate.mixin",
         "mail.thread",
         "mail.activity.mixin",
     ]

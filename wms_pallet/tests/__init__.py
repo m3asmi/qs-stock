@@ -10,3 +10,4 @@ from . import test_pallet_content
 from . import test_pallet_history
 from . import test_pallet_dimension_search
 from . import test_recompute_action_groups
+from . import test_migration_drop_barcode_columns

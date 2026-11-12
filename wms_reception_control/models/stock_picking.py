@@ -945,9 +945,7 @@ class StockPicking(models.Model):
 
     def _finalize_materialized_moves(self, moves_and_lines):
         self.ensure_one()
-        moves = self.env["stock.move"].union(
-            *(move for move, _line in moves_and_lines)
-        )
+        moves = self.env["stock.move"].union(move for move, _line in moves_and_lines)
         self._check_company()
         moves._action_confirm(merge=False)
         moves.filtered(

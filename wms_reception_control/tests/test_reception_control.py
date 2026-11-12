@@ -4,6 +4,7 @@
 
 """Verify Lot to complete / Expiry date to complete on Pallet reference data."""
 
+import warnings
 from datetime import date
 
 from lxml import etree
@@ -1236,6 +1237,34 @@ class TestReceptionControl(TransactionCase):
         self.assertIn("workflow hiérarchique", str(caught.exception))
         self.assertFalse(picking.move_ids)
         self.assertNotEqual(control.state, "validated")
+
+    def test_materializing_two_moves_emits_no_union_deprecation(self):
+        """A moveless reception whose control has two lines gets one move per
+        line, finalized together, without Odoo 20's warning on a union()
+        given several recordsets instead of one iterable."""
+        picking = self._picking_without_moves()
+        control = self._make_control(picking=picking)
+        lines = self._add_line(control, quantity=4.0) | self._add_line(
+            control, quantity=6.0
+        )
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            picking._materialize_reception_control_moves()
+        moves = picking.move_ids
+        self.assertEqual(len(moves), 2)
+        self.assertEqual(moves.mapped("state"), ["assigned", "assigned"])
+        for move, line in zip(moves.sorted("id"), lines):
+            self.assertEqual(move.product_id, line.product_id)
+            self.assertEqual(move.quantity, line.quantity)
+            if "owner_id" in move.move_line_ids._fields:
+                self.assertEqual(move.move_line_ids.owner_id, self.owner)
+            self.assertEqual(
+                move.move_line_ids.result_package_id, line.pallet_id.package_id
+            )
+            self.assertTrue(line.pallet_id.package_id)
+        self.assertFalse(
+            [str(w.message) for w in caught if "union()" in str(w.message)]
+        )
 
     def test_unauthorized_tiers_cannot_materialize_reception_stock(self):
         picking = self.env["stock.picking"].create(

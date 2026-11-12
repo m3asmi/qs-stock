@@ -440,6 +440,17 @@ class StockPicking(models.Model):
             return moves.move_line_ids.browse()
         return moves.filtered("picked").move_line_ids.filtered("picked")
 
+    def _wms_exit_scan_required(self):
+        """Le bon sort sous le scan bloquant : sortie d'un type armé dans une
+        société 3PL. Vide, il n'y est pas. La garde de validation
+        (``_wms_check_scan_points``) et l'écran de scan (sa carte, sa palette
+        choisie à la main) lisent cette seule condition."""
+        return (
+            self.picking_type_code == "outgoing"
+            and self.company_id.wms_3pl
+            and self.picking_type_id.wms_scan_required
+        )
+
     def _wms_check_scan_points(self):
         """Le scan bloquant, et les deux points de contrôle.
 
@@ -454,11 +465,9 @@ class StockPicking(models.Model):
         # tard, sur les lignes finales : ``_pre_action_done_hook``. Hors
         # société logistique 3PL, une sortie se valide comme dans Odoo, même
         # sur un type armé.
-        if self.picking_type_code != "outgoing" or not self.company_id.wms_3pl:
+        if not self._wms_exit_scan_required():
             return
         picking_type = self.picking_type_id
-        if not picking_type.wms_scan_required:
-            return
         unscanned = self._wms_leaving_lines().filtered(
             lambda line: line._wms_scan_pending(self)
         )
@@ -592,7 +601,6 @@ class StockPicking(models.Model):
             not products
             or self.env.su
             or self.env.user.has_group("stock.group_stock_manager")
-            or "wms_reception_control_ids" not in self._fields
         ):
             return {}
         shortages = {}
@@ -894,7 +902,8 @@ class StockPicking(models.Model):
         blocking = [
             vals
             for vals in expected
-            if self._wms_expected_key(vals) not in accepted_keys
+            if self.env["wms.loading.discrepancy"]._wms_key_of(vals)
+            not in accepted_keys
         ]
         if not blocking:
             # Plus rien ne bloque : on peut écrire sans perdre la trace —
@@ -985,9 +994,7 @@ class StockPicking(models.Model):
             lambda gap: gap.state in ("open", "accepted")
         )
         expected = self._wms_compare_loading()
-        expected_by_key = {
-            self._wms_expected_key(vals): vals for vals in expected
-        }
+        expected_by_key = {model._wms_key_of(vals): vals for vals in expected}
         stale = live.filtered(
             lambda gap: gap._wms_match_key() not in expected_by_key
         )
@@ -1020,15 +1027,6 @@ class StockPicking(models.Model):
                 )
         return self.wms_loading_discrepancy_ids.filtered(
             lambda gap: gap.state == "open"
-        )
-
-    def _wms_expected_key(self, vals):
-        return (
-            vals["dimension"],
-            vals.get("request_line_id") or False,
-            vals.get("move_id") or False,
-            vals.get("requested_value") or "",
-            vals.get("loaded_value") or "",
         )
 
     def _wms_compare_loading(self):

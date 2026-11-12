@@ -4,8 +4,8 @@
 
 La validation de la réception n'accepte que la destination que la fiche de
 contrôle retient pour la palette : l'écran la propose donc avant le moteur.
-``wms_reception_control`` la donne quand il est installé ; aucun des deux
-modules ne dépend de l'autre, son crochet est ici simulé.
+``wms_reception_control`` la donne (``wms_scan_enforce``, dont ce module
+dépend, en dépend) ; son crochet est ici simulé.
 
 Une destination au-delà de sa capacité, dont une position « vide seulement »
 qu'une autre palette doit rejoindre, avertit à l'écran sans bloquer

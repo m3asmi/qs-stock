@@ -298,21 +298,18 @@ class StockPicking(models.Model):
     def _wms_bl_client_request_field_candidates(self):
         """Noms de champ envisagés pour la référence de demande client.
 
-        TASK-082 (`wms_outbound_request`) n'existe pas encore et n'est pas une
-        dépendance de ce module (non-régression du BL) : la référence s'affiche
-        dès qu'un de ces champs existe sur `stock.picking` et porte une
-        valeur ; sinon le BL imprime un champ vide.
+        `wms_outbound_request` n'est pas une dépendance de ce module
+        (non-régression du BL) : il pose `wms_outbound_request_ref`, les
+        références client des lignes de la demande. Le premier de ces champs
+        qui existe sur `stock.picking` fait foi, même vide : le BL n'imprime
+        jamais le numéro de la demande, qui n'est pas une référence du client.
+        Sans aucun de ces champs, le BL imprime un champ vide.
         """
-        return ("wms_outbound_request_id", "wms_outbound_request_ref")
+        return ("wms_outbound_request_ref",)
 
     def _wms_client_request_reference(self):
         self.ensure_one()
         for field_name in self._wms_bl_client_request_field_candidates():
-            field = self._fields.get(field_name)
-            if not field:
-                continue
-            value = self[field_name]
-            if not value:
-                continue
-            return value.display_name if field.type == "many2one" else value
+            if field_name in self._fields:
+                return self[field_name] or ""
         return ""

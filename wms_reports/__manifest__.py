@@ -6,7 +6,7 @@
         "Delivery note with product photo and owner filter, carrier note, "
         "per-client stock and expedition XLSX reports"
     ),
-    "version": "20.0.2.3.0",
+    "version": "20.0.2.3.1",
     "author": "Qamar Soft",
     "category": "Warehouse Management",
     "license": "AGPL-3",

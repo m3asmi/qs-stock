@@ -7,6 +7,7 @@ INV-127 (aucune palette d'un autre client, même à DLC plus courte) et
 INV-129 (le lien demande ↔ picking survit à la validation).
 """
 
+import re
 from datetime import date
 
 from odoo import fields
@@ -339,7 +340,77 @@ class TestOutboundDeliveryNoteContract(OutboundRequestCase):
         if not hasattr(picking, "_wms_client_request_reference"):
             self.skipTest("wms_reports is not installed in this run")
         self.assertIn(
-            "wms_outbound_request_id",
+            "wms_outbound_request_ref",
             picking._wms_bl_client_request_field_candidates(),
         )
-        self.assertEqual(picking._wms_client_request_reference(), request.name)
+        self.assertEqual(picking._wms_client_request_reference(), "REF-S")
+
+    # ------------------------------------------------------------------
+    # Références client des lignes, jamais le numéro de la demande
+    # ------------------------------------------------------------------
+    def _client_ref_on_note(self, picking):
+        """Le texte imprimé après « Référence demande client : »."""
+        html, _mime = self.env["ir.actions.report"]._render_qweb_html(
+            "wms_reports.report_wms_delivery_note", picking.ids
+        )
+        match = re.search(
+            r"Référence demande client :</strong>\s*<span>([^<]*)</span>",
+            html.decode("utf-8"),
+        )
+        self.assertTrue(match, "la ligne de référence client est imprimée")
+        return match.group(1).strip()
+
+    def _picking_with_client_refs(self, refs):
+        """Une sortie générée d'une demande dont les lignes portent ``refs``."""
+        product_extra = self._make_product("Article X 509", "PX-509")
+        self._make_pallet(
+            self.product_shared, 30, owner=self.alpha, expiry_date=date(2027, 5, 1)
+        )
+        self._make_pallet(
+            product_extra, 30, owner=self.alpha, expiry_date=date(2027, 5, 1)
+        )
+        products = [
+            ("PA-082", "Article A 082"),
+            ("PS-082", "Article Partagé 082"),
+            ("PX-509", "Article X 509"),
+        ]
+        request = self._make_request(owner=self.alpha)
+        rows = [list(HEADER)] + [
+            [ref, code, name, 5, "carton", "", "", ""]
+            for ref, (code, name) in zip(refs, products, strict=True)
+        ]
+        self._import(request, rows)
+        self.assertEqual(len(request.line_ids), len(refs))
+        picking = request.action_generate_picking()
+        if not hasattr(picking, "_wms_client_request_reference"):
+            self.skipTest("wms_reports is not installed in this run")
+        return request, picking
+
+    def test_delivery_note_prints_distinct_line_client_refs_in_order(self):
+        request, picking = self._picking_with_client_refs(["CMD-A", "CMD-B", "CMD-A"])
+        self.assertEqual(picking._wms_client_request_reference(), "CMD-A, CMD-B")
+        printed = self._client_ref_on_note(picking)
+        self.assertEqual(printed, "CMD-A, CMD-B")
+        self.assertNotIn(request.name, printed)
+
+    def test_delivery_note_client_ref_empty_when_lines_have_none(self):
+        request, picking = self._picking_with_client_refs(["", "", ""])
+        self.assertEqual(picking._wms_client_request_reference(), "")
+        printed = self._client_ref_on_note(picking)
+        self.assertEqual(printed, "")
+        self.assertNotIn(request.name, printed)
+
+    def test_delivery_note_client_ref_blank_without_request(self):
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.env.ref("stock.picking_type_in").id,
+                "location_id": self.env.ref("stock.stock_location_suppliers").id,
+                "location_dest_id": self.stock.id,
+                "owner_id": self.alpha.id,
+            }
+        )
+        if not hasattr(picking, "_wms_client_request_reference"):
+            self.skipTest("wms_reports is not installed in this run")
+        self.assertFalse(picking.wms_outbound_request_id)
+        self.assertEqual(picking._wms_client_request_reference(), "")
+        self.assertEqual(self._client_ref_on_note(picking), "")

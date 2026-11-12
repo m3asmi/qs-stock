@@ -4,7 +4,7 @@
 
 Le nom du champ n'est pas libre : ``wms_reports`` imprime la référence
 de demande client sur le bon de livraison dès qu'un ``stock.picking`` porte
-un champ nommé ``wms_outbound_request_id`` ou ``wms_outbound_request_ref``
+un champ nommé ``wms_outbound_request_ref``, les références client des lignes
 (cf. ``_wms_bl_client_request_field_candidates``). Renommer ce champ ferait
 silencieusement disparaître la référence du BL.
 
@@ -37,6 +37,14 @@ class StockPicking(models.Model):
         # ``_create_backorder_picking``.
         copy=False,
     )
+    # Ce que le BL imprime sous « Référence demande client » : les références
+    # du client portées par les lignes de sa demande, jamais le numéro de la
+    # demande, qui est le nôtre.
+    wms_outbound_request_ref = fields.Char(
+        string="Client References",
+        compute="_compute_wms_outbound_request_ref",
+        help="Distinct client references of the request lines, in line order.",
+    )
     # La dérogation à la règle « une sortie naît d'une
     # demande ». Réservée par ``groups`` : un magasinier ne peut ni la lire
     # ni la poser, et un motif effacé après coup est refusé par la contrainte.
@@ -62,6 +70,19 @@ class StockPicking(models.Model):
             "wms_direct_delivery_reason",
         }
     )
+
+    @api.depends(
+        "wms_outbound_request_id.line_ids.client_ref",
+        "wms_outbound_request_id.line_ids.sequence",
+    )
+    def _compute_wms_outbound_request_ref(self):
+        for picking in self:
+            # Les lignes suivent l'ordre du modèle (séquence, id) ; un dict
+            # garde la première occurrence de chaque référence.
+            refs = picking.wms_outbound_request_id.line_ids.mapped("client_ref")
+            picking.wms_outbound_request_ref = ", ".join(
+                dict.fromkeys(ref for ref in refs if ref)
+            )
 
     @api.model_create_multi
     def create(self, vals_list):

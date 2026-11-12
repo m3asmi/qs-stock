@@ -127,7 +127,9 @@ class WmsReceptionListingLineAdd(models.TransientModel):
             if line.state == "valid":
                 product = line.product_id
             elif (line.rejection_reason or "").startswith(_REASON_DUPLICATE):
-                product = importer._find_product_from_reference(Product, line.product_ref)
+                product = importer._find_product_from_reference(
+                    Product, line.product_ref, listing.company_id
+                )
             else:
                 continue
             seen_keys.add(

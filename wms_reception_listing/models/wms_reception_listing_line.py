@@ -105,6 +105,9 @@ class WmsReceptionListingLine(models.Model):
     _description = "Reception Listing Line"
     _order = "listing_id, sequence, id"
     _rec_name = "display_name"
+    # Article, lot et palette d'une autre société que celle de la ligne sont
+    # refusés à la création et à l'écriture ; un enregistrement partagé passe.
+    _check_company_auto = True
 
     listing_id = fields.Many2one(
         comodel_name="wms.reception.listing",
@@ -213,6 +216,13 @@ class WmsReceptionListingLine(models.Model):
         "CHECK(quantity >= 0)",
         "A line cannot declare a negative quantity.",
     )
+    # Database backstop for races on the INV-053 duplicate key. The ORM names
+    # it "<table>_imported_duplicate_uniq", the name init() gave it before, so
+    # an existing database keeps its single index.
+    _imported_duplicate_uniq = models.UniqueIndex(
+        "(company_id, owner_id, product_id, duplicate_lot_key, "
+        "duplicate_client_ref_key) WHERE state = 'imported'"
+    )
 
     @api.constrains("declared_value", "weight", "cartons_per_pallet", "state")
     def _check_non_negative_values(self):
@@ -245,19 +255,6 @@ class WmsReceptionListingLine(models.Model):
                 line=self[:1].display_name or "",
                 field=self._negative_value_labels()[field],
             )
-        )
-
-    def init(self):
-        """Database backstop for races on the INV-053 duplicate key."""
-        self.env.cr.execute(
-            "DROP INDEX IF EXISTS wms_reception_listing_line_imported_duplicate_uniq"
-        )
-        self.env.cr.execute(
-            "CREATE UNIQUE INDEX "
-            "wms_reception_listing_line_imported_duplicate_uniq "
-            "ON wms_reception_listing_line "
-            "(company_id, owner_id, product_id, duplicate_lot_key, "
-            "duplicate_client_ref_key) WHERE state = 'imported'"
         )
 
     @api.model_create_multi
@@ -331,6 +328,11 @@ class WmsReceptionListingLine(models.Model):
         res = super().write(vals)
         if "company_id" in vals:
             self._wms_check_company_follows_listing()
+        if {"listing_id", "company_id"}.intersection(vals):
+            # Odoo ne contrôle que les champs écrits : déplacée, la ligne prend
+            # la société de son nouveau listing, et son article, son lot et sa
+            # palette, non écrits, doivent y être contrôlés de nouveau.
+            self._check_company()
         return res
 
     def _wms_check_company_follows_listing(self):
@@ -578,13 +580,19 @@ class WmsReceptionListingLine(models.Model):
         return False
 
     def _find_requalification_product(self, line):
-        """Find the catalogue product without creating it from import data."""
+        """Find the catalogue product without creating it from import data.
+
+        Only the products of the line's company and the shared ones: a product
+        of another company the user also works in stays unknown, as at import,
+        instead of failing the company check of the requalification.
+        """
         line.ensure_one()
         return self.env["product.product"].search(
             [
                 "|",
                 ("default_code", "=", line.product_ref),
                 ("barcode", "=", line.product_ref),
+                ("company_id", "in", [False, line.company_id.id]),
             ],
             limit=1,
         )

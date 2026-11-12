@@ -80,6 +80,26 @@ class TestReceptionListing(ReceptionListingCase):
         second = self._import(_make_xlsx(first_rows), "a.xlsx")
         self.assertEqual(second.duplicate_count, 1)
 
+    def test_db_duplicate_backstop_index_keeps_its_name_and_definition(self):
+        """L'index unique déclaré par l'ORM garde le nom et la définition de
+        celui que créait ``init`` : une base existante n'en a qu'un."""
+        self.env.cr.execute(
+            "SELECT indexname, indexdef FROM pg_indexes "
+            "WHERE tablename = 'wms_reception_listing_line' "
+            "AND indexname LIKE %s",
+            ["%duplicate_uniq"],
+        )
+        rows = self.env.cr.fetchall()
+        self.assertEqual(len(rows), 1)
+        name, definition = rows[0]
+        self.assertEqual(name, "wms_reception_listing_line_imported_duplicate_uniq")
+        self.assertIn("CREATE UNIQUE INDEX", definition)
+        self.assertIn(
+            "(company_id, owner_id, product_id, duplicate_lot_key, duplicate_client_ref_key)",
+            definition,
+        )
+        self.assertIn("WHERE ((state)::text = 'imported'::text)", definition)
+
     def test_db_duplicate_is_case_and_whitespace_normalized(self):
         header = ["client_ref", "product_ref", "quantity", "lot"]
         first = self._import(

@@ -4,7 +4,7 @@
 from datetime import date
 
 from odoo import _, api, fields, models
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 from .reception_control_interface import (
     SERVER_GUARD,
@@ -828,6 +828,73 @@ class WmsReceptionControl(models.Model):
         de lire la fiche."""
         self.check_access("read")
         return self.line_ids.pallet_id._wms_action_print_labels()
+
+    def action_open_scanned_pallet(self, code):
+        """Ouvrir la ligne de la palette dont l'étiquette vient d'être scannée.
+
+        Appelée par le widget de scan de la fiche mobile, sans rien écrire :
+        ``code`` n'est qu'un critère de recherche, lu avec les droits de
+        l'utilisateur.
+        """
+        self.ensure_one()
+        self.check_access("read")
+        code = code.strip() if isinstance(code, str) else ""
+        return self._wms_pallet_lines_action(self._wms_scanned_pallet_lines(code))
+
+    def _wms_scanned_pallet_lines(self, code):
+        """Les lignes de cette fiche dont la palette porte ``code`` ; refus
+        nommé sinon."""
+        self.ensure_one()
+        if not code:
+            raise UserError(_("Scan a pallet label first."))
+        pallet = self.env["wms.pallet"].search([("barcode", "=", code)], limit=1)
+        if not pallet:
+            raise UserError(_("No pallet carries the barcode %(code)s.", code=code))
+        lines = self.env["wms.reception.control.line"].search(
+            [("pallet_id", "=", pallet.id)]
+        )
+        own = lines.filtered(lambda line: line.control_id == self)
+        if own:
+            return own
+        if lines:
+            raise UserError(
+                _(
+                    "Pallet %(pallet)s is on the reception control %(other)s, "
+                    "not on %(control)s.",
+                    pallet=pallet.display_name,
+                    other=", ".join(lines.control_id.mapped("name")),
+                    control=self.name,
+                )
+            )
+        raise UserError(
+            _(
+                "Pallet %(pallet)s is not on the reception control %(control)s.",
+                pallet=pallet.display_name,
+                control=self.name,
+            )
+        )
+
+    def _wms_pallet_lines_action(self, lines):
+        form = self.env.ref("wms_reception_control.wms_reception_control_line_form")
+        action = {
+            "type": "ir.actions.act_window",
+            "name": lines.pallet_id.display_name,
+            "res_model": lines._name,
+            "target": "current",
+        }
+        if len(lines) == 1:
+            action.update(res_id=lines.id, views=[(form.id, "form")])
+        else:
+            # Une palette multi-lots a une ligne par lot sur la fiche. Sans vue
+            # liste du modèle, Odoo n'en afficherait que les identifiants.
+            line_list = self.env.ref(
+                "wms_reception_control.wms_reception_control_line_list"
+            )
+            action.update(
+                domain=[("id", "in", lines.ids)],
+                views=[(line_list.id, "list"), (form.id, "form")],
+            )
+        return action
 
     def _sync_gap_observation(self):
         """Upsert the single announced/physical discrepancy observation.

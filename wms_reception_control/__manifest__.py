@@ -4,7 +4,7 @@
     "name": "Reception Control",
     "summary": "Fiche digitale de contrôle de réception avec statuts par "
     "palette",
-    "version": "20.0.2.3.2",
+    "version": "20.0.2.3.3",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "AGPL-3",
@@ -19,6 +19,8 @@
         # Une palette non conforme entre dans la zone de quarantaine
         # (décision du 11 octobre 2026).
         "wms_relay_zone",
+        # Le lecteur de la fiche mobile écoute son BarcodePlugin (tâche 523).
+        "barcodes",
     ],
     "data": [
         "data/wms_reception_control_sequence.xml",
@@ -32,5 +34,11 @@
         "report/wms_reception_slip.xml",
         'security/ir.access.csv',
     ],
+    "assets": {
+        "web.assets_backend": [
+            "wms_reception_control/static/src/pallet_scan/pallet_scan_widget.xml",
+            "wms_reception_control/static/src/pallet_scan/pallet_scan_widget.js",
+        ],
+    },
     "installable": True,
 }

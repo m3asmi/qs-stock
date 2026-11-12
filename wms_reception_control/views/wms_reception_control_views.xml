@@ -319,6 +319,32 @@
         </field>
     </record>
 
+    <!-- Liste autonome des lignes de contrôle : un scan d'une palette
+         multi-lots ouvre ses lignes, une par lot (tâche 523). Sans elle, Odoo
+         génère une liste du seul identifiant (ir.ui.view
+         _get_default_list_view, la ligne n'ayant pas de champ « name »). Mêmes
+         colonnes visibles que la liste de la fiche mobile, le lot de palette
+         en tête pour distinguer les lignes. create="0" : une ligne naît sur sa
+         fiche, jamais seule depuis cette liste. -->
+    <record id="wms_reception_control_line_list" model="ir.ui.view">
+        <field name="name">wms.reception.control.line.list</field>
+        <field name="model">wms.reception.control.line</field>
+        <field name="arch" type="xml">
+            <list string="Control Lines" create="0">
+                <field name="pallet_lot_id"/>
+                <field name="pallet_id" optional="hide"/>
+                <field name="product_id" optional="hide"/>
+                <field name="lot_id" optional="hide"/>
+                <field name="carton_qty" sum="Cartons"/>
+                <field name="expiry_date"/>
+                <field name="line_status" widget="badge"
+                       decoration-success="line_status == 'conform'"
+                       decoration-warning="line_status in ('to_complete', 'with_reserve')"
+                       decoration-danger="line_status == 'non_conform'"/>
+            </list>
+        </field>
+    </record>
+
 
     <menuitem id="menu_wms_finance_reception_control"
               name="Fiches de contrôle"

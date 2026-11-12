@@ -62,6 +62,25 @@ class StockPickingType(models.Model):
         ),
     )
 
+    wms_barcode_ready_list = fields.Boolean(
+        string="Code-barres : liste des opérations prêtes",
+        compute="_compute_wms_barcode_ready_list",
+        help=(
+            "Type interne ou de réception d'une société 3PL au groupe d'options "
+            "guidé : l'icône code-barres de sa carte ouvre la liste de ses "
+            "opérations prêtes, et son bouton « Nouveau » est caché."
+        ),
+    )
+
+    @api.depends("code", "company_id.wms_3pl", "barcode_option_group_id.barcode_guided_mode")
+    def _compute_wms_barcode_ready_list(self):
+        for picking_type in self:
+            picking_type.wms_barcode_ready_list = bool(
+                picking_type.code in ("internal", "incoming")
+                and picking_type.company_id.wms_3pl
+                and picking_type.barcode_option_group_id.barcode_guided_mode == "guided"
+            )
+
     @api.model_create_multi
     def create(self, vals_list):
         """Un type de sortie naît armé, sauf volonté explicite du créateur.
@@ -98,10 +117,12 @@ class StockPickingType(models.Model):
         attendue, et les gardes du scan bloquant, qui lisent le bon de l'écran,
         n'y voient rien (recette MKZ du 29 octobre 2026). Sur un type armé, la
         carte ouvre donc la liste des opérations prêtes du type, celle d'OCA,
-        dont chaque carte ouvre l'écran de scan de son bon.
+        dont chaque carte ouvre l'écran de scan de son bon. De même sur un type
+        interne ou de réception au groupe d'options guidé, armé ou non : aucune
+        palette ne se scanne sur l'écran d'un type sans bon.
         """
         self.ensure_one()
-        if self._wms_scan_enforced():
+        if self._wms_scan_enforced() or self.wms_barcode_ready_list:
             return self._get_action(
                 "stock_barcodes.stock_barcodes_action_picking_tree_ready"
             )

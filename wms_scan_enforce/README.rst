@@ -141,8 +141,10 @@ code-barres de la carte du type ouvre la liste des opérations prêtes de ce typ
 (celle de ``stock_barcodes``, filtre « Prêt »), dont chaque carte ouvre l'écran
 de scan de son bon ; l'icône du bandeau de cette liste, qui ouvrait un écran
 rattaché à aucun bon, affiche « Ouvrez une opération de la liste pour la
-scanner. ». Sur un type non armé, hors société 3PL, et pour l'inventaire,
-l'écran d'OCA reste.
+scanner. ». Un type interne ou de réception d'une société 3PL dont le groupe
+d'options est guidé (« Mode » : « Guidé ») fait de même, armé ou non, et le
+bouton « Nouveau » de sa carte est caché. Sur un autre type non armé, hors
+société 3PL, et pour l'inventaire, l'écran d'OCA reste.
 
 La marque « scannée » d'une ligne de mouvement (``barcode_scanned``, ou l'état
 « Done forced ») ne se pose que par l'écran de scan (4 novembre 2026) : un

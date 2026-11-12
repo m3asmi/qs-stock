@@ -15,6 +15,7 @@ from odoo.exceptions import UserError, ValidationError
 from odoo.tests import Form
 from odoo.tests.common import tagged
 
+from ..models.security import with_server_guard
 from .common import HEADER, OutboundRequestCase
 
 
@@ -360,8 +361,12 @@ class TestOutboundDeliveryNoteContract(OutboundRequestCase):
         self.assertTrue(match, "la ligne de référence client est imprimée")
         return match.group(1).strip()
 
-    def _picking_with_client_refs(self, refs):
-        """Une sortie générée d'une demande dont les lignes portent ``refs``."""
+    def _picking_with_client_refs(self, refs, products=None):
+        """Une sortie générée d'une demande dont les lignes portent ``refs``.
+
+        ``products`` donne le code et la désignation de chaque ligne ; un code
+        inconnu fait rejeter la ligne par l'import, comme dans la réalité.
+        """
         product_extra = self._make_product("Article X 509", "PX-509")
         self._make_pallet(
             self.product_shared, 30, owner=self.alpha, expiry_date=date(2027, 5, 1)
@@ -369,11 +374,12 @@ class TestOutboundDeliveryNoteContract(OutboundRequestCase):
         self._make_pallet(
             product_extra, 30, owner=self.alpha, expiry_date=date(2027, 5, 1)
         )
-        products = [
-            ("PA-082", "Article A 082"),
-            ("PS-082", "Article Partagé 082"),
-            ("PX-509", "Article X 509"),
-        ]
+        if products is None:
+            products = [
+                ("PA-082", "Article A 082"),
+                ("PS-082", "Article Partagé 082"),
+                ("PX-509", "Article X 509"),
+            ]
         request = self._make_request(owner=self.alpha)
         rows = [list(HEADER)] + [
             [ref, code, name, 5, "carton", "", "", ""]
@@ -399,6 +405,38 @@ class TestOutboundDeliveryNoteContract(OutboundRequestCase):
         printed = self._client_ref_on_note(picking)
         self.assertEqual(printed, "")
         self.assertNotIn(request.name, printed)
+
+    def test_delivery_note_skips_rejected_line_client_ref(self):
+        request, picking = self._picking_with_client_refs(
+            ["CMD-OK", "CMD-KO"],
+            products=[("PA-082", "Article A 082"), ("PZ-513", "Inconnu 513")],
+        )
+        self.assertEqual(
+            request.line_ids.mapped("state"), ["accepted", "rejected"]
+        )
+        self.assertEqual(picking._wms_client_request_reference(), "CMD-OK")
+        self.assertEqual(self._client_ref_on_note(picking), "CMD-OK")
+
+    def test_delivery_note_prints_shared_accepted_ref_once(self):
+        _request, picking = self._picking_with_client_refs(
+            ["CMD-S", "CMD-S"],
+            products=[("PA-082", "Article A 082"), ("PS-082", "Article Partagé 082")],
+        )
+        self.assertEqual(self._client_ref_on_note(picking), "CMD-S")
+
+    def test_delivery_note_skips_accepted_line_without_quantity(self):
+        request, picking = self._picking_with_client_refs(
+            ["CMD-A", "CMD-Z"],
+            products=[("PA-082", "Article A 082"), ("PS-082", "Article Partagé 082")],
+        )
+        # Aucun chemin métier ne retient 0 carton sur une ligne acceptée
+        # (l'import rejette, la modification urgente refuse 0) : la ligne est
+        # écrite par la frontière serveur, seule autorisée à la toucher.
+        line = request.line_ids.filtered(lambda rec: rec.client_ref == "CMD-Z")
+        with_server_guard(line).write({"quantity": 0})
+        self.assertEqual(line.state, "accepted")
+        self.assertEqual(picking._wms_client_request_reference(), "CMD-A")
+        self.assertEqual(self._client_ref_on_note(picking), "CMD-A")
 
     def test_delivery_note_client_ref_blank_without_request(self):
         picking = self.env["stock.picking"].create(

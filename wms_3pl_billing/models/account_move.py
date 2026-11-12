@@ -597,7 +597,16 @@ class AccountMove(models.Model):
                 # A replacement is copied from its invoice: its lines are
                 # checked once created.
                 self._wms_validate_billing_identity_values(
-                    vals, require_line_values=index not in replacements
+                    vals,
+                    require_line_values=index not in replacements,
+                    billed_terms=(
+                        {
+                            move.invoice_payment_term_id.id
+                            for move in self._wms_live_period_invoices(vals)
+                        }
+                        if index in replacements
+                        else None
+                    ),
                 )
             if index in replacements:
                 # The reversed invoice leaves its period key before the
@@ -1088,7 +1097,7 @@ class AccountMove(models.Model):
         }
         if contract.journal_id:
             expected["journal_id"] = contract.journal_id.id
-        expected["invoice_payment_term_id"] = contract.payment_term_id.id
+        expected["invoice_payment_term_id"] = contract._wms_billing_payment_term().id
         return expected
 
     @api.model
@@ -1140,11 +1149,23 @@ class AccountMove(models.Model):
             )
 
     @api.model
-    def _wms_validate_billing_identity_values(self, vals, require_line_values=True):
+    def _wms_validate_billing_identity_values(
+        self, vals, require_line_values=True, billed_terms=None
+    ):
+        """``billed_terms``: the payment terms (ids, ``False`` for none) of an
+        invoice already billed — its own, or those of the invoice a replacement
+        replaces. Such an invoice keeps its term; only a new one takes the term
+        the contract bills today."""
         identity, contract = self._wms_billing_identity_contract(vals)
         expected = self._wms_expected_billing_identity(
             contract, identity["x_wms_period_end"]
         )
+        if billed_terms is not None:
+            term = vals.get("invoice_payment_term_id")
+            # Outside the billed terms, any of them: the check below refuses.
+            expected["invoice_payment_term_id"] = (
+                term if term in billed_terms else next(iter(billed_terms))
+            )
         self._wms_validate_expected_billing_identity(vals, contract, expected)
         if identity["x_wms_period_start"] > identity["x_wms_period_end"]:
             raise UserError(_("The 3PL billing period start must not exceed its end."))
@@ -1183,7 +1204,9 @@ class AccountMove(models.Model):
             "x_wms_period_end": self.x_wms_period_end,
         }
         self._wms_validate_billing_identity_values(
-            expected_values, require_line_values=False
+            expected_values,
+            require_line_values=False,
+            billed_terms={self.invoice_payment_term_id.id},
         )
         if not contract.journal_id and (
             self.journal_id.company_id != contract.company_id

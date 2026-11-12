@@ -1548,6 +1548,17 @@ class ContractContract(models.Model):
         contract._wms_check_billing_currency()
         return company.currency_id
 
+    def _wms_billing_payment_term(self):
+        """La condition de paiement d'une facture 3PL : celle du contrat, sinon
+        celle du client dans la société du contrat, comme toute facture client.
+        Le constructeur et le contrôle d'identité à la création lisent tous deux
+        cette valeur."""
+        self.ensure_one()
+        return (
+            self.payment_term_id
+            or self.partner_id.with_company(self.company_id).property_payment_term_id
+        )
+
     @api.model
     def _wms_invoice_values(self, contract, company, period_start, period_end):
         values = {
@@ -1556,7 +1567,6 @@ class ContractContract(models.Model):
             "company_id": company.id,
             "currency_id": self._wms_billing_currency(contract, company).id,
             "fiscal_position_id": self._wms_fiscal_position(contract, company).id,
-            "invoice_payment_term_id": contract.payment_term_id.id or False,
             "invoice_date": period_end,
             "x_wms_validation_state": "draft",
             "x_wms_contract_id": contract.id,
@@ -1568,6 +1578,7 @@ class ContractContract(models.Model):
         }
         if contract.journal_id:
             values["journal_id"] = contract.journal_id.id
+        values["invoice_payment_term_id"] = contract._wms_billing_payment_term().id
         return values
 
     @api.model

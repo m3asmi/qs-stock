@@ -79,6 +79,67 @@ class StockLocation(models.Model):
     def _wms_level_label(self, level_bins):
         return "%s-%s" % (level_bins[:1].location_id.name, level_bins[:1].level)
 
+    # ------------------------------------------------------------------
+    # Level labels, printed on the core location label sheet
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _wms_level_label_report_data(self, locations):
+        """The data of the core location label report: one label per level
+        under ``locations`` (a chamber or a rack), carrying the code the scan
+        resolves (``_wms_level_bins``), rack by rack, level by level."""
+        bins = self.search(
+            [
+                ("location_id", "child_of", locations.ids),
+                ("location_kind", "=", "bin"),
+                ("wms_depth_position", ">", 0),
+                ("level", "!=", False),
+            ]
+        )
+        levels = []
+        for level_bins in bins.grouped(lambda b: (b.location_id, b.level)).values():
+            code = self._wms_level_label(level_bins)
+            match = LEVEL_LABEL.fullmatch(code)
+            if match:
+                levels.append((level_bins, code, int(match.group("level")[1:])))
+        if not levels:
+            raise UserError(
+                _(
+                    "No plan level under %(locations)s: level labels are printed "
+                    "for a chamber or a rack whose positions were generated.",
+                    locations=", ".join(locations.mapped("display_name")),
+                )
+            )
+        unscannable = sorted(
+            code
+            for level_bins, code, _number in levels
+            if self._wms_level_bins(code) != level_bins
+        )
+        if unscannable:
+            raise UserError(
+                _(
+                    "The scan resolves no level for %(codes)s: another rack bears "
+                    "the same name. Rename one of them before printing.",
+                    codes=", ".join(unscannable),
+                )
+            )
+        levels.sort(key=lambda item: (item[0].location_id.complete_name, item[2]))
+        return {
+            "labels": [
+                {"barcode_value": code, "barcode_text": code, "name": code}
+                for _bins, code, _number in levels
+            ],
+            # The core sheet of the location labels (stock), unchanged.
+            "label_template": "stock.location_barcode_4x7_label",
+            "layout": {"rows": 7, "columns": 4},
+        }
+
+    def _wms_action_print_level_labels(self):
+        data = self._wms_level_label_report_data(self)
+        return self.env["stock.location.label.layout"]._process_report_data(
+            data, "4x7"
+        )
+
     @api.model
     def _wms_lock_level(self, level_bins):
         """Serialise the operators resolving the same rack (rule 5).

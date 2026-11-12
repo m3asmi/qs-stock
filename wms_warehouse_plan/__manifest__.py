@@ -22,6 +22,7 @@
         "views/wms_location_generator_views.xml",
         "views/wms_chamber_views.xml",
         "views/stock_location_views.xml",
+        "views/level_label_actions.xml",
         'security/ir.access.csv',
     ],
     "installable": True,

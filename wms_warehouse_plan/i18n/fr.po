@@ -391,3 +391,24 @@ msgstr "aucun"
 #: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
 msgid "unknown"
 msgstr "inconnu"
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid ""
+"No plan level under %(locations)s: level labels are printed for a chamber or "
+"a rack whose positions were generated."
+msgstr ""
+"Aucun niveau du plan sous %(locations)s : les étiquettes de niveau "
+"s'impriment pour une chambre ou un casier dont les positions ont été "
+"générées."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid ""
+"The scan resolves no level for %(codes)s: another rack bears the same name. "
+"Rename one of them before printing."
+msgstr ""
+"Le scan ne reconnaît aucun niveau pour %(codes)s : un autre casier porte le "
+"même nom. Renommez l'un d'eux avant d'imprimer."

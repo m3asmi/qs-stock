@@ -7,3 +7,4 @@ from . import test_inactive_position_guard
 from . import test_level_first_free_depth
 from . import test_zone_effective_category
 from . import test_level_suggestion_cost
+from . import test_level_labels_print

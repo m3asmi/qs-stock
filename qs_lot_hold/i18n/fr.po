@@ -82,6 +82,7 @@ msgstr "Disponible"
 #: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decide__decision_type__block
 #: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decision__decision_type__block
 #: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold_quality
 msgid "Block"
 msgstr "Bloquer"
 
@@ -151,6 +152,7 @@ msgstr ""
 #: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decide__decision_type__derogation
 #: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decision__decision_type__derogation
 #: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold_quality
 msgid "Derogation"
 msgstr "Dérogation"
 
@@ -222,12 +224,14 @@ msgstr "Tenus"
 #: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decision__decision_type__hold
 #: model:res.groups,name:qs_lot_hold.group_lot_hold
 #: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold_quality
 msgid "Hold"
 msgstr "Mettre en attente"
 
 #. module: qs_lot_hold
 #: model:ir.model.fields,field_description:qs_lot_hold.field_stock_lot__qs_hold_decision_ids
 #: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold_quality
 msgid "Hold Decisions"
 msgstr "Décisions sur l'état"
 
@@ -238,6 +242,7 @@ msgstr "Mettre les lots en attente une fois fait"
 
 #. module: qs_lot_hold
 #: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold_quality
 msgid "Hold Operation"
 msgstr "Opération dédiée"
 
@@ -426,6 +431,7 @@ msgstr "Motif"
 #: model:ir.model.fields.selection,name:qs_lot_hold.selection__qs_stock_lot_hold_decision__decision_type__release
 #: model:res.groups,name:qs_lot_hold.group_lot_release
 #: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold_quality
 msgid "Release"
 msgstr "Libérer"
 
@@ -493,6 +499,16 @@ msgstr "Unité"
 #. module: qs_lot_hold
 #. odoo-python
 #: code:addons/qs_lot_hold/wizard/qs_stock_lot_hold_operation.py:0
+msgid ""
+"Without inventory rights, the dedicated operation moves a pending or blocked "
+"lot only."
+msgstr ""
+"Sans droit sur l'inventaire, l'opération dédiée ne déplace qu'un lot en "
+"attente ou bloqué."
+
+#. module: qs_lot_hold
+#. odoo-python
+#: code:addons/qs_lot_hold/wizard/qs_stock_lot_hold_operation.py:0
 msgid "You are not allowed to run a lot hold operation."
 msgstr "Vous n'êtes pas autorisé à faire une opération sur un lot tenu."
 
@@ -501,3 +517,28 @@ msgstr "Vous n'êtes pas autorisé à faire une opération sur un lot tenu."
 #: code:addons/qs_lot_hold/models/stock_lot.py:0
 msgid "You are not allowed to take this decision on a lot."
 msgstr "Vous n'êtes pas autorisé à prendre cette décision sur un lot."
+
+#. module: qs_lot_hold
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold_quality
+msgid "Lots/Serial Numbers"
+msgstr "Lots/Numéros de série"
+
+#. module: qs_lot_hold
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold_quality
+msgid "Reference"
+msgstr "Référence"
+
+#. module: qs_lot_hold
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold_quality
+msgid "Information"
+msgstr "Informations"
+
+#. module: qs_lot_hold
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold_quality
+msgid "Inventory"
+msgstr "Inventaire"
+
+#. module: qs_lot_hold
+#: model_terms:ir.ui.view,arch_db:qs_lot_hold.stock_lot_view_form_hold_quality
+msgid "Description"
+msgstr "Description"

@@ -73,6 +73,118 @@
         </field>
     </record>
 
+    <!-- The lot form of a quality user (Lot hold without inventory rights),
+         chosen by stock.lot.get_view. Not derived from stock.view_production_lot_form
+         (mode primary would still carry its extensions): the count buttons that
+         sale_stock, purchase_stock or repair add there read orders such a user
+         has no right on, and the form would not open. -->
+    <record id="stock_lot_view_form_hold_quality" model="ir.ui.view">
+        <field name="name">stock.lot.form.qs.lot.hold.quality</field>
+        <field name="model">stock.lot</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <form string="Lots/Serial Numbers" create="0" delete="0">
+                <header>
+                    <button
+                        name="%(qs_stock_lot_hold_decide_action)d"
+                        type="action"
+                        string="Hold"
+                        invisible="not id or qs_hold_state != 'available'"
+                        context="{'default_lot_id': id, 'default_decision_type': 'hold'}"
+                    />
+                    <button
+                        name="%(qs_stock_lot_hold_decide_action)d"
+                        type="action"
+                        string="Block"
+                        invisible="not id or qs_hold_state == 'blocked'"
+                        context="{'default_lot_id': id, 'default_decision_type': 'block'}"
+                    />
+                    <button
+                        name="%(qs_stock_lot_hold_decide_action)d"
+                        type="action"
+                        string="Release"
+                        groups="qs_lot_hold.group_lot_release"
+                        invisible="qs_hold_state == 'available'"
+                        context="{'default_lot_id': id, 'default_decision_type': 'release'}"
+                    />
+                    <button
+                        name="%(qs_stock_lot_hold_decide_action)d"
+                        type="action"
+                        string="Derogation"
+                        groups="qs_lot_hold.group_lot_release"
+                        invisible="qs_hold_state == 'available'"
+                        context="{'default_lot_id': id, 'default_decision_type': 'derogation'}"
+                    />
+                    <button
+                        name="%(qs_stock_lot_hold_operation_action)d"
+                        type="action"
+                        string="Hold Operation"
+                        invisible="not id or qs_hold_state == 'available'"
+                        context="{'default_lot_id': id}"
+                    />
+                    <field name="qs_hold_state" widget="statusbar" />
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name" />
+                        <h1>
+                            <field name="name" readonly="1" />
+                        </h1>
+                    </div>
+                    <group name="main_group">
+                        <group string="Information">
+                            <field name="product_id" readonly="1" />
+                            <field name="ref" string="Reference" readonly="1" />
+                            <field name="company_id" groups="base.group_multi_company" readonly="1" />
+                            <field name="use_expiration_date" invisible="1" />
+                            <field
+                                name="expiration_date"
+                                invisible="not use_expiration_date"
+                                readonly="1"
+                            />
+                        </group>
+                        <group string="Inventory" name="inventory_group">
+                            <label for="product_qty" />
+                            <div class="o_row">
+                                <field name="product_qty" />
+                                <field
+                                    name="uom_id"
+                                    groups="uom.group_uom"
+                                    options="{'no_open': True}"
+                                />
+                            </div>
+                            <field
+                                name="location_id"
+                                invisible="not location_id"
+                                groups="stock.group_stock_multi_locations"
+                            />
+                        </group>
+                    </group>
+                    <group
+                        name="qs_hold_decisions"
+                        string="Hold Decisions"
+                        invisible="not qs_hold_decision_ids"
+                    >
+                        <field name="qs_hold_decision_ids" colspan="2" nolabel="1">
+                            <list>
+                                <field name="date" />
+                                <field name="decision_type" />
+                                <field name="state_from" />
+                                <field name="state_to" />
+                                <field name="reason" />
+                                <field name="user_id" />
+                            </list>
+                        </field>
+                    </group>
+                    <group name="description" string="Description">
+                        <field name="note" colspan="2" nolabel="1" readonly="1" />
+                    </group>
+                </sheet>
+                <chatter />
+            </form>
+        </field>
+    </record>
+
     <record id="stock_lot_view_list_hold" model="ir.ui.view">
         <field name="name">stock.lot.list.qs.lot.hold</field>
         <field name="model">stock.lot</field>

@@ -51,6 +51,26 @@ def cursor_marker(env, key, value):
         cache[key] = outer
 
 
+def hold_elevated(records, operation):
+    """`records` with the rights that Odoo's stock writes behind the module's
+    own steps need (the state of a move, the quants, a valuation).
+
+    Unchanged for the superuser and for an Inventory User: their own rights,
+    other modules' refusals included (tested on the group, not on a right, so
+    a restriction on that user is never bypassed).
+    A holder of Lot hold without the Inventory User group (a quality user) gets
+    them in sudo, on exactly these records, once their own rights allow
+    `operation` on them (their companies); anyone else keeps their rights, and
+    Odoo refuses."""
+    env = records.env
+    if env.su or env.user.has_group("stock.group_stock_user"):
+        return records
+    if not env.user.has_group("qs_lot_hold.group_lot_hold"):
+        return records
+    records.check_access(operation)
+    return records.sudo()
+
+
 class StockLot(models.Model):
     _inherit = "stock.lot"
 
@@ -69,6 +89,25 @@ class StockLot(models.Model):
     qs_hold_decision_ids = fields.One2many(
         "qs.stock.lot.hold.decision", "lot_id", string="Hold Decisions", readonly=True
     )
+
+    @api.model
+    def get_view(self, view_id=None, view_type="form", **options):
+        """A quality user (Lot hold without inventory rights) gets the hold form
+        in place of the standard lot form: the counts that other modules add to
+        it (sales, purchases, repairs) read records outside their rights. Any
+        other view, and any other user, is unchanged (as hr.employee does for
+        a user without HR rights)."""
+        if view_type == "form" and self._qs_hold_quality_form_wanted(view_id):
+            view_id = self.env.ref("qs_lot_hold.stock_lot_view_form_hold_quality").id
+        return super().get_view(view_id, view_type, **options)
+
+    @api.model
+    def _qs_hold_quality_form_wanted(self, view_id):
+        if self.env.su or self.env.user.has_group("stock.group_stock_user"):
+            return False
+        if not self.env.user.has_group("qs_lot_hold.group_lot_hold"):
+            return False
+        return not view_id or view_id == self.env.ref("stock.view_production_lot_form").id
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -115,7 +154,9 @@ class StockLot(models.Model):
 
         Holding or blocking a lot first deletes the lines that the guard would
         refuse, picked ones included, with the user's rights: if another module
-        refuses a deletion, the whole decision fails. With `own_companies`, only
+        refuses a deletion, the whole decision fails (a quality user's rights
+        cover the lines, then Odoo's stock writes run in sudo: hold_elevated).
+        With `own_companies`, only
         the lines of the companies the user works in are deleted; those of
         another company stay, refused by the guard while the lot is held."""
         allowed, target, _group = DECISION_RULES[decision_type]
@@ -142,7 +183,7 @@ class StockLot(models.Model):
             if own_companies:
                 domain.append(("company_id", "in", self.env.companies.ids))
             lines = self.env["stock.move.line"].sudo().search(domain)._qs_hold_guarded()
-            lines.sudo(False).unlink()
+            hold_elevated(lines.sudo(False), "unlink").unlink()
         self.env["qs.stock.lot.hold.decision"].sudo().create(decisions)
 
     @api.model

@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from odoo import Command
 from odoo.exceptions import AccessError, UserError
-from odoo.tests import freeze_time, new_test_user, tagged
+from odoo.tests import Form, freeze_time, new_test_user, tagged
 
 from ..models.qs_lot_recall_alert import QsLotRecallAlert
 from .common import at
@@ -55,6 +55,29 @@ class TestLotRecallAlertRights(LotRecallAlertCommon):
                 alert.with_user(user).unlink()
         alert.with_user(self.manager).unlink()
         self.assertFalse(alert.exists())
+
+    def test_controller_opens_an_alert_with_dossiers(self):
+        """§ 4.2: the quality controller (Lot hold only, no inventory right) raises an
+        alert from the lot and opens it once a dossier is linked; dossiers stay
+        outside their rights, so the tab lists none, while the storekeeper sees it."""
+        self.assertFalse(self.controller.has_group("stock.group_stock_user"))
+        arch = self.env["stock.lot"].with_user(self.controller).get_view(view_type="form")
+        self.assertIn('name="action_qs_lot_recall_alert"', arch["arch"])
+        action = self.lot_1.with_user(self.controller).action_qs_lot_recall_alert()
+        Alert = self.env[action["res_model"]].with_user(self.controller)
+        with freeze_time(at(10)):
+            form = Form(Alert.with_context(**action["context"]))
+            form.risk_description = "Glass fragments found in a bag."
+            alert = form.save()
+        self.assertEqual(alert.lot_ids, self.lot_1)
+        with freeze_time(at(10, 5)):
+            alert.with_user(self.clerk).action_assemble_dossiers()
+        self.assertEqual(len(alert.sudo().dossier_ids), 1)
+        reopened = Form(alert.with_user(self.controller))
+        self.assertEqual(reopened.lot_ids.ids, self.lot_1.ids)
+        self.assertEqual(len(reopened.dossier_ids), 0)
+        self.assertEqual(reopened.affected_lot_ids.ids, self.lot_1.ids)
+        self.assertEqual(len(Form(alert.with_user(self.clerk)).dossier_ids), 1)
 
     def test_storekeeper_and_controller_cannot_notify(self):
         """§ 4.2, CM-13, MA-4: notifying needs the group Recalls: Notification (the

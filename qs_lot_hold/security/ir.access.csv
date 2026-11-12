@@ -3,3 +3,7 @@ access_lot_hold_decision_stock_user,lot.hold.decision.stock.user,qs.stock.lot.ho
 rule_lot_hold_decision_company,lot hold decision multi-company,qs.stock.lot.hold.decision,,crud,"[('company_id', 'in', company_ids)]"
 access_lot_hold_decide_lot_hold,lot.hold.decide.lot.hold,qs.stock.lot.hold.decide,qs_lot_hold.group_lot_hold,crud,
 access_lot_hold_operation_lot_hold,lot.hold.operation.lot.hold,qs.stock.lot.hold.operation,qs_lot_hold.group_lot_hold,crud,
+access_stock_lot_lot_hold,stock.lot.lot.hold,stock.lot,qs_lot_hold.group_lot_hold,r,
+access_stock_move_lot_hold,stock.move.lot.hold,stock.move,qs_lot_hold.group_lot_hold,r,
+access_lot_hold_decision_lot_hold,lot.hold.decision.lot.hold,qs.stock.lot.hold.decision,qs_lot_hold.group_lot_hold,r,
+access_stock_picking_lot_hold,stock.picking.lot.hold,stock.picking,qs_lot_hold.group_lot_hold,r,

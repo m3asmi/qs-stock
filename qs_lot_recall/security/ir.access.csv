@@ -33,3 +33,10 @@ rule_qs_lot_recall_cost_company,lot recall cost multi-company,qs.lot.recall.cost
 rule_qs_lot_recall_cost_open,lot recall cost of an open recall only,qs.lot.recall.cost,,cud,"[('recall_id.state', '=', 'open')]"
 access_qs_lot_recall_destroy_recall_manager,qs.lot.recall.destroy.recall.manager,qs.lot.recall.destroy,qs_lot_recall.group_lot_recall_manager,crud,
 rule_qs_lot_recall_destroy_company,lot recall destroy multi-company,qs.lot.recall.destroy,,crud,"[('company_id', 'in', company_ids)]"
+access_qs_lot_recall_exposure_lot_hold,qs.lot.recall.exposure.lot.hold,qs.lot.recall.exposure,qs_lot_hold.group_lot_hold,crud,
+access_qs_lot_recall_exposure_line_lot_hold,qs.lot.recall.exposure.line.lot.hold,qs.lot.recall.exposure.line,qs_lot_hold.group_lot_hold,crud,
+access_qs_lot_recall_alert_lot_hold,qs.lot.recall.alert.lot.hold,qs.lot.recall.alert,qs_lot_hold.group_lot_hold,cr,
+access_qs_lot_recall_lot_hold,qs.lot.recall.lot.hold,qs.lot.recall,qs_lot_hold.group_lot_hold,r,
+access_qs_lot_recall_line_lot_hold,qs.lot.recall.line.lot.hold,qs.lot.recall.line,qs_lot_hold.group_lot_hold,r,
+access_qs_lot_recall_destruction_lot_hold,qs.lot.recall.destruction.lot.hold,qs.lot.recall.destruction,qs_lot_hold.group_lot_hold,r,
+access_qs_lot_recall_unrecovered_lot_hold,qs.lot.recall.unrecovered.lot.hold,qs.lot.recall.unrecovered,qs_lot_hold.group_lot_hold,r,

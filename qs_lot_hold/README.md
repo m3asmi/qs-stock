@@ -25,8 +25,21 @@ link with stock commitments (`qs_stock_reservation`), recalls.
 ## Rights
 
 - Lot hold / Hold (privilege "Lot hold", « Blocage des lots » in French, supply chain category;
-  implies Inventory User): holds and blocks a lot; moves a held lot to quarantine, a sample or a
-  destructive analysis, within internal stock.
+  an internal user, without inventory rights): holds and blocks a lot; moves a held lot to
+  quarantine, a sample or a destructive analysis, within internal stock.
+- A quality user (Hold or Release without Inventory User) reads lots, quants, moves, transfers
+  and decisions, and validates no transfer nor receipt. Their decisions and dedicated operations
+  run Odoo's stock writes in sudo, on exactly the records concerned, once their own rights cover
+  them (their companies); their dedicated operation moves only a held lot. A user with inventory
+  rights keeps them.
+- A quality user opens a lot in a form of its own (`stock_lot_view_form_hold_quality`, chosen by
+  `stock.lot.get_view` in place of the standard lot form): state, decision buttons, quantities,
+  decisions and chatter, without the sales, purchase or repair counts that other modules add to
+  the standard form and that read orders outside their rights.
+- Upgrade to 20.0.1.3.0: Hold no longer implies Inventory User. A user without a role who had it
+  only through Hold or Release gets it directly (`migrations/20.0.1.3.0/pre-migrate.py`); a
+  user managed by roles (OCA `base_user_role`) keeps it only if one of their enabled roles (within its dates) gives it, and
+  the upgrade log names, in one warning each, those who lose it.
 - Lot hold / Release (implies Lot hold / Hold): also releases, grants a derogation, and sends a held lot
   out of internal stock (return to the supplier, destruction, any other non-internal
   destination).

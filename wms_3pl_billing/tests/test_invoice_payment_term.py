@@ -80,6 +80,21 @@ class TestWmsInvoicePaymentTerm(TestWmsInvoiceGenerationBase):
         self.assertEqual(replacement.x_wms_period_end, self.period_end)
         self.assertFalse(replacement.invoice_payment_term_id)
 
+    def test_a_replacement_with_another_term_is_refused(self):
+        """A create taken for the replacement of a reversed invoice keeps the
+        term of that invoice: the customer's new term is refused, although it
+        is the one the contract bills today."""
+        invoice = self._invoice_billed_before_the_customer_term_changed()
+        invoice._reverse_moves(cancel=True)
+        Move = self.env["account.move"]
+        vals = invoice.with_context(include_business_fields=True).copy_data()[0]
+        self.assertFalse(vals["invoice_payment_term_id"])
+        vals["invoice_payment_term_id"] = self.term_30.id
+        self.assertTrue(Move._wms_is_replacement_values(vals))
+
+        with self.assertRaisesRegex(UserError, "payment term must match"):
+            Move.create(vals)
+
     def test_replayed_month_accepts_the_invoice_with_its_own_term(self):
         invoice = self._invoice_billed_before_the_customer_term_changed()
         Contract = self.env["contract.contract"]

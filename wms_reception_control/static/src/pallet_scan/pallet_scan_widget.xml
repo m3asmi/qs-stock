@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="wms_reception_control.PalletScanWidget">
+        <div class="o_wms_reception_pallet_scan text-muted mb-3" role="status">
+            <i class="oi" data-icon="barcode"/>
+            Scan a pallet label to open its line.
+        </div>
+    </t>
+</templates>

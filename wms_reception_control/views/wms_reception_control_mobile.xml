@@ -15,6 +15,15 @@
                     <field name="state" widget="statusbar" statusbar_visible="to_check,checking,with_reserves,validated"/>
                 </header>
                 <sheet>
+                    <!-- Le contrôleur scanne l'étiquette d'une palette au lieu
+                         de chercher sa ligne : le widget écoute le lecteur et
+                         ouvre la ligne, sans champ ni bouton (tâche 523). Non
+                         rendu, il n'écoute pas : fiche validée, ou utilisateur
+                         hors du groupe Utilisateur de l'inventaire
+                         (stock.group_stock_user). -->
+                    <widget name="wms_reception_pallet_scan"
+                            invisible="state == 'validated'"
+                            groups="stock.group_stock_user"/>
                     <group>
                         <field name="picking_id"/>
                         <field name="listing_id"/>

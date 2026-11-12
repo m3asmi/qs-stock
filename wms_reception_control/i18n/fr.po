@@ -327,6 +327,7 @@ msgstr "Ligne de contrôle"
 #. module: wms_reception_control
 #: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__line_ids
 #: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_form
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_line_list
 msgid "Control Lines"
 msgstr "Lignes de contrôle"
 
@@ -1292,3 +1293,33 @@ msgstr "Température du véhicule (°C)"
 #: model_terms:ir.ui.view,arch_db:wms_reception_control.report_wms_reception_slip
 msgid "Vehicle condition"
 msgstr "État du véhicule"
+
+#. module: wms_reception_control
+#. odoo-javascript
+#: code:addons/wms_reception_control/static/src/pallet_scan/pallet_scan_widget.xml:0
+msgid "Scan a pallet label to open its line."
+msgstr "Scannez l'étiquette d'une palette pour ouvrir sa ligne."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "Scan a pallet label first."
+msgstr "Scannez d'abord l'étiquette d'une palette."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "No pallet carries the barcode %(code)s."
+msgstr "Aucune palette ne porte le code-barres %(code)s."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "Pallet %(pallet)s is on the reception control %(other)s, not on %(control)s."
+msgstr "La palette %(pallet)s est sur la fiche de contrôle %(other)s, pas sur %(control)s."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "Pallet %(pallet)s is not on the reception control %(control)s."
+msgstr "La palette %(pallet)s n'est pas sur la fiche de contrôle %(control)s."

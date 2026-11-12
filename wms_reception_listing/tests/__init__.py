@@ -12,3 +12,4 @@ from . import test_lot_expiry  # noqa: F401
 from . import test_line_company  # noqa: F401
 from . import test_rejection_reason_french  # noqa: F401
 from . import test_analysis_views  # noqa: F401
+from . import test_pallet_groups_union  # noqa: F401

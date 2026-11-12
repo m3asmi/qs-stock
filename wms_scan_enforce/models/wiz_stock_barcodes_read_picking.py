@@ -167,6 +167,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     @api.depends(
         "picking_id.picking_type_id.code",
         "picking_id.picking_type_id.wms_scan_required",
+        "picking_id.picking_type_id.company_id.wms_3pl",
         "product_id",
         "package_id",
         "picking_id.move_line_ids.package_id",
@@ -185,11 +186,11 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         packages = self.env["stock.package"]
         # Le bon décide, jamais le code de l'écran, que le client peut écrire ;
         # sans bon, aucune ligne réservée à comparer. Le contrôle suit le scan
-        # bloquant de la sortie (spécification).
+        # bloquant de la sortie (spécification), sans effet hors société 3PL.
         picking_type = self.picking_id.picking_type_id
         if (
             picking_type.code != "outgoing"
-            or not picking_type.wms_scan_required
+            or not picking_type._wms_scan_enforced()
             or not self.package_id
             or not self.product_id
         ):
@@ -416,7 +417,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if (
             self.manual_entry
             or picking_type.code != "outgoing"
-            or not picking_type.wms_scan_required
+            or not picking_type._wms_scan_enforced()
         ):
             return
         # La palette lue par son code-barres est suivie par son colis même, pas

@@ -22,4 +22,19 @@
             </xpath>
         </field>
     </record>
+    <!-- Carte du type dans l'application Code-barres : un type au groupe guidé
+         ouvre la liste de ses opérations prêtes, son « Nouveau » est caché. -->
+    <record id="stock_picking_type_kanban_wms_scan" model="ir.ui.view">
+        <field name="name">stock.picking.type.kanban.wms.scan</field>
+        <field name="model">stock.picking.type</field>
+        <field name="inherit_id" ref="stock_barcodes.stock_picking_type_kanban"/>
+        <field name="arch" type="xml">
+            <field name="barcode_option_group_id" position="after">
+                <field name="wms_barcode_ready_list" invisible="1"/>
+            </field>
+            <xpath expr="//button[@name='action_barcode_new_picking']/.." position="attributes">
+                <attribute name="invisible">wms_barcode_ready_list</attribute>
+            </xpath>
+        </field>
+    </record>
 </odoo>

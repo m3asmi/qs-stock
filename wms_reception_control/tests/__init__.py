@@ -20,3 +20,4 @@ from . import test_analysis_views  # noqa: F401
 from . import test_menu_french  # noqa: F401
 from . import test_blind_reception_commercial  # noqa: F401
 from . import test_pallet_scan  # noqa: F401
+from . import test_pack_pallets_pin  # noqa: F401

@@ -456,7 +456,12 @@ class ContractContract(models.Model):
         journal (OCA ``contract._get_computed_currency``) : chacun est vérifié.
         """
         # sudo : qui modifie le contrat peut ne pas lire ses tarifs.
-        for contract in self.sudo():
+        contracts = self.sudo()
+        # Le journal (OCA, calculé stocké) se recalcule après une écriture de
+        # la société. Recalculé pendant le calcul de la devise, il relancerait
+        # ce contrôle, qui lirait la devise encore en calcul, donc vide.
+        contracts._recompute_recordset(["journal_id"])
+        for contract in contracts:
             if not contract._wms_is_billing_contract():
                 continue
             if not contract._wms_in_company_currency():
@@ -619,12 +624,18 @@ class ContractContract(models.Model):
         # Le taux du contrat facture la couverture du risque : une fois le
         # contrat approuvé, il ne change que comme une version tarifaire
         # validée, par un validateur des tarifs. Changer de société le
-        # recalcule aussi.
+        # recalcule aussi ; réécrire la société actuelle ne change rien.
         if (
             {"wms_risk_coverage_rate", "company_id"}.intersection(vals)
             and not self.env.su
             and not self.env.user.has_group("wms_security.group_tariff_validate")
-            and self.filtered(lambda contract: contract.x_wms_validation_state != "draft")
+            and self.filtered(
+                lambda contract: contract.x_wms_validation_state != "draft"
+                and (
+                    "wms_risk_coverage_rate" in vals
+                    or contract.company_id.id != vals["company_id"]
+                )
+            )
         ):
             raise AccessError(
                 _(

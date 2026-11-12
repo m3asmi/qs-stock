@@ -650,6 +650,14 @@ class ContractContract(models.Model):
         archived = self.browse()
         if "active" in vals and not vals["active"] and not self.env.su:
             archived = self.filtered("active")
+        # Écrite avec sa valeur actuelle, la société ferait recalculer le
+        # journal (OCA, calculé stocké) : un journal choisi à la main
+        # retomberait sur celui par défaut. Elle ne s'écrit que si au moins un
+        # contrat en change ; le dictionnaire de l'appelant reste intact.
+        if "company_id" in vals and all(
+            contract.company_id.id == vals["company_id"] for contract in self
+        ):
+            vals = {key: value for key, value in vals.items() if key != "company_id"}
         result = super().write(vals)
         archived._wms_check_archivable()
         if "company_id" in vals:

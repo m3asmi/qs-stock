@@ -6,7 +6,7 @@
         "Four-tariff 3PL billing: storage (month-end reduced rate: none, "
         "last 7 or 10 days, or fixed day), handling, insurance, forfait"
     ),
-    "version": "20.0.3.12.4",
+    "version": "20.0.3.12.5",
     "author": "Qamar Soft",
     "license": "AGPL-3",
     "category": "Warehouse",

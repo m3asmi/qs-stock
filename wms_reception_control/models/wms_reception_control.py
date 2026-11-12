@@ -834,10 +834,20 @@ class WmsReceptionControl(models.Model):
 
         Appelée par le widget de scan de la fiche mobile, sans rien écrire :
         ``code`` n'est qu'un critère de recherche, lu avec les droits de
-        l'utilisateur.
+        l'utilisateur. Une fiche validée ne se modifie plus : son scan est
+        refusé ici, pour tout appelant, pas seulement par la vue qui masque
+        le widget (tâche 525).
         """
         self.ensure_one()
         self.check_access("read")
+        if self.state == "validated":
+            raise UserError(
+                _(
+                    "Reception control %(control)s is validated: a scan no "
+                    "longer opens its lines.",
+                    control=self.name,
+                )
+            )
         code = code.strip() if isinstance(code, str) else ""
         return self._wms_pallet_lines_action(self._wms_scanned_pallet_lines(code))
 

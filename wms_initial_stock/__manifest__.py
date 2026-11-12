@@ -10,8 +10,9 @@
     "license": "AGPL-3",
     # Décision de Rachid du 9 octobre 2026 : il reste installé après la mise en
     # service, car le désinstaller supprimerait les imports confirmés, trace du
-    # stock d'ouverture. Aucun module de ce dépôt n'en dépend ; le module de
-    # recette d'un client peut en dépendre.
+    # stock d'ouverture. Aucun module de ce dépôt n'en dépend ; les modules
+    # d'une couche client peuvent en dépendre, par exemple son module de base
+    # et son module de recette.
     "depends": [
         # La lecture du fichier (formats, bornes, en-têtes, conversions, motifs
         # de rejet) et l'impression des étiquettes de palettes.

@@ -687,6 +687,16 @@ class AccountMove(models.Model):
             _credit_cap_note(reverse_moves)
             return reverse_moves
 
+    def _wms_check_dg_replaces(self):
+        """Only the DG reverses and replaces a gated 3PL invoice."""
+        gated = self.filtered(
+            lambda move: move.move_type == "out_invoice" and move.x_wms_needs_approval
+        )
+        if gated and not self.env.su and not self.env.user.has_group("wms_3pl_billing.group_dg"):
+            raise UserError(
+                _("Only users in the Billing DG group can reverse and replace a 3PL invoice.")
+            )
+
     def _wms_reverse_moves(self, default_values_list, cancel):
         """The reversal itself, which ``_reverse_moves`` runs in the cap's guard."""
         gated = self.filtered(
@@ -694,10 +704,7 @@ class AccountMove(models.Model):
         )
         if not cancel or not gated:
             return super()._reverse_moves(default_values_list, cancel=cancel)
-        if not self.env.su and not self.env.user.has_group("wms_3pl_billing.group_dg"):
-            raise UserError(
-                _("Only users in the Billing DG group can reverse and replace a 3PL invoice.")
-            )
+        gated._wms_check_dg_replaces()
         default_values_list = default_values_list or [{} for _move in self]
         for move, default_values in zip(self, default_values_list):
             if move in gated:
@@ -2891,3 +2898,15 @@ class AccountMoveLine(models.Model):
         # is sticky.
         with _credit_cap_guard(moves):
             return super().unlink()
+
+
+class AccountMoveReversal(models.TransientModel):
+    _inherit = "account.move.reversal"
+
+    def reverse_moves(self, is_modify=False):
+        """"Reverse and create invoice" is the DG's, whatever the reversal
+        date: with a future date, Odoo does not cancel the invoice at once
+        (``cancel`` false), yet still creates its replacement."""
+        if is_modify:
+            self.move_ids._wms_check_dg_replaces()
+        return super().reverse_moves(is_modify=is_modify)

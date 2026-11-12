@@ -18,6 +18,11 @@ from odoo.exceptions import UserError
 from odoo.tests import HttpCase, new_test_user, tagged
 from odoo.tests.common import TransactionCase
 
+from ..models.reception_control_interface import (
+    SERVER_GUARD,
+    SERVER_GUARD_CONTEXT_KEY,
+)
+
 
 class PalletScanFixture:
     @classmethod
@@ -152,7 +157,6 @@ class TestPalletScan(PalletScanFixture, TransactionCase):
         Elle ne crée pas de ligne : une ligne naît sur sa fiche."""
         line_list = self.env.ref("wms_reception_control.wms_reception_control_line_list")
         Line = self.env["wms.reception.control.line"]
-        self.assertEqual(Line.get_view(view_type="list")["id"], line_list.id)
         arch = etree.fromstring(Line.get_view(line_list.id, "list")["arch"])
         self.assertEqual(arch.get("create"), "0")
         visible = [
@@ -163,6 +167,52 @@ class TestPalletScan(PalletScanFixture, TransactionCase):
         self.assertEqual(
             visible, ["pallet_lot_id", "carton_qty", "expiry_date", "line_status"]
         )
+
+    def test_the_default_line_list_is_not_the_scan_list(self):
+        """La liste du scan reste propre au scan (tâche 525) : la liste par
+        défaut des lignes est une liste simple, celle de toute action qui ne
+        nomme pas de vue."""
+        Line = self.env["wms.reception.control.line"]
+        plain = self.env.ref(
+            "wms_reception_control.wms_reception_control_line_list_default"
+        )
+        scan_list = self.env.ref(
+            "wms_reception_control.wms_reception_control_line_list"
+        )
+        self.assertEqual(Line.get_view(view_type="list")["id"], plain.id)
+        arch = etree.fromstring(Line.get_view(plain.id, "list")["arch"])
+        self.assertEqual(
+            [node.get("name") for node in arch.xpath("/list/field")],
+            [
+                "control_id",
+                "pallet_id",
+                "product_id",
+                "lot_id",
+                "carton_qty",
+                "line_status",
+            ],
+        )
+        self.assertLess(plain.priority, scan_list.priority)
+
+    def test_scan_on_a_validated_sheet_is_refused(self):
+        """Une fiche validée ne se modifie plus : le serveur refuse le scan,
+        quel que soit l'appelant, en nommant la fiche (tâche 525)."""
+        user = new_test_user(
+            self.env, login="scan525", groups="stock.group_stock_user"
+        )
+        control = self._make_control()
+        line = self._add_line(control)
+        control.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
+            {"state": "validated"}
+        )
+        self.assertEqual(control.state, "validated")
+        for code in (line.pallet_id.barcode, "NO-SUCH-525", ""):
+            with self.subTest(code=code), self.assertRaises(UserError) as caught:
+                self._scan(control.with_user(user), code)
+            self.assertIn(
+                "Reception control %s is validated" % control.name,
+                str(caught.exception),
+            )
 
     def test_scan_of_a_pallet_of_another_sheet_names_that_sheet(self):
         with self.assertRaises(UserError) as caught:
@@ -222,12 +272,6 @@ OPEN_SCANNED_PALLET = """
         }
         throw new Error("nothing matches " + selector + " " + text);
     };
-    await env.services.action.doAction({
-        type: "ir.actions.act_window",
-        res_model: "wms.reception.control",
-        res_id: %(control_id)s,
-        views: [[%(view_id)s, "form"]],
-    });
     // Un lecteur clavier : des frappes rapides puis Entrée, hors de tout champ
     // (le contrôleur n'est pas en train de saisir).
     const scan = (code) => {
@@ -241,6 +285,24 @@ OPEN_SCANNED_PALLET = """
             }));
         }
     };
+    // Une fiche jamais enregistrée : le scan est ignoré, et le dit.
+    await env.services.action.doAction({
+        type: "ir.actions.act_window",
+        res_model: "wms.reception.control",
+        views: [[%(view_id)s, "form"]],
+    });
+    await waitFor(".o_form_view .o_wms_reception_pallet_scan", "");
+    scan(%(saved_barcode)s);
+    await waitFor(".o_notification", "Save the sheet before scanning a pallet.");
+    if (document.querySelector(".modal")) {
+        throw new Error("a scan on an unsaved sheet opened a dialog");
+    }
+    await env.services.action.doAction({
+        type: "ir.actions.act_window",
+        res_model: "wms.reception.control",
+        res_id: %(control_id)s,
+        views: [[%(view_id)s, "form"]],
+    }, { clearBreadcrumbs: true });
     await waitFor(".o_breadcrumb", %(control)s);
     await waitFor(".o_form_view .o_wms_reception_pallet_scan", "");
     if (document.querySelector("button[name='action_open_scanned_pallet']")) {
@@ -263,7 +325,10 @@ OPEN_SCANNED_PALLET = """
     // Boîte de la ligne ouverte : un scan, même d'une palette de la fiche,
     // n'emmène nulle part et ne perd pas la saisie.
     scan(%(saved_barcode)s);
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await waitFor(
+        ".o_notification", "Close the open dialog before scanning a pallet."
+    );
+    await new Promise((resolve) => setTimeout(resolve, 500));
     if (!document.querySelector(".modal .o_form_view [name='pallet_id']")) {
         throw new Error("a scan under the line dialog closed the dialog");
     }
@@ -295,7 +360,12 @@ OPEN_SCANNED_PALLET = """
     if (!document.querySelector(".o_form_status_indicator_buttons:not(.invisible)")) {
         throw new Error("the sheet should hold an unsaved pallet line");
     }
+    // Un double scan : le second arrive pendant le traitement du premier
+    // (enregistrement de la fiche, puis appel au serveur) ; il est ignoré,
+    // et le dit, et le premier ouvre la ligne.
     scan(%(barcode)s);
+    scan(%(barcode)s);
+    await waitFor(".o_notification", "The previous scan is still being processed.");
     // La ligne s'ouvre en pleine page, avec son bouton « Suggérer ».
     await waitFor(".o_form_view button[name='action_suggest_location']", "");
     const pallet = document.querySelector(".o_form_view [name='pallet_id'] input");
@@ -326,7 +396,9 @@ class TestPalletScanOnPhone(PalletScanFixture, HttpCase):
         """Un scan seul ouvre la ligne, sans rien toucher ; un code refusé
         affiche son refus et ne reste nulle part ; une palette ajoutée à
         l'écran, fiche non enregistrée, ouvre sa ligne au scan suivant ;
-        un scan sous la boîte de saisie d'une ligne est ignoré."""
+        un scan sous la boîte de saisie d'une ligne est ignoré. Un scan
+        ignoré le dit (tâche 525) : fiche jamais enregistrée, boîte de
+        dialogue ouverte, scan précédent encore en cours."""
         pallet = self._make_pallet()  # sur aucune fiche : ajoutée à l'écran
         self.browser_js(
             "/odoo",

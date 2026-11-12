@@ -7,6 +7,7 @@
 // avec le message habituel, une palette d'une autre fiche ou un code inconnu.
 import { Component, usePlugin, useProps } from "@odoo/owl";
 import { BarcodePlugin } from "@barcodes/barcode_plugin";
+import { _t } from "@web/core/l10n/translation";
 import { registry } from "@web/core/registry";
 import { useBus, useService } from "@web/core/utils/hooks";
 import { standardWidgetProps } from "@web/views/widgets/standard_widget_props";
@@ -18,6 +19,7 @@ export class PalletScanWidget extends Component {
     setup() {
         this.orm = useService("orm");
         this.action = useService("action");
+        this.notification = useService("notification");
         this.scanning = false;
         const barcode = usePlugin(BarcodePlugin);
         // useBus : abonné au montage, désabonné au démontage.
@@ -33,11 +35,18 @@ export class PalletScanWidget extends Component {
         // dialogues pose la classe modal-open sur le body tant qu'une boîte
         // est ouverte et la retire à la fermeture de la dernière
         // (web/static/src/core/dialog/dialog_plugin.js, DialogPlugin.add).
-        if (
-            !record.resId ||
-            this.scanning ||
-            document.body.classList.contains("modal-open")
-        ) {
+        // Chaque scan ignoré le dit (tâche 525) : sans message, le contrôleur
+        // croirait le lecteur en panne.
+        let ignored = "";
+        if (this.scanning) {
+            ignored = _t("The previous scan is still being processed.");
+        } else if (!record.resId) {
+            ignored = _t("Save the sheet before scanning a pallet.");
+        } else if (document.body.classList.contains("modal-open")) {
+            ignored = _t("Close the open dialog before scanning a pallet.");
+        }
+        if (ignored) {
+            this.notification.add(ignored, { type: "warning" });
             return;
         }
         this.scanning = true;

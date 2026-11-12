@@ -328,6 +328,7 @@ msgstr "Ligne de contrôle"
 #: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__line_ids
 #: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_form
 #: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_line_list
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_line_list_default
 msgid "Control Lines"
 msgstr "Lignes de contrôle"
 
@@ -1311,6 +1312,30 @@ msgstr "Scannez d'abord l'étiquette d'une palette."
 #: code:addons/wms_reception_control/models/wms_reception_control.py:0
 msgid "No pallet carries the barcode %(code)s."
 msgstr "Aucune palette ne porte le code-barres %(code)s."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "Reception control %(control)s is validated: a scan no longer opens its lines."
+msgstr "La fiche de contrôle %(control)s est validée : un scan n'ouvre plus ses lignes."
+
+#. module: wms_reception_control
+#. odoo-javascript
+#: code:addons/wms_reception_control/static/src/pallet_scan/pallet_scan_widget.js:0
+msgid "The previous scan is still being processed."
+msgstr "Le scan précédent est encore en cours de traitement."
+
+#. module: wms_reception_control
+#. odoo-javascript
+#: code:addons/wms_reception_control/static/src/pallet_scan/pallet_scan_widget.js:0
+msgid "Save the sheet before scanning a pallet."
+msgstr "Enregistrez la fiche avant de scanner une palette."
+
+#. module: wms_reception_control
+#. odoo-javascript
+#: code:addons/wms_reception_control/static/src/pallet_scan/pallet_scan_widget.js:0
+msgid "Close the open dialog before scanning a pallet."
+msgstr "Fermez la boîte de dialogue ouverte avant de scanner une palette."
 
 #. module: wms_reception_control
 #. odoo-python

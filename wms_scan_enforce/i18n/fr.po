@@ -481,6 +481,18 @@ msgstr "%(picking)s n'exige pas le scan : il n'y a rien à déclarer."
 #. odoo-python
 #: code:addons/wms_scan_enforce/models/stock_picking.py:0
 msgid ""
+"%(picking)s is an outgoing transfer: the exit scan stays required, so the "
+"scanner cannot be declared unavailable here. A stock manager can force the "
+"unscanned lines."
+msgstr ""
+"%(picking)s est un bon de sortie : le scan de sortie reste exigé, le scanner "
+"ne peut donc pas y être déclaré indisponible. Un responsable du stock peut "
+"forcer les lignes non scannées."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid ""
 "The scanner was already declared unavailable on %(picking)s by %(user)s."
 msgstr ""
 "Le scanner a déjà été déclaré indisponible sur %(picking)s par %(user)s."

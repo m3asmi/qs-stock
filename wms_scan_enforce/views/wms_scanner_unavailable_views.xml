@@ -36,7 +36,7 @@
                 <button name="action_wms_scanner_unavailable" type="object"
                         string="Scanner Unavailable"
                         groups="stock.group_stock_user"
-                        invisible="not wms_type_scan_required or state in ('done', 'cancel') or wms_scanner_unavailable_datetime"/>
+                        invisible="not wms_type_scan_required or picking_type_code == 'outgoing' or state in ('done', 'cancel') or wms_scanner_unavailable_datetime"/>
             </xpath>
             <xpath expr="//sheet/notebook" position="before">
                 <div class="alert alert-warning" role="status"

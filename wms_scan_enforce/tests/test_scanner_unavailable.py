@@ -4,8 +4,12 @@
 
 Décision de Rachid du 6 novembre 2026 : le cariste déclare « Scanner
 indisponible » avec un motif ; la palette et l'emplacement saisis à la main
-comptent alors comme scannés, et le motif est tracé sur le bon.
+comptent alors comme scannés, et le motif est tracé sur le bon. À la sortie, le
+scan reste exigé : la déclaration y est refusée, et seul un responsable du stock
+force une ligne non scannée (décision du 4 novembre 2026).
 """
+
+from lxml import etree
 
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
@@ -155,3 +159,52 @@ class TestScannerUnavailable(PutawayScanCase):
         self.putaway_type.wms_scan_required = False
         with self.assertRaises(UserError):
             self._declare(picking, "Rien à lever")
+
+    # ------------------------------------------------------------------
+    # La sortie garde son scan : la déclaration y est refusée
+    # ------------------------------------------------------------------
+    def _armed_outgoing(self):
+        self.picking_type_out.wms_scan_required = True
+        self.assertTrue(self.picking_type_out.company_id.wms_3pl)
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.picking_type_out.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+                "partner_id": self.alpha.id,
+            }
+        )
+        self.assertEqual(picking.picking_type_code, "outgoing")
+        return picking
+
+    def test_outgoing_declaration_is_refused(self):
+        """Le scan de sortie reste exigé : seul un responsable du stock force."""
+        picking = self._armed_outgoing()
+        messages = picking.message_ids
+        with self.assertRaises(UserError) as refusal:
+            self._declare(picking, "Scanner en panne au quai")
+        message = str(refusal.exception)
+        self.assertIn("exit scan stays required", message)
+        self.assertIn("stock manager can force the unscanned lines", message)
+        self.assertFalse(picking.wms_scanner_unavailable_reason)
+        self.assertFalse(picking.wms_scanner_unavailable_user_id)
+        self.assertFalse(picking.wms_scanner_unavailable_datetime)
+        self.assertEqual(picking.message_ids, messages)
+
+    def test_outgoing_declaration_is_refused_to_a_stock_manager(self):
+        picking = self._armed_outgoing()
+        manager = self.env.ref("base.user_admin")
+        self.assertTrue(manager.has_group("stock.group_stock_manager"))
+        with self.assertRaises(UserError):
+            self._declare(picking, "Scanner en panne", user=manager)
+        self.assertFalse(picking.wms_scanner_unavailable_datetime)
+
+    def test_button_is_hidden_on_outgoing_transfers(self):
+        arch = self.env["stock.picking"].get_view(
+            self.env.ref("stock.view_picking_form").id, "form"
+        )["arch"]
+        buttons = etree.fromstring(arch).xpath(
+            "//button[@name='action_wms_scanner_unavailable']"
+        )
+        self.assertEqual(len(buttons), 1)
+        self.assertIn("picking_type_code == 'outgoing'", buttons[0].get("invisible"))

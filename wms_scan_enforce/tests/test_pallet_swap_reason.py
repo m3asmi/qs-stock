@@ -463,6 +463,53 @@ class TestPalletSwapReason(OutboundRequestCase):
         self.assertEqual(len(line), 1)
         self.assertFalse(line.wms_swap_reason)
 
+    def test_no_reason_outside_a_3pl_company_even_armed(self):
+        """Hors société 3PL, le scan bloquant est sans effet (aide du type) :
+        une autre palette se prend comme dans OCA, sans motif ni échange
+        enregistré, même sur un type de sortie armé."""
+        self.assertTrue(self.picking_type_out.wms_scan_required)
+        self.picking_type_out.company_id.wms_3pl = False
+        picking = self._outgoing_picking()
+        _reserved, other = self._reserved_and_other(picking)
+        screen = self._scan_screen(picking)
+        self._scan(screen, other, 10)
+        self.assertFalse(screen.wms_swap_required)
+        self.assertFalse(screen.wms_swap_reserved_package_ids)
+        self.assertTrue(screen.action_confirm(), screen.message)
+        line = picking.move_line_ids.filtered(lambda ml: ml.package_id == other)
+        self.assertEqual(len(line), 1)
+        self.assertFalse(line.wms_swap_reason)
+        self.assertFalse(line.wms_swap_replaced_package_id)
+        self.assertFalse(picking.wms_pallet_swap_line_ids)
+
+    def test_reason_still_required_in_a_3pl_company(self):
+        """La même sortie dans la société 3PL demande le motif."""
+        self.assertTrue(self.picking_type_out.company_id.wms_3pl)
+        picking = self._outgoing_picking()
+        reserved, other = self._reserved_and_other(picking)
+        screen = self._scan_screen(picking)
+        self._scan(screen, other, 10)
+        self.assertTrue(screen.wms_swap_required)
+        self.assertEqual(screen.wms_swap_reserved_package_ids, reserved)
+        self.assertFalse(screen.action_confirm())
+        self.assertNotIn(other, picking.move_line_ids.package_id)
+
+    def test_other_position_not_followed_outside_a_3pl_company(self):
+        """Hors société 3PL, l'écran ne suit pas la palette scannée sur une
+        autre position : il reste sur l'emplacement de la ligne, comme OCA."""
+        self.picking_type_out.company_id.wms_3pl = False
+        picking = self._outgoing_picking()
+        _reserved, other = self._reserved_and_other(picking)
+        position = self._moved_to_another_position(other)
+        screen = self._scan_screen(picking)
+        start = screen.location_id
+        self.assertNotEqual(start, position)
+        screen._barcode_scanned = other.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertEqual(screen.location_id, start, "l'écran ne suit pas la palette")
+        self.assertFalse(screen.wms_swap_required)
+
     def test_screen_code_does_not_bypass_the_reason(self):
         """Le code de l'écran s'écrit depuis le client : passé en « réception »
         sur une sortie, il n'exempte pas du motif."""

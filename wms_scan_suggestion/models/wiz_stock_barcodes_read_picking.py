@@ -109,15 +109,13 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         retient pour ``pallet`` : seule destination que la validation
         accepte, elle passe avant le moteur.
 
-        ``wms_reception_control``, quand il est installé, la donne
-        (``stock.picking._wms_retained_destination``) ; aucun des deux modules
-        ne dépend de l'autre.
+        ``wms_reception_control`` la donne
+        (``stock.picking._wms_retained_destination``).
         """
         self.ensure_one()
-        retained = getattr(self.picking_id, "_wms_retained_destination", None)
-        if retained is None or not self.picking_id:
+        if not self.picking_id:
             return self.env["stock.location"], False
-        return retained(pallet)
+        return self.picking_id._wms_retained_destination(pallet)
 
     @api.depends(
         "location_dest_id",
@@ -170,34 +168,13 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         return res
 
     def _wms_suggestion_wanted(self):
-        """Une proposition à la réception, et au rangement interne armé.
-
-        ``wms_scan_enforce``, quand il est installé, arme le rangement interne
-        (« Scan bloquant » de son type) ; aucun des deux modules ne dépend de
-        l'autre, son champ n'est donc lu que s'il existe.
-        """
+        """Une proposition à la réception, et au rangement interne armé
+        (« Scan bloquant » de son type, ``wms_scan_enforce``)."""
         self.ensure_one()
         if self.picking_type_code == "incoming":
             return True
         picking_type = self.picking_id.picking_type_id
-        return (
-            picking_type.code == "internal"
-            and "wms_scan_required" in picking_type._fields
-            and picking_type.wms_scan_required
-        )
-
-    def _wms_destination_counts_as_scanned(self, replaced=False):
-        """Compter la destination de l'écran comme scannée, pour la preuve du
-        rangement que tient ``wms_scan_enforce``.
-
-        Aucun des deux modules ne dépend de l'autre : son crochet n'est appelé
-        que s'il est installé, et l'appel est le même quel que soit l'ordre de
-        chargement des deux. ``replaced`` : la position d'où Odoo vient de
-        déplacer la destination.
-        """
-        note = getattr(self, "_wms_note_scanned_destination", None)
-        if note is not None:
-            note(replaced=replaced)
+        return picking_type.code == "internal" and picking_type.wms_scan_required
 
     wms_level_label = fields.Char(
         string="Niveau scanné",
@@ -261,7 +238,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if self.location_dest_id != shown:
             # La position choisie à nouveau est celle du niveau scanné : la
             # preuve du rangement la suit.
-            self._wms_destination_counts_as_scanned(replaced=shown)
+            self._wms_note_scanned_destination(replaced=shown)
             # Jamais en silence : la palette est peut-être déjà posée.
             self._set_messagge_info(
                 "more_match",
@@ -344,7 +321,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # Le niveau scanné vaut le scan de la position retenue, comme le scan
         # d'un emplacement : pas en saisie manuelle.
         if not self.manual_entry:
-            self._wms_destination_counts_as_scanned()
+            self._wms_note_scanned_destination(replaced=False)
         return True
 
     def action_wms_use_suggestion(self):
@@ -357,4 +334,4 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             if wizard.wms_suggested_location_id:
                 wizard.location_dest_id = wizard.wms_suggested_location_id
                 wizard.wms_level_label = False
-                wizard._wms_destination_counts_as_scanned()
+                wizard._wms_note_scanned_destination(replaced=False)

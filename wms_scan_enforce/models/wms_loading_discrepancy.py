@@ -296,12 +296,27 @@ class WmsLoadingDiscrepancy(models.Model):
         enregistrement devient obsolète et un nouvel écart ouvert apparaît.
         """
         self.ensure_one()
+        return self._wms_key_of(
+            {
+                "dimension": self.dimension,
+                "request_line_id": self.request_line_id.id,
+                "move_id": self.move_id.id,
+                "requested_value": self.requested_value,
+                "loaded_value": self.loaded_value,
+            }
+        )
+
+    @api.model
+    def _wms_key_of(self, vals):
+        """La même identité, lue sur les valeurs d'un écart attendu
+        (``stock.picking._wms_compare_loading``) : une acceptation se
+        retrouve par cette clé."""
         return (
-            self.dimension,
-            self.request_line_id.id,
-            self.move_id.id,
-            self.requested_value or "",
-            self.loaded_value or "",
+            vals["dimension"],
+            vals.get("request_line_id") or False,
+            vals.get("move_id") or False,
+            vals.get("requested_value") or "",
+            vals.get("loaded_value") or "",
         )
 
     # ------------------------------------------------------------------

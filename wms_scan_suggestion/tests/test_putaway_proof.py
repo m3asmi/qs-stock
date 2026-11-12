@@ -8,10 +8,8 @@ nouveau à la confirmation, ou la proposition prise laissaient la ligne sans
 preuve, et la validation refusait. La preuve est désormais la position
 réellement retenue.
 
-Aucun des deux modules ne dépend de l'autre : ce module appelle le crochet de
-``wms_scan_enforce`` quand il est installé. Les premiers tests prouvent ces
-appels, quel que soit l'ordre de chargement ; les suivants, le rangement de
-bout en bout, quand ``wms_scan_enforce`` est installé.
+Ce module dépend de ``wms_scan_enforce`` et appelle son crochet. Les premiers
+tests prouvent ces appels ; les suivants, le rangement de bout en bout.
 """
 
 from unittest.mock import patch
@@ -118,15 +116,13 @@ class TestPutawayProof(TransactionCase):
             "default_location_src_id": cls.shelf.id,
             "default_location_dest_id": cls.stock.id,
             "barcode_option_group_id": cls.option_group.id,
+            "wms_scan_required": True,
         }
-        cls.armed = "wms_scan_required" in cls.env["stock.picking.type"]._fields
-        if cls.armed:
-            type_vals["wms_scan_required"] = True
         cls.putaway_type = cls.env["stock.picking.type"].create(type_vals)
         cls.engine_class = type(cls.env["wms.location.engine"])
 
     # ------------------------------------------------------------------
-    # Les appels du crochet, quel que soit l'ordre de chargement
+    # Les appels du crochet
     # ------------------------------------------------------------------
     def _level_wizard(self, **vals):
         wizard = self.env["wiz.stock.barcodes.read.picking"].new(
@@ -188,10 +184,6 @@ class TestPutawayProof(TransactionCase):
     # ------------------------------------------------------------------
     # Le rangement de bout en bout, avec ``wms_scan_enforce``
     # ------------------------------------------------------------------
-    def _require_enforce(self):
-        if not self.armed:
-            self.skipTest("wms_scan_enforce n'est pas installé")
-
     def _putaway(self):
         picking = self.env["stock.picking"].create(
             {
@@ -246,7 +238,6 @@ class TestPutawayProof(TransactionCase):
         self.assertEqual(self.package.location_id, location)
 
     def test_a_scanned_level_proves_the_putaway(self):
-        self._require_enforce()
         picking = self._putaway()
         screen = self._screen(picking)
         self._read(screen, self.package.name)
@@ -256,7 +247,6 @@ class TestPutawayProof(TransactionCase):
         self._assert_proven_and_validated(picking, self.p03)
 
     def test_the_position_chosen_again_proves_the_putaway(self):
-        self._require_enforce()
         self.option_group.is_manual_confirm = True
         picking = self._putaway()
         screen = self._screen(picking)
@@ -275,7 +265,6 @@ class TestPutawayProof(TransactionCase):
         self._assert_proven_and_validated(picking, self.p02)
 
     def test_a_level_read_in_manual_entry_proves_nothing(self):
-        self._require_enforce()
         picking = self._putaway()
         screen = self._screen(picking)
         self._read(screen, self.package.name)
@@ -289,7 +278,6 @@ class TestPutawayProof(TransactionCase):
             picking.button_validate()
 
     def test_the_suggestion_taken_proves_the_putaway(self):
-        self._require_enforce()
         self.option_group.is_manual_confirm = True
         picking = self._putaway()
         screen = self._screen(picking)
@@ -310,7 +298,6 @@ class TestPutawayProof(TransactionCase):
         self._assert_proven_and_validated(picking, self.p03)
 
     def test_no_suggestion_on_an_unarmed_internal_transfer(self):
-        self._require_enforce()
         self.putaway_type.wms_scan_required = False
         picking = self._putaway()
         screen = self._screen(picking)

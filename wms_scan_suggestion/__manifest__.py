@@ -18,6 +18,10 @@
         "wms_pallet",
         # Le libellé de niveau scanné, résolu en position.
         "wms_warehouse_plan",
+        # Le scan bloquant du rangement interne, la preuve de la destination
+        # scannée et la destination que retient la fiche de contrôle
+        # (``wms_reception_control``, dont il dépend).
+        "wms_scan_enforce",
     ],
     "data": [
         "views/stock_barcodes_read_picking_views.xml",

@@ -279,8 +279,9 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         package = self.package_id
         if not package or package == self.wms_scanned_package_id:
             return True
-        required = self.env["wiz.stock.barcodes.read.todo"]._wms_pallet_scan_required
-        if not any(map(required, self._wms_exit_pickings())):
+        if not any(
+            picking._wms_exit_scan_required() for picking in self._wms_exit_pickings()
+        ):
             return True
         self._set_messagge_info(
             "more_match",
@@ -422,12 +423,9 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             return
         # La palette lue par son code-barres est suivie par son colis même, pas
         # par son nom qu'un autre colis peut porter.
-        pallet_package = self.env.context.get("wms_pallet_package_id")
         quants = self.env["stock.quant"].search(
             [
-                ("package_id", "=", pallet_package)
-                if pallet_package
-                else ("package_id.name", "=", self.barcode),
+                ("package_id", "in", self._wms_read_packages().ids),
                 ("quantity", ">", 0.0),
                 ("location_id.usage", "=", "internal"),
             ]
@@ -444,6 +442,16 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         ):
             self.location_id = location
 
+    def _wms_read_packages(self):
+        """Les colis du code lu : celui de la palette lue par son code-barres
+        (``wms_pallet_package_id``), sinon ceux qui portent ce nom, qu'un
+        autre colis peut aussi porter."""
+        packages = self.env["stock.package"]
+        pallet_package = self.env.context.get("wms_pallet_package_id")
+        if pallet_package:
+            return packages.browse(pallet_package)
+        return packages.search([("name", "=", self.barcode)])
+
     def _wms_explain_pallet_of_another_picking(self):
         """Sur l'écran d'une sortie, la palette refusée parce qu'un autre bon
         la réserve le dit, et nomme ce bon, au lieu du message générique
@@ -454,12 +462,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             p.picking_type_id.code == "outgoing" for p in pickings
         ):
             return
-        pallet_package = self.env.context.get("wms_pallet_package_id")
-        package = (
-            self.env["stock.package"].browse(pallet_package)
-            if pallet_package
-            else self.env["stock.package"].search([("name", "=", self.barcode)])
-        )
+        package = self._wms_read_packages()
         if not package or package & pickings.move_line_ids.package_id:
             return
         others = (
@@ -498,11 +501,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         jamais celui de l'écran, que le client peut écrire."""
         if not self._wms_swap_reserved_packages():
             return self.env["stock.location"]
-        location = (
-            self.package_id.sudo()
-            .quant_ids.filtered(lambda quant: quant.quantity > 0)
-            .location_id
-        )
+        location = self._wms_pallet_stock_location()
         if len(location) == 1 and self._wms_in_exit_source(location):
             return location
         return self.env["stock.location"]
@@ -825,11 +824,10 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         La validation écrit cette quantité sur la ligne de chaque palette
         (``wms_reception_control``, ``_wms_align_expected_moves_on_control``) :
         la taper au rangement ne servait à rien (rejeu MKZ du 29 octobre 2026).
-        Ce module ne dépend pas de ``wms_reception_control`` : la fiche n'est
-        lue que si son champ existe. Une palette dont une part de cet article
-        et de ce lot est déjà scannée n'est pas proposée : un nouveau scan la
-        compte (palette rangée ailleurs), la proposer entière la compterait
-        deux fois ; les autres lots de la palette gardent la leur. La
+        Une palette dont une part de cet article et de ce lot est déjà scannée
+        n'est pas proposée : un nouveau scan la compte (palette rangée
+        ailleurs), la proposer entière la compterait deux fois ; les autres
+        lots de la palette gardent la leur. La
         proposition ne prend rien : seul un écran qui attend la confirmation
         la reçoit.
         """
@@ -839,7 +837,6 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         product = self.product_id
         if (
             picking.picking_type_id.code != "incoming"
-            or "wms_reception_control_ids" not in picking._fields
             or not self.option_group_id.is_manual_confirm
             or not pallet
             or not product
@@ -871,12 +868,11 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     def _wms_note_scanned_destination(self, replaced=False):
         """Noter la destination de l'écran comme scannée.
 
-        Pour un geste qui vaut le scan de cette destination, venu d'un module
-        qui ne dépend pas de celui-ci (``wms_scan_suggestion`` : un libellé de
-        niveau résolu en position, une proposition prise), et qui appelle ce
-        crochet quand il est installé, dans un ordre de chargement ou l'autre.
-        Avec ``replaced``, Odoo a déplacé la destination depuis ``replaced`` :
-        elle n'est notée que si ``replaced`` était la destination scannée.
+        Pour un geste qui vaut le scan de cette destination, venu de
+        ``wms_scan_suggestion`` : un libellé de niveau résolu en position, une
+        proposition prise. Avec ``replaced``, Odoo a déplacé la destination
+        depuis ``replaced`` : elle n'est notée que si ``replaced`` était la
+        destination scannée.
         """
         self.ensure_one()
         if replaced and self.wms_scanned_location_dest_id != replaced:
@@ -920,16 +916,14 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         scannée sur une réception armée : la quarantaine d'une palette non
         conforme, sinon l'emplacement validé ; vide sans emplacement retenu.
 
-        ``wms_reception_control``, quand il est installé, le donne
+        ``wms_reception_control`` le donne
         (``stock.picking._wms_retained_destination``) : la validation
         n'accepte que lui."""
         self.ensure_one()
         picking = self.picking_id
         package = self.wms_scanned_package_id
-        retained = getattr(picking, "_wms_retained_destination", None)
         if (
             not package
-            or retained is None
             or picking.picking_type_id.code != "incoming"
             or not picking.picking_type_id.wms_scan_required
         ):
@@ -939,7 +933,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         )[:1]
         if not pallet:
             return self.env["stock.location"]
-        return retained(pallet)[0]
+        return picking._wms_retained_destination(pallet)[0]
 
     def _wms_astray_putaway_lines(self):
         """Les lignes de la palette scannée notées ailleurs qu'à l'emplacement

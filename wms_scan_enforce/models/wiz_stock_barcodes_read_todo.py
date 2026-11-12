@@ -128,13 +128,4 @@ class WizStockBarcodesReadTodo(models.TransientModel):
         aucune ligne."""
         moves = self.stock_move_ids | self.line_ids.move_id
         pickings = moves.picking_id | self.wiz_barcode_id._wms_exit_pickings()
-        return any(map(self._wms_pallet_scan_required, pickings))
-
-    def _wms_pallet_scan_required(self, picking):
-        """Le bon sort sous le scan bloquant : sortie d'un type armé dans une
-        société 3PL, la condition de ``_wms_check_scan_points``."""
-        return (
-            picking.picking_type_code == "outgoing"
-            and picking.company_id.wms_3pl
-            and picking.picking_type_id.wms_scan_required
-        )
+        return any(picking._wms_exit_scan_required() for picking in pickings)

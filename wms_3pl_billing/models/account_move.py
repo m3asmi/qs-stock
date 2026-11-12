@@ -1403,7 +1403,9 @@ class AccountMove(models.Model):
         # sudo: the credited invoice counts whoever may read it.
         moves = self.sudo()
         own = moves.filtered(lambda move: move._wms_is_3pl_invoice())
-        return own.union(*(move._wms_3pl_invoices_above() for move in moves))
+        return moves.browse().union(
+            [own, *(move._wms_3pl_invoices_above() for move in moves)]
+        )
 
     def _wms_check_credit_within_invoice(self):
         """The credit notes of each of these 3PL invoices never exceed its

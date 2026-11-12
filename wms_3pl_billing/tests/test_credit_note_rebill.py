@@ -11,6 +11,7 @@ par l'approbation Resp. Admin / DG. Avant le correctif, ce chemin échouait et
 deux avoirs cumulés créditaient le client une fois et demie.
 """
 import datetime
+import warnings
 from unittest.mock import patch
 
 from freezegun import freeze_time
@@ -737,6 +738,26 @@ class TestCreditNoteRebill(TestWmsInvoiceGenerationBase):
         self._approve(middle)
         with self.assertRaisesRegex(UserError, "more than"):
             self._plain_move(middle.amount_total + 50.0, "out_refund", middle)
+
+    def test_capping_invoices_emit_no_union_warning(self):
+        """The capping invoices of several moves, own 3PL invoices first and
+        then those above, come without an Odoo 20 union() deprecation
+        warning."""
+        invoice, _expected = self._billed_may()
+        credit = self._plain_credit(invoice, 100.0)
+        other = self._plain_move(10.0)
+        refund = self._plain_move(10.0, "out_refund", other)
+        middle = refund._reverse_moves()
+        middle.invoice_line_ids.write({"contract_line_id": self.line.id})
+        self._approve(middle)
+        moves = credit | middle
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            capping = moves._wms_capping_invoices()
+        self.assertEqual(
+            [str(w.message) for w in caught if "union()" in str(w.message)], []
+        )
+        self.assertEqual(capping.ids, [middle.id, invoice.id])
 
     def test_the_lines_of_a_posted_debit_reversal_are_never_deleted(self):
         """Deleting the lines of a posted reversal of a credit note would

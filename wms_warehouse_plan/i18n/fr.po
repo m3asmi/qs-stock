@@ -49,8 +49,8 @@ msgstr "Le code d'une chambre doit être unique."
 
 #. module: wms_warehouse_plan
 #: model:ir.model.fields,help:wms_warehouse_plan.field_wms_location_generator__storage_category_id
-msgid "Carries the capacity of each generated position. A position without one is never proposed by the Location proposal engine."
-msgstr "Porte la capacité de chaque position générée. Une position qui n'en a pas n'est jamais proposée par le moteur de proposition d'emplacement."
+msgid "Carries the capacity of each generated position. The Location proposal engine proposes a position without a category, or whose category allows new products only if the location is empty, only while it is empty."
+msgstr "Porte la capacité de chaque position générée. Le moteur de proposition d'emplacement ne propose une position sans catégorie, ou dont la catégorie n'accepte de nouveaux produits que si l'emplacement est vide, que tant qu'elle est vide."
 
 #. module: wms_warehouse_plan
 #: model:ir.model.fields,help:wms_warehouse_plan.field_stock_location__wms_effective_zone_category_id

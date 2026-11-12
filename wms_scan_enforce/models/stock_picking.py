@@ -287,7 +287,10 @@ class StockPicking(models.Model):
         """Poser la déclaration : motif, auteur, heure, et le message du fil.
 
         Seulement sur un bon armé d'une société 3PL, ni fait ni annulé, et une
-        seule fois : la déclaration ne se remplace pas."""
+        seule fois : la déclaration ne se remplace pas. Jamais sur une sortie :
+        son scan reste exigé (``_wms_check_scan_points`` ne lit pas la
+        déclaration), et seul un responsable du stock force une ligne non
+        scannée (décision du 4 novembre 2026)."""
         self.ensure_one()
         reason = (reason or "").strip()
         if not reason:
@@ -303,6 +306,15 @@ class StockPicking(models.Model):
                 self.env._(
                     "%(picking)s does not require the scan: there is nothing to "
                     "declare.",
+                    picking=self.name,
+                )
+            )
+        if self.picking_type_code == "outgoing":
+            raise UserError(
+                self.env._(
+                    "%(picking)s is an outgoing transfer: the exit scan stays "
+                    "required, so the scanner cannot be declared unavailable "
+                    "here. A stock manager can force the unscanned lines.",
                     picking=self.name,
                 )
             )

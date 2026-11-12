@@ -167,6 +167,14 @@ sur une telle ligne suit la règle du responsable ci-dessus, et une ligne dont
 la palette, le lot, l'article ou la quantité prélevée change pendant que son
 bon n'est pas armé garde sa marque, mais plus le bon de sa marque.
 
+« Scanner indisponible » (6 novembre 2026) se déclare, avec un motif, sur un
+rangement ou une réception en une étape armés d'une société 3PL : la palette et
+l'emplacement saisis à la main y comptent alors comme scannés, et le motif, son
+auteur et l'heure restent sur le bon. Sur une sortie, le bouton n'apparaît pas
+et la déclaration est refusée, même à un responsable du stock : le scan de
+sortie reste exigé, et seul un responsable du stock force les lignes non
+scannées, comme ci-dessus.
+
 Au téléphone, l'écran de scan des transferts tient dans la largeur (recette du
 29 octobre 2026) : la photo de l'article ne s'affiche que s'il en a une ; une
 petite corbeille vide le colis, l'article ou le lot, celles de l'article et du

@@ -5,7 +5,8 @@
 Le nom du champ n'est pas libre : ``wms_reports`` imprime la référence
 de demande client sur le bon de livraison dès qu'un ``stock.picking`` porte
 un champ nommé ``wms_outbound_request_ref``, les références client des lignes
-(cf. ``_wms_bl_client_request_field_candidates``). Renommer ce champ ferait
+acceptées avec au moins un carton retenu (cf.
+``_wms_bl_client_request_field_candidates``). Renommer ce champ ferait
 silencieusement disparaître la référence du BL.
 
 Le lien doit survivre à la validation *et* au reliquat : un backorder sert
@@ -38,12 +39,13 @@ class StockPicking(models.Model):
         copy=False,
     )
     # Ce que le BL imprime sous « Référence demande client » : les références
-    # du client portées par les lignes de sa demande, jamais le numéro de la
-    # demande, qui est le nôtre.
+    # du client portées par les lignes qui sortent (acceptées, au moins un
+    # carton retenu), jamais le numéro de la demande, qui est le nôtre.
     wms_outbound_request_ref = fields.Char(
         string="Client References",
         compute="_compute_wms_outbound_request_ref",
-        help="Distinct client references of the request lines, in line order.",
+        help="Distinct client references of the accepted request lines with a "
+        "retained quantity, in line order.",
     )
     # La dérogation à la règle « une sortie naît d'une
     # demande ». Réservée par ``groups`` : un magasinier ne peut ni la lire
@@ -74,12 +76,18 @@ class StockPicking(models.Model):
     @api.depends(
         "wms_outbound_request_id.line_ids.client_ref",
         "wms_outbound_request_id.line_ids.sequence",
+        "wms_outbound_request_id.line_ids.state",
+        "wms_outbound_request_id.line_ids.quantity",
     )
     def _compute_wms_outbound_request_ref(self):
         for picking in self:
-            # Les lignes suivent l'ordre du modèle (séquence, id) ; un dict
-            # garde la première occurrence de chaque référence.
-            refs = picking.wms_outbound_request_id.line_ids.mapped("client_ref")
+            # Le BL montre ce qui sort : une ligne rejetée ou sans carton
+            # retenu n'y figure pas. Les lignes suivent l'ordre du modèle
+            # (séquence, id) ; un dict garde la première occurrence de chaque
+            # référence.
+            refs = picking.wms_outbound_request_id.line_ids.filtered(
+                lambda line: line.state == "accepted" and line.quantity > 0
+            ).mapped("client_ref")
             picking.wms_outbound_request_ref = ", ".join(
                 dict.fromkeys(ref for ref in refs if ref)
             )

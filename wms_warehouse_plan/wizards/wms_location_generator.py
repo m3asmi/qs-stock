@@ -75,8 +75,10 @@ class WmsLocationGenerator(models.TransientModel):
         comodel_name="stock.storage.category",
         string="Storage category",
         required=True,
-        help="Carries the capacity of each generated position. A position "
-        "without one is never proposed by the Location proposal engine.",
+        help="Carries the capacity of each generated position. The Location "
+        "proposal engine proposes a position without a category, or whose "
+        "category allows new products only if the location is empty, only "
+        "while it is empty.",
     )
     position_count = fields.Integer(
         string="Positions to generate",

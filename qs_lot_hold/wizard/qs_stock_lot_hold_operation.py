@@ -4,7 +4,7 @@ from odoo import Command, _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.tools.misc import clean_context
 
-from ..models.stock_lot import OPERATION_KEY, cursor_marker
+from ..models.stock_lot import OPERATION_KEY, cursor_marker, hold_elevated
 
 PURPOSES = [
     ("quarantine", "Quarantine"),
@@ -71,7 +71,7 @@ class QsStockLotHoldOperation(models.TransientModel):
         move = (
             # A dict replaces the context: `**` would keep the keys clean_context removes.
             # pylint: disable-next=context-overridden
-            self.env["stock.move"]
+            self._qs_move_model()
             .with_context(clean_context(self.env.context))
             .create(move_vals)
         )
@@ -81,7 +81,8 @@ class QsStockLotHoldOperation(models.TransientModel):
         with cursor_marker(self.env, OPERATION_KEY, exempt):
             move.write({"move_line_ids": line_vals})
             move._action_done()
-        self.lot_id.message_post(
+        # Posted as the user; in sudo when the move is (no write right on the lot).
+        self.lot_id.sudo(move.env.su).message_post(
             body=_(
                 "%(purpose)s: %(quantity)s %(uom)s from %(source)s to %(destination)s.",
                 purpose=dict(self._fields["purpose"]._description_selection(self.env))[
@@ -135,6 +136,41 @@ class QsStockLotHoldOperation(models.TransientModel):
                     location=self.location_id.display_name,
                 )
             )
+
+    def _qs_move_model(self):
+        """stock.move with the rights the operation needs, after _check_operation.
+
+        A quality user (Lot hold without inventory rights) moves only a held lot
+        (pending, blocked, or held by another module), in a company they work
+        in, between locations and of a lot they read: then the move is created
+        and done in sudo (hold_elevated).
+        A user with inventory rights keeps theirs."""
+        moves = self.env["stock.move"]
+        elevated = hold_elevated(moves, "read")
+        if not elevated.env.su or self.env.su:
+            return elevated
+        # Held as the guard sees it (another module may hold a lot otherwise,
+        # through _qs_hold_guarded): a line of the lot from the source is refused.
+        probe = self.env["stock.move.line"].new(
+            {
+                "product_id": self.product_id.id,
+                "lot_id": self.lot_id.id,
+                "location_id": self.location_id.id,
+                "location_dest_id": self.location_dest_id.id,
+            }
+        )
+        if not probe._qs_hold_guarded():
+            raise AccessError(
+                _(
+                    "Without inventory rights, the dedicated operation moves a pending "
+                    "or blocked lot only."
+                )
+            )
+        if self.company_id not in self.env.companies:
+            raise AccessError(_("You are not allowed to run a lot hold operation."))
+        (self.location_id | self.location_dest_id).check_access("read")
+        self.lot_id.check_access("read")
+        return elevated
 
     def _prepare_move_vals(self):
         values = {

@@ -301,6 +301,9 @@ became known, is over; once per alert. It never replaces the duty to notify at o
   cost or an unrecovered quantity of a closed recall. Every recall model, the *Record a
   Destruction* wizard and its attestation included, is limited to the companies the user works
   in.
+- A quality controller (*Lots: Hold*, without inventory rights) has the same rights on recalls,
+  directly: records and reads alerts, runs the exposed lots screen, reads the recalls, their
+  lots, destructions and unrecovered quantities, not their costs; not the dossiers.
 - Alerts and notifications belong to a company and a company rule limits them to the user's
   companies; a user open to two companies cannot put a lot or a document of one in an alert of
   the other.

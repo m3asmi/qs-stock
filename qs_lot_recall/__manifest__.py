@@ -8,7 +8,7 @@
     "moves kept from deletion, alert on a risk and its notification with proof and "
     "deputies, recall with returns, destructions, unrecovered quantities, costs and "
     "closing.",
-    "version": "20.0.1.5.0",
+    "version": "20.0.1.5.1",
     "category": "Inventory",
     "author": "Qamar Soft",
     "website": "https://github.com/m3asmi/qs-socle",

@@ -20,7 +20,7 @@
                     name="action_qs_lot_recall_alert"
                     type="object"
                     string="Raise Alert"
-                    groups="stock.group_stock_user"
+                    groups="stock.group_stock_user,qs_lot_hold.group_lot_hold"
                     invisible="not id"
                 />
             </xpath>
@@ -36,6 +36,23 @@
                     <field name="qs_recall_dossier_count" widget="statinfo" string="Dossiers" />
                 </button>
             </div>
+        </field>
+    </record>
+
+    <!-- The lot form of a quality user (qs_lot_hold): the controller raises an alert. -->
+    <record id="stock_lot_view_form_hold_quality_recall" model="ir.ui.view">
+        <field name="name">stock.lot.form.qs.lot.hold.quality.recall</field>
+        <field name="model">stock.lot</field>
+        <field name="inherit_id" ref="qs_lot_hold.stock_lot_view_form_hold_quality" />
+        <field name="arch" type="xml">
+            <xpath expr="//header/field[@name='qs_hold_state']" position="before">
+                <button
+                    name="action_qs_lot_recall_alert"
+                    type="object"
+                    string="Raise Alert"
+                    invisible="not id"
+                />
+            </xpath>
         </field>
     </record>
 

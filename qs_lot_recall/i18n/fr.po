@@ -2277,6 +2277,7 @@ msgstr "Preuve"
 
 #. module: qs_lot_recall
 #: model_terms:ir.ui.view,arch_db:qs_lot_recall.stock_lot_view_form_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.stock_lot_view_form_hold_quality_recall
 msgid "Raise Alert"
 msgstr "Lancer une alerte"
 

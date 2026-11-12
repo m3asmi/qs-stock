@@ -936,12 +936,7 @@ class StockPicking(models.Model):
         listing, le garde ; les autres — palette non annoncée, réception sans
         listing — en reçoivent un ici.
         """
-        unpacked = pallets.filtered(lambda pallet: not pallet.package_id)
-        packages = self.env["stock.package"].create(
-            [{"name": pallet.name} for pallet in unpacked]
-        )
-        for pallet, package in zip(unpacked, packages):
-            pallet.package_id = package
+        pallets._wms_ensure_package()
 
     def _finalize_materialized_moves(self, moves_and_lines):
         self.ensure_one()

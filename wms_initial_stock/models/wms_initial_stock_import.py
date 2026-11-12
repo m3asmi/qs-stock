@@ -461,11 +461,7 @@ class WmsInitialStockImport(models.Model):
         )
         # The package is named after its pallet, as for a listing: the label
         # barcode and the pallet barcode are the same value.
-        packages = self.env["stock.package"].with_company(self.company_id).create(
-            [{"name": pallet.name, "company_id": self.company_id.id} for pallet in pallets]
-        )
-        for pallet, package in zip(pallets, packages, strict=True):
-            pallet.package_id = package
+        pallets._wms_ensure_package()
         self.env["wms.pallet.lot"].create(
             [
                 {

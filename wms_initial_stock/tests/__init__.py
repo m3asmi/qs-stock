@@ -7,3 +7,4 @@ from . import test_initial_stock_qualification
 from . import test_initial_stock_chatter
 from . import test_initial_stock_rejection_french
 from . import test_initial_stock_field_labels
+from . import test_initial_stock_package_pin

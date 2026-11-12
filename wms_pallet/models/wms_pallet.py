@@ -320,6 +320,23 @@ class WmsPallet(models.Model):
         for pallet in self:
             pallet.barcode = pallet.name
 
+    def _wms_ensure_package(self):
+        """Give each pallet without a package its own, named after the pallet.
+
+        The label prints the package name and the pallet scans its barcode,
+        both the pallet reference: one method keeps them equal on every path
+        (reception listing, reception control, initial stock import). A pallet
+        that already has a package keeps it. The package company is computed
+        from its quants, so none is passed here. Returns the new packages.
+        """
+        unpacked = self.filtered(lambda pallet: not pallet.package_id)
+        packages = self.env["stock.package"].create(
+            [{"name": pallet.name} for pallet in unpacked]
+        )
+        for pallet, package in zip(unpacked, packages, strict=True):
+            pallet.package_id = package
+        return packages
+
     @api.depends("residual_carton_qty", "carton_qty")
     def _compute_dual_reading(self):
         """Lecture double : lire le même stock en palettes et en cartons.

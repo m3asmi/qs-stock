@@ -832,11 +832,9 @@ class WmsReceptionListing(models.Model):
         alignées sur la fiche de contrôle (``wms_reception_control``).
         """
         self.ensure_one()
-        package_model = self.env["stock.package"].with_company(self.company_id)
+        pallets._wms_ensure_package()
         demand = {}
         for pallet in pallets:
-            if not pallet.package_id:
-                pallet.package_id = package_model.create({"name": pallet.name})
             for allocation in pallet.lot_line_ids:
                 lot = allocation.lot_id if pallet.product_id.tracking else False
                 key = (pallet.product_id, lot)

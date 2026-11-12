@@ -338,3 +338,67 @@ class TestBillingCompanyIsolation(TransactionCase):
             self.service_line.with_user(self.user_a)._wms_unbilled_service_events(period),
             self.event_a,
         )
+
+    def _non_validator_of_both_companies(self, login):
+        """Gestionnaire comptable des deux sociétés, sans validation des tarifs."""
+        user = new_test_user(
+            self.env,
+            login=login,
+            groups="base.group_user,account.group_account_manager",
+            company_id=self.company_a.id,
+            company_ids=[Command.set((self.company_a | self.company_b).ids)],
+        )
+        self.assertFalse(user.has_group("wms_security.group_tariff_validate"))
+        self.assertNotEqual(self.contract_a.x_wms_validation_state, "draft")
+        return self.contract_a.with_user(user).with_context(
+            allowed_company_ids=(self.company_a | self.company_b).ids
+        )
+
+    def test_an_approved_contract_keeps_its_company_without_validator(self):
+        """Réécrire la société actuelle d'un contrat approuvé ne change rien :
+        ce n'est pas un changement de société, il n'est pas refusé."""
+        contract = self._non_validator_of_both_companies("billing_same_company_alone")
+        contract.write({"company_id": self.company_a.id})
+        self.assertEqual(self.contract_a.company_id, self.company_a)
+
+    def test_an_approved_contract_keeps_its_company_with_another_field(self):
+        """La société inchangée, écrite avec un autre champ permis, passe aussi."""
+        contract = self._non_validator_of_both_companies("billing_same_company_name")
+        contract.write({"company_id": self.company_a.id, "name": "Contrat A renommé"})
+        self.assertEqual(self.contract_a.name, "Contrat A renommé")
+        self.assertEqual(self.contract_a.company_id, self.company_a)
+
+    def test_an_approved_contract_does_not_change_company_without_validator(self):
+        """Un vrai changement de société d'un contrat approuvé reste réservé
+        aux validateurs des tarifs, même vers une société permise."""
+        contract = self._non_validator_of_both_companies("billing_other_company")
+        with self.assertRaisesRegex(AccessError, "Only tariff validators may change"):
+            contract.write({"company_id": self.company_b.id})
+        self.assertEqual(self.contract_a.company_id, self.company_a)
+
+    def test_two_approved_contracts_written_at_once_compare_each_company(self):
+        """Écrits ensemble, deux contrats approuvés de A gardent leur société
+        sans refus ; les passer ensemble en B reste réservé aux validateurs."""
+        owner_e = self.env["res.partner"].create({"name": "Client E second contrat"})
+        contract_e = self.env["contract.contract"].create(
+            {"name": "Contrat E", "partner_id": owner_e.id, "company_id": self.company_a.id}
+        )
+        contract_e.action_wms_validate()
+        self.env["wms.tariff.config"].create(
+            {
+                "contract_id": contract_e.id,
+                "tariff_model": "storage",
+                "rate_storage": 260.0,
+                "late_rule": "none",
+            }
+        ).action_validate()
+        self.assertNotEqual(contract_e.x_wms_validation_state, "draft")
+        pair = self._non_validator_of_both_companies("billing_two_contracts") | contract_e
+        both = self.contract_a | contract_e
+
+        pair.write({"company_id": self.company_a.id})
+        self.assertEqual(both.mapped("company_id"), self.company_a)
+
+        with self.assertRaisesRegex(AccessError, "Only tariff validators may change"):
+            pair.write({"company_id": self.company_b.id})
+        self.assertEqual(both.mapped("company_id"), self.company_a)

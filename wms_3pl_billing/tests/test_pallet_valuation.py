@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from freezegun import freeze_time
 
+from odoo import Command
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
 from odoo.tests.common import new_test_user
@@ -706,8 +707,14 @@ class TestWmsRiskRateFromContract(TestWmsPalletValuationBase):
 
     def test_only_a_tariff_validator_changes_the_rate_of_an_approved_contract(self):
         """Le taux facturé change comme une version tarifaire validée."""
+        company = self.contract.company_id
+        other_company = self.env["res.company"].create({"name": "Other risk rate company"})
         accountant = new_test_user(
-            self.env, login="risk_rate_accountant", groups="account.group_account_manager"
+            self.env,
+            login="risk_rate_accountant",
+            groups="account.group_account_manager",
+            company_id=company.id,
+            company_ids=[Command.set((company | other_company).ids)],
         )
         validator = new_test_user(
             self.env,
@@ -725,10 +732,15 @@ class TestWmsRiskRateFromContract(TestWmsPalletValuationBase):
         with self.assertRaisesRegex(AccessError, "tariff validators"):
             self.contract.with_user(accountant).wms_risk_coverage_rate = 0.5
         # Le taux suit la société du contrat : en changer le recalcule.
+        both_companies = self.contract.with_user(accountant).with_context(
+            allowed_company_ids=(company | other_company).ids
+        )
         with self.assertRaisesRegex(AccessError, "tariff validators"):
-            self.contract.with_user(accountant).write(
-                {"company_id": self.contract.company_id.id}
-            )
+            both_companies.write({"company_id": other_company.id})
+        self.assertEqual(self.contract.company_id, company)
+        # Réécrire la société actuelle ne la change pas : rien n'est refusé.
+        both_companies.write({"company_id": company.id})
+        self.assertEqual(self.contract.company_id, company)
         self.contract.with_user(validator).wms_risk_coverage_rate = 0.5
         self.assertAlmostEqual(self.contract.wms_risk_coverage_rate, 0.5, places=4)
 

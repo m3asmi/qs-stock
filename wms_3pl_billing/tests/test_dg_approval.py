@@ -327,3 +327,59 @@ class TestDgApproval(TestWmsInvoiceGenerationBase):
         )
         move.with_user(self.finance).action_post()
         self.assertEqual(move.state, "posted")
+
+    def test_an_approved_contract_keeps_its_company_journal_and_currency(self):
+        """With a chart of accounts and a sales journal, rewriting the current
+        company of an approved 3PL contract, as a non-validator, changes
+        nothing and is refused by neither the rate rule nor the currency check."""
+        accountant = new_test_user(
+            self.env,
+            login="dg_approval_same_company",
+            groups="base.group_user,account.group_account_manager",
+            company_id=self.env.company.id,
+        )
+        self.assertFalse(accountant.has_group("wms_security.group_tariff_validate"))
+        if self.contract.x_wms_validation_state == "draft":
+            self.contract.action_wms_validate()
+        journal = self.contract.journal_id
+        self.assertEqual(journal.type, "sale")
+        self.assertEqual(self.contract.currency_id, self.env.company.currency_id)
+
+        self.contract.with_user(accountant).write(
+            {"company_id": self.env.company.id, "name": "QA 3PL Contract renamed"}
+        )
+
+        self.assertEqual(self.contract.name, "QA 3PL Contract renamed")
+        self.assertEqual(self.contract.journal_id, journal)
+        self.assertEqual(self.contract.currency_id, self.env.company.currency_id)
+
+    def test_a_validator_moves_an_approved_contract_to_another_company(self):
+        """A tariff validator moves an approved, tariffed 3PL contract to a
+        second company with its own chart of accounts and sales journal: the
+        move passes and the contract takes that company's currency."""
+        other_data = self.setup_other_company(name="Same currency billing company")
+        other_company = other_data["company"]
+        self.assertTrue(other_data["default_journal_sale"])
+        self.assertEqual(other_data["currency"], self.env.company.currency_id)
+        both = self.env.company | other_company
+        validator = new_test_user(
+            self.env,
+            login="dg_approval_move_validator",
+            groups="base.group_user,account.group_account_manager,"
+            "wms_security.group_tariff_validate",
+            company_id=self.env.company.id,
+            company_ids=[Command.set(both.ids)],
+        )
+        owner = self.env["res.partner"].create({"name": "Moved contract owner"})
+        contract, _line = self._create_storage_contract(
+            self.company_data, owner, self.product, "Moved contract", self.period_start
+        )
+        self.assertEqual(contract.x_wms_validation_state, "validated")
+        self.assertTrue(contract.wms_tariff_config_ids)
+
+        contract.with_user(validator).with_context(allowed_company_ids=both.ids).write(
+            {"company_id": other_company.id}
+        )
+
+        self.assertEqual(contract.company_id, other_company)
+        self.assertEqual(contract.currency_id, other_company.currency_id)

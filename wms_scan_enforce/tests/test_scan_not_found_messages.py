@@ -276,6 +276,135 @@ class TestScanNotFoundMessages(OutboundRequestCase):
         self.assertIn("Code de l'article", message)
         self.assertNotIn("introuvable", message)
 
+    def test_oca_text_is_recognised_in_the_language_oca_writes_it(self):
+        """La langue est celle que le ``_()`` d'OCA prend : celle du contexte
+        quand il en porte une, sinon celle de l'utilisateur (tâche 540)."""
+        self.env["res.lang"]._activate_lang("fr_FR")
+        self.picker.lang = "fr_FR"
+        picking, _reserved, _free = self._x_delivery()
+        screen = self._screen(picking)
+        # Le contexte dit l'anglais, l'utilisateur le français : l'anglais.
+        _read(screen.with_context(lang="en_US"), self.product_x.barcode)
+        self.assertIn("Article code", self._message(screen))
+        # Sans langue au contexte : celle de l'utilisateur.
+        _read(screen.with_context(lang=None), self.product_x.barcode)
+        message = self._message(screen)
+        self.assertIn("Code de l'article", message)
+        self.assertNotIn("introuvable", message)
+
+    def test_carton_code_with_a_pallet_on_screen_keeps_oca(self):
+        """La palette est à l'écran, l'étape attend autre chose qu'une
+        palette : « scannez l'étiquette de la palette » n'y mène à rien. L'étape
+        lit autre chose (sa quantité, rendue à lire) : c'est la palette à
+        l'écran qui garde le texte d'OCA, pas une étape sans option."""
+        picking = self._delivery(((self.product_x, 5),))
+        reserved = picking.move_line_ids.package_id
+        screen = self._screen(picking)
+        _read(screen, reserved.name)
+        self.assertEqual(screen.package_id, reserved, screen.message)
+        other = screen.option_group_id.option_ids.filtered(
+            lambda option: option.step == screen.step
+            and option.field_name not in ("package_id", "product_id", "lot_id")
+        )[:1]
+        self.assertTrue(other, "l'étape de la palette lue a une autre option")
+        other.to_scan = True
+        self.assertTrue(screen._wms_step_options())
+        self.assertFalse(
+            screen._wms_step_reads("package_id", "product_id", "lot_id")
+        )
+        _read(screen, self.product_x.barcode)
+        message = self._message(screen)
+        self.assertNotIn("Article code", message)
+        self.assertIn("Barcode not found", message)
+
+    def test_article_code_on_an_armed_receipt_keeps_oca(self):
+        """Hors sortie, le code de l'article n'appelle pas le conseil de la
+        sortie : la réception armée, sur l'étape de la palette, garde le texte
+        d'OCA."""
+        supplier = self.env.ref("stock.stock_location_suppliers")
+        receipt_type = self.env["stock.picking.type"].create(
+            {
+                "name": "Réception 540",
+                "code": "incoming",
+                "sequence_code": "REC540",
+                "warehouse_id": self.stock.warehouse_id.id,
+                "default_location_src_id": supplier.id,
+                "default_location_dest_id": self.stock.id,
+                "barcode_option_group_id": self.env.ref(
+                    "wms_scan_enforce.stock_barcodes_option_group_reception_putaway"
+                ).id,
+                "wms_scan_required": True,
+            }
+        )
+        vals = {
+            "picking_type_id": receipt_type.id,
+            "location_id": supplier.id,
+            "location_dest_id": self.stock.id,
+            "partner_id": self.alpha.id,
+            "owner_id": self.alpha.id,
+            "move_ids": [
+                Command.create(
+                    {
+                        "product_id": self.product_x.id,
+                        "product_uom_qty": 5,
+                        "uom_id": self.product_x.uom_id.id,
+                        "location_id": supplier.id,
+                        "location_dest_id": self.stock.id,
+                    }
+                )
+            ],
+        }
+        if "wms_valeur_declaree" in self.env["stock.picking"]._fields:
+            vals["wms_valeur_declaree"] = 1000
+        picking = self.env["stock.picking"].create(vals)
+        picking.action_confirm()
+        screen = self._screen(picking)
+        self.assertEqual(screen.picking_type_code, "incoming")
+        self.assertFalse(screen._wms_step_reads("product_id", "lot_id"))
+        _read(screen, self.product_x.barcode)
+        message = self._message(screen)
+        self.assertNotIn("Article code", message)
+        self.assertIn("Barcode not found", message)
+
+    def test_position_name_on_a_step_without_scan_keeps_oca(self):
+        """Une étape qui ne lit aucun code : ni « scannez l'étiquette de
+        l'emplacement », ni une liste vide de ce qu'elle lit."""
+        picking = self._delivery(((self.product_x, 5),))
+        reserved = picking.move_line_ids.package_id
+        screen = self._screen(picking)
+        _read(screen, reserved.name)
+        self.assertEqual(screen.package_id, reserved, screen.message)
+        self.assertFalse(screen._wms_step_options())
+        _read(screen, self.position.name)
+        message = self._message(screen)
+        self.assertNotIn("is a location name", message)
+        self.assertIn("Barcode not found", message)
+
+    def test_a_precise_message_is_kept_where_a_reason_would_fire(self):
+        """« The product type is not allowed », lu sur l'écran d'un type sans
+        bon : le conseil « ouvrez une opération » se donnerait sur le texte
+        générique, pas sur ce refus précis."""
+        self.picking_type_out.barcode_option_group_id.option_ids.filtered(
+            lambda option: option.field_name == "product_id"
+        ).to_scan = True
+        service = self.env["product.product"].create(
+            {"name": "Service 540", "type": "service", "barcode": "3760000540999"}
+        )
+        self.picking_type_out.wms_scan_required = False
+        action = self.picking_type_out.with_user(self.picker).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+        self.picking_type_out.wms_scan_required = True
+        self.assertTrue(screen._wms_no_transfer_reason())
+        _read(screen, service.barcode)
+        self.assertEqual(screen.message_type, "not_found")
+        message = self._message(screen)
+        self.assertIn("The product type is not allowed", message)
+        self.assertNotIn("No transfer on this screen", message)
+
     def test_reserved_pallet_while_a_free_one_waits_says_clear_it_first(self):
         """Sonde du 12 novembre 2026 : la palette libre lue et non confirmée,
         la réservée répondait « Barcode not found with this screen values »."""
@@ -475,3 +604,15 @@ class TestScanNotFoundPutaway(PutawayScanCase):
         self.assertIn("scan the label of the location", message)
         self.assertNotIn("Barcode not found", message)
         self.assertFalse(screen.location_dest_id == position)
+
+    def test_article_code_on_an_armed_internal_type_keeps_oca(self):
+        """Hors sortie, le code de l'article n'appelle pas le conseil de la
+        sortie : l'écran du rangement garde le texte d'OCA (tâche 540)."""
+        self.product_a.barcode = "3760000540001"
+        picking = self._putaway()
+        screen = self._screen(picking)
+        self.assertEqual(screen.picking_type_code, "internal")
+        self._read(screen, self.product_a.barcode)
+        message = screen.message or ""
+        self.assertNotIn("Article code", message)
+        self.assertIn("Barcode not found", message)

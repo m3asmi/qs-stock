@@ -933,8 +933,17 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         """Les textes génériques d'OCA pour le code lu, tels que
         ``stock_barcodes`` les écrit (``process_barcode``,
         ``stock_barcodes_read.py:420-426``), dans son catalogue : traduits par
-        ce module-ci, ils resteraient en anglais."""
-        lang = self.env.lang or "en_US"
+        ce module-ci, ils resteraient en anglais. La langue suit l'ordre de
+        ``_get_lang`` (``odoo/tools/translate.py``), que le ``_()`` d'OCA
+        emploie : celle du contexte, puis celle de l'utilisateur, sans l'étape
+        de la requête (``request.env.lang``). Sur l'écran de scan, c'est
+        équivalent : l'appel JSON-RPC porte la langue de l'utilisateur dans son
+        contexte, et ``request.env.lang`` vient de la même session."""
+        lang = (
+            self.env.lang
+            or self.env["res.users"].context_get().get("lang")
+            or "en_US"
+        )
         return {
             get_translation(
                 "stock_barcodes",
@@ -972,9 +981,12 @@ class WizStockBarcodesReadPicking(models.TransientModel):
 
     def _wms_carton_code_reason(self):
         """À la sortie, seule l'étiquette de la palette se lit : le code de
-        l'article ou du lot, imprimé sur le carton, n'est pas lu."""
-        if self.picking_type_code != "outgoing" or self._wms_step_reads(
-            "product_id", "lot_id"
+        l'article ou du lot, imprimé sur le carton, n'est pas lu. Une palette
+        déjà à l'écran : l'étape attend autre chose, ce conseil n'y mène pas."""
+        if (
+            self.picking_type_code != "outgoing"
+            or self._wms_step_reads("product_id", "lot_id")
+            or (self.package_id and not self._wms_step_reads("package_id"))
         ):
             return False
         product = self.env["product.product"].search(
@@ -1027,7 +1039,11 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # le message dit le nom lu, sans chemin.
         name = locations.display_name if len(locations) == 1 else self.barcode
         options = self._wms_step_options()
-        if not options or self._wms_step_reads("location_id", "location_dest_id"):
+        if not options:
+            # Une étape qui ne lit aucun code : ni étiquette à scanner, ni liste
+            # de ce qu'elle lit ; le texte d'OCA reste.
+            return False
+        if self._wms_step_reads("location_id", "location_dest_id"):
             return _(
                 "%(location)s is a location name, not its barcode: scan the label "
                 "of the location, or of its level.",

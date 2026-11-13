@@ -11,7 +11,9 @@ sur l'écran, ou la palette déjà remplacée. Sous le scan bloquant de
 nomme celui qui est attendu. Un écran non armé garde les messages d'OCA.
 """
 
+from contextlib import contextmanager
 from datetime import date
+from unittest.mock import patch
 
 from odoo.fields import Command
 from odoo.tests import tagged
@@ -26,6 +28,39 @@ def _read(screen, barcode):
     screen._barcode_scanned = barcode
     screen._on_barcode_scanned()
     screen.dummy_on_barcode_scanned()
+
+
+@contextmanager
+def _record_sounds(env):
+    """Les sons envoyés pendant le bloc, dans l'ordre : ``["ok"]``…"""
+    sounds = []
+    bus_class = type(env["bus.bus"])
+    send = bus_class._sendone
+
+    def recording(bus, target, notification_type, message):
+        if notification_type == "stock_barcodes_sound":
+            sounds.append(message["sound"])
+        return send(bus, target, notification_type, message)
+
+    with patch.object(bus_class, "_sendone", recording):
+        yield sounds
+
+
+def _screen_state(screen):
+    """Ce que l'écran montre et ce que le bon a déjà de scanné."""
+    return (
+        screen.step,
+        screen.package_id,
+        screen.product_id,
+        screen.lot_id,
+        screen.product_qty,
+        screen.location_id,
+        screen.location_dest_id,
+        [
+            (line.qty_picked, line.barcode_scanned)
+            for line in screen.picking_id.move_line_ids
+        ],
+    )
 
 
 @tagged("post_install", "-at_install", "wms_scan_enforce")
@@ -576,6 +611,105 @@ class TestScanNotFoundMessages(OutboundRequestCase):
         self.assertIn(guided.display_name, message)
         self.assertNotIn(free, picking.move_line_ids.package_id)
 
+    # ------------------------------------------------------------------
+    # Le code-barres d'un emplacement à une étape qui n'en lit pas
+    # (signalement du 13 novembre 2026)
+    # ------------------------------------------------------------------
+    def _location_with_barcode(self, location, barcode):
+        """Un code-barres à l'emplacement, posé par l'administrateur : celui
+        lu à l'écran l'est sous l'utilisateur du stock."""
+        location = self.env["stock.location"].browse(location.id)
+        if not location.barcode:
+            location.barcode = barcode
+        return location
+
+    def test_source_location_at_the_pallet_step_is_confirmed(self):
+        picking, _reserved, _free = self._x_delivery()
+        screen = self._screen(picking)
+        self.assertFalse(screen._wms_step_reads("location_id", "location_dest_id"))
+        source = screen.location_id
+        self.assertTrue(source)
+        self._location_with_barcode(source, "LOC-SRC-552")
+        before = _screen_state(screen)
+        with _record_sounds(self.env) as sounds:
+            _read(screen, source.barcode)
+        message = self._message(screen)
+        self.assertEqual(screen.message_type, "info", message)
+        self.assertIn("confirmed", message)
+        self.assertIn(source.display_name, message)
+        for name in screen._wms_step_options().mapped("name"):
+            self.assertIn(name, message)
+        self.assertNotIn("Barcode not found", message)
+        self.assertEqual(_screen_state(screen), before)
+        self.assertEqual(sounds, ["ok"])
+
+    def test_pallet_location_after_the_pallet_scan_is_confirmed(self):
+        # Une sortie de 5 : la palette de 10 n'est pas comptée entière au scan.
+        picking = self._delivery(((self.product_x, 5),))
+        reserved = picking.move_line_ids.package_id
+        screen = self._screen(picking)
+        _read(screen, reserved.name)
+        self.assertEqual(screen.package_id, reserved, screen.message)
+        location = self._location_with_barcode(reserved.location_id, "LOC-PAL-552")
+        before = _screen_state(screen)
+        with _record_sounds(self.env) as sounds:
+            _read(screen, location.barcode)
+        message = self._message(screen)
+        self.assertEqual(screen.message_type, "info", message)
+        self.assertIn("confirmed", message)
+        self.assertIn(location.display_name, message)
+        self.assertEqual(_screen_state(screen), before)
+        self.assertEqual(screen.package_id, reserved)
+        self.assertEqual(sounds, ["ok"])
+
+    def test_another_internal_location_is_refused_naming_the_source(self):
+        picking, _reserved, _free = self._x_delivery()
+        screen = self._screen(picking)
+        source = screen.location_id
+        self.assertTrue(source)
+        other = self.env["stock.location"].create(
+            {
+                "name": "Autre allée 552",
+                "usage": "internal",
+                "location_id": self.stock.id,
+                "barcode": "LOC-OTHER-552",
+            }
+        )
+        before = _screen_state(screen)
+        with _record_sounds(self.env) as sounds:
+            _read(screen, other.barcode)
+        message = self._message(screen)
+        self.assertEqual(screen.message_type, "not_found", message)
+        self.assertIn("is not the location to take from", message)
+        self.assertIn(other.display_name, message)
+        self.assertIn(source.display_name, message)
+        for name in screen._wms_step_options().mapped("name"):
+            self.assertIn(name, message)
+        self.assertNotIn("Barcode not found", message)
+        self.assertEqual(_screen_state(screen), before)
+        self.assertEqual(sounds, ["ko"])
+
+    def test_location_barcode_on_an_unarmed_screen_keeps_oca(self):
+        self.picking_type_out.wms_scan_required = False
+        picking, _reserved, _free = self._x_delivery()
+        screen = self._screen(picking)
+        source = self._location_with_barcode(screen.location_id, "LOC-SRC-552")
+        _read(screen, source.barcode)
+        message = self._message(screen)
+        self.assertIn("Barcode not found with this screen values", message)
+        self.assertNotIn("confirmed", message)
+
+    def test_location_name_keeps_the_name_message(self):
+        """Le nom d'un emplacement qui a aussi un code-barres : le message du
+        nom (tâche 538), pas la confirmation ni le refus."""
+        self.position.barcode = "LOC-POS-552"
+        picking, _reserved, _free = self._x_delivery()
+        screen = self._screen(picking)
+        _read(screen, self.position.name)
+        message = self._message(screen)
+        self.assertIn("is a location name", message)
+        self.assertNotIn("is not the location to take from", message)
+
     def test_unarmed_screen_keeps_the_oca_messages(self):
         self.picking_type_out.wms_scan_required = False
         picking, _reserved, _free = self._x_delivery()
@@ -616,3 +750,38 @@ class TestScanNotFoundPutaway(PutawayScanCase):
         message = screen.message or ""
         self.assertNotIn("Article code", message)
         self.assertIn("Barcode not found", message)
+
+    def test_destination_at_the_pallet_step_is_refused(self):
+        picking = self._putaway()
+        screen = self._screen(picking)
+        self.assertTrue(screen._wms_step_reads("package_id"))
+        self.assertFalse(screen._wms_step_reads("location_id", "location_dest_id"))
+        expected = screen._wms_step_options().mapped("name")
+        before = _screen_state(screen)
+        self._read(screen, self.bin.barcode)
+        message = screen.message or ""
+        self.assertEqual(screen.message_type, "not_found", message)
+        self.assertIn("is not the location to take from", message)
+        self.assertIn(self.bin.display_name, message)
+        for name in expected:
+            self.assertIn(name, message)
+        self.assertNotIn("Barcode not found", message)
+        self.assertEqual(_screen_state(screen), before)
+
+    def test_the_destination_step_still_takes_a_location(self):
+        picking = self._putaway()
+        screen = self._screen(picking)
+        package = picking.move_line_ids.package_id
+        self._read(screen, package.name)
+        self.assertEqual(screen.package_id, package, screen.message)
+        self.assertTrue(screen._wms_step_reads("location_dest_id"))
+        self._read(screen, self.bin.barcode)
+        message = screen.message or ""
+        self.assertNotIn("is not the location to take from", message)
+        self.assertNotIn("confirmed", message)
+        self.assertNotIn("Barcode not found", message)
+        saved = picking.move_line_ids.filtered("barcode_scanned")
+        self.assertTrue(
+            screen.location_dest_id == self.bin or saved.location_dest_id == self.bin,
+            message,
+        )

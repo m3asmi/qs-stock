@@ -165,6 +165,14 @@ d'options est guidé (« Mode » : « Guidé ») fait de même, armé ou non, et
 bouton « Nouveau » de sa carte est caché. Sur un autre type non armé, hors
 société 3PL, et pour l'inventaire, l'écran d'OCA reste.
 
+Sur un écran armé, le code-barres d'un emplacement interne lu à une étape qui ne
+lit pas d'emplacement (signalement du 13 novembre 2026) ne reçoit plus le
+« Barcode not found » d'OCA : l'emplacement de prise, celui de l'écran ou de la
+palette à l'écran, est confirmé avec le son du succès sans rien changer
+(« Emplacement … confirmé : scannez … »), un autre est refusé en nommant
+l'emplacement de prise et ce que l'étape lit ; une étape qui lit un emplacement,
+un écran non armé et le nom d'un emplacement gardent leur réponse.
+
 La marque « scannée » d'une ligne de mouvement (``barcode_scanned``, ou l'état
 « Done forced ») ne se pose que par l'écran de scan (4 novembre 2026) : un
 utilisateur, responsable du stock compris, qui l'écrit ou crée une ligne

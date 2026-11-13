@@ -1,5 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!-- Décision du 13 novembre 2026 : sur une fiche de contrôle, le colis
+         d'une palette en brouillon ne change que par un responsable. -->
+    <record id="wms_pallet_view_form_reception_control" model="ir.ui.view">
+        <field name="name">wms.pallet.form.reception.control</field>
+        <field name="model">wms.pallet</field>
+        <field name="inherit_id" ref="wms_pallet.wms_pallet_view_form"/>
+        <field name="arch" type="xml">
+            <field name="package_id" position="attributes">
+                <attribute name="readonly">wms_package_locked</attribute>
+            </field>
+            <field name="package_id" position="after">
+                <field name="wms_package_locked" invisible="1"/>
+            </field>
+        </field>
+    </record>
+
     <record id="wms_pallet_view_search_reception_control" model="ir.ui.view">
         <field name="name">wms.pallet.search.reception.control</field>
         <field name="model">wms.pallet</field>

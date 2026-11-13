@@ -353,6 +353,11 @@ class TestPalletLabelsAtReception(ReceptionListingCase):
             with self.assertRaisesRegex(UserError, re.escape(pallet.name)):
                 listing.picking_id.with_user(self.operator).action_wms_print_pallet_labels()
             control = self._control(listing.picking_id)
+            # Sa ligne de contrôle lui redonne un colis (décision du
+            # 12 novembre 2026) : retiré encore, la fiche la nomme aussi. Sur
+            # une fiche, seul un responsable le retire (13 novembre 2026) : le
+            # superutilisateur en tient lieu ici.
+            pallet.sudo().package_id = False
             with self.assertRaisesRegex(UserError, re.escape(pallet.name)):
                 control.with_user(self.operator).action_print_pallet_labels()
 

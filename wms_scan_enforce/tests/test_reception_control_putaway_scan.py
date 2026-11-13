@@ -152,8 +152,24 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         screen._on_barcode_scanned()
         screen.dummy_on_barcode_scanned()
 
-    def _scan(self, picking, pallet, location, qty=60, accepted=True, code=None):
-        """``code`` : le code lu pour la palette, le nom de son colis par défaut."""
+    def _scan(
+        self,
+        picking,
+        pallet,
+        location,
+        qty=60,
+        accepted=True,
+        code=None,
+        product=None,
+        lot="L-PUT-1",
+        force=False,
+    ):
+        """``code`` : le code lu pour la palette, le nom de son colis par défaut.
+        ``product`` : l'article lu, A par défaut ; ``lot`` : le lot lu, aucun
+        pour un article sans suivi. ``force`` : la palette dépasse la demande
+        de la réception (palette en plus, réception sans listing) ; l'écran
+        le signale et l'opérateur touche « Forcer » (``action_force_done``)."""
+        product = product or self.product_a
         action = picking.with_user(self.picker).action_barcode_scan()
         screen = (
             self.env["wiz.stock.barcodes.read.picking"]
@@ -162,23 +178,32 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         )
         for barcode in (
             code or pallet.package_id.name,
-            self.product_a.barcode,
-            "L-PUT-1",
+            product.barcode,
+            lot,
             location.barcode,
         ):
-            self._read(screen, barcode)
+            if barcode:
+                self._read(screen, barcode)
         self.assertEqual(
             (screen.result_package_id, screen.product_id, screen.location_dest_id),
-            (pallet.package_id, self.product_a, location),
+            (pallet.package_id, product, location),
             screen.message,
         )
         screen.product_qty = qty
         if not accepted:
             self.assertFalse(screen.action_confirm(), screen.message)
             return screen
-        self.assertTrue(screen.action_confirm(), screen.message)
+        if force:
+            self.assertFalse(screen.action_confirm(), "attendu : au-delà de la demande")
+            self.assertTrue(screen.visible_force_done, screen.message)
+            self.assertTrue(screen.action_force_done(), screen.message)
+        else:
+            self.assertTrue(screen.action_confirm(), screen.message)
+        # Les lignes de cette palette : une autre palette peut avoir été
+        # scannée au même emplacement.
         scanned = picking.move_line_ids.filtered(
             lambda line: line.wms_scan_location_dest_id == location
+            and line.result_package_id == pallet.package_id
         )
         self.assertTrue(scanned)
         self.assertEqual(scanned.wms_scan_package_id, pallet.package_id)
@@ -679,14 +704,16 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
     def test_announced_pallet_with_cleared_package_is_not_exempt(self):
         """Une palette annoncée reste à scanner, même privée de son colis.
 
-        Le magasinier peut vider le colis de la palette : la validation lui en
+        Un responsable peut vider le colis de la palette : la validation lui en
         donne alors un nouveau, né pendant elle. La palette n'en reste pas
         moins annoncée, et a pu être scannée avant.
         """
         picking, pallet = self._announced_reception()
         self._control(picking, self.bin)
         old_package = pallet.package_id
-        pallet.with_user(self.picker).write({"package_id": False})
+        # Sur une ligne de contrôle, seul un responsable vide le colis
+        # (décision du 13 novembre 2026).
+        pallet.with_user(self.reviewers[1]).write({"package_id": False})
         with self.assertRaisesRegex(UserError, _REFUSAL):
             self._validate(picking)
         self.assertNotEqual(picking.state, "done")
@@ -740,8 +767,14 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         control = self._control(picking, self.bin)
         manager = self.reviewers[1]
         fresh = self._fresh_pallet(pallet, manager)
+        announced_package = pallet.package_id
         control.line_ids.with_user(manager).write({"pallet_id": fresh.id})
         self.assertEqual(control.line_ids.pallet_id, fresh)
+        # Décision du 12 novembre 2026 : la palette mise sur la ligne a son
+        # colis ; la palette annoncée garde celui du listing (I6).
+        self.assertEqual(fresh.package_id.name, fresh.name)
+        self.assertEqual(pallet.package_id, announced_package)
+        self.assertTrue(announced_package.exists())
 
     def _extra_pallet(self, control, announced, cartons, product=None):
         """Une palette en plus du listing, saisie par le magasinier."""
@@ -791,6 +824,9 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
             {"quantity": 40, "qty_picked": 40, "location_dest_id": picking.location_dest_id.id}
         )
         self.assertEqual(len(self._pallet_lines(picking, pallet)), 2)
+        # La palette en plus a son colis dès sa ligne : elle se scanne aussi
+        # (décision du 12 novembre 2026).
+        self._scan(picking, extra, self.bin, qty=10, force=True)
         self.assertIs(self._validate(picking, self.picker), True)
         self.assertEqual(picking.state, "done")
         self.assertEqual(sum(pallet.package_id.quant_ids.mapped("quantity")), 60)
@@ -916,35 +952,128 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         with self.assertRaisesRegex(UserError, _REFUSAL):
             self._validate(picking)
 
-    def test_extra_unannounced_pallet_stays_exempt(self):
-        """Une palette en plus du listing n'a de colis qu'à la validation : la
-        palette annoncée, comptée entière, est scannée ; la palette en plus ne
-        l'est pas exigée, même du magasinier (décision du 17 octobre 2026)."""
+    def _assert_extra_scan_required(self, picking, extra, user):
+        """Non scannée, la palette en plus bloque la validation, en son nom."""
+        with self.assertRaisesRegex(UserError, _REFUSAL) as caught:
+            self._validate(picking, user)
+        self.assertNotIsInstance(caught.exception, AccessError)
+        self.assertIn(extra.name, str(caught.exception))
+        self.assertNotEqual(picking.state, "done")
+
+    def _assert_extra_stored(self, picking, extra, package, cartons):
+        """C3 : la palette en plus entre en stock dans le colis né avec sa
+        ligne, seul colis à son nom."""
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(extra.package_id, package)
+        self.assertEqual(
+            self.env["stock.package"].search([("name", "=", extra.name)]), package
+        )
+        self.assertEqual(package.location_id, self.bin)
+        self.assertEqual(sum(package.quant_ids.mapped("quantity")), cartons)
+
+    def test_extra_unannounced_pallet_is_scanned(self):
+        """Décision de Rachid du 12 novembre 2026 : la palette en plus du
+        listing a son colis, donc son étiquette, dès sa ligne de contrôle. Elle
+        se scanne au rangement comme une palette annoncée : non scannée, elle
+        est refusée ; scannée, la réception se valide (C3)."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        extra = self._extra_pallet(control, pallet, 10)
+        package = extra.package_id
+        self.assertEqual(package.name, extra.name, "colis né avec la ligne")
+        self._scan(picking, pallet, self.bin)
+        self._assert_extra_scan_required(picking, extra, self.picker)
+        self._scan(picking, extra, self.bin, qty=10, force=True)
+        self.assertIs(self._validate(picking, self.picker), True)
+        self._assert_extra_stored(picking, extra, package, 10)
+
+    def test_stock_manager_is_refused_an_unscanned_labelled_extra_pallet(self):
+        """Décision du 13 novembre 2026 : la palette en plus étiquetée se scanne
+        au rangement par tous, responsable de stock compris, sans écart du
+        listing."""
         picking, pallet = self._announced_reception()
         control = self._control(picking, self.bin)
         extra = self._extra_pallet(control, pallet, 10)
         self._scan(picking, pallet, self.bin)
+        self._assert_extra_scan_required(picking, extra, self.reviewers[1])
+
+    def test_extra_pallet_validates_unscanned_when_the_type_does_not_block(self):
+        """L'issue reste de décocher « Scan bloquant » (``wms_scan_required``)
+        sur le type d'opération : la même réception se valide sans scan."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        extra = self._extra_pallet(control, pallet, 10)
+        package = extra.package_id
+        picking.picking_type_id.wms_scan_required = False
         self.assertIs(self._validate(picking, self.picker), True)
-        self.assertEqual(picking.state, "done")
-        self.assertEqual(extra.package_id.location_id, self.bin)
+        self._assert_extra_stored(picking, extra, package, 10)
+
+    def test_removed_line_of_an_announced_pallet_keeps_its_package(self):
+        """I6 : retirer la ligne d'une palette annoncée ne touche pas au colis
+        que le listing lui a donné, même vide et à son nom."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        package = pallet.package_id
+        control.line_ids.with_user(self.reviewers[1]).unlink()
+        self.assertTrue(package.exists())
+        self.assertEqual(pallet.package_id, package)
+
+    def test_removed_line_of_an_announced_pallet_on_a_draft_reception(self):
+        """I6, réception encore en brouillon : aucune ligne de stock ne vise
+        encore le colis du listing ; seule l'annonce le garde."""
+        picking, pallet = self._announced_reception(confirm=False)
+        control = self._control(picking, self.bin)
+        package = pallet.package_id
+        self.assertFalse(
+            self.env["stock.move.line"].search(
+                [
+                    "|",
+                    ("package_id", "=", package.id),
+                    ("result_package_id", "=", package.id),
+                ]
+            ),
+            "le cas : rien d'autre ne protège le colis",
+        )
+        control.line_ids.with_user(self.reviewers[1]).unlink()
+        self.assertTrue(package.exists())
+        self.assertEqual(pallet.package_id, package)
 
     def test_extra_pallet_of_a_short_product_is_refused_to_a_picker(self):
-        """Décision du 18 octobre 2026 (« Dispense limitée ») : la palette
-        annoncée comptée à zéro, ses marchandises arrivées sur une palette en
-        plus, du même article et du même lot. La palette en plus perd sa
-        dispense : le magasinier ne valide pas sans l'avoir scannée."""
+        """La palette annoncée comptée à zéro, ses marchandises arrivées sur
+        une palette en plus, du même article et du même lot. La palette en
+        plus a son colis dès sa ligne : non scannée, elle est refusée comme
+        toute palette, au nom du scan et non plus de la « Dispense limitée » du
+        18 octobre 2026 ; scannée, le magasinier valide."""
         picking, pallet = self._announced_reception()
         control = self._control(picking, self.bin)
         self._count_announced_at_zero(control, pallet)
-        self._extra_pallet(control, pallet, 60)
+        extra = self._extra_pallet(control, pallet, 60)
+        package = extra.package_id
+        self._assert_extra_scan_required(picking, extra, self.picker)
+        self._scan(picking, extra, self.bin, qty=60)
+        self.assertIs(self._validate(picking, self.picker), True)
+        self._assert_extra_stored(picking, extra, package, 60)
+
+    def test_extra_pallet_packed_only_at_validation_keeps_the_limited_dispense(self):
+        """Une palette en plus encore sans colis à « Valider » (ligne saisie
+        avant le 12 novembre 2026, colis retiré) reçoit le sien pendant la
+        validation et garde la dispense du 17 octobre 2026, limitée le 18 : la
+        palette annoncée du même article comptée à zéro, le magasinier est
+        renvoyé à un responsable."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        self._count_announced_at_zero(control, pallet)
+        extra = self._extra_pallet(control, pallet, 60)
+        extra.with_user(self.reviewers[1]).write({"package_id": False})
         with self.assertRaises(AccessError) as caught:
             self._validate(picking, self.picker)
         self.assertIn(self.product_a.display_name, str(caught.exception))
         self.assertIn(pallet.name, str(caught.exception))
-        # The extra pallet has no package yet: the only way out is a manager.
         self.assertIn("have a stock manager validate", str(caught.exception))
-        self.assertNotIn("Scan the extra", str(caught.exception))
         self.assertNotEqual(picking.state, "done")
+        self.assertIs(self._validate(picking, self.reviewers[1]), True)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(extra.package_id.location_id, self.bin)
 
     def test_control_of_an_announced_reception_always_reads_its_listing(self):
         """Créée par RPC, sans l'onchange, la fiche reprend le listing de sa
@@ -988,27 +1117,37 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self.assertEqual(control.listing_id, picking.wms_reception_listing_id)
 
     def test_extra_pallet_of_a_short_product_validated_by_a_stock_manager(self):
+        """Le responsable de stock n'en est pas dispensé non plus : la palette
+        en plus a son étiquette, la palette et l'emplacement sont les deux
+        preuves du rangement (décision D2 du 17 octobre 2026)."""
         picking, pallet = self._announced_reception()
         control = self._control(picking, self.bin)
         self._count_announced_at_zero(control, pallet)
         extra = self._extra_pallet(control, pallet, 60)
+        package = extra.package_id
+        self._assert_extra_scan_required(picking, extra, self.reviewers[1])
+        self._scan(picking, extra, self.bin, qty=60)
         self.assertIs(self._validate(picking, self.reviewers[1]), True)
-        self.assertEqual(picking.state, "done")
-        self.assertEqual(extra.package_id.location_id, self.bin)
+        self._assert_extra_stored(picking, extra, package, 60)
 
-    def test_extra_pallet_of_another_product_stays_exempt(self):
-        """La palette annoncée comptée à zéro ne retire la dispense qu'aux
-        palettes en plus de son article."""
+    def test_extra_pallet_of_another_product_is_scanned(self):
+        """Une palette en plus d'un autre article se scanne de même."""
+        self.product_b.barcode = "EAN-PUT-PB-002"
         picking, pallet = self._announced_reception()
         control = self._control(picking, self.bin)
         self._count_announced_at_zero(control, pallet)
         extra = self._extra_pallet(control, pallet, 10, self.product_b)
+        package = extra.package_id
+        self._assert_extra_scan_required(picking, extra, self.picker)
+        self._scan(
+            picking, extra, self.bin, qty=10, product=self.product_b, lot=None, force=True
+        )
         self.assertIs(self._validate(picking, self.picker), True)
-        self.assertEqual(picking.state, "done")
-        self.assertEqual(extra.package_id.location_id, self.bin)
+        self._assert_extra_stored(picking, extra, package, 10)
 
     # ------------------------------------------------------------------
-    # Réception sans listing : la palette n'a de colis qu'à la validation
+    # Réception sans listing : la palette a son colis dès sa ligne de
+    # contrôle (12 novembre 2026), son scan reste facultatif (17 octobre 2026)
     # ------------------------------------------------------------------
     def _unannounced_reception(self, cartons=10):
         in_type = self.env.ref("stock.warehouse0").in_type_id
@@ -1057,15 +1196,38 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
                 "validated_location_id": self.bin.id,
             }
         )
-        self.assertFalse(pallet.package_id, "sans listing, pas de colis avant")
+        package = pallet.package_id
+        self.assertEqual(package.name, pallet.name, "colis né avec la ligne")
+        self.assertFalse(package.quant_ids, "rien n'est reçu avant la validation")
         return picking, pallet
 
     def test_unannounced_reception_validates_without_scan(self):
         picking, pallet = self._unannounced_reception()
+        package = pallet.package_id
         self.assertIs(self._validate(picking, self.picker), True)
         self.assertEqual(picking.state, "done")
+        self.assertEqual(pallet.package_id, package, "aucun second colis (I3)")
+        self.assertEqual(
+            self.env["stock.package"].search([("name", "=", pallet.name)]), package
+        )
         self.assertEqual(pallet.package_id.location_id, self.bin)
         self.assertEqual(pallet.package_id.quant_ids.quantity, 10)
+
+    def test_unannounced_pallet_scanned_before_validation(self):
+        """C3 sans listing : l'étiquette imprimée à l'arrivée se scanne au
+        rangement avant « Valider », puis la réception se valide, un seul
+        colis. Le scan reste facultatif sans listing (17 octobre 2026)."""
+        picking, pallet = self._unannounced_reception()
+        package = pallet.package_id
+        self._scan(picking, pallet, self.bin, qty=10, lot="L-SANS-LISTING", force=True)
+        self.assertIs(self._validate(picking, self.picker), True)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(pallet.package_id, package)
+        self.assertEqual(
+            self.env["stock.package"].search([("name", "=", pallet.name)]), package
+        )
+        self.assertEqual(package.location_id, self.bin)
+        self.assertEqual(sum(package.quant_ids.mapped("quantity")), 10)
 
     # Constat du 7 novembre 2026 (MKZ/IN/00010) : la dispense n'a pas joué, le
     # colis de la palette étant né avant le « Valider » final. Un « Valider »

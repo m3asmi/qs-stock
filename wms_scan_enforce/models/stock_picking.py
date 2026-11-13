@@ -518,19 +518,22 @@ class StockPicking(models.Model):
         return super()._pre_action_done_hook()
 
     def _wms_putaway_exempt_lines(self):
-        """Les lignes de réception dont la palette naît pendant la validation.
+        """Les lignes de réception dont la palette n'a pas à être scannée.
 
-        Une réception sans listing n'a de colis qu'à la validation
-        (``wms_reception_control``, ``_wms_pack_pallets``) : sa palette n'a pas
-        pu être scannée avant, et ne l'est pas exigée (décision du 17 octobre
-        2026). Exemptée seulement si le colis est celui d'une palette que la
-        fiche de contrôle compte, quel que soit le moment où il est né : un
-        « Valider » arrêté sur l'assistant de reliquat l'a déjà enregistré
-        (7 novembre 2026). Sur une réception d'un listing, une palette non
-        annoncée ne l'est que si son colis n'existait pas quand
-        ``button_validate`` de ce module a commencé — un colis créé au scan,
-        ou par une mise en colis automatique, n'en est pas une. La note vient
-        du cache du curseur, jamais du contexte.
+        Une palette contrôlée reçoit son colis, donc son étiquette, dès sa
+        ligne de contrôle (``wms_reception_control``, décision du 12 novembre
+        2026). Sur une réception sans listing, son scan reste facultatif
+        (décision du 17 octobre 2026) : exemptée si le colis est celui d'une
+        palette que la fiche de contrôle compte, quel que soit le moment où il
+        est né ; un « Valider » arrêté sur l'assistant de reliquat l'a déjà
+        enregistré (7 novembre 2026). Sur une réception d'un listing, une
+        palette en plus se scanne comme une palette annoncée ; seule l'est
+        encore celle qui n'avait pas de colis quand ``button_validate`` de ce
+        module a commencé (ligne saisie avant le 12 novembre 2026, colis
+        retiré) : il naît pendant la validation (``_wms_pack_pallets``), elle
+        n'a pas pu être scannée. Un colis créé au scan, ou par une mise en
+        colis automatique, n'en est pas une. La note vient du cache du
+        curseur, jamais du contexte.
 
         Une palette annoncée par un listing ne l'est jamais : elle a son colis
         dès la confirmation du listing, et un colis vidé à la main puis recréé
@@ -582,7 +585,8 @@ class StockPicking(models.Model):
         """Les palettes annoncées de ``products`` comptées en deçà du listing.
 
         Décision du 18 octobre 2026 (« Dispense limitée ») : sur une réception
-        avec listing, une palette en plus perd sa dispense de scan quand une
+        avec listing, une palette en plus encore dispensée (sans colis à
+        « Valider », ``_wms_putaway_exempt_lines``) perd sa dispense quand une
         palette annoncée du même article est comptée en deçà de son annonce,
         à zéro compris ; ses marchandises ont pu passer sur la palette en plus.
         Seul un responsable de stock valide alors sans la scanner : pour lui,
@@ -779,8 +783,9 @@ class StockPicking(models.Model):
         À la réception, il ne reçoit rien (Odoo le reporte ou l'annule) : la
         fiche de contrôle retire ainsi la ligne d'une palette annoncée absente.
 
-        À la réception, une ligne dont la palette, non annoncée, n'a de colis
-        que depuis le début de la validation est exemptée (``_wms_putaway_exempt_lines``),
+        À la réception, une ligne dont la palette non annoncée n'a pas à être
+        scannée est exemptée (``_wms_putaway_exempt_lines`` : sans listing, ou
+        sur un listing quand son colis n'est né qu'à la validation),
         sauf, pour qui n'est pas responsable de stock, quand une palette annoncée
         du même article est comptée en deçà du listing
         (``_wms_short_announced_pallets``) : la validation sans son scan est

@@ -524,6 +524,7 @@ class WmsReceptionControlLine(models.Model):
                 _("Lines cannot be added to a validated reception control.")
             )
         lines = super().create(vals_list)
+        lines.pallet_id._wms_ensure_package()
         self.browse(
             [
                 line.id
@@ -587,6 +588,9 @@ class WmsReceptionControlLine(models.Model):
             else {}
         )
         res = super().write(vals)
+        if "pallet_id" in vals:
+            self.pallet_id._wms_ensure_package()
+            self._wms_drop_unused_packages(old_pallets - self.pallet_id)
         if "carton_qty" in vals and "quantity" not in vals:
             self._wms_follow_carton_qty()
         (old_controls | self.control_id)._invalidate_tier_approvals()
@@ -609,10 +613,11 @@ class WmsReceptionControlLine(models.Model):
 
         Mettre une autre palette sur la ligne d'une palette annoncée par un
         listing ferait passer ses marchandises sur une palette que le listing
-        ne connaît pas : son colis ne naîtrait qu'à la validation, et le scan
-        au rangement (``wms_scan_enforce``) l'en exempterait. Seul un
-        responsable de stock la remplace. Une palette ajoutée en plus du
-        listing reste permise au magasinier (décision du 17 octobre 2026).
+        ne connaît pas : l'annonce de la palette ne serait plus comptée, ni
+        son écart lu. Seul un responsable de stock la remplace. Une palette
+        ajoutée en plus du listing reste permise au magasinier (décision du
+        17 octobre 2026) ; elle a son colis dès sa ligne et se scanne au
+        rangement (décision du 12 novembre 2026).
         """
         if self.env.su or self.env.user.has_group("stock.group_stock_manager"):
             return
@@ -654,10 +659,62 @@ class WmsReceptionControlLine(models.Model):
         pallets = self.pallet_id
         controls._invalidate_tier_approvals()
         result = super().unlink()
+        self._wms_drop_unused_packages(pallets)
         controls._sync_gap_observation()
         controls._recompute_reserves()
         pallets.invalidate_recordset(["wms_missing_lot", "wms_missing_dlc"])
         return result
+
+    @api.model
+    def _wms_drop_unused_packages(self, pallets):
+        """Le colis né avec la ligne part avec elle, s'il est resté vide.
+
+        Décision de Rachid du 12 novembre 2026 : la ligne de contrôle donne
+        son colis à sa palette (``wms.pallet._wms_ensure_package``). Une palette
+        qui n'est plus sur aucune ligne avant la validation perd ce colis,
+        supprimé, quand il porte son nom et ne tient ni stock, ni ligne de
+        stock, ni autre palette. Une palette annoncée garde celui du listing ;
+        une palette déjà reçue une fois garde le sien, que ses mouvements
+        visent.
+        """
+        pallets = pallets.exists().filtered(
+            lambda pallet: pallet.state == "draft"
+            and pallet.package_id
+            and pallet.package_id.name == pallet.name
+        )
+        if not pallets:
+            return
+        # ``sudo`` : toute ligne, même illisible pour l'utilisateur, garde le
+        # colis de sa palette ; seul le lien ligne → palette est lu.
+        still_controlled = (
+            self.sudo().search([("pallet_id", "in", pallets.ids)]).pallet_id.ids
+        )
+        pallets = pallets.filtered(lambda pallet: pallet.id not in still_controlled)
+        pallets -= self._wms_announced_pallets(pallets)
+        packages = pallets.package_id
+        if not packages:
+            return
+        move_lines = self.env["stock.move.line"].search(
+            [
+                "|",
+                ("package_id", "in", packages.ids),
+                ("result_package_id", "in", packages.ids),
+            ]
+        )
+        others = (
+            self.env["wms.pallet"]
+            .with_context(active_test=False)
+            .search([("package_id", "in", packages.ids), ("id", "not in", pallets.ids)])
+        )
+        unused = packages.filtered(lambda package: not package.quant_ids) - (
+            move_lines.package_id | move_lines.result_package_id | others.package_id
+        )
+        if not unused:
+            return
+        pallets.filtered(lambda pallet: pallet.package_id in unused).write(
+            {"package_id": False}
+        )
+        unused.unlink()
 
     # pylint: disable-next=missing-return  # super() is the parent's write, past the guard
     def _apply_status_rules(self):

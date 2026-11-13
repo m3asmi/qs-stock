@@ -1,11 +1,19 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+from collections import defaultdict
+
 from odoo import api, fields, models
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 from .stock_picking import with_first_scan_guard
 
 _SCANNED_STATES = ("done", "done_forced")
+
+
+class PalletOverCountError(ValidationError):
+    """Une palette comptée, sur ses sorties ouvertes, au-delà de ce qu'elle
+    contient (tâche 536). L'écran de scan la montre comme ses autres refus."""
+
 
 # Le changement de palette d'une ligne est posé par l'écran de scan seul :
 # capacité privée, non sérialisable, comme celle du premier scan.
@@ -300,6 +308,48 @@ class StockMoveLine(models.Model):
         index="btree_not_null",
     )
 
+    @api.constrains("qty_picked", "package_id", "lot_id", "product_id", "uom_id")
+    def _check_wms_pallet_count(self):
+        """Une palette ne se compte pas au-delà de ce qu'elle contient (tâche
+        536) : sur une sortie au scan bloquant, la quantité prise de toutes ses
+        lignes de sortie ouvertes, quelle que soit la sortie, ne dépasse pas
+        celle de ses quants, par article et par lot. La répartition d'OCA d'un
+        lot de transferts ignore la sortie de la palette : sans cela, une
+        palette comptée entière pour une sortie se comptait encore pour une
+        autre. Une contrainte : l'écran, le formulaire, l'import et l'appel RPC
+        y passent tous. Seule une ligne qui compte quelque chose peut la
+        dépasser."""
+        lines = self.filtered(
+            lambda line: line.package_id
+            and not line.uom_id.is_zero(line.qty_picked)
+            and line.state not in ("done", "cancel")
+            and line.picking_code == "outgoing"
+            and line.picking_type_id._wms_scan_enforced()
+        )
+        if not lines:
+            return
+        # ``sudo`` : la somme porte sur toutes les lignes ouvertes de la
+        # palette, que l'utilisateur les voie ou non ; lue seulement, elle ne
+        # nomme que les sorties servies par cette palette.
+        taken = (
+            self.sudo()
+            .search(
+                [
+                    ("package_id", "in", lines.package_id.ids),
+                    ("state", "not in", ("done", "cancel")),
+                    ("picking_code", "=", "outgoing"),
+                ]
+            )
+            .filtered(lambda line: not line.uom_id.is_zero(line.qty_picked))
+        )
+        for package in lines.package_id.sudo():
+            package_lines = taken.filtered(lambda line: line.package_id == package)
+            over = package_lines._wms_pallet_over_count(package)
+            if over:
+                raise PalletOverCountError(
+                    self._wms_pallet_over_count_message(package, package_lines, over)
+                )
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
@@ -448,6 +498,57 @@ class StockMoveLine(models.Model):
                 "wms_swap_user_id": self.env.user.id,
                 "wms_swap_datetime": fields.Datetime.now(),
             }
+        )
+
+    def _wms_pallet_over_count(self, package):
+        """L'article, et le lot s'il y en a un, que ces lignes prennent de
+        ``package`` au-delà de ce qu'elle en contient ; ``None`` sinon. Une
+        ligne sans lot, ou d'un lot que la palette ne porte pas, compte dans le
+        total de l'article."""
+        picked = defaultdict(float)
+        for line in self:
+            qty = line.uom_id._compute_quantity(
+                line.qty_picked, line.product_id.uom_id, round=False
+            )
+            picked[line.product_id, None] += qty
+            if line.lot_id:
+                picked[line.product_id, line.lot_id] += qty
+        stored = defaultdict(float)
+        # Le stock de la palette, lu comme l'écran le lit
+        # (``_wms_stored_quants``) : ses quants non vides en emplacement
+        # interne ; un quant parti chez le client avec le colis n'en est plus.
+        for quant in package.quant_ids.filtered(
+            lambda quant: quant.quantity > 0 and quant.location_id.usage == "internal"
+        ):
+            stored[quant.product_id, None] += quant.quantity
+            if quant.lot_id:
+                stored[quant.product_id, quant.lot_id] += quant.quantity
+        # Un article ou un lot que la palette ne porte pas n'est pas compté
+        # d'elle : c'est un écart, que le contrôle au chargement relève.
+        for (product, lot), qty in picked.items():
+            if (product, lot) in stored and product.uom_id.compare(
+                qty, stored[product, lot]
+            ) > 0:
+                return product, lot, stored[product, lot]
+        return None
+
+    def _wms_pallet_over_count_message(self, package, package_lines, over):
+        product, lot, stored = over
+        # Les sorties déjà servies : celles des autres lignes de la palette ;
+        # celle de la ligne écrite quand elle seule la compte trop.
+        served = (package_lines - self).picking_id or package_lines.picking_id
+        return self.env._(
+            "Pallet %(pallet)s holds %(stored)s %(uom)s of %(product)s, already "
+            "counted for %(deliveries)s: no more can be counted from it.",
+            pallet=package.name,
+            stored=product.uom_id.round(stored),
+            uom=product.uom_id.name,
+            product=(
+                "%s (%s)" % (product.display_name, lot.name)
+                if lot
+                else product.display_name
+            ),
+            deliveries=", ".join(sorted(served.mapped("name"))),
         )
 
     def _wms_putaway_pallet(self):

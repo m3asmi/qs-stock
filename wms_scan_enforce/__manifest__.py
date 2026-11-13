@@ -4,7 +4,7 @@
     "name": "Scan Enforce",
     "summary": "Scan bloquant à la sortie et contrôle au chargement : match "
     "sur six dimensions, BL non validable sur écart non traité",
-    "version": "20.0.2.8.1",
+    "version": "20.0.2.8.2",
     "category": "Warehouse Management",
     "author": "Qamar Soft",
     "license": "AGPL-3",
@@ -34,6 +34,10 @@
         # sans cette dépendance, wms_reception_control installé après posait
         # ses définitions au-dessus des nôtres (scan de cohabitation, 03/11).
         "wms_reception_control",
+        # L'écran d'un lot de transferts porte l'alerte et le motif d'échange
+        # de palette comme celui d'un bon (tâche 534, décision de Rachid du
+        # 13 novembre 2026) : sa vue s'hérite ici.
+        "stock_barcodes_picking_batch",
     ],
     "data": [
         "security/wms_scan_enforce_groups.xml",

@@ -68,6 +68,37 @@
         </field>
     </record>
 
+    <!-- Tâche 534 : l'écran d'un lot de transferts est une vue primaire de
+         l'écran de lecture, pas de celui d'un bon ; il ne recevait ni l'alerte
+         ni le motif d'échange de palette, ni la quantité proposée. Le même
+         bloc que sur l'écran d'un bon, aux mêmes règles d'affichage. -->
+    <record id="wms_view_stock_barcodes_read_picking_batch_form_pallet_swap" model="ir.ui.view">
+        <field name="name">wms.stock.barcodes.read.picking.batch.form.pallet.swap</field>
+        <field name="model">wiz.stock.barcodes.read.picking</field>
+        <field name="inherit_id" ref="stock_barcodes_picking_batch.view_stock_barcodes_read_picking_batch_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='scan_fields']" position="before">
+                <field name="wms_proposed_qty" invisible="1"/>
+                <field name="wms_swap_required" invisible="1"/>
+                <div class="alert alert-warning mb-2 wms_swap_alert" role="alert"
+                     invisible="not wms_swap_required">
+                    <strong>This is not the reserved pallet.</strong>
+                    <div>
+                        Reserved pallet:
+                        <field name="wms_swap_reserved_package_ids"
+                               widget="many2many_tags" readonly="1"
+                               class="oe_inline"/>
+                    </div>
+                    <div>
+                        <label for="wms_swap_reason"/>
+                        <field name="wms_swap_reason" class="w-100"
+                               placeholder="Reason required to take this pallet"/>
+                    </div>
+                </div>
+            </xpath>
+        </field>
+    </record>
+
     <!-- Recette MKZ du 31 octobre 2026 (MKZ/OUT/00008 et 00009) : la sortie
          qui n'entame qu'un lot d'une palette à deux lots laisse le lot à
          choisir, mais le champ restait en lecture seule hors saisie manuelle,

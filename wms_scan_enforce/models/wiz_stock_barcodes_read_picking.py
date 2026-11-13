@@ -11,6 +11,7 @@ from odoo.addons.wms_outbound_request.models.security import (
 )
 
 from .stock_move_line import (
+    PalletOverCountError,
     check_forced,
     line_note_values,
     mark_counts_on,
@@ -172,6 +173,22 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         "package_id",
         "picking_id.move_line_ids.package_id",
         "picking_id.move_line_ids.wms_swap_reason",
+        # Une ligne vide ne porte pas la palette (``_wms_pallet_lines``).
+        "picking_id.move_line_ids.quantity",
+        "picking_id.move_line_ids.qty_picked",
+        # Sur un lot de transferts (``_wms_pallet_picking``) : la carte
+        # courante, les bons du lot et leurs lignes.
+        "todo_line_id",
+        "picking_batch_id.picking_ids.picking_type_id.code",
+        "picking_batch_id.picking_ids.picking_type_id.wms_scan_required",
+        "picking_batch_id.picking_ids.picking_type_id.company_id.wms_3pl",
+        "picking_batch_id.picking_ids.move_line_ids.package_id",
+        "picking_batch_id.picking_ids.move_line_ids.wms_swap_reason",
+        "picking_batch_id.picking_ids.move_line_ids.quantity",
+        "picking_batch_id.picking_ids.move_line_ids.qty_picked",
+        "picking_batch_id.picking_ids.move_line_ids.state",
+        "todo_line_id.stock_move_ids.picking_id",
+        "todo_line_id.line_ids.move_id.picking_id",
     )
     def _compute_wms_swap(self):
         for wizard in self:
@@ -187,7 +204,8 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # Le bon décide, jamais le code de l'écran, que le client peut écrire ;
         # sans bon, aucune ligne réservée à comparer. Le contrôle suit le scan
         # bloquant de la sortie (spécification), sans effet hors société 3PL.
-        picking_type = self.picking_id.picking_type_id
+        picking = self._wms_pallet_picking()
+        picking_type = picking.picking_type_id
         if (
             picking_type.code != "outgoing"
             or not picking_type._wms_scan_enforced()
@@ -195,11 +213,9 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             or not self.product_id
         ):
             return packages
-        lines = self.picking_id.move_line_ids.filtered(
-            lambda line: line.product_id == self.product_id
-            and line.package_id
-            and line.state not in ("done", "cancel")
-        )
+        lines = self._wms_pallet_lines(
+            picking.move_line_ids, picking.move_line_ids.package_id
+        ).filtered(lambda line: line.product_id == self.product_id)
         if self.package_id in lines.package_id:
             return packages
         # La palette d'un autre client ne se prend avec aucun motif : rien à
@@ -213,12 +229,36 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         """Le client de la sortie : ``owner_id`` du bon, sinon son
         destinataire, comme la réservation par palettes ; son entité
         commerciale. Vide hors sortie : le bon décide, jamais le code de
-        l'écran."""
+        l'écran. Sur un lot de transferts, le bon de la palette
+        (``_wms_pallet_picking``, tâche 534) ; sans bon seul, les clients des
+        sorties de la carte courante : la ségrégation ne dépend pas de la
+        résolution d'un bon (relecture de la tâche 534). Ces sorties d'un
+        même client donnent le refus d'une sortie seule."""
         self.ensure_one()
-        picking = self.picking_id
-        if picking.picking_type_id.code != "outgoing":
-            return self.env["res.partner"]
-        return (picking.owner_id or picking.partner_id).commercial_partner_id
+        pickings = self._wms_pallet_picking()
+        if not pickings and not self.picking_id:
+            card = self.todo_line_id
+            pickings = (
+                card.stock_move_ids | card.line_ids.move_id
+            ).picking_id & self._wms_exit_pickings()
+        return self._wms_exit_clients(pickings)
+
+    def _wms_exit_clients(self, pickings):
+        """Les clients des sorties ``pickings`` : ``owner_id`` du bon, sinon
+        son destinataire, par entité commerciale ; vide hors sortie."""
+        return self.env["res.partner"].union(
+            *(
+                (picking.owner_id or picking.partner_id).commercial_partner_id
+                for picking in pickings
+                if picking.picking_type_id.code == "outgoing"
+            )
+        )
+
+    def _wms_pallet_owners(self, package):
+        """Les clients de la palette, lus sur elle et sur ses quants, par
+        entité commerciale."""
+        owners = package.wms_pallet_id.owner_id | package.quant_ids.owner_id
+        return owners.commercial_partner_id
 
     def _wms_foreign_owners(self, package):
         """Les clients de ``package`` autres que celui de la sortie.
@@ -231,8 +271,16 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         expected = self._wms_expected_owner()
         if not expected or not package:
             return self.env["res.partner"]
-        owners = package.wms_pallet_id.owner_id | package.quant_ids.owner_id
-        return owners.commercial_partner_id - expected
+        return self._wms_pallet_owners(package) - expected
+
+    def _wms_other_client_message(self, package, foreign, clients):
+        return _(
+            "Pallet %(pallet)s belongs to %(owners)s, not to %(client)s, the "
+            "client of this delivery: it cannot be taken, whatever the reason.",
+            pallet=package.name,
+            owners=", ".join(foreign.mapped("display_name")),
+            client=", ".join(clients.mapped("display_name")),
+        )
 
     def _wms_check_pallet_owner(self, package):
         """``False``, et le refus affiché sur l'écran, quand ``package``
@@ -242,12 +290,8 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             return True
         self._set_messagge_info(
             "more_match",
-            _(
-                "Pallet %(pallet)s belongs to %(owners)s, not to %(client)s, the "
-                "client of this delivery: it cannot be taken, whatever the reason.",
-                pallet=package.name,
-                owners=", ".join(foreign.mapped("display_name")),
-                client=self._wms_expected_owner().display_name,
+            self._wms_other_client_message(
+                package, foreign, self._wms_expected_owner()
             ),
         )
         return False
@@ -269,6 +313,44 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             return self.picking_batch_id.picking_ids
         moves = self.env["stock.move"].search(self._prepare_stock_moves_domain())
         return moves.picking_id.batch_id.picking_ids
+
+    def _wms_pallet_picking(self, packages=None):
+        """Le bon sur lequel la palette lue se juge, comme sur une sortie
+        seule (tâche 534) : celui de l'écran ; sur l'écran d'un lot de
+        transferts, qui n'en a pas, le bon du lot dont une ligne ouverte
+        porte la palette, sinon, pour une palette libre, celui de la carte
+        courante. Vide quand aucun bon seul ne la porte : rien ne se juge
+        alors sur un bon.
+
+        ``packages`` : les colis lus, quand l'écran ne les montre pas encore ;
+        par défaut, la palette de l'écran."""
+        self.ensure_one()
+        if self.picking_id:
+            return self.picking_id
+        pickings = self._wms_exit_pickings()
+        if packages is None:
+            packages = self.package_id
+        owning = self._wms_pallet_lines(pickings.move_line_ids, packages).picking_id
+        if not owning:
+            card = self.todo_line_id
+            owning = (card.stock_move_ids | card.line_ids.move_id).picking_id & pickings
+        return owning if len(owning) == 1 else pickings.browse()
+
+    @api.model
+    def _wms_pallet_lines(self, lines, packages):
+        """Les lignes de ``lines`` qui portent vraiment ``packages`` : ouvertes,
+        avec une réservation ou une quantité prise. La répartition d'OCA d'un
+        lot de transferts pose une ligne vide de la palette sur chaque bon
+        suivant de l'article (relecture 4 de la tâche 534) : elle ne la porte
+        pas."""
+        return lines.filtered(
+            lambda line: line.package_id in packages
+            and line.state not in ("done", "cancel")
+            and not (
+                line.uom_id.is_zero(line.quantity)
+                and line.uom_id.is_zero(line.qty_picked)
+            )
+        )
 
     def _wms_check_exit_pallet_scanned(self):
         """``False``, et le refus affiché sur l'écran, quand la palette de
@@ -296,10 +378,9 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     def _wms_swap_replaced_package(self, reserved):
         """La palette réservée que la palette scannée remplace : une pas encore
         scannée ni déjà remplacée, du même lot si possible."""
-        replaced = self.picking_id.move_line_ids.wms_swap_replaced_package_id
-        lines = self.picking_id.move_line_ids.filtered(
-            lambda line: line.package_id in reserved
-        )
+        picking = self._wms_pallet_picking()
+        replaced = picking.move_line_ids.wms_swap_replaced_package_id
+        lines = self._wms_pallet_lines(picking.move_line_ids, reserved)
         lines = lines.filtered(lambda line: line.package_id not in replaced) or lines
         pending = lines.filtered(lambda line: not line.barcode_scanned) or lines
         same_lot = pending.filtered(lambda line: line.lot_id == self.lot_id)
@@ -413,30 +494,30 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         une position du plan n'a pas de code-barres : sans cela, l'échange de
         palette décidé le 11 octobre 2026 ne vaudrait qu'à la même position.
         """
-        picking = self.picking_id
-        picking_type = picking.picking_type_id
-        if (
-            self.manual_entry
-            or picking_type.code != "outgoing"
-            or not picking_type._wms_scan_enforced()
-        ):
+        if self.manual_entry:
             return
         # La palette lue par son code-barres est suivie par son colis même, pas
         # par son nom qu'un autre colis peut porter.
+        packages = self._wms_read_packages()
+        picking = self._wms_pallet_picking(packages)
+        picking_type = picking.picking_type_id
+        if picking_type.code != "outgoing" or not picking_type._wms_scan_enforced():
+            return
         quants = self.env["stock.quant"].search(
             [
-                ("package_id", "in", self._wms_read_packages().ids),
+                ("package_id", "in", packages.ids),
                 ("quantity", ">", 0.0),
                 ("location_id.usage", "=", "internal"),
             ]
         )
         location = quants.location_id
-        if len(location) != 1 or not self._wms_in_exit_source(location):
+        if len(location) != 1 or not self._wms_in_exit_source(location, picking):
             return
         # Une palette du bon aussi : retour à la réservée après une autre palette,
         # et la confirmation contrôle encore la ligne guidée. Sinon, une palette
         # libre seulement : celle d'un autre bon n'est pas à échanger.
-        if quants.package_id in picking.move_line_ids.package_id or (
+        held = self._wms_pallet_lines(picking.move_line_ids, quants.package_id)
+        if held or (
             quants.product_id & picking.move_ids.product_id
             and not any(quants.mapped("reserved_quantity"))
         ):
@@ -492,8 +573,10 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             ),
         )
 
-    def _wms_in_exit_source(self, location):
-        source = self.picking_id.location_id
+    def _wms_in_exit_source(self, location, picking=None):
+        if picking is None:
+            picking = self._wms_pallet_picking()
+        source = picking.location_id
         return bool(source) and location.parent_path.startswith(source.parent_path)
 
     def _wms_swap_location(self):
@@ -517,11 +600,11 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             return self.env["stock.location"]
         if self._wms_pallet_stock_location() != self.location_id:
             return self.env["stock.location"]
-        lines = self._wms_exit_pickings().move_line_ids.filtered(
-            lambda line: line.package_id == self.package_id
-            and line.product_id == self.product_id
+        lines = self._wms_pallet_lines(
+            self._wms_exit_pickings().move_line_ids, self.package_id
+        ).filtered(
+            lambda line: line.product_id == self.product_id
             and line.location_id == self.location_id
-            and line.state not in ("done", "cancel")
             and line.picking_id.picking_type_id._wms_scan_enforced()
             and line.picking_id.picking_type_id.code == "outgoing"
         )
@@ -649,20 +732,24 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # ``action_show_step`` y remettrait l'étape à zéro. Une palette à
         # plusieurs articles ne pose aucun article, et aucune carte n'a
         # l'article vide.
+        # Le scan bloquant se lit sur le bon qui porte la carte : sur un lot de
+        # transferts, un bon d'un type non armé ne change pas de carte, même à
+        # côté d'une sortie armée (tâche 534).
         if (
             self.option_group_id.barcode_guided_mode != "guided"
             or not self.package_id
             or self.product_id == self.guided_product_id
-            or not any(
-                picking._wms_exit_scan_required()
-                for picking in self._wms_exit_pickings()
-            )
         ):
             return
         card = (self.todo_line_ids - self.todo_line_id).filtered(
             lambda todo: todo._origin.state == "pending"
             and todo.product_id == self.product_id
-            and self.package_id in todo.line_ids.package_id
+            and any(
+                picking._wms_exit_scan_required()
+                for picking in self._wms_pallet_lines(
+                    todo.line_ids, self.package_id
+                ).picking_id
+            )
         )[:1]
         if not card:
             return
@@ -1168,11 +1255,8 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         none = self.env["stock.quant"]
         product = self.product_id
         package = self.package_id
-        if (
-            self.picking_id.picking_type_id.code != "outgoing"
-            or not package
-            or not product
-        ):
+        picking = self._wms_pallet_picking()
+        if picking.picking_type_id.code != "outgoing" or not package or not product:
             return none
         quants = self._wms_stored_quants(package)
         # Le lot de l'écran, vidé ou choisi à la main, doit être celui de la
@@ -1183,7 +1267,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             or self.lot_id != quants.lot_id
         ):
             return none
-        moves = self.picking_id.move_ids.filtered(
+        moves = picking.move_ids.filtered(
             lambda move: move.product_id == product
             and move.state not in ("done", "cancel")
         )
@@ -1192,8 +1276,8 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         )
         unscanned = lines.filtered(lambda line: not line.barcode_scanned)
         if (
-            self.picking_id.move_line_ids.filtered(
-                lambda line: line.package_id == package and line.barcode_scanned
+            self._wms_pallet_lines(picking.move_line_ids, package).filtered(
+                lambda line: line.barcode_scanned
             )
             or not unscanned.filtered(
                 lambda line: line.package_id == package
@@ -1248,8 +1332,12 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         self.ensure_one()
         quants = self.env["stock.quant"]
         product = self.product_id
+        picking = self._wms_pallet_picking()
+        # Sur un lot de transferts, seule la sortie la prend entière (tâche
+        # 534) ; le transfert interne garde l'écran de son seul bon.
+        codes = ("outgoing", "internal") if self.picking_id else ("outgoing",)
         if (
-            self.picking_id.picking_type_id.code not in ("outgoing", "internal")
+            picking.picking_type_id.code not in codes
             or not self.package_id
             or not product.tracking
             or self.lot_id
@@ -1261,17 +1349,16 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if (
             quants.product_id != product
             or len(quants.lot_id) < 2
-            or self.picking_id.move_line_ids.filtered(
-                lambda line: line.package_id == self.package_id
-                and line.barcode_scanned
-            )
+            or self._wms_pallet_lines(
+                picking.move_line_ids, self.package_id
+            ).filtered(lambda line: line.barcode_scanned)
         ):
             return self.env["stock.quant"]
         # La réservation se lit à ses lignes : chaque lot de la palette doit y
         # être réservé sur elle pour tout ce qu'elle en porte ; un lot sans la
         # sienne, ou en partie seulement, n'est pas réservé (relecture du
         # 2 novembre 2026).
-        reserved = self.picking_id.move_line_ids.filtered(
+        reserved = picking.move_line_ids.filtered(
             lambda line: line.package_id == self.package_id
             and line.state not in ("done", "cancel")
         )
@@ -1302,7 +1389,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             > 0
         ):
             return self.env["stock.quant"]
-        moves = self.picking_id.move_ids.filtered(
+        moves = picking.move_ids.filtered(
             lambda move: move.product_id == product
             and move.state not in ("done", "cancel")
         )
@@ -1445,26 +1532,79 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         replaced = reserved and self._wms_swap_replaced_package(reserved)
         reason = (self.wms_swap_reason or "").strip()
         # Une palette restée d'une confirmation précédente emporterait ces
-        # cartons avec elle.
+        # cartons avec elle ; un refus la rend à l'écran.
+        destination = self.result_package_id
         self._wms_drop_stored_destination()
-        whole = self._wms_whole_pallet_taken()
-        if whole:
-            move_lines_dic = self._wms_take_whole_pallet(whole)
-        else:
-            move_lines_dic = super()._process_stock_move_line()
-        lines = self.env["stock.move.line"].browse(list(move_lines_dic or ()))
+        # Le bon qui reçoit la palette n'est connu qu'après la répartition
+        # d'OCA : sur un lot de transferts, elle va à la première carte en
+        # attente de l'article, quel que soit son bon (relecture de la tâche
+        # 534). Ce bon doit être celui du client de la palette, sinon rien
+        # n'est pris. Une palette comptée au-delà de ce qu'elle contient,
+        # toutes sorties confondues, est refusée par sa ligne (tâche 536) :
+        # l'écran le dit comme ses autres refus.
+        refusal = None
+        try:
+            with self.env.cr.savepoint() as savepoint:
+                whole = self._wms_whole_pallet_taken()
+                if whole:
+                    move_lines_dic = self._wms_take_whole_pallet(whole)
+                else:
+                    move_lines_dic = super()._process_stock_move_line()
+                lines = self.env["stock.move.line"].browse(list(move_lines_dic or ()))
+                refusal = self._wms_other_client_refusal(package, lines)
+                if refusal:
+                    savepoint.close(rollback=True)
+        except PalletOverCountError as error:
+            refusal = error.args[0]
+        if refusal:
+            self.result_package_id = destination
+            self._wms_refuse_pallet_at_confirmation(refusal)
+            return False
         if self.picking_type_code == "outgoing" and package and lines:
             self._wms_settle_pallet_destination(package, lines.picking_id)
         self._wms_record_putaway_scan(lines)
         # ``check_done_conditions`` n'a laissé passer la palette qu'avec un
         # motif ; ``replaced`` se lit sur le bon, pas sur le code de l'écran.
         if replaced and reason and lines:
-            lines.filtered(
-                lambda line: line.package_id == package
-                and not line.wms_swap_reason
+            self._wms_pallet_taking_lines(package, lines).filtered(
+                lambda line: not line.wms_swap_reason
             )._wms_record_pallet_swap(replaced, reason)
             self.wms_swap_reason = False
         return move_lines_dic
+
+    def _wms_pallet_taking_lines(self, package, lines):
+        """Les lignes de ``lines`` qui comptent des cartons de ``package`` :
+        celles qui la portent vraiment, avec une quantité prise."""
+        return self._wms_pallet_lines(lines, package).filtered(
+            lambda line: not line.uom_id.is_zero(line.qty_picked)
+        )
+
+    def _wms_other_client_refusal(self, package, lines):
+        """Le refus, quand une ligne de sortie qui vient de prendre la palette
+        scannée est sur le bon d'un autre client que celui de la palette ;
+        ``None`` sinon. Sur une sortie seule, la confirmation ne remplit que
+        son bon, que ``check_done_conditions`` a déjà jugé : rien n'y change."""
+        if not package:
+            return None
+        lines = self._wms_pallet_taking_lines(package, lines).filtered(
+            lambda line: line.picking_id.picking_type_id.code == "outgoing"
+        )
+        owners = self._wms_pallet_owners(package)
+        for picking in lines.picking_id:
+            client = self._wms_exit_clients(picking)
+            foreign = owners - client
+            if client and foreign:
+                return self._wms_other_client_message(package, foreign, client)
+        return None
+
+    def _wms_refuse_pallet_at_confirmation(self, message):
+        """Le refus d'une palette à la confirmation, comme au scan : rien n'est
+        pris, et la palette ne reste pas sur l'écran, ni sa preuve de scan, ni
+        un motif donné pour elle."""
+        self.package_id = False
+        self.wms_swap_reason = False
+        self._wms_set_scan_evidence({"wms_scanned_package_id": False})
+        self._set_messagge_info("more_match", message)
 
     def _wms_announced_lot_rank(self, move):
         """Rang d'un mouvement pour le lot scanné : celui qui l'annonce, puis un

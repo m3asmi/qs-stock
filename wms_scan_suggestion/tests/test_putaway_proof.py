@@ -243,8 +243,14 @@ class TestPutawayProof(TransactionCase):
         picking = self._putaway()
         screen = self._screen(picking)
         self._read(screen, self.package.name)
+        # Le libellé du niveau vaut le scan de la destination : la palette
+        # entière s'enregistre à ce scan (décision du 12 novembre 2026).
         self._read(screen, "PP-R01-E1")
-        self.assertEqual(screen.location_dest_id, self.p03, screen.message)
+        self.assertEqual(
+            picking.move_line_ids.filtered("barcode_scanned").location_dest_id,
+            self.p03,
+            screen.message,
+        )
         self._confirm(picking, screen)
         self._assert_proven_and_validated(picking, self.p03)
 
@@ -253,6 +259,8 @@ class TestPutawayProof(TransactionCase):
         picking = self._putaway()
         screen = self._screen(picking)
         self._read(screen, self.package.name)
+        # Une quantité changée : le scan du niveau n'enregistre pas la palette.
+        screen.product_qty = 40
         self._read(screen, "PP-R01-E1")
         self.assertEqual(screen.location_dest_id, self.p03, screen.message)
         # Entre le scan et la confirmation, un autre cariste a pris P03.
@@ -322,6 +330,10 @@ class TestPutawayProof(TransactionCase):
         picking = self._putaway()
         screen = self._screen(picking)
         self._read(screen, self.package.name)
+        # Une quantité changée : le scan de la destination attend
+        # « Enregistrer » (décision du 12 novembre 2026), dont le refus est
+        # éprouvé ici ; ``_assert_refused_with_the_error_sound`` la remet.
+        screen.product_qty = 40
         return picking, screen
 
     def _assert_refused_with_the_error_sound(self, screen, *texts):

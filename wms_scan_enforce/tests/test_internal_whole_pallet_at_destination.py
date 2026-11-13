@@ -295,19 +295,37 @@ class TestInternalWholePalletAtDestination(PutawayScanCase):
         self._assert_awaits_save(picking, screen, self.bin)
 
     def test_a_typed_destination_awaits_save(self):
+        """La destination tapée avant la palette : le scan de la palette, qui
+        complète l'écran, ne l'enregistre pas, la destination n'ayant pas été
+        scannée."""
         picking = self._putaway()
-        screen, _package = self._read_pallet(picking)
+        screen = self._screen(picking)
+        package = picking.move_line_ids.package_id
         screen.location_dest_id = self.bin
+        self._read(screen, package.name)
+        self.assertEqual(
+            (screen.package_id, screen.message_type), (package, "info"), screen.message
+        )
+        self.assertFalse(screen.wms_scanned_location_dest_id)
         self._assert_awaits_save(picking, screen, self.bin)
 
     def test_a_destination_worth_a_scan_outside_a_scan_awaits_save(self):
         """« Utiliser la proposition » (``wms_scan_suggestion``) note la
-        destination par le crochet, hors de tout scan : rien ne s'enregistre ;
-        « Enregistrer » prend la palette avec ses deux preuves."""
+        destination par le crochet, hors de tout scan : rien ne s'enregistre,
+        ni à ce geste, ni au scan suivant de cette même destination, qui ne
+        pose pas la preuve ; « Enregistrer » prend la palette avec ses deux
+        preuves."""
         picking = self._putaway()
         screen, package = self._read_pallet(picking)
         screen.location_dest_id = self.bin
         screen._wms_note_scanned_destination()
+        self._assert_awaits_save(picking, screen, self.bin)
+        self._read(screen, self.bin.barcode)
+        self.assertEqual(
+            (screen.message_type, screen.wms_scanned_location_dest_id),
+            ("info", self.bin),
+            screen.message,
+        )
         self._assert_awaits_save(picking, screen, self.bin)
         self.assertTrue(screen.action_confirm(), screen.message)
         self.assertEqual(

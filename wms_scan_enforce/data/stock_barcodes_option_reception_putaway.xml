@@ -7,7 +7,10 @@
     stock_barcodes ne lit aucun colis et ne propose jamais son emplacement de
     destination au scan : celui-ci lit, par étapes requises, la palette (colis
     de destination, encore vide), l'article et son lot, l'emplacement de
-    destination, puis la quantité, que le magasinier confirme.
+    destination, puis la quantité, que le magasinier confirme. Sur une
+    réception contrôlée, la palette lue remplit l'article et le lot de sa
+    ligne de fiche (le lot quand elle n'en a qu'un) : l'écran passe à
+    l'emplacement, toujours scanné (décision du 12 novembre 2026).
 
     Proposé, jamais imposé : aucun type d'opération ne le reçoit d'office
     (hooks.py inchangé) ; la couche du client le choisit sur son type de

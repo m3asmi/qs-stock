@@ -66,8 +66,17 @@ quantité, une palette choisie à la main est toujours refusée, « Valider » e
 confirmation ne changent pas, et un groupe qui confirme seul ne reçoit toujours
 aucune proposition. Une confirmation refusée laisse la palette proposée à
 l'écran. Au rangement
-d'une réception contrôlée (``wms_reception_control``), la palette, l'article et
-le lot lus, l'écran propose la quantité de la fiche de contrôle, celle que la
+d'une réception contrôlée (``wms_reception_control``), la palette lue remplit
+l'article de sa ligne de fiche, et son lot quand la palette n'en a qu'un :
+l'écran passe à l'emplacement, qui reste à scanner, jamais repris de la fiche
+(décision de Rachid du 12 novembre 2026). À cette étape, le code de l'article
+ou du lot déjà à l'écran est accepté sans rien changer ni sonner, l'habitude
+du guide ; tout autre code est refusé comme avant. Une autre palette lue sans
+enregistrer celle remplie efface l'article, le lot et la quantité remplis, et
+l'écran suit la nouvelle palette comme avant. Une palette de plusieurs lots garde
+l'étape du lot, une palette de plusieurs articles celle de l'article, une
+palette sans ligne de fiche ne remplit rien. La palette, l'article et le lot à
+l'écran, l'écran propose la quantité de la fiche de contrôle, celle que la
 validation écrira ; sans fiche, hors fiche ou déjà scannée en partie, la
 palette n'a pas de proposition. Une proposition ne survit pas à sa palette : la
 palette, l'article ou le lot de l'écran changés (scan, champ vidé, saisie

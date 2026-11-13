@@ -14,7 +14,9 @@ Réception annoncée par un listing : sa confirmation donne à chaque palette so
 colis, que l'écran de scan lit comme palette de destination.
 """
 
+from contextlib import contextmanager
 from datetime import date, datetime
+from unittest.mock import patch
 
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import Form, tagged
@@ -700,6 +702,209 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
             self._read(screen, barcode)
         self.assertEqual(screen.lot_name, "L-PUT-2", screen.message)
         self.assertEqual(screen.product_qty, 29, "la ligne de fiche du second lot")
+
+    # ------------------------------------------------------------------
+    # La palette lue remplit sa ligne de fiche (décision de Rachid du
+    # 12 novembre 2026, guide MKZ A.4/A.5)
+    # ------------------------------------------------------------------
+    def _step_of(self, screen, field_name):
+        return screen.option_group_id.option_ids.filtered(
+            lambda option: option.field_name == field_name
+        ).step
+
+    def _awaited(self, screen):
+        """Les champs que l'étape courante attend encore : exigés et vides.
+        L'article et le lot partagent une étape ; seul ce qui manque les
+        distingue."""
+        return screen.option_group_id.option_ids.filtered(
+            lambda option: option.step == screen.step
+            and option.required
+            and screen._wms_option_empty(option)
+        ).mapped("field_name")
+
+    def test_a_one_lot_pallet_fills_its_line_and_asks_for_the_location(self):
+        """La palette d'un lot lue : l'article, le lot et la quantité de sa
+        ligne de fiche sont à l'écran, qui demande l'emplacement. Celui-ci
+        n'est jamais repris de la fiche : il reste à scanner."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        control.line_ids.quantity = 55
+        screen = self._screen(picking)
+        self._read(screen, pallet.package_id.name)
+        self.assertEqual(
+            (
+                screen.result_package_id,
+                screen.product_id,
+                screen.lot_id,
+                screen.product_qty,
+            ),
+            (pallet.package_id, self.product_a, control.line_ids.lot_id, 55),
+            screen.message,
+        )
+        self.assertEqual(screen.step, self._step_of(screen, "location_dest_id"))
+        self.assertFalse(screen.location_dest_id, "l'emplacement se scanne")
+        self.assertFalse(screen.wms_scanned_location_dest_id)
+
+    def test_a_filled_pallet_scanned_at_its_location_validates(self):
+        """La palette lue puis l'emplacement scanné : « Enregistrer » prouve
+        la ligne, et la validation passe comme avant, à la quantité de la
+        fiche."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        control.line_ids.quantity = 55
+        screen = self._screen(picking)
+        self._read(screen, pallet.package_id.name)
+        self._read(screen, self.bin.barcode)
+        self.assertEqual(screen.location_dest_id, self.bin, screen.message)
+        self.assertTrue(screen.action_confirm(), screen.message)
+        line = picking.move_line_ids.filtered("wms_scan_location_dest_id")
+        self.assertEqual(
+            (
+                line.wms_scan_package_id,
+                line.wms_scan_location_dest_id,
+                line.lot_id.name,
+                line.qty_picked,
+            ),
+            (pallet.package_id, self.bin, "L-PUT-1", 55),
+        )
+        self.assertIs(self._validate(picking, self.picker), True)
+        self.assertEqual(picking.state, "done")
+        self.assertEqual(pallet.package_id.location_id, self.bin)
+        self.assertEqual(sum(pallet.package_id.quant_ids.mapped("quantity")), 55)
+
+    def test_a_multi_lot_pallet_keeps_the_lot_step(self):
+        """Palette de deux lots : l'article est rempli, le lot reste à lire ;
+        lu, il reçoit la quantité de sa ligne et l'écran demande
+        l'emplacement."""
+        picking, pallet = self._two_lot_pallet()
+        screen = self._screen(picking)
+        self._read(screen, pallet.package_id.name)
+        self.assertEqual(screen.product_id, self.product_a, screen.message)
+        self.assertFalse(screen.lot_id)
+        self.assertFalse(screen.product_qty)
+        self.assertEqual(screen.step, self._step_of(screen, "lot_id"))
+        self.assertEqual(self._awaited(screen), ["lot_id"], "le lot, pas l'article")
+        self._read(screen, "L-PUT-2")
+        self.assertEqual(screen.product_qty, 29, screen.message)
+        self.assertEqual(screen.step, self._step_of(screen, "location_dest_id"))
+
+    @contextmanager
+    def _record_sounds(self):
+        """Les sons envoyés pendant le bloc, dans l'ordre : ``["ok"]``…"""
+        sounds = []
+        bus_class = type(self.env["bus.bus"])
+        send = bus_class._sendone
+
+        def recording(bus, target, notification_type, message):
+            if notification_type == "stock_barcodes_sound":
+                sounds.append(message["sound"])
+            return send(bus, target, notification_type, message)
+
+        with patch.object(bus_class, "_sendone", recording):
+            yield sounds
+
+    def _screen_state(self, screen):
+        return (
+            screen.result_package_id,
+            screen.product_id,
+            screen.lot_id,
+            screen.product_qty,
+            screen.location_dest_id,
+            screen.step,
+            screen.message_type,
+            screen.message,
+        )
+
+    def test_the_filled_article_and_lot_codes_are_accepted_silently(self):
+        """Le guide fait scanner l'article après la palette : à l'étape de
+        l'emplacement, le code de l'article puis celui du lot déjà à l'écran
+        ne changent rien, ne sonnent pas, et l'étape reste l'emplacement."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        control.line_ids.quantity = 55
+        screen = self._screen(picking)
+        self._read(screen, pallet.package_id.name)
+        before = self._screen_state(screen)
+        self.assertEqual(screen.step, self._step_of(screen, "location_dest_id"))
+        with self._record_sounds() as sounds:
+            self._read(screen, self.product_a.barcode)
+            self.assertEqual(self._screen_state(screen), before, screen.message)
+            self._read(screen, "L-PUT-1")
+            self.assertEqual(self._screen_state(screen), before, screen.message)
+        self.assertEqual(sounds, [], "aucun son, ni d'erreur ni de succès")
+        self._read(screen, self.bin.barcode)
+        self.assertEqual(screen.location_dest_id, self.bin, screen.message)
+        self.assertTrue(screen.action_confirm(), screen.message)
+
+    def test_another_article_code_on_a_filled_pallet_is_still_refused(self):
+        """Un autre article que celui de la palette remplie : refusé comme
+        avant, avec le son d'erreur ; l'écran garde la palette remplie."""
+        self.product_b.barcode = "EAN-PUT-PB-002"
+        picking, pallet = self._announced_reception()
+        self._control(picking, self.bin)
+        screen = self._screen(picking)
+        self._read(screen, pallet.package_id.name)
+        with self._record_sounds() as sounds:
+            self._read(screen, self.product_b.barcode)
+        self.assertEqual(screen.message_type, "not_found", screen.message)
+        self.assertIn("ko", sounds)
+        self.assertEqual(
+            (screen.product_id, screen.lot_id.name, screen.step),
+            (self.product_a, "L-PUT-1", self._step_of(screen, "location_dest_id")),
+        )
+
+    def test_a_pallet_without_a_control_line_fills_nothing(self):
+        """Sans ligne de fiche pour la palette, l'écran demande l'article,
+        comme avant."""
+        picking, pallet = self._announced_reception()
+        screen = self._screen(picking)
+        self._read(screen, pallet.package_id.name)
+        self.assertEqual(screen.result_package_id, pallet.package_id, screen.message)
+        self.assertFalse(screen.product_id)
+        self.assertFalse(screen.lot_id)
+        self.assertFalse(screen.product_qty)
+        self.assertEqual(screen.step, self._step_of(screen, "product_id"))
+
+    def test_another_pallet_read_after_a_filled_one_drops_its_fill(self):
+        """La palette A remplie par sa fiche, vidée sans enregistrer, puis la
+        palette B lue, sans ligne de fiche : l'article, le lot et la quantité
+        de A quittent l'écran, qui demande l'article de B, comme avant la
+        tâche 545. Une ligne de fiche ne porte que l'article de sa palette
+        (``_check_pallet_identity``) : une palette de deux articles ne se
+        contrôle pas, la palette hors fiche est le cas qui ne remplit rien."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        control.line_ids.quantity = 55
+        screen = self._screen(picking)
+        self._read(screen, pallet.package_id.name)
+        self.assertEqual(screen.product_qty, 55, screen.message)
+        screen.action_clean_package()
+        stray = self.env["stock.package"].create({"name": "PAL-HORS-FICHE-545"})
+        self._read(screen, stray.name)
+        self.assertEqual(screen.result_package_id, stray, screen.message)
+        self.assertFalse(screen.product_id, "l'article de A ne reste pas")
+        self.assertFalse(screen.lot_id, "le lot de A ne reste pas")
+        self.assertFalse(screen.product_qty)
+        self.assertEqual(screen.step, self._step_of(screen, "product_id"))
+        self.assertEqual(self._awaited(screen), ["product_id"])
+
+    def test_an_article_read_on_a_pallet_without_sheet_line_is_not_reaccepted(self):
+        """Palette sans ligne de fiche : l'article et le lot lus à la main,
+        puis le code de l'article relu à l'étape de l'emplacement est refusé,
+        avec le son d'erreur, comme avant la tâche 545."""
+        picking, pallet = self._announced_reception()
+        screen = self._screen(picking)
+        for barcode in (pallet.package_id.name, self.product_a.barcode, "L-PUT-1"):
+            self._read(screen, barcode)
+        self.assertEqual(screen.step, self._step_of(screen, "location_dest_id"))
+        with self._record_sounds() as sounds:
+            self._read(screen, self.product_a.barcode)
+        self.assertEqual(screen.message_type, "not_found", screen.message)
+        self.assertIn("ko", sounds)
+        self.assertEqual(
+            (screen.product_id, screen.lot_id.name),
+            (self.product_a, "L-PUT-1"),
+        )
 
     def test_announced_pallet_with_cleared_package_is_not_exempt(self):
         """Une palette annoncée reste à scanner, même privée de son colis.

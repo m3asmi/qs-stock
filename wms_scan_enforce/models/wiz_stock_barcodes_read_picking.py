@@ -885,10 +885,104 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # n'a pas encore de stock, ``process_barcode_package_id`` ne la lit pas.
         # Ailleurs, la palette rangée reste le colis pris.
         if res and not self.manual_entry and self.picking_type_code == "incoming":
+            self._wms_drop_previous_fill(self.wms_scanned_package_id)
             self._wms_set_scan_evidence(
                 {"wms_scanned_package_id": self.result_package_id.id}
             )
+            self._wms_fill_from_control_lines()
         return res
+
+    def _wms_drop_previous_fill(self, previous):
+        """Une autre palette lue sans enregistrer la précédente : l'article, le
+        lot et la quantité que la fiche de la précédente avait remplis quittent
+        l'écran, dont l'étape suit alors la nouvelle palette comme avant la
+        tâche 545 (relecture du 13 novembre 2026). Le lot lu ensuite sur
+        l'article rempli part avec lui ; sur une palette que la fiche n'a pas
+        remplie, ce que le magasinier a lu lui-même reste, comme avant."""
+        if not previous or previous == self.result_package_id:
+            return
+        product = self._wms_control_fill(previous)[0]
+        if not product or self.product_id != product:
+            return
+        self.product_id = False
+        self.lot_id = False
+        self.lot_name = False
+        self._wms_propose(0.0)
+
+    def _wms_control_fill(self, pallet=None):
+        """L'article et le lot que la fiche remplit pour ``pallet`` (la palette
+        de l'écran par défaut) : l'article de ses lignes s'il est seul, et
+        leur lot quand toutes en portent un même ; vides sinon."""
+        lines = self._wms_pallet_control_lines(pallet)
+        product = lines.product_id
+        lot = lines.lot_id
+        if len(product) != 1:
+            return product.browse(), lot.browse()
+        if (
+            not product.tracking
+            or len(lot) != 1
+            or lines.filtered(lambda line: not line.lot_id)
+        ):
+            lot = lot.browse()
+        return product, lot
+
+    def _wms_fill_from_control_lines(self):
+        """À la réception contrôlée, la palette lue remplit l'article de sa
+        ligne de fiche, et son lot quand la palette n'en a qu'un (décision de
+        Rachid du 12 novembre 2026, guide MKZ A.4/A.5) : l'écran passe à
+        l'emplacement, qui reste à scanner, jamais repris de la fiche. La
+        quantité est celle que la validation garde
+        (``_wms_controlled_pallet_qty``), proposée par ``_wms_process_barcode``.
+        Une palette de plusieurs articles ne remplit rien ; de plusieurs lots,
+        l'article seul : le lot reste à lire. Sans ligne de fiche, rien."""
+        product, lot = self._wms_control_fill()
+        if not product:
+            return
+        self.action_product_scaned_post(product)
+        if lot:
+            self.action_lot_scaned_post(lot)
+
+    def _wms_filled_code_rescanned(self, barcode):
+        """À l'étape de l'emplacement d'une palette remplie par sa fiche, le
+        code de l'article ou du lot déjà à l'écran : le guide fait scanner
+        l'article après la palette, l'habitude ne vaut pas un refus. Le code
+        est accepté sans rien changer ni sonner ; tout autre code suit
+        l'étape (décision du 13 novembre 2026, tâche 545). Seulement quand
+        l'article de l'écran est celui que la fiche a rempli, et son lot un
+        lot des lignes de la palette."""
+        barcode = (barcode or "").strip()
+        if (
+            not barcode
+            or self.picking_type_code != "incoming"
+            or not self.product_id
+            or self._wms_step_reads("product_id", "lot_id", "result_package_id")
+            or not self._wms_step_reads("location_dest_id")
+            or self._wms_control_fill()[0] != self.product_id
+        ):
+            return False
+        if barcode == self.product_id.barcode:
+            return True
+        return bool(
+            self.product_id.tracking
+            and self.lot_id.name == barcode
+            and self.lot_id in self._wms_pallet_control_lines().lot_id
+        )
+
+    def _wms_pallet_control_lines(self, pallet=None):
+        """Les lignes de fiche de contrôle de ``pallet``, la palette rangée à
+        l'écran par défaut, sur un écran de réception qui attend la
+        confirmation."""
+        self.ensure_one()
+        pallet = pallet or self.result_package_id
+        if (
+            self.picking_id.picking_type_id.code != "incoming"
+            or not self.option_group_id.is_manual_confirm
+            or not pallet
+        ):
+            return self.env["wms.reception.control.line"]
+        return self.picking_id.wms_reception_control_ids.line_ids.filtered(
+            lambda line: line.pallet_id.package_id == pallet
+        )
 
     def process_barcode_location_dest_id(self):
         res = super().process_barcode_location_dest_id()
@@ -929,9 +1023,13 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     def _wms_process_barcode(self, barcode):
         """Au rangement d'une réception contrôlée, le scan qui complète la
         palette, l'article et le lot propose la quantité de la fiche ; une
-        proposition ne survit pas à sa palette (``_wms_drop_stale_proposal``)."""
+        proposition ne survit pas à sa palette (``_wms_drop_stale_proposal``).
+        L'article ou le lot déjà remplis, relus à l'étape de l'emplacement, ne
+        changent rien (``_wms_filled_code_rescanned``)."""
         if len(self) != 1:
             return super().process_barcode(barcode)
+        if self._wms_filled_code_rescanned(barcode):
+            return False
         before = self._wms_proposal_state()
         res = super().process_barcode(barcode)
         self._wms_explain_not_found()

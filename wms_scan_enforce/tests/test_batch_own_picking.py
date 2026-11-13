@@ -237,6 +237,29 @@ class TestBatchOwnPicking(OutboundRequestCase):
         self.assertEqual(line.wms_swap_reason, "Palette réservée inaccessible")
         self.assertEqual(line.wms_swap_replaced_package_id, reserved)
 
+    def test_the_batch_form_band_carries_the_refusal_marker(self):
+        """Un refus passe la bande d'un lot au rouge comme sur l'écran d'un
+        bon (tâche 559) : le repère de la tâche 542 suit le message de la
+        bande, rendu seulement sur un refus ; l'écran du lot ne prend ni la
+        mise en page dense ni la bande violette de l'écran d'un bon."""
+        arch = etree.fromstring(
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .get_view(self.env.ref(BATCH_FORM).id, "form")["arch"]
+        )
+        bands = arch.xpath("//div[contains(concat(' ', @class, ' '), ' barcode-info ')]")
+        self.assertEqual(len(bands), 1)
+        markers = bands[0].xpath("*[contains(@class, 'wms_scan_band_refusal')]")
+        self.assertEqual(len(markers), 1)
+        self.assertEqual(
+            markers[0].get("invisible"),
+            "message_type not in ('more_match', 'not_found')",
+        )
+        previous = markers[0].getprevious()
+        self.assertEqual((previous.tag, previous.get("name")), ("field", "message"))
+        self.assertNotIn("wms_scan_dense", (arch.get("class") or "").split())
+        self.assertNotIn("wms_scan_band", (bands[0].get("class") or "").split())
+
     def test_pallet_of_another_client_is_refused_as_on_a_single_exit(self):
         """Ségrégation 3PL : la palette d'un autre client est refusée dès le
         scan, avec le message d'une sortie seule, et rien n'en reste."""

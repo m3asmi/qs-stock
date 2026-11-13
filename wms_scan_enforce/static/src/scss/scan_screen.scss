@@ -100,6 +100,14 @@ $wms-scan-band: #5b4b8a; // bande violette assombrie : 7,9:1 avec le blanc
 $wms-scan-refusal: #b02a37; // bande d'un refus, rouge foncé
 $wms-scan-muted: #4a5058; // texte secondaire : 7,6:1 sur le gris clair
 
+// L'écran d'un lot de transferts (tâche 559) n'est pas dense : sa bande garde
+// la couleur et le texte blanc de stock_barcodes, et seul le repère de refus
+// la passe au rouge foncé (blanc : 6,5:1). Plus précise que la règle de
+// stock_barcodes, moins que celle de l'écran dense, qui reste la même.
+div.alert.barcode-info:has(> .wms_scan_band_refusal) {
+    background-color: $wms-scan-refusal !important;
+}
+
 // La bande : une ligne d'actions (retour, transfert, caméra, cadenas), le
 // client sur une ligne, l'étape ou le refus sur une ligne tronquée. 203 px
 // avant, une centaine après.

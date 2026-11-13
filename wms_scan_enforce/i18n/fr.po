@@ -513,6 +513,12 @@ msgstr "%(picking)s n'exige pas le scan : il n'y a rien à déclarer."
 
 #. module: wms_scan_enforce
 #. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "%(location)s is where the pallet already is: scan the destination location."
+msgstr "%(location)s est l'emplacement où se trouve déjà la palette : scannez l'emplacement de destination."
+
+#. module: wms_scan_enforce
+#. odoo-python
 #: code:addons/wms_scan_enforce/models/stock_picking.py:0
 msgid ""
 "%(picking)s is an outgoing transfer: the exit scan stays required, so the "

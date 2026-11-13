@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError
+from odoo.tools.translate import get_translation
 
 from odoo.addons.wms_outbound_request.models.security import (
     with_code_defaults,
@@ -634,18 +635,108 @@ class WizStockBarcodesReadPicking(models.TransientModel):
 
     def _check_guided_values(self):
         if self._wms_pallet_elsewhere():
-            self._set_messagge_info("more_match", _("Wrong location"))
+            self._set_messagge_info(
+                "more_match",
+                _(
+                    "Wrong location: pallet %(pallet)s is at %(location)s.",
+                    pallet=self.package_id.name,
+                    location=self._wms_pallet_stock_location().display_name,
+                ),
+            )
             return False
         location = self._wms_swap_location() or self._wms_own_line_location()
         if not location:
-            return super()._check_guided_values()
+            return self._wms_check_guided_values()
         # Le temps du contrôle seulement : une confirmation refusée laisse la
         # ligne guidée, et la palette réservée reste atteignable.
         guided = self.guided_location_id
         self.guided_location_id = location
-        res = super()._check_guided_values()
+        res = self._wms_check_guided_values()
         self.guided_location_id = guided
         return res
+
+    def _wms_check_guided_values(self):
+        """Le contrôle guidé d'OCA ; sur un écran armé, son refus dit le cas
+        quand il en connaît un (tâche 538)."""
+        if self._wms_scan_screen_armed() and self._wms_refuse_guided_mismatch():
+            return False
+        return super()._check_guided_values()
+
+    def _wms_refuse_guided_mismatch(self):
+        """``True``, et le refus expliqué sur l'écran, quand le contrôle guidé
+        d'OCA (``stock_barcodes``, ``_check_guided_values``) refuserait pour un
+        cas que l'écran sait nommer. Ses conditions sont reprises dans son
+        ordre : la première qui échoue décide, comme chez OCA ; sans cas
+        connu, ``False``, et OCA garde son message."""
+        group = self.option_group_id
+        if self.product_id != self.guided_product_id and group.get_option_value(
+            "product_id", "forced"
+        ):
+            message = self._wms_wrong_product_reason()
+            if message:
+                self._set_messagge_info("more_match", message)
+                self.product_qty = 0.0
+            return bool(message)
+        if (
+            self.guided_product_id.tracking
+            and self.lot_id != self.guided_lot_id
+            and group.get_option_value("lot_id", "forced")
+        ):
+            return False
+        guided = self.guided_location_id
+        if (
+            self.location_id == guided
+            or not guided
+            or not group.get_option_value("location_id", "forced")
+        ):
+            # La destination reste au contrôle d'OCA et à son message.
+            return False
+        self._set_messagge_info(
+            "more_match",
+            _("Wrong location: expected %(location)s.", location=guided.display_name),
+        )
+        return True
+
+    def _wms_wrong_product_reason(self):
+        """Pourquoi la palette de l'écran n'est pas celle de la ligne guidée :
+        la palette réservée qu'un échange a déjà remplacée, ou l'article d'une
+        autre ligne à faire du bon. ``False`` sinon."""
+        package = self.package_id
+        if not package:
+            return False
+        lines = _exit_lines(self._wms_exit_pickings())
+        swap_lines = lines.filtered(
+            lambda line: line.wms_swap_replaced_package_id == package
+        )
+        # Seulement quand l'échange a couvert ses mouvements : rien n'y reste à
+        # prendre, et la palette remplacée n'y sert plus.
+        if swap_lines and all(
+            move.product_id.uom_id.compare(
+                self._wms_picked_qty(move.move_line_ids, move.product_id),
+                move.product_qty,
+            )
+            >= 0
+            for move in swap_lines.move_id
+        ):
+            swapped = swap_lines.package_id
+            return _(
+                "Pallet %(pallet)s was replaced by pallet %(swapped)s, which "
+                "already covers this line: nothing more is taken from %(pallet)s.",
+                pallet=package.name,
+                swapped=", ".join(swapped.mapped("name")),
+            )
+        other_line = (self.todo_line_ids - self.todo_line_id).filtered(
+            lambda todo: todo._origin.state == "pending"
+            and todo.product_id == self.product_id
+        )
+        if self.product_id and other_line:
+            return _(
+                "Pallet %(pallet)s holds %(product)s, on another line of this "
+                "transfer: open that line in the list, then scan the pallet again.",
+                pallet=package.name,
+                product=self.product_id.display_name,
+            )
+        return False
 
     def _wms_pallet_barcode_package(self):
         """Le colis de la palette dont le code lu est le code-barres, quand ce
@@ -793,6 +884,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             return super().process_barcode(barcode)
         before = self._wms_proposal_state()
         res = super().process_barcode(barcode)
+        self._wms_explain_not_found()
         if self._wms_proposal_identity() != before[0]:
             controlled = self._wms_controlled_pallet_qty()
             if controlled:
@@ -801,6 +893,158 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if not res and self._wms_whole_pallet_counted_at_scan(before[0]):
             return self.action_confirm()
         return res
+
+    # ------------------------------------------------------------------
+    # Un code que l'étape ne lit pas dit pourquoi (tâche 538)
+    # ------------------------------------------------------------------
+    def _wms_scan_screen_armed(self):
+        """L'écran est sous le scan bloquant : le type de son bon, ou de son lot
+        de transferts, l'est ; sans bon, le type qui l'a ouvert
+        (``stock_barcodes``, ``action_barcode_scan`` du type)."""
+        picking_types = self._wms_exit_pickings().picking_type_id
+        if not picking_types and self.res_model_id.model == "stock.picking.type":
+            picking_types = self.env["stock.picking.type"].browse(self.res_id).exists()
+        return any(picking_type._wms_scan_enforced() for picking_type in picking_types)
+
+    def _wms_explain_not_found(self):
+        """Le « Barcode not found » d'OCA (``process_barcode``, aucune option de
+        l'étape n'a lu le code) devient, sur un écran armé, le cas que l'écran
+        sait nommer et ce qu'il faut faire. Seul ce texte générique est
+        remplacé : un refus qu'une option a déjà motivé, même « not_found »
+        (« The product type is not allowed »), et un cas inconnu restent tels
+        quels."""
+        if (
+            self.message_type != "not_found"
+            or self.message not in self._wms_oca_not_found_messages()
+            or not self._wms_scan_screen_armed()
+        ):
+            return
+        # Sans bon, aucun autre conseil ne peut aboutir : celui-ci d'abord.
+        reason = (
+            self._wms_no_transfer_reason()
+            or self._wms_pending_pallet_reason()
+            or self._wms_carton_code_reason()
+            or self._wms_location_name_reason()
+        )
+        if reason:
+            self._set_messagge_info("not_found", reason)
+
+    def _wms_oca_not_found_messages(self):
+        """Les textes génériques d'OCA pour le code lu, tels que
+        ``stock_barcodes`` les écrit (``process_barcode``,
+        ``stock_barcodes_read.py:420-426``), dans son catalogue : traduits par
+        ce module-ci, ils resteraient en anglais."""
+        lang = self.env.lang or "en_US"
+        return {
+            get_translation(
+                "stock_barcodes",
+                lang,
+                "%(barcode)s (%(message)s)",
+                {
+                    "barcode": self.barcode,
+                    "message": get_translation("stock_barcodes", lang, source, ()),
+                },
+            )
+            for source in (
+                "Barcode not found or field already filled",
+                "Barcode not found with this screen values",
+            )
+        }
+
+    def _wms_pending_pallet_reason(self):
+        """Une autre palette lue alors que celle de l'écran n'est pas encore
+        enregistrée : l'étape de la quantité ne lit plus de palette (sonde du
+        12 novembre 2026)."""
+        pending = self.package_id
+        if not pending or self._wms_step_reads("package_id"):
+            return False
+        package = self._wms_pallet_barcode_package() or self.env[
+            "stock.package"
+        ].search([("name", "=", self.barcode)], limit=1)
+        if not package or package == pending:
+            return False
+        return _(
+            "Pallet %(pending)s is still on screen, not saved: tap Clear, then "
+            "scan %(pallet)s again.",
+            pending=pending.name,
+            pallet=package.name,
+        )
+
+    def _wms_carton_code_reason(self):
+        """À la sortie, seule l'étiquette de la palette se lit : le code de
+        l'article ou du lot, imprimé sur le carton, n'est pas lu."""
+        if self.picking_type_code != "outgoing" or self._wms_step_reads(
+            "product_id", "lot_id"
+        ):
+            return False
+        product = self.env["product.product"].search(
+            [("barcode", "=", self.barcode)], limit=1
+        )
+        if product:
+            return _(
+                "Article code %(product)s, printed on its cartons: on an exit, "
+                "scan the pallet label instead.",
+                product=product.display_name,
+            )
+        if self.env["stock.lot"].search_count([("name", "=", self.barcode)], limit=1):
+            return _(
+                "Lot code, printed on the cartons: on an exit, scan the pallet "
+                "label instead."
+            )
+        return False
+
+    def _wms_step_options(self):
+        """Les options que l'étape courante lit."""
+        return self.option_group_id.option_ids.filtered(
+            lambda option: option.step == self.step and option.to_scan
+        )
+
+    def _wms_step_reads(self, *field_names):
+        return bool(
+            self._wms_step_options().filtered(
+                lambda option: option.field_name in field_names
+            )
+        )
+
+    def _wms_location_name_reason(self):
+        """Le nom d'un emplacement (une position du plan) scanné ou tapé au
+        lieu de son code-barres."""
+        locations = (
+            self.env["stock.location"]
+            .search(
+                [
+                    ("usage", "=", "internal"),
+                    "|",
+                    ("name", "=", self.barcode),
+                    ("complete_name", "=", self.barcode),
+                ]
+            )
+            .filtered(lambda loc: loc.barcode != self.barcode)
+        )
+        if not locations:
+            return False
+        # Plusieurs emplacements portent ce nom : en nommer un serait au hasard,
+        # le message dit le nom lu, sans chemin.
+        name = locations.display_name if len(locations) == 1 else self.barcode
+        options = self._wms_step_options()
+        if not options or self._wms_step_reads("location_id", "location_dest_id"):
+            return _(
+                "%(location)s is a location name, not its barcode: scan the label "
+                "of the location, or of its level.",
+                location=name,
+            )
+        return _(
+            "%(location)s is a location name, not a barcode: this step reads "
+            "%(expected)s.",
+            location=name,
+            expected=", ".join(options.mapped("name")),
+        )
+
+    def _wms_no_transfer_reason(self):
+        """L'écran d'un type, sans bon : rien n'y est attendu."""
+        if self.picking_id or self.picking_mode != "picking":
+            return False
+        return _("No transfer on this screen: open an operation from the list to scan it.")
 
     def _wms_whole_pallet_counted_at_scan(self, identity_before):
         """Le scan qui vient de lire une palette que la sortie prend entière la

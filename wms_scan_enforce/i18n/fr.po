@@ -542,3 +542,63 @@ msgstr "Impossible de valider le rangement %(picking)s : le scanner est déclar�
 #: code:addons/wms_scan_enforce/models/stock_picking.py:0
 msgid "Cannot validate the putaway %(picking)s: the scanner is declared unavailable, and these pallets are typed at more than one location: %(pallets)s."
 msgstr "Impossible de valider le rangement %(picking)s : le scanner est déclaré indisponible, et ces palettes sont saisies à plus d'un emplacement : %(pallets)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Wrong location: pallet %(pallet)s is at %(location)s."
+msgstr "Emplacement invalide : la palette %(pallet)s est à %(location)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Wrong location: expected %(location)s."
+msgstr "Emplacement invalide : attendu %(location)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Pallet %(pallet)s was replaced by pallet %(swapped)s, which already covers this line: nothing more is taken from %(pallet)s."
+msgstr "La palette %(pallet)s a été remplacée par la palette %(swapped)s, qui couvre déjà cette ligne : plus rien n'est pris sur %(pallet)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Pallet %(pallet)s holds %(product)s, on another line of this transfer: open that line in the list, then scan the pallet again."
+msgstr "La palette %(pallet)s porte %(product)s, sur une autre ligne de ce bon : ouvrez cette ligne dans la liste, puis scannez de nouveau la palette."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Pallet %(pending)s is still on screen, not saved: tap Clear, then scan %(pallet)s again."
+msgstr "La palette %(pending)s est encore à l'écran, non enregistrée : touchez « Effacer », puis scannez de nouveau %(pallet)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Article code %(product)s, printed on its cartons: on an exit, scan the pallet label instead."
+msgstr "Code de l'article %(product)s, imprimé sur ses cartons : en sortie, scannez plutôt l'étiquette de la palette."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Lot code, printed on the cartons: on an exit, scan the pallet label instead."
+msgstr "Code de lot, imprimé sur les cartons : en sortie, scannez plutôt l'étiquette de la palette."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "%(location)s is a location name, not its barcode: scan the label of the location, or of its level."
+msgstr "%(location)s est le nom d'un emplacement, pas son code-barres : scannez l'étiquette de l'emplacement, ou celle de son niveau."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "%(location)s is a location name, not a barcode: this step reads %(expected)s."
+msgstr "%(location)s est le nom d'un emplacement, pas un code-barres : cette étape lit %(expected)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "No transfer on this screen: open an operation from the list to scan it."
+msgstr "Aucun bon sur cet écran : ouvrez une opération de la liste pour la scanner."

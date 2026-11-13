@@ -34,3 +34,4 @@ from . import test_exit_scan_condition_pin
 from . import test_guided_exit_follow_card
 from . import test_default_option_group
 from . import test_batch_own_picking
+from . import test_scan_not_found_messages

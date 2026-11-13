@@ -385,4 +385,28 @@
             </xpath>
         </field>
     </record>
+
+    <!-- Tâche 544 : le réceptionnaire demande la validation de la réception
+         sans quitter l'écran de scan, une fois chaque palette prouvée. Le
+         bouton appelle la même méthode que « Demander validation » de la
+         réception ; le serveur refuse tant qu'une palette n'est pas prouvée. -->
+    <record id="wms_view_stock_barcodes_read_picking_form_request_validation" model="ir.ui.view">
+        <field name="name">wms.stock.barcodes.read.picking.form.request.validation</field>
+        <field name="model">wiz.stock.barcodes.read.picking</field>
+        <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_read_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_validate_picking']" position="after">
+                <field name="wms_can_request_validation" invisible="1"/>
+                <button
+                    name="action_wms_request_validation"
+                    type="object"
+                    string="Request Validation"
+                    icon="send" icon_class="oi-2x"
+                    class="btn btn-primary w-100 oe_kanban_action_button btn-sm text-uppercase
+                    d-flex flex-column justify-content-center align-items-center fs-2 wms_scan_bar_btn"
+                    invisible="not wms_can_request_validation"
+                />
+            </xpath>
+        </field>
+    </record>
 </odoo>

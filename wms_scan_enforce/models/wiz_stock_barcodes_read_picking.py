@@ -3,7 +3,7 @@
 from collections import defaultdict
 
 from odoo import _, api, fields, models
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.tools.translate import get_translation
 
 from odoo.addons.wms_outbound_request.models.security import (
@@ -2085,3 +2085,130 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             lines.filtered(
                 lambda line: line.result_package_id == package
             ).result_package_id = False
+
+    # ------------------------------------------------------------------
+    # « Demander validation » depuis l'écran d'une réception contrôlée
+    # (tâche 544) : le bouton de la réception, une fois chaque palette prouvée.
+    # ------------------------------------------------------------------
+    wms_can_request_validation = fields.Boolean(
+        string="Validation Can Be Requested",
+        compute="_compute_wms_can_request_validation",
+    )
+
+    @api.depends(
+        "picking_id.state",
+        "picking_id.review_ids",
+        "picking_id.wms_scanner_unavailable_datetime",
+        "picking_id.wms_reception_control_ids.line_ids.pallet_id",
+        "picking_id.wms_reception_control_ids.line_ids.validated_location_id",
+        "picking_id.move_line_ids.wms_scan_package_id",
+        "picking_id.move_line_ids.wms_scan_location_dest_id",
+    )
+    def _compute_wms_can_request_validation(self):
+        for wizard in self:
+            wizard.wms_can_request_validation = bool(
+                wizard._wms_request_validation_offered()
+                and not wizard._wms_unproven_pallets()
+            )
+
+    def action_wms_request_validation(self):
+        """Ce que fait « Demander validation » de la réception : la même
+        méthode, appelée sur la réception, pour que chaque surcharge s'applique
+        (le verrou de la validation finale de ``wms_picking_workflow``). La
+        règle d'approbation ne change pas ; l'écran ne fait que refuser tant
+        qu'une palette n'est pas prouvée."""
+        self.ensure_one()
+        if not self._wms_request_validation_offered():
+            raise UserError(
+                _(
+                    "Validation is requested from the scan screen only on a "
+                    "controlled reception that needs it."
+                )
+            )
+        unproven = self._wms_unproven_pallets()
+        if unproven:
+            raise UserError(
+                _(
+                    "Validation cannot be requested yet: these pallets are not "
+                    "proven at the location their control sheet retains: "
+                    "%(pallets)s. Scan each pallet, then its location, on this "
+                    "screen.",
+                    pallets=", ".join(unproven.package_id.mapped("name")),
+                )
+            )
+        self.picking_id.request_validation()
+        # Pas ``_set_messagge_info`` : il préfixerait le dernier code lu, qui
+        # n'a rien à voir avec la demande.
+        self.write(
+            {
+                "message_type": "success",
+                "message": _("Validation requested: the reception awaits its approval."),
+            }
+        )
+        return True
+
+    def _wms_request_validation_offered(self):
+        """Le bouton de la réception (``base_tier_validation``,
+        ``tier_validation_buttons``) serait offert : validation attendue, non
+        rejetée, réception encore dans un état qui la demande ; et l'écran est
+        celui d'une réception contrôlée (une fiche de contrôle avec des
+        lignes)."""
+        self.ensure_one()
+        picking = self.picking_id
+        return bool(
+            picking
+            and picking.picking_type_code == "incoming"
+            and picking.wms_reception_control_ids.line_ids
+            and picking.need_validation
+            and picking.validation_status != "rejected"
+            and not picking.hide_reviews
+        )
+
+    def _wms_unproven_pallets(self):
+        """Les palettes de la fiche de contrôle que la garde du rangement
+        refuserait encore, lues avant la validation.
+
+        La garde (``stock.picking._wms_check_putaway_scan``, après
+        l'alignement de ``_wms_align_expected_moves_on_control``) ne juge que
+        les lignes finales ; elle se relit ici palette par palette, sur les
+        mêmes règles :
+
+        - hors réception armée d'une société 3PL, rien n'est exigé ;
+        - « Scanner indisponible » déclaré, la saisie compte comme lue ;
+        - une palette sans colis n'a pas d'étiquette à scanner : son colis
+          naît à la validation, qui la juge (``_wms_putaway_exempt_lines``) ;
+        - une palette scannée l'est à l'emplacement que la fiche retient
+          (``_wms_control_destination``), chaque scan compris : sinon
+          l'alignement la refuse, avec ou sans listing ;
+        - sur une réception d'un listing, la palette doit avoir été scannée ;
+          sans listing, son scan reste facultatif
+          (``_wms_putaway_exempt_lines``).
+        """
+        self.ensure_one()
+        picking = self.picking_id
+        pallets = self.env["wms.pallet"]
+        if (
+            picking.picking_type_code != "incoming"
+            or not picking.company_id.wms_3pl
+            or not picking.picking_type_id.wms_scan_required
+            or picking.wms_scanner_unavailable_datetime
+        ):
+            return pallets
+        scan_required = bool(picking.wms_reception_listing_id)
+        lines = picking.move_line_ids.filtered(
+            lambda line: line.state not in ("done", "cancel")
+        )
+        for control_line in picking.wms_reception_control_ids.line_ids:
+            package = control_line.pallet_id.package_id
+            if not package:
+                continue
+            scans = lines.filtered(
+                lambda line, p=package: line.wms_scan_package_id == p
+            ).wms_scan_location_dest_id
+            if not scans:
+                if scan_required:
+                    pallets |= control_line.pallet_id
+                continue
+            if scans != picking._wms_control_destination(control_line):
+                pallets |= control_line.pallet_id
+        return pallets

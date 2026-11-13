@@ -1217,6 +1217,19 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         )
         if reason:
             self._set_messagge_info("not_found", reason)
+            return
+        confirmed, reason = self._wms_location_barcode_reason()
+        if not reason:
+            return
+        if not confirmed:
+            self._set_messagge_info("not_found", reason)
+            return
+        # Une confirmation : rien ne change à l'écran, et le refus qu'OCA vient
+        # de sonner devient le son du succès.
+        self._set_messagge_info("info", reason)
+        buffer = self.env.context.get(_SOUND_BUFFER_KEY)
+        if isinstance(buffer, _SoundBuffer) and buffer.sounds[-1:] == ["ko"]:
+            buffer.sounds[-1] = "ok"
 
     def _wms_oca_not_found_messages(self):
         """Les textes génériques d'OCA pour le code lu, tels que
@@ -1344,6 +1357,59 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             location=name,
             expected=", ".join(options.mapped("name")),
         )
+
+    def _wms_location_barcode_reason(self):
+        """Le code-barres d'un emplacement interne lu à une étape qui ne lit
+        pas d'emplacement (signalement du 13 novembre 2026). L'emplacement de
+        prise, celui de l'écran ou de la palette à l'écran, est confirmé sans
+        rien changer ; un autre est refusé. Renvoie ``(confirmé, texte)``."""
+        if self._wms_step_reads("location_id", "location_dest_id"):
+            return False, False
+        location = self.env["stock.location"].search(
+            [("usage", "=", "internal"), ("barcode", "=", self.barcode)], limit=1
+        )
+        if not location:
+            return False, False
+        expected = ", ".join(self._wms_step_options().mapped("name"))
+        sources = (self.location_id | self.package_id.location_id).filtered(
+            lambda loc: loc.usage == "internal"
+        )
+        if location in sources:
+            if not expected:
+                return True, _(
+                    "Location %(location)s confirmed.", location=location.display_name
+                )
+            return True, _(
+                "Location %(location)s confirmed: scan %(expected)s.",
+                location=location.display_name,
+                expected=expected,
+            )
+        # La palette à l'écran dit d'où l'on prend, mieux que l'écran.
+        source = (self.package_id.location_id or self.location_id).filtered(
+            lambda loc: loc.usage == "internal"
+        )
+        if source and expected:
+            return False, _(
+                "%(location)s is not the location to take from (%(source)s): this "
+                "step reads %(expected)s.",
+                location=location.display_name,
+                source=source.display_name,
+                expected=expected,
+            )
+        if source:
+            return False, _(
+                "%(location)s is not the location to take from (%(source)s).",
+                location=location.display_name,
+                source=source.display_name,
+            )
+        if expected:
+            return False, _(
+                "%(location)s is not the location to take from: this step reads "
+                "%(expected)s.",
+                location=location.display_name,
+                expected=expected,
+            )
+        return False, False
 
     def _wms_no_transfer_reason(self):
         """L'écran d'un type, sans bon : rien n'y est attendu."""

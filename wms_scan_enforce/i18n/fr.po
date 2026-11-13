@@ -628,6 +628,36 @@ msgstr "%(location)s est le nom d'un emplacement, pas un code-barres : cette ét
 #. module: wms_scan_enforce
 #. odoo-python
 #: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Location %(location)s confirmed: scan %(expected)s."
+msgstr "Emplacement %(location)s confirmé : scannez %(expected)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Location %(location)s confirmed."
+msgstr "Emplacement %(location)s confirmé."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "%(location)s is not the location to take from (%(source)s): this step reads %(expected)s."
+msgstr "%(location)s n'est pas l'emplacement de prise (%(source)s) : cette étape lit %(expected)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "%(location)s is not the location to take from (%(source)s)."
+msgstr "%(location)s n'est pas l'emplacement de prise (%(source)s)."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "%(location)s is not the location to take from: this step reads %(expected)s."
+msgstr "%(location)s n'est pas l'emplacement de prise : cette étape lit %(expected)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
 msgid "No transfer on this screen: open an operation from the list to scan it."
 msgstr "Aucun bon sur cet écran : ouvrez une opération de la liste pour la scanner."
 

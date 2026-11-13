@@ -11,5 +11,7 @@ from . import stock_move_line
 from . import stock_move
 from . import wiz_stock_barcodes_read
 from . import wiz_stock_barcodes_read_picking
+from . import wiz_stock_barcodes_pallet_move
+from . import stock_barcodes_action
 from . import wiz_stock_barcodes_read_todo
 from . import wms_scanner_unavailable_wizard

@@ -327,12 +327,10 @@ class TestPartialPalletScan(OutboundRequestCase):
     def test_scan_check_counts_a_partial_pallet_as_scanned(self):
         """Le scan bloquant compte la palette entamée comme scannée.
 
-        Les deux points de contrôle sont exigés : chacun refuse sa confirmation
-        tant qu'une ligne reste à scanner. Une palette entamée et une palette
-        entière partent dans la même sortie.
+        Une palette entamée et une palette entière partent dans la même
+        sortie, validée sans autre confirmation que leur scan.
         """
         self.assertTrue(self.picking_type_out.wms_scan_required)
-        self.picking_type_out.wms_scan_point = "both"
         picking = self._outgoing_picking(
             [(self.product_lot, 20), (self.product_plain, 30)]
         )
@@ -347,8 +345,6 @@ class TestPartialPalletScan(OutboundRequestCase):
                 (package_30, package_30, 30),
             },
         )
-        picking.action_wms_confirm_scan_handler()
-        picking.action_wms_confirm_scan_receptionist()
         picking.button_validate()
         self.assertEqual(picking.state, "done")
         self._assert_rest(self.pallet_40, 20)

@@ -18,12 +18,6 @@
                         ou acceptés avec un motif.
                     </div>
                     <group>
-                        <group string="Points de contrôle">
-                            <field name="wms_scan_handler_user_id"/>
-                            <field name="wms_scan_handler_datetime"/>
-                            <field name="wms_scan_receptionist_user_id"/>
-                            <field name="wms_scan_receptionist_datetime"/>
-                        </group>
                         <group string="Écarts">
                             <field name="wms_open_discrepancy_count"/>
                             <field name="wms_accepted_discrepancy_count"/>
@@ -32,12 +26,6 @@
                     <button name="action_wms_loading_control" type="object"
                             string="Comparer à la demande client"
                             class="btn-primary" invisible="state == 'done'"/>
-                    <button name="action_wms_confirm_scan_handler" type="object"
-                            string="Confirmer le scan manutentionnaire"
-                            invisible="state == 'done' or wms_scan_handler_datetime"/>
-                    <button name="action_wms_confirm_scan_receptionist" type="object"
-                            string="Confirmer le scan réceptionniste"
-                            invisible="state == 'done' or wms_scan_receptionist_datetime"/>
                     <group string="Pallet Changes at Scan"
                            invisible="not wms_pallet_swap_line_ids">
                         <field name="wms_pallet_swap_line_ids" nolabel="1"

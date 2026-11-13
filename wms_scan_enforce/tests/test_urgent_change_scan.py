@@ -8,7 +8,6 @@ chargement, par ses écarts motivés.
 
 from datetime import date
 
-from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 from odoo.tests import tagged
@@ -122,11 +121,6 @@ class TestUrgentChangeAfterScan(OutboundRequestCase):
         )
         self.assertTrue(self.picking.wms_loading_discrepancy_ids)
         self.assertEqual(self._propose().state, "requested")
-
-    def test_a_confirmed_scan_point_refuses_the_change(self):
-        self.picking.wms_scan_handler_datetime = fields.Datetime.now()
-        with self.assertRaisesRegex(UserError, "loading control"):
-            self._propose()
 
     def test_a_scan_before_approval_refuses_the_approval(self):
         change = self._propose()

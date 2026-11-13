@@ -669,50 +669,44 @@ class TestWmsLoadingControl(OutboundRequestCase):
             request.action_cancel()
 
     # ------------------------------------------------------------------
-    # Les deux points de scan, paramétrables
+    # Le scan bloquant seul, sans point de contrôle (décision de Rachid du
+    # 12 novembre 2026)
     # ------------------------------------------------------------------
-    def test_scan_point_default_keeps_the_previous_behaviour(self):
-        self.assertEqual(self.picking_type_out.wms_scan_point, "handler")
-
-    def test_receptionist_scan_point_is_required_when_configured(self):
-        self.picking_type_out.write(
-            {"wms_scan_required": True, "wms_scan_point": "receptionist"}
-        )
+    def test_an_armed_exit_with_an_unscanned_line_is_refused(self):
+        """C4, I1 : la ligne non scannée refuse la validation, même message."""
+        self.picking_type_out.wms_scan_required = True
         _request, picking = self._prepared_picking([self._row("PA-082", 10)])
-        for move_line in picking.move_line_ids:
-            move_line.barcode_scanned = True
-            move_line.qty_picked = move_line.quantity_product_uom
+        self.assertTrue(picking._wms_exit_scan_required())
+        products = ", ".join(
+            picking._wms_leaving_lines().mapped("product_id.display_name")
+        )
         with self.assertRaises(UserError) as ctx:
-            self._validate(picking)
-        self.assertIn("réceptionniste", str(ctx.exception).lower())
-        picking.with_user(self.receptionist).action_wms_confirm_scan_receptionist()
-        self.assertEqual(picking.wms_scan_receptionist_user_id, self.receptionist)
+            picking.with_context(skip_backorder=True).button_validate()
+        self.assertEqual(
+            str(ctx.exception),
+            "Impossible de valider le bon de sortie '%s' : les lignes suivantes "
+            "n'ont pas été scannées : %s. Veuillez scanner tous les articles "
+            "avant de valider la sortie." % (picking.name, products),
+        )
+        self.assertNotEqual(picking.state, "done")
+
+    def test_a_scanned_armed_exit_validates_without_any_confirmation(self):
+        """Q1 : plus aucun point ni confirmation ; scanné, le bon part."""
+        self.assertNotIn("wms_scan_point", self.picking_type_out._fields)
+        for name in (
+            "wms_scan_handler_user_id",
+            "wms_scan_handler_datetime",
+            "wms_scan_receptionist_user_id",
+            "wms_scan_receptionist_datetime",
+            "action_wms_confirm_scan_handler",
+            "action_wms_confirm_scan_receptionist",
+            "_wms_confirm_scan_point",
+        ):
+            self.assertFalse(hasattr(self.env["stock.picking"], name), name)
+        self.picking_type_out.wms_scan_required = True
+        _request, picking = self._prepared_picking([self._row("PA-082", 10)])
         self._validate(picking)
         self.assertEqual(picking.state, "done")
-
-    def test_both_scan_points_require_both_confirmations(self):
-        self.picking_type_out.write(
-            {"wms_scan_required": True, "wms_scan_point": "both"}
-        )
-        _request, picking = self._prepared_picking([self._row("PA-082", 10)])
-        for move_line in picking.move_line_ids:
-            move_line.barcode_scanned = True
-            move_line.qty_picked = move_line.quantity_product_uom
-        picking.action_wms_confirm_scan_receptionist()
-        with self.assertRaises(UserError) as ctx:
-            self._validate(picking)
-        self.assertIn("manutentionnaire", str(ctx.exception).lower())
-        picking.action_wms_confirm_scan_handler()
-        self._validate(picking)
-        self.assertEqual(picking.state, "done")
-
-    def test_a_scan_point_cannot_be_confirmed_before_the_scan(self):
-        self.picking_type_out.write(
-            {"wms_scan_required": True, "wms_scan_point": "receptionist"}
-        )
-        _request, picking = self._prepared_picking([self._row("PA-082", 10)])
-        with self.assertRaises(UserError):
-            picking.action_wms_confirm_scan_receptionist()
 
     # ------------------------------------------------------------------
     # Le bouton « Comparer à la demande client »

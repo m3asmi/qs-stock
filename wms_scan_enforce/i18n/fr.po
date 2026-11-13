@@ -87,16 +87,6 @@ msgid "Only contacts of internal users, with no portal user, can receive the dig
 msgstr "Seuls les contacts d'utilisateurs internes, sans utilisateur du portail, peuvent recevoir le relevé des sorties bloquées faute de scan, qui liste les sorties de tous les clients : %s"
 
 #. module: wms_scan_enforce
-#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_scan_handler_datetime
-msgid "Wms Scan Handler Datetime"
-msgstr "Date/heure du scan manutentionnaire"
-
-#. module: wms_scan_enforce
-#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_scan_receptionist_datetime
-msgid "Wms Scan Receptionist Datetime"
-msgstr "Date/heure du scan réceptionniste"
-
-#. module: wms_scan_enforce
 #: model:ir.model,name:wms_scan_enforce.model_stock_picking_type
 msgid "Picking Type"
 msgstr "Type de transfert"

@@ -53,6 +53,12 @@ msgid "A pallet barcode must be unique — it is the field scanning relies on."
 msgstr "Le code-barres d'une palette doit être unique : c'est le champ sur lequel repose le scan."
 
 #. module: wms_pallet
+#. odoo-python
+#: code:addons/wms_pallet/models/wms_pallet.py:0
+msgid "A pallet's barcode is its reference: pallet %(pallet)s cannot be created with the barcode %(barcode)s."
+msgstr "Le code-barres d'une palette est sa référence : la palette %(pallet)s ne peut pas être créée avec le code-barres %(barcode)s."
+
+#. module: wms_pallet
 #: model:ir.model.constraint,message:wms_pallet.constraint_wms_pallet_carton_qty_positive
 msgid "A pallet must hold at least one carton."
 msgstr "Une palette doit contenir au moins un carton."

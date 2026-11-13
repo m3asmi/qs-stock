@@ -301,6 +301,21 @@ class WmsPallet(models.Model):
         if pallets.filtered("wms_quarantined"):
             pallets._check_quarantine_capability()
         pallets.filtered(lambda p: not p.barcode)._generate_pallet_barcode()
+        # Le code-barres est la référence (décision du 12/11/2026). Lu sur la
+        # palette créée, pas sur les valeurs reçues : un ``default_barcode`` du
+        # contexte s'ajoute dans ``BaseModel.create``, après elles. Refusé à la
+        # création seulement : une contrainte reprendrait les palettes anciennes
+        # dont le code diffère, et l'écriture est déjà figée.
+        relabelled = pallets.filtered(lambda p: p.barcode != p.name)
+        if relabelled:
+            raise ValidationError(
+                _(
+                    "A pallet's barcode is its reference: pallet %(pallet)s "
+                    "cannot be created with the barcode %(barcode)s.",
+                    pallet=relabelled[0].name,
+                    barcode=relabelled[0].barcode,
+                )
+            )
         return pallets
 
     @api.model

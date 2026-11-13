@@ -8,12 +8,23 @@ point than ``handler``, or a transfer carrying a confirmation, stops the
 upgrade with the counts, changing nothing: no audit trail is lost silently.
 Otherwise the five columns are dropped; Odoo removes their ``ir.model.fields``
 rows at the end of the upgrade, as for any field gone from the code.
+The tables still carrying a removed column are locked in EXCLUSIVE mode, which
+waits for the writers in flight and blocks every new write until the upgrade
+commits. The counts then run on a fresh cursor, whose snapshot is taken after
+the lock: the upgrade's own REPEATABLE READ snapshot predates it and would miss
+a confirmation committed just before the lock, which the drop would then lose.
 """
 
+import psycopg2.errors
 from psycopg2 import sql
 
 from odoo.exceptions import UserError
+from odoo.sql_db import db_connect
 from odoo.tools.sql import column_exists
+
+# A fresh count that waits this long is blocked by a lock of the upgrade
+# itself: stop the upgrade instead of waiting for ever.
+FRESH_LOCK_TIMEOUT = "60s"
 
 TYPE_COLUMNS = ("wms_scan_point",)
 PICKING_COLUMNS = (
@@ -52,13 +63,56 @@ def _picking_count(cr, present):
     return cr.fetchone()[0]
 
 
+def _fresh_cursor(cr):
+    """A cursor on a new transaction of the same database (primary, never a
+    replica), so that its snapshot is taken at its first query."""
+    return db_connect(cr.dbname).cursor()
+
+
+def _fresh_counts(cr, type_present, picking_present):
+    fresh = _fresh_cursor(cr)
+    try:
+        fresh.execute("SET TRANSACTION READ ONLY")
+        fresh.execute(
+            sql.SQL("SET LOCAL lock_timeout = {}").format(
+                sql.Literal(FRESH_LOCK_TIMEOUT)
+            )
+        )
+        return (
+            _type_count(fresh, type_present),
+            _picking_count(fresh, picking_present),
+        )
+    except psycopg2.errors.LockNotAvailable as error:
+        raise UserError(
+            "wms_scan_enforce 20.0.3.0.0: the scan control point values could "
+            "not be counted: a lock held by the upgrade itself blocks the count. "
+            "Nothing was changed."
+        ) from error
+    finally:
+        fresh.close()
+
+
 def migrate(cr, version):
     if not version:
         return
     type_present = _present(cr, "stock_picking_type", TYPE_COLUMNS)
     picking_present = _present(cr, "stock_picking", PICKING_COLUMNS)
-    types = _type_count(cr, type_present)
-    pickings = _picking_count(cr, picking_present)
+    tables = [
+        table
+        for table, present in (
+            ("stock_picking_type", type_present),
+            ("stock_picking", picking_present),
+        )
+        if present
+    ]
+    if not tables:
+        return
+    cr.execute(
+        sql.SQL("LOCK TABLE {} IN EXCLUSIVE MODE").format(
+            sql.SQL(", ").join(sql.Identifier(table) for table in tables)
+        )
+    )
+    types, pickings = _fresh_counts(cr, type_present, picking_present)
     if types or pickings:
         raise UserError(
             f"wms_scan_enforce 20.0.3.0.0: {types} operation type(s) with a scan "

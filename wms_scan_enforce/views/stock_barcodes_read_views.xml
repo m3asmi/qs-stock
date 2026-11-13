@@ -96,6 +96,13 @@
                     </div>
                 </div>
             </xpath>
+            <!-- Tâche 559 : un refus passe la bande au rouge comme sur l'écran
+                 d'un bon (repère de la tâche 542, règle hors écran dense dans
+                 scan_screen.scss) ; rien d'autre ne change sur cet écran. -->
+            <xpath expr="//div[hasclass('barcode-info')]/field[@name='message']" position="after">
+                <span class="d-none wms_scan_band_refusal"
+                      invisible="message_type not in ('more_match', 'not_found')"/>
+            </xpath>
         </field>
     </record>
 

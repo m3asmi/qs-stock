@@ -631,8 +631,45 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # En saisie manuelle, ``onchange_package_id`` passe aussi par ici avec
         # le nom tapé : ce n'est pas un scan.
         if res and not self.manual_entry:
+            self._wms_go_to_pallet_card()
             self._wms_set_scan_evidence({"wms_scanned_package_id": self.package_id.id})
         return res
+
+    def _wms_go_to_pallet_card(self):
+        """Sur une sortie guidée sous scan bloquant, la palette lue que réserve
+        une autre carte à faire du bon fait passer l'écran sur cette carte, au
+        lieu du refus « Wrong product » de la carte courante (tâche 532).
+
+        Le passage est celui d'OCA quand l'écran change de carte en gardant ce
+        qui est lu (``_refresh_todo_records_keep_screen``) : la carte remplit
+        l'écran, puis la lecture de la palette y revient. La confirmation
+        contrôle ensuite tout ce qu'elle contrôlait."""
+        # Hors du mode guidé, l'écran ne passe pas du tout par ce changement :
+        # ``determine_todo_action`` d'OCA (lignes 265-266) n'y ferait rien, mais
+        # ``action_show_step`` y remettrait l'étape à zéro. Une palette à
+        # plusieurs articles ne pose aucun article, et aucune carte n'a
+        # l'article vide.
+        if (
+            self.option_group_id.barcode_guided_mode != "guided"
+            or not self.package_id
+            or self.product_id == self.guided_product_id
+            or not any(
+                picking._wms_exit_scan_required()
+                for picking in self._wms_exit_pickings()
+            )
+        ):
+            return
+        card = (self.todo_line_ids - self.todo_line_id).filtered(
+            lambda todo: todo._origin.state == "pending"
+            and todo.product_id == self.product_id
+            and self.package_id in todo.line_ids.package_id
+        )[:1]
+        if not card:
+            return
+        screen_vals = {name: self[name] for name in self._get_screen_fields_to_keep()}
+        self.determine_todo_action(card)
+        self.update(screen_vals)
+        self.action_show_step()
 
     def process_barcode_result_package_id(self):
         package = self._wms_pallet_barcode_package()

@@ -31,3 +31,4 @@ from . import test_scan_refusal_tap
 from . import test_reception_control_chain
 from . import test_scanner_unavailable
 from . import test_exit_scan_condition_pin
+from . import test_guided_exit_follow_card

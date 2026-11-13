@@ -138,21 +138,6 @@ class StockPicking(models.Model):
         string="Écarts acceptés",
         compute="_compute_wms_discrepancy_counts",
     )
-    # Les deux stratégies de contrôle, horodatées et nominatives.
-    wms_scan_handler_user_id = fields.Many2one(
-        comodel_name="res.users",
-        string="Scan manutentionnaire",
-        readonly=True,
-        copy=False,
-    )
-    wms_scan_handler_datetime = fields.Datetime(readonly=True, copy=False)
-    wms_scan_receptionist_user_id = fields.Many2one(
-        comodel_name="res.users",
-        string="Scan réceptionniste",
-        readonly=True,
-        copy=False,
-    )
-    wms_scan_receptionist_datetime = fields.Datetime(readonly=True, copy=False)
     # Le premier scan d'une ligne, gardé même si la ligne disparaît ensuite :
     # c'est lui qui ferme la modification urgente de la demande.
     wms_first_scan_datetime = fields.Datetime(
@@ -452,13 +437,9 @@ class StockPicking(models.Model):
         )
 
     def _wms_check_scan_points(self):
-        """Le scan bloquant, et les deux points de contrôle.
-
-        Inchangé par défaut : le point « manutentionnaire » est celui que ce
-        module appliquait déjà — les lignes doivent être scan-confirmées, sans
-        confirmation supplémentaire. C'est ce qui garantit qu'aucun module
-        frère ne voit son picking de test bloqué par cette tâche (précédent
-        TASK-068).
+        """Le scan bloquant de la sortie : chaque ligne qui part est scannée,
+        sans autre confirmation (le point de contrôle manutentionnaire ou
+        réceptionniste est retiré, décision de Rachid du 12 novembre 2026).
         """
         self.ensure_one()
         # Le rangement (interne, ou réception en une étape) est jugé plus
@@ -467,7 +448,6 @@ class StockPicking(models.Model):
         # sur un type armé.
         if not self._wms_exit_scan_required():
             return
-        picking_type = self.picking_type_id
         unscanned = self._wms_leaving_lines().filtered(
             lambda line: line._wms_scan_pending(self)
         )
@@ -481,27 +461,6 @@ class StockPicking(models.Model):
                     products=", ".join(
                         unscanned.mapped("product_id.display_name")
                     ),
-                )
-            )
-        scan_point = picking_type.wms_scan_point
-        if scan_point == "both" and not self.wms_scan_handler_datetime:
-            raise UserError(
-                _(
-                    "Le type d'opération exige les deux points de "
-                    "contrôle : le scan du manutentionnaire, une fois la "
-                    "palette identifiée, n'a pas été confirmé sur %s.",
-                    self.name,
-                )
-            )
-        if scan_point in ("receptionist", "both") and not (
-            self.wms_scan_receptionist_datetime
-        ):
-            raise UserError(
-                _(
-                    "Le type d'opération exige le scan du réceptionniste à la "
-                    "sortie, avant chargement : il n'a pas été confirmé "
-                    "sur %s.",
-                    self.name,
                 )
             )
 
@@ -789,9 +748,8 @@ class StockPicking(models.Model):
         sauf, pour qui n'est pas responsable de stock, quand une palette annoncée
         du même article est comptée en deçà du listing
         (``_wms_short_announced_pallets``) : la validation sans son scan est
-        alors refusée en nommant l'article et la palette annoncée. Les points
-        de contrôle manutentionnaire et réceptionniste ne concernent
-        que la sortie. Hors société logistique 3PL, rien n'est exigé.
+        alors refusée en nommant l'article et la palette annoncée. Hors
+        société logistique 3PL, rien n'est exigé.
         """
         if not self.picking_type_id.wms_scan_required or not self.company_id.wms_3pl:
             return
@@ -963,10 +921,9 @@ class StockPicking(models.Model):
         return request
 
     def _wms_preparation_started(self):
-        """Une palette scannée, même depuis retirée, ou un point de contrôle
-        confirmé : le chargement a commencé. La modification urgente de la
-        demande est alors refusée, l'écart se traite au contrôle au chargement
-        (décision du 9 octobre 2026)."""
+        """Une palette scannée, même depuis retirée : le chargement a commencé.
+        La modification urgente de la demande est alors refusée, l'écart se
+        traite au contrôle au chargement (décision du 9 octobre 2026)."""
         self.ensure_one()
         return (
             super()._wms_preparation_started()
@@ -975,8 +932,6 @@ class StockPicking(models.Model):
                 line.barcode_scanned or line.barcode_scan_state == "done_forced"
                 for line in self.move_line_ids
             )
-            or bool(self.wms_scan_handler_datetime)
-            or bool(self.wms_scan_receptionist_datetime)
         )
 
     def _wms_refresh_loading_discrepancies(self):
@@ -1332,58 +1287,6 @@ class StockPicking(models.Model):
         if value.is_integer():
             return str(int(value))
         return ("%.2f" % value).rstrip("0").rstrip(".")
-
-    # ------------------------------------------------------------------
-    # Confirmation des deux points de contrôle
-    # ------------------------------------------------------------------
-    def action_wms_confirm_scan_handler(self):
-        return self._wms_confirm_scan_point("handler")
-
-    def action_wms_confirm_scan_receptionist(self):
-        return self._wms_confirm_scan_point("receptionist")
-
-    def _wms_confirm_scan_point(self, point):
-        """Horodater un point de contrôle, une fois le scan réellement fait.
-
-        Confirmer un point sans avoir scanné en ferait une case à cocher :
-        la règle décrit deux scans, pas deux signatures.
-        """
-        labels = {
-            "handler": _("du manutentionnaire, une fois la palette identifiée"),
-            "receptionist": _("du réceptionniste, à la sortie avant chargement"),
-        }
-        for picking in self:
-            pending = picking._wms_leaving_lines().filtered(
-                lambda line: line._wms_scan_pending(picking)
-            )
-            if pending or not picking.move_line_ids:
-                raise UserError(
-                    _(
-                        "Le scan %(point)s ne peut pas être confirmé sur "
-                        "%(picking)s : toutes les lignes ne sont pas scannées.",
-                        point=labels[point],
-                        picking=picking.name,
-                    )
-                )
-            now = fields.Datetime.now()
-            if point == "handler":
-                vals = {
-                    "wms_scan_handler_user_id": self.env.uid,
-                    "wms_scan_handler_datetime": now,
-                }
-            else:
-                vals = {
-                    "wms_scan_receptionist_user_id": self.env.uid,
-                    "wms_scan_receptionist_datetime": now,
-                }
-            picking.write(vals)
-            _logger.info(
-                "scan point %s confirmed on %s by %s",
-                point,
-                picking.name,
-                self.env.user.login,
-            )
-        return True
 
     # ------------------------------------------------------------------
     # Écran de contrôle et répercussion sur le BL

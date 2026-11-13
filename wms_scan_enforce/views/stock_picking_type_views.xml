@@ -13,12 +13,6 @@
             -->
             <xpath expr="//field[@name='create_backorder']" position="after">
                 <field name="wms_scan_required"/>
-                <!-- Les deux stratégies de contrôle, paramétrables par
-                     type d'opération. Sans effet tant que le scan bloquant
-                     est désactivé — d'où l'invisible plutôt qu'un champ
-                     toujours affiché, qui suggérerait un contrôle inexistant.
-                     Ils ne valent qu'à la sortie, pas au rangement. -->
-                <field name="wms_scan_point" invisible="not wms_scan_required or code != 'outgoing'"/>
             </xpath>
         </field>
     </record>

@@ -50,27 +50,6 @@ class StockPickingType(models.Model):
         ),
     )
 
-    wms_scan_point = fields.Selection(
-        selection=[
-            ("handler", "Manutentionnaire — une fois la palette identifiée"),
-            ("receptionist", "Réceptionniste — à la sortie, avant chargement"),
-            ("both", "Les deux points de contrôle"),
-        ],
-        string="Point de contrôle du scan",
-        default="handler",
-        required=True,
-        help=(
-            "Les deux stratégies de contrôle du scan. "
-            "« Manutentionnaire » est le régime historique — les lignes "
-            "doivent être scannées, sans confirmation supplémentaire. "
-            "« Réceptionniste » exige en plus une confirmation explicite du "
-            "point de sortie avant chargement. « Les deux » exige les deux "
-            "confirmations, chacune horodatée et nominative. "
-            "Sans effet tant que « Scan bloquant » est désactivé, et sur "
-            "un type qui n'est pas de sortie."
-        ),
-    )
-
     wms_barcode_ready_list = fields.Boolean(
         string="Code-barres : liste des opérations prêtes",
         compute="_compute_wms_barcode_ready_list",

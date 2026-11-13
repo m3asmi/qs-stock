@@ -160,6 +160,25 @@ class TestPutawayReminderSound(ReceptionListingCase):
         self.assertEqual(sounds, ["ko"])
 
     def test_a_pallet_stored_where_its_sheet_retains_rings_a_success(self):
-        screen, sounds = self._confirm_at(self.bin)
+        """The location the sheet retains, scanned on the sheet's quantity,
+        saves the line (decision of 12 November 2026): the read and the save
+        ring one bell."""
+        picking, pallet = self._controlled_reception()
+        action = picking.with_user(self.picker).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+        for barcode in (pallet.package_id.name, self.product_a.barcode, "L-542-1"):
+            self._read(screen, barcode)
+        self.assertEqual(screen.product_qty, 60, screen.message)
+        with record_sounds(self.env) as sounds:
+            self._read(screen, self.bin.barcode)
+        self.assertEqual(
+            picking.move_line_ids.filtered("barcode_scanned").wms_scan_location_dest_id,
+            self.bin,
+            screen.message,
+        )
         self.assertNotIn("control sheet retains", screen.message or "")
         self.assertEqual(sounds, ["ok"])

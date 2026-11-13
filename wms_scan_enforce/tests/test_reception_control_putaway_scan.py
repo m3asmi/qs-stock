@@ -170,7 +170,11 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         ``product`` : l'article lu, A par défaut ; ``lot`` : le lot lu, aucun
         pour un article sans suivi. ``force`` : la palette dépasse la demande
         de la réception (palette en plus, réception sans listing) ; l'écran
-        le signale et l'opérateur touche « Forcer » (``action_force_done``)."""
+        le signale et l'opérateur touche « Forcer » (``action_force_done``).
+
+        Une ``qty`` autre que la proposée est tapée avant l'emplacement ;
+        l'emplacement retenu scanné sur la quantité proposée enregistre la
+        ligne sans « Enregistrer » (``_wms_proposal_saved_at_scan``)."""
         product = product or self.product_a
         action = picking.with_user(self.picker).action_barcode_scan()
         screen = (
@@ -178,29 +182,32 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
             .with_user(self.picker)
             .browse(action["res_id"])
         )
-        for barcode in (
-            code or pallet.package_id.name,
-            product.barcode,
-            lot,
-            location.barcode,
-        ):
+        for barcode in (code or pallet.package_id.name, product.barcode, lot):
             if barcode:
                 self._read(screen, barcode)
-        self.assertEqual(
-            (screen.result_package_id, screen.product_id, screen.location_dest_id),
-            (pallet.package_id, product, location),
-            screen.message,
-        )
-        screen.product_qty = qty
-        if not accepted:
-            self.assertFalse(screen.action_confirm(), screen.message)
-            return screen
-        if force:
-            self.assertFalse(screen.action_confirm(), "attendu : au-delà de la demande")
-            self.assertTrue(screen.visible_force_done, screen.message)
-            self.assertTrue(screen.action_force_done(), screen.message)
-        else:
-            self.assertTrue(screen.action_confirm(), screen.message)
+        if screen.product_qty != qty:
+            screen.product_qty = qty
+        if location.barcode:
+            self._read(screen, location.barcode)
+        # Sans palette à l'écran, le scan de l'emplacement a enregistré.
+        if not (accepted and not force and not screen.result_package_id):
+            self.assertEqual(
+                (screen.result_package_id, screen.product_id, screen.location_dest_id),
+                (pallet.package_id, product, location),
+                screen.message,
+            )
+            screen.product_qty = qty
+            if not accepted:
+                self.assertFalse(screen.action_confirm(), screen.message)
+                return screen
+            if force:
+                self.assertFalse(
+                    screen.action_confirm(), "attendu : au-delà de la demande"
+                )
+                self.assertTrue(screen.visible_force_done, screen.message)
+                self.assertTrue(screen.action_force_done(), screen.message)
+            else:
+                self.assertTrue(screen.action_confirm(), screen.message)
         # Les lignes de cette palette : une autre palette peut avoir été
         # scannée au même emplacement.
         scanned = picking.move_line_ids.filtered(
@@ -557,7 +564,8 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
 
     def test_the_controlled_quantity_is_proposed(self):
         """Palette, article et lot lus : la quantité de la fiche est proposée,
-        celle que la validation écrira ; la confirmer la range."""
+        celle que la validation écrira ; l'emplacement retenu scanné la range
+        sans la changer."""
         picking, pallet = self._announced_reception()
         control = self._control(picking, self.bin)
         control.line_ids.quantity = 55
@@ -565,8 +573,6 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self._read_pallet(screen, pallet)
         self.assertEqual(screen.product_qty, 55, "la quantité de la fiche")
         self._read(screen, self.bin.barcode)
-        self.assertEqual(screen.product_qty, 55, "l'emplacement lu ne la change pas")
-        self.assertTrue(screen.action_confirm(), screen.message)
         line = picking.move_line_ids.filtered("wms_scan_location_dest_id")
         self.assertEqual(
             (line.wms_scan_package_id, line.lot_id.name, line.qty_picked),
@@ -695,8 +701,9 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         for barcode in (pallet.package_id.name, self.product_a.barcode, "L-PUT-1"):
             self._read(screen, barcode)
         self.assertEqual(screen.product_qty, 30, screen.message)
+        # L'emplacement retenu, sur la quantité de la fiche : enregistré.
         self._read(screen, self.bin.barcode)
-        self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertTrue(picking.move_line_ids.filtered("barcode_scanned"), screen.message)
         screen = self._screen(picking)
         for barcode in (pallet.package_id.name, self.product_a.barcode, "L-PUT-2"):
             self._read(screen, barcode)
@@ -746,17 +753,15 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self.assertFalse(screen.wms_scanned_location_dest_id)
 
     def test_a_filled_pallet_scanned_at_its_location_validates(self):
-        """La palette lue puis l'emplacement scanné : « Enregistrer » prouve
-        la ligne, et la validation passe comme avant, à la quantité de la
-        fiche."""
+        """La palette lue puis l'emplacement retenu scanné : le scan
+        enregistre et prouve la ligne (décision du 12 novembre 2026), et la
+        validation passe comme avant, à la quantité de la fiche."""
         picking, pallet = self._announced_reception()
         control = self._control(picking, self.bin)
         control.line_ids.quantity = 55
         screen = self._screen(picking)
         self._read(screen, pallet.package_id.name)
         self._read(screen, self.bin.barcode)
-        self.assertEqual(screen.location_dest_id, self.bin, screen.message)
-        self.assertTrue(screen.action_confirm(), screen.message)
         line = picking.move_line_ids.filtered("wms_scan_location_dest_id")
         self.assertEqual(
             (
@@ -833,8 +838,11 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
             self.assertEqual(self._screen_state(screen), before, screen.message)
         self.assertEqual(sounds, [], "aucun son, ni d'erreur ni de succès")
         self._read(screen, self.bin.barcode)
-        self.assertEqual(screen.location_dest_id, self.bin, screen.message)
-        self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertEqual(
+            picking.move_line_ids.filtered("barcode_scanned").qty_picked,
+            55,
+            screen.message,
+        )
 
     def test_another_article_code_on_a_filled_pallet_is_still_refused(self):
         """Un autre article que celui de la palette remplie : refusé comme
@@ -905,6 +913,198 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
             (screen.product_id, screen.lot_id.name),
             (self.product_a, "L-PUT-1"),
         )
+
+    # ------------------------------------------------------------------
+    # L'emplacement retenu ou proposé, scanné sur la quantité de la fiche,
+    # enregistre la ligne (décision de Rachid du 12 novembre 2026)
+    # ------------------------------------------------------------------
+    def _scanned_lines(self, picking):
+        return picking.move_line_ids.filtered("barcode_scanned")
+
+    def _assert_saved_by_the_scan(self, picking, pallet, location, qty, screen):
+        line = self._scanned_lines(picking)
+        self.assertEqual(
+            (
+                line.wms_scan_package_id,
+                line.wms_scan_location_dest_id,
+                line.location_dest_id,
+                line.lot_id.name,
+                line.qty_picked,
+            ),
+            (pallet.package_id, location, location, "L-PUT-1", qty),
+            screen.message,
+        )
+        # L'écran attend la palette suivante.
+        self.assertFalse(screen.result_package_id)
+        self.assertFalse(screen.product_id)
+        self.assertFalse(screen.wms_scanned_package_id)
+        self.assertFalse(screen.wms_scanned_location_dest_id)
+        self.assertEqual(screen.step, self._step_of(screen, "result_package_id"))
+
+    def _assert_waits_for_save(self, picking, pallet, location, screen):
+        self.assertFalse(self._scanned_lines(picking), "rien n'est enregistré")
+        self.assertEqual(
+            (screen.result_package_id, screen.location_dest_id),
+            (pallet.package_id, location),
+            screen.message,
+        )
+
+    def test_the_retained_location_scanned_saves_the_proposed_quantity(self):
+        """La palette lue remplit sa ligne de fiche (55) ; l'emplacement que
+        la fiche retient scanné l'enregistre sans « Enregistrer », la preuve
+        posée, avec un seul son ; la validation passe."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        control.line_ids.quantity = 55
+        screen = self._screen(picking)
+        self._read(screen, pallet.package_id.name)
+        self.assertEqual(screen.product_qty, 55, screen.message)
+        with self._record_sounds() as sounds:
+            self._read(screen, self.bin.barcode)
+        self._assert_saved_by_the_scan(picking, pallet, self.bin, 55, screen)
+        self.assertEqual(sounds, ["ok"])
+        self.assertIs(self._validate(picking, self.picker), True)
+        self.assertEqual(pallet.package_id.location_id, self.bin)
+
+    def test_the_article_and_lot_read_after_the_pallet_still_save_at_scan(self):
+        """Le guide fait lire l'article et le lot après la palette : la
+        quantité reste celle de la fiche, l'emplacement retenu enregistre."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        control.line_ids.quantity = 55
+        screen = self._screen(picking)
+        self._read_pallet(screen, pallet)
+        self._read(screen, self.bin.barcode)
+        self._assert_saved_by_the_scan(picking, pallet, self.bin, 55, screen)
+
+    def test_another_location_scanned_waits_for_save(self):
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        control.line_ids.quantity = 55
+        screen = self._screen(picking)
+        self._read(screen, pallet.package_id.name)
+        self._read(screen, self.other_bin.barcode)
+        self._assert_waits_for_save(picking, pallet, self.other_bin, screen)
+        self.assertEqual(screen.message_type, "info", screen.message)
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertEqual(
+            self._scanned_lines(picking).wms_scan_location_dest_id, self.other_bin
+        )
+
+    def test_a_changed_quantity_waits_for_save(self):
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        control.line_ids.quantity = 55
+        screen = self._screen(picking)
+        self._read(screen, pallet.package_id.name)
+        # Tapée à l'écran : le client l'écrit avant d'envoyer le scan suivant.
+        screen.product_qty = 50
+        self._read(screen, self.bin.barcode)
+        self._assert_waits_for_save(picking, pallet, self.bin, screen)
+        self.assertEqual(screen.product_qty, 50)
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertEqual(self._scanned_lines(picking).qty_picked, 50)
+
+    def test_a_location_entered_by_hand_is_never_saved_at_scan(self):
+        """Saisie manuelle : l'emplacement tapé dans le champ du code, choisi
+        dans la liste ou repris de la proposition n'enregistre rien."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        control.line_ids.quantity = 55
+        screen = self._screen(picking)
+        self._read(screen, pallet.package_id.name)
+        screen.manual_entry = True
+        self._read(screen, self.bin.barcode)
+        self._assert_waits_for_save(picking, pallet, self.bin, screen)
+        screen.location_dest_id = self.other_bin
+        screen.location_dest_id = self.bin
+        self._assert_waits_for_save(picking, pallet, self.bin, screen)
+        screen.manual_entry = False
+        if hasattr(type(screen), "action_wms_use_suggestion"):
+            screen.location_dest_id = self.other_bin
+            self.assertEqual(screen.wms_suggested_location_id, self.bin)
+            screen.action_wms_use_suggestion()
+            self._assert_waits_for_save(picking, pallet, self.bin, screen)
+        self.assertTrue(screen.action_confirm(), screen.message)
+
+    def test_the_engine_proposed_location_scanned_saves(self):
+        """Sans emplacement retenu par la fiche, l'emplacement que propose
+        ``wms_scan_suggestion`` scanné enregistre ; un autre attend."""
+        screen_class = type(self.env["wiz.stock.barcodes.read.picking"])
+        if not hasattr(screen_class, "action_wms_use_suggestion"):
+            self.skipTest("wms_scan_suggestion n'est pas installé")
+        engine_class = type(self.env["wms.location.engine"])
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, None)
+        control.line_ids.quantity = 55
+        with patch.object(
+            engine_class,
+            "suggest_location_with_reason",
+            return_value=(self.other_bin, "proposée"),
+        ):
+            screen = self._screen(picking)
+            self._read(screen, pallet.package_id.name)
+            self._read(screen, self.bin.barcode)
+            self._assert_waits_for_save(picking, pallet, self.bin, screen)
+            self._read(screen, self.other_bin.barcode)
+        self._assert_saved_by_the_scan(picking, pallet, self.other_bin, 55, screen)
+
+    def test_a_save_at_scan_refused_by_its_level_sounds_as_save(self):
+        """La position retenue d'un niveau du plan, devenue inaccessible :
+        l'enregistrement du scan refuse comme « Enregistrer », une seule
+        erreur, et rien n'est enregistré."""
+        screen_class = type(self.env["wiz.stock.barcodes.read.picking"])
+        if not hasattr(screen_class, "action_wms_use_suggestion"):
+            self.skipTest("wms_scan_suggestion n'est pas installé")
+        Location = self.env["stock.location"]
+        chamber = Location.create(
+            {
+                "name": "Chambre 547",
+                "usage": "internal",
+                "location_id": self.env.ref("stock.stock_location_stock").id,
+                "is_zone": True,
+                "wms_is_chamber": True,
+                "wms_chamber_code": "QA",
+                "wms_chamber_type": "storage",
+                "wms_wall_position": 4,
+            }
+        )
+        self.env["wms.location.generator"].create(
+            {
+                "chamber_id": chamber.id,
+                "rack_start": 1,
+                "rack_count": 1,
+                "level_count": 1,
+                "depth_to": 3,
+                "storage_category_id": self.env["stock.storage.category"]
+                .create({"name": "Niveau 547", "allow_new_product": "mixed"})
+                .id,
+            }
+        )._wms_generate()
+        p01, _p02, p03 = Location._wms_level_bins("QA-R01-E1").sorted(
+            "wms_depth_position"
+        )
+        p03.barcode = "LOC-547-P03"
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, p03)
+        control.line_ids.quantity = 55
+        screen = self._screen(picking)
+        self._read(screen, pallet.package_id.name)
+        # L'allée bouchée devant la position retenue.
+        self.env["stock.quant"]._update_available_quantity(
+            self.product_a, p01, 1.0, owner_id=picking.owner_id
+        )
+        with self._record_sounds() as sounds:
+            self._read(screen, p03.barcode)
+        self.assertFalse(self._scanned_lines(picking), screen.message)
+        self.assertEqual(screen.message_type, "more_match", screen.message)
+        self.assertIn("QA-R01-E1", screen.message)
+        self.assertEqual(sounds, ["ko"])
+        refusal = screen.message
+        with self._record_sounds() as saved:
+            self.assertFalse(screen.action_confirm(), screen.message)
+        self.assertEqual((screen.message, saved), (refusal, ["ko"]), "comme Save")
+        self.assertFalse(self._scanned_lines(picking))
 
     def test_announced_pallet_with_cleared_package_is_not_exempt(self):
         """Une palette annoncée reste à scanner, même privée de son colis.

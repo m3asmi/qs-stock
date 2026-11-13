@@ -152,15 +152,19 @@ class TestScanRequestValidation(ReceptionListingCase):
 
     def _scan(self, picking, pallet, location, lot, qty=60, force=False):
         """``force`` : la palette dépasse la demande (réception sans listing),
-        l'opérateur touche « Forcer »."""
+        l'opérateur touche « Forcer ». Une ``qty`` autre que la proposée est
+        tapée avant l'emplacement ; l'emplacement retenu scanné sur la quantité
+        proposée enregistre la ligne sans « Enregistrer »."""
         screen = self._screen(picking)
-        for barcode in (
-            pallet.package_id.name,
-            self.product_a.barcode,
-            lot,
-            location.barcode,
-        ):
+        for barcode in (pallet.package_id.name, self.product_a.barcode, lot):
             self._read(screen, barcode)
+        if screen.product_qty != qty:
+            screen.product_qty = qty
+        self._read(screen, location.barcode)
+        if not force and not screen.result_package_id:
+            # Enregistrée par le scan de l'emplacement (décision du
+            # 12 novembre 2026).
+            return screen
         screen.product_qty = qty
         if force:
             self.assertFalse(screen.action_confirm(), "attendu : au-delà de la demande")

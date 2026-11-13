@@ -68,7 +68,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         package = self.package_id
         # Lus en premier : deux déplacements simultanés de la palette ne
         # passent pas tous deux le contrôle de sa réservation.
-        package.quant_ids.lock_for_update()
+        package.contained_quant_ids.lock_for_update()
         refusal = self._wms_pallet_move_refusal(package)
         if refusal:
             return self._wms_refuse_pallet_move(refusal)
@@ -82,17 +82,51 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         location = self.location_dest_id
         self.action_clean_values()
         self.action_show_step()
-        self._set_messagge_info(
-            "success",
-            _(
-                "Pallet %(pallet)s moved to %(location)s (%(transfer)s).",
-                pallet=package.name,
-                location=location.display_name,
-                transfer=picking.name,
-            ),
+        moved = _(
+            "Pallet %(pallet)s moved to %(location)s (%(transfer)s).",
+            pallet=package.name,
+            location=location.display_name,
+            transfer=picking.name,
         )
+        self._set_messagge_info("success", moved)
+        if not self.barcode:
+            # Sans code lu, ``stock_barcodes`` notifie le succès sans l'écrire
+            # sur l'écran : il y est écrit, pour que l'avertissement de
+            # capacité le suive au lieu de prendre sa place.
+            self.message = moved
         self.play_sounds(True)
         return True
+
+    def _set_messagge_info(self, message_type, message):
+        # Après un déplacement, ``wms_scan_suggestion`` pose son avertissement
+        # de capacité (``_wms_show_destination_warning``, page d'information)
+        # par-dessus le message qui nomme le transfert : l'avertissement le
+        # suit au lieu de le remplacer. L'écran vidé (aucune palette) et le
+        # message de succès distinguent ce moment d'un scan réussi, qui garde
+        # sa palette à l'écran.
+        if (
+            message_type == "info_page"
+            and len(self) == 1
+            and self.wms_pallet_move
+            and self.message_type == "success"
+            and not self.package_id
+            and self.message
+        ):
+            self.message = f"{self.message} {message}"
+            return
+        return super()._set_messagge_info(message_type, message)
+
+    def action_show_step(self):
+        # L'invite de l'étape remplace le message du déplacement : passé ce
+        # moment, la page d'information n'est plus un avertissement qui le suit.
+        if (
+            len(self) == 1
+            and self.wms_pallet_move
+            and self.message_type == "success"
+            and not self.package_id
+        ):
+            self.message_type = "info"
+        return super().action_show_step()
 
     def _wms_refuse_pallet_move(self, message):
         self._set_messagge_info("more_match", message)
@@ -100,10 +134,11 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         return False
 
     def _wms_pallet_move_quants(self, package):
-        """Ce que le transfert déplace : chaque quant non nul de la palette,
-        comme « Ajouter des colis entiers »
-        (``stock.picking._prepare_entire_pack_move_line_vals``)."""
-        return package.quant_ids.filtered("quantity")
+        """Ce que le transfert déplace : chaque quant non nul de la palette
+        et des colis qu'elle contient, comme « Ajouter des colis entiers »
+        (``stock.picking.action_add_entire_packs`` prend les colis
+        ``child_of`` la palette)."""
+        return package.contained_quant_ids.filtered("quantity")
 
     def _wms_pallet_move_refusal(self, package):
         """Pourquoi la palette de l'écran ne peut pas aller à sa destination,
@@ -114,9 +149,20 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # cache à l'utilisateur la part de la palette rangée dans une autre
         # société, que le transfert laisserait derrière lui. Rien n'est écrit
         # ni montré de cette lecture.
+        # Une recherche, pas ``contained_quant_ids`` : ce champ calculé garde
+        # en cache la valeur lue par l'utilisateur, sans la part cachée.
         foreign = (
-            package.sudo().quant_ids.filtered("quantity").company_id
-            - self.env.companies
+            self.env["stock.quant"]
+            .sudo()
+            .search_count(
+                [
+                    ("package_id", "child_of", package.ids),
+                    ("quantity", "!=", 0),
+                    ("company_id", "!=", False),
+                    ("company_id", "not in", self.env.companies.ids),
+                ],
+                limit=1,
+            )
         )
         if foreign or (
             package.company_id and package.company_id not in self.env.companies
@@ -176,7 +222,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             self.env["stock.move.line"]
             .search(
                 [
-                    ("package_id", "=", package.id),
+                    ("package_id", "in", quants.package_id.ids),
                     ("state", "not in", ("done", "cancel")),
                 ]
             )
@@ -241,11 +287,14 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         self._wms_record_putaway_scan(picking.move_line_ids)
         result = picking.button_validate()
         if result is not True or picking.state != "done":
+            # Levée dans le point de sauvegarde : le transfert est annulé,
+            # comme à tout refus ; le message n'en nomme donc aucun.
             raise UserError(
                 _(
-                    "Transfer %(transfer)s asks for a confirmation the scan screen "
-                    "cannot give: validate it from the transfer form.",
-                    transfer=picking.name,
+                    "Pallet %(pallet)s was not moved: the move asks for a "
+                    "confirmation the scan screen cannot give. Make it as an "
+                    "internal transfer from the desk.",
+                    pallet=package.name,
                 )
             )
         return picking

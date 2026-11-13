@@ -116,6 +116,27 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             return
         return super()._set_messagge_info(message_type, message)
 
+    def action_clean_values(self):
+        # ``stock_barcodes`` ne vide que les champs de ses options « Clean
+        # after done » : ici la palette et la destination. Ce que la lecture
+        # de la palette a posé (``set_info_from_quants``) restait à l'écran
+        # après le déplacement (recette du 13 novembre 2026) : vidé avant
+        # l'étape, que ``super`` recalcule sur l'écran vide. Le message n'est
+        # pas touché.
+        if len(self) == 1 and self.wms_pallet_move:
+            names = [
+                "product_id",
+                "product_uom_id",
+                "lot_id",
+                "location_id",
+                "owner_id",
+                "package_id",
+            ]
+            if not self.keep_result_package:
+                names.append("result_package_id")
+            self.update(dict.fromkeys(names, False))
+        return super().action_clean_values()
+
     def action_show_step(self):
         # L'invite de l'étape remplace le message du déplacement : passé ce
         # moment, la page d'information n'est plus un avertissement qui le suit.

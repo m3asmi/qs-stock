@@ -719,6 +719,107 @@ class TestPalletMoveScan(TransactionCase):
         self.assertEqual(picking.state, "done")
         self.assertIn(picking.name, screen.message)
         self.assertIn("cannot hold", screen.message)
+        self._assert_screen_cleared(screen)
+
+    # ------------------------------------------------------------------
+    # L'écran vidé après le déplacement (tâche 556)
+    # ------------------------------------------------------------------
+    def _single_lot_pallet(self, name):
+        """Une palette d'un seul lot du client : l'écran y lit l'article, le
+        lot, la quantité, le propriétaire et l'emplacement."""
+        package = self.env["stock.package"].create({"name": name})
+        self.env["stock.quant"]._update_available_quantity(
+            self.product,
+            self.source,
+            30.0,
+            lot_id=self.lot_1,
+            package_id=package,
+            owner_id=self.owner,
+        )
+        return package
+
+    def _assert_screen_filled(self, screen, package):
+        self.assertRecordValues(
+            screen,
+            [
+                {
+                    "package_id": package.id,
+                    "product_id": self.product.id,
+                    "lot_id": self.lot_1.id,
+                    "location_id": self.source.id,
+                    "owner_id": self.owner.id,
+                    "product_qty": 30.0,
+                }
+            ],
+        )
+
+    def _assert_screen_cleared(self, screen):
+        first_step = screen.option_group_id.option_ids.filtered("required")[:1].step
+        self.assertRecordValues(
+            screen,
+            [
+                {
+                    "package_id": False,
+                    "product_id": False,
+                    "lot_id": False,
+                    "location_id": False,
+                    "owner_id": False,
+                    "product_qty": 0.0,
+                    "location_dest_id": False,
+                    "step": first_step,
+                }
+            ],
+        )
+
+    def test_screen_is_cleared_after_the_move(self):
+        """Recette du 13 novembre 2026 : après « Pallet … moved », l'écran
+        gardait l'article, le lot et l'emplacement de la palette partie. Il
+        attend la palette suivante, à la première étape, sous le message du
+        déplacement."""
+        package = self._single_lot_pallet("PAL-PM-CLEAR")
+        screen = self._screen()
+        self._scan(screen, package, self.dest)
+        self._assert_screen_filled(screen, package)
+
+        self.assertTrue(screen.action_confirm(), screen.message)
+
+        picking = self._moves_of(package)
+        self.assertEqual(picking.state, "done")
+        self._assert_screen_cleared(screen)
+        self.assertEqual(screen.message_type, "success")
+        # ``stock_barcodes`` écrit le dernier code lu devant le message :
+        # « LOC-PM-DST (Pallet … moved to …). ». L'invite de l'étape ne l'a
+        # pas remplacé.
+        self.assertIn(
+            f"Pallet {package.name} moved to {self.dest.display_name} "
+            f"({picking.name}).",
+            screen.message,
+        )
+        self.assertNotIn("Scan", screen.message)
+
+    def test_refused_move_keeps_the_screen(self):
+        """Un refus ne vide rien : la palette lue reste à l'écran."""
+        other = self.env["stock.warehouse"].create(
+            {"name": "Entrepôt relais PM vide", "code": "PMV"}
+        )
+        foreign = self.env["stock.location"].create(
+            {
+                "name": "Quai relais PM vide",
+                "usage": "internal",
+                "location_id": other.lot_stock_id.id,
+                "barcode": "LOC-PM-OTHER-KEEP",
+            }
+        )
+        package = self._single_lot_pallet("PAL-PM-KEEP")
+        screen = self._screen()
+        self._scan(screen, package, foreign)
+
+        self.assertFalse(screen.action_confirm())
+
+        self.assertIn(self.warehouse.name, screen.message)
+        self.assertFalse(self._moves_of(package))
+        self._assert_screen_filled(screen, package)
+        self.assertEqual(screen.location_dest_id, foreign)
 
     def test_success_message_stays_beside_the_capacity_warning_without_barcode(
         self,

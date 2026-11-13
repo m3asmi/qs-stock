@@ -230,7 +230,8 @@ class TestGuidedExitFollowCard(OutboundRequestCase):
         self.assertFalse(self._picked(picking, free_y))
         screen.product_qty = 10
         self.assertFalse(screen.action_confirm())
-        self.assertIn("(Wrong product)", screen.message or "")
+        # Le refus nomme la ligne de son article (tâche 538).
+        self.assertIn("on another line of this transfer", screen.message or "")
         self.assertEqual(screen.todo_line_id.product_id, self.product_x)
         self.assertNotIn(free_y, picking.move_line_ids.package_id)
 

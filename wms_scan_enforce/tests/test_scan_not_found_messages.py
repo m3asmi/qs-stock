@@ -1,0 +1,477 @@
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+"""Un code refusé par l'écran de scan armé dit pourquoi, et quoi faire
+(tâche 538).
+
+OCA ne connaît que « Barcode not found with this screen values » et « Wrong
+product » : le cariste ne savait pas s'il avait scanné le carton au lieu de la
+palette, le nom d'une position, une palette alors qu'une autre attend encore
+sur l'écran, ou la palette déjà remplacée. Sous le scan bloquant de
+``wms_scan_enforce``, l'écran nomme chacun de ces cas ; un emplacement refusé
+nomme celui qui est attendu. Un écran non armé garde les messages d'OCA.
+"""
+
+from datetime import date
+
+from odoo.fields import Command
+from odoo.tests import tagged
+
+from odoo.addons.wms_outbound_request.tests.common import OutboundRequestCase
+
+from .test_putaway_scan import PutawayScanCase
+
+
+def _read(screen, barcode):
+    """Lire un code, comme le fait le client web."""
+    screen._barcode_scanned = barcode
+    screen._on_barcode_scanned()
+    screen.dummy_on_barcode_scanned()
+
+
+@tagged("post_install", "-at_install", "wms_scan_enforce")
+class TestScanNotFoundMessages(OutboundRequestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.picking_type_out.barcode_option_group_id = cls.env.ref(
+            "stock_barcodes.stock_barcodes_option_group_picking_out"
+        )
+        cls.picking_type_out.wms_scan_required = True
+        cls.picker = cls.env["res.users"].create(
+            {
+                "name": "Magasinier Messages",
+                "login": "magasinier.messages.538",
+                "group_ids": [
+                    Command.set(
+                        [
+                            cls.env.ref("stock.group_stock_user").id,
+                            cls.env.ref("stock.group_tracking_lot").id,
+                            cls.env.ref("stock.group_production_lot").id,
+                        ]
+                    )
+                ],
+            }
+        )
+        cls.product_x = cls._make_product("Article Message X", "PMX-538")
+        cls.product_x.barcode = "3760000538001"
+        cls.product_y = cls._make_product("Article Message Y", "PMY-538")
+        # Deux palettes de X : une sortie de 10 en réserve une, l'autre reste
+        # libre ; une palette réservée de Y et une libre.
+        pallets = {
+            name: cls._make_pallet(
+                product, 10, owner=cls.alpha, expiry_date=date(2027, 5, 1), name=name
+            )
+            for product, name in (
+                (cls.product_x, "X1"),
+                (cls.product_x, "X9"),
+                (cls.product_y, "Y1"),
+                (cls.product_y, "Y9"),
+            )
+        }
+        for pallet in pallets.values():
+            pallet.package_id.quant_ids.owner_id = cls.alpha
+        cls.packages = {name: pallet.package_id for name, pallet in pallets.items()}
+        # Une position du plan, sans code-barres.
+        cls.position = cls.env["stock.location"].create(
+            {"name": "C9-R01-E1-P22", "usage": "internal", "location_id": cls.shelf.id}
+        )
+
+    # ------------------------------------------------------------------
+    # Le décor
+    # ------------------------------------------------------------------
+    def _delivery(self, lines):
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.picking_type_out.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+                "partner_id": self.alpha.id,
+                "owner_id": self.alpha.id,
+                "move_ids": [
+                    Command.create(
+                        {
+                            "product_id": product.id,
+                            "product_uom_qty": qty,
+                            "uom_id": product.uom_id.id,
+                            "location_id": self.stock.id,
+                            "location_dest_id": self.customer_loc.id,
+                        }
+                    )
+                    for product, qty in lines
+                ],
+            }
+        )
+        picking.action_confirm()
+        picking.action_assign()
+        return picking
+
+    def _x_delivery(self):
+        """Une sortie de 10 X : une palette réservée, l'autre libre."""
+        picking = self._delivery(((self.product_x, 10),))
+        reserved = picking.move_line_ids.package_id
+        self.assertEqual(len(reserved), 1)
+        free = (self.packages["X1"] | self.packages["X9"]) - reserved
+        return picking, reserved, free
+
+    def _screen(self, picking):
+        action = picking.with_user(self.picker).action_barcode_scan()
+        return (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+
+    def _message(self, screen):
+        return screen.message or ""
+
+    # ------------------------------------------------------------------
+    # Les cas
+    # ------------------------------------------------------------------
+    def test_carton_code_on_an_exit_says_scan_the_pallet(self):
+        picking, _reserved, _free = self._x_delivery()
+        screen = self._screen(picking)
+        _read(screen, self.product_x.barcode)
+        message = self._message(screen)
+        self.assertIn("Article code", message)
+        self.assertIn(self.product_x.name, message)
+        self.assertIn("scan the pallet label", message)
+        self.assertNotIn("Barcode not found", message)
+        self.assertFalse(screen.package_id)
+
+    def test_lot_code_on_an_exit_says_scan_the_pallet(self):
+        # Par la fabrique : elle pose la catégorie qu'un module installé après
+        # peut exiger (``wms_onssa_ma``).
+        product = self._make_product("Article Lot 538", "PML-538")
+        product.tracking = "lot"
+        lot = self.env["stock.lot"].create({"name": "LOT-538-A", "product_id": product.id})
+        picking, _reserved, _free = self._x_delivery()
+        screen = self._screen(picking)
+        _read(screen, lot.name)
+        message = self._message(screen)
+        self.assertIn("Lot code", message)
+        self.assertIn("scan the pallet label", message)
+        self.assertNotIn("Barcode not found", message)
+
+    def test_free_pallet_of_another_line_names_that_line(self):
+        """La palette libre de l'article d'une autre ligne : l'écran reste sur
+        sa carte (tâche 532), et la confirmation dit d'ouvrir l'autre ligne."""
+        picking = self._delivery(((self.product_x, 10), (self.product_y, 10)))
+        screen = self._screen(picking)
+        self.assertEqual(screen.todo_line_id.product_id, self.product_x)
+        free_y = (self.packages["Y1"] | self.packages["Y9"]) - (
+            picking.move_line_ids.package_id
+        )
+        self.assertEqual(len(free_y), 1)
+        _read(screen, free_y.name)
+        self.assertEqual(screen.package_id, free_y, screen.message)
+        screen.product_qty = 10
+        self.assertFalse(screen.action_confirm())
+        message = self._message(screen)
+        self.assertIn("another line of this transfer", message)
+        self.assertIn(self.product_y.name, message)
+        self.assertNotIn("Wrong product", message)
+        self.assertNotIn(free_y, picking.move_line_ids.package_id)
+        # Ce que le message demande : sur la ligne de Y, la palette se lit, et
+        # l'échange demande son motif.
+        card_y = screen.todo_line_ids.filtered(
+            lambda todo: todo.product_id == self.product_y
+        )
+        screen.action_clean_values()
+        screen.determine_todo_action(forced_todo_line=card_y)
+        _read(screen, free_y.name)
+        self.assertEqual(screen.package_id, free_y, screen.message)
+        self.assertTrue(screen.wms_swap_required, screen.message)
+
+    def test_position_name_on_an_exit_says_what_the_step_reads(self):
+        picking, _reserved, _free = self._x_delivery()
+        screen = self._screen(picking)
+        step_names = screen.option_group_id.option_ids.filtered(
+            lambda option: option.step == screen.step and option.to_scan
+        ).mapped("name")
+        self.assertTrue(step_names)
+        _read(screen, self.position.name)
+        message = self._message(screen)
+        self.assertIn("is a location name", message)
+        self.assertIn(self.position.display_name, message)
+        for name in step_names:
+            self.assertIn(name, message)
+        self.assertNotIn("Barcode not found", message)
+
+    def test_screen_without_a_transfer_says_open_one(self):
+        """Un écran de type ouvert avant que le type soit armé : il n'a pas de
+        bon, et le type l'est maintenant."""
+        self.picking_type_out.wms_scan_required = False
+        action = self.picking_type_out.with_user(self.picker).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+        self.assertFalse(screen.picking_id)
+        self.picking_type_out.wms_scan_required = True
+        _read(screen, "NOTHING-538")
+        message = self._message(screen)
+        self.assertIn("No transfer on this screen", message)
+        self.assertNotIn("Barcode not found", message)
+
+    def test_screen_without_a_transfer_comes_before_the_carton_code(self):
+        """Sans bon, « scannez la palette » ne mènerait nulle part : l'écran dit
+        d'abord d'ouvrir une opération."""
+        self.picking_type_out.wms_scan_required = False
+        action = self.picking_type_out.with_user(self.picker).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_user(self.picker)
+            .browse(action["res_id"])
+        )
+        self.picking_type_out.wms_scan_required = True
+        _read(screen, self.product_x.barcode)
+        message = self._message(screen)
+        self.assertIn("No transfer on this screen", message)
+        self.assertNotIn("Article code", message)
+
+    def test_carton_code_on_a_step_that_reads_the_article_keeps_oca(self):
+        """Une étape qui lit l'article ou le lot : le code du carton y est
+        attendu, son refus n'est pas « scannez la palette »."""
+        self.picking_type_out.barcode_option_group_id.option_ids.filtered(
+            lambda option: option.field_name == "lot_id"
+        ).to_scan = True
+        orphan = self._make_product("Article Sans Stock 538", "PMO-538")
+        orphan.barcode = "3760000538777"
+        picking, _reserved, _free = self._x_delivery()
+        screen = self._screen(picking)
+        self.assertTrue(
+            screen.option_group_id.option_ids.filtered(
+                lambda option: option.step == screen.step
+                and option.to_scan
+                and option.field_name == "lot_id"
+            )
+        )
+        _read(screen, orphan.barcode)
+        message = self._message(screen)
+        self.assertNotIn("Article code", message)
+        self.assertIn("Barcode not found", message)
+
+    def test_a_name_shared_by_two_locations_names_no_path(self):
+        twin = self.env["stock.location"].create(
+            {"name": self.position.name, "usage": "internal", "location_id": self.stock.id}
+        )
+        self.assertNotEqual(twin.display_name, self.position.display_name)
+        picking, _reserved, _free = self._x_delivery()
+        screen = self._screen(picking)
+        _read(screen, self.position.name)
+        message = self._message(screen)
+        self.assertIn("is a location name", message)
+        self.assertNotIn(self.position.display_name, message)
+        self.assertNotIn(twin.display_name, message)
+
+    def test_oca_generic_text_is_recognised_in_french(self):
+        """Écran en français : le texte générique d'OCA est traduit par son
+        propre catalogue, et il est reconnu et remplacé."""
+        self.env["res.lang"]._activate_lang("fr_FR")
+        picking, _reserved, _free = self._x_delivery()
+        screen = self._screen(picking).with_context(lang="fr_FR")
+        _read(screen, self.product_x.barcode)
+        message = self._message(screen)
+        self.assertIn("Code de l'article", message)
+        self.assertNotIn("introuvable", message)
+
+    def test_reserved_pallet_while_a_free_one_waits_says_clear_it_first(self):
+        """Sonde du 12 novembre 2026 : la palette libre lue et non confirmée,
+        la réservée répondait « Barcode not found with this screen values »."""
+        picking, reserved, free = self._x_delivery()
+        screen = self._screen(picking)
+        _read(screen, free.name)
+        self.assertEqual(screen.package_id, free, screen.message)
+        self.assertTrue(screen.wms_swap_required)
+        _read(screen, reserved.name)
+        message = self._message(screen)
+        self.assertIn("is still on screen", message)
+        self.assertIn(free.name, message)
+        self.assertIn("Clear", message)
+        self.assertNotIn("Barcode not found", message)
+        self.assertEqual(screen.package_id, free)
+        # Ce que le message demande : l'écran vidé, la palette réservée se lit,
+        # et la sortie la prend entière dès le scan.
+        screen.action_clean_values()
+        _read(screen, reserved.name)
+        line = picking.move_line_ids.filtered(lambda ml: ml.package_id == reserved)
+        self.assertEqual(line.qty_picked, 10, screen.message)
+        self.assertFalse(picking.move_line_ids.filtered(lambda ml: ml.package_id == free))
+
+    def test_replaced_pallet_after_a_whole_swap_says_the_line_is_covered(self):
+        """Sonde du 12 novembre 2026 : l'échange a couvert tout le mouvement,
+        plus de carte ; la palette remplacée répondait « Wrong product »."""
+        picking, reserved, free = self._x_delivery()
+        screen = self._screen(picking)
+        _read(screen, free.name)
+        self.assertEqual(screen.package_id, free, screen.message)
+        screen.wms_swap_reason = "Palette réservée inaccessible"
+        screen.product_qty = 10
+        self.assertTrue(screen.action_confirm(), screen.message)
+        swapped = picking.move_line_ids.filtered(lambda ml: ml.package_id == free)
+        self.assertEqual(swapped.wms_swap_replaced_package_id, reserved)
+        # Plus de carte : la palette remplacée se lit, sans ligne guidée, et la
+        # confirmation la refuse.
+        _read(screen, reserved.name)
+        self.assertEqual(screen.package_id, reserved, screen.message)
+        self.assertFalse(screen.guided_product_id)
+        screen.product_qty = 10
+        self.assertFalse(screen.action_confirm())
+        message = self._message(screen)
+        self.assertIn("already covers this line", message)
+        self.assertIn(reserved.name, message)
+        self.assertIn(free.name, message)
+        self.assertNotIn("Wrong product", message)
+        self.assertFalse(
+            picking.move_line_ids.filtered(lambda ml: ml.package_id == reserved).qty_picked
+        )
+
+    def test_replaced_pallet_still_needed_after_a_partial_swap_is_taken(self):
+        """L'échange n'a couvert qu'une part du mouvement : la palette
+        remplacée sert encore à la ligne, et rien ne dit qu'elle est couverte."""
+        product = self._make_product("Article Echange Partiel", "PMZ-538")
+        packages = self.env["stock.package"]
+        for name in ("Z1", "Z2", "Z3"):
+            package = self._make_pallet(
+                product, 10, owner=self.alpha, expiry_date=date(2027, 5, 1), name=name
+            ).package_id
+            package.quant_ids.owner_id = self.alpha
+            packages |= package
+        picking = self._delivery(((product, 20),))
+        free = packages - picking.move_line_ids.package_id
+        self.assertEqual(len(free), 1)
+        screen = self._screen(picking)
+        _read(screen, free.name)
+        self.assertEqual(screen.package_id, free, screen.message)
+        screen.wms_swap_reason = "Palette réservée inaccessible"
+        screen.product_qty = 10
+        self.assertTrue(screen.action_confirm(), screen.message)
+        replaced = picking.move_line_ids.filtered(
+            lambda ml: ml.package_id == free
+        ).wms_swap_replaced_package_id
+        self.assertTrue(replaced)
+        _read(screen, replaced.name)
+        self.assertEqual(screen.package_id, replaced, screen.message)
+        self.assertEqual(screen.guided_product_id, product)
+        self.assertFalse(screen._wms_wrong_product_reason())
+        screen.product_qty = 10
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertNotIn("already covers this line", self._message(screen))
+        taken = picking.move_line_ids.filtered(lambda ml: ml.package_id == replaced)
+        self.assertEqual(sum(taken.mapped("qty_picked")), 10)
+
+    def test_rescanning_the_pending_pallet_keeps_the_oca_message(self):
+        picking, _reserved, free = self._x_delivery()
+        screen = self._screen(picking)
+        _read(screen, free.name)
+        self.assertEqual(screen.package_id, free, screen.message)
+        _read(screen, free.name)
+        message = self._message(screen)
+        self.assertIn("Barcode not found", message)
+        self.assertNotIn("is still on screen", message)
+
+    def test_pending_reason_needs_a_step_that_reads_no_pallet(self):
+        picking, reserved, free = self._x_delivery()
+        screen = self._screen(picking)
+        _read(screen, free.name)
+        self.assertEqual(screen.package_id, free, screen.message)
+        package_steps = screen.option_group_id.option_ids.filtered(
+            lambda option: option.to_scan and option.field_name == "package_id"
+        ).mapped("step")
+        self.assertNotIn(screen.step, package_steps)
+        screen.barcode = reserved.name
+        self.assertIn(reserved.name, screen._wms_pending_pallet_reason())
+        screen.step = package_steps[0]
+        self.assertFalse(screen._wms_pending_pallet_reason())
+
+    def test_a_precise_not_found_message_is_kept(self):
+        """Un refus « not_found » qu'une option a motivé n'est pas récrit :
+        l'article d'un type non permis, lu sur une étape qui lit l'article."""
+        self.picking_type_out.barcode_option_group_id.option_ids.filtered(
+            lambda option: option.field_name == "product_id"
+        ).to_scan = True
+        service = self.env["product.product"].create(
+            {"name": "Service 538", "type": "service", "barcode": "3760000538999"}
+        )
+        picking, _reserved, _free = self._x_delivery()
+        screen = self._screen(picking)
+        _read(screen, service.barcode)
+        self.assertEqual(screen.message_type, "not_found")
+        message = self._message(screen)
+        self.assertIn("The product type is not allowed", message)
+        self.assertNotIn("Article code", message)
+
+    def test_pallet_stored_elsewhere_names_its_location(self):
+        """L'écran, que le client écrit, montre un autre emplacement que celui
+        de la palette : le refus nomme l'emplacement de la palette."""
+        # Une sortie de 5 : la palette de 10 n'est pas comptée entière au scan.
+        picking = self._delivery(((self.product_x, 5),))
+        reserved = picking.move_line_ids.package_id
+        # L'autre palette de X est à la position : du stock y est disponible,
+        # seul l'emplacement de la palette lue est en cause.
+        free = (self.packages["X1"] | self.packages["X9"]) - reserved
+        free.quant_ids.sudo().write({"location_id": self.position.id})
+        screen = self._screen(picking)
+        _read(screen, reserved.name)
+        self.assertEqual(screen.package_id, reserved, screen.message)
+        screen.location_id = self.position
+        screen.product_qty = 5
+        self.assertFalse(screen.action_confirm())
+        message = self._message(screen)
+        self.assertIn("Wrong location", message)
+        self.assertIn(self.shelf.display_name, message)
+
+    def test_pallet_outside_the_source_names_the_expected_location(self):
+        """Une palette libre hors de la source du bon : l'écran garde
+        l'emplacement de la ligne guidée, que le refus nomme."""
+        picking, _reserved, free = self._x_delivery()
+        outside = self.env["stock.location"].create(
+            {
+                "name": "Hors source 538",
+                "location_id": picking.location_id.location_id.id,
+                "usage": "internal",
+            }
+        )
+        free.quant_ids.sudo().write({"location_id": outside.id})
+        screen = self._screen(picking)
+        guided = screen.guided_location_id
+        self.assertTrue(guided)
+        screen.location_id = outside
+        _read(screen, free.name)
+        screen.wms_swap_reason = "Palette réservée inaccessible"
+        screen.product_qty = 10
+        self.assertFalse(screen.action_confirm())
+        message = self._message(screen)
+        self.assertIn("Wrong location", message)
+        self.assertIn(guided.display_name, message)
+        self.assertNotIn(free, picking.move_line_ids.package_id)
+
+    def test_unarmed_screen_keeps_the_oca_messages(self):
+        self.picking_type_out.wms_scan_required = False
+        picking, _reserved, _free = self._x_delivery()
+        screen = self._screen(picking)
+        _read(screen, self.product_x.barcode)
+        self.assertIn("Barcode not found with this screen values", self._message(screen))
+        _read(screen, self.position.name)
+        self.assertIn("Barcode not found with this screen values", self._message(screen))
+        self.assertNotIn("location name", self._message(screen))
+
+
+@tagged("post_install", "-at_install", "wms_scan_enforce")
+class TestScanNotFoundPutaway(PutawayScanCase):
+    def test_position_name_at_the_destination_says_scan_its_label(self):
+        position = self.env["stock.location"].create(
+            {"name": "C9-R02-E1-P05", "usage": "internal", "location_id": self.stock.id}
+        )
+        picking = self._putaway()
+        screen = self._screen(picking)
+        package = picking.move_line_ids.package_id
+        self._read(screen, package.name)
+        self.assertEqual(screen.package_id, package, screen.message)
+        self._read(screen, position.name)
+        message = screen.message or ""
+        self.assertIn("is a location name", message)
+        self.assertIn("scan the label of the location", message)
+        self.assertNotIn("Barcode not found", message)
+        self.assertFalse(screen.location_dest_id == position)

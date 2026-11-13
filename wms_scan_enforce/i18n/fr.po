@@ -152,6 +152,44 @@ msgid "Pallet Change Reason Required"
 msgstr "Motif de changement de palette exigé"
 
 #. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wiz_stock_barcodes_read_picking__wms_can_request_validation
+msgid "Validation Can Be Requested"
+msgstr "Validation demandable"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_request_validation
+msgid "Request Validation"
+msgstr "Demander validation"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid ""
+"Validation is requested from the scan screen only on a controlled reception "
+"that needs it."
+msgstr ""
+"La validation ne se demande depuis l'écran de scan que pour une réception "
+"contrôlée qui l'attend."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid ""
+"Validation cannot be requested yet: these pallets are not proven at the "
+"location their control sheet retains: %(pallets)s. Scan each pallet, then "
+"its location, on this screen."
+msgstr ""
+"La validation ne peut pas encore être demandée : ces palettes ne sont pas "
+"prouvées à l'emplacement que leur fiche de contrôle retient : %(pallets)s. "
+"Scannez chaque palette, puis son emplacement, sur cet écran."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Validation requested: the reception awaits its approval."
+msgstr "Validation demandée : la réception attend son approbation."
+
+#. module: wms_scan_enforce
 #: model:ir.model.fields,help:wms_scan_enforce.field_wiz_stock_barcodes_read_picking__wms_swap_reason
 msgid "Why another pallet than the reserved one is taken."
 msgstr "Pourquoi une autre palette que la palette réservée est prise."

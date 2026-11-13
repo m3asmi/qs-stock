@@ -11,6 +11,15 @@ _logger = logging.getLogger(__name__)
 # aucune ne peut donc diverger des autres (TASK-104).
 _WMS_SCAN_ARMED_CODES = ("outgoing",)
 
+# Groupe d'options code-barres d'OCA par code de type d'opération : le menu de
+# scan ne liste que les types qui en ont un. Posé à la création d'un type
+# (create()) et sur les types existants à l'installation (post_init_hook).
+_CODE_TO_OPTION_GROUP = {
+    "incoming": "stock_barcodes.stock_barcodes_option_group_picking_in",
+    "outgoing": "stock_barcodes.stock_barcodes_option_group_picking_out",
+    "internal": "stock_barcodes.stock_barcodes_option_group_picking_internal",
+}
+
 
 class StockPickingType(models.Model):
     _inherit = "stock.picking.type"
@@ -93,7 +102,15 @@ class StockPickingType(models.Model):
         l'intérieur de ``create`` — le type naîtrait désarmé, en silence
         (TASK-104, D-résolu). INV-003 : une valeur explicite, y compris
         ``False``, l'emporte toujours.
+
+        Un type de réception, de sortie ou interne créé sans groupe d'options
+        code-barres reçoit celui d'OCA pour son code. Le groupe est posé dans
+        les valeurs, avant ``super()``, jamais écrit après : un groupe donné par
+        le créateur (valeurs, y compris ``False``, ou ``default_*`` du contexte),
+        comme celui qu'une couche client met dans les valeurs de création des
+        types d'un entrepôt, reste.
         """
+        self._wms_fill_default_option_group(vals_list)
         records = super().create(vals_list)
         # Une valeur posée par le contexte (`default_wms_scan_required`) n'apparaît
         # jamais dans `vals` : `default_get` la résout à l'intérieur de `create`.
@@ -109,6 +126,28 @@ class StockPickingType(models.Model):
         if to_arm:
             to_arm.write({"wms_scan_required": True})
         return records
+
+    @api.model
+    def _wms_fill_default_option_group(self, vals_list):
+        """Pose dans ``vals_list`` le groupe d'OCA du code de chaque type qui
+        n'en donne aucun. Le code absent des valeurs est celui que ``create``
+        résoudra : ``default_code`` du contexte, sinon le défaut du champ."""
+        if "default_barcode_option_group_id" in self.env.context:
+            return
+        default_code = None
+        for vals in vals_list:
+            if "barcode_option_group_id" in vals:
+                continue
+            if "code" in vals:
+                code = vals["code"]
+            else:
+                if default_code is None:
+                    default_code = self.default_get(["code"]).get("code")
+                code = default_code
+            xmlid = _CODE_TO_OPTION_GROUP.get(code)
+            group = xmlid and self.env.ref(xmlid, raise_if_not_found=False)
+            if group:
+                vals["barcode_option_group_id"] = group.id
 
     def action_barcode_scan(self):
         """Icône code-barres de la carte du type, dans l'application Code-barres.

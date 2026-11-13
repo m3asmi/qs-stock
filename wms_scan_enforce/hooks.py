@@ -2,16 +2,10 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 import logging
 
-_logger = logging.getLogger(__name__)
+# One mapping for both doors: the creation of a picking type and this hook.
+from .models.stock_picking_type import _CODE_TO_OPTION_GROUP
 
-# Default barcode option group per picking-type code. Mirrors the OCA
-# stock_barcodes option groups so the barcode scan menu is functional out of the
-# box: the menu only lists picking types that have an option group assigned.
-_CODE_TO_OPTION_GROUP = {
-    "incoming": "stock_barcodes.stock_barcodes_option_group_picking_in",
-    "outgoing": "stock_barcodes.stock_barcodes_option_group_picking_out",
-    "internal": "stock_barcodes.stock_barcodes_option_group_picking_internal",
-}
+_logger = logging.getLogger(__name__)
 
 
 def post_init_hook(env):

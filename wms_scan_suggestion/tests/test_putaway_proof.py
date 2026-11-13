@@ -18,6 +18,8 @@ from odoo.exceptions import UserError
 from odoo.fields import Command
 from odoo.tests.common import TransactionCase, tagged
 
+from .common import record_sounds
+
 _HOOK = "_wms_note_scanned_destination"
 
 
@@ -310,3 +312,128 @@ class TestPutawayProof(TransactionCase):
             self.assertFalse(screen.wms_suggested_location_id)
             self.assertFalse(screen.wms_suggestion_reason)
         suggest.assert_not_called()
+
+    # ------------------------------------------------------------------
+    # Un refus à la confirmation sonne comme une erreur (tâche 542) : le
+    # cariste l'entend sans lire l'écran.
+    # ------------------------------------------------------------------
+    def _manual_screen(self):
+        self.option_group.is_manual_confirm = True
+        picking = self._putaway()
+        screen = self._screen(picking)
+        self._read(screen, self.package.name)
+        return picking, screen
+
+    def _assert_refused_with_the_error_sound(self, screen, *texts):
+        screen.product_qty = 50
+        with record_sounds(self.env) as sounds:
+            self.assertFalse(screen.action_confirm(), screen.message)
+        self.assertEqual(screen.message_type, "more_match")
+        for text in texts:
+            self.assertIn(text, screen.message)
+        self.assertEqual(sounds, ["ko"])
+
+    def test_a_scanned_level_full_at_confirmation_sounds_an_error(self):
+        # « Level %(level)s is full », raised again under the rack lock.
+        picking, screen = self._manual_screen()
+        self._read(screen, "PP-R01-E1")
+        self.assertEqual(screen.location_dest_id, self.p03, screen.message)
+        self.env["stock.quant"]._update_available_quantity(
+            self.product, self.p01, 1.0, owner_id=self.owner
+        )
+        self._assert_refused_with_the_error_sound(screen, "PP-R01-E1")
+
+    def test_a_position_taken_meanwhile_sounds_an_error(self):
+        # « La position %(old)s a été prise entre-temps ».
+        picking, screen = self._manual_screen()
+        self._read(screen, "PP-R01-E1")
+        self.env["stock.quant"]._update_available_quantity(
+            self.product, self.p03, 1.0, owner_id=self.owner
+        )
+        self._assert_refused_with_the_error_sound(
+            screen, self.p03.display_name, self.p02.display_name
+        )
+
+    def _suggestion_taken(self, location):
+        picking, screen = self._manual_screen()
+        with patch.object(
+            self.engine_class,
+            "suggest_location_with_reason",
+            return_value=(location, "proposée"),
+        ):
+            screen.invalidate_recordset(["wms_suggested_location_id"])
+            screen.action_wms_use_suggestion()
+        self.assertEqual(screen.location_dest_id, location)
+        return picking, screen
+
+    def test_a_proposal_whose_level_is_full_sounds_an_error(self):
+        # The level refusal caught in ``_wms_confirm_level_bin``.
+        picking, screen = self._suggestion_taken(self.p03)
+        self.env["stock.quant"]._update_available_quantity(
+            self.product, self.p01, 1.0, owner_id=self.owner
+        )
+        self._assert_refused_with_the_error_sound(screen, "PP-R01-E1")
+
+    def test_a_proposal_the_level_no_longer_takes_sounds_an_error(self):
+        # « Le niveau prend maintenant cette palette en %(new)s ».
+        picking, screen = self._suggestion_taken(self.p02)
+        self._assert_refused_with_the_error_sound(
+            screen, self.p02.display_name, self.p03.display_name, "PP-R01-E1"
+        )
+
+    def _automatic_scan_of(self, location):
+        """Sans confirmation manuelle, le scan de la destination enregistre la
+        ligne dans le même appel : les sons envoyés par ce seul scan."""
+        self.option_group.is_manual_confirm = False
+        picking = self._putaway()
+        screen = self._screen(picking)
+        self._read(screen, self.package.name)
+        with record_sounds(self.env) as sounds:
+            self._read(screen, location.barcode)
+        return picking, screen, sounds
+
+    def test_an_automatic_confirmation_refused_by_a_full_level_sounds_one_error(self):
+        # The position is read (OCA's bell), then the confirmation that
+        # follows refuses: one sound, the error, never the bell before it.
+        self.p03.barcode = "PP-542-P03"
+        self.env["stock.quant"]._update_available_quantity(
+            self.product, self.p01, 1.0, owner_id=self.owner
+        )
+        picking, screen, sounds = self._automatic_scan_of(self.p03)
+        self.assertEqual(screen.message_type, "more_match", screen.message)
+        self.assertIn("PP-R01-E1", screen.message)
+        self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))
+        self.assertEqual(sounds, ["ko"])
+
+    def test_an_automatic_confirmation_sounds_one_success(self):
+        self.p03.barcode = "PP-542-P03"
+        picking, screen, sounds = self._automatic_scan_of(self.p03)
+        self.assertTrue(picking.move_line_ids.filtered("barcode_scanned"), screen.message)
+        self.assertEqual(sounds, ["ok"])
+
+    def test_a_scan_that_confirms_nothing_keeps_its_sounds(self):
+        """Without a confirmation, a scan sounds as OCA has it: the bell of a
+        pallet read while the destination is still awaited, the error of a
+        level label refused at the scan (stock_barcodes_read.py:413, :416)."""
+        self.option_group.is_manual_confirm = False
+        picking = self._putaway()
+        screen = self._screen(picking)
+        with record_sounds(self.env) as read:
+            self._read(screen, self.package.name)
+        self.assertEqual(read, ["ok"])
+        self.env["stock.quant"]._update_available_quantity(
+            self.product, self.p01, 1.0, owner_id=self.owner
+        )
+        with record_sounds(self.env) as refused:
+            self._read(screen, "PP-R01-E1")
+        self.assertEqual(screen.message_type, "more_match", screen.message)
+        self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))
+        self.assertEqual(refused, ["ko"])
+
+    def test_a_confirmed_level_still_sounds_a_success(self):
+        picking, screen = self._manual_screen()
+        self._read(screen, "PP-R01-E1")
+        screen.product_qty = 50
+        with record_sounds(self.env) as sounds:
+            self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertEqual(sounds, ["ok"])

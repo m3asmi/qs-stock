@@ -33,6 +33,28 @@ def _exit_lines(pickings):
 _SCAN_EVIDENCE_GUARD = object()
 _SCAN_EVIDENCE_GUARD_KEY = "_wms_scan_enforce_scan_evidence_guard"
 _SCAN_EVIDENCE_FIELDS = ("wms_scanned_package_id", "wms_scanned_location_dest_id")
+# Le rappel de rangement suit un enregistrement réussi : OCA y jouerait la
+# cloche du succès. Même capacité privée que la garde ci-dessus.
+_REMINDER_SOUND = object()
+_REMINDER_SOUND_KEY = "_wms_scan_enforce_putaway_reminder_sound"
+# Un scan qui complète l'écran l'enregistre dans le même appel (confirmation
+# automatique) : la lecture et l'enregistrement sonneraient chacun. Les sons
+# du scan sont retenus ici ; un seul part si une confirmation a eu lieu,
+# sinon ils repartent tels quels, dans leur ordre.
+_SOUND_BUFFER_KEY = "_wms_scan_enforce_sound_buffer"
+
+
+class _SoundBuffer:
+    """Les sons retenus pendant un scan, et si le scan a confirmé l'écran ;
+    une instance ne se forge pas par RPC."""
+
+    __slots__ = ("confirmed", "sounds")
+
+    def __init__(self):
+        self.confirmed = False
+        self.sounds = []
+
+
 # Ce que le scan d'une palette pose sur l'écran (``set_info_from_quants``).
 _QUANT_SCAN_FIELDS = (
     "product_id",
@@ -877,6 +899,34 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         return res
 
     def process_barcode(self, barcode):
+        """Un scan qui confirme l'écran (confirmation automatique d'OCA, ou
+        palette entière comptée au scan) ne sonne qu'une fois : la cloche de
+        la lecture précédait le son de l'enregistrement. L'erreur l'emporte :
+        un refus n'est jamais précédé d'un succès (tâche 542). Un scan qui ne
+        confirme rien garde ses sons, dans leur ordre."""
+        if len(self) != 1 or isinstance(
+            self.env.context.get(_SOUND_BUFFER_KEY), _SoundBuffer
+        ):
+            return self._wms_process_barcode(barcode)
+        buffer = _SoundBuffer()
+        res = self.with_context(**{_SOUND_BUFFER_KEY: buffer})._wms_process_barcode(
+            barcode
+        )
+        if buffer.confirmed and buffer.sounds:
+            self.play_sounds("ko" not in buffer.sounds)
+        else:
+            for sound in buffer.sounds:
+                self.play_sounds(sound == "ok")
+        return res
+
+    def _wms_note_scan_confirmation(self):
+        """Noter que le scan en cours confirme l'écran : ses sons se fondent
+        en un seul. Sans scan en cours (bouton « Enregistrer »), rien."""
+        buffer = self.env.context.get(_SOUND_BUFFER_KEY)
+        if isinstance(buffer, _SoundBuffer):
+            buffer.confirmed = True
+
+    def _wms_process_barcode(self, barcode):
         """Au rangement d'une réception contrôlée, le scan qui complète la
         palette, l'article et le lot propose la quantité de la fiche ; une
         proposition ne survit pas à sa palette (``_wms_drop_stale_proposal``)."""
@@ -1401,6 +1451,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         """Dire où ranger une palette scannée ailleurs qu'à l'emplacement que
         sa fiche retient, et qu'un nouveau scan l'y a rangée : la validation
         refuserait sinon sans que l'écran l'ait dit."""
+        self._wms_note_scan_confirmation()
         if len(self) != 1:
             return super().action_confirm()
         # Lus avant : la confirmation vide la palette et la destination.
@@ -1408,7 +1459,12 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         location = self.location_dest_id
         retained = self._wms_retained_putaway_destination()
         put_right = retained and self._wms_astray_putaway_lines()
-        res = super().action_confirm()
+        screen = self
+        if retained and location != retained:
+            # The reminder below follows the save: heard as an error, never
+            # after the bell of a success (task 542).
+            screen = self.with_context(**{_REMINDER_SOUND_KEY: _REMINDER_SOUND})
+        res = super(WizStockBarcodesReadPicking, screen).action_confirm()
         if not res or not retained:
             return res
         if location != retained:
@@ -1434,6 +1490,15 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 ),
             )
         return res
+
+    def play_sounds(self, res):
+        if self.env.context.get(_REMINDER_SOUND_KEY) is _REMINDER_SOUND:
+            res = False
+        buffer = self.env.context.get(_SOUND_BUFFER_KEY)
+        if isinstance(buffer, _SoundBuffer):
+            buffer.sounds.append("ok" if res else "ko")
+            return None
+        return super().play_sounds(res)
 
     def _wms_drop_stored_destination(self):
         """Écarter un colis de destination qui contient du stock, à la sortie."""

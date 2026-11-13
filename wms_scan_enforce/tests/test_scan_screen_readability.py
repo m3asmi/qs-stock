@@ -84,6 +84,90 @@ MEASURE = """
 """
 
 
+# La couleur de la bande selon le dernier message (tâche 542) : un refus
+# (« more_match », « not_found ») la passe au rouge, lisible en blanc ; une
+# étape ou un rappel (« info_page ») la laisse violette.
+BAND = """
+(async () => {
+    const env = odoo.__WOWL_DEBUG__.root.env;
+    const rgb = (color) => (color.match(/[\\d.]+/g) || []).map(Number);
+    const luminance = ([r, g, b]) => {
+        const channel = (value) => {
+            value /= 255;
+            return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+        };
+        return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+    };
+    // ``then`` : after the message, the screen runs that button, as the web
+    // client does; the band then shows the button's own message, no longer
+    // ``message``.
+    const band = async (message_type, message, then) => {
+        const model = "wiz.stock.barcodes.read.picking";
+        const action = await env.services.orm.call(
+            "stock.picking", "action_barcode_scan", [[%(picking_id)d]]
+        );
+        await env.services.orm.write(model, [action.res_id], {message_type, message});
+        if (then) {
+            await env.services.orm.call(model, then, [[action.res_id]]);
+        }
+        await env.services.action.doAction(action);
+        const shown = (text) => text && text.textContent.trim()
+            && text.textContent.includes(message) !== Boolean(then);
+        const deadline = Date.now() + 20000;
+        let text;
+        while (Date.now() < deadline) {
+            text = document.querySelector(".barcode-info .wms_scan_band_message");
+            if (shown(text)) {
+                break;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        if (!shown(text)) {
+            return {absent: true};
+        }
+        const strip = document.querySelector(".barcode-info");
+        const back = rgb(getComputedStyle(strip).backgroundColor);
+        const fore = rgb(getComputedStyle(text).color);
+        const [light, dark] = [luminance(back), luminance(fore)].sort((a, b) => b - a);
+        return {back, contrast: (light + 0.05) / (dark + 0.05)};
+    };
+    const violet = [91, 75, 138];
+    const same = (a, b) => a.length >= 3 && [0, 1, 2].every((i) => a[i] === b[i]);
+    const faults = [];
+    for (const type of ["more_match", "not_found"]) {
+        const refusal = await band(type, "Refus " + type + " 542");
+        if (refusal.absent) {
+            faults.push(type + ": message absent");
+        } else if (same(refusal.back, violet) || refusal.back[0] <= refusal.back[1] + 60
+                   || refusal.back[0] <= refusal.back[2] + 60) {
+            faults.push(type + ": band not red, " + refusal.back.join(","));
+        } else if (refusal.contrast < 4.5) {
+            faults.push(type + ": " + refusal.contrast.toFixed(2) + ":1");
+        }
+    }
+    const step = await band("info_page", "Etape 542");
+    if (step.absent) {
+        faults.push("info_page: message absent");
+    } else if (!same(step.back, violet)) {
+        faults.push("info_page: band not violet, " + step.back.join(","));
+    }
+    // A refusal, then the clear button of the same screen: its step message
+    // (action_show_step) gives the band back its violet.
+    const after = await band("more_match", "Refus avant vidage 542", "action_clean_values");
+    if (after.absent) {
+        faults.push("clear after a refusal: band message unchanged");
+    } else if (!same(after.back, violet)) {
+        faults.push("clear after a refusal: band not violet, " + after.back.join(","));
+    }
+    if (faults.length) {
+        console.error("scan band colour: " + faults.join("; "));
+    } else {
+        console.log("test successful");
+    }
+})().catch((error) => console.error(error.message));
+"""
+
+
 class ScanScreenReadabilityCase(HttpCase):
     """Une sortie prête, avec un client, sur l'écran de scan des transferts."""
 
@@ -166,3 +250,13 @@ class TestScanScreenReadabilityPhone(ScanScreenReadabilityCase):
     def test_band_label_and_fields_read_on_a_phone(self):
         """Mêmes mesures sur un terminal de poche."""
         self._assert_readable()
+
+    def test_a_refusal_turns_the_band_red(self):
+        """Le refus se voit sans être lu : bande rouge, texte à 4,5:1 au
+        moins ; l'étape suivante rend la bande violette."""
+        self.browser_js(
+            "/odoo",
+            BAND % {"picking_id": self.picking.id},
+            ready="odoo.isReady",
+            login="admin",
+        )

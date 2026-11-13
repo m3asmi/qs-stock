@@ -1365,15 +1365,22 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         rien changer ; un autre est refusé. Renvoie ``(confirmé, texte)``."""
         if self._wms_step_reads("location_id", "location_dest_id"):
             return False, False
-        location = self.env["stock.location"].search(
-            [("usage", "=", "internal"), ("barcode", "=", self.barcode)], limit=1
+        # Le code-barres n'est unique que par société : les emplacements des
+        # sociétés actives, ou partagés, celui de prise d'abord.
+        locations = self.env["stock.location"].search(
+            [
+                ("usage", "=", "internal"),
+                ("barcode", "=", self.barcode),
+                ("company_id", "in", self.env.companies.ids + [False]),
+            ]
         )
-        if not location:
+        if not locations:
             return False, False
         expected = ", ".join(self._wms_step_options().mapped("name"))
         sources = (self.location_id | self.package_id.location_id).filtered(
             lambda loc: loc.usage == "internal"
         )
+        location = (locations & sources)[:1] or locations[:1]
         if location in sources:
             if not expected:
                 return True, _(

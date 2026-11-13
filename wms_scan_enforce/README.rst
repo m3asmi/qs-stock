@@ -276,7 +276,8 @@ sans bon, au groupe d'options « Déplacement de palette » : palette, puis
 destination (un emplacement interne de l'entrepôt de la palette, ou
 l'étiquette d'un niveau du plan, résolue comme au rangement), puis
 « Enregistrer ». L'enregistrement crée un transfert interne de la palette
-entière, chaque lot et son propriétaire sur sa ligne, sur le type interne de
+entière, colis qu'elle contient compris (refus et réservation jugés sur eux
+aussi), chaque lot et son propriétaire sur sa ligne, sur le type interne de
 l'entrepôt, comme « Ajouter des colis entiers » au bureau, et le valide : les
 gardes d'un transfert du bureau le jugent (zones sanitaires, quarantaine, zone
 réservée à un client, palier d'approbation, scan bloquant du type interne). Un

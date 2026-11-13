@@ -708,8 +708,9 @@ msgstr ""
 #. odoo-python
 #: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_pallet_move.py:0
 msgid ""
-"Transfer %(transfer)s asks for a confirmation the scan screen cannot give: "
-"validate it from the transfer form."
+"Pallet %(pallet)s was not moved: the move asks for a confirmation the scan "
+"screen cannot give. Make it as an internal transfer from the desk."
 msgstr ""
-"Le transfert %(transfer)s demande une confirmation que l'écran de scan ne "
-"peut pas donner : validez-le depuis sa fiche."
+"La palette %(pallet)s n'a pas été déplacée : le déplacement demande une "
+"confirmation que l'écran de scan ne peut pas donner. Faites-le par un "
+"transfert interne depuis le bureau."

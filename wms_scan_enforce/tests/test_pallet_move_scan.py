@@ -11,6 +11,8 @@ Les cas C1 à C5 de la spécification, plus la preuve de scan (I5) et les
 transferts prévus laissés tels quels (I6).
 """
 
+from unittest.mock import patch
+
 from odoo import api
 from odoo.exceptions import AccessError
 from odoo.fields import Command
@@ -19,6 +21,8 @@ from odoo.tests.common import TransactionCase
 
 ENTRY = "wms_scan_enforce.stock_barcodes_action_pallet_move"
 SCREEN = "wiz.stock.barcodes.read.picking"
+I5_REFUSAL = "a pallet moves only when both are scanned, not typed"
+LEVEL = "PM-R01-E1"
 
 
 @tagged("post_install", "-at_install", "wms_scan_enforce")
@@ -499,7 +503,408 @@ class TestPalletMoveScan(TransactionCase):
         self.assertFalse(screen.action_confirm())
 
         self.assertIn(self.package.name, screen.message)
+        self.assertIn(I5_REFUSAL, screen.message)
         self._assert_not_moved()
+
+    def _type_pallet(self, screen, package):
+        """Taper la palette en saisie manuelle, comme le client web : le champ
+        posé, puis son onchange (``stock_barcodes.onchange_package_id``)."""
+        screen.manual_entry = True
+        screen.package_id = package
+        screen.onchange_package_id()
+        screen.manual_entry = False
+        # L'étape suivante, celle de la destination, que l'écran montre une
+        # fois la palette posée (``action_show_step``).
+        screen.action_show_step()
+        self.assertEqual(screen.step, 2)
+
+    def test_i5_pallet_typed_then_destination_scanned_is_refused(self):
+        screen = self._screen()
+        self._type_pallet(screen, self.package)
+        self.assertEqual(screen.package_id, self.package)
+        self._read(screen, self.dest.barcode)
+        self.assertEqual(screen.location_dest_id, self.dest)
+
+        self.assertFalse(screen.action_confirm())
+
+        self.assertIn(I5_REFUSAL, screen.message)
+        self._assert_not_moved()
+
+    def test_i5_pallet_typed_after_another_was_scanned_is_refused(self):
+        """La preuve d'une palette scannée ne vaut pas pour une autre, tapée
+        ensuite."""
+        scanned = self._pallet("PAL-PM-SCANNED", self.source, self.company)
+        screen = self._screen()
+        self._read(screen, scanned.name)
+        self.assertEqual(screen.wms_scanned_package_id, scanned)
+        self._type_pallet(screen, self.package)
+        self.assertEqual(screen.package_id, self.package)
+        self._read(screen, self.dest.barcode)
+        self.assertEqual(screen.location_dest_id, self.dest)
+
+        self.assertFalse(screen.action_confirm())
+
+        self.assertIn(I5_REFUSAL, screen.message)
+        self._assert_not_moved()
+        self._assert_not_moved(scanned)
+
+    # ------------------------------------------------------------------
+    # Colis imbriqués et avertissement de capacité (tâche 549)
+    # ------------------------------------------------------------------
+    def _nested_pallet(self, child_location=None, child_qty=20.0, companies=None):
+        """Une palette qui porte 30 cartons du lot 1 et un colis imbriqué de
+        20 unités d'un second article, ce que « Ajouter des colis entiers »
+        déplace avec elle (``search([("id", "child_of", …)])``). Le colis
+        imbriqué est rangé dans ``child_location`` (par défaut, avec la
+        palette)."""
+        product_2 = self.env["product.product"].create(
+            {
+                "name": "Article PM imbriqué",
+                "is_storable": True,
+                "wms_zone_category_id": self.category.id,
+            }
+        )
+        pallet = self.env["stock.package"].create({"name": "PAL-PM-NEST"})
+        child = self.env["stock.package"].create(
+            {"name": "CTN-PM-NEST", "parent_package_id": pallet.id}
+        )
+        quants = self.env["stock.quant"].with_context(
+            allowed_company_ids=((companies or self.company) | self.company).ids
+        )
+        quants._update_available_quantity(
+            self.product,
+            self.source,
+            30.0,
+            lot_id=self.lot_1,
+            package_id=pallet,
+            owner_id=self.owner,
+        )
+        quants._update_available_quantity(
+            product_2,
+            child_location or self.source,
+            child_qty,
+            package_id=child,
+            owner_id=self.owner,
+        )
+        self.assertEqual(len(pallet.sudo().quant_ids | child.sudo().quant_ids), 2)
+        return pallet, child, product_2
+
+    def _assert_nested_refused(self, pallet, child, expected, child_location=None):
+        """Refusé avec le message attendu : aucun transfert, la palette et son
+        colis imbriqué restent où ils sont."""
+        screen = self._screen()
+        self._scan(screen, pallet, self.dest)
+
+        self.assertFalse(screen.action_confirm())
+
+        self.assertIn(pallet.name, screen.message)
+        self.assertIn(expected, screen.message)
+        self.assertFalse(self._moves_of(pallet))
+        self.assertFalse(self._moves_of(child))
+        self.assertEqual(pallet.quant_ids.location_id, self.source)
+        self.assertEqual(
+            child.sudo().quant_ids.location_id, child_location or self.source
+        )
+
+    def test_nested_package_in_another_company_is_refused(self):
+        company_b = self.env["res.company"].create({"name": "Société N PM"})
+        stock_b = (
+            self.env["stock.warehouse"]
+            .search([("company_id", "=", company_b.id)], limit=1)
+            .lot_stock_id
+        )
+        pallet, child, _product_2 = self._nested_pallet(stock_b, companies=company_b)
+        self._assert_nested_refused(pallet, child, "another company", stock_b)
+
+    def test_nested_package_outside_internal_locations_is_refused(self):
+        customers = self.env.ref("stock.stock_location_customers")
+        pallet, child, _product_2 = self._nested_pallet(customers)
+        self._assert_nested_refused(
+            pallet, child, "internal operation type", customers
+        )
+
+    def test_nested_package_in_another_warehouse_is_refused(self):
+        other = self.env["stock.warehouse"].create(
+            {"name": "Entrepôt imbriqué PM", "code": "PMN"}
+        )
+        pallet, child, _product_2 = self._nested_pallet(other.lot_stock_id)
+        self._assert_nested_refused(
+            pallet, child, "internal operation type", other.lot_stock_id
+        )
+
+    def test_nested_package_with_a_negative_quant_is_refused(self):
+        pallet, child, _product_2 = self._nested_pallet(child_qty=-5.0)
+        self.assertEqual(child.quant_ids.quantity, -5.0)
+        self._assert_nested_refused(pallet, child, "holds no stock")
+
+    def test_nested_package_reserved_on_an_exit_is_refused_naming_the_exit(self):
+        pallet, child, product_2 = self._nested_pallet()
+        customers = self.env.ref("stock.stock_location_customers")
+        exit_picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.warehouse.out_type_id.id,
+                "location_id": self.source.id,
+                "location_dest_id": customers.id,
+                "partner_id": self.owner.id,
+                "owner_id": self.owner.id,
+                "move_ids": [
+                    Command.create(
+                        {
+                            "product_id": product_2.id,
+                            "product_uom_qty": 20.0,
+                            "uom_id": product_2.uom_id.id,
+                            "location_id": self.source.id,
+                            "location_dest_id": customers.id,
+                        }
+                    )
+                ],
+            }
+        )
+        exit_picking.action_confirm()
+        exit_picking.action_assign()
+        self.assertEqual(exit_picking.move_line_ids.package_id, child)
+
+        screen = self._screen()
+        self._scan(screen, pallet, self.dest)
+
+        self.assertFalse(screen.action_confirm())
+
+        self.assertIn(exit_picking.name, screen.message)
+        self.assertFalse(self._moves_of(pallet))
+        self.assertEqual(pallet.contained_quant_ids.location_id, self.source)
+        self.assertEqual(exit_picking.move_line_ids.package_id, child)
+
+    def test_nested_pallet_moves_with_its_sub_package(self):
+        """Sur un type interne sans « Scan bloquant » : sur un type armé, la
+        garde du rangement demande le scan de chaque colis contenu
+        (``stock.picking._wms_check_putaway_scan``), et refuse."""
+        self.int_type.wms_scan_required = False
+        pallet, child, _product_2 = self._nested_pallet()
+        screen = self._screen()
+        self._scan(screen, pallet, self.dest)
+
+        self.assertTrue(screen.action_confirm(), screen.message)
+
+        self.assertEqual(self._moves_of(pallet).state, "done")
+        self.assertEqual(pallet.contained_quant_ids.location_id, self.dest)
+        self.assertEqual(child.parent_package_id, pallet)
+
+    def test_success_message_stays_beside_the_capacity_warning(self):
+        """La destination dépasse sa capacité : l'avertissement de
+        ``wms_scan_suggestion`` s'affiche, et le message du déplacement, qui
+        nomme le transfert, reste."""
+        if "wms_destination_warning" not in self.env[SCREEN]._fields:
+            self.skipTest("wms_scan_suggestion holds the capacity warning")
+        empty_only = self.env["stock.storage.category"].create(
+            {"name": "Vide seulement PM", "allow_new_product": "empty"}
+        )
+        self.dest.storage_category_id = empty_only
+        occupant = self.env["product.product"].create(
+            {
+                "name": "Article déjà rangé PM",
+                "is_storable": True,
+                "wms_zone_category_id": self.category.id,
+            }
+        )
+        self.env["stock.quant"]._update_available_quantity(
+            occupant, self.dest, 1.0, owner_id=self.owner
+        )
+        screen = self._screen()
+        self._scan(screen, self.package, self.dest)
+        self.assertIn("cannot hold", screen.message)
+
+        self.assertTrue(screen.action_confirm(), screen.message)
+
+        picking = self._moves_of(self.package)
+        self.assertEqual(picking.state, "done")
+        self.assertIn(picking.name, screen.message)
+        self.assertIn("cannot hold", screen.message)
+
+    def test_success_message_stays_beside_the_capacity_warning_without_barcode(
+        self,
+    ):
+        """Sans code lu sur l'écran (saisie manuelle, sur un type sans « Scan
+        bloquant »), ``stock_barcodes`` notifie le succès sans l'écrire dans
+        la zone de message : il y est écrit, et l'avertissement le suit."""
+        if "wms_destination_warning" not in self.env[SCREEN]._fields:
+            self.skipTest("wms_scan_suggestion holds the capacity warning")
+        self.int_type.wms_scan_required = False
+        empty_only = self.env["stock.storage.category"].create(
+            {"name": "Vide seulement PM", "allow_new_product": "empty"}
+        )
+        self.dest.storage_category_id = empty_only
+        occupant = self.env["product.product"].create(
+            {
+                "name": "Article déjà rangé PM",
+                "is_storable": True,
+                "wms_zone_category_id": self.category.id,
+            }
+        )
+        self.env["stock.quant"]._update_available_quantity(
+            occupant, self.dest, 1.0, owner_id=self.owner
+        )
+        screen = self._screen()
+        self._scan(screen, self.package, self.dest)
+        screen.barcode = False
+
+        self.assertTrue(screen.action_confirm(), screen.message)
+
+        picking = self._moves_of(self.package)
+        self.assertEqual(picking.state, "done")
+        self.assertIn(picking.name, screen.message)
+        self.assertIn("cannot hold", screen.message)
+
+    # ------------------------------------------------------------------
+    # Le libellé d'un niveau du plan comme destination (tâche 549)
+    # ------------------------------------------------------------------
+    def _plan_level(self):
+        """Un niveau de trois profondeurs, ``PM-R01-E1``, dans l'entrepôt de
+        la palette (``wms_warehouse_plan``)."""
+        if "wms.location.generator" not in self.env:
+            self.skipTest("wms_warehouse_plan holds the plan levels")
+        Location = self.env["stock.location"]
+        chamber = Location.create(
+            {
+                "name": "Chambre PM",
+                "usage": "internal",
+                "location_id": self.warehouse.lot_stock_id.id,
+                "is_zone": True,
+                "wms_is_chamber": True,
+                "wms_chamber_code": "PM",
+                "wms_chamber_type": "storage",
+                "wms_wall_position": 3,
+            }
+        )
+        mixed = self.env["stock.storage.category"].create(
+            {"name": "Niveau PM", "allow_new_product": "mixed"}
+        )
+        self.env["wms.location.generator"].create(
+            {
+                "chamber_id": chamber.id,
+                "rack_start": 1,
+                "rack_count": 1,
+                "level_count": 1,
+                "depth_to": 3,
+                "storage_category_id": mixed.id,
+            }
+        )._wms_generate()
+        return Location._wms_level_bins(LEVEL).sorted("wms_depth_position")
+
+    def _plan_pallet(self, name, lots):
+        """Une palette du client, avec sa fiche ``wms.pallet`` : un quant de
+        10 par lot."""
+        package = self.env["stock.package"].create({"name": name})
+        for lot in lots:
+            self.env["stock.quant"]._update_available_quantity(
+                self.product,
+                self.source,
+                10.0,
+                lot_id=lot,
+                package_id=package,
+                owner_id=self.owner,
+            )
+        self.env["wms.pallet"].create(
+            {
+                "owner_id": self.owner.id,
+                "product_id": self.product.id,
+                "sanitary_category_id": self.category.id,
+                "carton_qty": len(lots),
+                "dimension_id": self.env.ref("wms_pallet.pallet_dimension_euro").id,
+                "package_id": package.id,
+                "lot_line_ids": [
+                    Command.create({"lot_id": lot.id, "carton_qty": 1}) for lot in lots
+                ],
+            }
+        )
+        return package
+
+    def test_level_holding_the_same_client_lot_takes_the_pallet(self):
+        p01, p02, p03 = self._plan_level()
+        self.env["stock.quant"]._update_available_quantity(
+            self.product, p03, 1.0, lot_id=self.lot_1, owner_id=self.owner
+        )
+        package = self._plan_pallet("PAL-PM-LEVEL", self.lot_1)
+        screen = self._screen()
+        self._read(screen, package.name)
+        self._read(screen, LEVEL)
+        self.assertEqual(screen.location_dest_id, p02, screen.message)
+
+        self.assertTrue(screen.action_confirm(), screen.message)
+
+        self.assertEqual(self._moves_of(package).state, "done")
+        self.assertEqual(package.quant_ids.location_id, p02)
+
+    def test_save_chooses_the_level_position_again_under_the_lock(self):
+        """``wms_scan_suggestion`` choisit à nouveau la position du niveau à
+        l'enregistrement, avant le déplacement : prise entre-temps, elle
+        arrête l'écran sur la suivante."""
+        p01, p02, p03 = self._plan_level()
+        package = self._plan_pallet("PAL-PM-LOCK", self.lot_1)
+        screen = self._screen()
+        self._read(screen, package.name)
+        self._read(screen, LEVEL)
+        self.assertEqual(screen.location_dest_id, p03, screen.message)
+        self.env["stock.quant"]._update_available_quantity(
+            self.product, p03, 1.0, lot_id=self.lot_1, owner_id=self.owner
+        )
+
+        self.assertFalse(screen.action_confirm())
+        self.assertEqual(screen.location_dest_id, p02)
+        self.assertIn(p02.display_name, screen.message)
+        self.assertFalse(self._moves_of(package))
+
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertEqual(package.quant_ids.location_id, p02)
+
+    def test_level_holding_another_client_refuses_the_pallet(self):
+        p01, p02, p03 = self._plan_level()
+        self.env["stock.quant"]._update_available_quantity(
+            self.product, p03, 1.0, lot_id=self.lot_1, owner_id=self.other_client
+        )
+        package = self._plan_pallet("PAL-PM-FOREIGN", self.lot_1)
+        screen = self._screen()
+        self._read(screen, package.name)
+        self._read(screen, LEVEL)
+
+        self.assertIn("already holds", screen.message)
+        self.assertIn(self.other_client.name, screen.message)
+        self.assertFalse(screen.location_dest_id)
+        self.assertFalse(screen.action_confirm())
+        self.assertFalse(self._moves_of(package))
+
+    def test_multi_lot_pallet_is_refused_on_a_level(self):
+        self._plan_level()
+        package = self._plan_pallet("PAL-PM-TWO-LOTS", self.lot_1 | self.lot_2)
+        screen = self._screen()
+        self._read(screen, package.name)
+        self._read(screen, LEVEL)
+
+        self.assertIn("carries several lots", screen.message)
+        self.assertFalse(screen.location_dest_id)
+        self.assertFalse(screen.action_confirm())
+        self.assertFalse(self._moves_of(package))
+
+    def test_validation_asking_a_confirmation_leaves_no_transfer(self):
+        """La validation ouvre un assistant (reliquat, palier…) : l'écran ne
+        peut pas y répondre. Le transfert est annulé comme pour tout refus, et
+        le message n'en nomme aucun."""
+        screen = self._screen()
+        self._scan(screen, self.package, self.dest)
+        pickings = self.env["stock.picking"]
+        names_before = set(pickings.search([]).mapped("name"))
+        wizard_action = {"type": "ir.actions.act_window", "res_model": "x"}
+        with patch.object(
+            type(pickings), "button_validate", return_value=wizard_action
+        ):
+            self.assertFalse(screen.action_confirm())
+
+        self.assertIn("was not moved", screen.message)
+        self.assertFalse(self._moves_of(self.package))
+        self._assert_not_moved()
+        new_names = set(pickings.search([]).mapped("name")) - names_before
+        self.assertFalse(new_names)
+        sequence = self.int_type.sequence_id
+        self.assertNotIn(sequence.prefix or "INT/", screen.message)
 
     def test_destination_outside_the_pallet_warehouse_is_refused(self):
         """Un autre entrepôt de la même société : la palette y irait par un

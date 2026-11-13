@@ -352,10 +352,8 @@ class TestScanNotFoundMessages(OutboundRequestCase):
         self.assertNotIn("Article code", message)
         self.assertIn("Barcode not found", message)
 
-    def test_article_code_on_an_armed_receipt_keeps_oca(self):
-        """Hors sortie, le code de l'article n'appelle pas le conseil de la
-        sortie : la réception armée, sur l'étape de la palette, garde le texte
-        d'OCA."""
+    def _armed_receipt(self):
+        """Une réception armée de 5 X, depuis le fournisseur, confirmée."""
         supplier = self.env.ref("stock.stock_location_suppliers")
         receipt_type = self.env["stock.picking.type"].create(
             {
@@ -393,6 +391,13 @@ class TestScanNotFoundMessages(OutboundRequestCase):
             vals["wms_valeur_declaree"] = 1000
         picking = self.env["stock.picking"].create(vals)
         picking.action_confirm()
+        return picking
+
+    def test_article_code_on_an_armed_receipt_keeps_oca(self):
+        """Hors sortie, le code de l'article n'appelle pas le conseil de la
+        sortie : la réception armée, sur l'étape de la palette, garde le texte
+        d'OCA."""
+        picking = self._armed_receipt()
         screen = self._screen(picking)
         self.assertEqual(screen.picking_type_code, "incoming")
         self.assertFalse(screen._wms_step_reads("product_id", "lot_id"))
@@ -686,6 +691,175 @@ class TestScanNotFoundMessages(OutboundRequestCase):
         for name in screen._wms_step_options().mapped("name"):
             self.assertIn(name, message)
         self.assertNotIn("Barcode not found", message)
+        self.assertEqual(_screen_state(screen), before)
+        self.assertEqual(sounds, ["ko"])
+
+    def test_open_line_source_without_a_guided_line_is_unchanged(self):
+        """Sans ligne guidée, sans emplacement ni palette à l'écran, l'écran
+        n'a pas de source : l'emplacement d'où une ligne ouverte de la sortie
+        prend reste refusé, comme avant la tâche 558."""
+        picking, reserved, _free = self._x_delivery()
+        line = picking.move_line_ids
+        self.assertEqual(line.package_id, reserved)
+        self.assertLess(line.qty_picked, line.quantity)
+        source = self._location_with_barcode(line.location_id, "LOC-S4-558")
+        screen = self._screen(picking)
+        screen.location_id = False
+        screen.todo_line_id = False
+        self.assertFalse(screen.package_id)
+        self.assertFalse(screen._wms_step_reads("location_id", "location_dest_id"))
+        before = _screen_state(screen)
+        with _record_sounds(self.env) as sounds:
+            _read(screen, source.barcode)
+        message = self._message(screen)
+        self.assertEqual(screen.message_type, "not_found", message)
+        self.assertIn("is not the location to take from", message)
+        self.assertIn(source.display_name, message)
+        self.assertNotIn("confirmed", message)
+        self.assertEqual(_screen_state(screen), before)
+        self.assertEqual(sounds, ["ko"])
+
+    def _two_source_delivery(self):
+        """Une sortie de X et de Y, les palettes de X en A, celles de Y en B :
+        la ligne guidée, celle de X, prend en A."""
+        aisle_a, aisle_b = self.env["stock.location"].create(
+            [
+                {
+                    "name": f"Allée {name} 558",
+                    "usage": "internal",
+                    "location_id": self.stock.id,
+                    "barcode": f"LOC-{name}-558",
+                }
+                for name in ("A", "B")
+            ]
+        )
+        for name, aisle in (
+            ("X1", aisle_a),
+            ("X9", aisle_a),
+            ("Y1", aisle_b),
+            ("Y9", aisle_b),
+        ):
+            self.packages[name].quant_ids.sudo().write({"location_id": aisle.id})
+        picking = self._delivery(((self.product_x, 10), (self.product_y, 10)))
+        lines = picking.move_line_ids
+        self.assertEqual(
+            lines.filtered(lambda line: line.product_id == self.product_x).location_id,
+            aisle_a,
+        )
+        self.assertEqual(
+            lines.filtered(lambda line: line.product_id == self.product_y).location_id,
+            aisle_b,
+        )
+        screen = self._screen(picking)
+        screen.location_id = False
+        self.assertEqual(screen.todo_line_id.product_id, self.product_x)
+        self.assertEqual(screen.guided_location_id, aisle_a)
+        self.assertFalse(screen.package_id)
+        self.assertFalse(screen._wms_step_reads("location_id", "location_dest_id"))
+        return screen, aisle_a, aisle_b
+
+    def test_other_line_source_while_a_line_is_guided_is_refused(self):
+        """L'écran guide la ligne de X, qui prend en A : B, d'où prend une
+        autre ligne ouverte, n'est pas l'emplacement de prise (relecture de la
+        tâche 558)."""
+        screen, _aisle_a, aisle_b = self._two_source_delivery()
+        before = _screen_state(screen)
+        with _record_sounds(self.env) as sounds:
+            _read(screen, aisle_b.barcode)
+        message = self._message(screen)
+        self.assertEqual(screen.message_type, "not_found", message)
+        self.assertIn("is not the location to take from", message)
+        self.assertIn(aisle_b.display_name, message)
+        self.assertNotIn("confirmed", message)
+        self.assertEqual(_screen_state(screen), before)
+        self.assertEqual(sounds, ["ko"])
+
+    def test_guided_line_source_is_confirmed(self):
+        """L'emplacement de la ligne guidée est confirmé, rien ne change à
+        l'écran (tâche 558)."""
+        screen, aisle_a, _aisle_b = self._two_source_delivery()
+        before = _screen_state(screen)
+        with _record_sounds(self.env) as sounds:
+            _read(screen, aisle_a.barcode)
+        message = self._message(screen)
+        self.assertEqual(screen.message_type, "info", message)
+        self.assertIn("confirmed", message)
+        self.assertIn(aisle_a.display_name, message)
+        self.assertNotIn("is not the location to take from", message)
+        self.assertEqual(_screen_state(screen), before)
+        self.assertEqual(sounds, ["ok"])
+
+    def _guided_x_line(self, screen):
+        """La ligne de X que l'écran guide, prise en A."""
+        line = screen.todo_line_id.line_ids
+        self.assertEqual(len(line), 1)
+        self.assertEqual(line.product_id, self.product_x)
+        return self.env["stock.move.line"].browse(line.id)
+
+    def test_guided_line_picked_elsewhere_is_refused(self):
+        """La ligne guidée a été prise entière depuis, par un autre
+        magasinier : son emplacement n'attend plus rien et n'est plus confirmé
+        (tâche 558)."""
+        screen, aisle_a, _aisle_b = self._two_source_delivery()
+        guided = screen.todo_line_id
+        line = self._guided_x_line(screen)
+        line.qty_picked = line.quantity
+        self.assertTrue(line.picked)
+        self.assertEqual(screen.todo_line_id, guided)
+        before = _screen_state(screen)
+        _read(screen, aisle_a.barcode)
+        message = self._message(screen)
+        self.assertEqual(screen.message_type, "not_found", message)
+        self.assertIn("is not the location to take from", message)
+        self.assertNotIn("confirmed", message)
+        self.assertEqual(_screen_state(screen), before)
+
+    def test_guided_line_partly_picked_keeps_its_source(self):
+        """La ligne guidée prise en partie attend encore le reste : son
+        emplacement reste confirmé (tâche 558)."""
+        screen, aisle_a, _aisle_b = self._two_source_delivery()
+        line = self._guided_x_line(screen)
+        line.qty_picked = line.quantity - 4
+        self.assertTrue(line.picked)
+        before = _screen_state(screen)
+        _read(screen, aisle_a.barcode)
+        message = self._message(screen)
+        self.assertEqual(screen.message_type, "info", message)
+        self.assertIn("confirmed", message)
+        self.assertIn(aisle_a.display_name, message)
+        self.assertEqual(_screen_state(screen), before)
+
+    def test_internal_location_before_the_product_on_a_receipt_is_unchanged(self):
+        """Une réception prend chez le fournisseur, pas dans le stock : un
+        emplacement interne lu avant l'article reste refusé comme avant la
+        tâche 558, sans être confirmé par les lignes du bon (demande de
+        biz-mkz)."""
+        picking = self._armed_receipt()
+        other = self.env["stock.location"].create(
+            {
+                "name": "Allée réception 558",
+                "usage": "internal",
+                "location_id": self.stock.id,
+                "barcode": "LOC-REC-558",
+            }
+        )
+        screen = self._screen(picking)
+        self.assertEqual(screen.picking_type_code, "incoming")
+        self.assertEqual(picking.move_ids.location_id.usage, "supplier")
+        self.assertFalse(screen.package_id)
+        self.assertFalse(screen.product_id)
+        expected = ", ".join(screen._wms_step_options().mapped("name"))
+        self.assertTrue(expected)
+        before = _screen_state(screen)
+        with _record_sounds(self.env) as sounds:
+            _read(screen, other.barcode)
+        message = self._message(screen)
+        self.assertEqual(screen.message_type, "not_found", message)
+        self.assertEqual(
+            message,
+            f"{other.barcode} ({other.display_name} is not the location to take "
+            f"from: this step reads {expected}.)",
+        )
         self.assertEqual(_screen_state(screen), before)
         self.assertEqual(sounds, ["ko"])
 

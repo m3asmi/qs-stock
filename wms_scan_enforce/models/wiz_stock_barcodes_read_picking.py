@@ -1403,8 +1403,9 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     def _wms_location_barcode_reason(self):
         """Le code-barres d'un emplacement interne lu à une étape qui ne lit
         pas d'emplacement (signalement du 13 novembre 2026). L'emplacement de
-        prise, celui de l'écran ou de la palette à l'écran, est confirmé sans
-        rien changer ; un autre est refusé. Renvoie ``(confirmé, texte)``."""
+        prise, celui de l'écran ou de la palette à l'écran, ou à défaut celui
+        d'une ligne ouverte de la ligne guidée, est confirmé sans rien changer ;
+        un autre est refusé. Renvoie ``(confirmé, texte)``."""
         if self._wms_step_reads("location_id", "location_dest_id"):
             return False, False
         # Le code-barres n'est unique que par société : les emplacements des
@@ -1422,6 +1423,20 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         sources = (self.location_id | self.package_id.location_id).filtered(
             lambda loc: loc.usage == "internal"
         )
+        if self.todo_line_id and not self.location_id and not self.package_id:
+            # Avant la palette, l'écran guidé n'a pas de source : celles des
+            # lignes ouvertes de la ligne qu'OCA guide (tâche 558). Une ligne
+            # est ouverte tant que sa prise reste sous sa quantité : cochée
+            # prise par OCA en partie, elle attend encore le reste. La ligne
+            # vide qu'OCA pose sur chaque bon d'un lot de transferts ne prend
+            # rien : sa quantité nulle n'attend aucune prise.
+            sources = (
+                self.todo_line_id.line_ids.filtered(
+                    lambda line: line.state not in ("done", "cancel")
+                    and line.uom_id.compare(line.qty_picked, line.quantity) < 0
+                )
+                .location_id.filtered(lambda loc: loc.usage == "internal")
+            )
         location = (locations & sources)[:1] or locations[:1]
         if location in sources:
             if not expected:

@@ -97,6 +97,7 @@ $wms-scan-edge: 8px; // marge extérieure
 $wms-scan-gap: 6px; // espace entre deux blocs
 $wms-scan-target: 48px; // cible tactile minimale
 $wms-scan-band: #5b4b8a; // bande violette assombrie : 7,9:1 avec le blanc
+$wms-scan-refusal: #b02a37; // bande d'un refus, rouge foncé
 $wms-scan-muted: #4a5058; // texte secondaire : 7,6:1 sur le gris clair
 
 // La bande : une ligne d'actions (retour, transfert, caméra, cadenas), le
@@ -116,6 +117,13 @@ $wms-scan-muted: #4a5058; // texte secondaire : 7,6:1 sur le gris clair
         padding: 4px $wms-scan-edge;
         background-color: $wms-scan-band !important;
         text-align: start;
+
+        // Le dernier message est un refus (repère wms_scan_band_refusal de la
+        // vue, tâche 542) : la bande passe au rouge foncé, le blanc y reste
+        // au-dessus de 4,5:1.
+        &:has(> .wms_scan_band_refusal) {
+            background-color: $wms-scan-refusal !important;
+        }
 
         // Tout le texte de la bande en blanc plein, « Toucher pour scanner »
         // compris (3,77:1 sous l'opacité du cœur).

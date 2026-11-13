@@ -292,6 +292,12 @@ class WizStockBarcodesReadPicking(models.TransientModel):
 
     def action_confirm(self):
         if not self._wms_confirm_level():
+            # Refused before OCA's confirmation, which would have played it:
+            # the refusal is heard as an error, not in silence (task 542). A
+            # confirmation the scan triggered merges it with the scan's sound
+            # (``wms_scan_enforce``).
+            self._wms_note_scan_confirmation()
+            self.play_sounds(False)
             return False
         # Lu avant : la confirmation vide la palette et la destination.
         message = self._wms_destination_warning()

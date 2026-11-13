@@ -85,7 +85,10 @@ class TestUnannouncedReception(TransactionCase):
             ((10, self.chamber), (6, self.env["stock.location"])),
             pallet_value,
         )
-        self.assertFalse(lines.pallet_id.package_id, "palettes créées sans colis")
+        # Décision du 12 novembre 2026 : le colis naît avec la ligne de
+        # contrôle, vide jusqu'à la validation.
+        self.assertEqual(len(lines.pallet_id.package_id), 2, "un colis par ligne")
+        self.assertFalse(lines.pallet_id.package_id.quant_ids, "rien n'est reçu")
         return picking, lines
 
     def _count(self, picking, counted, pallet_value=100.0):

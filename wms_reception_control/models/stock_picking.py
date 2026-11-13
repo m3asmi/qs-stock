@@ -932,9 +932,11 @@ class StockPicking(models.Model):
 
         Le colis, nommé d'après la palette, lui donne son emplacement
         (``wms.pallet.location_id`` suit celui du colis) et porte son
-        étiquette. Une palette qui a déjà le sien, posé à la confirmation du
-        listing, le garde ; les autres — palette non annoncée, réception sans
-        listing — en reçoivent un ici.
+        étiquette. Une palette qui a déjà le sien le garde : posé à la
+        confirmation du listing, ou par sa ligne de contrôle pour une palette
+        non annoncée (décision du 12 novembre 2026). Celle qui n'en a pas
+        encore, ligne saisie avant cette décision ou colis retiré, en reçoit
+        un ici.
         """
         pallets._wms_ensure_package()
 

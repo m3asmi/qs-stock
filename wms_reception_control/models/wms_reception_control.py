@@ -667,7 +667,12 @@ class WmsReceptionControl(models.Model):
                 _("A validated reception control cannot be deleted.")
             )
         self._invalidate_tier_approvals()
-        return super().unlink()
+        # Les lignes partent par cascade, sans leur ``unlink`` : le colis vide
+        # né avec chacune part aussi (décision du 12 novembre 2026).
+        pallets = self.line_ids.pallet_id
+        result = super().unlink()
+        self.env["wms.reception.control.line"]._wms_drop_unused_packages(pallets)
+        return result
 
     def _check_bl_attachment_commands(self, commands):
         """Only accept new uploads or files already owned by this control."""

@@ -1348,3 +1348,19 @@ msgstr "La palette %(pallet)s est sur la fiche de contrôle %(other)s, pas sur %
 #: code:addons/wms_reception_control/models/wms_reception_control.py:0
 msgid "Pallet %(pallet)s is not on the reception control %(control)s."
 msgstr "La palette %(pallet)s n'est pas sur la fiche de contrôle %(control)s."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_pallet.py:0
+msgid "Pallet %s is on a reception control: only a stock manager can change its package."
+msgstr "La palette %s est sur une fiche de contrôle : seul un responsable du stock peut changer son colis."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_pallet__wms_on_control_line
+msgid "On a Reception Control"
+msgstr "Sur une fiche de contrôle"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_pallet__wms_package_locked
+msgid "Package Locked"
+msgstr "Colis verrouillé"

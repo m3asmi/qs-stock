@@ -10,6 +10,8 @@ incomplet, et combien de palettes manquent à l'appel.
 """
 from unittest.mock import patch
 
+from lxml import html as lxml_html
+
 from odoo import fields
 from odoo.exceptions import UserError
 from odoo.tests import tagged
@@ -29,6 +31,30 @@ def _wms_category_vals(env):
         return {}
     category = env.ref("wms_onssa_ma.cat_alimentaire_ambiant", raise_if_not_found=False)
     return {"wms_zone_category_id": category.id} if category else {}
+
+
+def _visible_text(html):
+    """Le texte que lit le transporteur, sans l'en-tête ni les attributs.
+
+    Le HTML brut porte les liens des feuilles de style, dont le nom contient
+    une empreinte hexadécimale (``/web/assets/f49874d/…``) : chercher un
+    montant dans ce HTML échoue au hasard de cette empreinte.
+    """
+    root = lxml_html.fromstring(html)
+    for node in root.xpath("//head | //script | //style | //link"):
+        node.drop_tree()
+    return root.text_content()
+
+
+# Les montants que la fixture pose sur l'article et la palette : leur partie
+# entière, qui couvre toute précision d'affichage (987.7, 987.650), et les deux
+# formes à deux décimales selon la langue.
+_HIDDEN_AMOUNTS = (
+    "987", "876", "765",
+    "987.65", "987,65",  # list_price
+    "876.54", "876,54",  # standard_price
+    "765.43", "765,43",  # declared_value de la palette
+)
 
 
 @tagged("post_install", "-at_install", "wms_reports")
@@ -222,8 +248,29 @@ class TestWmsCarrierNote(TransactionCase):
         self.assertIn(picking.name, html)
         self.assertNotIn(self.product.name, html)
         self.assertNotIn("REF-BORD-42", html)
-        for amount in ("987", "876", "765"):
-            self.assertNotIn(amount, html)
+        # Le nom d'expédition vient d'une séquence (WH/OUT/00987 un jour) : il
+        # est retiré avant de chercher la partie entière des montants.
+        text = _visible_text(html).replace(picking.name, "")
+        for amount in _HIDDEN_AMOUNTS:
+            self.assertNotIn(amount, text)
+
+    def test_visible_text_ignores_asset_links_but_keeps_amounts(self):
+        """Une empreinte d'asset n'est pas un montant ; un montant affiché, si."""
+        head = (
+            '<html><head><link href="/web/assets/f49874d/987.65.min.css"/>'
+            '<script src="/web/assets/876,54.js"></script></head>'
+            '<body><img src="/x/765.43.png"/>'
+        )
+        # Sur le HTML brut, la recherche aurait échoué.
+        self.assertIn("987.65", head)
+        clean = _visible_text(head + "<p>Bordereau</p></body></html>")
+        self.assertIn("Bordereau", clean)
+        for amount in _HIDDEN_AMOUNTS:
+            self.assertNotIn(amount, clean)
+        shown = _visible_text(head + "<td>Valeur : 765,43</td></body></html>")
+        self.assertIn("765,43", shown)
+        rounded = _visible_text(head + "<td>987.7</td></body></html>")
+        self.assertTrue(any(a in rounded for a in _HIDDEN_AMOUNTS))
 
     def test_carrier_note_names_the_recipient(self):
         picking = self._make_picking()

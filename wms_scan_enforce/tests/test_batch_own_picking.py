@@ -344,17 +344,80 @@ class TestBatchOwnPicking(OutboundRequestCase):
         self.assertFalse(screen.package_id)
         self.assertNotIn(free, (gamma_out | alpha_out).move_line_ids.package_id)
 
+    def _assert_no_swap_record(self, pickings):
+        """Aucune ligne des bons ne porte de motif ni de palette remplacée, et
+        aucun bon ne liste d'échange de palette."""
+        lines = pickings.move_line_ids
+        self.assertFalse(any(lines.mapped("wms_swap_reason")))
+        self.assertFalse(lines.wms_swap_replaced_package_id)
+        self.assertFalse(lines.wms_swap_user_id)
+        self.assertFalse(pickings.wms_pallet_swap_line_ids)
+
     def test_pallet_of_a_client_counted_on_its_delivery(self):
         """La même carte, la sortie d'Alpha en premier : la palette d'Alpha va
-        à la sortie d'Alpha et se compte."""
+        à la sortie d'Alpha et se compte, sans motif demandé ni échange
+        enregistré (guide MKZ, C.4)."""
         alpha_out, gamma_out, free, screen = self._shared_card_screen(
             self.alpha, self.gamma
         )
         self._scan(screen, free)
+        self.assertEqual(screen.package_id, free, screen.message)
+        self.assertFalse(screen.wms_swap_required, screen.message)
+        self.assertFalse(screen.wms_swap_reserved_package_ids)
         screen.product_qty = 10
         self.assertTrue(screen.action_confirm(), screen.message)
         self.assertEqual(self._picked(alpha_out, free), 10)
         self.assertFalse(self._picked(gamma_out, free))
+        self._assert_no_swap_record(alpha_out | gamma_out)
+
+    def test_free_pallet_on_a_card_of_two_deliveries_of_one_client_taken_without_reason(
+        self,
+    ):
+        """Deux sorties d'Alpha, du même article, au même emplacement source :
+        une seule carte porte les deux bons, chacun sur sa palette réservée.
+        Une palette libre d'Alpha, prise à la place d'une réservée, se compte
+        sans motif demandé ni échange enregistré.
+
+        Limite acceptée, non un comportement voulu : aucun bon seul ne porte la
+        carte, donc rien ne juge la palette libre comme un échange (relecture 2
+        de la tâche 536, point MEDIUM, acceptée par le pilote ; écrite au guide
+        MKZ, section C.4). Ce test fige le comportement d'aujourd'hui : s'il
+        change, le guide change avec lui."""
+        extra = self._make_pallet(
+            self.product_x, 10, owner=self.alpha, expiry_date=date(2027, 5, 1),
+            name="LX5",
+        ).package_id
+        extra.quant_ids.owner_id = self.alpha
+        first = self._delivery(self.product_x, 10)
+        second = self._delivery(self.product_x, 10)
+        pickings = first | second
+        reserved = pickings.move_line_ids.package_id
+        self.assertEqual(len(reserved), 2)
+        free = (self.packages["LX1"] | self.packages["LX2"] | extra) - reserved
+        self.assertEqual(len(free), 1)
+        screen = self._batch_screen(pickings)
+        card = screen.todo_line_id
+        self.assertEqual(
+            (card.stock_move_ids | card.line_ids.move_id).picking_id, pickings
+        )
+        self._scan(screen, free)
+        self.assertEqual(screen.package_id, free, screen.message)
+        self.assertFalse(screen.wms_swap_required, screen.message)
+        self.assertFalse(screen.wms_swap_reserved_package_ids)
+        self.assertFalse(screen.wms_swap_reason)
+        screen.product_qty = 10
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertNotEqual(screen.message_type, "more_match", screen.message)
+        counted = pickings.move_line_ids.filtered(
+            lambda ml: ml.package_id == free and ml.qty_picked
+        )
+        # Comptée sur la première sortie de la carte ; la seconde n'en prend
+        # rien.
+        self.assertEqual(len(counted), 1, screen.message)
+        self.assertEqual(counted.qty_picked, 10)
+        self.assertEqual(counted.picking_id, first)
+        self.assertFalse(self._picked(second, free))
+        self._assert_no_swap_record(pickings)
 
     def _two_cards_of_x(self):
         """Deux sorties d'Alpha de l'article X, l'une depuis le stock, l'autre

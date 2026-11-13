@@ -104,6 +104,45 @@ class TestReceptionLevelSaveAtScan(control_scan.TestReceptionControlPutawayScan)
             self.other_rack_p03,
         )
 
+    def _over_capacity(self, location):
+        """``location`` ne tient plus la palette (poids) : l'écran avertit,
+        le dépassement reste possible (décision du 11 octobre 2026)."""
+        self.product_a.weight = 10
+        location.storage_category_id = self.env["stock.storage.category"].create(
+            {"name": "Capacité 555 %s" % location.name, "max_weight": 1}
+        )
+
+    def _assert_warned_and_waits_for_save(self, picking, pallet, location, screen):
+        self._assert_waits_for_save(picking, pallet, location, screen)
+        self.assertIn("cannot hold", screen.message)
+        self.assertEqual(screen.wms_scanned_location_dest_id, location)
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertEqual(
+            self._scanned_lines(picking).wms_scan_location_dest_id, location
+        )
+
+    def test_the_retained_location_over_its_capacity_waits_for_save(self):
+        """L'emplacement retenu par la fiche, scanné sur la quantité
+        proposée, au-delà de sa capacité : l'avertissement s'affiche avant
+        tout enregistrement, « Enregistrer » prend la ligne."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, self.bin)
+        control.line_ids.quantity = 55
+        screen = self._screen(picking)
+        self._read(screen, pallet.package_id.name)
+        self.assertEqual(screen.product_qty, 55, screen.message)
+        self._over_capacity(self.bin)
+        self._read(screen, self.bin.barcode)
+        self._assert_warned_and_waits_for_save(picking, pallet, self.bin, screen)
+
+    def test_the_level_of_a_retained_position_over_its_capacity_waits(self):
+        """Le libellé du niveau donne P02, retenue par la fiche, au-delà de sa
+        capacité : rien n'est enregistré au scan, l'avertissement s'affiche."""
+        picking, pallet, screen = self._pallet_read(self.p02)
+        self._over_capacity(self.p02)
+        self._read(screen, self.level)
+        self._assert_warned_and_waits_for_save(picking, pallet, self.p02, screen)
+
     def test_the_level_whose_retained_position_cannot_be_reached_refuses(self):
         """P02 neutralisée devant P03 retenue : le niveau refuse au scan, une
         seule erreur, et rien n'est enregistré ni prouvé."""

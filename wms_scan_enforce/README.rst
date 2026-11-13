@@ -309,7 +309,14 @@ pris. Attendent « Enregistrer » : une palette que le transfert ne prend qu'en
 partie, qui tient moins que ce qu'il prévoit ou qu'un autre bon réserve aussi,
 une quantité changée, une destination tapée, choisie dans la liste ou
 reprise de la proposition, un scan en saisie manuelle, et la même destination
-scannée de nouveau après un refus.
+scannée de nouveau après un refus. Ici comme à la réception contrôlée, une
+destination que ``wms_scan_suggestion`` signale au-delà de sa capacité attend
+aussi « Enregistrer » : l'avertissement s'affiche avant que la ligne ne parte,
+le dépassement restant possible (décision du 11 octobre 2026). Sur un type
+interne armé, la destination scannée qui est l'emplacement d'où l'on prend
+(celui de la palette à l'écran, sinon celui de l'écran) est refusée : rien
+n'est enregistré, la destination d'avant reste, l'écran reste à l'étape de la
+destination, et l'erreur sonne.
 
 Limites
 -------

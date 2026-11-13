@@ -167,6 +167,14 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             self._wms_show_destination_warning(self._wms_destination_warning())
         return res
 
+    def _wms_save_at_scan_held(self):
+        """Une destination au-delà de sa capacité ne s'enregistre pas au scan :
+        l'avertissement s'affiche (``process_barcode``) et la ligne attend
+        « Enregistrer », le dépassement restant possible."""
+        return super()._wms_save_at_scan_held() or bool(
+            self._wms_destination_warning()
+        )
+
     def _wms_save_at_scan_destinations(self):
         """L'emplacement que l'écran propose, scanné sur la quantité de la
         fiche, enregistre aussi la ligne ; l'enregistrement le contrôle comme

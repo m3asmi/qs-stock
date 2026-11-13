@@ -375,6 +375,140 @@ class TestInternalWholePalletAtDestination(PutawayScanCase):
         self.assertEqual((screen.message_type, screen.message, at_save), refused)
         self.assertEqual(at_scan, ["ko"], "le refus seul, sans la cloche du scan")
 
+    # ------------------------------------------------------------------
+    # La destination où la palette est déjà
+    # ------------------------------------------------------------------
+    def test_the_pallet_own_location_scanned_as_destination_is_refused(self):
+        """La palette lue en A1, le code de A1 scanné à l'étape de la
+        destination : refusé, rien n'est enregistré, la destination reste
+        celle d'avant, l'écran reste à l'étape de la destination, une seule
+        erreur ; la vraie destination scannée ensuite enregistre."""
+        self.shelf.barcode = "LOC-PUT-A1-555"
+        picking = self._putaway()
+        screen, package = self._read_pallet(picking)
+        self.assertEqual(package.location_id, self.shelf)
+        destination, step = screen.location_dest_id, screen.step
+        with self._record_sounds() as sounds:
+            self._read(screen, self.shelf.barcode)
+        self.assertFalse(self._scanned_lines(picking), screen.message)
+        self.assertEqual(screen.message_type, "more_match", screen.message)
+        self.assertIn(
+            "%s is where the pallet already is: scan the destination location."
+            % self.shelf.display_name,
+            screen.message,
+        )
+        self.assertEqual(
+            (
+                screen.location_dest_id,
+                screen.wms_scanned_location_dest_id,
+                screen.step,
+                screen.package_id,
+            ),
+            (destination, self.env["stock.location"], step, package),
+        )
+        self.assertEqual(sounds, ["ko"])
+        self._read(screen, self.bin.barcode)
+        self.assertEqual(
+            self._scanned_lines(picking).wms_scan_location_dest_id,
+            self.bin,
+            screen.message,
+        )
+
+    def test_the_line_own_location_scanned_as_destination_is_refused(self):
+        """Sans palette à l'écran (l'article lu sur une ligne prise en
+        partie), l'emplacement de la ligne est celui d'où l'on prend : son
+        code scanné comme destination est refusé de même."""
+        self.shelf.barcode = "LOC-PUT-A1-555"
+        picking = self._planned(30)
+        screen = self._screen(picking)
+        screen.location_id = self.shelf
+        screen.action_product_scaned_post(self.product_a)
+        screen.product_qty = 30
+        screen.step = self._destination_step(screen)
+        self._read(screen, self.shelf.barcode)
+        self.assertFalse(self._scanned_lines(picking), screen.message)
+        self.assertIn("is where the pallet already is", screen.message)
+        self.assertNotEqual(screen.location_dest_id, self.shelf)
+        self.assertFalse(screen.wms_scanned_location_dest_id)
+
+    def test_a_transit_source_scanned_as_destination_is_refused(self):
+        """La ligne prise d'un emplacement de transit : ce même emplacement
+        scanné comme destination est refusé, comme un emplacement interne."""
+        transit = self.env["stock.location"].create(
+            {
+                "name": "Transit 555",
+                "usage": "transit",
+                "location_id": self.stock.location_id.id,
+                "barcode": "LOC-TRANSIT-555",
+            }
+        )
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.putaway_type.id,
+                "location_id": transit.id,
+                "location_dest_id": self.stock.id,
+                "move_ids": [
+                    Command.create(
+                        {
+                            "product_id": self.product_a.id,
+                            "product_uom_qty": 30,
+                            "uom_id": self.product_a.uom_id.id,
+                            "location_id": transit.id,
+                            "location_dest_id": self.stock.id,
+                        }
+                    )
+                ],
+            }
+        )
+        picking.action_confirm()
+        screen = self._screen(picking)
+        screen.location_id = transit
+        screen.action_product_scaned_post(self.product_a)
+        screen.product_qty = 30
+        screen.step = self._destination_step(screen)
+        self._read(screen, transit.barcode)
+        self.assertFalse(self._scanned_lines(picking), screen.message)
+        self.assertIn(
+            "%s is where the pallet already is" % transit.display_name, screen.message
+        )
+        self.assertNotEqual(screen.location_dest_id, transit)
+        self.assertFalse(screen.wms_scanned_location_dest_id)
+
+    def _destination_step(self, screen):
+        return screen.option_group_id.option_ids.filtered(
+            lambda option: option.field_name == "location_dest_id"
+        )[:1].step
+
+    # ------------------------------------------------------------------
+    # La destination au-delà de sa capacité
+    # ------------------------------------------------------------------
+    def test_a_destination_over_its_capacity_awaits_save(self):
+        """La destination ne tient pas la palette (poids) : l'avertissement de
+        ``wms_scan_suggestion`` s'affiche et la ligne attend « Enregistrer »,
+        qui la prend, le dépassement restant possible (décision du 11 octobre
+        2026)."""
+        screen_class = type(self.env["wiz.stock.barcodes.read.picking"])
+        if not hasattr(screen_class, "_wms_destination_warning"):
+            self.skipTest("wms_scan_suggestion n'est pas installé")
+        self.product_a.weight = 10
+        self.bin.storage_category_id = self.env["stock.storage.category"].create(
+            {"name": "Capacité 555", "max_weight": 1}
+        )
+        picking = self._putaway()
+        screen, package = self._read_pallet(picking)
+        self._read(screen, self.bin.barcode)
+        self._assert_awaits_save(picking, screen, self.bin)
+        self.assertIn("cannot hold", screen.message)
+        self.assertEqual(screen.wms_scanned_location_dest_id, self.bin)
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertEqual(
+            (
+                self._scanned_lines(picking).location_dest_id,
+                self._scanned_lines(picking).wms_scan_location_dest_id,
+            ),
+            (self.bin, self.bin),
+        )
+
     def test_the_same_destination_scanned_again_after_a_refusal_awaits_save(self):
         picking = self._putaway()
         screen, _package = self._read_pallet(picking)

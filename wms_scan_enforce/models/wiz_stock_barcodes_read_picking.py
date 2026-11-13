@@ -992,12 +992,39 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         )
 
     def process_barcode_location_dest_id(self):
+        before = self.location_dest_id
         res = super().process_barcode_location_dest_id()
+        if res and self._wms_destination_is_pallet_source():
+            # Refusé avant la preuve : rien ne s'enregistre au scan, et la
+            # destination d'avant reste à l'écran.
+            location = self.location_dest_id
+            self.location_dest_id = before
+            self._set_messagge_info(
+                "more_match",
+                _(
+                    "%(location)s is where the pallet already is: scan the "
+                    "destination location.",
+                    location=location.display_name,
+                ),
+            )
+            return False
         if res and not self.manual_entry:
             self._wms_set_scan_evidence(
                 {"wms_scanned_location_dest_id": self.location_dest_id.id}
             )
         return res
+
+    def _wms_destination_is_pallet_source(self):
+        """Au transfert interne armé, la destination lue est l'emplacement
+        d'où l'on prend : celui de la palette à l'écran, sinon celui de
+        l'écran (la ligne). Acceptée, elle enregistrerait la palette là où
+        elle est (``_wms_whole_pallet_saved_at_destination``)."""
+        self.ensure_one()
+        if self.picking_type_code != "internal" or not self._wms_scan_screen_armed():
+            return False
+        # Tout emplacement de prise, transit compris : la palette y est déjà.
+        source = self.package_id.location_id or self.location_id
+        return bool(source) and self.location_dest_id == source
 
     def process_barcode(self, barcode):
         """Un scan qui confirme l'écran (confirmation automatique d'OCA, ou
@@ -1036,7 +1063,8 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         proposé scanné sur cette quantité enregistre la ligne
         (``_wms_proposal_saved_at_scan``). Au transfert interne, la
         destination scannée d'une palette prise entière enregistre la ligne
-        (``_wms_whole_pallet_saved_at_destination``)."""
+        (``_wms_whole_pallet_saved_at_destination``). Une destination que
+        l'écran signale (``_wms_save_at_scan_held``) attend « Enregistrer »."""
         if len(self) != 1:
             return super().process_barcode(barcode)
         if self._wms_filled_code_rescanned(barcode):
@@ -1052,11 +1080,25 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         self._wms_drop_stale_proposal(before)
         if not res and (
             self._wms_whole_pallet_counted_at_scan(before[0])
-            or self._wms_proposal_saved_at_scan(before[0])
-            or self._wms_whole_pallet_saved_at_destination(scanned_destination)
+            or (
+                (
+                    self._wms_proposal_saved_at_scan(before[0])
+                    or self._wms_whole_pallet_saved_at_destination(
+                        scanned_destination
+                    )
+                )
+                and not self._wms_save_at_scan_held()
+            )
         ):
             return self.action_confirm()
         return res
+
+    def _wms_save_at_scan_held(self):
+        """La destination scannée attend « Enregistrer » au lieu de
+        s'enregistrer au scan : l'opérateur doit lire ce que l'écran en dit
+        avant que la ligne ne parte. Ici, rien ; ``wms_scan_suggestion`` y
+        met l'avertissement de capacité."""
+        return False
 
     def _wms_proposal_saved_at_scan(self, identity_before):
         """Au rangement armé d'une réception contrôlée, le scan de

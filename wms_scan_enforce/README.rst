@@ -78,7 +78,17 @@ l'étape du lot, une palette de plusieurs articles celle de l'article, une
 palette sans ligne de fiche ne remplit rien. La palette, l'article et le lot à
 l'écran, l'écran propose la quantité de la fiche de contrôle, celle que la
 validation écrira ; sans fiche, hors fiche ou déjà scannée en partie, la
-palette n'a pas de proposition. Une proposition ne survit pas à sa palette : la
+palette n'a pas de proposition. Sur cette quantité intacte, le scan de
+l'emplacement que la fiche retient, ou que l'écran propose
+(``wms_scan_suggestion``), enregistre la ligne sans « Enregistrer », preuve du
+rangement comprise, et l'écran attend la palette suivante (décision de Rachid
+du 12 novembre 2026, autre exception à la règle du 29 octobre). Un autre
+emplacement, une quantité changée, la saisie manuelle, un emplacement choisi
+dans la liste ou la proposition prise par son bouton attendent toujours
+« Enregistrer ». Cet enregistrement suit le chemin d'« Enregistrer » : un refus
+(niveau du plan plein, position prise) s'affiche et sonne de même, une seule
+erreur, et la ligne n'est pas enregistrée. Une proposition ne survit pas à sa
+palette : la
 palette, l'article ou le lot de l'écran changés (scan, champ vidé, saisie
 manuelle), la quantité encore proposée devient celle que l'écran propose pour
 ce qu'il montre, 0 s'il n'en propose pas ; une quantité tapée reste, sauf au

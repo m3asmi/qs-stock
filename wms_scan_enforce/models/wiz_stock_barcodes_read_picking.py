@@ -45,13 +45,15 @@ _SOUND_BUFFER_KEY = "_wms_scan_enforce_sound_buffer"
 
 
 class _SoundBuffer:
-    """Les sons retenus pendant un scan, et si le scan a confirmé l'écran ;
-    une instance ne se forge pas par RPC."""
+    """Les sons retenus pendant un scan, si le scan a confirmé l'écran, et
+    s'il a posé la preuve de la destination (``destination_scanned``) ; une
+    instance ne se forge pas par RPC."""
 
-    __slots__ = ("confirmed", "sounds")
+    __slots__ = ("confirmed", "destination_scanned", "sounds")
 
     def __init__(self):
         self.confirmed = False
+        self.destination_scanned = False
         self.sounds = []
 
 
@@ -180,6 +182,11 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         return self.env.context.get(_SCAN_EVIDENCE_GUARD_KEY) is _SCAN_EVIDENCE_GUARD
 
     def _wms_set_scan_evidence(self, vals):
+        buffer = self.env.context.get(_SOUND_BUFFER_KEY)
+        if isinstance(buffer, _SoundBuffer) and vals.get(
+            "wms_scanned_location_dest_id"
+        ):
+            buffer.destination_scanned = True
         if not all(self._ids):
             # Écran en cours d'onchange : rien n'est écrit, seul le cache change.
             self.update(vals)
@@ -1025,7 +1032,9 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         palette, l'article et le lot propose la quantité de la fiche ; une
         proposition ne survit pas à sa palette (``_wms_drop_stale_proposal``).
         L'article ou le lot déjà remplis, relus à l'étape de l'emplacement, ne
-        changent rien (``_wms_filled_code_rescanned``)."""
+        changent rien (``_wms_filled_code_rescanned``). L'emplacement retenu ou
+        proposé scanné sur cette quantité enregistre la ligne
+        (``_wms_proposal_saved_at_scan``)."""
         if len(self) != 1:
             return super().process_barcode(barcode)
         if self._wms_filled_code_rescanned(barcode):
@@ -1038,9 +1047,63 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             if controlled:
                 self._wms_propose(controlled)
         self._wms_drop_stale_proposal(before)
-        if not res and self._wms_whole_pallet_counted_at_scan(before[0]):
+        if not res and (
+            self._wms_whole_pallet_counted_at_scan(before[0])
+            or self._wms_proposal_saved_at_scan(before[0])
+        ):
             return self.action_confirm()
         return res
+
+    def _wms_proposal_saved_at_scan(self, identity_before):
+        """Au rangement armé d'une réception contrôlée, le scan de
+        l'emplacement que la fiche retient ou que l'écran propose
+        (``_wms_save_at_scan_destinations``), sur la quantité que la fiche a
+        proposée, intacte, enregistre la ligne sans « Enregistrer » (décision
+        de Rachid du 12 novembre 2026, rangement MKZ).
+
+        Une exception à la règle du 29 octobre 2026 (« une proposition, jamais
+        une prise »), comme la sortie de la palette entière
+        (``_wms_whole_pallet_counted_at_scan``) : le groupe garde la
+        confirmation manuelle, et la ligne passe par ``action_confirm``, le
+        chemin d'« Enregistrer », refus compris. Seulement quand ce scan même
+        a posé la preuve de la destination : un emplacement tapé, choisi dans
+        la liste ou repris de la proposition attend « Enregistrer », comme un
+        autre emplacement ou une quantité changée. OCA a demandé de vérifier et
+        de confirmer (``message_type`` « info ») : rien d'obligatoire ne
+        manque."""
+        self.ensure_one()
+        buffer = self.env.context.get(_SOUND_BUFFER_KEY)
+        location = self.location_dest_id
+        package = self.result_package_id
+        if (
+            not isinstance(buffer, _SoundBuffer)
+            or not buffer.destination_scanned
+            or self.picking_type_code != "incoming"
+            or not self.picking_id.picking_type_id.wms_scan_required
+            or self.manual_entry
+            or self.message_type != "info"
+            or self._wms_proposal_identity() != identity_before
+            or not package
+            or package != self.wms_scanned_package_id
+            or not location
+            or location != self.wms_scanned_location_dest_id
+            or location not in self._wms_save_at_scan_destinations()
+        ):
+            return False
+        controlled = self._wms_controlled_pallet_qty()
+        uom = self.product_uom_id or self.product_id.uom_id
+        return bool(
+            controlled
+            and uom
+            and not uom.compare(self.product_qty, controlled)
+            and not uom.compare(self.wms_proposed_qty, controlled)
+        )
+
+    def _wms_save_at_scan_destinations(self):
+        """Les emplacements dont le scan enregistre la ligne : celui que la
+        fiche de contrôle retient pour la palette. ``wms_scan_suggestion``
+        y ajoute celui que l'écran propose."""
+        return self._wms_retained_putaway_destination()
 
     # ------------------------------------------------------------------
     # Un code que l'étape ne lit pas dit pourquoi (tâche 538)

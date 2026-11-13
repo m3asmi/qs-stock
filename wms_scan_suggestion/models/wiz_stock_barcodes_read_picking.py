@@ -167,6 +167,12 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             self._wms_show_destination_warning(self._wms_destination_warning())
         return res
 
+    def _wms_save_at_scan_destinations(self):
+        """L'emplacement que l'écran propose, scanné sur la quantité de la
+        fiche, enregistre aussi la ligne ; l'enregistrement le contrôle comme
+        « Enregistrer » (``action_confirm``)."""
+        return super()._wms_save_at_scan_destinations() | self.wms_suggested_location_id
+
     def _wms_suggestion_wanted(self):
         """Une proposition à la réception, et au rangement interne armé
         (« Scan bloquant » de son type, ``wms_scan_enforce``)."""

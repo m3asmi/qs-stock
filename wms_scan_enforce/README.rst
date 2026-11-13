@@ -288,6 +288,21 @@ et la destination doivent être scannées, pas tapées. L'entrée n'ouvre l'écr
 qu'à qui peut créer un transfert ; les transferts internes prévus ne changent
 pas.
 
+Sur un transfert interne, armé ou non, une palette que le transfert prévoit
+entière s'enregistre dès le scan de sa destination (emplacement, ou libellé de
+niveau avec ``wms_scan_suggestion``), sans « Enregistrer », comme la sortie
+compte une palette entière à son scan (décision du 12 novembre 2026) : sur un
+type armé, la palette et la destination scannées sont notées sur ses lignes ;
+l'écran attend la palette suivante. Le scan d'un libellé de niveau est un scan
+de la destination : il enregistre la palette de la même façon. Un seul son part : la cloche, ou l'erreur d'un refus.
+L'enregistrement passe par le chemin d'« Enregistrer » : une garde qui
+refuserait « Enregistrer » refuse de même, avec le même message, et rien n'est
+pris. Attendent « Enregistrer » : une palette que le transfert ne prend qu'en
+partie, qui tient moins que ce qu'il prévoit ou qu'un autre bon réserve aussi,
+une quantité changée, une destination tapée, choisie dans la liste ou
+reprise de la proposition, un scan en saisie manuelle, et la même destination
+scannée de nouveau après un refus.
+
 Limites
 -------
 

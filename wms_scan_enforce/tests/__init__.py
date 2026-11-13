@@ -38,3 +38,4 @@ from . import test_scan_not_found_messages
 from . import test_migration_drop_scan_point
 from . import test_scan_request_validation
 from . import test_pallet_move_scan
+from . import test_internal_whole_pallet_at_destination

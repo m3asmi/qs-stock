@@ -306,6 +306,9 @@ class TestPutawayScan(PutawayScanCase):
         package = picking.move_line_ids.package_id
         screen = self._screen(picking)
         self._read(screen, package.name)
+        # Une quantité changée : le scan de la destination n'enregistre pas la
+        # palette (décision du 12 novembre 2026).
+        screen.product_qty = 40
         self._read(screen, self.bin.barcode)
         self.assertEqual(screen.location_dest_id, self.bin, screen.message)
         self.assertFalse(
@@ -363,6 +366,9 @@ class TestPutawayScan(PutawayScanCase):
         package = picking.move_line_ids.package_id
         screen = self._screen(picking)
         self._read(screen, package.name)
+        # Une quantité changée : le scan de la destination n'enregistre pas la
+        # palette (décision du 12 novembre 2026).
+        screen.product_qty = 40
         if scan_location:
             self._read(screen, self.bin.barcode)
         else:

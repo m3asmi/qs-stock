@@ -169,6 +169,18 @@ class TestInternalMultiLotScan(OutboundRequestCase):
         screen._on_barcode_scanned()
         screen.dummy_on_barcode_scanned()
 
+    def _save_at_destination(self, screen, picking):
+        """Scanner la destination de la palette entière : ce scan l'enregistre
+        (décision du 12 novembre 2026), et l'écran attend la suivante."""
+        package = screen.package_id
+        self._read(screen, self.dest.barcode)
+        saved = picking.move_line_ids.filtered(
+            lambda line: line.package_id == package and line.barcode_scanned
+        )
+        self.assertTrue(saved, screen.message)
+        self.assertEqual(saved.location_dest_id, self.dest)
+        self.assertFalse(screen.package_id, "l'écran attend la palette suivante")
+
     def test_two_lot_pallet_moves_whole_by_pallet_then_destination(self):
         """Palette, puis destination, confirmer : chaque lot part sur sa ligne,
         et la palette arrive entière à sa destination."""
@@ -177,10 +189,8 @@ class TestInternalMultiLotScan(OutboundRequestCase):
         self._read(screen, self.package.name)
         self.assertEqual(screen.package_id, self.package, screen.message)
         self.assertEqual(screen.product_qty, 40, "la palette entière est proposée")
-        self._read(screen, self.dest.barcode)
-        self.assertEqual(screen.location_dest_id, self.dest, screen.message)
         reserved = picking.move_line_ids
-        self.assertTrue(screen.action_confirm(), screen.message)
+        self._save_at_destination(screen, picking)
         self.assertEqual(picking.move_line_ids, reserved, "les lignes réservées servent")
         self.assertEqual(
             sorted(
@@ -239,9 +249,7 @@ class TestInternalMultiLotScan(OutboundRequestCase):
         for package in (one_lot, self.package):
             self._read(screen, package.name)
             self.assertEqual(screen.package_id, package, screen.message)
-            self._read(screen, self.dest.barcode)
-            self.assertEqual(screen.location_dest_id, self.dest, screen.message)
-            self.assertTrue(screen.action_confirm(), screen.message)
+            self._save_at_destination(screen, picking)
         self.assertEqual(picking.move_line_ids, reserved, "les lignes réservées servent")
         self.assertEqual(
             sorted(
@@ -431,8 +439,7 @@ class TestInternalMultiLotScan(OutboundRequestCase):
         screen = self._screen(picking)
         self._read(screen, self.package.name)
         self.assertEqual(screen.product_qty, 40, "la palette A part entière")
-        self._read(screen, self.dest.barcode)
-        self.assertTrue(screen.action_confirm(), screen.message)
+        self._save_at_destination(screen, picking)
         self._read(screen, second.name)
         self.assertEqual(screen.package_id, second, screen.message)
         self.assertFalse(screen._wms_whole_pallet_lot_quants())

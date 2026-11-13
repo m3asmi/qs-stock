@@ -1034,12 +1034,15 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         L'article ou le lot déjà remplis, relus à l'étape de l'emplacement, ne
         changent rien (``_wms_filled_code_rescanned``). L'emplacement retenu ou
         proposé scanné sur cette quantité enregistre la ligne
-        (``_wms_proposal_saved_at_scan``)."""
+        (``_wms_proposal_saved_at_scan``). Au transfert interne, la
+        destination scannée d'une palette prise entière enregistre la ligne
+        (``_wms_whole_pallet_saved_at_destination``)."""
         if len(self) != 1:
             return super().process_barcode(barcode)
         if self._wms_filled_code_rescanned(barcode):
             return False
         before = self._wms_proposal_state()
+        scanned_destination = self.wms_scanned_location_dest_id
         res = super().process_barcode(barcode)
         self._wms_explain_not_found()
         if self._wms_proposal_identity() != before[0]:
@@ -1050,6 +1053,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if not res and (
             self._wms_whole_pallet_counted_at_scan(before[0])
             or self._wms_proposal_saved_at_scan(before[0])
+            or self._wms_whole_pallet_saved_at_destination(scanned_destination)
         ):
             return self.action_confirm()
         return res
@@ -1104,6 +1108,80 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         fiche de contrôle retient pour la palette. ``wms_scan_suggestion``
         y ajoute celui que l'écran propose."""
         return self._wms_retained_putaway_destination()
+
+    def _wms_whole_pallet_saved_at_destination(self, scanned_before):
+        """Au transfert interne (réorganisation, transfert correctif), le scan
+        de la destination d'une palette que le transfert prend entière
+        l'enregistre, sans « Enregistrer », comme la sortie compte la palette
+        entière à son scan, armée ou non (décision de Rachid du 12 novembre
+        2026, réorganisation MKZ, dont le type interne n'est pas armé). Armé,
+        l'enregistrement note les deux preuves du scan sur les lignes.
+
+        Seulement quand ce scan même a posé la preuve de la destination
+        (``scanned_before``, la destination scannée avant lui, en diffère) :
+        un emplacement tapé, choisi dans la liste ou repris de la proposition
+        (« Utiliser la proposition »), un scan en saisie manuelle, ou le même
+        emplacement scanné de nouveau après un refus attendent
+        « Enregistrer ». La palette est celle que l'écran a lue d'un code, et
+        sa quantité à l'écran est tout son stock
+        (``_wms_internal_whole_pallet_planned``) : une palette prise en partie
+        ou une quantité changée attendent aussi « Enregistrer ». OCA a demandé
+        de vérifier et de confirmer (``message_type`` « info ») : rien
+        d'obligatoire ne manque. La ligne passe par ``action_confirm``, le
+        chemin d'« Enregistrer », refus et sons compris."""
+        self.ensure_one()
+        package = self.package_id
+        location = self.location_dest_id
+        if (
+            self.picking_type_code != "internal"
+            or self.manual_entry
+            or self.message_type != "info"
+            or not package
+            or package != self.wms_scanned_package_id
+            or not location
+            or location != self.wms_scanned_location_dest_id
+            or location == scanned_before
+        ):
+            return False
+        return self._wms_internal_whole_pallet_planned()
+
+    def _wms_internal_whole_pallet_planned(self):
+        """L'écran du transfert interne prend toute la palette lue, et le
+        transfert la prévoit entière : tout son stock est de l'article de
+        l'écran, réservé par des lignes du transfert sur elle, aucune encore
+        scannée, sans part réservée par un autre bon, et la quantité de
+        l'écran est ce stock. La palette à plusieurs lots suit la règle de sa
+        prise entière (``_wms_whole_pallet_taken``) ; celle d'un lot, ou sans
+        lot, la même : un seul mouvement, celui de la ligne guidée, qui la
+        déplace dans son colis (``_wms_internal_pallet_moves_whole``)."""
+        self.ensure_one()
+        package = self.package_id
+        product = self.product_id
+        quants = self._wms_stored_quants(package)
+        if not self.picking_id or not quants or quants.product_id != product:
+            return False
+        if len(quants.lot_id) > 1:
+            return bool(self._wms_whole_pallet_taken())
+        if self.lot_id != quants.lot_id:
+            return False
+        uom = product.uom_id
+        reserved = self.picking_id.move_line_ids.filtered(
+            lambda line: line.package_id == package
+            and line.state not in ("done", "cancel")
+        )
+        stock = sum(quants.mapped("quantity"))
+        planned = sum(reserved.mapped("quantity_product_uom"))
+        shown = self.product_qty
+        if self.product_uom_id and self.product_uom_id != uom:
+            shown = self.product_uom_id._compute_quantity(shown, uom, round=False)
+        return bool(
+            reserved
+            and not reserved.filtered("barcode_scanned")
+            and not uom.compare(planned, stock)
+            and uom.compare(sum(quants.mapped("reserved_quantity")), planned) <= 0
+            and not uom.compare(shown, stock)
+            and self._wms_internal_pallet_moves_whole(reserved)
+        )
 
     # ------------------------------------------------------------------
     # Un code que l'étape ne lit pas dit pourquoi (tâche 538)

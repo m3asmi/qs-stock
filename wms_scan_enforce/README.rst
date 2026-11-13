@@ -258,6 +258,25 @@ destination, puis confirmation, chaque lot sur sa ligne réservée, la palette
 dans son colis (ligne 134 de la liste client). Sans cadenas, son scan la pose
 comme colis de destination quand elle part entière.
 
+Une palette se déplace aussi sans transfert prévu (tâche 546, décision de
+Rachid du 12 novembre 2026 : chambre de préparation, palette entamée, zone
+relais). L'entrée « Déplacer une palette » du menu de l'application
+Code-barres, après « Picking INTERNAL », ouvre l'écran de scan des transferts
+sans bon, au groupe d'options « Déplacement de palette » : palette, puis
+destination (un emplacement interne de l'entrepôt de la palette, ou
+l'étiquette d'un niveau du plan, résolue comme au rangement), puis
+« Enregistrer ». L'enregistrement crée un transfert interne de la palette
+entière, chaque lot et son propriétaire sur sa ligne, sur le type interne de
+l'entrepôt, comme « Ajouter des colis entiers » au bureau, et le valide : les
+gardes d'un transfert du bureau le jugent (zones sanitaires, quarantaine, zone
+réservée à un client, palier d'approbation, scan bloquant du type interne). Un
+refus annule le transfert et s'affiche sur l'écran ; une palette réservée sur
+un autre transfert est refusée en nommant ce transfert, une palette vide ou
+d'une autre société aussi. Sur un type interne à « Scan bloquant », la palette
+et la destination doivent être scannées, pas tapées. L'entrée n'ouvre l'écran
+qu'à qui peut créer un transfert ; les transferts internes prévus ne changent
+pas.
+
 Limites
 -------
 

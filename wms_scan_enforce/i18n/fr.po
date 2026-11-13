@@ -630,3 +630,86 @@ msgstr "%(location)s est le nom d'un emplacement, pas un code-barres : cette ét
 #: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
 msgid "No transfer on this screen: open an operation from the list to scan it."
 msgstr "Aucun bon sur cet écran : ouvrez une opération de la liste pour la scanner."
+
+#. module: wms_scan_enforce
+#: model:stock.barcodes.action,name:wms_scan_enforce.stock_barcodes_action_pallet_move
+msgid "Move a pallet"
+msgstr "Déplacer une palette"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_pallet_move.py:0
+msgid "Pallet %(pallet)s moved to %(location)s (%(transfer)s)."
+msgstr "Palette %(pallet)s déplacée en %(location)s (%(transfer)s)."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_pallet_move.py:0
+msgid "Pallet %(pallet)s belongs to another company: it cannot be moved from here."
+msgstr "La palette %(pallet)s appartient à une autre société : elle ne peut pas être déplacée d'ici."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_pallet_move.py:0
+msgid "Pallet %(pallet)s holds no stock: there is nothing to move."
+msgstr "La palette %(pallet)s ne contient aucun stock : il n'y a rien à déplacer."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_pallet_move.py:0
+msgid ""
+"Pallet %(pallet)s is not stored in a warehouse with an internal operation "
+"type: it cannot be moved from this screen."
+msgstr ""
+"La palette %(pallet)s n'est pas stockée dans un entrepôt doté d'un type "
+"d'opération interne : elle ne peut pas être déplacée depuis cet écran."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_pallet_move.py:0
+msgid ""
+"%(location)s is not an internal location of warehouse %(warehouse)s, where "
+"pallet %(pallet)s is stored: scan a location of that warehouse."
+msgstr ""
+"%(location)s n'est pas un emplacement interne de l'entrepôt %(warehouse)s, "
+"où se trouve la palette %(pallet)s : scannez un emplacement de cet entrepôt."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_pallet_move.py:0
+msgid ""
+"Scan pallet %(pallet)s and its destination: in this warehouse, a pallet "
+"moves only when both are scanned, not typed."
+msgstr ""
+"Scannez la palette %(pallet)s et sa destination : dans cet entrepôt, une "
+"palette ne se déplace que si les deux sont scannées, pas saisies."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_pallet_move.py:0
+msgid ""
+"Pallet %(pallet)s is reserved on another transfer: it cannot be moved until "
+"that transfer releases it."
+msgstr ""
+"La palette %(pallet)s est réservée sur un autre transfert : elle ne peut pas "
+"être déplacée avant que ce transfert la libère."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_pallet_move.py:0
+msgid ""
+"Pallet %(pallet)s is reserved on %(transfers)s: it cannot be moved until that "
+"transfer releases it."
+msgstr ""
+"La palette %(pallet)s est réservée sur %(transfers)s : elle ne peut pas être "
+"déplacée avant que ce transfert la libère."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_pallet_move.py:0
+msgid ""
+"Transfer %(transfer)s asks for a confirmation the scan screen cannot give: "
+"validate it from the transfer form."
+msgstr ""
+"Le transfert %(transfer)s demande une confirmation que l'écran de scan ne "
+"peut pas donner : validez-le depuis sa fiche."

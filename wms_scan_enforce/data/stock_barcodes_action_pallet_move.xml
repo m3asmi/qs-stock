@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html). -->
+<!--
+    Déplacer une palette au scan, sans transfert prévu (tâche 546, décision de
+    Rachid du 12 novembre 2026). L'entrée « Move a pallet » du menu de
+    l'application Code-barres ouvre l'écran de scan des transferts sans bon ;
+    il lit la palette, puis sa destination, et l'enregistrement crée et valide
+    le transfert interne de la palette entière (wiz_stock_barcodes_pallet_move).
+
+    OCA ne livre aucun écran de relocation : son groupe « Picking relocation
+    options » (REL) n'est employé par aucune action, vue ni assistant, de la
+    16.0 à la 20.0. Ce groupe-ci ne lit que la palette et la destination.
+    Les noms des options sont en français, comme ceux des autres groupes
+    (stock_barcodes_option_names.xml) : le catalogue ne traduit pas ce champ.
+
+    En noupdate, comme les actions et options d'OCA.
+-->
+<odoo noupdate="1">
+    <record id="stock_barcodes_option_group_pallet_move" model="stock.barcodes.option.group">
+        <field name="name">Déplacement de palette</field>
+        <field name="code">INT</field>
+        <field name="barcode_guided_mode" eval="False"/>
+        <field name="auto_put_in_pack" eval="False"/>
+        <field name="is_manual_qty" eval="False"/>
+        <!-- La palette et la destination lues, l'opérateur enregistre. -->
+        <field name="is_manual_confirm" eval="True"/>
+        <field name="show_pending_moves" eval="False"/>
+        <field name="fill_fields_from_lot" eval="False"/>
+    </record>
+    <record id="stock_barcodes_option_package_pallet_move" model="stock.barcodes.option">
+        <field name="name">Palette</field>
+        <field name="step">1</field>
+        <field name="sequence">10</field>
+        <field name="field_name">package_id</field>
+        <field name="to_scan" eval="True"/>
+        <field name="required" eval="True"/>
+        <field name="clean_after_done" eval="True"/>
+        <field name="option_group_id" ref="stock_barcodes_option_group_pallet_move"/>
+    </record>
+    <record id="stock_barcodes_option_location_dest_pallet_move" model="stock.barcodes.option">
+        <field name="name">Destination</field>
+        <field name="step">2</field>
+        <field name="sequence">20</field>
+        <field name="field_name">location_dest_id</field>
+        <field name="to_scan" eval="True"/>
+        <field name="filled_default" eval="False"/>
+        <field name="required" eval="True"/>
+        <field name="clean_after_done" eval="True"/>
+        <field name="option_group_id" ref="stock_barcodes_option_group_pallet_move"/>
+    </record>
+
+    <!-- Entre « Picking INTERNAL » (30) et « Inventory » (40). -->
+    <record id="stock_barcodes_action_pallet_move" model="stock.barcodes.action">
+        <field name="name">Move a pallet</field>
+        <field name="sequence">35</field>
+        <field name="action_window_id" ref="stock_barcodes.action_stock_barcodes_read_picking"/>
+        <field name="context">{}</field>
+    </record>
+</odoo>

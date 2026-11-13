@@ -3,10 +3,11 @@
 
 from datetime import date, datetime
 
+from lxml import etree
 from psycopg2 import IntegrityError
 
 from odoo.exceptions import AccessError, ValidationError
-from odoo.tests import new_test_user
+from odoo.tests import Form, new_test_user
 from odoo.tests.common import TransactionCase
 from odoo.tools import mute_logger
 
@@ -384,17 +385,100 @@ class TestWmsPallet(TransactionCase):
             with self.env.cr.savepoint():
                 other.name = pallet.name
 
+    def _legacy_barcode(self, pallet, code):
+        """Une palette d'avant la règle « code-barres = référence » : son code
+        diffère de sa référence, posé hors ORM comme le gardent les bases
+        existantes."""
+        # Le code-barres dérivé à la création attend encore son écriture :
+        # sans ce flush, il écraserait la valeur posée ici.
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE wms_pallet SET barcode = %s WHERE id = %s", (code, pallet.id)
+        )
+        pallet.invalidate_recordset(["barcode"])
+
     @mute_logger("odoo.sql_db")
     def test_duplicate_barcode_is_refused(self):
-        """L'unicité se vérifie à la création : la réécriture est interdite.
-
-        Depuis INV-003, un code-barres posé ne se réécrit plus, donc le doublon
-        ne peut apparaître qu'au moment de la création.
-        """
+        """L'unicité tient encore : le code-barres d'une palette ancienne,
+        différent de sa référence, est la seule valeur qu'une palette neuve
+        puisse rencontrer, en prenant ce code pour référence."""
         pallet = self._create()
+        self._legacy_barcode(pallet, "ANCIEN-CODE-1")
         with self.assertRaises(IntegrityError):
             with self.env.cr.savepoint():
-                self._create(barcode=pallet.barcode)
+                self._create(name="ANCIEN-CODE-1")
+
+    # ------------------------------------------------------------------
+    # Le code-barres est toujours la référence (décision du 12/11/2026)
+    # ------------------------------------------------------------------
+    def test_barcode_defaults_to_reference(self):
+        pallet = self._create()
+        self.assertEqual(pallet.barcode, pallet.name)
+        named = self._create(name="PAL-REF-NOMMEE")
+        self.assertEqual(named.barcode, "PAL-REF-NOMMEE")
+
+    def test_create_with_another_barcode_is_refused(self):
+        with self.assertRaises(ValidationError):
+            self._create(barcode="AUTRE-CODE")
+        with self.assertRaises(ValidationError):
+            self._create(name="PAL-REF-A", barcode="PAL-REF-B")
+
+    def test_create_with_a_context_default_barcode_is_refused(self):
+        """Une valeur par défaut du contexte, que le RPC peut envoyer, arrive
+        après les valeurs reçues : elle n'échappe pas à la règle."""
+        with self.assertRaises(ValidationError):
+            self.env["wms.pallet"].with_context(default_barcode="X").create(
+                self._pallet_vals()
+            )
+
+    def test_create_with_barcode_equal_to_reference_is_accepted(self):
+        pallet = self._create(name="PAL-REF-EGAL", barcode="PAL-REF-EGAL")
+        self.assertEqual(pallet.barcode, "PAL-REF-EGAL")
+
+    def test_existing_pallet_keeps_its_other_barcode(self):
+        """Une palette ancienne garde son code : ni migration ni contrainte
+        ne le rabat sur la référence, et ses autres écritures passent."""
+        pallet = self._create()
+        self._legacy_barcode(pallet, "ANCIEN-CODE-2")
+        pallet.write({"client_ref": "REF-CLIENT", "barcode": "ANCIEN-CODE-2"})
+        pallet.invalidate_recordset()
+        self.assertEqual(pallet.barcode, "ANCIEN-CODE-2")
+        self.assertNotEqual(pallet.barcode, pallet.name)
+
+    def test_barcode_is_read_only_in_form(self):
+        arch = self.env["wms.pallet"].get_views([(False, "form")])["views"]["form"]["arch"]
+        fields_ = etree.fromstring(arch).xpath("//field[@name='barcode']")
+        self.assertEqual(len(fields_), 1)
+        self.assertEqual(fields_[0].get("readonly"), "1")
+
+    def test_form_create_does_not_send_a_barcode(self):
+        """Saisie par le formulaire : le code-barres ne se tape pas, la
+        sauvegarde ne l'envoie pas, et la palette reçoit sa référence."""
+        form = Form(self.env["wms.pallet"])
+        with self.assertRaises(AssertionError):
+            form.barcode = "TAPE-A-LA-MAIN"
+        form.owner_id = self.owner
+        form.product_id = self.product
+        form.sanitary_category_id = self.category
+        form.carton_qty = 40
+        form.dimension_id = self.dimension
+        pallet = form.save()
+        self.assertEqual(pallet.barcode, pallet.name)
+
+    def test_form_edit_keeps_an_existing_other_barcode(self):
+        """Odoo 20 renvoie à la sauvegarde tout champ modifiable : en lecture
+        seule, le code-barres d'une palette ancienne ne repart pas, et la
+        modification d'un autre champ passe."""
+        pallet = self._create()
+        self._legacy_barcode(pallet, "ANCIEN-CODE-3")
+        form = Form(pallet)
+        with self.assertRaises(AssertionError):
+            form.barcode = "AUTRE-CODE"
+        form.client_ref = "REF-FORMULAIRE"
+        form.save()
+        pallet.invalidate_recordset()
+        self.assertEqual(pallet.client_ref, "REF-FORMULAIRE")
+        self.assertEqual(pallet.barcode, "ANCIEN-CODE-3")
 
     @mute_logger("odoo.sql_db")
     def test_package_is_bound_to_a_single_pallet(self):

@@ -689,6 +689,73 @@ class TestScanNotFoundMessages(OutboundRequestCase):
         self.assertEqual(_screen_state(screen), before)
         self.assertEqual(sounds, ["ko"])
 
+    def test_source_barcode_shared_with_another_company_is_confirmed(self):
+        """Le code-barres d'un emplacement n'est unique que par société
+        (``stock.location._barcode_company_uniq``) : deux sociétés actives,
+        chacune un emplacement interne au même code ; celui de l'écran est
+        confirmé, pas l'autre refusé (tâche 554)."""
+        company_b = self.env["res.company"].create({"name": "Société B 554"})
+        self.picker.company_ids = [Command.link(company_b.id)]
+        picking, _reserved, _free = self._x_delivery()
+        screen = self._screen(picking)
+        self.assertEqual(screen.env.companies, self.stock.company_id | company_b)
+        source = self._location_with_barcode(screen.location_id, "LOC-SRC-554")
+        other = self.env["stock.location"].create(
+            {
+                "name": "AAA Société B 554",
+                "usage": "internal",
+                "company_id": company_b.id,
+                "barcode": source.barcode,
+            }
+        )
+        # Au premier trouvé, la recherche prendrait l'emplacement de l'autre
+        # société.
+        self.assertEqual(
+            self.env["stock.location"].search(
+                [("usage", "=", "internal"), ("barcode", "=", source.barcode)],
+                limit=1,
+            ),
+            other,
+        )
+        before = _screen_state(screen)
+        _read(screen, source.barcode)
+        message = self._message(screen)
+        self.assertEqual(screen.message_type, "info", message)
+        self.assertIn("confirmed", message)
+        self.assertIn(source.display_name, message)
+        self.assertNotIn(other.name, message)
+        self.assertEqual(_screen_state(screen), before)
+
+    def test_location_of_a_company_not_active_is_not_answered(self):
+        """Sans règle d'accès (sudo, tâche planifiée), un emplacement d'une
+        société qui n'est pas active n'est ni confirmé ni nommé (tâche 554)."""
+        company_b = self.env["res.company"].create({"name": "Société B 554"})
+        other = self.env["stock.location"].create(
+            {
+                "name": "Allée Société B 554",
+                "usage": "internal",
+                "company_id": company_b.id,
+                "barcode": "LOC-B-554",
+            }
+        )
+        picking, _reserved, _free = self._x_delivery()
+        main = self.stock.company_id.ids
+        action = picking.with_context(allowed_company_ids=main).action_barcode_scan()
+        screen = (
+            self.env["wiz.stock.barcodes.read.picking"]
+            .with_context(allowed_company_ids=main)
+            .browse(action["res_id"])
+        )
+        self.assertTrue(screen.env.su)
+        self.assertEqual(screen.env.companies, self.stock.company_id)
+        before = _screen_state(screen)
+        _read(screen, other.barcode)
+        message = self._message(screen)
+        self.assertNotIn("is not the location to take from", message)
+        self.assertNotIn("confirmed", message)
+        self.assertNotIn(other.name, message)
+        self.assertEqual(_screen_state(screen), before)
+
     def test_location_barcode_on_an_unarmed_screen_keeps_oca(self):
         self.picking_type_out.wms_scan_required = False
         picking, _reserved, _free = self._x_delivery()
@@ -767,6 +834,35 @@ class TestScanNotFoundPutaway(PutawayScanCase):
             self.assertIn(name, message)
         self.assertNotIn("Barcode not found", message)
         self.assertEqual(_screen_state(screen), before)
+
+    def test_source_location_on_an_internal_transfer_is_confirmed(self):
+        """Sur un transfert interne, l'emplacement de prise lu à l'étape de la
+        palette est confirmé : rien ne change à l'écran, aucune ligne n'est
+        enregistrée ni prise, malgré la règle de la palette entière posée à sa
+        destination (tâche 548), qui accepte un message « info » (tâche 554)."""
+        picking = self._putaway()
+        screen = self._screen(picking)
+        self.assertEqual(screen.picking_type_code, "internal")
+        self.assertFalse(screen._wms_step_reads("location_id", "location_dest_id"))
+        source = self.env["stock.location"].browse(screen.location_id.id)
+        self.assertEqual(source, self.shelf)
+        source.barcode = "LOC-SHELF-554"
+        before = _screen_state(screen)
+        with _record_sounds(self.env) as sounds:
+            self._read(screen, source.barcode)
+        message = screen.message or ""
+        self.assertEqual(screen.message_type, "info", message)
+        self.assertIn("confirmed", message)
+        self.assertIn(source.display_name, message)
+        self.assertNotIn("Barcode not found", message)
+        self.assertEqual(_screen_state(screen), before)
+        self.assertEqual(sounds, ["ok"])
+        self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))
+        self.assertFalse(picking.move_line_ids.filtered("picked"))
+        # L'écran continue : la palette se lit ensuite.
+        package = picking.move_line_ids.package_id
+        self._read(screen, package.name)
+        self.assertEqual(screen.package_id, package, screen.message)
 
     def test_the_destination_step_still_takes_a_location(self):
         picking = self._putaway()

@@ -36,7 +36,9 @@ class WmsDashboardMovementReport(models.AbstractModel):
     _inherit = "report.report_xlsx.abstract"
     _description = "Movement Report (Entrées / Sorties)"
 
-    def _get_move_lines(self, owner_id, date_from, date_to, direction):
+    def _get_move_lines(
+        self, owner_id, date_from, date_to, direction, product_id=False, lot_id=False
+    ):
         domain = [
             ("state", "=", "done"),
             "|",
@@ -58,7 +60,26 @@ class WmsDashboardMovementReport(models.AbstractModel):
         code = _DIRECTION_CODE.get(direction)
         if code:
             domain.append(("picking_id.picking_type_code", "=", code))
+        if product_id:
+            domain.append(("product_id", "=", product_id))
+        if lot_id:
+            domain.append(("lot_id", "=", lot_id))
         return self.env["stock.move.line"].search(domain, order="date asc")
+
+    @staticmethod
+    def _pallet_totals(move_lines):
+        """Distinct physical pallets touched by the selected transfer lines."""
+        incoming = set()
+        outgoing = set()
+        for line in move_lines:
+            if line.uom_id.is_zero(line.quantity):
+                continue
+            code = line.picking_id.picking_type_code
+            if code == "incoming" and line.result_package_id.wms_pallet_id:
+                incoming.add(line.result_package_id.id)
+            elif code == "outgoing" and line.package_id.wms_pallet_id:
+                outgoing.add(line.package_id.id)
+        return len(incoming), len(outgoing)
 
     def _get_report_values(self, docids, data=None):
         owner_id = data and data.get("owner_id")
@@ -67,7 +88,15 @@ class WmsDashboardMovementReport(models.AbstractModel):
         date_to = data and data.get("date_to")
         direction = (data and data.get("direction")) or "both"
         owner = self.env["res.partner"].browse(owner_id) if owner_id else self.env["res.partner"]
-        move_lines = self._get_move_lines(owner_id, date_from, date_to, direction)
+        move_lines = self._get_move_lines(
+            owner_id,
+            date_from,
+            date_to,
+            direction,
+            product_id=(data and data.get("product_id")) or False,
+            lot_id=(data and data.get("lot_id")) or False,
+        )
+        pallets_in, pallets_out = self._pallet_totals(move_lines)
         return {
             "docs": move_lines,
             "owner": owner,
@@ -77,6 +106,8 @@ class WmsDashboardMovementReport(models.AbstractModel):
             "period_from": _period_date(self.env, date_from),
             "period_to": _period_date(self.env, date_to),
             "direction": direction,
+            "pallets_in": pallets_in,
+            "pallets_out": pallets_out,
             # Les heures s'affichent dans le fuseau qui borne les jours.
             "day_tz": self.env["wms.stock.snapshot"]._wms_snapshot_tz(),
             "data": data or {},
@@ -89,7 +120,14 @@ class WmsDashboardMovementReport(models.AbstractModel):
         date_to = data and data.get("date_to")
         direction = (data and data.get("direction")) or "both"
 
-        move_lines = self._get_move_lines(owner_id, date_from, date_to, direction)
+        move_lines = self._get_move_lines(
+            owner_id,
+            date_from,
+            date_to,
+            direction,
+            product_id=(data and data.get("product_id")) or False,
+            lot_id=(data and data.get("lot_id")) or False,
+        )
 
         bold = workbook.add_format({"bold": True})
         number_fmt = workbook.add_format({"num_format": "#,##0.00"})

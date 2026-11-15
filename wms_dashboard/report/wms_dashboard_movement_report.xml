@@ -57,6 +57,10 @@
                             </t>
                         </tbody>
                     </table>
+                    <p class="mt-2">
+                        <strong>Palettes entrées :</strong> <span t-out="pallets_in"/>
+                        <strong class="ms-4">Palettes sorties :</strong> <span t-out="pallets_out"/>
+                    </p>
                 </div>
             </t>
         </t>

@@ -281,7 +281,9 @@ class TestSwapApproval(OutboundRequestCase):
         self.assertEqual(picking.state, "done")
 
     def _to_approve(self):
-        view = self.env["stock.picking"].get_view(view_type="search")
+        view = self.env["stock.picking"].get_view(
+            self.env.ref("stock.view_picking_internal_search").id, "search"
+        )
         arch = etree.fromstring(view["arch"])
         domain = arch.xpath("//filter[@name='wms_swap_to_approve']")[0].get("domain")
         return self.env["stock.picking"].search(safe_eval(domain))

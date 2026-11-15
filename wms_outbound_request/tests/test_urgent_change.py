@@ -87,6 +87,80 @@ class TestUrgentChange(OutboundRequestCase):
         self.assertEqual(request.state, "done")
         return request
 
+    def test_urgent_changes_list_allows_new_request(self):
+        """The list entry reaches the same guarded create as the request button."""
+        view = self.env.ref("wms_outbound_request.wms_outbound_change_view_list")
+        arch = etree.fromstring(view.arch_db.encode())
+        self.assertNotEqual(arch.get("create"), "0")
+        request = self._generated_request()
+        change = self.env["wms.outbound.change"].with_user(self.requester).create(
+            {
+                "request_id": request.id,
+                "reason": "Le client a modifié sa commande",
+                "new_requested_date": date(2026, 9, 8),
+            }
+        )
+        self.assertEqual((change.request_id, change.state), (request, "requested"))
+
+    def test_list_form_selection_loads_existing_lines_for_quantity_change(self):
+        request = self._generated_request()
+        form = Form(self.env["wms.outbound.change"].with_user(self.requester))
+        self.assertFalse(form.line_ids)
+        form.request_id = request
+        self.assertEqual(form.new_requested_date, request.requested_date)
+        self.assertEqual(len(form.line_ids), 2)
+        loaded_lines = []
+        for index in range(len(form.line_ids)):
+            with form.line_ids.edit(index) as row:
+                loaded_lines.append(row.request_line_id)
+        self.assertEqual(
+            set(loaded_lines),
+            set(request._wms_change_lines()),
+        )
+        with form.line_ids.edit(0) as row:
+            changed_line = row.request_line_id
+            row.new_quantity = changed_line.quantity + 2
+        form.reason = "Le client augmente la quantité"
+        change = form.save()
+        changed = change.line_ids.filtered(
+            lambda row: row.request_line_id == changed_line
+        )
+        self.assertEqual(len(changed), 1)
+        self.assertEqual(changed.new_quantity, changed_line.quantity + 2)
+        self.assertEqual(changed.operation, "update")
+
+    def test_list_form_switching_request_resets_unsaved_proposal(self):
+        first = self._generated_request()
+        second = self._generated_request()
+        form = Form(self.env["wms.outbound.change"].with_user(self.requester))
+        form.request_id = first
+        with form.line_ids.edit(0) as row:
+            row.new_quantity = 99
+        form.new_requested_date = date(2026, 9, 8)
+        form.request_id = second
+        self.assertEqual(form.new_requested_date, second.requested_date)
+        self.assertEqual(len(form.line_ids), 2)
+        loaded_lines = []
+        loaded_quantities = []
+        for index in range(len(form.line_ids)):
+            with form.line_ids.edit(index) as row:
+                loaded_lines.append(row.request_line_id)
+                loaded_quantities.append(row.new_quantity)
+        self.assertEqual(
+            set(loaded_lines),
+            set(second._wms_change_lines()),
+        )
+        self.assertTrue(all(quantity != 99 for quantity in loaded_quantities))
+        with form.line_ids.edit(0) as row:
+            row.new_quantity = row.request_line_id.quantity + 2
+        form.reason = "Le client a changé de demande"
+        change = form.save()
+        self.assertEqual(change.request_id, second)
+        self.assertEqual(
+            set(change.line_ids.mapped("request_line_id")),
+            set(second._wms_change_lines()),
+        )
+
     def _posted(self, record, text):
         return any(text in str(message.body or "") for message in record.message_ids)
 

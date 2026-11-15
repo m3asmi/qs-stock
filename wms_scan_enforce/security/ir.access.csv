@@ -4,3 +4,4 @@ access_wms_loading_discrepancy_manager,wms.loading.discrepancy stock manager,wms
 access_wms_loading_discrepancy_finance,wms.loading.discrepancy finance read,wms.loading.discrepancy,wms_security.group_finance,r,
 wms_loading_discrepancy_company_rule,Loading discrepancy: multi-company,wms.loading.discrepancy,,crud,"[('company_id', 'in', company_ids + [False])]"
 access_wms_scanner_unavailable_wizard_user,wms.scanner.unavailable.wizard stock user,wms.scanner.unavailable.wizard,stock.group_stock_user,cru,
+access_wms_loading_control_wizard_user,wms.loading.control.wizard stock user,wms.loading.control.wizard,stock.group_stock_user,cru,

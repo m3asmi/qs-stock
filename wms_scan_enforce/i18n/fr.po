@@ -490,8 +490,47 @@ msgstr "Déclarer"
 
 #. module: wms_scan_enforce
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_scanner_unavailable_wizard_form
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_wms_loading_control_wizard_form
 msgid "Cancel"
 msgstr "Annuler"
+
+#. module: wms_scan_enforce
+#: model:ir.model,name:wms_scan_enforce.model_wms_loading_control_wizard
+msgid "Start a Loading Control"
+msgstr "Lancer un contrôle au chargement"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_loading_control_wizard__picking_id
+msgid "Outgoing Transfer"
+msgstr "Bon de sortie"
+
+#. module: wms_scan_enforce
+#: model:ir.actions.act_window,name:wms_scan_enforce.action_wms_loading_control_wizard
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_wms_loading_control_wizard_form
+msgid "Loading Control"
+msgstr "Contrôle au chargement"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_loading_discrepancy_view_list
+msgid "New"
+msgstr "Nouveau"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_wms_loading_control_wizard_form
+msgid "Compare"
+msgstr "Comparer"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/wizards/wms_loading_control_wizard.py:0
+msgid "Only stock users may start a loading control."
+msgstr "Seuls les utilisateurs du stock peuvent lancer un contrôle au chargement."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/wizards/wms_loading_control_wizard.py:0
+msgid "Choose an outgoing transfer."
+msgstr "Choisissez un bon de sortie."
 
 #. module: wms_scan_enforce
 #. odoo-python

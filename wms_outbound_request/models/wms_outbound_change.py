@@ -179,29 +179,50 @@ class WmsOutboundChange(models.Model):
     # Préremplissage : la modification s'ouvre sur les valeurs actuelles
     # ------------------------------------------------------------------
     @api.model
+    def _wms_proposal_defaults(self, request):
+        values = {"new_%s" % name: _raw(request[name]) for name in HEADER_FIELDS}
+        values["line_ids"] = [
+            fields.Command.create(
+                {
+                    "request_line_id": line.id,
+                    "product_id": line.product_id.id,
+                    "new_quantity": line.quantity,
+                    "new_lot_id": line.lot_id.id,
+                    "new_expiry_date": line.expiry_date,
+                }
+            )
+            for line in request._wms_change_lines()
+        ]
+        return values
+
+    @api.model
     def default_get(self, fields_list):
         values = super().default_get(fields_list)
         request = self.env["wms.outbound.request"].browse(values.get("request_id"))
         if len(request) != 1:
             return values
-        for name in HEADER_FIELDS:
-            key = "new_%s" % name
+        for key, value in self._wms_proposal_defaults(request).items():
             if key in fields_list and key not in values:
-                values[key] = _raw(request[name])
-        if "line_ids" in fields_list and "line_ids" not in values:
-            values["line_ids"] = [
-                fields.Command.create(
-                    {
-                        "request_line_id": line.id,
-                        "product_id": line.product_id.id,
-                        "new_quantity": line.quantity,
-                        "new_lot_id": line.lot_id.id,
-                        "new_expiry_date": line.expiry_date,
-                    }
-                )
-                for line in request._wms_change_lines()
-            ]
+                values[key] = value
         return values
+
+    @api.onchange("request_id")
+    def _onchange_request_id(self):
+        # The saved request cannot be changed, and its proposal must survive
+        # form reloads. Only a new form resets its unsaved proposal here.
+        if self._origin.id:
+            return
+        request = self.request_id
+        proposal = self._wms_proposal_defaults(request) if request else {}
+        self.update(
+            {
+                **{
+                    "new_%s" % name: proposal.get("new_%s" % name, False)
+                    for name in HEADER_FIELDS
+                },
+                "line_ids": [fields.Command.clear(), *proposal.get("line_ids", [])],
+            }
+        )
 
     # ------------------------------------------------------------------
     # Frontière d'écriture

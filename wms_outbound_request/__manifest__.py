@@ -4,7 +4,7 @@
     "name": "Outbound Request",
     "summary": "Demande de sortie client : import Excel, cloisonnement par "
     "propriétaire, proposition de palettes et génération du picking",
-    "version": "20.0.2.3.2",
+    "version": "20.0.2.4.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "AGPL-3",

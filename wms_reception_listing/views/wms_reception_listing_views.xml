@@ -166,6 +166,7 @@
                                     <field name="client_ref"/>
                                     <field name="product_ref"/>
                                     <field name="quantity" sum="Quantité totale"/>
+                                    <field name="cartons_per_pallet" optional="hide"/>
                                     <field name="pallet_ref"/>
                                     <field name="lot_name"/>
                                     <field name="expiry_date"/>
@@ -200,6 +201,7 @@
                                     <field name="product_id"/>
                                     <field name="product_name" optional="hide"/>
                                     <field name="quantity" sum="Quantité totale"/>
+                                    <field name="cartons_per_pallet" optional="hide"/>
                                     <field name="pallet_ref"/>
                                     <field name="lot_name"/>
                                     <field name="expiry_date"/>
@@ -249,6 +251,7 @@
                 <field name="product_id"/>
                 <field name="product_name" optional="hide"/>
                 <field name="quantity" sum="Quantité totale"/>
+                <field name="cartons_per_pallet" optional="hide"/>
                 <field name="pallet_ref"/>
                 <field name="lot_name"/>
                 <field name="expiry_date"/>

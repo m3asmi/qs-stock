@@ -14,7 +14,10 @@ Importer sa fixture plutôt que la recopier évite que la référence des tests
 diverge de la référence du produit.
 """
 
+import ast
 from datetime import date
+
+from lxml import etree
 
 from odoo import fields
 from odoo.exceptions import AccessError, UserError
@@ -120,6 +123,55 @@ class TestWmsLoadingControl(OutboundRequestCase):
             "wms_reports.report_wms_delivery_note", picking.ids
         )
         return html.decode() if isinstance(html, bytes) else html
+
+    def _run_from_list(self, picking, user=None):
+        wizard = (
+            self.env["wms.loading.control.wizard"]
+            .with_user(user or self.receptionist)
+            .create({"picking_id": picking.id})
+        )
+        return wizard.action_run()
+
+    def test_loading_control_list_new_runs_existing_comparison(self):
+        view = self.env.ref("wms_scan_enforce.wms_loading_discrepancy_view_list")
+        arch = etree.fromstring(view.arch_db.encode())
+        buttons = arch.xpath("./header/button[@string='New'][@display='always']")
+        self.assertEqual(len(buttons), 1)
+        self.assertEqual(arch.get("create"), "0")
+        _request, picking = self._prepared_picking([self._row("PA-082", 10)])
+        picking.move_line_ids[0].qty_picked = 9
+        action = self._run_from_list(picking)
+        self.assertEqual(action["res_model"], "wms.loading.discrepancy")
+        self.assertEqual(action["domain"], [("picking_id", "=", picking.id)])
+        gap = self._open_discrepancies(picking)
+        self.assertEqual(gap.mapped("dimension"), ["quantity"])
+        self.assertEqual((gap.requested_value, gap.loaded_value), ("10", "9"))
+
+    def test_loading_control_list_new_accepts_validated_exit(self):
+        _request, picking = self._prepared_picking([self._row("PA-082", 10)])
+        self._validate(picking)
+        self.assertEqual(picking.state, "done")
+        action = self._run_from_list(picking)
+        self.assertEqual(action["tag"], "display_notification")
+        self.assertFalse(picking.wms_loading_discrepancy_ids)
+
+    def test_loading_control_list_new_refuses_exit_without_request(self):
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.picking_type_out.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+            }
+        )
+        with self.assertRaisesRegex(UserError, "n'est rattaché à aucune demande"):
+            self._run_from_list(picking)
+        self.assertFalse(picking.wms_loading_discrepancy_ids)
+
+    def test_loading_control_list_new_requires_stock_user(self):
+        _request, picking = self._prepared_picking([self._row("PA-082", 10)])
+        outsider = self._make_user("outside.loading.control", [])
+        with self.assertRaises(AccessError):
+            self._run_from_list(picking, user=outsider)
 
     # ------------------------------------------------------------------
     # Le cas nominal — rien ne doit changer quand tout correspond
@@ -659,6 +711,25 @@ class TestWmsLoadingControl(OutboundRequestCase):
         backorder = picking.copy({"wms_outbound_request_id": request.id})
         self.assertEqual(backorder.wms_outbound_request_id, request)
         self.assertFalse(backorder._wms_loading_reference())
+
+    def test_list_loading_selector_excludes_request_backorder(self):
+        request, picking = self._prepared_picking([self._row("PA-082", 10)])
+        backorder = picking._create_backorder_picking()
+        self.assertEqual(backorder.backorder_id, picking)
+        self.assertEqual(backorder.wms_outbound_request_id, request)
+        view = self.env.ref("wms_scan_enforce.view_wms_loading_control_wizard_form")
+        arch = etree.fromstring(view.arch_db.encode())
+        field = arch.xpath(".//field[@name='picking_id']")[0]
+        domain = ast.literal_eval(field.get("domain"))
+        eligible = self.env["stock.picking"].search(
+            domain + [("id", "in", (picking | backorder).ids)]
+        )
+        self.assertEqual(eligible, picking)
+        wizard = self.env["wms.loading.control.wizard"].create(
+            {"picking_id": backorder.id}
+        )
+        with self.assertRaisesRegex(UserError, "n'est rattaché à aucune demande"):
+            wizard.action_run()
 
     def test_a_request_that_produced_a_picking_can_never_be_cancelled(self):
         """Le cas « demande annulée après préparation » est structurellement

@@ -82,7 +82,7 @@
         <field name="name">wms.outbound.change.list</field>
         <field name="model">wms.outbound.change</field>
         <field name="arch" type="xml">
-            <list string="Urgent Changes" create="0">
+            <list string="Urgent Changes">
                 <field name="request_id"/>
                 <field name="owner_id"/>
                 <field name="requester_id"/>

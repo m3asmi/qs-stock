@@ -154,3 +154,38 @@ msgstr "Date de fin"
 #: model:ir.model,name:wms_reports.model_stock_picking
 msgid "Transfer"
 msgstr "Transfert"
+
+#. module: wms_reports
+#: model:ir.model.fields,field_description:wms_reports.field_res_company__wms_require_outgoing_transport
+#: model:ir.model.fields,field_description:wms_reports.field_res_config_settings__wms_require_outgoing_transport
+#: model_terms:ir.ui.view,arch_db:wms_reports.res_config_settings_view_form_outgoing_transport
+msgid "Require Transport Details on Outgoing Transfers"
+msgstr "Exiger les informations de transport avant la sortie"
+
+#. module: wms_reports
+#: model:ir.model.fields,help:wms_reports.field_res_company__wms_require_outgoing_transport
+msgid "Require a carrier name and vehicle plate before an outgoing transfer is validated. The driver's name remains optional."
+msgstr "Exige le transporteur et l'immatriculation avant la validation d'une sortie. Le nom du chauffeur reste facultatif."
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.res_config_settings_view_form_outgoing_transport
+msgid "Require a carrier name and vehicle plate before validating an outgoing transfer. The driver's name remains optional."
+msgstr "Exige le transporteur et l'immatriculation avant la validation d'une sortie. Le nom du chauffeur reste facultatif."
+
+#. module: wms_reports
+#. odoo-python
+#: code:addons/wms_reports/models/stock_picking.py:0
+msgid "Carrier and vehicle plate are required before validating an outgoing transfer."
+msgstr "Le transporteur et l'immatriculation sont obligatoires avant de valider une sortie."
+
+#. module: wms_reports
+#. odoo-python
+#: code:addons/wms_reports/models/stock_picking.py:0
+msgid "Carrier is required before validating an outgoing transfer."
+msgstr "Le transporteur est obligatoire avant de valider une sortie."
+
+#. module: wms_reports
+#. odoo-python
+#: code:addons/wms_reports/models/stock_picking.py:0
+msgid "Vehicle plate is required before validating an outgoing transfer."
+msgstr "L'immatriculation est obligatoire avant de valider une sortie."

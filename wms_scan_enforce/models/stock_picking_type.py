@@ -50,6 +50,13 @@ class StockPickingType(models.Model):
         ),
     )
 
+    wms_swap_approval_required = fields.Boolean(
+        string="Approve pallet changes",
+        help="Outgoing type under blocking scan, 3PL company: a pallet taken at scan instead of "
+        "the reserved one waits for the approval of a holder of \"Loading discrepancy: "
+        "accept\" before the exit is validated.",
+    )
+
     wms_barcode_ready_list = fields.Boolean(
         string="Code-barres : liste des opérations prêtes",
         compute="_compute_wms_barcode_ready_list",
@@ -186,3 +193,10 @@ class StockPickingType(models.Model):
         pour la garde de validation des bons."""
         self.ensure_one()
         return self.wms_scan_required and self.company_id.wms_3pl
+
+    def _wms_swap_approval_enforced(self):
+        """Policy on where the swap reason applies: outgoing, blocking scan, 3PL."""
+        self.ensure_one()
+        return self.wms_swap_approval_required and self.code == "outgoing" and (
+            self._wms_scan_enforced()
+        )

@@ -789,3 +789,146 @@ msgstr ""
 "La palette %(pallet)s n'a pas été déplacée : le déplacement demande une "
 "confirmation que l'écran de scan ne peut pas donner. Faites-le par un "
 "transfert interne depuis le bureau."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking_type__wms_swap_approval_required
+msgid "Approve pallet changes"
+msgstr "Approuver les changements de palette"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,help:wms_scan_enforce.field_stock_picking_type__wms_swap_approval_required
+msgid ""
+"Outgoing type under blocking scan, 3PL company: a pallet taken at scan "
+"instead of the reserved one waits for the approval of a holder of \"Loading "
+"discrepancy: accept\" before the exit is validated."
+msgstr ""
+"Type sortant sous scan bloquant, société 3PL : une palette prise au scan à la "
+"place de la palette réservée attend l'approbation d'un détenteur de « Écart "
+"de chargement : accepter » avant que la sortie soit validée."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_move_line__wms_swap_approval_state
+msgid "Pallet Change Approval"
+msgstr "Approbation du changement de palette"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields.selection,name:wms_scan_enforce.selection__stock_move_line__wms_swap_approval_state__pending
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_picking_search_wms_swap_approval
+msgid "To Approve"
+msgstr "À approuver"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields.selection,name:wms_scan_enforce.selection__stock_move_line__wms_swap_approval_state__approved
+msgid "Approved"
+msgstr "Approuvé"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields.selection,name:wms_scan_enforce.selection__stock_move_line__wms_swap_approval_state__refused
+msgid "Refused"
+msgstr "Refusé"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_move_line__wms_swap_decided_by_id
+msgid "Pallet Change Decided By"
+msgstr "Changement de palette décidé par"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_move_line__wms_swap_decided_datetime
+msgid "Pallet Change Decided On"
+msgstr "Changement de palette décidé le"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_picking_form_wms_loading_control
+msgid "Approve"
+msgstr "Approuver"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_picking_form_wms_loading_control
+msgid "Refuse"
+msgstr "Refuser"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move_line.py:0
+msgid ""
+"Pallet change to approve: pallet %(pallet)s scanned instead of %(replaced)s. "
+"Reason: %(reason)s"
+msgstr ""
+"Changement de palette à approuver : palette %(pallet)s scannée à la place de "
+"%(replaced)s. Motif : %(reason)s"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move_line.py:0
+msgid ""
+"Only a holder of \"Loading discrepancy: accept\" decides a pallet change."
+msgstr ""
+"Seul un détenteur de « Écart de chargement : accepter » décide d'un "
+"changement de palette."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move_line.py:0
+msgid ""
+"This pallet change no longer exists: its line was removed from the exit."
+msgstr ""
+"Ce changement de palette n'existe plus : sa ligne a été retirée de la sortie."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move_line.py:0
+msgid ""
+"Pallet %(pallets)s: only a pallet change to approve can be decided, once."
+msgstr ""
+"Palette %(pallets)s : seul un changement de palette à approuver se décide, "
+"une seule fois."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move_line.py:0
+msgid ""
+"Pallet change approved by %(user)s: pallet %(pallet)s instead of "
+"%(replaced)s."
+msgstr ""
+"Changement de palette approuvé par %(user)s : palette %(pallet)s à la place "
+"de %(replaced)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move_line.py:0
+msgid ""
+"Pallet change refused by %(user)s: pallet %(pallet)s instead of "
+"%(replaced)s. Delete its line from the detailed operations and scan the "
+"reserved pallet again."
+msgstr ""
+"Changement de palette refusé par %(user)s : palette %(pallet)s à la place de "
+"%(replaced)s. Supprimez sa ligne des opérations détaillées et scannez à "
+"nouveau la palette réservée."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid ""
+"Exit %(picking)s cannot be validated: pallet change not approved "
+"(%(pallets)s). A refused change is deleted from the detailed operations and "
+"the reserved pallet scanned again."
+msgstr ""
+"La sortie %(picking)s ne peut pas être validée : changement de palette non "
+"approuvé (%(pallets)s). Un changement refusé se supprime des opérations "
+"détaillées, puis la palette réservée se scanne à nouveau."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "%(pallet)s instead of %(replaced)s"
+msgstr "%(pallet)s à la place de %(replaced)s"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move_line.py:0
+msgid ""
+"This pallet change is subject to approval: delete the line in the detailed "
+"operations and scan the pallet again."
+msgstr ""
+"Ce changement de palette est soumis à approbation : supprimez la ligne dans "
+"les opérations détaillées et scannez à nouveau la palette."

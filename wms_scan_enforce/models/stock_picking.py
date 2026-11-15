@@ -89,6 +89,15 @@ def with_first_scan_guard(records):
     return records.with_context(**{_FIRST_SCAN_GUARD_KEY: _FIRST_SCAN_GUARD})
 
 
+# A backorder moves the lines of its moves, under approval too: same capacity.
+_SWAP_LOCK_BYPASS = object()
+_SWAP_LOCK_BYPASS_KEY = "_wms_scan_enforce_swap_lock_bypass"
+
+
+def with_swap_lock_bypass(records):
+    return records.with_context(**{_SWAP_LOCK_BYPASS_KEY: _SWAP_LOCK_BYPASS})
+
+
 # La déclaration « Scanner indisponible » : même capacité privée, posée par
 # ``_wms_declare_scanner_unavailable`` seul.
 _SCANNER_UNAVAILABLE_GUARD = object()
@@ -382,6 +391,7 @@ class StockPicking(models.Model):
         for picking in self:
             picking._wms_check_scan_points()
             picking._wms_check_loading_discrepancies()
+        self._wms_check_swap_approval()
         # Le rangement d'une réception exempte la palette dont le colis naît
         # pendant la validation (``_wms_putaway_exempt_lines``) : le dernier
         # colis existant est noté avant toute surcharge plus profonde. ``sudo``
@@ -401,6 +411,38 @@ class StockPicking(models.Model):
         finally:
             for picking_id in noted:
                 snapshots.pop(picking_id, None)
+
+    def _action_done(self):
+        # Server callers (batch included) skip ``button_validate``.
+        self._wms_check_swap_approval()
+        return super()._action_done()
+
+    def _create_backorder(self, backorder_moves=None, from_manual_backorder=False):
+        # Core moves the lines of the backordered moves: the swap lock lets it.
+        if backorder_moves:
+            backorder_moves = with_swap_lock_bypass(backorder_moves)
+        return super(StockPicking, with_swap_lock_bypass(self))._create_backorder(
+            backorder_moves, from_manual_backorder
+        ).with_env(self.env)
+
+    def _wms_check_swap_approval(self):
+        """Refuse an exit with a pending or refused pallet change, unless cancelled.
+        The state decides, whatever the operation type's option says since."""
+        for picking in self.filtered(lambda picking: picking.state != "cancel"):
+            lines = picking.move_line_ids.filtered(
+                lambda line: line.wms_swap_approval_state in ("pending", "refused")
+            )
+            if lines:
+                raise UserError(self.env._(
+                    "Exit %(picking)s cannot be validated: pallet change not approved "
+                    "(%(pallets)s). A refused change is deleted from the detailed "
+                    "operations and the reserved pallet scanned again.",
+                    picking=picking.name,
+                    pallets=", ".join(self.env._(
+                        "%(pallet)s instead of %(replaced)s", pallet=line.package_id.name,
+                        replaced=line.wms_swap_replaced_package_id.name,
+                    ) for line in lines),
+                ))
 
     def _wms_leaving_lines(self):
         """Les lignes que la validation fait sortir, celles d'Odoo 20 et elles

@@ -14,6 +14,7 @@ from . import test_partial_pallet_scan
 from . import test_plus_n_pallet_scan
 from . import test_exit_pallet_scan_required
 from . import test_pallet_swap_reason
+from . import test_swap_approval
 from . import test_scan_mark_rights
 from . import test_putaway_scan
 from . import test_reception_multi_lot_scan

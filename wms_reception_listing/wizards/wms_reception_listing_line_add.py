@@ -132,11 +132,15 @@ class WmsReceptionListingLineAdd(models.TransientModel):
                 )
             else:
                 continue
-            seen_keys.add(
-                importer._get_file_duplicate_key(
-                    listing,
-                    product,
-                    {"lot_name": line.lot_name, "client_ref": line.client_ref},
-                )
+            key = importer._get_file_duplicate_key(
+                listing,
+                product,
+                {
+                    "lot_name": line.lot_name,
+                    "client_ref": line.client_ref,
+                    "pallet_ref": line.pallet_ref,
+                },
             )
+            if key:
+                seen_keys.add(key)
         return seen_keys

@@ -42,23 +42,35 @@ class TestReceptionListing(ReceptionListingCase):
         self.assertEqual(listing.missing_lot_count, 2)
 
     # ------------------------------------------------------------------
-    # INV-053 — doublon interne au fichier : rejeté.
+    # INV-053 — chaque ligne sans référence palette est une palette.
     # ------------------------------------------------------------------
-    def test_internal_duplicate_rejected(self):
+    def test_same_lot_and_client_reference_without_pallet_reference(self):
         header = [
             "client_ref", "product_ref", "designation", "quantity",
             "pallet_ref", "cartons/palette", "lot", "dlc",
         ]
         rows = [
             header,
-            ["CLI-DUP", "PA-001", "Produit A", 10, "PAL-DUP", 10, "LOT-DUP",
+            ["CLI-DUP", "PA-001", "Produit A", 10, "", 10, "LOT-DUP",
              date(2027, 1, 1)],
-            ["CLI-DUP", "PA-001", "Produit A", 10, "PAL-DUP2", 10, "LOT-DUP",
+            ["CLI-DUP", "PA-001", "Produit A", 10, "", 10, "LOT-DUP",
              date(2027, 1, 1)],
         ]
         listing = self._import(_make_xlsx(rows), "listing.xlsx")
+        self.assertEqual(listing.valid_count, 2)
+        self.assertEqual(listing.duplicate_count, 0)
+        listing.action_confirm()
+        self.assertEqual(len(listing.line_ids.pallet_id), 2)
+
+    def test_same_lot_and_pallet_reference_is_duplicate_in_file(self):
+        header = ["client_ref", "product_ref", "quantity", "pallet_ref", "lot"]
+        listing = self._import(_make_csv([
+            header,
+            ["CLI-DUP", "PA-001", 10, "PAL-DUP", "LOT-DUP"],
+            ["CLI-DUP", "PA-001", 10, "PAL-DUP", "LOT-DUP"],
+        ]), "listing.csv")
+        self.assertEqual(listing.valid_count, 1)
         self.assertEqual(listing.duplicate_count, 1)
-        self.assertEqual(len(listing.line_ids.filtered(lambda row: row.state == "rejected")), 1)
 
     # ------------------------------------------------------------------
     # INV-053 — doublon contre la base : rejeté.
@@ -80,6 +92,36 @@ class TestReceptionListing(ReceptionListingCase):
         second = self._import(_make_xlsx(first_rows), "a.xlsx")
         self.assertEqual(second.duplicate_count, 1)
 
+    def test_db_duplicate_without_pallet_reference(self):
+        rows = [["client_ref", "product_ref", "quantity", "lot"],
+                ["ARRIVAL-1", "PA-001", 10, "LOT-A"]]
+        first = self._import(_make_csv(rows), "first.csv")
+        first.action_confirm()
+        repeated = self._import(_make_csv(rows), "repeated.csv")
+        self.assertEqual(repeated.duplicate_count, 1)
+        self.assertEqual(repeated.line_ids.rejection_detail["key"], "already_imported")
+
+    def test_db_duplicate_with_and_without_pallet_reference_are_distinct(self):
+        header = ["client_ref", "product_ref", "quantity", "lot", "pallet_ref"]
+        no_ref = [header, ["ARRIVAL-2", "PA-001", 10, "LOT-A", ""]]
+        with_ref = [header, ["ARRIVAL-2", "PA-001", 10, "LOT-A", "PAL-1"]]
+        first = self._import(_make_csv(no_ref), "no_ref.csv")
+        first.action_confirm()
+        second = self._import(_make_csv(with_ref), "with_ref.csv")
+        self.assertEqual(second.valid_count, 1)
+        second.action_confirm()
+        self.assertEqual(second.state, "confirmed")
+
+        other_ref = [header, ["ARRIVAL-3", "PA-001", 10, "LOT-A", "PAL-1"]]
+        third = self._import(_make_csv(other_ref), "other_ref.csv")
+        third.action_confirm()
+        fourth = self._import(_make_csv([
+            header, ["ARRIVAL-3", "PA-001", 10, "LOT-A", ""]
+        ]), "other_no_ref.csv")
+        self.assertEqual(fourth.valid_count, 1)
+        fourth.action_confirm()
+        self.assertEqual(fourth.state, "confirmed")
+
     def test_db_duplicate_backstop_index_keeps_its_name_and_definition(self):
         """L'index unique déclaré par l'ORM garde le nom et la définition de
         celui que créait ``init`` : une base existante n'en a qu'un."""
@@ -95,10 +137,14 @@ class TestReceptionListing(ReceptionListingCase):
         self.assertEqual(name, "wms_reception_listing_line_imported_duplicate_uniq")
         self.assertIn("CREATE UNIQUE INDEX", definition)
         self.assertIn(
-            "(company_id, owner_id, product_id, duplicate_lot_key, duplicate_client_ref_key)",
+            "(company_id, owner_id, product_id, duplicate_lot_key, "
+            "duplicate_client_ref_key, duplicate_pallet_ref_key)",
             definition,
         )
-        self.assertIn("WHERE ((state)::text = 'imported'::text)", definition)
+        self.assertIn("state", definition)
+        self.assertIn("'imported'", definition)
+        self.assertIn("duplicate_pallet_ref_key", definition)
+        self.assertIn("<> ''", definition)
 
     def test_db_duplicate_is_case_and_whitespace_normalized(self):
         header = ["client_ref", "product_ref", "quantity", "lot"]
@@ -118,13 +164,13 @@ class TestReceptionListing(ReceptionListingCase):
         self.assertEqual(first.line_ids.lot_name, "Lot-A")
 
     def test_in_file_duplicate_uses_unicode_casefold(self):
-        header = ["client_ref", "product_ref", "quantity", "lot"]
+        header = ["client_ref", "product_ref", "quantity", "lot", "pallet_ref"]
         listing = self._import(
             _make_csv(
                 [
                     header,
-                    ["Straße", "PA-001", 1, "LOT-A"],
-                    ["STRASSE", "PA-001", 1, "lot-a"],
+                    ["Straße", "PA-001", 1, "LOT-A", "Palette-A"],
+                    ["STRASSE", "PA-001", 1, "lot-a", "palette-a"],
                 ]
             ),
             "unicode_duplicate.csv",
@@ -132,6 +178,34 @@ class TestReceptionListing(ReceptionListingCase):
 
         self.assertEqual(listing.valid_count, 1)
         self.assertEqual(listing.duplicate_count, 1)
+
+    def test_requalification_distinguishes_unreferenced_pallets(self):
+        header = ["client_ref", "product_ref", "quantity", "lot", "pallet_ref"]
+        listing = self._import(_make_csv([
+            header,
+            ["ARRIVAL-4", "PA-001", 10, "LOT-A", ""],
+            ["ARRIVAL-4", "UNKNOWN", 10, "LOT-A", ""],
+        ]), "requalify.csv")
+        rejected = listing.line_ids.filtered(lambda line: line.state == "rejected")
+        rejected.write({"product_ref": "PA-001", "pallet_ref": "   "})
+        listing.action_requalify_rejected_lines()
+        self.assertEqual(listing.valid_count, 2)
+        self.assertFalse(rejected.pallet_ref)
+        listing.action_confirm()
+        self.assertEqual(len(listing.line_ids.pallet_id), 2)
+
+    def test_requalification_rejects_same_referenced_pallet(self):
+        header = ["client_ref", "product_ref", "quantity", "lot", "pallet_ref"]
+        listing = self._import(_make_csv([
+            header,
+            ["ARRIVAL-5", "PA-001", 10, "LOT-A", "PAL-A"],
+            ["ARRIVAL-5", "UNKNOWN", 10, "LOT-A", "PAL-A"],
+        ]), "requalify.csv")
+        rejected = listing.line_ids.filtered(lambda line: line.state == "rejected")
+        rejected.write({"product_ref": "PA-001"})
+        listing.action_requalify_rejected_lines()
+        self.assertEqual(listing.valid_count, 1)
+        self.assertEqual(rejected.rejection_detail["key"], "duplicate_in_listing")
 
     # ------------------------------------------------------------------
     # FLOW-035 — correction + réimport, pas de duplication.
@@ -276,6 +350,33 @@ class TestReceptionListing(ReceptionListingCase):
         self.assertEqual(listing.rejected_count, 1)
         self.assertTrue(listing.line_ids.rejection_reason.startswith("duplicate:"))
 
+    def test_stock_user_cannot_forge_normalized_duplicate_keys(self):
+        header = ["client_ref", "product_ref", "quantity", "pallet_ref", "lot"]
+        rows = [header, ["CLI-GUARD", "PA-001", 2, "PAL-GUARD", "LOT-GUARD"]]
+        first = self._import(_make_csv(rows), "first_guard.csv")
+        second = self._import(_make_csv(rows), "second_guard.csv")
+        line = second.line_ids
+        stock_user = self.env["res.users"].create(
+            {
+                "name": "Stock duplicate key guard",
+                "login": "listing_duplicate_key_stock_user",
+                "group_ids": [(6, 0, self.env.ref("stock.group_stock_user").ids)],
+            }
+        )
+        for field in (
+            "duplicate_lot_key", "duplicate_client_ref_key",
+            "duplicate_pallet_ref_key",
+        ):
+            original = line[field]
+            with self.assertRaisesRegex(AccessError, "server-managed"):
+                line.with_user(stock_user).write({field: ""})
+            self.assertEqual(line[field], original)
+
+        first.action_confirm()
+        self.assertFalse(second.action_confirm())
+        self.assertEqual(second.line_ids.rejection_detail["key"], "already_imported")
+        self.assertFalse(second.line_ids.pallet_id)
+
     def test_import_report_opens_native_exportable_list(self):
         listing = self.env["wms.reception.listing"].create(
             {"owner_id": self.owner.id}
@@ -384,7 +485,7 @@ class TestReceptionListing(ReceptionListingCase):
             # valide, puis dupliquée (doublon interne au fichier).
             ["CLI-DUP", "PA-001", "Produit A", 5, "PAL-DUP1", 5, "LOT-DUP",
              date(2027, 1, 1)],
-            ["CLI-DUP", "PA-001", "Produit A", 5, "PAL-DUP2", 5, "LOT-DUP",
+            ["CLI-DUP", "PA-001", "Produit A", 5, "PAL-DUP1", 5, "LOT-DUP",
              date(2027, 1, 1)],
             # unknown_product : article absent du catalogue.
             ["CLI-UNK", "PA-999-UNKNOWN", "Article inconnu", 5, "PAL-UNK", 5,

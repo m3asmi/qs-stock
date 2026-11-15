@@ -672,13 +672,14 @@ class WmsReceptionListingImport(models.TransientModel):
                 listing.id, seq,
                 Line._rejection_vals("unknown_product", parsed["product_ref"]), parsed,
             )
-        # Doublon interne au fichier (INV-053) : quadruplet normalisé.
+        # Deux lignes sans référence palette décrivent deux palettes.
         dup_key = self._get_file_duplicate_key(listing, product, parsed)
-        if dup_key in seen_keys:
+        if dup_key and dup_key in seen_keys:
             return self._rejected_vals(
                 listing.id, seq, Line._rejection_vals("duplicate_in_file"), parsed,
             )
-        seen_keys.add(dup_key)
+        if dup_key:
+            seen_keys.add(dup_key)
         # Doublon contre la base (INV-053) : on interroge les lignes déjà
         # importées (state=imported) appartenant au même owner.
         if self._has_imported_duplicate(listing, product, parsed):
@@ -727,11 +728,15 @@ class WmsReceptionListingImport(models.TransientModel):
     def _get_file_duplicate_key(self, listing, product, parsed):
         """Build the normalized internal-file duplicate key (INV-053)."""
         Line = self.env["wms.reception.listing.line"]
+        pallet_key = Line._normalize_duplicate_key(parsed["pallet_ref"])
+        if not pallet_key:
+            return False
         return (
             listing.owner_id.id,
             product.id,
             Line._normalize_duplicate_key(parsed["lot_name"]),
             Line._normalize_duplicate_key(parsed["client_ref"]),
+            pallet_key,
         )
 
     def _has_imported_duplicate(self, listing, product, parsed):
@@ -744,7 +749,14 @@ class WmsReceptionListingImport(models.TransientModel):
                     ("owner_id", "=", listing.owner_id.id),
                     ("product_id", "=", product.id),
                     ("state", "=", "imported"),
-                    ("duplicate_lot_key", "=", Line._normalize_duplicate_key(parsed["lot_name"])),
+                    (
+                        "duplicate_pallet_ref_key", "=",
+                        Line._normalize_duplicate_key(parsed["pallet_ref"]),
+                    ),
+                    (
+                        "duplicate_lot_key", "=",
+                        Line._normalize_duplicate_key(parsed["lot_name"]),
+                    ),
                     (
                         "duplicate_client_ref_key",
                         "=",

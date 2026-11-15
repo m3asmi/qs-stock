@@ -158,6 +158,12 @@ class WmsReceptionListingLine(models.Model):
         readonly=True,
         index=True,
     )
+    duplicate_pallet_ref_key = fields.Char(
+        compute="_compute_duplicate_keys",
+        store=True,
+        readonly=True,
+        index=True,
+    )
     lot_id = fields.Many2one(
         comodel_name="stock.lot", string="Stock Lot", check_company=True,
     )
@@ -217,11 +223,12 @@ class WmsReceptionListingLine(models.Model):
         "A line cannot declare a negative quantity.",
     )
     # Database backstop for races on the INV-053 duplicate key. The ORM names
-    # it "<table>_imported_duplicate_uniq", the name init() gave it before, so
-    # an existing database keeps its single index.
+    # it "<table>_imported_duplicate_uniq". A reference is required only
+    # for this index: unreferenced lines can be distinct pallets in one listing.
     _imported_duplicate_uniq = models.UniqueIndex(
         "(company_id, owner_id, product_id, duplicate_lot_key, "
-        "duplicate_client_ref_key) WHERE state = 'imported'"
+        "duplicate_client_ref_key, duplicate_pallet_ref_key) "
+        "WHERE state = 'imported' AND duplicate_pallet_ref_key <> ''"
     )
 
     @api.constrains("declared_value", "weight", "cartons_per_pallet", "state")
@@ -272,7 +279,8 @@ class WmsReceptionListingLine(models.Model):
                 self.env["wms.reception.listing"].browse(vals["listing_id"])
             )
         if {
-            "state", "pallet_id", "rejection_reason", "rejection_detail", "wms_warning"
+            "state", "pallet_id", "rejection_reason", "rejection_detail", "wms_warning",
+            "duplicate_lot_key", "duplicate_client_ref_key", "duplicate_pallet_ref_key",
         }.intersection(vals) and not has_server_guard(self):
             raise AccessError(_("Listing line qualification and import state are server-managed."))
         # Une ligne importée ne change plus, sauf son annulation par le serveur
@@ -467,13 +475,16 @@ class WmsReceptionListingLine(models.Model):
                 rebuilt |= line
         return rebuilt
 
-    @api.depends("lot_name", "client_ref")
+    @api.depends("lot_name", "client_ref", "pallet_ref")
     def _compute_duplicate_keys(self):
         """Store canonical duplicate keys without changing displayed values."""
         for line in self:
             line.duplicate_lot_key = self._normalize_duplicate_key(line.lot_name)
             line.duplicate_client_ref_key = self._normalize_duplicate_key(
                 line.client_ref
+            )
+            line.duplicate_pallet_ref_key = self._normalize_duplicate_key(
+                line.pallet_ref
             )
 
     @api.model
@@ -485,10 +496,9 @@ class WmsReceptionListingLine(models.Model):
     def _check_db_duplicates(self, owner_id, lines=None):
         """Détecte les doublons du fichier contre la base (INV-053).
 
-        Un doublon est le quadruplet ``(owner, product, lot, client_ref)``.
-        À défaut de lot, le triplet suffit. La détection s'appuie sur les
-        listings déjà importés : on ne touche jamais aux palettes déjà
-        confirmées (le listing source n'est qu'un index).
+        La référence palette, même vide, distingue les arrivages déjà importés.
+        Une ligne sans référence ne se compare qu'aux autres lignes sans
+        référence des autres listings, jamais aux lignes du listing courant.
         """
         if lines is None:
             lines = self.filtered(lambda row: row.state == "valid")
@@ -502,8 +512,10 @@ class WmsReceptionListingLine(models.Model):
                 ("owner_id", "=", owner_id.id),
                 ("product_id", "=", line.product_id.id),
                 ("state", "=", "imported"),
+                ("listing_id", "!=", line.listing_id.id),
                 ("duplicate_lot_key", "=", line.duplicate_lot_key),
                 ("duplicate_client_ref_key", "=", line.duplicate_client_ref_key),
+                ("duplicate_pallet_ref_key", "=", line.duplicate_pallet_ref_key),
             ]
             existing = Line.search(key_domain, limit=1)
             if existing:
@@ -513,14 +525,36 @@ class WmsReceptionListingLine(models.Model):
     def _lock_duplicate_keys(self):
         """Serialize confirmations sharing an INV-053 duplicate key."""
         keys = sorted({
-            "%s|%s|%s|%s|%s" % (
+            "%s|%s|%s|%s|%s|%s" % (
                 line.company_id.id, line.owner_id.id, line.product_id.id,
                 line.duplicate_lot_key, line.duplicate_client_ref_key,
+                line.duplicate_pallet_ref_key,
             )
             for line in self
         })
         for key in keys:
             self.env.cr.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [key])
+        # An advisory lock does not refresh an existing REPEATABLE READ snapshot.
+        # Version the common owner row for referenced and unreferenced pallets:
+        # a competing stale transaction fails and Odoo retries its duplicate
+        # check, which can then report already_imported instead of an index
+        # error or a stale acceptance. No business value is changed.
+        owner_ids = sorted({line.owner_id.id for line in self})
+        if owner_ids:
+            self._fence_duplicate_owners(owner_ids)
+
+    @api.model
+    def _fence_duplicate_owners(self, owner_ids):
+        """Version owners before checking arrivals in this transaction."""
+        self.env.cr.execute(
+            """
+            UPDATE res_partner SET write_date = write_date
+             WHERE id IN (
+                SELECT id FROM res_partner WHERE id IN %s ORDER BY id FOR UPDATE
+             )
+            """,
+            (tuple(owner_ids),),
+        )
 
     def _requalify(self):
         """Turn corrected quarantined lines back into valid candidates safely."""
@@ -594,6 +628,8 @@ class WmsReceptionListingLine(models.Model):
     def _has_requalification_duplicate(self, line, product):
         """Check for an already valid line with the corrected duplicate key."""
         line.ensure_one()
+        if not line.duplicate_pallet_ref_key:
+            return False
         duplicate_domain = [
             ("listing_id", "=", line.listing_id.id),
             ("id", "!=", line.id),
@@ -601,6 +637,7 @@ class WmsReceptionListingLine(models.Model):
             ("product_id", "=", product.id),
             ("duplicate_lot_key", "=", line.duplicate_lot_key),
             ("duplicate_client_ref_key", "=", line.duplicate_client_ref_key),
+            ("duplicate_pallet_ref_key", "=", line.duplicate_pallet_ref_key),
         ]
         return bool(self.search_count(duplicate_domain))
 
@@ -617,6 +654,9 @@ class WmsReceptionListingLine(models.Model):
         return {
             "product_id": product.id,
             "product_name": line.product_name or product.name,
+            # Import and manual entry strip cells; corrected lines do the same
+            # before pallet grouping treats whitespace as a real reference.
+            "pallet_ref": (line.pallet_ref or "").strip(),
             "state": "valid",
             "rejection_reason": False,
             "rejection_detail": False,

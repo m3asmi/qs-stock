@@ -147,6 +147,8 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     # ou un stock changés depuis ne la rendent pas méconnaissable (relecture
     # du 30 octobre 2026). Dans la vue, pour que la saisie manuelle la renvoie.
     wms_proposed_qty = fields.Float(digits="Product Unit of Measure")
+    # Only the last screen action's visual result; stock guards never read it.
+    wms_scan_count_success = fields.Boolean(readonly=True, copy=False)
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -166,6 +168,27 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         ).create(with_code_defaults(self, vals_list, _SCAN_EVIDENCE_FIELDS))
 
     def write(self, vals):
+        # Form onchanges run on a pseudo-record: reset on the actual write too.
+        # A picking or batch changed (unlocked, chosen) is a new context too;
+        # ``action_confirm`` sets the flag after its own picking choice.
+        if any(
+            name in vals and any(wizard[name] != vals[name] for wizard in self)
+            for name in ("manual_entry", "lot_name", "product_qty")
+        ) or any(
+            name in vals
+            and name in self._fields
+            and any(wizard[name].id != _many2one_id(vals[name]) for wizard in self)
+            for name in (
+                "package_id",
+                "result_package_id",
+                "product_id",
+                "lot_id",
+                "location_id",
+                "picking_id",
+                "picking_batch_id",
+            )
+        ):
+            vals = dict(vals, wms_scan_count_success=False)
         # ``action_confirm`` réécrit tout le cache de l'écran : une valeur
         # inchangée passe, seule une valeur nouvelle exige le scan.
         if not self._wms_has_scan_evidence_guard():
@@ -440,6 +463,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
 
     def action_clean_values(self):
         res = super().action_clean_values()
+        self.wms_scan_count_success = False
         self.wms_swap_reason = False
         self._wms_set_scan_evidence(dict.fromkeys(_SCAN_EVIDENCE_FIELDS, False))
         return res
@@ -808,6 +832,9 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             self.barcode = scanned
 
     def process_barcode_package_id(self):
+        # The native package onchange calls this directly in manual entry.
+        if self.manual_entry:
+            self.wms_scan_count_success = False
         if not self.env.context.get("wms_pallet_package_id"):
             package = self._wms_pallet_barcode_package()
             if package:
@@ -1026,6 +1053,15 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         source = self.package_id.location_id or self.location_id
         return bool(source) and self.location_dest_id == source
 
+    def on_barcode_scanned(self, barcode):
+        # A blank scan reads nothing, so ``process_barcode`` never runs
+        # (``dummy_on_barcode_scanned``): it still clears the last count. A
+        # label QR detail line, which also reads nothing, follows the pallet
+        # line it belongs to and keeps it. The view saves this onchange value.
+        if not (barcode or "").strip():
+            self.wms_scan_count_success = False
+        return super().on_barcode_scanned(barcode)
+
     def process_barcode(self, barcode):
         """Un scan qui confirme l'écran (confirmation automatique d'OCA, ou
         palette entière comptée au scan) ne sonne qu'une fois : la cloche de
@@ -1036,6 +1072,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             self.env.context.get(_SOUND_BUFFER_KEY), _SoundBuffer
         ):
             return self._wms_process_barcode(barcode)
+        self.wms_scan_count_success = False
         buffer = _SoundBuffer()
         res = self.with_context(**{_SOUND_BUFFER_KEY: buffer})._wms_process_barcode(
             barcode
@@ -1514,18 +1551,21 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         )
 
     def action_clean_package(self):
+        self.wms_scan_count_success = False
         before = self._wms_proposal_state()
         res = super().action_clean_package()
         self._wms_drop_stale_proposal(before)
         return res
 
     def action_clean_product(self):
+        self.wms_scan_count_success = False
         before = self._wms_proposal_state()
         res = super().action_clean_product()
         self._wms_drop_stale_proposal(before)
         return res
 
     def action_clean_lot(self):
+        self.wms_scan_count_success = False
         before = self._wms_proposal_state()
         res = super().action_clean_lot()
         self._wms_drop_stale_proposal(before)
@@ -1536,6 +1576,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # En saisie manuelle, le champ est déjà changé : l'état d'avant est
         # celui de l'écran enregistré, au dernier scan ou bouton.
         if self.manual_entry and self._origin:
+            self.wms_scan_count_success = False
             self._wms_follow_typed_lot()
             self._wms_drop_stale_proposal(self._origin._wms_proposal_state())
 
@@ -1823,6 +1864,28 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         self._wms_note_scan_confirmation()
         if len(self) != 1:
             return super().action_confirm()
+        self.wms_scan_count_success = False
+        counted = self.package_id
+        eligible = bool(
+            self.picking_type_code == "outgoing"
+            and counted
+            and counted == self.wms_scanned_package_id
+            and not self.env.context.get("force_create_move")
+        )
+        pickings = self.env["stock.picking"]
+        if eligible:
+            # Without a picking on the screen, the native confirm takes the
+            # candidate among these moves' pickings (``_search_candidate_picking``).
+            pickings = (
+                self._wms_exit_pickings()
+                or self.env["stock.move"]
+                .search(self._prepare_stock_moves_domain())
+                .picking_id
+            )
+        before = {
+            line.id: line.qty_picked
+            for line in self._wms_counted_package_lines(pickings, counted)
+        }
         # Lus avant : la confirmation vide la palette et la destination.
         package = self.wms_scanned_package_id
         location = self.location_dest_id
@@ -1834,6 +1897,13 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             # after the bell of a success (task 542).
             screen = self.with_context(**{_REMINDER_SOUND_KEY: _REMINDER_SOUND})
         res = super(WizStockBarcodesReadPicking, screen).action_confirm()
+        if res and eligible:
+            # Read after the confirm, which may have chosen the picking.
+            pickings |= self._wms_exit_pickings()
+            self.wms_scan_count_success = any(
+                line.uom_id.compare(line.qty_picked, before.get(line.id, 0)) > 0
+                for line in self._wms_counted_package_lines(pickings, counted)
+            )
         if not res or not retained:
             return res
         if location != retained:
@@ -1859,6 +1929,12 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 ),
             )
         return res
+
+    def _wms_counted_package_lines(self, pickings, package):
+        return _exit_lines(pickings).filtered(
+            lambda line: line.package_id == package
+            and line.picking_id.picking_type_id.code == "outgoing"
+        )
 
     def play_sounds(self, res):
         if self.env.context.get(_REMINDER_SOUND_KEY) is _REMINDER_SOUND:

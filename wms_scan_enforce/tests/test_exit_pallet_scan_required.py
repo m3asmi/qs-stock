@@ -9,6 +9,9 @@ rangement, lui, n'accepte que la palette lue d'un code. Décision de Rachid du
 """
 
 from datetime import date
+from pathlib import Path
+
+from lxml import etree
 
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
@@ -186,6 +189,7 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         before = self._counted(picking)
         self._choose_by_hand(screen, self.pallet_p)
         self._assert_refused(picking, screen, self._confirm(screen, 40), before)
+        self.assertFalse(screen.wms_scan_count_success)
         with self.assertRaises(UserError):
             picking.button_validate()
         self.assertEqual(self.pallet_p.package_id.quant_ids.location_id, self.shelf)
@@ -195,6 +199,67 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         screen = self._scan_screen(picking)
         self._scan_whole(screen, self.pallet_p)
         self.assertEqual(self._counted(picking)[self.pallet_p.package_id], (True, 40))
+        self.assertTrue(screen.wms_scan_count_success)
+        self.assertFalse(screen.package_id, "the native next card remains active")
+
+    def _scan_code(self, screen, code):
+        screen._barcode_scanned = code
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+
+    def test_a_repeated_pallet_scan_without_new_count_clears_success(self):
+        picking = self._outgoing_picking()
+        screen = self._scan_screen(picking)
+        self._scan_whole(screen, self.pallet_p)
+        self._scan_code(screen, self.pallet_p.package_id.name)
+        self.assertEqual(self._scanned_qty(picking, self.pallet_p), 40)
+        self.assertFalse(screen.wms_scan_count_success)
+
+    def test_a_wrong_barcode_after_count_clears_success_without_counting(self):
+        picking = self._outgoing_picking()
+        screen = self._scan_screen(picking)
+        self._scan_whole(screen, self.pallet_p)
+        self._scan_code(screen, "UNKNOWN-PALLET-390")
+        self.assertEqual(self._scanned_qty(picking, self.pallet_p), 40)
+        self.assertFalse(self._scanned_qty(picking, self.pallet_q))
+        self.assertFalse(screen.wms_scan_count_success)
+        self.assertIn(screen.message_type, ("more_match", "not_found"))
+
+    def test_a_blank_scan_after_count_clears_success(self):
+        """Spaces only: nothing is read, nothing counted, the green goes. A
+        label QR detail line, read alone after its pallet line, keeps it."""
+        picking = self._outgoing_picking()
+        screen = self._scan_screen(picking)
+        self._scan_whole(screen, self.pallet_p)
+        self._scan_code(screen, f"Lot: {self.lot.name}")
+        self.assertTrue(screen.wms_scan_count_success)
+        before = self._counted(picking)
+        self._scan_code(screen, "   ")
+        self.assertEqual(self._counted(picking), before)
+        self.assertFalse(screen.wms_scan_count_success)
+
+    def test_a_count_on_the_candidate_picking_shows_success(self):
+        """Screen without a picking, one candidate: the native confirm takes
+        it, counts the scanned pallet, and the green follows that count."""
+        picking = self._partial_exit()
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_p)
+        screen.picking_id = False
+        self.assertFalse(screen._wms_exit_pickings())
+        self.assertTrue(self._confirm(screen, 10), screen.message)
+        self.assertEqual(screen.picking_id, picking)
+        self.assertEqual(self._scanned_qty(picking, self.pallet_p), 10)
+        self.assertTrue(screen.wms_scan_count_success)
+
+    def test_unlocking_the_picking_clears_success(self):
+        picking = self._outgoing_picking()
+        screen = self._scan_screen(picking)
+        self._scan_whole(screen, self.pallet_p)
+        self.assertTrue(screen.wms_scan_count_success)
+        screen.action_unlock_picking()
+        self.assertFalse(screen.picking_id, "the native unlock clears the picking")
+        self.assertFalse(screen.wms_scan_count_success)
+        self.assertEqual(self._scanned_qty(picking, self.pallet_p), 40)
 
     def test_a_scanned_partial_pallet_is_taken_with_its_quantity(self):
         picking = self._partial_exit()
@@ -202,8 +267,10 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         self._scan(screen, self.pallet_p)
         self.assertFalse(screen.product_qty, "une palette entamée se saisit")
         self.assertFalse(self._scanned_qty(picking, self.pallet_p))
+        self.assertFalse(screen.wms_scan_count_success)
         self.assertTrue(self._confirm(screen, 10), screen.message)
         self.assertEqual(self._scanned_qty(picking, self.pallet_p), 10)
+        self.assertTrue(screen.wms_scan_count_success)
 
     def test_another_pallet_chosen_after_a_scan_is_refused(self):
         """P scannée, et comptée entière, puis Q choisie à la main : le scan de
@@ -213,7 +280,50 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         self._scan_whole(screen, self.pallet_p)
         before = self._counted(picking)
         self._choose_by_hand(screen, self.pallet_q)
+        self.assertFalse(
+            screen.wms_scan_count_success,
+            "selecting Q clears P's success before confirmation",
+        )
         self._assert_refused(picking, screen, self._confirm(screen, 30), before)
+        self.assertFalse(screen.wms_scan_count_success)
+
+    def test_clear_buttons_remove_the_previous_count_feedback(self):
+        picking = self._outgoing_picking()
+        screen = self._scan_screen(picking)
+        self._scan_whole(screen, self.pallet_p)
+        for action in ("action_clean_package", "action_clean_product", "action_clean_lot"):
+            with self.subTest(action=action):
+                self.assertTrue(screen.wms_scan_count_success)
+                getattr(screen, action)()
+                self.assertFalse(screen.wms_scan_count_success)
+                screen.wms_scan_count_success = True
+
+    def test_count_marker_is_linked_to_the_actual_band_and_stylesheet(self):
+        for view_id in (
+            "stock_barcodes.view_stock_barcodes_read_picking_form",
+            "stock_barcodes_picking_batch.view_stock_barcodes_read_picking_batch_form",
+        ):
+            arch = etree.fromstring(
+                self.env["wiz.stock.barcodes.read.picking"]
+                .with_user(self.picker)
+                .get_view(self.env.ref(view_id).id, "form")["arch"]
+            )
+            markers = arch.xpath(
+                "//div[contains(@class, 'barcode-info')]"
+                "/span[contains(@class, 'wms_scan_band_counted')]"
+            )
+            self.assertEqual(len(markers), 1)
+            self.assertEqual(markers[0].get("invisible"), "not wms_scan_count_success")
+            self.assertEqual(markers[0].get("data-icon"), "check_circle")
+            # Saved with the screen: an onchange reset (blank scan) reaches it.
+            self.assertTrue(
+                arch.xpath("//field[@name='wms_scan_count_success'][@force_save='1']")
+            )
+        style = (
+            Path(__file__).resolve().parents[1] / "static/src/scss/scan_screen.scss"
+        ).read_text()
+        self.assertIn(".wms_scan_band_counted", style)
+        self.assertIn("$wms-scan-counted", style)
 
     def test_the_scanned_pallet_chosen_again_by_hand_is_taken(self):
         """P scannée, entamée, puis P choisie de nouveau à la main : c'est la

@@ -98,14 +98,23 @@ $wms-scan-gap: 6px; // espace entre deux blocs
 $wms-scan-target: 48px; // cible tactile minimale
 $wms-scan-band: #5b4b8a; // bande violette assombrie : 7,9:1 avec le blanc
 $wms-scan-refusal: #b02a37; // bande d'un refus, rouge foncé
+$wms-scan-counted: #146c43; // quantité réellement ajoutée, blanc lisible
 $wms-scan-muted: #4a5058; // texte secondaire : 7,6:1 sur le gris clair
 
 // L'écran d'un lot de transferts (tâche 559) n'est pas dense : sa bande garde
 // la couleur et le texte blanc de stock_barcodes, et seul le repère de refus
 // la passe au rouge foncé (blanc : 6,5:1). Plus précise que la règle de
 // stock_barcodes, moins que celle de l'écran dense, qui reste la même.
+div.alert.barcode-info:has(> .wms_scan_band_counted) {
+    background-color: $wms-scan-counted !important;
+}
+
 div.alert.barcode-info:has(> .wms_scan_band_refusal) {
     background-color: $wms-scan-refusal !important;
+}
+
+.barcode-info > .wms_scan_band_counted {
+    font-size: 1.25rem;
 }
 
 // La bande : une ligne d'actions (retour, transfert, caméra, cadenas), le
@@ -125,6 +134,10 @@ div.alert.barcode-info:has(> .wms_scan_band_refusal) {
         padding: 4px $wms-scan-edge;
         background-color: $wms-scan-band !important;
         text-align: start;
+
+        &:has(> .wms_scan_band_counted) {
+            background-color: $wms-scan-counted !important;
+        }
 
         // Le dernier message est un refus (repère wms_scan_band_refusal de la
         // vue, tâche 542) : la bande passe au rouge foncé, le blanc y reste

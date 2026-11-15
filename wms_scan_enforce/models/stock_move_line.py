@@ -5,7 +5,8 @@ from collections import defaultdict
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
-from .stock_picking import with_first_scan_guard
+from .stock_picking import _SWAP_LOCK_BYPASS, _SWAP_LOCK_BYPASS_KEY, with_first_scan_guard
+from .wms_loading_discrepancy import ACCEPT_GROUP
 
 _SCANNED_STATES = ("done", "done_forced")
 
@@ -25,6 +26,9 @@ _PALLET_SWAP_FIELDS = frozenset(
         "wms_swap_replaced_package_id",
         "wms_swap_user_id",
         "wms_swap_datetime",
+        "wms_swap_approval_state",
+        "wms_swap_decided_by_id",
+        "wms_swap_decided_datetime",
     )
 )
 
@@ -37,6 +41,21 @@ def _check_pallet_swap_guard(records, vals):
         raise AccessError(
             records.env._("The pallet change of a move line is recorded by the scan.")
         )
+
+
+def _check_swap_lock(records, vals):
+    """A line under approval keeps its exit, move and pallet (``quant_id``'s wins in core)."""
+    targets = {f: vals[f] for f in ("picking_id", "move_id", "package_id") if f in vals}
+    if vals.get("quant_id"):
+        targets["package_id"] = records.env["stock.quant"].browse(vals["quant_id"]).package_id.id
+    if not targets or records.env.context.get(_SWAP_LOCK_BYPASS_KEY) is _SWAP_LOCK_BYPASS:
+        return
+    for line in records.filtered("wms_swap_approval_state"):
+        if any(line[f].id != (v or False) for f, v in targets.items()):
+            raise UserError(records.env._(
+                "This pallet change is subject to approval: delete the line in "
+                "the detailed operations and scan the pallet again."
+            ))
 
 
 # La palette et l'emplacement lus au rangement sont posés par l'écran de scan
@@ -283,6 +302,16 @@ class StockMoveLine(models.Model):
     wms_swap_datetime = fields.Datetime(
         string="Pallet Changed On", readonly=True, copy=False
     )
+    wms_swap_approval_state = fields.Selection(
+        selection=[("pending", "To Approve"), ("approved", "Approved"), ("refused", "Refused")],
+        string="Pallet Change Approval", readonly=True, copy=False, index="btree_not_null",
+    )
+    wms_swap_decided_by_id = fields.Many2one(
+        comodel_name="res.users", string="Pallet Change Decided By", readonly=True, copy=False
+    )
+    wms_swap_decided_datetime = fields.Datetime(
+        string="Pallet Change Decided On", readonly=True, copy=False
+    )
     # Au rangement : la palette et l'emplacement lus par l'écran de scan. La
     # validation exige qu'ils soient encore ceux de la ligne.
     wms_scan_package_id = fields.Many2one(
@@ -352,8 +381,10 @@ class StockMoveLine(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        # Context defaults fill the line like vals do.
+        defaults = {key[8:] for key in self.env.context if key.startswith("default_")}
         for vals in vals_list:
-            _check_pallet_swap_guard(self, vals)
+            _check_pallet_swap_guard(self, defaults.union(vals))
             _check_putaway_scan_guard(self, vals)
             _check_mark_origin_guard(self, vals)
         # Un scan ne se pose que par un utilisateur du stock : la règle
@@ -375,6 +406,7 @@ class StockMoveLine(models.Model):
         return lines
 
     def write(self, vals):
+        _check_swap_lock(self, vals)
         _check_pallet_swap_guard(self, vals)
         _check_putaway_scan_guard(self, vals)
         _check_mark_origin_guard(self, vals)
@@ -491,14 +523,71 @@ class StockMoveLine(models.Model):
 
     def _wms_record_pallet_swap(self, replaced, reason):
         """Noter sur ces lignes la palette prise à la place de ``replaced``."""
-        self.with_context(**{_PALLET_SWAP_GUARD_KEY: _PALLET_SWAP_GUARD}).write(
-            {
-                "wms_swap_reason": reason,
-                "wms_swap_replaced_package_id": replaced.id,
-                "wms_swap_user_id": self.env.user.id,
-                "wms_swap_datetime": fields.Datetime.now(),
-            }
+        lines = self.with_context(**{_PALLET_SWAP_GUARD_KEY: _PALLET_SWAP_GUARD})
+        vals = {
+            "wms_swap_reason": reason,
+            "wms_swap_replaced_package_id": replaced.id,
+            "wms_swap_user_id": self.env.user.id,
+            "wms_swap_datetime": fields.Datetime.now(),
+        }
+        # The option decides only whether a new swap waits; its state then decides alone.
+        pending = lines.filtered(
+            lambda line: line.picking_type_id
+            and line.picking_type_id._wms_swap_approval_enforced()
         )
+        (lines - pending).write(vals)
+        if not pending:
+            return
+        pending.write(dict(vals, wms_swap_approval_state="pending"))
+        for line in pending:
+            line.picking_id.message_post(body=self.env._(
+                "Pallet change to approve: pallet %(pallet)s scanned instead of "
+                "%(replaced)s. Reason: %(reason)s",
+                pallet=line.package_id.name, replaced=replaced.name, reason=reason,
+            ), subtype_xmlid="mail.mt_note")
+
+    def action_wms_swap_approve(self):
+        return self._wms_swap_decide("approved")
+
+    def action_wms_swap_refuse(self):
+        return self._wms_swap_decide("refused")
+
+    def _wms_swap_decide(self, state):
+        """Approve or refuse pending pallet changes, once; a refusal changes nothing else."""
+        if not self.env.su and not self.env.user.has_group(ACCEPT_GROUP):
+            raise AccessError(self.env._(
+                "Only a holder of \"Loading discrepancy: accept\" decides a pallet change."
+            ))
+        if self - self.exists():
+            raise UserError(self.env._(
+                "This pallet change no longer exists: its line was removed from the exit."
+            ))
+        decided = self.filtered(lambda line: line.wms_swap_approval_state != "pending")
+        if decided:
+            raise UserError(self.env._(
+                "Pallet %(pallets)s: only a pallet change to approve can be decided, once.",
+                pallets=", ".join(decided.package_id.mapped("name")),
+            ))
+        self.with_context(**{_PALLET_SWAP_GUARD_KEY: _PALLET_SWAP_GUARD}).write({
+            "wms_swap_approval_state": state,
+            "wms_swap_decided_by_id": self.env.user.id,
+            "wms_swap_decided_datetime": fields.Datetime.now(),
+        })
+        for line in self:
+            names = {
+                "user": self.env.user.name, "pallet": line.package_id.name,
+                "replaced": line.wms_swap_replaced_package_id.name,
+            }
+            body = self.env._(
+                "Pallet change approved by %(user)s: pallet %(pallet)s instead of "
+                "%(replaced)s.", **names
+            ) if state == "approved" else self.env._(
+                "Pallet change refused by %(user)s: pallet %(pallet)s instead of "
+                "%(replaced)s. Delete its line from the detailed operations and scan "
+                "the reserved pallet again.", **names
+            )
+            line.picking_id.message_post(body=body, subtype_xmlid="mail.mt_note")
+        return True
 
     def _wms_pallet_over_count(self, package):
         """L'article, et le lot s'il y en a un, que ces lignes prennent de

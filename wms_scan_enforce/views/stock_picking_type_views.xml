@@ -13,6 +13,8 @@
             -->
             <xpath expr="//field[@name='create_backorder']" position="after">
                 <field name="wms_scan_required"/>
+                <field name="wms_swap_approval_required"
+                       invisible="code != 'outgoing' or not wms_scan_required"/>
             </xpath>
         </field>
     </record>

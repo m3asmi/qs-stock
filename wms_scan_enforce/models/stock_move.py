@@ -3,6 +3,7 @@
 from odoo import models
 
 from .stock_move_line import (
+    _check_swap_lock,
     _marked,
     check_forced,
     mark_counts_on,
@@ -10,6 +11,7 @@ from .stock_move_line import (
     unmark_lines,
     wms_scan_armed,
 )
+from .stock_picking import with_swap_lock_bypass
 
 # Le choix de reliquat d'``stock_barcodes`` qui clôt la demande du mouvement à
 # la validation ; « en attente » la laisse ouverte.
@@ -30,6 +32,9 @@ class StockMove(models.Model):
         « terminé » (carte « terminée » sans ligne, écriture directe) revient
         au responsable. Seuls les mouvements dont la décision change sont
         jugés : la réécrire ne clôt rien de plus."""
+        if "picking_id" in vals:
+            # A line under approval keeps its exit, superuser too (backorder aside).
+            _check_swap_lock(self.move_line_ids, {"picking_id": vals["picking_id"]})
         if self.env.su:
             return super().write(vals)
         action = vals.get("barcode_backorder_action")
@@ -57,6 +62,12 @@ class StockMove(models.Model):
                     lambda line: _marked(line) and line.product_id != line.move_id.product_id
                 )
             )
+
+    def _merge_moves(self, merge_into=False):
+        # Within one exit (core groups by exit), lines may change move under the swap lock.
+        across = merge_into and len((self | merge_into).picking_id) > 1
+        moves = self if across else with_swap_lock_bypass(self)
+        return super(StockMove, moves)._merge_moves(merge_into=merge_into).with_env(self.env)
 
     def _action_done(self, cancel_backorder=False):
         """Valider sans reliquat (« Pas de reliquat » d'Odoo, ou le choix

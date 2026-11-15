@@ -37,6 +37,21 @@
                                 <field name="wms_swap_reason"/>
                                 <field name="wms_swap_user_id"/>
                                 <field name="wms_swap_datetime"/>
+                                <field name="wms_swap_approval_state"
+                                       widget="badge" optional="show"
+                                       decoration-warning="wms_swap_approval_state == 'pending'"
+                                       decoration-success="wms_swap_approval_state == 'approved'"
+                                       decoration-danger="wms_swap_approval_state == 'refused'"/>
+                                <field name="wms_swap_decided_by_id" optional="show"/>
+                                <field name="wms_swap_decided_datetime" optional="hide"/>
+                                <button name="action_wms_swap_approve" type="object"
+                                        string="Approve" icon="fa-check"
+                                        groups="wms_scan_enforce.group_loading_discrepancy_accept"
+                                        invisible="wms_swap_approval_state != 'pending'"/>
+                                <button name="action_wms_swap_refuse" type="object"
+                                        string="Refuse" icon="fa-times"
+                                        groups="wms_scan_enforce.group_loading_discrepancy_accept"
+                                        invisible="wms_swap_approval_state != 'pending'"/>
                             </list>
                         </field>
                     </group>
@@ -55,6 +70,19 @@
                         </list>
                     </field>
                 </page>
+            </xpath>
+        </field>
+    </record>
+    <!-- Exits whose pallet change waits for approval; a cancelled exit blocks
+         nothing, so it is not listed. -->
+    <record id="view_picking_search_wms_swap_approval" model="ir.ui.view">
+        <field name="name">stock.picking.search.wms.swap.approval</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_internal_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='available']" position="after">
+                <filter name="wms_swap_to_approve" string="To Approve"
+                        domain="[('move_line_ids.wms_swap_approval_state', '=', 'pending'), ('state', '!=', 'cancel')]"/>
             </xpath>
         </field>
     </record>

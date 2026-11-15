@@ -10,6 +10,8 @@ sans scan. Hors sudo, refusée à la création comme à l'écriture."""
 from odoo import api, models
 from odoo.exceptions import AccessError
 
+from .stock_move_line import _PALLET_SWAP_FIELDS
+
 _MARK_FIELDS = ("barcode_scanned", "barcode_scan_state")
 
 
@@ -34,11 +36,17 @@ class IrDefault(models.Model):
     def _wms_check_no_scan_mark(self):
         if self.env.su:
             return
-        if any(
-            default.field_id.model == "stock.move.line"
-            and default.field_id.name in _MARK_FIELDS
+        names = {
+            default.field_id.name
             for default in self.sudo()
-        ):
+            if default.field_id.model == "stock.move.line"
+        }
+        if names.intersection(_MARK_FIELDS):
             raise AccessError(
                 self.env._("A move line's scan mark never has a default value.")
+            )
+        # The pallet change and its approval too: the scan alone sets them.
+        if names.intersection(_PALLET_SWAP_FIELDS):
+            raise AccessError(
+                self.env._("The pallet change of a move line is recorded by the scan.")
             )

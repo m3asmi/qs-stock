@@ -102,6 +102,10 @@
             <xpath expr="//div[hasclass('barcode-info')]/field[@name='message']" position="after">
                 <span class="d-none wms_scan_band_refusal"
                       invisible="message_type not in ('more_match', 'not_found')"/>
+                <field name="wms_scan_count_success" invisible="1" force_save="1"/>
+                <span class="wms_scan_band_counted oi" data-icon="check_circle"
+                      role="img" aria-label="OK"
+                      invisible="not wms_scan_count_success"/>
             </xpath>
         </field>
     </record>
@@ -281,6 +285,10 @@
             <xpath expr="//div[hasclass('barcode-info')]/field[@name='message']" position="after">
                 <span class="d-none wms_scan_band_refusal"
                       invisible="message_type not in ('more_match', 'not_found')"/>
+                <field name="wms_scan_count_success" invisible="1" force_save="1"/>
+                <span class="wms_scan_band_counted oi" data-icon="check_circle"
+                      role="img" aria-label="OK"
+                      invisible="not wms_scan_count_success"/>
             </xpath>
             <xpath expr="//div[hasclass('barcode-info')]/span[@data-icon='barcode']" position="attributes">
                 <attribute name="class">oi wms_scan_band_barcode</attribute>

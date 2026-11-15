@@ -6,7 +6,7 @@
         "24 filtering dimensions as reusable search filters/groupings, "
         "and the client reports — pure view assembly, no new business field"
     ),
-    "version": "20.0.2.0.0",
+    "version": "20.0.2.1.0",
     "author": "Qamar Soft",
     "category": "Warehouse Management",
     "license": "AGPL-3",

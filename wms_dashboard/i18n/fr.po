@@ -179,3 +179,23 @@ msgstr "Assistant rapport situation palettes / lots"
 #: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_movement_wizard__date_to
 msgid "To Date"
 msgstr "Date de fin"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_movement_wizard__product_id
+msgid "Product"
+msgstr "Article"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_movement_wizard__lot_id
+msgid "Lot"
+msgstr "Lot"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_movement_wizard__product_id
+msgid "Show movements of this article only. Leave empty for all articles."
+msgstr "Affiche uniquement les mouvements de cet article. Laisser vide pour tous les articles."
+
+#. module: wms_dashboard
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_movement_wizard__lot_id
+msgid "Show movements of this lot only. Leave empty for all lots."
+msgstr "Affiche uniquement les mouvements de ce lot. Laisser vide pour tous les lots."

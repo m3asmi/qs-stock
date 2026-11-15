@@ -19,6 +19,16 @@ class WmsDashboardMovementWizard(models.TransientModel):
         required=True,
         help="Filter validated moves for this owner/client.",
     )
+    product_id = fields.Many2one(
+        comodel_name="product.product",
+        string="Product",
+        help="Show movements of this article only. Leave empty for all articles.",
+    )
+    lot_id = fields.Many2one(
+        comodel_name="stock.lot",
+        string="Lot",
+        help="Show movements of this lot only. Leave empty for all lots.",
+    )
     date_from = fields.Date(string="From Date", required=True, default=fields.Date.context_today)
     date_to = fields.Date(string="To Date", required=True, default=fields.Date.context_today)
     direction = fields.Selection(
@@ -47,6 +57,8 @@ class WmsDashboardMovementWizard(models.TransientModel):
             "date_from": self.date_from.isoformat(),
             "date_to": self.date_to.isoformat(),
             "direction": self.direction,
+            "product_id": self.product_id.id or False,
+            "lot_id": self.lot_id.id or False,
         }
 
     def action_print_pdf(self):

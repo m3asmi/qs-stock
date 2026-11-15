@@ -4,6 +4,7 @@ from . import test_wms_reports
 from . import test_task035_red
 from . import test_task084_bl_documentary_fields
 from . import test_carrier_note
+from . import test_outgoing_transport_required
 from . import test_stock_by_client_date
 from . import test_no_sales_dependency
 from . import test_reports_display

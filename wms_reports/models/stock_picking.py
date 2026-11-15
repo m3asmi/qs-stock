@@ -64,6 +64,44 @@ class StockPicking(models.Model):
         "a pas l'usage.",
     )
 
+    def button_validate(self):
+        self._wms_check_outgoing_transport()
+        return super().button_validate()
+
+    def _action_done(self):
+        # The batch and scan actions use button_validate. Keep this backstop
+        # for server-side callers that finalize a picking directly.
+        self._wms_check_outgoing_transport()
+        return super()._action_done()
+
+    def _wms_check_outgoing_transport(self):
+        """Apply the policy of each picking's company before dispatch."""
+        for picking in self:
+            if (
+                picking.state in ("done", "cancel")
+                or picking.picking_type_id.code != "outgoing"
+                or not picking.company_id.wms_require_outgoing_transport
+            ):
+                continue
+            carrier = (picking.wms_carrier_name or "").strip()
+            plate = (picking.wms_vehicle_plate or "").strip()
+            if not carrier and not plate:
+                raise UserError(
+                    _(
+                        "Carrier and vehicle plate are required before "
+                        "validating an outgoing transfer."
+                    )
+                )
+            if not carrier:
+                raise UserError(
+                    _("Carrier is required before validating an outgoing transfer.")
+                )
+            if not plate:
+                raise UserError(
+                    _("Vehicle plate is required before validating an outgoing transfer.")
+                )
+        return True
+
     def write(self, vals):
         """INV-134 : refuser toute modification des champs documentaires du BL
         une fois le picking validé.

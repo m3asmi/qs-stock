@@ -175,9 +175,9 @@ class TestListingManualEntry(ReceptionListingCase):
             ("M-2", "ZZ-404", 5, "PAL-M2", 5, "LOT-M2", DLC, "80x60"),  # article inconnu
             ("M-3", "PB-002", 8, "PAL-M3", 8, "", DLC, " 100x120 "),    # lot manquant
             ("M-4", "PB-002", 4, "PAL-M4", 4, "LOT-M4", None),      # DLC manquante
-            (" m-1", "PA-001", 10, "PAL-M5", 10, "lot-m1 ", DLC),   # doublon du listing
-            ("M-DB", "PA-001", 3, "PAL-M6", 3, "LOT-DB", DLC),      # déjà importée
-            ("M-DB", "PA-001", 3, "PAL-M7", 3, "LOT-DB", DLC),      # doublon de la précédente
+            (" m-1", "PA-001", 10, "PAL-M1", 10, "lot-m1 ", DLC),   # doublon du listing
+            ("M-DB", "PA-001", 3, "PAL-DB", 3, "LOT-DB", DLC),      # déjà importée
+            ("M-DB", "PA-001", 3, "PAL-DB", 3, "LOT-DB", DLC),      # doublon de la précédente
             ("", "PA-001", 2, "PAL-M8", 2, "LOT-M8", DLC),          # référence client manquante
             ("M-9", "PA-001", 5, "PAL-MIX", 10, "LOT-M9", DLC),     # palette à deux articles
             ("M-10", "PB-002", 5, "PAL-MIX", 10, "LOT-M10", DLC),
@@ -284,8 +284,8 @@ class TestListingManualEntry(ReceptionListingCase):
         listing.write({"owner_id": self.owner.id})
         self.assertFalse(Form(listing)._get_modifier("owner_id", "readonly"),
                          "sans ligne, le client se corrige encore")
-        self._enter(listing, ("C-1", "PA-001", 1, "", 0, "LOT-1", DLC))
-        self._enter(listing, ("C-1", "PA-001", 1, "", 0, "LOT-1", DLC))
+        self._enter(listing, ("C-1", "PA-001", 1, "PAL-1", 0, "LOT-1", DLC))
+        self._enter(listing, ("C-1", "PA-001", 1, "PAL-1", 0, "LOT-1", DLC))
         verdicts = self._verdicts(listing)
         self.assertEqual([line["state"] for line in verdicts], ["valid", "rejected"])
 

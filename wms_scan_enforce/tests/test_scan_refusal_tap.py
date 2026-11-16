@@ -82,8 +82,13 @@ TAP = """
     range.selectNodeContents(message);
     const words = range.getBoundingClientRect();
     const middle = words.top + words.height / 2;
+    // Au centre du texte qu'on voit : replié, le message est coupé en points
+    // et la plage de ses mots déborde sa boîte (680 px dans 326 à 18 px,
+    // revue MKZ du 16 novembre 2026) ; son centre tombait hors de la bande.
+    const shown = message.getBoundingClientRect();
+    const across = (Math.max(words.left, shown.left) + Math.min(words.right, shown.right)) / 2;
     const tapAt = async (dy) => {
-        const hit = document.elementFromPoint(words.left + words.width / 2, middle + dy);
+        const hit = document.elementFromPoint(across, middle + dy);
         if (!hit || !message.contains(hit)) {
             faults.push("tap " + dy + " px from the text misses the message (hit "
                 + (hit ? hit.className : "none") + ")");

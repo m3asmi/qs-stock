@@ -382,6 +382,16 @@ msgstr "<span class=\"wms_scan_bar_label\">Colis</span>"
 
 #. module: wms_scan_enforce
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
+msgid "If locked keep result package"
+msgstr "Si verrouillé, conserver le colis résultant"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
+msgid "Create new package"
+msgstr "Créer un nouveau colis"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
 msgid "<span class=\"wms_scan_bar_label\">Validate</span>"
 msgstr "<span class=\"wms_scan_bar_label\">Valider</span>"
 

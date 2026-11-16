@@ -351,6 +351,12 @@ le groupe « IN » de ``stock_barcodes`` ne lit aucun colis, et son option
 d'emplacement de destination, à l'étape 1 quand toutes ses options requises
 sont à l'étape 0, n'est jamais proposée au scan.
 
+Type de sortie, case « Contrôle de la sortie » (société 3PL, scan bloquant) :
+un bon dont chaque ligne est scannée attend « Contrôlé », par un détenteur de
+« Écart de chargement : accepter » qui n'en a scanné aucune ligne (champ
+« Scanné par » du bon, jamais vidé) ; la validation le refuse sinon. Toute ligne créée,
+modifiée ou supprimée après le contrôle l'annule. Filtre « À contrôler ».
+
 Inventaire > Configuration > Paramètres, bloc « Opérations » :
 
 ``wms_scan_enforce.unscanned_recipient_ids``

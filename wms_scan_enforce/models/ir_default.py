@@ -11,6 +11,7 @@ from odoo import api, models
 from odoo.exceptions import AccessError
 
 from .stock_move_line import _PALLET_SWAP_FIELDS
+from .stock_picking import _EXIT_CONTROL_FIELDS
 
 _MARK_FIELDS = ("barcode_scanned", "barcode_scan_state")
 
@@ -50,3 +51,10 @@ class IrDefault(models.Model):
             raise AccessError(
                 self.env._("The pallet change of a move line is recorded by the scan.")
             )
+        # The exit control too: its button alone sets it.
+        if any(
+            default.field_id.model == "stock.picking"
+            and default.field_id.name in _EXIT_CONTROL_FIELDS
+            for default in self.sudo()
+        ):
+            raise AccessError(self.env["stock.picking"]._wms_exit_control_forged_error())

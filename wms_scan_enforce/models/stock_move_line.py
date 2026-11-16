@@ -403,6 +403,8 @@ class StockMoveLine(models.Model):
                     raise _scan_mark_error(self)
         lines._wms_sync_mark_origin()
         lines.filtered(_marked)._wms_note_first_scan()
+        _pickings(lines)._wms_clear_exit_control()
+        _pickings(lines.filtered(_marked))._wms_note_exit_scanner()
         return lines
 
     def write(self, vals):
@@ -426,7 +428,9 @@ class StockMoveLine(models.Model):
             trace = _forced_trace(self)
             check_forced(self.env, trace)
         marks = self._wms_marks_before(vals)
+        pickings = _pickings(self)
         result = super().write(vals)
+        (pickings | _pickings(self))._wms_clear_exit_control()
         post_forced_notes(self.env, trace)
         broken = self.browse(
             line.id for line, before in marks.items() if not _mark_holds(line, before)
@@ -444,6 +448,8 @@ class StockMoveLine(models.Model):
             self._wms_sync_mark_origin(taken=_sets_scan_mark(vals))
         if _is_scan(vals):
             self._wms_note_first_scan()
+        if _sets_scan_mark(vals):
+            _pickings(self.filtered(_marked))._wms_note_exit_scanner()
         return result
 
     def _wms_sync_mark_origin(self, taken=True):
@@ -498,8 +504,10 @@ class StockMoveLine(models.Model):
                 self.filtered(lambda line: line.quantity or line.qty_picked)
             )
             check_forced(self.env, trace)
+        pickings = _pickings(self)
         result = super().unlink()
         post_forced_notes(self.env, trace)
+        pickings._wms_clear_exit_control()
         return result
 
     def action_barcode_detailed_operation_unlink(self):

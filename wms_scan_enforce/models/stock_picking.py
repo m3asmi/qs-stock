@@ -62,6 +62,7 @@ from markupsafe import Markup
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
+from odoo.fields import Command
 from odoo.tools.misc import format_date, format_datetime
 
 from odoo.addons.wms_outbound_request.models.security import (
@@ -69,7 +70,7 @@ from odoo.addons.wms_outbound_request.models.security import (
     without_defaults,
 )
 
-from .wms_loading_discrepancy import _DECISION_FIELDS, DIMENSIONS
+from .wms_loading_discrepancy import _DECISION_FIELDS, ACCEPT_GROUP, DIMENSIONS
 
 _logger = logging.getLogger(__name__)
 
@@ -114,6 +115,20 @@ _SCANNER_UNAVAILABLE_FIELDS = frozenset(
 # Le message du fil qui la trace : créé sous ce jeton seul, jamais modifié.
 SCANNER_UNAVAILABLE_MESSAGE_TOKEN = object()
 SCANNER_UNAVAILABLE_MESSAGE_KEY = "_wms_scan_enforce_scanner_unavailable_message"
+
+
+# The exit control (its "Controlled" button) and its scanners (the scan): same private capacity.
+_EXIT_CONTROL_GUARD = object()
+_EXIT_CONTROL_GUARD_KEY = "_wms_scan_enforce_exit_control_guard"
+_EXIT_CONTROL_FIELDS = frozenset(
+    ("wms_exit_controller_id", "wms_exit_control_datetime", "wms_exit_scanner_ids")
+)
+# Exits being validated, their control judged before core writes their lines.
+_EXIT_CONTROL_CHECKED_KEY = object()
+
+
+def has_exit_control_guard(records):
+    return records.env.context.get(_EXIT_CONTROL_GUARD_KEY) is _EXIT_CONTROL_GUARD
 
 
 def has_scanner_unavailable_guard(records):
@@ -177,6 +192,26 @@ class StockPicking(models.Model):
     wms_scanner_unavailable_datetime = fields.Datetime(
         string="Scanner Unavailable Declared On", readonly=True, copy=False
     )
+    # Exit control (step 4). Every scanner of an option-on exit, never removed.
+    wms_exit_scanner_ids = fields.Many2many(
+        comodel_name="res.users", relation="stock_picking_wms_exit_scanner_rel",
+        string="Scanned By", readonly=True, copy=False,
+    )
+    wms_exit_controller_id = fields.Many2one(
+        comodel_name="res.users", string="Controlled By", readonly=True, copy=False,
+        ondelete="restrict",
+    )
+    wms_exit_control_datetime = fields.Datetime(string="Controlled On", readonly=True, copy=False)
+    wms_exit_control_state = fields.Selection(
+        selection=[
+            ("preparing", "In Preparation"),
+            ("prepared", "Prepared"),
+            ("controlled", "Controlled"),
+        ],
+        string="Exit Control",
+        compute="_compute_wms_exit_control_state",
+        search="_search_wms_exit_control_state",
+    )
 
     # ------------------------------------------------------------------
     # La trace du premier scan : posée par le scan seul
@@ -187,6 +222,12 @@ class StockPicking(models.Model):
             "wms_first_scan_datetime" in vals for vals in vals_list
         ):
             raise AccessError(_("The first scan of a delivery is set by the scan."))
+        # Before the insert: a caller catching the refusal keeps no row.
+        if not has_exit_control_guard(self) and any(
+            name in vals or "default_" + name in self.env.context
+            for vals in vals_list for name in _EXIT_CONTROL_FIELDS
+        ):
+            raise AccessError(self._wms_exit_control_forged_error())
         # Jugé sur les bons créés, pas sur les valeurs passées : une valeur par
         # défaut (contexte ``default_*``, ``ir.default``) s'ajoute plus bas.
         pickings = super().create(vals_list)
@@ -198,6 +239,9 @@ class StockPicking(models.Model):
             )
         return pickings
 
+    def _wms_exit_control_forged_error(self):
+        return self.env._("An exit is controlled by its \"Controlled\" button only.")
+
     def write(self, vals):
         if "wms_first_scan_datetime" in vals and not has_first_scan_guard(self):
             raise AccessError(_("The first scan of a delivery is set by the scan."))
@@ -207,6 +251,8 @@ class StockPicking(models.Model):
             raise AccessError(
                 self.env._("Scanner unavailability is declared by its wizard only.")
             )
+        if _EXIT_CONTROL_FIELDS & vals.keys() and not has_exit_control_guard(self):
+            raise AccessError(self._wms_exit_control_forged_error())
         if not vals.get("picking_type_id"):
             return super().write(vals)
         self._wms_check_type_keeps_scan(vals["picking_type_id"])
@@ -221,6 +267,7 @@ class StockPicking(models.Model):
         return list(
             set(super()._get_under_validation_exceptions())
             | _SCANNER_UNAVAILABLE_FIELDS
+            | _EXIT_CONTROL_FIELDS
         )
 
     @api.model
@@ -228,6 +275,7 @@ class StockPicking(models.Model):
         return list(
             set(super()._get_after_validation_exceptions())
             | _SCANNER_UNAVAILABLE_FIELDS
+            | _EXIT_CONTROL_FIELDS
         )
 
     def _wms_check_type_keeps_scan(self, picking_type_id):
@@ -392,6 +440,11 @@ class StockPicking(models.Model):
             picking._wms_check_scan_points()
             picking._wms_check_loading_discrepancies()
         self._wms_check_swap_approval()
+        self._wms_check_exit_control()
+        # Core then writes lines (``picked``) before ``_action_done``: judged here.
+        checked = self.env.cr.cache.setdefault(_EXIT_CONTROL_CHECKED_KEY, set())
+        judged = set(self.ids) - checked
+        checked |= judged
         # Le rangement d'une réception exempte la palette dont le colis naît
         # pendant la validation (``_wms_putaway_exempt_lines``) : le dernier
         # colis existant est noté avant toute surcharge plus profonde. ``sudo``
@@ -411,11 +464,142 @@ class StockPicking(models.Model):
         finally:
             for picking_id in noted:
                 snapshots.pop(picking_id, None)
+            checked -= judged
 
     def _action_done(self):
         # Server callers (batch included) skip ``button_validate``.
         self._wms_check_swap_approval()
-        return super()._action_done()
+        checked = self.env.cr.cache.setdefault(_EXIT_CONTROL_CHECKED_KEY, set())
+        self.filtered(lambda picking: picking.id not in checked)._wms_check_exit_control()
+        judged = set(self.ids) - checked
+        checked |= judged
+        try:
+            return super()._action_done()
+        finally:
+            checked -= judged
+
+    # ------------------------------------------------------------------
+    # Exit control (step 4)
+    # ------------------------------------------------------------------
+    def _wms_exit_control_enforced(self):
+        self.ensure_one()
+        return bool(self.picking_type_id) and self.picking_type_id._wms_exit_control_enforced()
+
+    def _wms_exit_prepared(self):
+        """Every leaving line is scanned: the notion of ``_wms_check_scan_points``."""
+        self.ensure_one()
+        lines = self._wms_leaving_lines()
+        return bool(lines) and not lines.filtered(lambda line: line._wms_scan_pending(self))
+
+    def _wms_exit_control_valid(self):
+        """Any line change since clears the control (``_wms_clear_exit_control``)."""
+        self.ensure_one()
+        return bool(self.wms_exit_controller_id and self.wms_exit_control_datetime)
+
+    @api.depends(
+        "state", "wms_exit_controller_id", "wms_exit_control_datetime", "move_line_ids.write_date",
+        "picking_type_id.wms_exit_control_required",
+    )
+    def _compute_wms_exit_control_state(self):
+        for picking in self:
+            if picking.state == "done":
+                state = picking.wms_exit_control_datetime and "controlled"
+            elif picking.state == "cancel" or not picking._wms_exit_control_enforced():
+                state = False
+            elif picking._wms_exit_control_valid():
+                state = "controlled"
+            else:
+                state = "prepared" if picking._wms_exit_prepared() else "preparing"
+            picking.wms_exit_control_state = state or False
+
+    def _search_wms_exit_control_state(self, operator, value):
+        if operator != "in":
+            return NotImplemented
+        candidates = self.search([
+            ("picking_type_id.wms_exit_control_required", "=", True),
+            ("picking_type_code", "=", "outgoing"),
+            ("state", "not in", ("done", "cancel")),
+        ])
+        return [("id", "in", candidates.filtered(
+            lambda picking: picking.wms_exit_control_state in value
+        ).ids)]
+
+    def action_wms_exit_control(self):
+        """"Controlled": a holder of the accept group who scanned no line of the prepared exit."""
+        self.ensure_one()
+        if not self.env.su and not self.env.user.has_group(ACCEPT_GROUP):
+            raise AccessError(self.env._(
+                "Only a holder of \"Loading discrepancy: accept\" controls an exit."
+            ))
+        if self.state in ("done", "cancel") or not self._wms_exit_control_enforced():
+            raise UserError(self.env._(
+                "%(picking)s does not require an exit control.", picking=self.name
+            ))
+        if self._wms_exit_control_valid():
+            raise UserError(self.env._(
+                "%(picking)s is already controlled.", picking=self.name
+            ))
+        if not self._wms_exit_prepared():
+            raise UserError(self.env._(
+                "%(picking)s is not prepared: every line must be scanned before its control.",
+                picking=self.name,
+            ))
+        # A backorder keeps its parents' scanned lines, not their scanners (copy=False).
+        chain = self
+        while chain[-1].backorder_id and chain[-1].backorder_id not in chain:
+            chain |= chain[-1].backorder_id
+        if self.env.user in chain.wms_exit_scanner_ids:
+            raise AccessError(self.env._(
+                "You scanned a line of %(picking)s: its control falls to a coordinator who "
+                "did not prepare it.", picking=self.name,
+            ))
+        self.with_context(**{_EXIT_CONTROL_GUARD_KEY: _EXIT_CONTROL_GUARD}).write({
+            "wms_exit_controller_id": self.env.user.id,
+            "wms_exit_control_datetime": self.env.cr.now(),
+        })
+        self.message_post(
+            body=self.env._("Exit controlled by %(user)s.", user=self.env.user.name),
+            subtype_xmlid="mail.mt_note",
+        )
+        return True
+
+    def _wms_exit_control_write(self, vals):
+        # ``sudo``: whoever scans or changes a line may set this; the guard keeps it the only way.
+        return self.sudo().with_context(
+            **{_EXIT_CONTROL_GUARD_KEY: _EXIT_CONTROL_GUARD}, skip_validation_check=True
+        ).write(vals)
+
+    def _wms_clear_exit_control(self):
+        """A line created, written or removed after the control voids it."""
+        checked = self.env.cr.cache.get(_EXIT_CONTROL_CHECKED_KEY, ())
+        # Not while validated: core writes and removes lines then.
+        self.filtered(
+            lambda picking: (picking.wms_exit_controller_id or picking.wms_exit_control_datetime)
+            and picking.id not in checked and picking.state not in ("done", "cancel")
+        )._wms_exit_control_write(
+            {"wms_exit_controller_id": False, "wms_exit_control_datetime": False}
+        )
+
+    def _wms_note_exit_scanner(self):
+        """The scanning user joins the scanners of the option-on exits, for good."""
+        user = self.env.user
+        self.filtered(
+            lambda picking: picking._wms_exit_control_enforced()
+            and user not in picking.wms_exit_scanner_ids
+        )._wms_exit_control_write({"wms_exit_scanner_ids": [Command.link(user.id)]})
+
+    def _wms_check_exit_control(self):
+        """Refuse an option-on exit not validly controlled; a cancelled exit blocks nothing."""
+        for picking in self.filtered(
+            lambda picking: picking.state not in ("done", "cancel")
+            and picking._wms_exit_control_enforced()
+        ):
+            if not picking._wms_exit_control_valid():
+                raise UserError(self.env._(
+                    "Exit %(picking)s cannot be validated: it must be controlled "
+                    "(\"Controlled\") by a coordinator who did not prepare it.",
+                    picking=picking.name,
+                ))
 
     def _create_backorder(self, backorder_moves=None, from_manual_backorder=False):
         # Core moves the lines of the backordered moves: the swap lock lets it.

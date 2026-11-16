@@ -57,6 +57,13 @@ class StockPickingType(models.Model):
         "accept\" before the exit is validated.",
     )
 
+    wms_exit_control_required = fields.Boolean(
+        string="Exit control",
+        help="Outgoing type under blocking scan, 3PL company: once every line is scanned, the "
+        "exit waits for \"Controlled\" by a holder of \"Loading discrepancy: accept\" who scanned "
+        "none of its lines. Any change to its lines after the control voids it.",
+    )
+
     wms_barcode_ready_list = fields.Boolean(
         string="Code-barres : liste des opérations prêtes",
         compute="_compute_wms_barcode_ready_list",
@@ -198,5 +205,12 @@ class StockPickingType(models.Model):
         """Policy on where the swap reason applies: outgoing, blocking scan, 3PL."""
         self.ensure_one()
         return self.wms_swap_approval_required and self.code == "outgoing" and (
+            self._wms_scan_enforced()
+        )
+
+    def _wms_exit_control_enforced(self):
+        """Where the exit control applies: outgoing, blocking scan, 3PL."""
+        self.ensure_one()
+        return self.wms_exit_control_required and self.code == "outgoing" and (
             self._wms_scan_enforced()
         )

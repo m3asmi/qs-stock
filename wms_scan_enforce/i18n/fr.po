@@ -932,3 +932,122 @@ msgid ""
 msgstr ""
 "Ce changement de palette est soumis à approbation : supprimez la ligne dans "
 "les opérations détaillées et scannez à nouveau la palette."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking_type__wms_exit_control_required
+msgid "Exit control"
+msgstr "Contrôle de la sortie"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,help:wms_scan_enforce.field_stock_picking_type__wms_exit_control_required
+msgid ""
+"Outgoing type under blocking scan, 3PL company: once every line is scanned, "
+"the exit waits for \"Controlled\" by a holder of \"Loading discrepancy: "
+"accept\" who scanned none of its lines. Any change to its lines after the "
+"control voids it."
+msgstr ""
+"Type sortant sous scan bloquant, société 3PL : une fois chaque ligne scannée, "
+"la sortie attend « Contrôlé » d'un détenteur de « Écart de chargement : "
+"accepter » qui n'en a scanné aucune ligne. Toute modification de ses lignes "
+"après le contrôle l'annule."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_exit_controller_id
+msgid "Controlled By"
+msgstr "Contrôlé par"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_exit_control_datetime
+msgid "Controlled On"
+msgstr "Contrôlé le"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_exit_control_state
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_picking_form_wms_loading_control
+msgid "Exit Control"
+msgstr "Contrôle de la sortie"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields.selection,name:wms_scan_enforce.selection__stock_picking__wms_exit_control_state__preparing
+msgid "In Preparation"
+msgstr "En préparation"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields.selection,name:wms_scan_enforce.selection__stock_picking__wms_exit_control_state__prepared
+msgid "Prepared"
+msgstr "Préparé"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields.selection,name:wms_scan_enforce.selection__stock_picking__wms_exit_control_state__controlled
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_picking_form_wms_loading_control
+msgid "Controlled"
+msgstr "Contrôlé"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_exit_scanner_ids
+msgid "Scanned By"
+msgstr "Scanné par"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_picking_search_wms_swap_approval
+msgid "To Control"
+msgstr "À contrôler"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "An exit is controlled by its \"Controlled\" button only."
+msgstr "Une sortie se contrôle par son seul bouton « Contrôlé »."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Only a holder of \"Loading discrepancy: accept\" controls an exit."
+msgstr "Seul un détenteur de « Écart de chargement : accepter » contrôle une sortie."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "%(picking)s does not require an exit control."
+msgstr "%(picking)s n'exige pas de contrôle de la sortie."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "%(picking)s is already controlled."
+msgstr "%(picking)s est déjà contrôlée."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid ""
+"%(picking)s is not prepared: every line must be scanned before its control."
+msgstr ""
+"%(picking)s n'est pas préparé : chaque ligne doit être scannée avant son "
+"contrôle."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid ""
+"You scanned a line of %(picking)s: its control falls to a coordinator who "
+"did not prepare it."
+msgstr ""
+"Vous avez scanné une ligne de %(picking)s : son contrôle revient à un "
+"coordinateur qui ne l'a pas préparé."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Exit controlled by %(user)s."
+msgstr "Sortie contrôlée par %(user)s."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid ""
+"Exit %(picking)s cannot be validated: it must be controlled (\"Controlled\") "
+"by a coordinator who did not prepare it."
+msgstr ""
+"La sortie %(picking)s ne peut pas être validée : elle doit être contrôlée "
+"(« Contrôlé ») par un coordinateur qui ne l'a pas préparée."

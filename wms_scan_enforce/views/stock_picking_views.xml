@@ -7,9 +7,24 @@
         <field name="model">stock.picking</field>
         <field name="inherit_id" ref="stock.view_picking_form"/>
         <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_wms_exit_control" type="object"
+                        string="Controlled" class="btn-primary"
+                        groups="wms_scan_enforce.group_loading_discrepancy_accept"
+                        invisible="wms_exit_control_state != 'prepared' or state in ('done', 'cancel')"/>
+            </xpath>
             <xpath expr="//sheet/notebook" position="inside">
                 <page string="Contrôle au chargement"
                       name="wms_loading_control">
+                    <group string="Exit Control" invisible="not wms_exit_control_state">
+                        <field name="wms_exit_control_state" widget="badge"
+                               decoration-warning="wms_exit_control_state == 'prepared'"
+                               decoration-success="wms_exit_control_state == 'controlled'"/>
+                        <field name="wms_exit_controller_id"
+                               invisible="not wms_exit_controller_id"/>
+                        <field name="wms_exit_control_datetime"
+                               invisible="not wms_exit_control_datetime"/>
+                    </group>
                     <div class="alert alert-danger" role="alert"
                          invisible="wms_open_discrepancy_count == 0">
                         Des écarts entre la demande du client et le chargement
@@ -83,6 +98,9 @@
             <xpath expr="//filter[@name='available']" position="after">
                 <filter name="wms_swap_to_approve" string="To Approve"
                         domain="[('move_line_ids.wms_swap_approval_state', '=', 'pending'), ('state', '!=', 'cancel')]"/>
+                <!-- Prepared exits waiting for their exit control. -->
+                <filter name="wms_exit_to_control" string="To Control"
+                        domain="[('wms_exit_control_state', '=', 'prepared')]"/>
             </xpath>
         </field>
     </record>

@@ -11,7 +11,7 @@ from .stock_move_line import (
     unmark_lines,
     wms_scan_armed,
 )
-from .stock_picking import with_swap_lock_bypass
+from .stock_picking import _EXIT_CONTROL_CHECKED_KEY, with_swap_lock_bypass
 
 # Le choix de reliquat d'``stock_barcodes`` qui clôt la demande du mouvement à
 # la validation ; « en attente » la laisse ouverte.
@@ -93,7 +93,15 @@ class StockMove(models.Model):
                 < 0
             )._wms_gap_trace()
             check_forced(self.env, trace)
-        result = super()._action_done(cancel_backorder=cancel_backorder)
+        # The exit control of ``stock.picking._action_done``, for callers of the moves alone.
+        checked = self.env.cr.cache.setdefault(_EXIT_CONTROL_CHECKED_KEY, set())
+        judged = set(self.picking_id.ids) - checked
+        self.picking_id.browse(judged)._wms_check_exit_control()
+        checked |= judged
+        try:
+            result = super()._action_done(cancel_backorder=cancel_backorder)
+        finally:
+            checked -= judged
         post_forced_notes(self.env, trace)
         return result
 

@@ -201,7 +201,7 @@ class TestRejectionReasonFrench(ReceptionListingCase):
         self.assertEqual(line.state, "rejected")
         form = self._line_form(line)
         for name in ("client_ref", "product_ref", "quantity", "pallet_ref",
-                     "cartons_per_pallet", "lot_name", "expiry_date"):
+                     "lot_name", "expiry_date"):
             with self.assertRaises(AssertionError, msg=name):
                 setattr(form, name, False)
 

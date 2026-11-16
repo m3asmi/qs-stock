@@ -311,6 +311,28 @@
                 <attribute name="style"/>
                 <attribute name="class" add="wms_scan_pack_result" remove="h5" separator=" "/>
             </xpath>
+            <!-- « L'interface est trop moche » (MKZ, 16 novembre 2026) : au
+                 téléphone, la ligne du colis n'avait qu'une icône de 12 px et
+                 deux boutons sans nom, dans un cadre vide. Elle dit « Colis »
+                 en toutes lettres, comme le bouton du bas : le libellé est le
+                 même terme, déjà traduit. Son div le tient hors du terme de
+                 l'intitulé et de l'icône qui le précèdent (un span voisin s'y
+                 joindrait et défairait leur traduction). Au-dessus de 576 px,
+                 l'intitulé du cœur reste seul. Les deux boutons gardent leur
+                 action et leur condition ; ils reçoivent un nom lu par un
+                 lecteur d'écran, le texte de leur info-bulle. -->
+            <xpath expr="//group[@name='quant_package']//span[@data-icon='package_2']" position="after">
+                <div class="d-sm-none wms_scan_pack_label"><span class="wms_scan_bar_label">Pack</span></div>
+            </xpath>
+            <xpath expr="//group[@name='quant_package']//button[@id='btn_keep_result_package_lock']" position="attributes">
+                <attribute name="aria-label">If locked keep result package</attribute>
+            </xpath>
+            <xpath expr="//group[@name='quant_package']//button[@id='btn_keep_result_package_unlock']" position="attributes">
+                <attribute name="aria-label">If locked keep result package</attribute>
+            </xpath>
+            <xpath expr="//group[@name='quant_package']//button[@name='action_create_package']" position="attributes">
+                <attribute name="aria-label">Create new package</attribute>
+            </xpath>
         </field>
     </record>
 

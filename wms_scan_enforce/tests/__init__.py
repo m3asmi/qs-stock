@@ -29,6 +29,7 @@ from . import test_scan_keeps_reservation
 from . import test_internal_multi_lot_scan
 from . import test_scan_screen_readability
 from . import test_scan_screen_dense
+from . import test_scan_screen_restyle
 from . import test_scan_refusal_tap
 from . import test_reception_control_chain
 from . import test_scanner_unavailable

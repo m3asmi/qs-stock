@@ -155,7 +155,11 @@ _MARKED_HOME = ("move_id", "picking_id")
 
 
 def _pickings(line):
-    return line.picking_id | line.move_id.picking_id
+    # ``sudo`` to read only: the exits of the lines, for the control's
+    # bookkeeping, before the move line rule (``wms_security``) has refused a
+    # user without a stock role; returned in the caller's rights.
+    lines = line.sudo()
+    return (lines.picking_id | lines.move_id.picking_id).with_env(line.env)
 
 
 def _mark_holds(line, before):

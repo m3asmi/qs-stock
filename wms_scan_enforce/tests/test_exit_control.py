@@ -8,7 +8,7 @@ from lxml import etree
 
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
-from odoo.tests import Form, tagged
+from odoo.tests import Form, new_test_user, tagged
 from odoo.tools.safe_eval import safe_eval
 
 from odoo.addons.wms_outbound_request.tests.common import OutboundRequestCase
@@ -207,3 +207,18 @@ class TestExitControl(OutboundRequestCase):
         prepared.action_cancel()
         prepared._wms_check_exit_control()
         self.assertNotIn(prepared, self._to_control())
+
+    def test_office_user_is_refused_by_the_stock_user_rule(self):
+        # The control bookkeeping reads the line's exits without the caller's
+        # rights: a user without a stock role gets the move line rule
+        # (``wms_security``), not the stock move ACL, and the control stays.
+        picking = self._prepared()
+        picking.with_user(self.controller).action_wms_exit_control()
+        office = new_test_user(self.env, login="control.office", groups="base.group_user")
+        line = picking.move_line_ids.with_user(office)
+        with self.assertRaisesRegex(AccessError, "Only a stock user"):
+            line.write({"quantity": 2.0})
+        with self.assertRaisesRegex(AccessError, "Only a stock user"):
+            line.unlink()
+        self.assertEqual(picking.wms_exit_controller_id, self.controller)
+        self.assertEqual(picking.wms_exit_control_state, "controlled")

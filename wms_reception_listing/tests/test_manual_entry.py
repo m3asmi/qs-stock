@@ -31,6 +31,9 @@ HEADER = [
     "client_ref", "product_ref", "quantity", "pallet_ref",
     "cartons/palette", "lot", "dlc", "dimensions",
 ]
+# Colonnes que la fenêtre de saisie ne montre plus (demande MKZ : un seul
+# champ de quantité) ; le test les pose sur l'assistant enregistré.
+NOT_IN_FORM = ("cartons_per_pallet",)
 DLC = date(2027, 1, 31)
 # Le verdict de la qualification et ce que la ligne garde de la saisie.
 VERDICT = (
@@ -80,10 +83,18 @@ class TestListingManualEntry(ReceptionListingCase):
         wizard = Form(
             listing.env[action["res_model"]].with_context(**action["context"])
         )
+        hidden = {}
         for field, value in zip(COLUMNS, row):
-            if value not in (None, ""):
+            if value in (None, ""):
+                continue
+            if field in NOT_IN_FORM:
+                hidden[field] = value
+            else:
                 wizard[field] = value
-        return wizard.save().action_add()
+        record = wizard.save()
+        if hidden:
+            record.write(hidden)
+        return record.action_add()
 
     def _import_rows(self, rows, owner=None, listing=None):
         values = {
@@ -450,6 +461,46 @@ class TestListingManualEntry(ReceptionListingCase):
     # ------------------------------------------------------------------
     # Formulaire : un seul bouton principal par situation, sans fichier
     # ------------------------------------------------------------------
+    def test_cartons_per_pallet_only_in_optional_list_columns(self):
+        """Demande MKZ : « Cartons par palette » quitte les formulaires de
+        saisie et de ligne ; il reste une colonne optionnelle des listes."""
+        def arch(model, view_type, view=None):
+            view_id = self.env.ref(view).id if view else None
+            return etree.fromstring(
+                self.op_env[model].get_view(view_id, view_type=view_type)["arch"]
+            )
+
+        def shown(node):
+            # Après get_view, un invisible="1" reste un attribut à évaluer.
+            invisible = node.get("invisible") or "False"
+            return invisible not in ("1", "True")
+
+        listing_form = arch("wms.reception.listing", "form")
+        forms = {
+            "add a line": arch("wms.reception.listing.line.add", "form"),
+            "line form": arch(
+                "wms.reception.listing.line", "form",
+                "wms_reception_listing.wms_reception_listing_line_view_form",
+            ),
+            "inline rejected lines": listing_form.xpath(
+                "//field[@name='rejected_line_ids']/form")[0],
+            "inline lines": listing_form.xpath("//field[@name='line_ids']/form")[0],
+        }
+        for name, form in forms.items():
+            nodes = form.xpath(".//field[@name='cartons_per_pallet']")
+            self.assertFalse([node for node in nodes if shown(node)], name)
+
+        lists = (
+            listing_form.xpath("//field[@name='rejected_line_ids']/list")[0],
+            listing_form.xpath("//field[@name='line_ids']/list")[0],
+            arch("wms.reception.listing.line", "list",
+                 "wms_reception_listing.wms_reception_listing_line_view_list"),
+        )
+        for columns in lists:
+            node = columns.xpath(".//field[@name='cartons_per_pallet']")
+            self.assertEqual(len(node), 1)
+            self.assertEqual(node[0].get("optional"), "hide")
+
     def test_form_offers_the_manual_entry_in_draft(self):
         arch = etree.fromstring(
             self.op_env["wms.reception.listing"].get_view(view_type="form")["arch"]

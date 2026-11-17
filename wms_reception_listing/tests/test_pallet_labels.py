@@ -1,13 +1,14 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
-"""Étiquettes palettes à la réception (décision de Rachid du 8 octobre 2026).
+"""Étiquettes palettes à la réception.
 
-Confirmer un listing rend l'impression des étiquettes de toutes ses palettes,
-sans clic de plus ; la réception, sa fiche de contrôle et le listing les
-réimpriment à la demande. Toujours dans l'ordre de profondeur de l'impression
-par lot (§28) : la palette destinée au fond du rayon d'abord. Une étiquette
-imprimée avant le camion montre ce que la palette annonce, jamais un
-emplacement, et son code QR porte la référence de la palette puis ses détails.
+Confirmer un listing n'imprime plus rien (décision du 17 novembre 2026, qui
+remplace celle du 8 octobre) : les étiquettes s'impriment à la demande, depuis
+la fiche de contrôle une fois l'arrivée vérifiée, la réception ou le listing.
+Toujours dans l'ordre de profondeur de l'impression par lot (§28) : la
+palette destinée au fond du rayon d'abord. Une étiquette imprimée avant le
+camion montre ce que la palette annonce, jamais un emplacement, et son code QR
+porte la référence de la palette puis ses détails.
 
 Les cas de la réception et de la fiche de contrôle demandent
 ``wms_reception_control`` : ils sont sautés sans lui.
@@ -107,11 +108,14 @@ class TestPalletLabelsAtReception(ReceptionListingCase):
     # ------------------------------------------------------------------
     # À la confirmation
     # ------------------------------------------------------------------
-    def test_confirming_prints_the_labels_of_all_its_pallets(self):
+    def test_confirming_prints_nothing(self):
+        """Décision du 17/11 (tâche MKZ 69) : le listing peut encore changer
+        à l'arrivée du camion ; l'impression se déclenche plus tard, à la
+        demande, depuis la fiche de contrôle ou le listing."""
         listing, action = self._confirmed()
-        packages = listing.line_ids.pallet_id.package_id
-        self.assertEqual(len(packages), 3, "un colis par palette, toutes imprimées")
-        self.assertPrintsInDepthOrder(action, packages)
+        self.assertFalse(action, "la confirmation n'imprime rien")
+        self.assertEqual(listing.state, "confirmed")
+        self.assertEqual(len(listing.line_ids.pallet_id.package_id), 3)
 
     def test_confirmation_itself_is_unchanged(self):
         listing, _action = self._confirmed()
@@ -260,12 +264,11 @@ class TestPalletLabelsAtReception(ReceptionListingCase):
     # À la demande
     # ------------------------------------------------------------------
     def test_listing_prints_its_pallets_on_demand(self):
-        listing, confirm_action = self._confirmed()
+        listing, _action = self._confirmed()
         action = listing.action_print_pallet_labels()
-        self.assertPrintsInDepthOrder(action, listing.line_ids.pallet_id.package_id)
-        self.assertEqual(
-            action["context"]["active_ids"], confirm_action["context"]["active_ids"]
-        )
+        packages = listing.line_ids.pallet_id.package_id
+        self.assertEqual(len(packages), 3, "un colis par palette, toutes imprimées")
+        self.assertPrintsInDepthOrder(action, packages)
 
     def test_reception_prints_its_pallets_on_demand(self):
         self._skip_without_control()

@@ -4,7 +4,7 @@
     "name": "Reception Control",
     "summary": "Fiche digitale de contrôle de réception avec statuts par "
     "palette",
-    "version": "20.0.2.3.4",
+    "version": "20.0.2.4.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "AGPL-3",

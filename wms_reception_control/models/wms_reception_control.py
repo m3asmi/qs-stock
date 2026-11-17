@@ -73,6 +73,9 @@ class WmsReceptionControl(models.Model):
             "temperature_condition",
         }
     )
+    _CONTROL_VALIDATION_FIELDS = frozenset(
+        {"control_validated_by", "control_validated_date"}
+    )
 
     name = fields.Char(
         string="Reference",
@@ -226,6 +229,27 @@ class WmsReceptionControl(models.Model):
         tracking=True,
         help="Tout écart annoncé / reçu génère une observation.",
     )
+    # « Valider le contrôle » (tâche 69, point 3) : qui a terminé le constat et
+    # quand. Posés par le serveur seulement ; la fiche garde sa machine à états
+    # et la réception sa validation.
+    control_validated_by = fields.Many2one(
+        comodel_name="res.users",
+        string="Control Validated By",
+        readonly=True,
+        copy=False,
+        tracking=True,
+    )
+    control_validated_date = fields.Datetime(
+        string="Control Validated On",
+        readonly=True,
+        copy=False,
+    )
+    lines_locked = fields.Boolean(
+        string="Lines Locked",
+        compute="_compute_lines_locked",
+        help="The control is validated and the current user is not a stock "
+        "manager: the lines are read-only.",
+    )
 
     _name_uniq = models.Constraint(
         "unique(name)",
@@ -294,6 +318,13 @@ class WmsReceptionControl(models.Model):
     def _compute_total_carton_qty(self):
         for control in self:
             control.total_carton_qty = sum(control.line_ids.mapped("carton_qty"))
+
+    @api.depends("control_validated_date")
+    @api.depends_context("uid")
+    def _compute_lines_locked(self):
+        manager = self._wms_manages_validated_controls()
+        for control in self:
+            control.lines_locked = bool(control.control_validated_date) and not manager
 
     def _wms_slip_driver_identity(self):
         """Le numéro de pièce d'identité, si l'utilisateur peut le lire.
@@ -564,6 +595,10 @@ class WmsReceptionControl(models.Model):
                 raise AccessError(
                     _("Reception control transitions are server-managed.")
                 )
+            if (
+                vals.get("control_validated_by") or vals.get("control_validated_date")
+            ) and not has_server_guard(self):
+                raise AccessError(_("The control validation is server-managed."))
             vals["name"] = self.env["ir.sequence"].next_by_code(
                 "wms.reception.control"
             ) or _("New")
@@ -618,6 +653,10 @@ class WmsReceptionControl(models.Model):
             raise AccessError(
                 _("Reception control transitions are server-managed.")
             )
+        if self._CONTROL_VALIDATION_FIELDS & vals.keys() and not has_server_guard(
+            self
+        ):
+            raise AccessError(_("The control validation is server-managed."))
         if (
             self.filtered(lambda control: control.state == "validated")
             and vals
@@ -760,7 +799,7 @@ class WmsReceptionControl(models.Model):
         transactions.
         """
         self.lock_for_update(allow_referencing=allow_referencing)
-        self.invalidate_recordset(["state", "line_ids"])
+        self.invalidate_recordset(["state", "line_ids", "control_validated_date"])
         self.line_ids.invalidate_recordset()
 
     @api.constrains("picking_id", "listing_id", "owner_id", "company_id")
@@ -833,6 +872,83 @@ class WmsReceptionControl(models.Model):
         de lire la fiche."""
         self.check_access("read")
         return self.line_ids.pallet_id._wms_action_print_labels()
+
+    def action_validate_control(self):
+        """« Valider le contrôle » : le constat à quai est terminé.
+
+        Note qui et quand ; les lignes ne changent plus ensuite que par un
+        responsable de stock (``_check_lines_editable``). Refusé tant qu'une
+        ligne est « À compléter ». L'état de la fiche et la validation de la
+        réception ne changent pas : ce bouton ne bloque rien d'autre.
+        """
+        self.check_access("write")
+        self._lock_and_refresh_state()
+        for control in self:
+            control._wms_check_control_open()
+            if control.control_validated_date:
+                raise UserError(
+                    _("The control of %(sheet)s is already validated.", sheet=control.name)
+                )
+            incomplete = control.line_ids.filtered(
+                lambda line: line.line_status == "to_complete"
+            )
+            if incomplete:
+                raise UserError(
+                    _(
+                        "The control cannot be validated while a line is to "
+                        "complete: %(pallets)s",
+                        pallets=", ".join(incomplete.pallet_id.mapped("name")),
+                    )
+                )
+        self.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
+            {
+                "control_validated_by": self.env.uid,
+                "control_validated_date": fields.Datetime.now(),
+            }
+        )
+        return True
+
+    def action_reopen_control(self):
+        """« Rouvrir le contrôle » : réservé au responsable de stock, vérifié
+        ici et non seulement caché dans la vue."""
+        self.check_access("write")
+        if not self._wms_manages_validated_controls():
+            raise AccessError(_("Only a stock manager can reopen a validated control."))
+        self._lock_and_refresh_state()
+        for control in self:
+            control._wms_check_control_open()
+        self.with_context(**{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}).write(
+            {"control_validated_by": False, "control_validated_date": False}
+        )
+        return True
+
+    def _wms_check_control_open(self):
+        self.ensure_one()
+        if self.state == "validated":
+            raise UserError(
+                _(
+                    "The reception of %(sheet)s is done: its control can no "
+                    "longer change.",
+                    sheet=self.name,
+                )
+            )
+
+    def _wms_manages_validated_controls(self):
+        """Un responsable de stock (ou le serveur) modifie et rouvre un
+        contrôle validé."""
+        return self.env.su or self.env.user.has_group("stock.group_stock_manager")
+
+    def _check_lines_editable(self):
+        """Les lignes d'un contrôle validé ne changent que par un responsable."""
+        if self._wms_manages_validated_controls():
+            return
+        if self.filtered("control_validated_date"):
+            raise AccessError(
+                _(
+                    "The control of this reception is validated: only a stock "
+                    "manager can change its lines."
+                )
+            )
 
     def action_open_scanned_pallet(self, code):
         """Ouvrir la ligne de la palette dont l'étiquette vient d'être scannée.

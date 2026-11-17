@@ -36,6 +36,17 @@
                             type="object" icon="print"
                             groups="stock.group_stock_user"
                             invisible="not line_ids"/>
+                    <!-- Le constat à quai est terminé (tâche 69, point 3) : les
+                         lignes se figent pour les non-responsables. La fiche
+                         garde ses états, la réception sa validation. -->
+                    <button name="action_validate_control" string="Validate Control"
+                            type="object" class="btn-primary"
+                            groups="stock.group_stock_user"
+                            invisible="control_validated_date or state == 'validated' or not line_ids"/>
+                    <button name="action_reopen_control" string="Reopen Control"
+                            type="object"
+                            groups="stock.group_stock_manager"
+                            invisible="not control_validated_date or state == 'validated'"/>
                     <field name="state" widget="statusbar" statusbar_visible="to_check,checking,with_reserves,validated"/>
                 </header>
                 <sheet>
@@ -58,6 +69,10 @@
                             <field name="client_order_number"/>
                             <field name="seal_number"/>
                             <field name="receptionist_id"/>
+                            <field name="control_validated_by" readonly="1"
+                                   invisible="not control_validated_date"/>
+                            <field name="control_validated_date" readonly="1"
+                                   invisible="not control_validated_date"/>
                         </group>
                         <group>
                             <group string="Rapprochement annoncé / reçu" colspan="2">
@@ -77,12 +92,13 @@
                     <notebook>
                         <page string="Contrôle par palette (Section B)">
                             <field name="line_ids" mode="list,form"
-                                   readonly="state == 'validated'">
+                                   readonly="state == 'validated' or lines_locked">
                                 <list string="Control Lines" editable="bottom" open_form_view="1">
                                     <field name="sequence" string="#"/>
                                     <field name="pallet_id" string="Palette"/>
                                     <field name="pallet_lot_id" options="{'no_create': True}" optional="hide"/>
                                     <field name="product_id" string="Article"/>
+                                    <field name="product_default_code" optional="show"/>
                                     <field name="quantity" string="Quantité" sum="Quantité totale"/>
                                     <field name="uom_id" string="Unité" options="{'no_create': True}" optional="hide"/>
                                     <field name="carton_qty" string="Cartons" sum="Cartons"/>
@@ -94,7 +110,14 @@
                                     <field name="validated_location_id" string="Emplacement validé"/>
                                     <field name="missing_lot" string="Lot à compléter" readonly="1" optional="hide"/>
                                     <field name="missing_dlc" string="DLC à compléter" readonly="1" optional="hide"/>
-                                    <field name="line_status" string="Statut" widget="badge"
+                                    <!-- Colonnes du tableau papier du contrôle à quai
+                                         (tâche 69, point 3). -->
+                                    <field name="control_date" optional="show"/>
+                                    <field name="temperature" optional="show"/>
+                                    <field name="quality_status" optional="show"/>
+                                    <field name="observation" optional="show"/>
+                                    <field name="preparation_status" optional="show"/>
+                                    <field name="line_status" string="Statut de contrôle" widget="badge"
                                            decoration-success="line_status == 'conform'"
                                            decoration-warning="line_status in ('to_complete', 'with_reserve')"
                                            decoration-danger="line_status == 'non_conform'"/>
@@ -108,6 +131,7 @@
                                             <field name="pallet_id"/>
                                             <field name="pallet_lot_id" options="{'no_create': True}"/>
                                             <field name="product_id"/>
+                                            <field name="product_default_code"/>
                                             <field name="quantity"/>
                                             <field name="uom_id" options="{'no_create': True}"/>
                                             <field name="carton_qty"/>
@@ -123,6 +147,10 @@
                                                 <span invisible="not missing_lot">Lot manquant. </span>
                                                 <span invisible="not missing_dlc">DLC manquante.</span>
                                             </div>
+                                            <field name="control_date"/>
+                                            <field name="temperature"/>
+                                            <field name="quality_status"/>
+                                            <field name="preparation_status"/>
                                         </group>
                                     </group>
                                     <group string="Contrôle Emplacement">
@@ -272,6 +300,7 @@
                                     <field name="pallet_id"/>
                                     <field name="pallet_lot_id" options="{'no_create': True}"/>
                                     <field name="product_id"/>
+                                    <field name="product_default_code"/>
                                     <field name="quantity"/>
                                     <field name="uom_id" options="{'no_create': True}"/>
                                     <field name="carton_qty"/>
@@ -287,6 +316,10 @@
                                         <span invisible="not missing_lot">Lot manquant. </span>
                                         <span invisible="not missing_dlc">DLC manquante.</span>
                                     </div>
+                                    <field name="control_date"/>
+                                    <field name="temperature"/>
+                                    <field name="quality_status"/>
+                                    <field name="preparation_status"/>
                                 </group>
                             </group>
                             <group string="Contrôle Emplacement">

@@ -20,14 +20,40 @@
                 </div>
                 <div invisible="not wms_suggestion_reason"
                      class="alert alert-info py-1 my-1" role="status">
+                    <!-- Jusqu'à trois propositions, dans l'ordre du moteur,
+                         chacune avec sa capacité (CDC v3 §4.2) ; le motif est
+                         celui de la première. -->
                     <field name="wms_suggested_location_id" readonly="1" nolabel="1"
                            options="{'no_open': True}" class="fw-bold"/>
+                    <field name="wms_suggested_capacity" readonly="1" nolabel="1"
+                           class="ms-2 text-muted"
+                           invisible="not wms_suggested_capacity"/>
                     <field name="wms_suggestion_reason" readonly="1" nolabel="1"
                            class="d-block"/>
                     <button name="action_wms_use_suggestion" type="object"
                             string="Utiliser la proposition"
                             class="btn btn-secondary w-100"
                             invisible="not wms_suggested_location_id"/>
+                    <div invisible="not wms_suggested_location_2_id" class="mt-2">
+                        <field name="wms_suggested_location_2_id" readonly="1"
+                               nolabel="1" options="{'no_open': True}" class="fw-bold"/>
+                        <field name="wms_suggested_capacity_2" readonly="1" nolabel="1"
+                               class="ms-2 text-muted"
+                               invisible="not wms_suggested_capacity_2"/>
+                        <button name="action_wms_use_suggestion_2" type="object"
+                                string="Utiliser la proposition"
+                                class="btn btn-secondary w-100"/>
+                    </div>
+                    <div invisible="not wms_suggested_location_3_id" class="mt-2">
+                        <field name="wms_suggested_location_3_id" readonly="1"
+                               nolabel="1" options="{'no_open': True}" class="fw-bold"/>
+                        <field name="wms_suggested_capacity_3" readonly="1" nolabel="1"
+                               class="ms-2 text-muted"
+                               invisible="not wms_suggested_capacity_3"/>
+                        <button name="action_wms_use_suggestion_3" type="object"
+                                string="Utiliser la proposition"
+                                class="btn btn-secondary w-100"/>
+                    </div>
                 </div>
             </field>
         </field>

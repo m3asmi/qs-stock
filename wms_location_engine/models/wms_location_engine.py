@@ -147,22 +147,25 @@ class WmsLocationEngine(models.AbstractModel):
         return self._wms_eligible_explanation(pallet, location)
 
     @api.model
-    def suggest_location_with_reason(self, pallet):
-        """La première proposition et son motif, en un seul calcul.
+    def suggest_location_with_reason(self, pallet, limit=1):
+        """Les ``limit`` premières propositions, dans l'ordre de
+        ``suggest_locations``, et le motif de la première, en un seul calcul.
 
-        Le motif est celui que ``explain`` donnerait pour cette proposition,
-        sans second parcours de l'entrepôt (test de charge du 28 octobre
-        2026) ; ``explain`` reste le motif d'un emplacement quelconque.
+        Le motif est celui que ``explain`` donnerait pour la première, sans
+        second parcours de l'entrepôt (test de charge du 28 octobre 2026) ;
+        ``explain`` reste le motif d'un emplacement quelconque. L'écran de
+        scan en demande trois (CDC v3 §4.2) ; sans ``limit``, une seule.
         """
-        location = self.suggest_locations(pallet, limit=1)[:1]
+        locations = self.suggest_locations(pallet, limit=limit)
+        first = locations[:1]
         if not pallet:
-            return location, self.explain(pallet, location)
-        if not location:
-            return location, self._wms_no_candidate_message(pallet, searched=True)
+            return locations, self.explain(pallet, first)
+        if not locations:
+            return locations, self._wms_no_candidate_message(pallet, searched=True)
         if not self._RANKING_ENABLED:
-            return location, _("Emplacement compatible.")
+            return locations, _("Emplacement compatible.")
         # Classée première, elle a passé les filtres : aucun motif de rejet.
-        return location, self._wms_top_explanation(location, pallet, location)
+        return locations, self._wms_top_explanation(first, pallet, first)
 
     @api.model
     def wms_capacity_hint(self, pallet, location):

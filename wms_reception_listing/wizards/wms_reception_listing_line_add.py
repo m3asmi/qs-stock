@@ -10,7 +10,7 @@ fichier. Le contrôle des palettes partagées (INV-064) attend la fin de la
 saisie, comme il attend la fin du fichier.
 """
 
-from odoo import _, fields, models
+from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
 from .wms_reception_listing_import import _REASON_DUPLICATE
@@ -29,6 +29,7 @@ _MANUAL_COLUMNS = (
     "declared_value",
     "dimension_name",
     "weight",
+    "unit_price_kg",
     "production_date",
 )
 _COLUMN_MAP = {field: index for index, field in enumerate(_MANUAL_COLUMNS)}
@@ -58,7 +59,26 @@ class WmsReceptionListingLineAdd(models.TransientModel):
     declared_value = fields.Float(string="Declared Value")
     dimension_name = fields.Char(string="Dimensions")
     weight = fields.Float(string="Weight (kg)")
+    # La précision du prix au kilo de la palette (wms_3pl_billing) ; sans
+    # lui, Odoo retombe sur deux décimales (precision_get).
+    unit_price_kg = fields.Float(string="Unit Price (kg)", digits="WMS Price per kg")
     production_date = fields.Date(string="Production Date")
+
+    # Odoo arrondit le prix à sa précision en l'enregistrant : un prix qui y
+    # déborde (1e307) est refusé avant, comme sur la ligne et à l'import.
+    @api.model_create_multi
+    def create(self, vals_list):
+        Line = self.env["wms.reception.listing.line"]
+        for vals in vals_list:
+            Line._wms_check_unit_price_roundable(vals.get("unit_price_kg"))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if "unit_price_kg" in vals:
+            self.env["wms.reception.listing.line"]._wms_check_unit_price_roundable(
+                vals["unit_price_kg"]
+            )
+        return super().write(vals)
 
     def action_add(self):
         """Qualifier la ligne par la règle de l'import, puis la créer."""

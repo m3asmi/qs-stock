@@ -118,7 +118,10 @@ class WmsReceptionControlLine(models.Model):
     weight = fields.Float(string="Weight (kg)", digits="Stock Weight")
     unit_price_kg = fields.Float(
         string="Unit Price (kg)",
-        digits="Product Price",
+        # La précision du prix au kilo de la palette, déclarée par
+        # wms_3pl_billing ; sans lui, la palette n'a pas de prix et Odoo
+        # retombe sur deux décimales (decimal.precision.precision_get).
+        digits="WMS Price per kg",
         help="Affiché, jamais utilisé pour un calcul de montant (la valeur "
         "déclarée et la couverture du risque sont portées ailleurs).",
     )

@@ -1,9 +1,11 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
+import math
 import re
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tools import float_round
 
 from .security import SERVER_GUARD, SERVER_GUARD_CONTEXT_KEY, has_server_guard
 
@@ -23,6 +25,7 @@ _BUSINESS_FIELDS = {
     "declared_value",
     "dimension_name",
     "weight",
+    "unit_price_kg",
     "production_date",
     "missing_dlc",
     "missing_lot",
@@ -171,6 +174,16 @@ class WmsReceptionListingLine(models.Model):
     declared_value = fields.Float(string="Declared Value")
     dimension_name = fields.Char(string="Dimensions")
     weight = fields.Float(string="Weight (kg)")
+    # Poids et prix renseignés, la valeur déclarée en découle (tâche MKZ 69) :
+    # voir _wms_apply_unit_price.
+    # La précision du prix au kilo de la palette (wms_3pl_billing) ; sans
+    # lui, Odoo retombe sur deux décimales (precision_get).
+    unit_price_kg = fields.Float(string="Unit Price (kg)", digits="WMS Price per kg")
+    # La valeur déclarée du fichier, ou saisie : celle que la ligne reprend
+    # quand le poids ou le prix part (tâche MKZ 69). Écrite par le serveur.
+    declared_value_entered = fields.Float(
+        string="Declared Value (file or typed)", readonly=True
+    )
     production_date = fields.Date(string="Production Date")
 
     # Résultat de la qualification.
@@ -231,7 +244,7 @@ class WmsReceptionListingLine(models.Model):
         "WHERE state = 'imported' AND duplicate_pallet_ref_key <> ''"
     )
 
-    @api.constrains("declared_value", "weight", "cartons_per_pallet", "state")
+    @api.constrains("declared_value", "weight", "unit_price_kg", "cartons_per_pallet", "state")
     def _check_non_negative_values(self):
         """The declared value insures the pallet, the weight values it and the
         cartons count it: none of them can be negative. Zero stays allowed.
@@ -252,8 +265,166 @@ class WmsReceptionListingLine(models.Model):
         return {
             "declared_value": _("declared value"),
             "weight": _("weight"),
+            "unit_price_kg": _("unit price per kg"),
             "cartons_per_pallet": _("cartons per pallet"),
         }
+
+    @api.model
+    def _wms_declared_value_from_price(self, weight, unit_price_kg, currency):
+        """La valeur déclarée que donnent le poids et le prix au kilo, ou
+        ``None`` quand l'un manque : la valeur du fichier, ou saisie, reste.
+
+        Calculée comme celle de la palette (wms_3pl_billing) : le prix à la
+        précision qu'il garde une fois enregistré, la valeur arrondie à la
+        devise de la société. Un produit hors des nombres finis est refusé."""
+        digits = self._fields["unit_price_kg"].get_digits(self.env)
+        price = unit_price_kg or 0.0
+        if (weight or 0) <= 0 or price <= 0:
+            return None
+        try:
+            # Un nombre fini peut déborder dès son arrondi : le prix à sa
+            # précision (1e307), la valeur à la devise (1e308).
+            if digits:
+                price = float_round(price, precision_digits=digits[1])
+            value = weight * price
+            value = currency.round(value) if currency else value
+        except (OverflowError, ValueError):
+            value = math.inf
+        if price <= 0:
+            # Un prix plus petit que sa précision s'enregistre à zéro.
+            return None
+        if not math.isfinite(value):
+            raise ValidationError(
+                _("The weight times the unit price per kg is too large to be a declared value.")
+            )
+        return value
+
+    @api.model
+    def _wms_is_roundable(self, amount, digits=None, currency=None):
+        """Un montant fini peut déborder dès son arrondi, à une précision ou à
+        une devise (1e308) : Odoo l'arrondit en l'enregistrant ou en le
+        comparant, et lève alors une OverflowError au lieu d'un refus."""
+        try:
+            if amount and currency:
+                currency.round(amount)
+            elif amount and digits is not None:
+                float_round(amount, precision_digits=digits)
+        except (OverflowError, ValueError):
+            return False
+        return True
+
+    @api.model
+    def _wms_check_unit_price_roundable(self, price):
+        """Odoo arrondit le prix à sa précision en l'écrivant : un prix fini
+        qui déborde à cet arrondi (1e307) est refusé avant, en clair."""
+        digits = self._fields["unit_price_kg"].get_digits(self.env)
+        if digits and not self._wms_is_roundable(price, digits=digits[1]):
+            raise ValidationError(_("The unit price per kg is too large."))
+
+    @api.model
+    def _wms_check_declared_value_roundable(self, vals, currencies):
+        """La valeur déclarée, saisie ou gardée, s'arrondit à la devise : en
+        la comparant à celle du prix, puis sur la palette (Monetary). Une
+        valeur qui y déborde (1e308) est refusée avant, en clair."""
+        for field in ("declared_value", "declared_value_entered"):
+            for currency in currencies:
+                if not self._wms_is_roundable(vals.get(field), currency=currency):
+                    raise ValidationError(_("The declared value is too large."))
+
+    def _wms_line_currency(self):
+        self.ensure_one()
+        return self.company_id.currency_id or self.env.company.currency_id
+
+    def _wms_line_declared_value_from_price(self):
+        self.ensure_one()
+        return self._wms_declared_value_from_price(
+            self.weight, self.unit_price_kg, self._wms_line_currency()
+        )
+
+    def _wms_price_state(self):
+        """Avant une écriture : par ligne, si sa valeur déclarée découlait du
+        poids et du prix, et cette valeur."""
+        return {
+            line.id: (
+                line._wms_line_declared_value_from_price() is not None,
+                line.declared_value,
+            )
+            for line in self
+        }
+
+    def _wms_apply_unit_price(self, vals, before):
+        """Poids et prix renseignés, la valeur déclarée est leur produit ; sinon
+        c'est la valeur du fichier, ou saisie, qui revient. Sur tout chemin
+        d'écriture (saisie, correction, requalification) ; ``before`` vient de
+        _wms_price_state, lu avant l'écriture."""
+        typed = vals.get("declared_value")
+        for line in self:
+            value = line._wms_line_declared_value_from_price()
+            was_computed, old_value = before[line.id]
+            updates = {}
+            if "declared_value" in vals and (
+                value is None
+                or line._wms_line_currency().compare_amounts(typed or 0.0, value)
+            ):
+                # Une valeur saisie, autre que celle qui découle du prix.
+                updates["declared_value_entered"] = typed or 0.0
+            elif value is not None and not was_computed:
+                # Le prix remplace la valeur de la ligne : elle est gardée.
+                updates["declared_value_entered"] = old_value
+            if value is not None:
+                updates["declared_value"] = value
+            elif was_computed and "declared_value" not in vals:
+                updates["declared_value"] = updates.get(
+                    "declared_value_entered", line.declared_value_entered
+                )
+            updates = {
+                field: amount for field, amount in updates.items() if line[field] != amount
+            }
+            if updates:
+                # Les gardes de write sont passées par l'écriture qui l'a
+                # demandé : seules les valeurs qui en découlent s'écrivent ici.
+                super(WmsReceptionListingLine, line).write(updates)
+        return True
+
+    def _wms_form_value_is_priced(self):
+        """Dans le formulaire, avant l'onchange : la valeur affichée découle-t-
+        elle d'un prix ? Hors prix, l'onchange de la valeur garde valeur et
+        valeur saisie égales ; elles diffèrent donc quand un prix l'a remplacée.
+        Seule exception, une ligne d'avant la mise à jour, sans valeur saisie
+        gardée (NULL), tant que le formulaire n'y a pas encore appliqué de prix."""
+        self.ensure_one()
+        if self.declared_value == self.declared_value_entered:
+            return False
+        origin = self._origin
+        legacy = (
+            origin
+            and origin._wms_line_declared_value_from_price() is None
+            and origin.declared_value != origin.declared_value_entered
+            and self.declared_value_entered == origin.declared_value_entered
+        )
+        return not legacy
+
+    @api.onchange("weight", "unit_price_kg")
+    def _onchange_unit_price(self):
+        for line in self:
+            value = line._wms_line_declared_value_from_price()
+            priced = line._wms_form_value_is_priced()
+            if value is not None:
+                if not priced:
+                    # Le prix remplace la valeur : gardée pour revenir s'il part,
+                    # enregistrée ou non.
+                    line.declared_value_entered = line.declared_value
+                line.declared_value = value
+            elif priced:
+                # Le prix ou le poids part : la valeur du fichier, ou saisie.
+                line.declared_value = line.declared_value_entered
+
+    @api.onchange("declared_value")
+    def _onchange_declared_value(self):
+        for line in self:
+            if line._wms_line_declared_value_from_price() is None:
+                # Une valeur saisie sans prix : celle qui reviendra.
+                line.declared_value_entered = line.declared_value
 
     def _raise_negative_value(self, field):
         raise ValidationError(
@@ -268,6 +439,17 @@ class WmsReceptionListingLine(models.Model):
     def create(self, vals_list):
         if not has_server_guard(self):
             raise AccessError(_("Listing lines can only be created by the import wizard."))
+        for vals in vals_list:
+            self._wms_check_unit_price_roundable(vals.get("unit_price_kg"))
+            vals.setdefault("declared_value_entered", vals.get("declared_value") or 0.0)
+            listing = self.env["wms.reception.listing"].browse(vals.get("listing_id"))
+            currency = listing.company_id.currency_id or self.env.company.currency_id
+            self._wms_check_declared_value_roundable(vals, currency)
+            value = self._wms_declared_value_from_price(
+                vals.get("weight"), vals.get("unit_price_kg"), currency
+            )
+            if value is not None:
+                vals["declared_value"] = value
         lines = super().create(vals_list)
         lines._wms_check_listing_company(lines.listing_id)
         lines._wms_check_company_follows_listing()
@@ -281,6 +463,7 @@ class WmsReceptionListingLine(models.Model):
         if {
             "state", "pallet_id", "rejection_reason", "rejection_detail", "wms_warning",
             "duplicate_lot_key", "duplicate_client_ref_key", "duplicate_pallet_ref_key",
+            "declared_value_entered",
         }.intersection(vals) and not has_server_guard(self):
             raise AccessError(_("Listing line qualification and import state are server-managed."))
         # Une ligne importée ne change plus, sauf son annulation par le serveur
@@ -333,6 +516,21 @@ class WmsReceptionListingLine(models.Model):
         for field in self._negative_value_labels():
             if (vals.get(field) or 0) < 0:
                 self._raise_negative_value(field)
+        if "unit_price_kg" in vals:
+            self._wms_check_unit_price_roundable(vals["unit_price_kg"])
+        if {"declared_value", "declared_value_entered"}.intersection(vals):
+            currencies = self.mapped(lambda line: line._wms_line_currency())
+            if "listing_id" in vals:
+                currencies |= self.env["wms.reception.listing"].browse(
+                    vals["listing_id"]
+                ).company_id.currency_id
+            self._wms_check_declared_value_roundable(vals, currencies)
+        # Le listing, donc la société, change la devise où la valeur s'arrondit
+        # (la société d'une ligne suit son listing : elle ne s'écrit pas seule).
+        pricing = {
+            "weight", "unit_price_kg", "declared_value", "listing_id",
+        }.intersection(vals)
+        before = self._wms_price_state() if pricing else {}
         res = super().write(vals)
         if "company_id" in vals:
             self._wms_check_company_follows_listing()
@@ -341,6 +539,10 @@ class WmsReceptionListingLine(models.Model):
             # la société de son nouveau listing, et son article, son lot et sa
             # palette, non écrits, doivent y être contrôlés de nouveau.
             self._check_company()
+        # Après les contrôles de société : la valeur ne se recalcule que sur
+        # une ligne restée dans la société de son listing.
+        if pricing:
+            self._wms_apply_unit_price(vals, before)
         return res
 
     def _wms_check_company_follows_listing(self):
@@ -606,9 +808,13 @@ class WmsReceptionListingLine(models.Model):
         # saisie) : elle n'en sort qu'une fois corrigée, même refus que l'import.
         negative = [
             field
-            for field in ("cartons_per_pallet", "declared_value", "weight")
+            for field in ("cartons_per_pallet", "declared_value", "weight", "unit_price_kg")
             if line[field] < 0
         ]
+        # Le prix calcule la valeur déclarée, mais celle du fichier, gardée à
+        # part, reviendrait sans lui : négative, elle se corrige d'abord.
+        if line.declared_value_entered < 0 and "declared_value" not in negative:
+            negative.insert(1 if "cartons_per_pallet" in negative else 0, "declared_value")
         if negative:
             return self._rejection_vals("negative_value", ", ".join(negative))
         return False

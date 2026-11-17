@@ -5,6 +5,7 @@ import math
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, LockError, UserError
+from odoo.tools import float_round
 from psycopg2 import IntegrityError
 
 from .limits import check_file_size
@@ -631,20 +632,27 @@ class WmsReceptionListing(models.Model):
         # Chaque ligne déclare la valeur et le poids de son propre contenu :
         # la palette en reçoit la somme, comme ses cartons et comme le poids
         # attendu par la fiche de contrôle. Des valeurs finies peuvent
-        # dépasser le plus grand flottant une fois additionnées.
+        # dépasser le plus grand flottant une fois additionnées, ou ne plus
+        # s'arrondir, la valeur à la devise, le poids à sa précision, comme la
+        # palette les enregistre (1e308).
+        Line = self.env["wms.reception.listing.line"]
         declared_value = sum(group_lines.mapped("declared_value"))
-        if not math.isfinite(declared_value):
+        currency = self.company_id.currency_id or self.env.company.currency_id
+        if not Line._wms_is_roundable(declared_value, currency=currency):
             raise UserError(
                 _("Pallet %s: the declared values of its lines add up to an invalid amount.")
                 % (head.pallet_ref or head.client_ref)
             )
         weight = sum(group_lines.mapped("weight"))
-        if not math.isfinite(weight):
+        weight_digits = self.env["wms.pallet"]._fields["weight"].get_digits(self.env)
+        if not math.isfinite(weight) or not Line._wms_is_roundable(
+            weight, digits=weight_digits[1] if weight_digits else None
+        ):
             raise UserError(
                 _("Pallet %s: the weights of its lines add up to an invalid weight.")
                 % (head.pallet_ref or head.client_ref)
             )
-        return {
+        vals = {
             "owner_id": self.owner_id.id,
             "product_id": head.product_id.id,
             "sanitary_category_id": head.product_id.wms_zone_category_id.id
@@ -659,6 +667,57 @@ class WmsReceptionListing(models.Model):
             "production_date": head.production_date,
             "company_id": self.company_id.id,
         }
+        unit_price = self._wms_pallet_unit_price(group_lines)
+        # Le prix au kilo de la palette vient de la facturation 3PL
+        # (wms_3pl_billing), dont la réception ne dépend pas : il ne passe que
+        # si la palette le porte. Avec lui, la palette est en mode « Poids »,
+        # quel que soit le mode par défaut du contexte.
+        pallet_fields = self.env["wms.pallet"]._fields
+        if unit_price and "unit_price_kg" in pallet_fields:
+            vals["unit_price_kg"] = unit_price
+            vals["valuation_mode"] = "weight"
+            # La valeur que le mode « Poids » de la palette calcule de son
+            # poids enregistré (arrondi à sa précision) fois le prix, arrondie
+            # une fois à la devise : un recalcul ne la change pas. Chaque
+            # ligne garde la sienne, calculée de son poids à elle : leur somme
+            # peut s'en écarter de quelques centimes.
+            weight_digits = pallet_fields["weight"].get_digits(self.env)
+            stored_weight = (
+                float_round(weight, precision_digits=weight_digits[1])
+                if weight_digits
+                else weight
+            )
+            value = self.env["wms.reception.listing.line"]._wms_declared_value_from_price(
+                stored_weight, unit_price, self.company_id.currency_id
+            )
+            vals["declared_value"] = value if value is not None else 0.0
+        elif "valuation_mode" in pallet_fields:
+            # Sans prix commun, la palette n'a que la somme de ses lignes pour
+            # valeur : en mode « Poids », quel que soit le contexte, elle
+            # vaudrait zéro au premier recalcul.
+            vals["valuation_mode"] = "declared_value"
+        return vals
+
+    @api.model
+    def _wms_pallet_unit_price(self, group_lines):
+        """Le prix au kilo commun aux lignes d'une palette, ou 0.
+
+        Seulement quand chaque ligne a son poids et ce même prix : la valeur
+        déclarée de la palette, somme de celles des lignes, est alors son
+        poids fois ce prix. Sinon la palette garde la somme seule."""
+        if any(line.weight <= 0 for line in group_lines):
+            return 0.0
+        return self._wms_announced_unit_price(group_lines)
+
+    @api.model
+    def _wms_announced_unit_price(self, group_lines):
+        """Le prix au kilo que les lignes d'une palette annoncent toutes, ou
+        0, quel que soit leur poids : celui que la fiche de contrôle affiche."""
+        prices = set(group_lines.mapped("unit_price_kg"))
+        if len(prices) != 1:
+            return 0.0
+        price = prices.pop()
+        return price if price > 0 else 0.0
 
     def _materialize_pallet_lots(self, group_lines, pallet, lot_model, existing_lots=None):
         """Create aggregated lot allocations and mark their lines as imported.

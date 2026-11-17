@@ -636,8 +636,10 @@ class TestReceptionListing(ReceptionListingCase):
                 "client_ref", "product_ref", "quantity", "pallet_ref",
                 "cartons/palette", "lot", "dlc", "declared_value",
             ],
-            ["CLI-1", "PA-001", 5, "PAL-HUGE", 10, "LOT-HUGE", date(2027, 1, 1), "1.7e308"],
-            ["CLI-2", "PA-001", 5, "PAL-HUGE", 10, "LOT-HUGE", date(2027, 1, 1), "1.7e308"],
+            # Chaque valeur s'arrondit à la devise, pas leur somme (une valeur
+            # qui ne s'arrondit pas seule est mise en quarantaine à l'import).
+            ["CLI-1", "PA-001", 5, "PAL-HUGE", 10, "LOT-HUGE", date(2027, 1, 1), "9.5e305"],
+            ["CLI-2", "PA-001", 5, "PAL-HUGE", 10, "LOT-HUGE", date(2027, 1, 1), "9.5e305"],
         ]
 
         listing = self._import(_make_csv(rows), "huge_values.csv")

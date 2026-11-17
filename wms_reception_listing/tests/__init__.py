@@ -16,3 +16,4 @@ from . import test_analysis_views  # noqa: F401
 from . import test_pallet_groups_union  # noqa: F401
 from . import test_product_lookup  # noqa: F401
 from . import test_listing_package_pin  # noqa: F401
+from . import test_listing_unit_price  # noqa: F401

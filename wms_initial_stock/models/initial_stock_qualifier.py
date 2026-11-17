@@ -88,7 +88,7 @@ class InitialStockQualifier:
             owner, reason = self._owner(line.owner_ref)
             resolved["owner_id"] = owner.id
         if not reason:
-            product, reason = self._product(line.product_ref)
+            product, reason = self._product(line.product_ref, owner)
             resolved["product_id"] = product.id
         if not reason:
             location, reason = self._location(line.location_ref)
@@ -183,13 +183,20 @@ class InitialStockQualifier:
             self.owners[reference] = (partners if reason else found, reason)
         return self.owners[reference]
 
-    def _product(self, reference):
-        """The article by its internal reference or barcode, as in a listing."""
-        if reference not in self.products:
+    def _product(self, reference, owner):
+        """The article by its internal reference or barcode, as in a listing.
+
+        Two clients may use the same reference (CDC v3 §12.1): the line's
+        client's article first, then a shared one, never another client's.
+        """
+        key = (reference, owner.id)
+        if key not in self.products:
             catalogue = self.env["product.product"].with_context(
                 allowed_company_ids=self.company.ids
             )
-            product = catalogue._wms_find_by_reference(reference)
+            product = catalogue._wms_find_by_reference(
+                reference, company=self.company, owner=owner
+            )
             category = product.product_tmpl_id.wms_zone_category_id
             reason = False
             if not product:
@@ -210,8 +217,8 @@ class InitialStockQualifier:
                     "checked against the zone rules. Set its category first.",
                     reference,
                 )
-            self.products[reference] = (product.browse() if reason else product, reason)
-        return self.products[reference]
+            self.products[key] = (product.browse() if reason else product, reason)
+        return self.products[key]
 
     def _location(self, reference):
         """The location by its barcode, else its full name, else its name."""

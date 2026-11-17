@@ -395,7 +395,7 @@ class WmsOutboundRequestImport(models.TransientModel):
                 base, REASON_MISSING + _(" article reference is required.")
             )
         if product is None:
-            product = self._find_product(parsed["product_ref"])
+            product = self._find_product(parsed["product_ref"], request)
         if not product:
             return self._rejected(
                 base,
@@ -404,6 +404,30 @@ class WmsOutboundRequestImport(models.TransientModel):
             )
         base["product_id"] = product.id
         base["product_name"] = parsed["product_name"] or product.name
+        # Décision du 17/11 : une variante générée sans référence ne sert à
+        # rien tant que sa fiche ne l'a pas reçue, choisie à la main non plus.
+        if product._wms_missing_reference_for_use(request.company_id):
+            return self._rejected(
+                base,
+                REASON_MISSING
+                + _(
+                    " article '%s' has no internal reference: set it on the "
+                    "article before using it.",
+                    product.display_name,
+                ),
+            )
+        # L'article choisi à la main peut appartenir à un autre client (CDC v3
+        # §12.1) : il ne sert jamais la demande d'un autre client.
+        if product.wms_owner_id and product.wms_owner_id != request.owner_id:
+            return self._rejected(
+                base,
+                REASON_OWNER_MISMATCH
+                + _(
+                    " article '%(product)s' belongs to another client than %(owner)s.",
+                    product=product.default_code or product.display_name,
+                    owner=request.owner_id.display_name,
+                ),
+            )
 
         # 3. Unité — reconnue, sinon rejet ; aucune conversion implicite.
         unit_reason = self._unit_reason(parsed["unit"], product)
@@ -629,14 +653,18 @@ class WmsOutboundRequestImport(models.TransientModel):
     def _normalize_key(self, value):
         return (value or "").strip().casefold()
 
-    def _find_product(self, reference):
+    def _find_product(self, reference, request):
         """Article du catalogue, par code interne ou code-barres.
 
         Jamais de recherche par désignation : deux articles peuvent porter un
         libellé proche, et servir le mauvais est le défaut que cette tâche
-        doit empêcher.
+        doit empêcher. Deux clients pouvant employer la même référence (CDC v3
+        §12.1) : l'article du client de la demande d'abord, puis un article
+        partagé, jamais celui d'un autre client.
         """
-        return self.env["product.product"]._wms_find_by_reference(reference)
+        return self.env["product.product"]._wms_find_by_reference(
+            reference, company=request.company_id, owner=request.owner_id
+        )
 
     def _find_lot(self, request, product, lot_name):
         return self.env["stock.lot"].search(

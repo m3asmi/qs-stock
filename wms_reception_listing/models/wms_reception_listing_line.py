@@ -824,11 +824,13 @@ class WmsReceptionListingLine(models.Model):
 
         Only the products of the line's company and the shared ones: a product
         of another company the user also works in stays unknown, as at import,
-        instead of failing the company check of the requalification.
+        instead of failing the company check of the requalification. The
+        listing client's article first, then a shared one, never another
+        client's (CDC v3 §12.1).
         """
         line.ensure_one()
         return self.env["product.product"]._wms_find_by_reference(
-            line.product_ref, line.company_id
+            line.product_ref, line.company_id, line.listing_id.owner_id
         )
 
     def _has_requalification_duplicate(self, line, product):

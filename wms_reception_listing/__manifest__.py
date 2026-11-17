@@ -1,7 +1,7 @@
 {
     "name": "Reception Listing",
     "summary": "Import du Listing client et rapport d'import",
-    "version": "20.0.2.6.0",
+    "version": "20.0.2.7.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "AGPL-3",
@@ -13,6 +13,9 @@
         # demande (décision du 17 novembre 2026) : la réception dépend de
         # l'étiquette, jamais l'inverse.
         "wms_package_label",
+        # Le client propriétaire de l'article (`wms_owner_id`), que la
+        # recherche par référence lit (CDC v3 §12.1).
+        "wms_security",
     ],
     "data": [
         "data/wms_reception_listing_sequence.xml",

@@ -108,3 +108,58 @@ msgstr "Tâches"
 #: model:ir.ui.menu,name:stock.stock_picking_batch_menu
 msgid "Batch Transfers"
 msgstr "Transferts par lot"
+
+#. module: wms_security
+#: model:ir.model.fields,field_description:wms_security.field_product_product__wms_owner_id
+#: model:ir.model.fields,field_description:wms_security.field_product_template__wms_owner_id
+msgid "Client Owner"
+msgstr "Client propriétaire"
+
+#. module: wms_security
+#: model:ir.model.fields,help:wms_security.field_product_product__wms_owner_id
+#: model:ir.model.fields,help:wms_security.field_product_template__wms_owner_id
+msgid ""
+"The 3PL client this article belongs to. Its internal reference is unique "
+"among the client's active articles of the company. Empty: an article shared "
+"by every client."
+msgstr ""
+"Le client 3PL à qui appartient l'article. Sa référence interne est unique "
+"parmi les articles actifs du client dans la société. Vide : un article "
+"partagé par tous les clients."
+
+#. module: wms_security
+#: model_terms:ir.ui.view,arch_db:wms_security.product_template_form_view_wms_owner
+msgid "Shared article"
+msgstr "Article partagé"
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/product_product.py:0
+msgid ""
+"An internal reference is required on every article of a 3PL company or of a "
+"client. Articles without one: %(products)s"
+msgstr ""
+"Une référence interne est obligatoire sur tout article d'une société 3PL ou "
+"d'un client. Articles sans référence : %(products)s"
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/product_product.py:0
+msgid ""
+"Internal reference %(reference)s is already used by another active article "
+"of %(client)s in %(company)s."
+msgstr ""
+"La référence interne %(reference)s est déjà portée par un autre article actif "
+"de %(client)s dans %(company)s."
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/product_product.py:0
+msgid "the shared articles"
+msgstr "les articles partagés"
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/product_product.py:0
+msgid "every company"
+msgstr "toutes les sociétés"

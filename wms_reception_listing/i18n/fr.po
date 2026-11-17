@@ -18,6 +18,16 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/product_template.py:0
+msgid ""
+"Article %(product)s is used by listing %(document)s of another client: it "
+"cannot be given to %(owner)s while that listing is open."
+msgstr ""
+"L'article %(product)s est utilisé par le listing %(document)s d'un autre "
+"client : il ne peut pas être attribué à %(owner)s tant que ce listing est "
+"ouvert."
 
 #. module: wms_reception_listing
 #. odoo-python
@@ -455,6 +465,16 @@ msgstr "Palette %s : la somme des poids de ses lignes donne un poids invalide."
 #: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
 msgid "Listing %s has no valid line to import."
 msgstr "Le listing %s ne contient aucune ligne valide à importer."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid ""
+"Listing %(name)s uses articles without an internal reference: %(products)s. "
+"Set their internal reference on the article first."
+msgstr ""
+"Le listing %(name)s utilise des articles sans référence interne : "
+"%(products)s. Saisissez d'abord leur référence interne sur leur fiche."
 
 #. module: wms_reception_listing
 #. odoo-python

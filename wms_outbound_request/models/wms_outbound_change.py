@@ -396,7 +396,40 @@ class WmsOutboundChange(models.Model):
             lambda row: row.operation != "unchanged"
         ):
             raise UserError(_("This urgent change changes nothing on the request."))
+        self._wms_check_kept_articles()
         self._wms_check_availability()
+
+    def _wms_check_kept_articles(self):
+        """Le bon régénéré sert aussi les lignes gardées : leur article suit la
+        règle d'une ligne ajoutée (CDC v3 §12.1), même donné depuis à un autre
+        client ou privé de sa référence."""
+        self.ensure_one()
+        request = self.request_id
+        products = self.env["product.product"].union(
+            *(product for product, _lot, _pallet, _qty in self._wms_resulting_lines())
+        )
+        foreign = products.filtered(
+            lambda product: product.wms_owner_id
+            and product.wms_owner_id != request.owner_id
+        )
+        if foreign:
+            raise UserError(
+                _(
+                    "Article %(product)s now belongs to another client than "
+                    "%(owner)s: the urgent change cannot keep it on this request.",
+                    product=foreign[0].display_name,
+                    owner=request.owner_id.display_name,
+                )
+            )
+        missing = products._wms_missing_reference_for_use(request.company_id)
+        if missing:
+            raise UserError(
+                _(
+                    "Article %s has no internal reference: set it on the article "
+                    "before the urgent change keeps it on this request.",
+                    missing[0].display_name,
+                )
+            )
 
     def _wms_resulting_lines(self):
         """Les lignes servies après la modification :

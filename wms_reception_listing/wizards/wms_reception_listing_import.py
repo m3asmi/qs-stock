@@ -694,7 +694,7 @@ class WmsReceptionListingImport(models.TransientModel):
         if rejection:
             return self._rejected_vals(listing.id, seq, rejection, parsed)
         product = self._find_product_from_reference(
-            Product, parsed["product_ref"], listing.company_id
+            Product, parsed["product_ref"], listing.company_id, listing.owner_id
         )
         if not product:
             return self._rejected_vals(
@@ -743,16 +743,18 @@ class WmsReceptionListingImport(models.TransientModel):
             return Line._rejection_vals("quantity_not_positive")
         return False
 
-    def _find_product_from_reference(self, Product, product_ref, company=None):
+    def _find_product_from_reference(self, Product, product_ref, company=None, owner=None):
         """Find the catalogue product without creating one from listing data.
 
         ``company``: the listing's company. Only its products and the shared
         ones (no company) are found: a product of another company the user
         also works in is unknown to the listing, so its line is rejected as an
         unknown product instead of failing the company check of the whole
-        import. The lookup itself is ``product.product._wms_find_by_reference``.
+        import. ``owner``: the listing's client; its own article first, then a
+        shared one, never another client's (CDC v3 §12.1). The lookup itself
+        is ``product.product._wms_find_by_reference``.
         """
-        return Product._wms_find_by_reference(product_ref, company)
+        return Product._wms_find_by_reference(product_ref, company, owner)
 
     def _get_file_duplicate_key(self, listing, product, parsed):
         """Build the normalized internal-file duplicate key (INV-053)."""

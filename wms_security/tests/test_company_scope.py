@@ -346,6 +346,8 @@ class TestCompanyScope(TransactionCase):
                 "Article lots société 3PL",
                 tracking="lot",
                 company_id=self.company_3pl.id,
+                # Un article d'une société 3PL porte sa référence (CDC v3 §12.1).
+                default_code="ART-LOTS-3PL",
             )
         )
         lot = self._env(self.company_3pl)["stock.lot"].create(

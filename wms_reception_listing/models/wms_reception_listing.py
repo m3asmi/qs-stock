@@ -537,6 +537,22 @@ class WmsReceptionListing(models.Model):
         if not self.line_ids.filtered(lambda row: row.state == "valid"):
             raise UserError(_("Listing %s has no valid line to import.", self.name))
 
+    def _wms_check_line_references(self, lines):
+        """Décision (b) du 17/11 : une variante sans référence interne ne sert
+        pas (CDC v3 §12.1). Une ligne qualifiée avant que son article ne la
+        perde, ou avant la règle, ne matérialise rien : refus avant toute
+        création, une fois pour le listing."""
+        missing = lines.product_id._wms_missing_reference_for_use(self.company_id)
+        if missing:
+            raise UserError(
+                _(
+                    "Listing %(name)s uses articles without an internal reference: "
+                    "%(products)s. Set their internal reference on the article first.",
+                    name=self.name,
+                    products=", ".join(missing.mapped("display_name")),
+                )
+            )
+
     def _confirm_listing(self):
         """Crée les palettes, la réception, attache le fichier d'origine.
 
@@ -549,6 +565,7 @@ class WmsReceptionListing(models.Model):
         # the materialisation boundary to protect against trusted server flows.
         self._check_valid_pallet_groups()
         valid_lines = self.line_ids.filtered(lambda row: row.state == "valid")
+        self._wms_check_line_references(valid_lines)
         valid_lines._lock_duplicate_keys()
         # Re-vérification des doublons (INV-053) — un autre listing a pu
         # être confirmé pendant que celui-ci attendait.

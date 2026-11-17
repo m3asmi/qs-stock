@@ -391,6 +391,9 @@ class TestWmsOnssa(TransactionCase):
         ]
         form = Form(self.env["product.template"])
         form.name = "Marchandise sans categorie, par l'ecran"
+        # La fiche exige la référence interne en société 3PL (wms_security,
+        # CDC v3 §12.1) : la catégorie seule doit manquer.
+        form.default_code = "ONSSA-SANS-CATEGORIE"
         form.store_by = "quantity"
         with self.assertRaises(ValidationError):
             with self.env.cr.savepoint():

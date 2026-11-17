@@ -181,6 +181,32 @@ class WmsOutboundChangeLine(models.Model):
                 _("Lot %(lot)s is not a lot of %(product)s.",
                   lot=self.new_lot_id.name, product=self.product_id.display_name)
             )
+        # La règle de l'import (wms_outbound_import.py, REASON_OWNER_MISMATCH) :
+        # une ligne ajoutée ne sert jamais l'article d'un autre client (CDC v3
+        # §12.1) ; un article partagé, sans client, reste permis.
+        owner = self.product_id.wms_owner_id
+        if not self.old_product_id and owner and owner != request.owner_id:
+            raise UserError(
+                _(
+                    "Article %(product)s belongs to another client than %(owner)s: "
+                    "it cannot be added to this request.",
+                    product=self.product_id.default_code or self.product_id.display_name,
+                    owner=request.owner_id.display_name,
+                )
+            )
+        # Décision du 17/11 : une variante générée sans référence ne sert à rien
+        # tant que sa fiche ne l'a pas reçue.
+        product = self.product_id
+        if not self.old_product_id and product._wms_missing_reference_for_use(
+            request.company_id
+        ):
+            raise UserError(
+                _(
+                    "Article %s has no internal reference: set it on the article "
+                    "before adding it to this request.",
+                    product.display_name,
+                )
+            )
 
     # ------------------------------------------------------------------
     # Application

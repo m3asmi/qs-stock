@@ -148,7 +148,7 @@ class WmsReceptionListingLineAdd(models.TransientModel):
                 product = line.product_id
             elif (line.rejection_reason or "").startswith(_REASON_DUPLICATE):
                 product = importer._find_product_from_reference(
-                    Product, line.product_ref, listing.company_id
+                    Product, line.product_ref, listing.company_id, listing.owner_id
                 )
             else:
                 continue

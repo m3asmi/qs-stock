@@ -1453,11 +1453,13 @@ msgstr "Le contrôle est validé et l'utilisateur n'est pas responsable de stock
 
 #. module: wms_reception_control
 #: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_form
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_mobile_form
 msgid "Validate Control"
 msgstr "Valider le contrôle"
 
 #. module: wms_reception_control
 #: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_form
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_mobile_form
 msgid "Reopen Control"
 msgstr "Rouvrir le contrôle"
 

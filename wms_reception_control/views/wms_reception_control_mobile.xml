@@ -12,17 +12,32 @@
                      elle se rend comme un champ ordinaire au fil du
                      formulaire, sans le bandeau ni les étapes cliquables. -->
                 <header>
+                    <!-- Les deux boutons de la fiche de bureau
+                         (wms_reception_control_form), mêmes groupes, même
+                         visibilité, mêmes libellés : le contrôleur termine son
+                         constat au terminal (tâche 584). Le serveur refuse le
+                         reste (action_validate_control, action_reopen_control). -->
+                    <button name="action_validate_control" string="Validate Control"
+                            type="object" class="btn-primary"
+                            groups="stock.group_stock_user"
+                            invisible="control_validated_date or state == 'validated' or not line_ids"/>
+                    <button name="action_reopen_control" string="Reopen Control"
+                            type="object"
+                            groups="stock.group_stock_manager"
+                            invisible="not control_validated_date or state == 'validated'"/>
                     <field name="state" widget="statusbar" statusbar_visible="to_check,checking,with_reserves,validated"/>
                 </header>
                 <sheet>
                     <!-- Le contrôleur scanne l'étiquette d'une palette au lieu
                          de chercher sa ligne : le widget écoute le lecteur et
                          ouvre la ligne, sans champ ni bouton (tâche 523). Non
-                         rendu, il n'écoute pas : fiche validée, ou utilisateur
-                         hors du groupe Utilisateur de l'inventaire
-                         (stock.group_stock_user). -->
+                         rendu, il n'écoute pas : fiche validée, lignes figées
+                         pour l'utilisateur par « Valider le contrôle » (le scan
+                         ouvrirait une ligne que le serveur refuse d'enregistrer,
+                         tâche 584), ou utilisateur hors du groupe Utilisateur de
+                         l'inventaire (stock.group_stock_user). -->
                     <widget name="wms_reception_pallet_scan"
-                            invisible="state == 'validated'"
+                            invisible="state == 'validated' or lines_locked"
                             groups="stock.group_stock_user"/>
                     <group>
                         <field name="picking_id"/>
@@ -31,6 +46,10 @@
                         <field name="announced_pallet_qty" string="Annoncées"/>
                         <field name="received_pallet_qty" string="Reçues"/>
                         <field name="gap_pallet_qty" string="Écart"/>
+                        <field name="control_validated_by" readonly="1"
+                               invisible="not control_validated_date"/>
+                        <field name="control_validated_date" readonly="1"
+                               invisible="not control_validated_date"/>
                     </group>
                     <field name="line_ids" mode="list,form"
                            readonly="state == 'validated' or lines_locked">

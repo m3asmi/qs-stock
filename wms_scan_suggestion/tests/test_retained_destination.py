@@ -102,6 +102,15 @@ class TestRetainedDestination(TransactionCase):
             wizard = self._wizard()
             self.assertEqual(wizard.wms_suggested_location_id, self.retained)
             self.assertEqual(wizard.wms_suggestion_reason, RETAINED_REASON)
+            # The only destination validation accepts: no other rank beside it.
+            self.assertFalse(wizard.wms_suggested_location_2_id)
+            self.assertFalse(wizard.wms_suggested_location_3_id)
+            self.assertEqual(
+                wizard.wms_suggested_capacity,
+                self.env["wms.location.engine"].wms_capacity_hint(
+                    self.pallet, self.retained
+                ),
+            )
         self.assertEqual(hook.call_args.args[0], self.pallet)
         engine.assert_not_called()
 
@@ -124,7 +133,7 @@ class TestRetainedDestination(TransactionCase):
         seen = []
         engine_class = self.engine_class
 
-        def suggest(engine, pallet):
+        def suggest(engine, pallet, limit=1):
             seen.append(engine.env.context.get("wms_warehouse_id"))
             return self.env["stock.location"], False
 

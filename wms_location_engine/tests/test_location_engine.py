@@ -16,6 +16,7 @@ Domain glossary: this module tests the Location proposal engine, in
 particular its Compatibility matrix enforcement per ONSSA category.
 """
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from odoo.tests.common import TransactionCase, tagged
 
@@ -1125,6 +1126,53 @@ class TestLocationEngine(TransactionCase):
         self.assertEqual(self.Engine.suggest_locations(pallet, limit=3)[:1], first)
         self.assertEqual(self.Engine.suggest_locations(pallet, limit=5)[:1], first)
         self.assertNotIn("classé après", self.Engine.explain(pallet, first))
+
+    def test_three_suggestions_and_the_first_reason_in_one_computation(self):
+        """CDC v3 §4.2 : l'écran de scan montre les trois meilleurs
+        emplacements. Ils viennent d'un seul calcul du moteur, dans l'ordre
+        de ``suggest_locations``, avec le motif que la première aurait seule
+        (test de charge du 28 octobre 2026 : pas de second parcours)."""
+        bins, pallet = self._make_window_bins(rejected=0, compatible=5)
+        bins[4:].write({"posy": 9})
+        self.env.flush_all()
+        expected = self.Engine.suggest_locations(pallet, limit=3)
+        self.assertEqual(len(expected), 3)
+        single, single_reason = self.Engine.suggest_location_with_reason(pallet)
+        engine_class = type(self.Engine)
+        with patch.object(
+            engine_class,
+            "_wms_compute_candidates",
+            autospec=True,
+            side_effect=engine_class._wms_compute_candidates,
+        ) as compute:
+            locations, reason = self.Engine.suggest_location_with_reason(
+                pallet, limit=3
+            )
+        compute.assert_called_once()
+        self.assertEqual(locations, expected)
+        self.assertEqual(locations[:1], single)
+        self.assertEqual(reason, single_reason)
+        # Sans limite, une seule proposition, comme avant.
+        self.assertEqual(len(single), 1)
+
+    def test_fewer_suggestions_than_asked_are_returned_as_found(self):
+        _bins, pallet = self._make_window_bins(rejected=0, compatible=2)
+        locations, reason = self.Engine.suggest_location_with_reason(
+            pallet, limit=3
+        )
+        self.assertEqual(locations, self.Engine.suggest_locations(pallet, limit=3))
+        self.assertEqual(len(locations), 2)
+        self.assertTrue(reason)
+
+    def test_no_suggestion_keeps_the_no_candidate_message(self):
+        _bins, pallet = self._make_window_bins(rejected=2, compatible=0)
+        locations, reason = self.Engine.suggest_location_with_reason(
+            pallet, limit=3
+        )
+        self.assertFalse(locations)
+        self.assertEqual(
+            reason, self.Engine._wms_no_candidate_message(pallet, searched=True)
+        )
 
     def _make_window_bins(self, rejected, compatible, same_name=False):
         """Alveoles d'une categorie sanitaire propre, et une palette pour elle.

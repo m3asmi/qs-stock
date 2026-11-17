@@ -14,13 +14,42 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     Non stockée : elle se calcule au moment du geste, sur l'état du stock à
     cet instant, jamais sur un instantané pris plus tôt. Elle n'impose rien :
     l'opérateur peut toujours scanner un autre emplacement.
+
+    Le moteur en donne jusqu'à trois, classées, chacune avec son indication de
+    capacité (CDC v3 §4.2) ; l'opérateur en retient une d'un geste. Le rang 1
+    garde les noms historiques (``wms_suggested_location_id``,
+    ``action_wms_use_suggestion``), comme la fiche de contrôle.
     """
 
     _inherit = "wiz.stock.barcodes.read.picking"
 
+    _WMS_SUGGESTION_SLOTS = 3
+
     wms_suggested_location_id = fields.Many2one(
         comodel_name="stock.location",
         string="Emplacement proposé",
+        compute="_compute_wms_suggestion",
+    )
+    wms_suggested_location_2_id = fields.Many2one(
+        comodel_name="stock.location",
+        string="Emplacement proposé 2",
+        compute="_compute_wms_suggestion",
+    )
+    wms_suggested_location_3_id = fields.Many2one(
+        comodel_name="stock.location",
+        string="Emplacement proposé 3",
+        compute="_compute_wms_suggestion",
+    )
+    wms_suggested_capacity = fields.Char(
+        string="Capacité de l'emplacement proposé",
+        compute="_compute_wms_suggestion",
+    )
+    wms_suggested_capacity_2 = fields.Char(
+        string="Capacité de l'emplacement proposé 2",
+        compute="_compute_wms_suggestion",
+    )
+    wms_suggested_capacity_3 = fields.Char(
+        string="Capacité de l'emplacement proposé 3",
         compute="_compute_wms_suggestion",
     )
     wms_suggestion_reason = fields.Char(
@@ -49,8 +78,9 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     )
     def _compute_wms_suggestion(self):
         engine = self.env["wms.location.engine"]
+        no_location = self.env["stock.location"]
         for wizard in self:
-            wizard.wms_suggested_location_id = False
+            wizard.update(wizard._wms_suggestion_values(engine, None, no_location))
             wizard.wms_suggestion_reason = False
             if not wizard._wms_suggestion_wanted():
                 continue
@@ -64,23 +94,54 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                     "aucune palette."
                 )
                 continue
-            location, reason = wizard._wms_retained_destination(pallet)
-            refusal = location and wizard._wms_retained_level_refusal(location)
+            # The position the control sheet retains is the only one
+            # validation accepts: shown alone, no other rank beside it.
+            locations, reason = wizard._wms_retained_destination(pallet)
+            refusal = locations and wizard._wms_retained_level_refusal(locations)
             if refusal:
                 # Taken, it would count as the scan of a position the level
                 # scan refuses.
                 wizard.wms_suggestion_reason = refusal
                 continue
-            if not location:
+            if not locations:
                 # Seulement dans l'entrepôt de la réception : la validation
                 # n'accepte pas un emplacement scanné ailleurs
-                # (``wms_scan_enforce``).
+                # (``wms_scan_enforce``). Un seul calcul pour les trois.
                 warehouse = wizard.picking_id.location_dest_id.warehouse_id
-                location, reason = engine.with_context(
+                locations, reason = engine.with_context(
                     wms_warehouse_id=warehouse.id
-                ).suggest_location_with_reason(pallet)
-            wizard.wms_suggested_location_id = location
+                ).suggest_location_with_reason(
+                    pallet, limit=self._WMS_SUGGESTION_SLOTS
+                )
+            wizard.update(wizard._wms_suggestion_values(engine, pallet, locations))
             wizard.wms_suggestion_reason = reason
+
+    @api.model
+    def _wms_suggestion_field(self, rank):
+        """Field holding the proposal of rank ``rank`` (rank 1 keeps its name)."""
+        if rank == 1:
+            return "wms_suggested_location_id"
+        return f"wms_suggested_location_{rank}_id"
+
+    @api.model
+    def _wms_capacity_field(self, rank):
+        """Field holding the capacity hint of rank ``rank``."""
+        if rank == 1:
+            return "wms_suggested_capacity"
+        return f"wms_suggested_capacity_{rank}"
+
+    @api.model
+    def _wms_suggestion_values(self, engine, pallet, locations):
+        """Values of the proposal ranks: ``locations`` in their order, each
+        with its capacity hint; the ranks left over are emptied."""
+        values = {}
+        for rank in range(1, self._WMS_SUGGESTION_SLOTS + 1):
+            location = locations[rank - 1] if len(locations) >= rank else None
+            values[self._wms_suggestion_field(rank)] = location or False
+            values[self._wms_capacity_field(rank)] = (
+                engine.wms_capacity_hint(pallet, location) if location else False
+            )
+        return values
 
     def _wms_retained_level_refusal(self, location):
         """Why the level of ``location``, a retained plan position, no longer
@@ -176,10 +237,14 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         )
 
     def _wms_save_at_scan_destinations(self):
-        """L'emplacement que l'écran propose, scanné sur la quantité de la
-        fiche, enregistre aussi la ligne ; l'enregistrement le contrôle comme
-        « Enregistrer » (``action_confirm``)."""
-        return super()._wms_save_at_scan_destinations() | self.wms_suggested_location_id
+        """Les emplacements que l'écran propose (jusqu'à trois), scannés sur
+        la quantité de la fiche, enregistrent aussi la ligne ; l'enregistrement
+        les contrôle comme « Enregistrer » (``action_confirm``). Quand la
+        fiche retient un emplacement, l'écran ne propose que lui."""
+        proposed = self.env["stock.location"]
+        for rank in range(1, self._WMS_SUGGESTION_SLOTS + 1):
+            proposed |= self[self._wms_suggestion_field(rank)]
+        return super()._wms_save_at_scan_destinations() | proposed
 
     def _wms_suggestion_wanted(self):
         """Une proposition à la réception, et au rangement interne armé
@@ -345,13 +410,28 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         return True
 
     def action_wms_use_suggestion(self):
-        """Reporter la proposition dans l'emplacement de destination.
+        """Reporter la première proposition dans l'emplacement de destination."""
+        self._wms_use_suggestion(1)
+
+    def action_wms_use_suggestion_2(self):
+        """Reporter la deuxième proposition dans l'emplacement de destination."""
+        self._wms_use_suggestion(2)
+
+    def action_wms_use_suggestion_3(self):
+        """Reporter la troisième proposition dans l'emplacement de destination."""
+        self._wms_use_suggestion(3)
+
+    def _wms_use_suggestion(self, rank):
+        """Reporter la proposition de rang ``rank`` dans la destination.
 
         Comme dans les autres WMS, la proposition prise vaut le scan de cet
-        emplacement ; c'est une position choisie en clair, plus un niveau.
+        emplacement ; c'est une position choisie en clair, plus un niveau. Un
+        rang vide ne change rien.
         """
+        field = self._wms_suggestion_field(rank)
         for wizard in self:
-            if wizard.wms_suggested_location_id:
-                wizard.location_dest_id = wizard.wms_suggested_location_id
+            location = wizard[field]
+            if location:
+                wizard.location_dest_id = location
                 wizard.wms_level_label = False
                 wizard._wms_note_scanned_destination(replaced=False)

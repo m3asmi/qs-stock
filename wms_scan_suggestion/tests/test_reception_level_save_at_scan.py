@@ -15,6 +15,8 @@ Le circuit de la réception contrôlée et ses aides sont ceux de
 cette classe, pas ceux qu'elle hérite.
 """
 
+from unittest.mock import patch
+
 from odoo.tests import tagged
 
 from odoo.addons.wms_scan_enforce.tests import (
@@ -89,6 +91,38 @@ class TestReceptionLevelSaveAtScan(control_scan.TestReceptionControlPutawayScan)
         self.assertEqual(sounds, ["ok"])
         self.assertIs(self._validate(picking, self.picker), True)
         self.assertEqual(pallet.package_id.location_id, self.p02)
+
+    def _engine_proposal_scanned(self, ranked, scanned):
+        """No location retained by the sheet: the engine proposes ``ranked``
+        (CDC v3 §4.2, up to three) and ``scanned`` is scanned on the
+        controlled quantity."""
+        picking, pallet = self._announced_reception()
+        control = self._control(picking, None)
+        control.line_ids.quantity = 55
+        with patch.object(
+            type(self.env["wms.location.engine"]),
+            "suggest_location_with_reason",
+            return_value=(ranked, "proposée"),
+        ):
+            screen = self._screen(picking)
+            self._read(screen, pallet.package_id.name)
+            self.assertEqual(screen.product_qty, 55, screen.message)
+            self._read(screen, scanned.barcode)
+        return picking, pallet, screen
+
+    def test_the_second_proposal_scanned_saves_like_the_first(self):
+        """Any of the three proposals scanned saves at the scan, as the
+        single proposal did (decision of 12 November 2026)."""
+        picking, pallet, screen = self._engine_proposal_scanned(
+            self.bin | self.other_bin, self.other_bin
+        )
+        self._assert_saved_by_the_scan(picking, pallet, self.other_bin, 55, screen)
+
+    def test_the_third_proposal_scanned_saves_like_the_first(self):
+        picking, pallet, screen = self._engine_proposal_scanned(
+            self.bin | self.p01 | self.other_bin, self.other_bin
+        )
+        self._assert_saved_by_the_scan(picking, pallet, self.other_bin, 55, screen)
 
     def test_the_level_of_another_rack_waits_for_save(self):
         """Le niveau d'un autre rack donne sa propre position, que la fiche

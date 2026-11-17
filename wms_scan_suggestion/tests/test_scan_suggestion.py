@@ -46,6 +46,16 @@ class TestScanSuggestion(TransactionCase):
             }
         )
         cls.engine_class = type(cls.env["wms.location.engine"])
+        cls.second, cls.third = cls.env["stock.location"].create(
+            [
+                {
+                    "name": name,
+                    "usage": "internal",
+                    "location_id": cls.env.ref("stock.stock_location_stock").id,
+                }
+                for name in ("C1_R01_E1_P02", "C1_R01_E1_P03")
+            ]
+        )
 
     def _wizard(self, code, **vals):
         return self.env["wiz.stock.barcodes.read.picking"].new(
@@ -63,6 +73,96 @@ class TestScanSuggestion(TransactionCase):
             self.engine_class, "explain", side_effect=AssertionError("explain")
         )
         return suggest, explain
+
+    def _patched_three(self, locations, reason="Classement : premier."):
+        """The engine's ranked proposals, and a capacity hint naming each."""
+        suggest = patch.object(
+            self.engine_class,
+            "suggest_location_with_reason",
+            return_value=(locations, reason),
+        )
+        hint = patch.object(
+            self.engine_class,
+            "wms_capacity_hint",
+            autospec=True,
+            side_effect=lambda engine, pallet, location: "%s : 2 places libres"
+            % location.name,
+        )
+        return suggest, hint
+
+    def test_three_ranked_suggestions_with_their_capacity(self):
+        """CDC v3 §4.2 : les trois meilleurs emplacements, dans l'ordre du
+        moteur, chacun avec son indication de capacité ; le premier garde
+        son motif. Un seul appel au moteur, pour trois."""
+        ranked = self.target | self.second | self.third
+        suggest_patch, hint_patch = self._patched_three(ranked)
+        with suggest_patch as suggest, hint_patch:
+            wizard = self._wizard("incoming", result_package_id=self.package.id)
+            self.assertEqual(wizard.wms_suggested_location_id, self.target)
+            self.assertEqual(wizard.wms_suggested_location_2_id, self.second)
+            self.assertEqual(wizard.wms_suggested_location_3_id, self.third)
+            self.assertEqual(
+                (
+                    wizard.wms_suggested_capacity,
+                    wizard.wms_suggested_capacity_2,
+                    wizard.wms_suggested_capacity_3,
+                ),
+                (
+                    "C1_R01_E1_P01 : 2 places libres",
+                    "C1_R01_E1_P02 : 2 places libres",
+                    "C1_R01_E1_P03 : 2 places libres",
+                ),
+            )
+            self.assertEqual(wizard.wms_suggestion_reason, "Classement : premier.")
+        suggest.assert_called_once()
+        self.assertEqual(suggest.call_args.args[0], self.pallet)
+        self.assertEqual(suggest.call_args.kwargs, {"limit": 3})
+
+    def test_the_second_suggestion_retained_sets_the_destination(self):
+        """Retenir la deuxième vaut ce que « Utiliser la proposition » fait
+        pour la première : la destination, et le scan de cet emplacement."""
+        ranked = self.target | self.second | self.third
+        suggest_patch, hint_patch = self._patched_three(ranked)
+        with suggest_patch, hint_patch:
+            wizard = self._wizard("incoming", result_package_id=self.package.id)
+            wizard.wms_level_label = "C1-R01-E1"
+            wizard.action_wms_use_suggestion_2()
+            self.assertEqual(wizard.location_dest_id, self.second)
+            self.assertEqual(wizard.wms_scanned_location_dest_id, self.second)
+            self.assertFalse(wizard.wms_level_label)
+            wizard.action_wms_use_suggestion_3()
+            self.assertEqual(wizard.location_dest_id, self.third)
+            self.assertEqual(wizard.wms_scanned_location_dest_id, self.third)
+            wizard.action_wms_use_suggestion()
+            self.assertEqual(wizard.location_dest_id, self.target)
+            self.assertEqual(wizard.wms_scanned_location_dest_id, self.target)
+
+    def test_fewer_candidates_show_those_found(self):
+        suggest_patch, hint_patch = self._patched_three(self.target | self.second)
+        with suggest_patch, hint_patch:
+            wizard = self._wizard("incoming", result_package_id=self.package.id)
+            self.assertEqual(wizard.wms_suggested_location_id, self.target)
+            self.assertEqual(wizard.wms_suggested_location_2_id, self.second)
+            self.assertFalse(wizard.wms_suggested_location_3_id)
+            self.assertFalse(wizard.wms_suggested_capacity_3)
+            # An empty rank's button changes nothing.
+            wizard.location_dest_id = self.second
+            wizard.action_wms_use_suggestion_3()
+            self.assertEqual(wizard.location_dest_id, self.second)
+
+    def test_no_candidate_keeps_the_engine_message(self):
+        suggest_patch, hint_patch = self._patched_three(
+            self.env["stock.location"], "Aucun emplacement compatible."
+        )
+        with suggest_patch, hint_patch as hint:
+            wizard = self._wizard("incoming", result_package_id=self.package.id)
+            self.assertFalse(wizard.wms_suggested_location_id)
+            self.assertFalse(wizard.wms_suggested_location_2_id)
+            self.assertFalse(wizard.wms_suggested_capacity)
+            self.assertEqual(
+                wizard.wms_suggestion_reason, "Aucun emplacement compatible."
+            )
+        hint.assert_not_called()
 
     def test_fields_reach_the_picking_scan_wizard(self):
         fields = self.env["wiz.stock.barcodes.read.picking"]._fields
@@ -89,6 +189,9 @@ class TestScanSuggestion(TransactionCase):
         with suggest_patch as suggest, explain_patch:
             wizard = self._wizard("outgoing", package_id=self.package.id)
             self.assertFalse(wizard.wms_suggested_location_id)
+            self.assertFalse(wizard.wms_suggested_location_2_id)
+            self.assertFalse(wizard.wms_suggested_location_3_id)
+            self.assertFalse(wizard.wms_suggested_capacity)
             self.assertFalse(wizard.wms_suggestion_reason)
         suggest.assert_not_called()
 
@@ -140,6 +243,13 @@ class TestScanSuggestion(TransactionCase):
             "wms_suggested_location_id",
             "wms_suggestion_reason",
             "action_wms_use_suggestion",
+            "wms_suggested_location_2_id",
+            "wms_suggested_location_3_id",
+            "wms_suggested_capacity",
+            "wms_suggested_capacity_2",
+            "wms_suggested_capacity_3",
+            "action_wms_use_suggestion_2",
+            "action_wms_use_suggestion_3",
         ):
             self.assertIn(name, arch)
         # Une information qui n'interrompt pas l'opérateur : role="status".

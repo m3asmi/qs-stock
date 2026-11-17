@@ -876,6 +876,19 @@ class WmsOutboundRequest(models.Model):
             raise UserError(
                 _("Request %s has no servable line: nothing to prepare.", self.name)
             )
+        # Décision (b) du 17/11 : une variante sans référence interne ne sert
+        # pas (CDC v3 §12.1), même sur une ligne acceptée avant ; refus avant
+        # toute création, une fois pour la demande.
+        missing = lines.product_id._wms_missing_reference_for_use(self.company_id)
+        if missing:
+            raise UserError(
+                _(
+                    "Request %(name)s uses articles without an internal reference: "
+                    "%(products)s. Set their internal reference on the article first.",
+                    name=self.name,
+                    products=", ".join(missing.mapped("display_name")),
+                )
+            )
         # La préparation proposée précède toujours le picking : générer sans
         # proposition laisserait le coordinateur sans liste d'emplacements.
         self._propose_pallets()

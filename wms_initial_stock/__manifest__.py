@@ -4,7 +4,7 @@
     "name": "Initial Stock Import",
     "summary": "Reprise du stock à la mise en service : une ligne par palette, "
     "rangée à son emplacement avec sa date d'entrée réelle",
-    "version": "20.0.1.0.0",
+    "version": "20.0.1.1.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "AGPL-3",

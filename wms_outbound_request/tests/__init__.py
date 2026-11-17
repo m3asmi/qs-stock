@@ -20,3 +20,4 @@ from . import test_header_buttons
 from . import test_analysis_views
 from . import test_finance_header_buttons
 from . import test_import_pallet_imposed
+from . import test_product_reference_owner

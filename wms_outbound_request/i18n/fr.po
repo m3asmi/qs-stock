@@ -153,6 +153,22 @@ msgstr "le fichier désigne '%(file_client)s' alors que la demande appartient à
 #. module: wms_outbound_request
 #. odoo-python
 #: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid " article '%(product)s' belongs to another client than %(owner)s."
+msgstr "l'article '%(product)s' appartient à un autre client que %(owner)s."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid ""
+" article '%s' has no internal reference: set it on the article before using "
+"it."
+msgstr ""
+"l'article '%s' n'a pas de référence interne : saisissez-la sur sa fiche avant "
+"de l'utiliser."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
 msgid " unit '%(unit)s' cannot be resolved into cartons for '%(product)s'."
 msgstr "l'unité '%(unit)s' ne peut pas être convertie en cartons pour '%(product)s'."
 
@@ -793,6 +809,16 @@ msgstr ""
 #: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
 msgid "Request %s has no servable line: nothing to prepare."
 msgstr "La demande %s n'a aucune ligne exécutable : rien à préparer."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid ""
+"Request %(name)s uses articles without an internal reference: %(products)s. "
+"Set their internal reference on the article first."
+msgstr ""
+"La demande %(name)s utilise des articles sans référence interne : "
+"%(products)s. Saisissez d'abord leur référence interne sur leur fiche."
 
 #. module: wms_outbound_request
 #. odoo-python
@@ -1630,6 +1656,57 @@ msgid ""
 msgstr ""
 "%s : la nouvelle quantité est d'au moins un carton ; cochez Retirer pour "
 "sortir la ligne."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change_line.py:0
+msgid ""
+"Article %(product)s belongs to another client than %(owner)s: it cannot be "
+"added to this request."
+msgstr ""
+"L'article %(product)s appartient à un autre client que %(owner)s : il ne "
+"peut pas être ajouté à cette demande."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change_line.py:0
+msgid ""
+"Article %s has no internal reference: set it on the article before adding it"
+" to this request."
+msgstr ""
+"L'article %s n'a pas de référence interne : saisissez-la sur sa fiche avant "
+"de l'ajouter à cette demande."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"Article %s has no internal reference: set it on the article before the urgent"
+" change keeps it on this request."
+msgstr ""
+"L'article %s n'a pas de référence interne : saisissez-la sur sa fiche avant "
+"que la modification urgente ne le garde sur cette demande."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"Article %(product)s now belongs to another client than %(owner)s: the urgent "
+"change cannot keep it on this request."
+msgstr ""
+"L'article %(product)s appartient désormais à un autre client que %(owner)s : "
+"la modification urgente ne peut pas le garder sur cette demande."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/product_template.py:0
+msgid ""
+"Article %(product)s is used by outbound request %(document)s of another "
+"client: it cannot be given to %(owner)s while that request is open."
+msgstr ""
+"L'article %(product)s est utilisé par la demande de sortie %(document)s d'un "
+"autre client : il ne peut pas être attribué à %(owner)s tant que cette "
+"demande est ouverte."
 
 #. module: wms_outbound_request
 #. odoo-python

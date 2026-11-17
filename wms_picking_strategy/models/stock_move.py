@@ -20,10 +20,13 @@ réglage a deux limites documentées ici :
 Le mode ``fefo`` (défaut, INV-125) source donc son ordre directement sur la
 DLC de la palette plutôt que sur ``removal_strategy_id`` — sans jamais
 toucher ce champ ni le modèle ``product.removal``, qui restent l'unique
-autorité pour ``fifo``/``lifo``/``closest``. ``fifo`` reste un pur
-laisser-passer : Odoo trie par ``in_date`` nativement, y compris sans
-``product_expiry``, et c'est déjà l'ordre appliqué par défaut quand aucune
-stratégie n'est configurée (``stock.quant._get_removal_strategy``).
+autorité pour ``fifo``/``lifo``/``closest``. ``fifo`` suit l'ordre d'Odoo,
+par ``in_date``, y compris sans ``product_expiry`` : c'est l'ordre appliqué
+par défaut quand aucune stratégie n'est configurée
+(``stock.quant._get_removal_strategy``). Ce module ne fait que l'appliquer
+palette par palette, pour départager les palettes de même date d'entrée
+comme en FEFO (CDC v3 §7.1, décision du 17/11) ; une autre méthode de
+retrait configurée reste seule maîtresse de l'ordre.
 """
 
 import logging
@@ -37,6 +40,11 @@ from .security import with_server_guard
 from .stock_quant import RESERVE_PACKAGE_KEY, RESERVE_SCOPE_KEY
 
 _logger = logging.getLogger(__name__)
+
+
+def _fefo_key(pallet):
+    """Clé FEFO d'une palette : DLC croissante, absente en dernier."""
+    return (pallet.expiry_date is False, pallet.expiry_date or date.max)
 
 
 class StockMove(models.Model):
@@ -273,11 +281,25 @@ class StockMove(models.Model):
             self._wms_reserve_pallets(self._wms_open_pallet_candidates(), picking)
             return True
         if mode == "fefo":
-            self._wms_reserve_pallets(self._wms_fefo_pallet_candidates(), picking)
+            pallets = self._wms_fefo_pallet_candidates()
+            self._wms_reserve_pallets(self._wms_serve_order(pallets, _fefo_key), picking)
             return True
-        # "fifo" et "article" : aucune orientation. Odoo trie nativement par
-        # in_date (fifo, y compris comme défaut sans réglage) ; "article"
-        # laisse expressément la réservation libre sur la référence.
+        if mode == "fifo" and self._wms_native_fifo():
+            pallets, position, first_outside = self._wms_fifo_pallet_candidates()
+            self._wms_reserve_pallets(
+                self._wms_serve_order(
+                    pallets,
+                    lambda pallet: position(pallet)[0],
+                    position=position,
+                    stop_after=first_outside,
+                ),
+                picking,
+            )
+            # Rien à signaler : la réservation native qui suit sert déjà
+            # dans l'ordre FIFO.
+            return
+        # "article" (et "fifo" sous une autre méthode de retrait configurée) :
+        # aucune orientation ; la réservation native reste libre.
 
     # ------------------------------------------------------------------
     # Lot imposé
@@ -376,16 +398,178 @@ class StockMove(models.Model):
         l'alerte de TASK-073 la signale.
         """
         self.ensure_one()
-        domain = [
+        pallets = self.env["wms.pallet"].search(self._wms_stored_pallet_domain())
+        return pallets.sorted(key=_fefo_key)
+
+    def _wms_stored_pallet_domain(self):
+        """Palettes rangées de l'article et du client, servables d'ici."""
+        self.ensure_one()
+        return [
             ("product_id", "=", self.product_id.id),
             ("state", "=", "stored"),
             ("residual_carton_qty", ">", 0),
             ("owner_id.commercial_partner_id", "=", self._wms_expected_owner().id),
         ] + self._wms_quarantine_domain()
-        pallets = self.env["wms.pallet"].search(domain)
-        return pallets.sorted(
-            key=lambda pallet: (pallet.expiry_date is False, pallet.expiry_date or date.max)
+
+    # ------------------------------------------------------------------
+    # FIFO
+    # ------------------------------------------------------------------
+    def _wms_native_fifo(self):
+        """Vrai quand la méthode de retrait d'Odoo pour l'article à cet
+        emplacement est ``fifo`` (le défaut sans réglage) : une autre
+        méthode configurée garde seule l'ordre (en-tête du module)."""
+        self.ensure_one()
+        method = self.env["stock.quant"]._get_removal_strategy(
+            self.product_id, self.location_id
         )
+        return method == "fifo"
+
+    def _wms_fifo_pallet_candidates(self):
+        """Palettes candidates dans l'ordre FIFO d'Odoo, leur place dans cet
+        ordre, et celle du premier stock disponible hors de ces palettes.
+
+        L'ordre est celui de la réservation native (``in_date ASC, id`` des
+        quants, ``stock.quant._get_removal_strategy_order``), lu par palette
+        sur ses quants disponibles à l'emplacement du mouvement : la place
+        d'une palette est ``(in_date, id)`` de son premier quant, sa clé la
+        date d'entrée ; à date égale, l'ordre d'aujourd'hui est celui du plus
+        petit id de quant. Le stock disponible hors de ces palettes (sans
+        colis, palette non rangée) n'est pas candidat : la place de son
+        premier quant (``None`` sans un tel stock) borne l'orientation, la
+        réservation native le servant d'abord quand il la précède.
+        """
+        self.ensure_one()
+        pallets = self.env["wms.pallet"].search(self._wms_stored_pallet_domain())
+        pallet_by_package = {
+            pallet.package_id.id: pallet.id for pallet in pallets if pallet.package_id
+        }
+        uom = self.product_id.uom_id
+        firsts = {}
+        first_outside = None
+        quants = self.env["stock.quant"]._gather(
+            self.product_id, self.location_id, lot_id=self.restrict_lot_id or None
+        )
+        for quant in quants:
+            if uom.compare(quant.quantity - quant.reserved_quantity, 0) <= 0:
+                continue
+            first = (quant.in_date, quant.id)
+            pallet_id = pallet_by_package.get(quant.package_id.id)
+            if pallet_id is None:
+                if first_outside is None or first < first_outside:
+                    first_outside = first
+                continue
+            if pallet_id not in firsts or first < firsts[pallet_id]:
+                firsts[pallet_id] = first
+        candidates = pallets.filtered(lambda pallet: pallet.id in firsts).sorted(
+            key=lambda pallet: firsts[pallet.id]
+        )
+        return candidates, lambda pallet: firsts[pallet.id], first_outside
+
+    # ------------------------------------------------------------------
+    # FEFO et FIFO : à clé égale, l'entamée d'abord, puis la palette entière
+    # que le besoin couvre (CDC v3 §7.1, décision du 17/11 au soir)
+    # ------------------------------------------------------------------
+    def _wms_serve_order(self, pallets, key, position=None, stop_after=None):
+        """Les palettes à servir, une à une, selon le besoin restant.
+
+        ``pallets`` est trié par la clé de la stratégie (``key`` : DLC en
+        FEFO, date d'entrée en FIFO), qui reste la première : une palette
+        d'une clé plus lointaine n'est jamais servie avant. Parmi les
+        palettes de la clé de tête, ``_wms_next_tied_pallet`` choisit. Le
+        besoin est relu sur le mouvement avant chaque palette, la boucle de
+        ``_wms_reserve_pallets`` ayant réservé la précédente ; il est ramené
+        de l'unité du mouvement à celle de l'article, celle des palettes.
+
+        ``stop_after`` (FIFO) est la place ``(clé, id)``, dans l'ordre
+        d'aujourd'hui, du premier stock hors palette, ``position`` celle d'une
+        palette : rien n'est orienté à une clé plus lointaine que la sienne ;
+        à clé égale, seule une palette que la règle préfère (entamée, ou
+        entière que le besoin couvre) passe devant lui, une palette choisie
+        par défaut garde sa place d'aujourd'hui.
+        """
+        self.ensure_one()
+        uom = self.product_id.uom_id
+        # Une seule mesure de « palette entière » par candidate : ce mouvement
+        # ne réserve que sur les palettes déjà servies, la disponibilité des
+        # autres ne bouge pas d'un tour à l'autre.
+        whole = {}
+        remaining = pallets
+        while remaining:
+            need = self.uom_id._compute_quantity(
+                self.product_uom_qty - self.quantity, uom, round=False
+            )
+            if uom.compare(need, 0) <= 0:
+                return
+            head = key(remaining[0])
+            if stop_after is not None and head > stop_after[0]:
+                return
+            tied = remaining.browse([p.id for p in remaining if key(p) == head])
+            pallet, preferred = self._wms_next_tied_pallet(tied, need, whole)
+            if stop_after is not None and not preferred and position(pallet) > stop_after:
+                return
+            remaining -= pallet
+            yield pallet
+
+    def _wms_next_tied_pallet(self, tied, need, whole):
+        """Parmi des palettes de même clé, dans l'ordre d'aujourd'hui : la
+        première entamée (``is_open``), pour la finir ; sinon la première
+        palette entière dont le besoin ``need`` (unité de l'article) couvre
+        toute la quantité ; sinon la première. Rend la palette, avec ``True``
+        quand la règle l'a préférée (entamée ou entière) et ``False`` pour la
+        première par défaut. ``whole`` garde la mesure de
+        ``_wms_whole_pallet_qty``, par id de palette."""
+        self.ensure_one()
+        opened = tied.filtered("is_open")
+        if opened:
+            return opened[0], True
+        uom = self.product_id.uom_id
+        for pallet in tied:
+            if pallet.id not in whole:
+                whole[pallet.id] = self._wms_whole_pallet_qty(pallet)
+            quantity = whole[pallet.id]
+            if quantity and uom.compare(need, quantity) >= 0:
+                return pallet, True
+        return tied[0], False
+
+    def _wms_whole_pallet_qty(self, pallet):
+        """Quantité d'une palette entière, dans l'unité de l'article ; 0 sinon.
+
+        Entière : jamais entamée (``open_since``, posé à la première entame
+        et jamais réécrit, INV-008, reste vide), à sa pleine capacité
+        (``full_pallet_equivalent``), son colis porte toute sa quantité reçue
+        (``carton_qty`` ; un carton vaut une unité de l'article, comme
+        ``wms.pallet._wms_physical_residual``), et tout ce stock est à
+        l'emplacement du mouvement et disponible : aucune part n'en est
+        ailleurs ni réservée par un autre mouvement. Une palette entamée puis remontée à
+        sa capacité ne compte donc pas. Le colis est compté en entier, tous
+        propriétaires, articles, lots et emplacements confondus : un colis
+        mélangé (un autre article, des cartons d'un autre propriétaire) ou
+        réparti sur plusieurs emplacements n'est jamais entier.
+        """
+        self.ensure_one()
+        if pallet.open_since or not pallet.full_pallet_equivalent:
+            return 0.0
+        uom = self.product_id.uom_id
+        # Contenu physique du colis, où qu'il soit : sans le filtre de
+        # propriétaire que pose la portée client (``_gather`` y écarte les
+        # quants d'un propriétaire en conflit) ni ceux d'article et
+        # d'emplacement de ``_gather`` ; lecture seule en ``sudo``, qui ne
+        # décide que « pas entière », jamais une réservation. La disponibilité
+        # lue ci-dessous à l'emplacement du mouvement doit couvrir ce tout.
+        quants = (
+            self.env["stock.quant"]
+            .sudo()
+            .search([("package_id", "=", pallet.package_id.id)])
+        )
+        if quants.product_id != self.product_id:
+            return 0.0
+        on_hand = sum(quants.mapped("quantity"))
+        if uom.compare(on_hand, pallet.carton_qty) != 0:
+            return 0.0
+        available = self._get_available_quantity(
+            self.location_id, package_id=pallet.package_id, strict=False
+        )
+        return on_hand if uom.compare(available, on_hand) >= 0 else 0.0
 
     # ------------------------------------------------------------------
     # Mécanique commune

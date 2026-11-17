@@ -235,6 +235,462 @@ class TestWmsPickingStrategy(TransactionCase):
         )
 
     # ------------------------------------------------------------------
+    # CDC v3 §7.1 — à clé égale, l'entamée d'abord, puis la palette entière
+    # que le besoin couvre (décision de Rachid du 17/11 au soir)
+    # ------------------------------------------------------------------
+    def _opened_and_full_pallets(self, name, opened_expiry, full_expiry):
+        """Une palette entamée (52 sur 72), puis une palette pleine de 72.
+
+        La pleine est créée en second : son nom, plus grand, la place devant
+        l'entamée dans l'ordre d'aujourd'hui (``wms.pallet`` trié par nom
+        décroissant). Le quant de l'entamée, daté plus tôt, est celui que la
+        sortie interne native (FIFO) entame.
+        """
+        product = self._product(name)
+        opened_package = self._package_with_quant(
+            product, 72, name="PACK-%s-OPEN" % name
+        )
+        opened_package.quant_ids.write({"in_date": "2020-01-01 00:00:00"})
+        opened_pallet = self._pallet(
+            product, opened_package, 72, expiry_date=opened_expiry
+        )
+        full_package = self._package_with_quant(product, 72, name="PACK-%s-FULL" % name)
+        full_pallet = self._pallet(product, full_package, 72, expiry_date=full_expiry)
+        self._open_pallet_via_internal_transfer(product, 20)
+        (opened_pallet | full_pallet).invalidate_recordset()
+        self.assertTrue(opened_pallet.is_open)
+        self.assertEqual(opened_pallet.residual_carton_qty, 52)
+        self.assertFalse(full_pallet.is_open)
+        self.assertEqual(full_pallet.residual_carton_qty, 72)
+        return product, opened_pallet, full_pallet
+
+    def _opened_pallet(self, product, quantity, residual, expiry=None, in_date=None):
+        """Une palette de ``quantity`` entamée par une vraie sortie interne
+        jusqu'à ``residual`` : son quant, daté du 01/01/2019 (ou ``in_date``),
+        est le plus ancien du stock, celui que la sortie native entame."""
+        package = self._package_with_quant(
+            product, quantity, name="PACK-%s-OPEN-%s" % (product.id, residual)
+        )
+        package.quant_ids.write({"in_date": in_date or "2019-01-01 00:00:00"})
+        pallet = self._pallet(product, package, quantity, expiry_date=expiry)
+        self._open_pallet_via_internal_transfer(product, quantity - residual)
+        pallet.invalidate_recordset()
+        self.assertTrue(pallet.is_open)
+        self.assertEqual(pallet.residual_carton_qty, residual)
+        return pallet
+
+    def _whole_pallet(self, product, quantity, expiry=None):
+        package = self._package_with_quant(
+            product, quantity, name="PACK-%s-WHOLE-%s" % (product.id, quantity)
+        )
+        return self._pallet(product, package, quantity, expiry_date=expiry)
+
+    def _reserved_by_package(self, picking):
+        reserved = {}
+        for line in picking.move_ids.move_line_ids:
+            reserved[line.package_id] = reserved.get(line.package_id, 0) + line.quantity
+        return reserved
+
+    def test_fefo_same_expiry_opened_pallet_is_finished_first(self):
+        """La pleine passe devant l'entamée dans l'ordre d'aujourd'hui ; à
+        DLC égale, l'entamée est servie d'abord, pour la finir."""
+        product, opened_pallet, _full_pallet = self._opened_and_full_pallets(
+            "Article FEFO Entamee Dabord", date(2026, 12, 15), date(2026, 12, 15)
+        )
+
+        picking = self._outbound_picking(product, 30)
+
+        self.assertEqual(
+            self._reserved_by_package(picking), {opened_pallet.package_id: 30}
+        )
+
+    def test_fefo_same_expiry_opened_pallet_first_even_when_demand_covers_whole(self):
+        """Une demande d'une palette entière ne passe pas l'entamée : elle est
+        finie (52), le reste (20) vient de la pleine, que 20 ne couvre pas."""
+        product, opened_pallet, full_pallet = self._opened_and_full_pallets(
+            "Article FEFO Entamee Puis Pleine", date(2026, 12, 15), date(2026, 12, 15)
+        )
+
+        picking = self._outbound_picking(product, 72)
+
+        self.assertEqual(picking.move_ids.state, "assigned")
+        self.assertEqual(
+            self._reserved_by_package(picking),
+            {opened_pallet.package_id: 52, full_pallet.package_id: 20},
+        )
+
+    def test_fefo_opened_then_whole_pallet_the_demand_covers(self):
+        """L'exemple de la décision : entamée 15, entières 72 puis 40 dans
+        l'ordre d'aujourd'hui, même DLC, demande 55 : 15 de l'entamée et la
+        palette de 40 entière ; la 72 reste intacte."""
+        product = self._product("Article FEFO Exemple 55")
+        expiry = date(2026, 12, 15)
+        opened = self._opened_pallet(product, 72, 15, expiry=expiry)
+        whole_40 = self._whole_pallet(product, 40, expiry=expiry)
+        whole_72 = self._whole_pallet(product, 72, expiry=expiry)
+        self.assertEqual(
+            self._fefo_candidates(product),
+            [whole_72, whole_40, opened],
+            "ordre d'aujourd'hui : 72, 40, puis l'entamée",
+        )
+
+        picking = self._outbound_picking(product, 55)
+
+        self.assertEqual(picking.move_ids.state, "assigned")
+        self.assertEqual(
+            self._reserved_by_package(picking),
+            {opened.package_id: 15, whole_40.package_id: 40},
+        )
+
+    def _fefo_candidates(self, product):
+        """L'ordre d'aujourd'hui des candidates FEFO, lu sur un mouvement
+        en mémoire, comme la proposition d'une demande de sortie."""
+        picking = self.env["stock.picking"].new(
+            {"owner_id": self.owner.id, "partner_id": self.owner.id}
+        )
+        move = self.env["stock.move"].new(
+            {
+                "product_id": product.id,
+                "picking_id": picking,
+                "location_id": self.stock.id,
+            }
+        )
+        return list(move._wms_fefo_pallet_candidates())
+
+    def test_fefo_opened_pallets_keep_todays_order(self):
+        """Deux entamées, même DLC : l'ordre d'aujourd'hui reste entre elles,
+        même quand le besoin couvre en entier la seconde (10)."""
+        product = self._product("Article FEFO Deux Entamees")
+        expiry = date(2026, 12, 15)
+        small = self._opened_pallet(
+            product, 20, 10, expiry=expiry, in_date="2019-06-01 00:00:00"
+        )
+        large = self._opened_pallet(product, 40, 30, expiry=expiry)
+        self.assertEqual(self._fefo_candidates(product), [large, small])
+
+        picking = self._outbound_picking(product, 10)
+
+        self.assertEqual(self._reserved_by_package(picking), {large.package_id: 10})
+
+    def test_fefo_no_whole_pallet_fits_keeps_todays_order(self):
+        """Entamée finie (15), il reste 5 : aucune entière n'est couverte, la
+        première dans l'ordre d'aujourd'hui (72) est servie."""
+        product = self._product("Article FEFO Aucune Couverte")
+        expiry = date(2026, 12, 15)
+        opened = self._opened_pallet(product, 72, 15, expiry=expiry)
+        self._whole_pallet(product, 40, expiry=expiry)
+        whole_72 = self._whole_pallet(product, 72, expiry=expiry)
+
+        picking = self._outbound_picking(product, 20)
+
+        self.assertEqual(
+            self._reserved_by_package(picking),
+            {opened.package_id: 15, whole_72.package_id: 5},
+        )
+
+    def test_fefo_pallet_holding_less_than_received_is_not_whole(self):
+        """Une palette dont le colis porte moins que sa quantité reçue
+        (``carton_qty``) n'est pas entière, même jamais entamée et notée
+        pleine : couverte ou non, elle reste à sa place d'aujourd'hui."""
+        product = self._product("Article FEFO Colis Court")
+        expiry = date(2026, 12, 15)
+        whole_40 = self._whole_pallet(product, 40, expiry=expiry)
+        short_package = self._package_with_quant(product, 30, name="PACK-SHORT-30")
+        short_pallet = self._pallet(product, short_package, 72, expiry_date=expiry)
+        short_pallet.invalidate_recordset()
+        self.assertTrue(short_pallet.full_pallet_equivalent)
+        self.assertFalse(short_pallet.open_since)
+
+        picking = self._outbound_picking(product, 40)
+
+        self.assertEqual(
+            self._reserved_by_package(picking),
+            {whole_40.package_id: 40},
+            "la palette courte (30 sur 72) n'est pas une entière que 40 couvre",
+        )
+
+    def _mixed_pallet_and_larger_whole(self, product, extra_vals):
+        """Une palette de 72 dont le colis porte en plus le quant
+        ``extra_vals`` (10 cartons d'un autre propriétaire, ou d'un autre
+        article), puis une palette entière de 100, créée en second, donc
+        première dans l'ordre d'aujourd'hui ; même DLC."""
+        expiry = date(2026, 12, 15)
+        mixed = self._whole_pallet(product, 72, expiry=expiry)
+        self.env["stock.quant"].create(
+            dict(
+                {"location_id": self.stock.id, "package_id": mixed.package_id.id},
+                **extra_vals,
+            )
+        )
+        larger = self._whole_pallet(product, 100, expiry=expiry)
+        mixed.invalidate_recordset()
+        self.assertTrue(mixed.full_pallet_equivalent)
+        self.assertFalse(mixed.open_since)
+        return mixed, larger
+
+    def test_fefo_package_with_other_owner_cartons_is_not_whole(self):
+        """Le colis porte 72 cartons du client et 10 d'un autre propriétaire :
+        son contenu physique (82) n'est pas la quantité reçue (72), la palette
+        n'est pas entière ; la demande de 72 suit l'ordre d'aujourd'hui."""
+        product = self._product("Article FEFO Colis Autre Proprio")
+        mixed, larger = self._mixed_pallet_and_larger_whole(
+            product,
+            {"product_id": product.id, "quantity": 10, "owner_id": self.other_owner.id},
+        )
+
+        picking = self._outbound_picking(product, 72)
+
+        reserved = self._reserved_by_package(picking)
+        self.assertEqual(
+            reserved,
+            {larger.package_id: 72},
+            "le colis mélangé (72 du client + 10 d'un autre) n'est pas entier",
+        )
+        self.assertNotIn(mixed.package_id, reserved)
+
+    def test_fefo_package_with_another_product_is_not_whole(self):
+        """Le colis porte 72 de l'article et 10 d'un autre article : un colis
+        mélangé n'est jamais une palette entière."""
+        product = self._product("Article FEFO Colis Deux Articles")
+        intruder = self._product("Article FEFO Intrus")
+        mixed, larger = self._mixed_pallet_and_larger_whole(
+            product,
+            {"product_id": intruder.id, "quantity": 10, "owner_id": self.owner.id},
+        )
+
+        picking = self._outbound_picking(product, 72)
+
+        reserved = self._reserved_by_package(picking)
+        self.assertEqual(
+            reserved, {larger.package_id: 72}, "le colis de deux articles n'est pas entier"
+        )
+        self.assertNotIn(mixed.package_id, reserved)
+
+    def test_fefo_package_with_cartons_at_another_location_is_not_whole(self):
+        """Le colis porte 72 cartons à la source et 10 ailleurs, hors de la
+        source : il en porte 82 en tout, pas sa quantité reçue (72) ; la
+        palette n'est pas entière."""
+        product = self._product("Article FEFO Colis Ailleurs")
+        elsewhere = self.env["stock.location"].create(
+            {
+                "name": "Hors source TASK-578",
+                "usage": "internal",
+                "location_id": self.stock.location_id.id,
+            }
+        )
+        self.assertFalse(elsewhere._child_of(self.stock))
+        mixed, larger = self._mixed_pallet_and_larger_whole(
+            product,
+            {
+                "product_id": product.id,
+                "quantity": 10,
+                "owner_id": self.owner.id,
+                "location_id": elsewhere.id,
+            },
+        )
+
+        picking = self._outbound_picking(product, 72)
+
+        reserved = self._reserved_by_package(picking)
+        self.assertEqual(
+            reserved,
+            {larger.package_id: 72},
+            "le colis de 72 à la source et 10 ailleurs n'est pas entier",
+        )
+        self.assertNotIn(mixed.package_id, reserved)
+
+    def test_fefo_whole_pallet_covered_by_demand_goes_before_larger_one(self):
+        """Même DLC, deux palettes entières : la 72, première dans l'ordre
+        d'aujourd'hui, dépasse la demande de 40 ; la 40, que la demande
+        couvre, est servie entière et la 72 reste intacte."""
+        product = self._product("Article FEFO Deux Pleines")
+        expiry = date(2026, 12, 15)
+        small_pallet = self._whole_pallet(product, 40, expiry=expiry)
+        self._whole_pallet(product, 72, expiry=expiry)
+
+        picking = self._outbound_picking(product, 40)
+
+        self.assertEqual(
+            self._reserved_by_package(picking), {small_pallet.package_id: 40}
+        )
+
+    def test_fefo_full_pallet_partly_reserved_elsewhere_is_not_whole(self):
+        """Une palette pleine dont une part est réservée par un autre bon
+        n'est pas entière pour ce mouvement : couverte par le besoin, elle
+        ne passe pas devant la première dans l'ordre d'aujourd'hui."""
+        product = self._product("Article FEFO Pleine Reservee")
+        expiry = date(2026, 12, 15)
+        partly = self._whole_pallet(product, 40, expiry=expiry)
+        whole_72 = self._whole_pallet(product, 72, expiry=expiry)
+        other = self._outbound_picking(
+            product, 30, mode="palette_precise", pallet=partly
+        )
+        self.assertEqual(self._reserved_by_package(other), {partly.package_id: 30})
+
+        picking = self._outbound_picking(product, 40)
+
+        self.assertEqual(
+            self._reserved_by_package(picking), {whole_72.package_id: 40}
+        )
+
+    def test_fefo_refilled_pallet_is_not_a_never_opened_pallet(self):
+        """Une palette entamée puis remise à sa capacité a été entamée
+        (``open_since``, jamais réécrit) : ni entamée à finir ni entière."""
+        product, refilled_pallet, full_pallet = self._opened_and_full_pallets(
+            "Article FEFO Remontee", date(2026, 12, 15), date(2026, 12, 15)
+        )
+        refill = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.internal_picking_type.id,
+                "location_id": self.other_internal_loc.id,
+                "location_dest_id": self.stock.id,
+            }
+        )
+        self.env["stock.move"].create(
+            {
+                "picking_id": refill.id,
+                "product_id": product.id,
+                "uom_id": product.uom_id.id,
+                "product_uom_qty": 20,
+                "location_id": self.other_internal_loc.id,
+                "location_dest_id": self.stock.id,
+            }
+        )
+        refill.action_confirm()
+        refill.action_assign()
+        refill.move_ids.move_line_ids.write(
+            {"result_package_id": refilled_pallet.package_id.id}
+        )
+        refill.button_validate()
+        refilled_pallet.invalidate_recordset()
+        self.assertEqual(refilled_pallet.residual_carton_qty, 72)
+        self.assertFalse(refilled_pallet.is_open)
+        self.assertTrue(refilled_pallet.open_since)
+        self.assertEqual(self._fefo_candidates(product), [full_pallet, refilled_pallet])
+
+        picking = self._outbound_picking(product, 72)
+
+        self.assertEqual(
+            self._reserved_by_package(picking),
+            {full_pallet.package_id: 72},
+            "la palette jamais entamée, couverte, est servie ; la remontée reste",
+        )
+
+    def test_fefo_nearer_expiry_wins_over_opened_and_full_pallets(self):
+        """DLC différentes : la plus proche reste la première clé, que la
+        palette soit entamée ou entière."""
+        for name, opened_expiry, full_expiry, expected in (
+            ("Entamee Proche", date(2026, 12, 15), date(2027, 1, 20), "opened"),
+            ("Pleine Proche", date(2027, 1, 20), date(2026, 12, 15), "full"),
+        ):
+            with self.subTest(name=name):
+                product, opened_pallet, full_pallet = self._opened_and_full_pallets(
+                    "Article FEFO DLC %s" % name, opened_expiry, full_expiry
+                )
+
+                picking = self._outbound_picking(product, 30)
+
+                pallet = opened_pallet if expected == "opened" else full_pallet
+                self.assertEqual(
+                    self._reserved_by_package(picking), {pallet.package_id: 30}
+                )
+
+    # FIFO : la même règle, à date d'entrée égale
+    def _set_in_date(self, pallets, in_date):
+        pallets.package_id.quant_ids.write({"in_date": in_date})
+
+    def _loose_quants(self, product):
+        return self.env["stock.quant"].search(
+            [("product_id", "=", product.id), ("package_id", "=", False)]
+        )
+
+    def test_fifo_same_in_date_opened_then_whole_pallet_the_demand_covers(self):
+        """L'exemple de la décision en FIFO : même date d'entrée, l'ordre
+        d'aujourd'hui (celui d'Odoo, ``in_date, id``) sert la 72, puis la 40,
+        puis l'entamée ; la règle sert l'entamée (15) et la 40 entière."""
+        product = self._product("Article FIFO Exemple 55")
+        whole_72 = self._whole_pallet(product, 72)
+        whole_40 = self._whole_pallet(product, 40)
+        opened = self._opened_pallet(product, 72, 15)
+        self._set_in_date(whole_72 | whole_40 | opened, "2024-01-01 00:00:00")
+        self._loose_quants(product).write({"in_date": "2025-01-01 00:00:00"})
+
+        picking = self._outbound_picking(product, 55, mode="fifo")
+
+        self.assertEqual(picking.move_ids.state, "assigned")
+        self.assertEqual(
+            self._reserved_by_package(picking),
+            {opened.package_id: 15, whole_40.package_id: 40},
+        )
+        self.assertFalse(picking.wms_native_topup)
+
+    def test_fifo_older_in_date_wins_over_opened_pallet(self):
+        product = self._product("Article FIFO Plus Ancienne")
+        whole_72 = self._whole_pallet(product, 72)
+        opened = self._opened_pallet(product, 72, 15)
+        self._set_in_date(whole_72, "2023-01-01 00:00:00")
+        self._set_in_date(opened, "2024-01-01 00:00:00")
+        self._loose_quants(product).write({"in_date": "2025-01-01 00:00:00"})
+
+        picking = self._outbound_picking(product, 30, mode="fifo")
+
+        self.assertEqual(
+            self._reserved_by_package(picking), {whole_72.package_id: 30}
+        )
+
+    def test_fifo_older_stock_outside_pallets_is_served_first(self):
+        """Le stock hors palette candidate plus ancien (ici, les cartons sortis
+        du colis de l'entamée, datés de 2019) passe d'abord : l'ordre FIFO
+        prime, la réservation native le sert."""
+        product = self._product("Article FIFO Vrac Ancien")
+        opened = self._opened_pallet(product, 72, 15)
+        self._set_in_date(opened, "2024-01-01 00:00:00")
+        loose = self._loose_quants(product)
+        self.assertEqual(sum(loose.mapped("quantity")), 57)
+
+        picking = self._outbound_picking(product, 10, mode="fifo")
+
+        self.assertEqual(self._reserved_by_package(picking), {self.env["stock.package"]: 10})
+        self.assertFalse(picking.wms_native_topup)
+
+    def _loose_then_whole_pallet_same_in_date(self, name, pallet_qty):
+        """Un quant hors palette (40), créé d'abord, donc d'id plus petit,
+        puis une palette entière de ``pallet_qty`` ; même date d'entrée :
+        l'ordre d'Odoo (``in_date, id``) sert le stock hors palette d'abord."""
+        product = self._product(name)
+        self._loose_quant(product, 40)
+        loose = self._loose_quants(product)
+        pallet = self._whole_pallet(product, pallet_qty)
+        self.assertLess(loose.id, pallet.package_id.quant_ids.id)
+        (loose | pallet.package_id.quant_ids).write({"in_date": "2024-01-01 00:00:00"})
+        return product, pallet
+
+    def test_fifo_same_in_date_earlier_loose_stock_is_served_first(self):
+        """À date d'entrée égale, ni entamée ni palette entière que le besoin
+        couvre : l'ordre d'aujourd'hui sert le quant hors palette d'id plus
+        petit, la palette (choisie par défaut) ne passe pas devant."""
+        product, pallet = self._loose_then_whole_pallet_same_in_date(
+            "Article FIFO Vrac Meme Date", 72
+        )
+
+        picking = self._outbound_picking(product, 30, mode="fifo")
+
+        reserved = self._reserved_by_package(picking)
+        self.assertEqual(reserved, {self.env["stock.package"]: 30})
+        self.assertNotIn(pallet.package_id, reserved)
+
+    def test_fifo_same_in_date_whole_pallet_the_demand_covers_goes_first(self):
+        """Même cas, mais le besoin (40) couvre la palette entière de 40 : à
+        date d'entrée égale, la règle la sert avant le stock hors palette."""
+        product, pallet = self._loose_then_whole_pallet_same_in_date(
+            "Article FIFO Vrac Meme Date Entiere", 40
+        )
+
+        picking = self._outbound_picking(product, 40, mode="fifo")
+
+        self.assertEqual(self._reserved_by_package(picking), {pallet.package_id: 40})
+
+    # ------------------------------------------------------------------
     # FLOW-087 / UAT-09 — Le lot imposé prime sur FEFO
     # ------------------------------------------------------------------
     def test_lot_impose_overrides_fefo(self):

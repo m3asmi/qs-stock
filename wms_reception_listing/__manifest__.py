@@ -1,7 +1,7 @@
 {
     "name": "Reception Listing",
     "summary": "Import du Listing client et rapport d'import",
-    "version": "20.0.2.4.0",
+    "version": "20.0.2.4.1",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "AGPL-3",
@@ -9,9 +9,9 @@
         "stock",
         "wms_pallet",
         "report_xlsx",
-        # Les étiquettes des palettes s'impriment à la confirmation du listing
-        # (décision du 8 octobre 2026) : la réception dépend de l'étiquette,
-        # jamais l'inverse.
+        # Les étiquettes des palettes s'impriment depuis le listing, à la
+        # demande (décision du 17 novembre 2026) : la réception dépend de
+        # l'étiquette, jamais l'inverse.
         "wms_package_label",
     ],
     "data": [

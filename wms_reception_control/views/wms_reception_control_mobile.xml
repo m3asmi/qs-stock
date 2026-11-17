@@ -33,7 +33,7 @@
                         <field name="gap_pallet_qty" string="Écart"/>
                     </group>
                     <field name="line_ids" mode="list,form"
-                           readonly="state == 'validated'">
+                           readonly="state == 'validated' or lines_locked">
                         <!-- Quatre colonnes toujours visibles sur mobile
                              (Palette, Cartons, DLC, Statut) — Article, Lot et
                              Emplacement restent accessibles via le sélecteur de

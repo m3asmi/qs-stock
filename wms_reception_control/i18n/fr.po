@@ -657,6 +657,7 @@ msgstr "Réceptionniste"
 
 #. module: wms_reception_control
 #: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__name
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__product_default_code
 msgid "Reference"
 msgstr "Référence"
 
@@ -1364,3 +1365,146 @@ msgstr "Sur une fiche de contrôle"
 #: model:ir.model.fields,field_description:wms_reception_control.field_wms_pallet__wms_package_locked
 msgid "Package Locked"
 msgstr "Colis verrouillé"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__control_date
+msgid "Control Date"
+msgstr "Date du contrôle"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__temperature
+msgid "Temperature (°C)"
+msgstr "Température (°C)"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control_line__temperature
+msgid "Temperature measured on the pallet."
+msgstr "Température relevée sur la palette."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__quality_status
+msgid "Quality Status"
+msgstr "Statut qualité"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control_line__quality_status
+msgid "Any status other than Compliant requires an observation and a line With reserve or Non-compliant."
+msgstr "Tout statut autre que Conforme exige une observation et une ligne Avec réserve ou Non conforme."
+
+#. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__wms_reception_control_line__quality_status__conform
+msgid "Compliant"
+msgstr "Conforme"
+
+#. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__wms_reception_control_line__quality_status__damaged_packaging
+msgid "Damaged packaging"
+msgstr "Emballage endommagé"
+
+#. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__wms_reception_control_line__quality_status__out_of_temperature
+msgid "Out of temperature"
+msgstr "Hors température"
+
+#. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__wms_reception_control_line__quality_status__other
+msgid "Other (see observation)"
+msgstr "Autre (voir observation)"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__preparation_status
+msgid "Preparation Status"
+msgstr "Statut de préparation"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control_line__preparation_status
+msgid "Compliant: the pallet is wrapped and stable. To redo requires an observation."
+msgstr "Conforme : la palette est filmée et stable. À refaire exige une observation."
+
+#. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__wms_reception_control_line__preparation_status__conform
+msgid "Pallet compliant"
+msgstr "Palette conforme"
+
+#. module: wms_reception_control
+#: model:ir.model.fields.selection,name:wms_reception_control.selection__wms_reception_control_line__preparation_status__to_redo
+msgid "To redo (wrapping, strapping, stacking)"
+msgstr "À refaire (filmage, cerclage, gerbage)"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__control_validated_by
+msgid "Control Validated By"
+msgstr "Contrôle validé par"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__control_validated_date
+msgid "Control Validated On"
+msgstr "Contrôle validé le"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control__lines_locked
+msgid "Lines Locked"
+msgstr "Lignes figées"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control__lines_locked
+msgid "The control is validated and the current user is not a stock manager: the lines are read-only."
+msgstr "Le contrôle est validé et l'utilisateur n'est pas responsable de stock : les lignes sont en lecture seule."
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_form
+msgid "Validate Control"
+msgstr "Valider le contrôle"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_form
+msgid "Reopen Control"
+msgstr "Rouvrir le contrôle"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "A line whose quality status is not Compliant, or whose pallet is to redo, must carry an observation."
+msgstr "Une ligne dont le statut qualité n'est pas conforme, ou dont la palette est à refaire, doit porter une observation."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control_line.py:0
+msgid "A line whose quality status is not Compliant must be With reserve or Non-compliant."
+msgstr "Une ligne dont le statut qualité n'est pas conforme doit être « Avec réserve » ou « Non conforme »."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "The control validation is server-managed."
+msgstr "La validation du contrôle est gérée par le serveur."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "The control of %(sheet)s is already validated."
+msgstr "Le contrôle de %(sheet)s est déjà validé."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "The control cannot be validated while a line is to complete: %(pallets)s"
+msgstr "Le contrôle ne peut pas être validé tant qu'une ligne est à compléter : %(pallets)s"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "Only a stock manager can reopen a validated control."
+msgstr "Seul un responsable de stock peut rouvrir un contrôle validé."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "The reception of %(sheet)s is done: its control can no longer change."
+msgstr "La réception de %(sheet)s est faite : son contrôle ne peut plus changer."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "The control of this reception is validated: only a stock manager can change its lines."
+msgstr "Le contrôle de cette réception est validé : seul un responsable de stock peut en modifier les lignes."

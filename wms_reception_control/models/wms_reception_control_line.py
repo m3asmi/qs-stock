@@ -186,6 +186,51 @@ class WmsReceptionControlLine(models.Model):
         "(compatibilité chambre contrôlée).",
     )
     observation = fields.Text(string="Observation")
+    # Tableau papier du contrôle à quai (tâche 69, point 3, 17 novembre 2026) :
+    # une ligne par palette avec la référence de l'article, la date du
+    # contrôle, la température relevée, les statuts qualité et préparation.
+    product_default_code = fields.Char(
+        related="product_id.default_code",
+        string="Reference",
+    )
+    # Sans valeur pour les lignes d'avant ce champ : la migration crée la
+    # colonne vide, la valeur par défaut ne sert qu'aux lignes nouvelles.
+    control_date = fields.Date(
+        string="Control Date",
+        default=fields.Date.context_today,
+        copy=False,
+    )
+    # Une température non relevée s'écrit 0 (Float sans vide) : pas de somme.
+    temperature = fields.Float(
+        string="Temperature (°C)",
+        digits=(16, 1),
+        aggregator=None,
+        help="Temperature measured on the pallet.",
+    )
+    quality_status = fields.Selection(
+        selection=[
+            ("conform", "Compliant"),
+            ("damaged_packaging", "Damaged packaging"),
+            ("out_of_temperature", "Out of temperature"),
+            ("other", "Other (see observation)"),
+        ],
+        string="Quality Status",
+        default="conform",
+        required=True,
+        help="Any status other than Compliant requires an observation and a "
+        "line With reserve or Non-compliant.",
+    )
+    preparation_status = fields.Selection(
+        selection=[
+            ("conform", "Pallet compliant"),
+            ("to_redo", "To redo (wrapping, strapping, stacking)"),
+        ],
+        string="Preparation Status",
+        default="conform",
+        required=True,
+        help="Compliant: the pallet is wrapped and stable. To redo requires "
+        "an observation.",
+    )
     missing_lot = fields.Boolean(
         string="Lot à compléter",
         compute="_compute_missing_data",
@@ -256,6 +301,36 @@ class WmsReceptionControlLine(models.Model):
                     _(
                         "Une ligne avec réserve ou non conforme doit porter "
                         "une observation."
+                    )
+                )
+
+    @api.constrains("quality_status", "preparation_status", "observation")
+    def _check_quality_observation(self):
+        """Même règle que la réserve : un constat qualité ou une palette à
+        refaire se motive par une observation."""
+        for line in self:
+            if (
+                line.quality_status != "conform"
+                or line.preparation_status == "to_redo"
+            ) and not (line.observation or "").strip():
+                raise ValidationError(
+                    _(
+                        "A line whose quality status is not Compliant, or "
+                        "whose pallet is to redo, must carry an observation."
+                    )
+                )
+
+    @api.constrains("quality_status", "line_status")
+    def _check_quality_status(self):
+        for line in self:
+            if line.quality_status != "conform" and line.line_status not in (
+                "with_reserve",
+                "non_conform",
+            ):
+                raise ValidationError(
+                    _(
+                        "A line whose quality status is not Compliant must be "
+                        "With reserve or Non-compliant."
                     )
                 )
 
@@ -417,6 +492,17 @@ class WmsReceptionControlLine(models.Model):
                     {"quantity": line.carton_qty}
                 )
 
+    @api.onchange("quality_status")
+    def _onchange_quality_status(self):
+        """Un constat qualité propose « Avec réserve » ; « Non conforme »
+        reste au choix de l'opérateur."""
+        for line in self:
+            if line.quality_status != "conform" and line.line_status in (
+                "conform",
+                "to_complete",
+            ):
+                line.line_status = "with_reserve"
+
     @api.onchange("pallet_id")
     def _onchange_pallet_id(self):
         """Dériver l'article de la palette choisie.
@@ -523,6 +609,7 @@ class WmsReceptionControlLine(models.Model):
             raise AccessError(
                 _("Lines cannot be added to a validated reception control.")
             )
+        controls._check_lines_editable()
         lines = super().create(vals_list)
         lines.pallet_id._wms_ensure_package()
         self.browse(
@@ -567,6 +654,7 @@ class WmsReceptionControlLine(models.Model):
             raise AccessError(
                 _("Lines of a validated reception control cannot be altered.")
             )
+        (old_controls | destination)._check_lines_editable()
         if "pending_lot_id" in vals:
             raise AccessError(_("The pending lot identity is server-managed."))
         if "pallet_lot_key" in vals:
@@ -655,6 +743,7 @@ class WmsReceptionControlLine(models.Model):
             raise AccessError(
                 _("Lines of a validated reception control cannot be deleted.")
             )
+        self.control_id._check_lines_editable()
         controls = self.control_id
         pallets = self.pallet_id
         controls._invalidate_tier_approvals()

@@ -28,6 +28,7 @@
                         <field name="declared_value"/>
                         <field name="dimension_name"/>
                         <field name="weight"/>
+                        <field name="unit_price_kg"/>
                         <field name="production_date"/>
                     </group>
                 </group>

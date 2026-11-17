@@ -10,7 +10,7 @@ import zipfile
 from xml.etree.ElementTree import ParseError
 
 from odoo import _, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 
 from ..models.limits import check_file_size, get_max_bytes
 from ..models.security import SERVER_GUARD, SERVER_GUARD_CONTEXT_KEY
@@ -107,6 +107,11 @@ _HEADER_ALIASES = {
     "weight": {
         "poids", "weight", "poids (kg)", "weight (kg)",
     },
+    # Poids et prix renseignés, la valeur déclarée en découle (tâche MKZ 69).
+    "unit_price_kg": {
+        "prix unitaire", "prix unitaire (kg)", "pu/kg", "p.u./kg",
+        "unit price", "unit price (kg)", "price per kg",
+    },
     "production_date": {
         "date de production", "production date", "production", "fab",
         "date de fabrication", "date fab",
@@ -119,7 +124,9 @@ _REASON_DUPLICATE = "duplicate:"
 _REASON_UNKNOWN_PRODUCT = "unknown_product:"
 _REASON_INCONSISTENT = "inconsistent:"
 _INVALID_NUMERIC = object()
-_NUMERIC_FIELDS = ("quantity", "cartons_per_pallet", "declared_value", "weight")
+_NUMERIC_FIELDS = (
+    "quantity", "cartons_per_pallet", "declared_value", "weight", "unit_price_kg",
+)
 
 
 class WmsReceptionListingImport(models.TransientModel):
@@ -553,6 +560,7 @@ class WmsReceptionListingImport(models.TransientModel):
             "declared_value": _cell("declared_value", 0.0),
             "dimension_name": _cell("dimension_name"),
             "weight": _cell("weight", 0.0),
+            "unit_price_kg": _cell("unit_price_kg", 0.0),
             "production_date": _cell("production_date"),
         }
         numeric_defaults = {
@@ -560,10 +568,31 @@ class WmsReceptionListingImport(models.TransientModel):
             "cartons_per_pallet": 0,
             "declared_value": 0.0,
             "weight": 0.0,
+            "unit_price_kg": 0.0,
         }
         invalid_numeric_fields = [
             field for field in numeric_defaults if parsed[field] is _INVALID_NUMERIC
         ]
+        # Un prix qui ne s'arrondit pas à sa précision (1e307), quel que soit
+        # le poids, ou deux nombres finis dont le produit, la valeur déclarée,
+        # ne l'est plus, ou ne s'arrondit plus à la devise : le prix est
+        # refusé comme une valeur non numérique.
+        Line = self.env["wms.reception.listing.line"]
+        currency = self.company_id.currency_id or self.env.company.currency_id
+        if "unit_price_kg" not in invalid_numeric_fields:
+            try:
+                Line._wms_check_unit_price_roundable(parsed["unit_price_kg"])
+                if "weight" not in invalid_numeric_fields:
+                    Line._wms_declared_value_from_price(
+                        parsed["weight"], parsed["unit_price_kg"], currency
+                    )
+            except ValidationError:
+                invalid_numeric_fields.append("unit_price_kg")
+        # De même, une valeur déclarée qui ne s'arrondit pas à la devise (1e308).
+        if "declared_value" not in invalid_numeric_fields and not Line._wms_is_roundable(
+            parsed["declared_value"], currency=currency
+        ):
+            invalid_numeric_fields.append("declared_value")
         for field in invalid_numeric_fields:
             parsed[field] = numeric_defaults[field]
         # Une valeur négative met la ligne en quarantaine. La ligne rejetée
@@ -615,7 +644,7 @@ class WmsReceptionListingImport(models.TransientModel):
                 return math.floor(number) if math.isfinite(number) else _INVALID_NUMERIC
             except (TypeError, ValueError, OverflowError):
                 return _INVALID_NUMERIC
-        if field in ("declared_value", "weight"):
+        if field in ("declared_value", "weight", "unit_price_kg"):
             try:
                 number = float(value)
                 return number if math.isfinite(number) else _INVALID_NUMERIC
@@ -785,6 +814,7 @@ class WmsReceptionListingImport(models.TransientModel):
             "declared_value": parsed["declared_value"],
             "dimension_name": parsed["dimension_name"],
             "weight": parsed["weight"],
+            "unit_price_kg": parsed["unit_price_kg"],
             "production_date": parsed["production_date"],
             "state": "valid",
             "missing_dlc": missing_dlc,
@@ -812,6 +842,7 @@ class WmsReceptionListingImport(models.TransientModel):
                     "declared_value": parsed["declared_value"],
                     "dimension_name": parsed["dimension_name"],
                     "weight": parsed["weight"],
+                    "unit_price_kg": parsed["unit_price_kg"],
                     "production_date": parsed["production_date"],
                 }
             )

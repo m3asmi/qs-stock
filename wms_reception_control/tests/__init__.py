@@ -23,3 +23,4 @@ from . import test_pallet_scan  # noqa: F401
 from . import test_pack_pallets_pin  # noqa: F401
 from . import test_unannounced_pallet_label  # noqa: F401
 from . import test_control_sheet_table  # noqa: F401
+from . import test_listing_unit_price  # noqa: F401

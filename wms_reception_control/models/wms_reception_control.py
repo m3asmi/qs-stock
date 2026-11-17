@@ -525,6 +525,8 @@ class WmsReceptionControl(models.Model):
                             expiries.pop() if len(expiries) == 1 else False
                         ),
                         "weight": sum(lines.mapped("weight")),
+                        # Le prix au kilo que le listing annonce, même sans poids.
+                        "unit_price_kg": listing._wms_announced_unit_price(lines),
                     }
                 )
             )
@@ -565,6 +567,9 @@ class WmsReceptionControl(models.Model):
                         "lot_id": allocation.lot_id.id,
                         "expiry_date": allocation.expiry_date,
                         "weight": sum(announcing.mapped("weight")),
+                        "unit_price_kg": self.env[
+                            "wms.reception.listing"
+                        ]._wms_announced_unit_price(announcing),
                     }
                 )
             )

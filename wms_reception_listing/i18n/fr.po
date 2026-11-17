@@ -210,6 +210,11 @@ msgid "Declared Value"
 msgstr "Valeur déclarée"
 
 #. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__declared_value_entered
+msgid "Declared Value (file or typed)"
+msgstr "Valeur déclarée (fichier ou saisie)"
+
+#. module: wms_reception_listing
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__product_name
 #: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__product_name
 msgid "Designation"
@@ -923,6 +928,12 @@ msgid "Weight (kg)"
 msgstr "Poids (kg)"
 
 #. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__unit_price_kg
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__unit_price_kg
+msgid "Unit Price (kg)"
+msgstr "Prix unitaire (kg)"
+
+#. module: wms_reception_listing
 #. odoo-python
 #: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
 msgid "XLSX support requires the 'openpyxl' Python package."
@@ -1022,6 +1033,24 @@ msgstr "valeur numérique invalide pour : %s."
 #: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
 msgid "value cannot be negative for: %s."
 msgstr "valeur négative interdite pour : %s."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "The weight times the unit price per kg is too large to be a declared value."
+msgstr "Le poids multiplié par le prix unitaire au kilo est trop grand pour une valeur déclarée."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "The unit price per kg is too large."
+msgstr "Le prix unitaire au kilo est trop grand."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "The declared value is too large."
+msgstr "La valeur déclarée est trop grande."
 
 #. module: wms_reception_listing
 #. odoo-python

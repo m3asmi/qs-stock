@@ -105,7 +105,7 @@
                                     <field name="lot_id" context="{'default_product_id': product_id}" domain="[('product_id', '=', product_id)]" string="Lot"/>
                                     <field name="expiry_date" string="DLC"/>
                                     <field name="weight" string="Poids (kg)" optional="hide" sum="Poids total (kg)"/>
-                                    <field name="unit_price_kg" string="PU/kg" optional="hide"/>
+                                    <field name="unit_price_kg" string="PU/kg" optional="show" readonly="1" force_save="1"/>
                                     <field name="suggested_location_id" string="Emplacement suggéré" optional="hide"/>
                                     <field name="validated_location_id" string="Emplacement validé"/>
                                     <field name="missing_lot" string="Lot à compléter" readonly="1" optional="hide"/>
@@ -140,7 +140,7 @@
                                             <field name="lot_id" context="{'default_product_id': product_id}" domain="[('product_id', '=', product_id)]"/>
                                             <field name="expiry_date"/>
                                             <field name="weight"/>
-                                            <field name="unit_price_kg"/>
+                                            <field name="unit_price_kg" readonly="1" force_save="1"/>
                                             <field name="line_status" widget="badges_selection"/>
                                             <div colspan="2" class="text-warning small" role="status"
                                                  invisible="line_status != 'to_complete'">
@@ -309,7 +309,7 @@
                                     <field name="lot_id" context="{'default_product_id': product_id}" domain="[('product_id', '=', product_id)]"/>
                                     <field name="expiry_date"/>
                                     <field name="weight"/>
-                                    <field name="unit_price_kg"/>
+                                    <field name="unit_price_kg" readonly="1" force_save="1"/>
                                     <field name="line_status" widget="badges_selection"/>
                                     <div colspan="2" class="text-warning small" role="status"
                                          invisible="line_status != 'to_complete'">

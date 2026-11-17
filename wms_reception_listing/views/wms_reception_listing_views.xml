@@ -170,6 +170,8 @@
                                     <field name="pallet_ref"/>
                                     <field name="lot_name"/>
                                     <field name="expiry_date"/>
+                                    <field name="weight" optional="show"/>
+                                    <field name="unit_price_kg" optional="show"/>
                                     <field name="declared_value" sum="Total declared value"/>
                                     <field name="state" column_invisible="1"/>
                                 </list>
@@ -183,7 +185,10 @@
                                         <field name="pallet_ref" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
                                         <field name="lot_name" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
                                         <field name="expiry_date" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
-                                        <field name="declared_value" readonly="state not in ('valid', 'rejected') or parent.state != 'analyzed'"/>
+                                        <field name="weight" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="unit_price_kg" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="declared_value" readonly="state not in ('valid', 'rejected') or parent.state != 'analyzed' or (weight &gt; 0 and unit_price_kg &gt; 0)"/>
+                                        <field name="declared_value_entered" invisible="1"/>
                                     </group>
                                 </form>
                             </field>
@@ -204,6 +209,8 @@
                                     <field name="pallet_ref"/>
                                     <field name="lot_name"/>
                                     <field name="expiry_date"/>
+                                    <field name="weight" optional="show"/>
+                                    <field name="unit_price_kg" optional="show"/>
                                     <field name="declared_value" sum="Total declared value"/>
                                     <field name="missing_dlc" string="DLC ?" optional="hide"/>
                                     <field name="missing_lot" string="Lot ?" optional="hide"/>
@@ -221,7 +228,10 @@
                                         <field name="pallet_ref" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
                                         <field name="lot_name" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
                                         <field name="expiry_date" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
-                                        <field name="declared_value" readonly="state not in ('valid', 'rejected') or parent.state != 'analyzed'"/>
+                                        <field name="weight" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="unit_price_kg" readonly="state != 'rejected' or parent.state != 'analyzed'"/>
+                                        <field name="declared_value" readonly="state not in ('valid', 'rejected') or parent.state != 'analyzed' or (weight &gt; 0 and unit_price_kg &gt; 0)"/>
+                                        <field name="declared_value_entered" invisible="1"/>
                                     </group>
                                 </form>
                             </field>
@@ -253,6 +263,8 @@
                 <field name="pallet_ref"/>
                 <field name="lot_name"/>
                 <field name="expiry_date"/>
+                <field name="weight" optional="show"/>
+                <field name="unit_price_kg" optional="show"/>
                 <field name="declared_value" sum="Total declared value"/>
                 <field name="pallet_id" optional="hide"/>
                 <field name="rejection_message"/>
@@ -280,7 +292,10 @@
                         <field name="pallet_ref" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
                         <field name="lot_name" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
                         <field name="expiry_date" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
-                        <field name="declared_value" readonly="state not in ('valid', 'rejected') or listing_state != 'analyzed'"/>
+                        <field name="weight" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
+                        <field name="unit_price_kg" readonly="state != 'rejected' or listing_state != 'analyzed'"/>
+                        <field name="declared_value" readonly="state not in ('valid', 'rejected') or listing_state != 'analyzed' or (weight &gt; 0 and unit_price_kg &gt; 0)"/>
+                        <field name="declared_value_entered" invisible="1"/>
                         <field name="pallet_id" readonly="1"/>
                     </group>
                 </sheet>

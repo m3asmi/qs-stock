@@ -1145,7 +1145,7 @@ class StockPicking(models.Model):
             return request
         if (
             self._wms_backorders_without_asking()
-            and request.picking_id in self._wms_backorder_ancestors()
+            and request.picking_id in self._wms_backorder_parents()
         ):
             # Le reliquat d'une sortie 3PL se compare au reste de la demande
             # (CDC v3 §7.2, décision du 17/11). Une copie du bon, ou le
@@ -1524,7 +1524,7 @@ class StockPicking(models.Model):
             todo = todo.backorder_ids - chain
         return chain
 
-    def _wms_backorder_ancestors(self):
+    def _wms_backorder_parents(self):
         """Les bons dont celui-ci est le reliquat, de proche en proche."""
         self.ensure_one()
         ancestors = self.env["stock.picking"]
@@ -1599,7 +1599,7 @@ class StockPicking(models.Model):
         origin = lines[:1].request_id.picking_id
         if origin == self:
             return owed
-        chain = list(reversed(self._wms_backorder_ancestors()))
+        chain = list(reversed(self._wms_backorder_parents()))
         if origin in chain:
             chain = chain[chain.index(origin) :]
         for picking in chain:

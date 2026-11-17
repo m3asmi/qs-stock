@@ -77,6 +77,8 @@ class TestCancelReset(OutboundRequestCase):
         self.assertEqual(request.picking_id, new_picking)
 
     def test_cancelling_a_backorder_leaves_the_request(self):
+        # Hors société 3PL, le reliquat passe encore par l'assistant d'Odoo.
+        self.env.company.wms_3pl = False
         request, picking = self._generated_request()
         picking.action_assign()
         picking.move_ids.picked = True

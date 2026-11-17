@@ -8,7 +8,7 @@ from lxml import etree
 
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
-from odoo.tests import Form, new_test_user, tagged
+from odoo.tests import new_test_user, tagged
 from odoo.tools.safe_eval import safe_eval
 
 from odoo.addons.wms_outbound_request.tests.common import OutboundRequestCase
@@ -175,11 +175,9 @@ class TestExitControl(OutboundRequestCase):
         picking = self._prepared(qty=6)
         picking.with_user(self.controller).action_wms_exit_control()
         self.assertFalse(picking.copy().wms_exit_control_datetime)
-        # Validate, then the backorder wizard: neither voids the control.
-        action = picking.with_user(self.picker).button_validate()
-        Form(self.env[action["res_model"]].with_user(self.picker).with_context(
-            **action["context"]
-        )).save().process()
+        # Validate: the rest goes to the backorder without the wizard (CDC v3
+        # §7.2), and the validation does not void the control.
+        picking.with_user(self.picker).button_validate()
         self.assertEqual(picking.state, "done")
         backorder = picking.backorder_ids
         self.assertTrue(backorder)

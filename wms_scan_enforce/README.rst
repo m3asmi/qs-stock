@@ -20,6 +20,30 @@ bon ; sinon (aucun écart, ou tous corrigés ou acceptés), le bon reste affich�
 avec « Aucun écart à traiter entre la demande … et le chargement de … »
 (recette client du 29 octobre 2026).
 
+Sur une sortie d'une société 3PL, la demande non préparée part au reliquat à la
+validation, sans assistant (``wms_outbound_request``) : ce manque n'est pas un
+écart, ni de quantité ni de palettes, et une ligne dont rien n'est chargé
+attend entière au reliquat. Un chargement qui diffère de la préparation reste
+un écart : plus que la demande, un autre lot, une autre DLC, une autre
+palette. Un manque abandonné (type « Jamais de reliquat », « Pas de
+reliquat ») reste un écart de quantité (CDC v3 §7.2, décision du client du
+17 novembre 2026 ; ``tests/test_outbound_auto_backorder.py``).
+
+Le reliquat d'une telle sortie se compare lui aussi, aux mêmes règles, au reste
+de la demande : pour chaque ligne, la quantité demandée moins ce que les bons
+précédents de la chaîne des reliquats ont livré, rien pour une ligne dont un bon
+précédent a abandonné le reste (« Pas de reliquat ») ou dont il n'avait plus de
+mouvement ; son propre manque part à son tour au reliquat. Un mouvement du
+reliquat ne revient qu'à une ligne qui lui doit encore ; une ligne qui lui doit
+encore sans mouvement manque au chargement. Ce qui part au reliquat se compte
+ligne par ligne : le reliquat d'une ligne ne couvre jamais le manque accepté
+d'une autre ligne du même article.
+Une palette au-delà de la proposition de la ligne y reste un écart ; une
+palette de moins ne l'est pas quand le reliquat charge tout le reste dû ou
+qu'un nouveau reliquat reprend son manque, elle l'est quand ce manque est
+abandonné. Une copie du bon, ou un reliquat hors société 3PL, n'est pas comparé
+(décision du 17 novembre 2026).
+
 Sur une sortie armée d'une société 3PL, le bouton « + N » d'une carte de
 mouvement en attente ne compte que les lignes de la palette de l'écran : s'il
 n'a rien à compter (pas de palette lue, palette déjà comptée), il refuse et ne

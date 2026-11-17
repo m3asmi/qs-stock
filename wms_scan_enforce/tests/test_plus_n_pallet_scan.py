@@ -13,7 +13,7 @@ from datetime import date
 
 from odoo.exceptions import UserError
 from odoo.fields import Command
-from odoo.tests import Form, tagged
+from odoo.tests import tagged
 
 from odoo.addons.wms_outbound_request.tests.common import OutboundRequestCase
 
@@ -165,11 +165,9 @@ class TestPlusNPalletScan(OutboundRequestCase):
         self.assertEqual(scanned.package_id, package_p)
         self.assertEqual(sum(scanned.mapped("qty_picked")), 40)
         self.assertEqual(self._counted(picking)[package_q], (False, 0))
-        # Validée, la sortie laisse Q en reliquat : sa palette reste en rayon
-        res = picking.button_validate()
-        Form(
-            self.env[res["res_model"]].with_context(**res["context"])
-        ).save().process()
+        # Validée, la sortie laisse Q en reliquat, sans assistant (CDC v3 §7.2) :
+        # sa palette reste en rayon
+        picking.button_validate()
         self.assertEqual(picking.state, "done")
         self.assertNotIn(self.shelf, package_p.quant_ids.location_id)
         self.assertEqual(package_q.quant_ids.location_id, self.shelf)

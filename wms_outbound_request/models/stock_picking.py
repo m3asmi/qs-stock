@@ -233,6 +233,20 @@ class StockPicking(models.Model):
             )
         return backorder
 
+    def _check_backorder(self):
+        """CDC v3 §7.2, décision du client du 17/11 : sur une sortie 3PL, la
+        demande non préparée part au reliquat à la validation, sans
+        l'assistant « Créer un reliquat ? ». Le réglage « Jamais » du type
+        annule toujours le reste (``button_validate`` du cœur)."""
+        return super()._check_backorder().filtered(
+            lambda picking: not picking._wms_backorders_without_asking()
+        )
+
+    def _wms_backorders_without_asking(self):
+        """La sortie d'une société logistique 3PL reporte son reste d'elle-même."""
+        self.ensure_one()
+        return self.picking_type_code == "outgoing" and self.company_id.wms_3pl
+
     def action_cancel(self):
         """Annuler le bon d'une demande la remet en brouillon (11 octobre 2026)."""
         result = super().action_cancel()

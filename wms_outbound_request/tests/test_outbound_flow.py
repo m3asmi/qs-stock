@@ -210,13 +210,14 @@ class TestOutboundFlow(OutboundRequestCase):
         C'est ce lien, posé sur CHAQUE picking émis pour la demande, que le
         contrôle au chargement (``wms_scan_enforce``) doit pouvoir
         retrouver, y compris sur un reliquat.
+
+        Hors société 3PL, Odoo pose encore la question : la sortie 3PL, qui
+        reporte d'elle-même, est prouvée par
+        ``test_3pl_partial_delivery_backorders_without_asking``.
         """
+        self.env.company.wms_3pl = False
         request = self._shared_request(quantity=10)
-        picking = request.action_generate_picking()
-        picking.action_assign()
-        picking.move_ids.picked = True
-        # Préparation partielle : 6 sur les 10 demandés -> reliquat.
-        picking.move_ids.quantity = 6
+        picking = self._partial_picking(request)
         res_dict = picking.button_validate()
         backorder_wizard = Form(
             self.env["stock.backorder.confirmation"].with_context(
@@ -241,6 +242,49 @@ class TestOutboundFlow(OutboundRequestCase):
             [("wms_outbound_request_id", "=", request.id)]
         )
         self.assertEqual(pickings_of_the_request, picking | backorder)
+
+    def _partial_picking(self, request):
+        picking = request.action_generate_picking()
+        picking.action_assign()
+        picking.move_ids.picked = True
+        # Préparation partielle : 6 sur les 10 demandés -> reliquat.
+        picking.move_ids.quantity = 6
+        return picking
+
+    def test_3pl_partial_delivery_backorders_without_asking(self):
+        """CDC v3 §7.2, décision du client du 17/11 : sur une sortie 3PL, la
+        demande non préparée part au reliquat à la validation, sans
+        l'assistant « Créer un reliquat ? ». Le reliquat garde la demande et
+        le propriétaire, et reste une sortie du même type."""
+        self.env.company.wms_3pl = True
+        request = self._shared_request(quantity=10)
+        picking = self._partial_picking(request)
+        self.assertEqual(picking.picking_type_id.create_backorder, "ask")
+        result = picking.button_validate()
+        self.assertNotEqual(
+            isinstance(result, dict) and result.get("res_model"),
+            "stock.backorder.confirmation",
+        )
+        self.assertEqual(picking.state, "done")
+        backorder = picking.backorder_ids
+        self.assertEqual(len(backorder), 1, "Odoo aurait dû générer un reliquat")
+        self.assertEqual(backorder.wms_outbound_request_id, request)
+        self.assertTrue(backorder.owner_id)
+        self.assertEqual(backorder.owner_id, request.owner_id)
+        self.assertEqual(backorder.picking_type_id, picking.picking_type_id)
+        self.assertEqual(backorder.move_ids.product_uom_qty, 4)
+        self.assertEqual(sum(picking.move_ids.mapped("quantity")), 6)
+
+    def test_3pl_partial_delivery_keeps_a_no_backorder_type(self):
+        """Un type de sortie réglé « Jamais de reliquat » le reste : la
+        validation annule le reste, comme dans Odoo."""
+        self.env.company.wms_3pl = True
+        request = self._shared_request(quantity=10)
+        picking = self._partial_picking(request)
+        picking.picking_type_id.create_backorder = "never"
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertFalse(picking.backorder_ids)
 
     def test_the_link_cannot_be_rewritten(self):
         request = self._shared_request()

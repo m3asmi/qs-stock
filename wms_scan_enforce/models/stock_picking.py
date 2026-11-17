@@ -1141,10 +1141,17 @@ class StockPicking(models.Model):
         request = self.wms_outbound_request_id
         if not request or request.state == "cancel":
             return self.env["wms.outbound.request"]
-        if request.picking_id != self:
-            # Reliquat, duplicata : voir la docstring du module.
-            return self.env["wms.outbound.request"]
-        return request
+        if request.picking_id == self:
+            return request
+        if (
+            self._wms_backorders_without_asking()
+            and request.picking_id in self._wms_backorder_ancestors()
+        ):
+            # Le reliquat d'une sortie 3PL se compare au reste de la demande
+            # (CDC v3 §7.2, décision du 17/11). Une copie du bon, ou le
+            # reliquat hors 3PL, reste hors contrôle.
+            return request
+        return self.env["wms.outbound.request"]
 
     def _wms_preparation_started(self):
         """Une palette scannée, même depuis retirée : le chargement a commencé.
@@ -1223,13 +1230,20 @@ class StockPicking(models.Model):
             return []
         found = []
         matched = self.env["stock.move"]
-        for line in request.line_ids.filtered(
-            lambda line: line.state == "accepted" and line.quantity > 0
-        ):
-            move = line.move_id if line.move_id in self.move_ids else False
-            if move:
-                matched |= move
-            found.extend(self._wms_compare_line(line, move))
+        lines = self._wms_request_lines(request)
+        owed = None if request.picking_id == self else self._wms_lines_owed(lines)
+        for line, moves in self._wms_line_moves(lines, owed=owed).items():
+            matched |= moves
+            if (
+                owed is not None
+                and not moves
+                and line.product_id.uom_id.is_zero(owed[line])
+            ):
+                # Un reliquat ne doit rien d'une ligne livrée ou dont le reste
+                # a été abandonné ; une ligne qui lui doit encore et qu'aucun
+                # mouvement ne sert manque au chargement.
+                continue
+            found.extend(self._wms_compare_line(line, moves))
         # Un mouvement qu'aucune ligne de la demande ne réclame : de la
         # marchandise que le client n'a pas demandée s'apprête à sortir.
         for move in self.move_ids - matched:
@@ -1248,28 +1262,49 @@ class StockPicking(models.Model):
             )
         return found
 
-    def _wms_compare_line(self, line, move):
-        """Les six dimensions du contrôle, pour une ligne de la demande."""
+    def _wms_compare_line(self, line, moves):
+        """Les six dimensions du contrôle, pour une ligne de la demande et ses
+        mouvements sur ce bon. Sur un reliquat, la ligne ne demande que ce que
+        les bons précédents n'ont pas livré (``_wms_line_owed``)."""
         self.ensure_one()
-        if not move or move.state == "cancel":
+        requested_qty = self._wms_line_owed(line)
+        live = moves.filtered(lambda move: move.state != "cancel")
+        if not live:
+            # Sortie validée : le mouvement entier attend au reliquat.
+            if self.state == "done" and (
+                line.product_id.uom_id.compare(
+                    self._wms_backordered_qty(line, moves, 0.0), requested_qty
+                )
+                >= 0
+            ):
+                return []
             # La ligne demandée n'est pas chargée du tout.
             return [
                 self._wms_gap_vals(
                     "quantity",
-                    requested=self._wms_fmt_qty(line.quantity),
+                    requested=self._wms_fmt_qty(requested_qty),
                     loaded="0",
                     line=line,
                     product=line.product_id,
                 )
             ]
+        move = live[:1]
         found = []
         # Seules les lignes que la validation fait sortir sont chargées : une
         # ligne réservée que personne n'a prise disparaît à la validation
         # (``_wms_leaving_lines``).
-        move_lines = move.move_line_ids & self._wms_leaving_lines()
+        move_lines = live.move_line_ids & self._wms_leaving_lines()
         uom = move.product_id.uom_id
         loaded_qty = sum(move_line._wms_loaded_qty() for move_line in move_lines)
         pallet_by_package = self._wms_pallet_by_package(move_lines)
+        # CDC v3 §7.2 : le manque que le reliquat reprend n'est pas un écart.
+        backordered = uom.compare(loaded_qty, requested_qty) < 0 and (
+            uom.compare(
+                self._wms_backordered_qty(line, live, loaded_qty),
+                requested_qty - loaded_qty,
+            )
+            >= 0
+        )
 
         # 1. Article.
         if move.product_id != line.product_id:
@@ -1283,13 +1318,16 @@ class StockPicking(models.Model):
                     product=line.product_id,
                 )
             )
+        # Rien de chargé : la ligne entière attend au reliquat.
+        if backordered and uom.is_zero(loaded_qty):
+            return found
 
-        # 2. Quantité — demandé contre chargé.
-        if uom.compare(loaded_qty, line.quantity):
+        # 2. Quantité — demandé contre chargé, hors manque reporté.
+        if uom.compare(loaded_qty, requested_qty) and not backordered:
             found.append(
                 self._wms_gap_vals(
                     "quantity",
-                    requested=self._wms_fmt_qty(line.quantity),
+                    requested=self._wms_fmt_qty(requested_qty),
                     loaded=self._wms_fmt_qty(loaded_qty),
                     line=line,
                     move=move,
@@ -1358,14 +1396,26 @@ class StockPicking(models.Model):
                 )
             )
 
-        # 6. Palettes.
+        # 6. Palettes. La proposition vaut pour la ligne entière : moins de
+        # palettes que proposé n'est pas un écart quand un reliquat reprend le
+        # manque, ni sur un reliquat qui charge tout le reste dû. Un reliquat
+        # court dont le manque n'est pas reporté garde l'écart de palettes.
+        fewer_allowed = backordered or (
+            line.request_id.picking_id != self
+            and uom.compare(loaded_qty, requested_qty) >= 0
+        )
         found.extend(
-            self._wms_compare_pallets(line, move, move_lines, pallet_by_package)
+            self._wms_compare_pallets(
+                line, move, move_lines, pallet_by_package, fewer_allowed=fewer_allowed
+            )
         )
         return found
 
-    def _wms_compare_pallets(self, line, move, move_lines, pallet_by_package):
-        """La palette nommée par le client, sinon le compte de palettes."""
+    def _wms_compare_pallets(
+        self, line, move, move_lines, pallet_by_package, fewer_allowed=False
+    ):
+        """La palette nommée par le client, sinon le compte de palettes : moins
+        de palettes que proposé n'en est pas un écart quand ``fewer_allowed``."""
         self.ensure_one()
         # Dédoublonné : deux lignes de mouvement peuvent sortir du même colis
         # (deux lots d'une même palette). Les compter deux fois ferait
@@ -1422,7 +1472,11 @@ class StockPicking(models.Model):
             return []
         requested_count = len(line.proposed_pallet_ids)
         loaded_count = len(loaded_pallets)
-        if requested_count and requested_count != loaded_count:
+        if (
+            requested_count
+            and requested_count != loaded_count
+            and not (fewer_allowed and loaded_count < requested_count)
+        ):
             return [
                 self._wms_gap_vals(
                     "pallet",
@@ -1438,6 +1492,198 @@ class StockPicking(models.Model):
     # ------------------------------------------------------------------
     # Lectures élémentaires
     # ------------------------------------------------------------------
+    def _wms_backordered_qty(self, line, moves, loaded_qty):
+        """Ce que le reliquat de cette sortie 3PL reprend de la ligne de la
+        demande, dans l'unité de l'article : le reste de ses mouvements que la
+        validation reportera, ou, la sortie validée, le reste de la ligne
+        parti au reliquat. Zéro quand le reste est abandonné : type
+        « Jamais », « Pas de reliquat » d'Odoo ou de l'écran de scan."""
+        self.ensure_one()
+        if not self._wms_backorders_without_asking():
+            return 0.0
+        if self.state == "done":
+            return self._wms_line_rest(line) if self._wms_rest_backordered(line) else 0.0
+        backorder_mode = self.picking_type_id.create_backorder
+        not_to_backorder = self.env.context.get("picking_ids_not_to_backorder") or []
+        if (
+            backorder_mode == "never"
+            or self.env.context.get("cancel_backorder")
+            or (self.id in not_to_backorder and backorder_mode != "always")
+            or "skip_backorder" in moves.mapped("barcode_backorder_action")
+        ):
+            return 0.0
+        return sum(moves.mapped("product_qty")) - loaded_qty
+
+    def _wms_backorder_chain(self):
+        """Les reliquats de cette sortie, et ceux de ses reliquats."""
+        self.ensure_one()
+        chain = self.env["stock.picking"]
+        todo = self.backorder_ids
+        while todo:
+            chain |= todo
+            todo = todo.backorder_ids - chain
+        return chain
+
+    def _wms_backorder_ancestors(self):
+        """Les bons dont celui-ci est le reliquat, de proche en proche."""
+        self.ensure_one()
+        ancestors = self.env["stock.picking"]
+        parent = self.backorder_id
+        while parent and parent != self and parent not in ancestors:
+            ancestors |= parent
+            parent = parent.backorder_id
+        return ancestors
+
+    def _wms_request_lines(self, request):
+        """Les lignes de la demande que le chargement doit servir."""
+        return request.line_ids.filtered(
+            lambda line: line.state == "accepted" and line.quantity > 0
+        )
+
+    def _wms_line_moves(self, lines, owed=None):
+        """Ligne de la demande → ses mouvements sur ce bon, tous états.
+
+        Sur le bon d'origine, le mouvement que la demande a généré, seul.
+        Sur un reliquat, Odoo a reporté le reste sur un mouvement neuf sans
+        lien vers l'ancien (``stock.move._split``) : il garde l'article, le
+        lot et la palette imposés de la ligne, qui le rattachent à elle.
+        Seule une ligne qui doit encore à ce bon (``owed``, sinon
+        ``_wms_lines_owed``) reçoit un tel mouvement : celle dont le reste a
+        été abandonné ne doit plus rien. Chaque mouvement ne revient qu'à une
+        ligne.
+        """
+        self.ensure_one()
+        result = {line: self.env["stock.move"] for line in lines}
+        if lines[:1].request_id.picking_id == self:
+            for line in lines:
+                result[line] = line.move_id & self.move_ids
+            return result
+        if owed is None:
+            owed = self._wms_lines_owed(lines)
+        free = self.move_ids
+        for line in lines:
+            result[line] = line.move_id & free
+            free -= result[line]
+        for move in free:
+            owing = [
+                line
+                for line in lines
+                if line.product_id == move.product_id
+                and not line.product_id.uom_id.is_zero(owed[line])
+            ]
+            # Le lot ou la palette imposés levés sur le mouvement, l'article
+            # seul le rattache : l'écart de lot reste à la comparaison.
+            owner_line = next(
+                (
+                    line
+                    for line in owing
+                    if line.lot_id == move.restrict_lot_id
+                    and line.pallet_id == move.wms_restrict_pallet_id
+                ),
+                owing[0] if owing else None,
+            )
+            if owner_line:
+                result[owner_line] |= move
+        return result
+
+    def _wms_lines_owed(self, lines):
+        """Ligne de la demande → ce que ce bon en doit, dans l'unité de
+        l'article : la demande, moins ce que les bons précédents de la chaîne
+        des reliquats en ont livré ; rien quand l'un d'eux a abandonné le
+        reste de la ligne (« Pas de reliquat » de l'écran de scan), ni quand
+        la ligne n'y avait plus de mouvement et qu'aucun n'en est parti au
+        reliquat (``_wms_line_reaches``). La chaîne se parcourt une fois, de la
+        sortie d'origine à ce bon."""
+        self.ensure_one()
+        owed = {line: line.quantity for line in lines}
+        origin = lines[:1].request_id.picking_id
+        if origin == self:
+            return owed
+        chain = list(reversed(self._wms_backorder_ancestors()))
+        if origin in chain:
+            chain = chain[chain.index(origin) :]
+        for picking in chain:
+            moves = picking._wms_line_moves(lines, owed=dict(owed))
+            later_moves = picking._wms_backorder_chain().move_ids
+            for line in lines:
+                if "skip_backorder" in moves[line].mapped("barcode_backorder_action"):
+                    owed[line] = 0.0
+                    continue
+                if not moves[line].filtered(
+                    lambda move: move.state != "cancel"
+                ) and not self._wms_line_reaches(line, later_moves):
+                    # Le mouvement de la ligne retiré de ce bon : rien n'en
+                    # est parti au reliquat.
+                    owed[line] = 0.0
+                    continue
+                uom = line.product_id.uom_id
+                delivered = sum(
+                    move.uom_id._compute_quantity(move.quantity, uom)
+                    for move in moves[line]
+                    if move.state == "done"
+                )
+                owed[line] = max(owed[line] - delivered, 0.0)
+        return owed
+
+    @api.model
+    def _wms_line_reaches(self, line, moves):
+        """Un bon validé sans mouvement de la ligne : son mouvement entier est
+        parti au reliquat (Odoo y déplace le mouvement que personne n'a pris)
+        quand ``moves``, ceux des reliquats, le portent encore, ou un
+        mouvement du même article, lot et palette imposés."""
+        return bool(line.move_id & moves) or any(
+            move.product_id == line.product_id
+            and move.restrict_lot_id == line.lot_id
+            and move.wms_restrict_pallet_id == line.pallet_id
+            for move in moves
+        )
+
+    def _wms_line_owed(self, line):
+        """Ce que ce bon doit de la ligne (``_wms_lines_owed``)."""
+        self.ensure_one()
+        if line.request_id.picking_id == self:
+            return line.quantity
+        return self._wms_lines_owed(self._wms_request_lines(line.request_id))[line]
+
+    def _wms_line_rest(self, line):
+        """Sortie validée : ce que la validation a retiré de la ligne. Odoo
+        réduit la demande du mouvement à ce qui est sorti et reporte le reste
+        sur un mouvement neuf (``stock.move._split``) ; un mouvement que
+        personne n'a pris part entier."""
+        self.ensure_one()
+        lines = self._wms_request_lines(line.request_id)
+        kept = self._wms_line_moves(lines)[line].filtered(
+            lambda move: move.state != "cancel"
+        )
+        return max(self._wms_line_owed(line) - sum(kept.mapped("product_qty")), 0.0)
+
+    def _wms_rest_backordered(self, line):
+        """Sortie validée : le reste de la ligne attend sur un reliquat.
+
+        Le mouvement reporté n'a aucun lien vers celui d'origine : la preuve
+        est la conservation, ligne par ligne. Les mouvements que la chaîne des
+        reliquats rattache à la ligne (``_wms_line_moves``), quel que soit leur
+        état depuis, totalisent ce qui en est parti au reliquat ; ils doivent
+        couvrir son reste. Le reliquat d'une autre ligne du même article ne la
+        couvre jamais.
+        """
+        self.ensure_one()
+        lines = self._wms_request_lines(line.request_id)
+        if "skip_backorder" in self._wms_line_moves(lines)[line].mapped(
+            "barcode_backorder_action"
+        ):
+            return False
+        backordered = sum(
+            sum(backorder._wms_line_moves(lines)[line].mapped("product_qty"))
+            for backorder in self._wms_backorder_chain()
+        )
+        if not backordered:
+            return False
+        return (
+            line.product_id.uom_id.compare(backordered, self._wms_line_rest(line))
+            >= 0
+        )
+
     def _wms_pallet_by_package(self, move_lines):
         """Colis source → palette. Le colis source est la palette d'origine.
 

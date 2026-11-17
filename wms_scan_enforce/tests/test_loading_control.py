@@ -96,6 +96,10 @@ class TestWmsLoadingControl(OutboundRequestCase):
         request = self._make_request(owner=owner)
         self._import(request, [list(HEADER)] + rows)
         picking = request.action_generate_picking()
+        # Ces tests font d'un manque un écart : sur une sortie 3PL qui fait des
+        # reliquats, le manque part au reliquat sans écart (CDC v3 §7.2,
+        # test_outbound_auto_backorder.py). Sans reliquat, il reste un écart.
+        picking.picking_type_id.create_backorder = "never"
         picking.action_assign()
         picking.move_ids.picked = True
         return request, picking
@@ -713,6 +717,9 @@ class TestWmsLoadingControl(OutboundRequestCase):
         self.assertFalse(backorder._wms_loading_reference())
 
     def test_list_loading_selector_excludes_request_backorder(self):
+        # Hors société 3PL : le reliquat d'une sortie 3PL, lui, se compare au
+        # reste de la demande (test_outbound_auto_backorder).
+        self.env.company.wms_3pl = False
         request, picking = self._prepared_picking([self._row("PA-082", 10)])
         backorder = picking._create_backorder_picking()
         self.assertEqual(backorder.backorder_id, picking)

@@ -32,6 +32,18 @@ msgid "Reception validation"
 msgstr "Validation de la réception"
 
 #. module: wms_picking_workflow
+#: model:res.groups,name:wms_picking_workflow.group_reception_admin
+#: model:res.groups.privilege,name:wms_picking_workflow.privilege_reception_administration
+msgid "Reception administration"
+msgstr "Administration de la réception"
+
+#. module: wms_picking_workflow
+#. odoo-python
+#: code:addons/wms_picking_workflow/models/stock_picking.py:0
+msgid "The review does not belong to this picking."
+msgstr "La validation ne concerne pas ce bon."
+
+#. module: wms_picking_workflow
 #: model:res.groups,name:wms_picking_workflow.group_shipping_second_check
 #: model:res.groups.privilege,name:wms_picking_workflow.privilege_shipping_second_check
 #: model:tier.definition,name:wms_picking_workflow.tier_def_outgoing_n2

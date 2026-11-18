@@ -12,6 +12,7 @@ avec leurs paliers : le magasinier saisit et scanne, il n'approuve pas.
 """
 import re
 
+from odoo.exceptions import AccessError
 from odoo.fields import Command
 from odoo.tests.common import TransactionCase
 
@@ -22,6 +23,7 @@ RECEPTION = (
     "wms_picking_workflow.group_n3_resp_logistique",
 )
 SHIPPING = ("wms_picking_workflow.group_shipping_second_check",)
+RECEPTION_ADMIN = "wms_picking_workflow.group_reception_admin"
 REMOVED = (
     "wms_picking_workflow.group_n1_magasinier",
     "wms_picking_workflow.privilege_reception_first_check",
@@ -192,3 +194,184 @@ class TestValidationGroupsApprove(ValidationCase):
         self.assertFalse(picking.with_user(user).can_review)
         picking.with_user(user).validate_tier()
         self.assertFalse(self._approved(picking))
+
+    def test_reception_administrator_completes_both_incoming_approvals(self):
+        administrator = _user(
+            self.env, "reception_admin", "stock.group_stock_user", RECEPTION_ADMIN
+        )
+        picking = self._reception()
+        self.assertEqual(len(picking.review_ids), 2)
+        self.assertTrue(picking.with_user(administrator).can_review)
+        picking.with_user(administrator).validate_tier()
+        picking.invalidate_recordset(["validation_status"])
+        self.assertEqual(picking.validation_status, "validated")
+        self.assertEqual(set(picking.review_ids.mapped("status")), {"approved"})
+        self.assertEqual(picking.review_ids.done_by, administrator)
+
+    def test_reception_administration_is_standalone_and_incoming_only(self):
+        group = self.env.ref(RECEPTION_ADMIN)
+        privilege = group.privilege_id
+        hierarchy = self.env["res.groups"]._get_view_group_hierarchy()
+        self.assertEqual(hierarchy["privileges"][privilege.id]["group_ids"], [group.id])
+        self.assertNotEqual(privilege, self.env.ref(RECEPTION[1]).privilege_id)
+        self.assertFalse(group.all_user_ids)
+        for level in EXPLOITATION:
+            self.assertNotIn(group, self.env.ref(level).all_implied_ids)
+        administrator = _user(
+            self.env, "reception_scope", "stock.group_stock_user", RECEPTION_ADMIN
+        )
+        self.assertIn(self.env.ref(RECEPTION[1]), administrator.all_group_ids)
+        self.assertNotIn(self.env.ref(RECEPTION[0]), administrator.all_group_ids)
+        self.assertFalse(
+            administrator.all_group_ids
+            & self.env["res.groups"].union(self.env.ref(x) for x in EXPLOITATION)
+        )
+        for forbidden in (
+            "stock.group_stock_manager",
+            "base.group_system",
+            SHIPPING[0],
+        ):
+            self.assertNotIn(self.env.ref(forbidden), administrator.all_group_ids)
+        picking = self._expedition()
+        self.assertFalse(picking.with_user(administrator).can_review)
+        picking.with_user(administrator).validate_tier()
+        self.assertFalse(self._approved(picking))
+
+    def _write_restricted_reception(self):
+        administrator = _user(
+            self.env, "restricted_reception_admin", "stock.group_stock_user",
+            RECEPTION_ADMIN,
+        )
+        picking = self._reception()
+        self.env["ir.access"].create(
+            {
+                "name": "Reception approval write restriction",
+                "model_id": self.env["ir.model"]._get_id("stock.picking"),
+                "operation": "u",
+                "domain": "[('id', '!=', %s)]" % picking.id,
+            }
+        )
+        picking.with_user(administrator).check_access("read")
+        with self.assertRaises(AccessError):
+            picking.with_user(administrator).check_access("write")
+        return administrator, picking
+
+    def test_admin_cannot_approve_when_receipt_write_is_restricted(self):
+        administrator, picking = self._write_restricted_reception()
+        before = picking.review_ids.mapped("status")
+        with self.assertRaises(AccessError):
+            picking.with_user(administrator).validate_tier()
+        self.assertEqual(picking.review_ids.mapped("status"), before)
+        self.assertFalse(picking.review_ids.done_by)
+
+    def test_admin_cannot_reject_when_receipt_write_is_restricted(self):
+        administrator, picking = self._write_restricted_reception()
+        before = picking.review_ids.mapped("status")
+        with self.assertRaises(AccessError):
+            picking.with_user(administrator).reject_tier()
+        self.assertEqual(picking.review_ids.mapped("status"), before)
+        self.assertFalse(picking.review_ids.done_by)
+
+    def test_comment_wizard_checks_receipt_access_before_writing(self):
+        administrator, picking = self._write_restricted_reception()
+        wizard = self.env["comment.wizard"].with_user(administrator).create(
+            {
+                "res_model": "stock.picking",
+                "res_id": picking.id,
+                "review_ids": [Command.set(picking.review_ids.ids)],
+                "validate_reject": "validate",
+                "comment": "Blocked approval",
+            }
+        )
+        before = picking.review_ids.mapped("status")
+        with self.assertRaises(AccessError):
+            wizard.add_comment()
+        self.assertEqual(picking.review_ids.mapped("status"), before)
+        self.assertFalse(any(picking.review_ids.mapped("comment")))
+        self.assertFalse(picking.review_ids.done_by)
+
+    def test_foreign_reviews_are_refused_before_approval_or_comment(self):
+        administrator, restricted = self._write_restricted_reception()
+        writable = self._reception()
+        writable.with_user(administrator).check_access("write")
+        before = restricted.review_ids.mapped("status")
+        with self.assertRaises(AccessError):
+            writable.with_user(administrator)._validate_tier(restricted.review_ids)
+        with self.assertRaises(AccessError):
+            writable.with_user(administrator)._rejected_tier(restricted.review_ids)
+        for decision in ("validate", "reject"):
+            wizard = self.env["comment.wizard"].with_user(administrator).create(
+                {
+                    "res_model": "stock.picking",
+                    "res_id": writable.id,
+                    "review_ids": [Command.set(restricted.review_ids.ids)],
+                    "validate_reject": decision,
+                    "comment": "Wrong receipt",
+                }
+            )
+            with self.assertRaises(AccessError):
+                wizard.add_comment()
+        self.assertEqual(restricted.review_ids.mapped("status"), before)
+        self.assertFalse(any(restricted.review_ids.mapped("comment")))
+        self.assertFalse(restricted.review_ids.done_by)
+
+    def test_comment_wizard_cannot_select_final_review_ahead_of_reception(self):
+        administrator = _user(
+            self.env, "ordered_reception_admin", "stock.group_stock_user",
+            RECEPTION_ADMIN,
+        )
+        picking = self._reception()
+        final = self._review(picking, "tier_def_incoming_n3")
+        ordinary = self._review(picking, "tier_def_incoming_n2")
+        tied_other = self.env["tier.review"].create(
+            {
+                "model": "stock.picking",
+                "res_id": picking.id,
+                "definition_id": self.env.ref(
+                    "wms_picking_workflow.tier_def_outgoing_n2"
+                ).id,
+                "sequence": final.sequence,
+                "status": "waiting",
+            }
+        )
+        wizard = self.env["comment.wizard"].with_user(administrator).create(
+            {
+                "res_model": "stock.picking",
+                "res_id": picking.id,
+                "review_ids": [Command.set(final.ids)],
+                "validate_reject": "validate",
+                "comment": "Reception administrator decision",
+            }
+        )
+        wizard.add_comment()
+        self.assertEqual((ordinary.status, final.status), ("approved", "approved"))
+        self.assertEqual((ordinary.done_by, final.done_by), (administrator,) * 2)
+        self.assertIn("à la place de", ordinary.comment)
+        self.assertEqual(final.comment, "Reception administrator decision")
+        self.assertIn(tied_other.status, ("waiting", "pending"))
+        self.assertFalse(tied_other.comment)
+        self.assertFalse(tied_other.done_by)
+
+    def test_required_comment_uses_server_selected_reception_reviews(self):
+        administrator = _user(
+            self.env, "comment_reception_admin", "stock.group_stock_user",
+            RECEPTION_ADMIN,
+        )
+        self.env.ref("wms_picking_workflow.tier_def_incoming_n3").has_comment = True
+        picking = self._reception()
+        action = picking.with_user(administrator).validate_tier()
+        self.assertEqual(action["res_model"], "comment.wizard")
+        wizard = self.env["comment.wizard"].with_user(administrator).create(
+            {
+                "res_model": "stock.picking",
+                "res_id": picking.id,
+                "review_ids": [Command.set(action["context"]["default_review_ids"])],
+                "validate_reject": "validate",
+                "comment": "Required reception comment",
+            }
+        )
+        wizard.add_comment()
+        final = self._review(picking, "tier_def_incoming_n3")
+        self.assertEqual(picking.review_ids.mapped("status"), ["approved"] * 2)
+        self.assertEqual(picking.review_ids.done_by, administrator)
+        self.assertEqual(final.comment, "Required reception comment")

@@ -46,6 +46,21 @@
         <field name="privilege_id" ref="privilege_reception_final_validation"/>
     </record>
 
+    <!-- Le responsable du processus de réception reçoit uniquement la
+         validation finale de ce flux. Elle couvre déjà le palier de
+         réception ouvert, avec une trace nominative. Aucun droit général de
+         stock, de configuration ni d'expédition n'est impliqué. -->
+    <record id="privilege_reception_administration" model="res.groups.privilege">
+        <field name="name">Reception administration</field>
+        <field name="category_id" ref="base.module_category_supply_chain"/>
+        <field name="sequence">35</field>
+    </record>
+    <record id="group_reception_admin" model="res.groups">
+        <field name="name">Reception administration</field>
+        <field name="privilege_id" ref="privilege_reception_administration"/>
+        <field name="implied_ids" eval="[Command.link(ref('group_n3_resp_logistique'))]"/>
+    </record>
+
     <!-- ── Expédition ─────────────────────────────────────────────────── -->
 
     <record id="privilege_shipping_second_check" model="res.groups.privilege">

@@ -157,6 +157,146 @@ def with_issue_backorder_reassign(records):
 class StockPicking(models.Model):
     _inherit = "stock.picking"
 
+    wms_resume_available = fields.Boolean(
+        string="Delivery has a pallet action to resume",
+        compute="_compute_wms_resume_available",
+        search="_search_wms_resume_available",
+    )
+    wms_resume_actions = fields.Json(
+        string="Pallet issue actions", compute="_compute_wms_resume_actions"
+    )
+
+    def _compute_wms_resume_available(self):
+        for picking in self:
+            picking.wms_resume_available = bool(picking._wms_resume_actions())
+
+    def _search_wms_resume_available(self, operator, value):
+        if operator != "in" or set(value) != {True}:
+            return NotImplemented
+        candidates = self.search([
+            ("user_id", "=", self.env.user.id),
+            ("company_id", "in", self.env.companies.ids),
+            ("picking_type_code", "=", "outgoing"),
+            ("state", "in", ("confirmed", "assigned", "waiting")),
+        ])
+        return [("id", "in", candidates.filtered(
+            lambda picking: picking._wms_resume_actions()
+        ).ids)]
+
+    def _wms_resume_actions(self):
+        """Find each physical action from the live report chain."""
+        self.ensure_one()
+        if (
+            self.state in ("done", "cancel")
+            or self.picking_type_code != "outgoing"
+            or self.user_id != self.env.user
+            or self.company_id not in self.env.companies
+        ):
+            return []
+        reports_model = self.env["wms.pallet.issue.report"]
+        reports = reports_model.search([
+            ("picking_id", "in", (self | self._wms_backorder_parents()).ids),
+        ])
+        current = reports.filtered(
+            lambda report: any(
+                report._wms_move_is_current(self, move) for move in self.move_ids
+            )
+        )
+        actions = []
+        for report in current.sorted("reported_at", reverse=True):
+            if (
+                report.physical_move_declaration == "needs_return"
+                and not report.return_proved_at
+                and report.picking_id.state not in ("done", "cancel")
+                and report.picking_id.user_id == self.env.user
+                and report.original_location_id.barcode
+            ):
+                actions.append(("return", report, report.planned_package_id))
+        for root in current.root_package_id:
+            active, approval, pending = reports_model._wms_active_chain(self, root)
+            if pending or reports_model._wms_outstanding_chain_returns(self, root):
+                continue
+            root_reports = current.filtered(lambda report: report.root_package_id == root)
+            for report in root_reports.sorted("reported_at", reverse=True):
+                move = self.move_ids.filtered(
+                    lambda candidate: report._wms_move_is_current(self, candidate)
+                )[:1]
+                if not move or report._wms_remaining_root_qty(self, move) <= 0:
+                    continue
+                approved, decision, allowed = reports_model._wms_approved_for_scan(
+                    self, move, active
+                )
+                if (
+                    allowed
+                    and approved
+                    and decision
+                    and approved == approval
+                    and approved.root_package_id == root
+                    and decision.decision == "replacement_approved"
+                    and not reports_model._wms_blocks_package(self, active)
+                ):
+                    try:
+                        approved._wms_validate_candidate(
+                            active, picking=self, move=move
+                        )
+                    except UserError:
+                        continue
+                    if approved._wms_candidate_physical_matches(self, decision):
+                        actions.append(("pick", report, active))
+                        break
+                if (
+                    active == root
+                    and not approval
+                    and not allowed
+                    and not reports_model._wms_blocks_package(self, active)
+                ):
+                    actions.append(("pick", report, active))
+                    break
+        return actions
+
+    def _compute_wms_resume_actions(self):
+        for picking in self:
+            picking.wms_resume_actions = [{
+                "kind": kind,
+                "report_id": report.id,
+                "label": (
+                    self.env._(
+                        "Return %(pallet)s to %(location)s",
+                        pallet=package.name,
+                        location=report.original_location_id.display_name,
+                    ) if kind == "return" else self.env._(
+                        "Pick %(pallet)s", pallet=package.name
+                    )
+                ),
+            } for kind, report, package in picking._wms_resume_actions()]
+
+    def action_wms_resume(self):
+        self.ensure_one()
+        self.check_access("read")
+        report_id = self.env.context.get("wms_resume_report_id")
+        kind = self.env.context.get("wms_resume_kind")
+        action = next((candidate for candidate in self._wms_resume_actions()
+                       if candidate[0] == kind and candidate[1].id == report_id), None)
+        if not action:
+            raise UserError(self.env._("This delivery has no pallet action to resume."))
+        if action[0] == "return":
+            return action[1].action_wms_open_return_proof()
+        return self.action_barcode_scan()
+
+    def action_wms_resume_card(self):
+        """The card itself never skips a due return or guesses among actions."""
+        self.ensure_one()
+        self.check_access("read")
+        actions = self._wms_resume_actions()
+        if not actions:
+            raise UserError(self.env._("This delivery has no pallet action to resume."))
+        if len(actions) > 1:
+            raise UserError(self.env._("Choose one of the pallet actions on this delivery."))
+        kind, report, _package = actions[0]
+        return self.with_context(
+            wms_resume_kind=kind, wms_resume_report_id=report.id
+        ).action_wms_resume()
+
     wms_pallet_issue_report_ids = fields.One2many(
         "wms.pallet.issue.report", "picking_id",
         string="Pallet issue reports", readonly=True,

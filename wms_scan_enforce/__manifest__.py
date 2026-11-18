@@ -62,6 +62,7 @@
     "assets": {
         "web.assets_backend": [
             "wms_scan_enforce/static/src/scss/scan_screen.scss",
+            "wms_scan_enforce/static/src/js/resume_kanban.js",
             "wms_scan_enforce/static/src/js/scan_band_message_tap.js",
         ],
     },

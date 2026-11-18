@@ -29,9 +29,16 @@
         <field name="arch" type="xml">
             <field name="barcode_option_group_id" position="after">
                 <field name="wms_barcode_ready_list" invisible="1"/>
+                <field name="wms_has_resumable_deliveries" invisible="1"/>
             </field>
             <xpath expr="//button[@name='action_barcode_new_picking']/.." position="attributes">
                 <attribute name="invisible">wms_barcode_ready_list</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_barcode_scan']" position="before">
+                <button name="action_wms_resumable_deliveries" type="object"
+                        t-if="record.wms_has_resumable_deliveries.raw_value"
+                        string="My deliveries to resume"
+                        class="btn btn-primary ms-2"/>
             </xpath>
         </field>
     </record>

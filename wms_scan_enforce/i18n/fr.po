@@ -502,6 +502,7 @@ msgstr "Déclarer"
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_scanner_unavailable_wizard_form
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_wms_loading_control_wizard_form
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_pallet_issue_wizard_form
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_pallet_issue_return_wizard_form
 msgid "Cancel"
 msgstr "Annuler"
 
@@ -1307,3 +1308,76 @@ msgstr "La palette de remplacement est déjà prévue sur ce bon de sortie."
 #: code:addons/wms_scan_enforce/models/wms_pallet_issue_wizard.py:0
 msgid "This pallet serves multiple planned pallets. Keep its scans unchanged and contact the coordinator before replacing it."
 msgstr "Cette palette sert plusieurs palettes prévues. Conservez ses scans et contactez le coordinateur avant de la remplacer."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_resume_actions
+msgid "Pallet issue actions"
+msgstr "Actions sur les palettes signalées"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_resume_available
+msgid "Delivery has a pallet action to resume"
+msgstr "Sortie avec une action de palette à reprendre"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking_type__wms_has_resumable_deliveries
+msgid "Has deliveries to resume"
+msgstr "A des sorties à reprendre"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking_type.py:0
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.stock_picking_type_kanban_wms_scan
+msgid "My deliveries to resume"
+msgstr "Mes sorties à reprendre"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Return %(pallet)s to %(location)s"
+msgstr "Remettre %(pallet)s à %(location)s"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Pick %(pallet)s"
+msgstr "Préparer %(pallet)s"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "This delivery has no pallet action to resume."
+msgstr "Cette sortie n'a plus d'action sur palette à reprendre."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Choose one of the pallet actions on this delivery."
+msgstr "Choisissez l'une des actions de palette sur cette sortie."
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_picking_kanban_wms_resume
+msgid "Open delivery actions"
+msgstr "Ouvrir les actions de la sortie"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_pallet_issue_report.py:0
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_pallet_issue_return_wizard_form
+msgid "Prove original pallet return"
+msgstr "Prouver le retour de la palette d'origine"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_pallet_issue_return_wizard__report_id
+msgid "Report"
+msgstr "Signalement"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_pallet_issue_return_wizard__pallet_barcode
+msgid "Pallet Barcode"
+msgstr "Code-barres de la palette"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_pallet_issue_return_wizard__location_barcode
+msgid "Location Barcode"
+msgstr "Code-barres de l'emplacement"

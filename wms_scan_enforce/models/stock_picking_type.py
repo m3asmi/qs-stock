@@ -74,6 +74,33 @@ class StockPickingType(models.Model):
         ),
     )
 
+    wms_has_resumable_deliveries = fields.Boolean(
+        string="Has deliveries to resume",
+        compute="_compute_wms_has_resumable_deliveries",
+    )
+
+    def _wms_resumable_pickings(self):
+        self.ensure_one()
+        pickings = self.env["stock.picking"]
+        if (
+            self.code != "outgoing"
+            or self.company_id not in self.env.companies
+            or not self.env.user.has_group("stock.group_stock_user")
+        ):
+            return pickings
+        assigned = pickings.search([
+            ("picking_type_id", "=", self.id),
+            ("user_id", "=", self.env.user.id),
+            ("state", "in", ("confirmed", "assigned", "waiting")),
+        ])
+        return assigned.filtered(lambda picking: picking._wms_resume_actions())
+
+    def _compute_wms_has_resumable_deliveries(self):
+        for picking_type in self:
+            picking_type.wms_has_resumable_deliveries = bool(
+                picking_type._wms_resumable_pickings()
+            )
+
     @api.depends("code", "company_id.wms_3pl", "barcode_option_group_id.barcode_guided_mode")
     def _compute_wms_barcode_ready_list(self):
         for picking_type in self:
@@ -159,6 +186,27 @@ class StockPickingType(models.Model):
                 "stock_barcodes.stock_barcodes_action_picking_tree_ready"
             )
         return super().action_barcode_scan()
+
+    def action_wms_resumable_deliveries(self):
+        self.ensure_one()
+        action = self._get_action(
+            "stock_barcodes.stock_barcodes_action_picking_tree_ready"
+        )
+        view = self.env.ref("wms_scan_enforce.view_picking_kanban_wms_resume")
+        title = self.env._("My deliveries to resume")
+        action.update({
+            "name": title,
+            "display_name": title,
+            "view_id": view.id,
+            "views": [(view.id, "kanban")],
+            "domain": [
+                ("picking_type_id", "=", self.id),
+                ("user_id", "=", self.env.user.id),
+                ("wms_resume_available", "in", [True]),
+            ],
+            "context": {"contact_display": "partner_address", "create": False},
+        })
+        return action
 
     @api.model
     def _wms_arm_outgoing_scan(self, companies=None):

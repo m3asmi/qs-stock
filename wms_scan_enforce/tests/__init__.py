@@ -44,3 +44,4 @@ from . import test_scan_request_validation
 from . import test_pallet_move_scan
 from . import test_internal_whole_pallet_at_destination
 from . import test_outbound_auto_backorder
+from . import test_resumable_deliveries

@@ -15,6 +15,7 @@ from . import test_plus_n_pallet_scan
 from . import test_exit_pallet_scan_required
 from . import test_pallet_swap_reason
 from . import test_swap_approval
+from . import test_pallet_issue_report
 from . import test_exit_control
 from . import test_scan_mark_rights
 from . import test_putaway_scan

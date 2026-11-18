@@ -53,6 +53,21 @@
         </field>
     </record>
 
+    <record id="wms_view_stock_barcodes_read_picking_form_issue_report" model="ir.ui.view">
+        <field name="name">wms.stock.barcodes.read.picking.form.issue.report</field>
+        <field name="model">wiz.stock.barcodes.read.picking</field>
+        <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_read_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='scan_fields']" position="before">
+                <field name="wms_issue_report_enabled" invisible="1"/>
+                <button name="action_wms_open_pallet_issue_report" type="object"
+                        string="Report a pallet issue with photo"
+                        class="btn btn-warning wms_issue_report_button"
+                        invisible="not wms_issue_report_enabled"/>
+            </xpath>
+        </field>
+    </record>
+
     <!-- Relecture du 30 octobre 2026 : l'écran retient la quantité qu'il a
          proposée. En saisie manuelle, le client web ne renvoie que les champs
          de la vue : sans celui-ci, une proposition refaite à la saisie d'un

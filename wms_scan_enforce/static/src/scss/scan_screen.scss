@@ -105,6 +105,13 @@ $wms-scan-ink: #212529; // leur texte : 13,9:1 sur ce fond
 $wms-scan-line: #dee2e6; // filet du haut de la barre ($gray-300)
 $wms-scan-icon: 24px; // une seule taille d'icône dans la barre du bas
 
+.wms_issue_report_button {
+    min-height: 56px;
+    min-width: 56px;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
 // L'écran d'un lot de transferts (tâche 559) n'est pas dense : sa bande garde
 // la couleur et le texte blanc de stock_barcodes, et seul le repère de refus
 // la passe au rouge foncé (blanc : 6,5:1). Plus précise que la règle de

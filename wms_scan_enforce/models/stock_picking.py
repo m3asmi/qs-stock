@@ -143,10 +143,36 @@ def has_scanner_unavailable_guard(records):
 # contexte, que l'appelant RPC écrit, ni l'action rendue au client (un contexte
 # y est recopié, et sérialisé), ne le portent.
 _PACKAGE_SNAPSHOT_KEY = object()
+_ISSUE_BACKORDER_SNAPSHOT_KEY = object()
+_ISSUE_BACKORDER_REASSIGN_KEY = "_wms_issue_backorder_reassign"
+_ISSUE_BACKORDER_REASSIGN = object()
+
+
+def with_issue_backorder_reassign(records):
+    return records.with_context(**{
+        _ISSUE_BACKORDER_REASSIGN_KEY: _ISSUE_BACKORDER_REASSIGN,
+    })
 
 
 class StockPicking(models.Model):
     _inherit = "stock.picking"
+
+    wms_pallet_issue_report_ids = fields.One2many(
+        "wms.pallet.issue.report", "picking_id",
+        string="Pallet issue reports", readonly=True,
+    )
+
+    def action_wms_pallet_issue_reports(self):
+        self.ensure_one()
+        self.check_access("read")
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Pallet issue reports"),
+            "res_model": "wms.pallet.issue.report",
+            "view_mode": "list,form",
+            "domain": [("picking_id", "=", self.id)],
+            "context": {"create": False},
+        }
 
     wms_loading_discrepancy_ids = fields.One2many(
         comodel_name="wms.loading.discrepancy",
@@ -437,10 +463,20 @@ class StockPicking(models.Model):
     # ------------------------------------------------------------------
     def button_validate(self):
         for picking in self:
+            picking._wms_check_issue_returns_before_done()
             picking._wms_check_scan_points()
             picking._wms_check_loading_discrepancies()
         self._wms_check_swap_approval()
         self._wms_check_exit_control()
+        for picking in self:
+            picking._wms_check_issue_partial_authorization()
+        issue_snapshots = self.env.cr.cache.setdefault(
+            _ISSUE_BACKORDER_SNAPSHOT_KEY, {}
+        )
+        issue_snapshots.update({
+            picking.id: picking._wms_issue_reservation_snapshot()
+            for picking in self
+        })
         # Core then writes lines (``picked``) before ``_action_done``: judged here.
         checked = self.env.cr.cache.setdefault(_EXIT_CONTROL_CHECKED_KEY, set())
         judged = set(self.ids) - checked
@@ -464,19 +500,256 @@ class StockPicking(models.Model):
         finally:
             for picking_id in noted:
                 snapshots.pop(picking_id, None)
+            for picking in self:
+                issue_snapshots.pop(picking.id, None)
             checked -= judged
 
     def _action_done(self):
         # Server callers (batch included) skip ``button_validate``.
+        for picking in self:
+            picking._wms_check_issue_returns_before_done()
         self._wms_check_swap_approval()
         checked = self.env.cr.cache.setdefault(_EXIT_CONTROL_CHECKED_KEY, set())
         self.filtered(lambda picking: picking.id not in checked)._wms_check_exit_control()
+        for picking in self:
+            picking._wms_check_issue_partial_authorization()
+        saved = self.env.cr.cache.setdefault(_ISSUE_BACKORDER_SNAPSHOT_KEY, {})
+        newly_noted = [picking.id for picking in self if picking.id not in saved]
+        issue_snapshots = {
+            picking.id: (
+                saved[picking.id] if picking.id in saved
+                else picking._wms_issue_reservation_snapshot()
+            )
+            for picking in self
+        }
+        saved.update({
+            picking_id: issue_snapshots[picking_id] for picking_id in newly_noted
+        })
         judged = set(self.ids) - checked
         checked |= judged
         try:
-            return super()._action_done()
+            result = super()._action_done()
+            for picking in self:
+                picking._wms_restore_issue_backorder_reservation(
+                    issue_snapshots[picking.id]
+                )
+            return result
         finally:
+            for picking_id in newly_noted:
+                saved.pop(picking_id, None)
             checked -= judged
+
+    def _wms_check_issue_partial_authorization(self):
+        self.ensure_one()
+        if (
+            self.picking_type_id.code != "outgoing"
+            or not self.company_id.wms_3pl
+            or not self.wms_outbound_request_id
+            or self.state in ("done", "cancel")
+        ):
+            return
+        self.env["wms.pallet.issue.report"]._wms_serialize_packages(
+            self.move_line_ids.package_id
+        )
+        moves = self.move_ids.filtered(lambda move: move.state != "cancel")
+        if not moves or not any(move._wms_covered_qty() > 0 for move in moves):
+            return
+        partial = any(
+            move.product_id.uom_id.compare(
+                move._wms_covered_qty(),
+                move.uom_id._compute_quantity(
+                    move.product_uom_qty, move.product_id.uom_id, round=False
+                ),
+            ) < 0
+            for move in moves
+        )
+        if not partial:
+            return
+        reports = self.env["wms.pallet.issue.report"].sudo().search([
+            ("picking_id", "in", (self | self._wms_backorder_parents()).ids),
+            ("request_line_id", "!=", False),
+        ])
+        request_lines = self._wms_request_lines(self.wms_outbound_request_id)
+        line_moves = self._wms_line_moves(request_lines)
+        for report in reports:
+            if not report._wms_issue_short_on(self):
+                continue
+            if not report.decision_ids:
+                raise UserError(_(
+                    "Decide the pallet photo report before a partial shipment."
+                ))
+            if (
+                self.picking_type_id.create_backorder == "never"
+                or self.env.context.get("cancel_backorder")
+                or any(move.barcode_backorder_action == "skip_backorder"
+                       for move in moves)
+            ):
+                raise UserError(_(
+                    "Keep a native backorder for the reported pallet shortage."
+                ))
+            affected = line_moves.get(report.request_line_id, self.env["stock.move"])
+            affected = affected or (report.move_id & moves)
+            if not any(
+                move.product_id.uom_id.compare(
+                    move._wms_covered_qty(),
+                    move.uom_id._compute_quantity(
+                        move.product_uom_qty,
+                        move.product_id.uom_id,
+                        round=False,
+                    ),
+                ) < 0
+                for move in affected
+            ):
+                continue
+            if not report.authorization_ids.filtered(
+                lambda auth: auth.picking_id == self
+            ):
+                raise UserError(_(
+                    "Partial shipment after pallet issue %(pallet)s requires "
+                    "the customer's authorization on this delivery.",
+                    pallet=report.planned_package_id.name,
+                ))
+
+    def _wms_check_issue_returns_before_done(self):
+        """Native validation still owes proof for an active reported move."""
+        self.ensure_one()
+        if (
+            self.picking_type_id.code != "outgoing"
+            or not self.company_id.wms_3pl
+            or self.state in ("done", "cancel")
+        ):
+            return
+        reports = self.env["wms.pallet.issue.report"].sudo()
+        reports._wms_serialize_packages(self.move_line_ids.package_id)
+        outstanding = reports.search([
+            ("picking_id", "in", (
+                self | self._wms_backorder_parents()
+            ).ids),
+            ("physical_move_declaration", "=", "needs_return"),
+            ("return_proved_at", "=", False),
+        ])
+        active_moves = self.move_ids.filtered(
+            lambda move: move.state not in ("done", "cancel")
+        )
+        for report in outstanding:
+            if any(
+                report._wms_move_is_current(self, move)
+                for move in active_moves
+            ):
+                report._wms_require_return_before_release()
+
+    def _wms_issue_reservation_snapshot(self):
+        """Keep the exact reported reservation across core's native unlink."""
+        self.ensure_one()
+        reports = self.env["wms.pallet.issue.report"].sudo()
+        credited = {}
+        for taken in self.move_line_ids.filtered("wms_issue_report_id"):
+            prior = taken.wms_issue_report_id
+            if (
+                not taken.qty_picked
+                or taken.package_id == prior.root_package_id
+                or not prior._wms_move_is_current(self, taken.move_id)
+            ):
+                continue
+            key = (taken.move_id.id, prior.root_package_id.id)
+            credited[key] = credited.get(key, 0) + taken.uom_id._compute_quantity(
+                taken.qty_picked, taken.product_id.uom_id, round=False
+            )
+        snapshot = []
+        for line in self.move_line_ids.sorted("id"):
+            if not line.package_id or line.quantity <= line.qty_picked:
+                continue
+            report = reports._wms_latest_for_package(self, line.package_id)
+            if not report or not report._wms_move_is_current(
+                self, line.move_id
+            ) or not (
+                report.decision_ids
+                and (
+                    not self.wms_outbound_request_id
+                    or report.authorization_ids.filtered(
+                        lambda auth: auth.picking_id == self
+                    )
+                )
+                and report._wms_issue_short_on(self)
+            ):
+                continue
+            # Intermediate replacement reservations are released by native
+            # validation after their return proof; only the root is retained.
+            if report.root_package_id != line.package_id:
+                continue
+            qty = line.uom_id._compute_quantity(
+                line.quantity - line.qty_picked,
+                line.product_id.uom_id,
+                round=False,
+            )
+            key = (line.move_id.id, report.root_package_id.id)
+            used = min(qty, credited.get(key, 0))
+            credited[key] = credited.get(key, 0) - used
+            qty -= used
+            if line.product_id.uom_id.is_zero(qty):
+                continue
+            snapshot.append((
+                report.id, line.package_id.id,
+                line.location_id.id, line.lot_id.id,
+                line.owner_id.id, qty,
+            ))
+        return snapshot
+
+    def _wms_restore_issue_backorder_reservation(self, snapshot):
+        """Fail the shipment if native backorder cannot retain the pallet."""
+        self.ensure_one()
+        if not snapshot:
+            return
+        backorder = self.backorder_ids.filtered(
+            lambda picking: picking.state not in ("done", "cancel")
+        )
+        if len(backorder) != 1:
+            raise UserError(_(
+                "The reported pallet needs a native backorder before shipment."
+            ))
+        grouped = {}
+        reports = self.env["wms.pallet.issue.report"].sudo()
+        for report_id, package_id, location_id, lot_id, owner_id, qty in snapshot:
+            report = reports.browse(report_id)
+            candidate = backorder.move_ids.filtered(
+                lambda move: report._wms_move_is_current(backorder, move)
+            )
+            if len(candidate) != 1:
+                raise UserError(_(
+                    "The reported pallet has no unique native backorder move."
+                ))
+            grouped.setdefault(candidate.id, []).append(
+                (package_id, location_id, lot_id, owner_id, qty)
+            )
+        for move_id, entries in grouped.items():
+            move = with_issue_backorder_reassign(
+                self.env["stock.move"].browse(move_id)
+            )
+            residual = move.uom_id._compute_quantity(
+                move.product_uom_qty, move.product_id.uom_id, round=False
+            )
+            if move.product_id.uom_id.compare(
+                sum(entry[-1] for entry in entries), residual
+            ) > 0:
+                raise UserError(_(
+                    "The reported pallet reservation exceeds the native "
+                    "backorder demand."
+                ))
+            move._do_unreserve()
+            for package_id, location_id, lot_id, owner_id, qty in entries:
+                taken = move._update_reserved_quantity(
+                    qty,
+                    self.env["stock.location"].browse(location_id),
+                    lot_id=self.env["stock.lot"].browse(lot_id),
+                    package_id=self.env["stock.package"].browse(package_id),
+                    owner_id=self.env["res.partner"].browse(owner_id),
+                )
+                if move.product_id.uom_id.compare(taken, qty):
+                    raise UserError(_(
+                        "The reported pallet is no longer fully reservable "
+                        "on the native backorder."
+                    ))
+            move._action_assign()
 
     # ------------------------------------------------------------------
     # Exit control (step 4)

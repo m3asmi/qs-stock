@@ -52,12 +52,49 @@ class WizStockBarcodesReadTodo(models.TransientModel):
             if self.env.su:
                 return super().action_todo_next()
             raise _scan_mark_error(self)
+        if self._wms_authorized_issue_backorder():
+            # This button records the native residual choice. OCA's normal
+            # path would force every card line and reduce the reported pallet
+            # reservation to zero before the validated backorder can keep it.
+            wizard = self.wiz_barcode_id
+            self.state = "done_forced"
+            self.stock_move_ids.barcode_backorder_action = "create_backorder"
+            wizard.fill_todo_records()
+            wizard.determine_todo_action()
+            return
         # Le refus tombe après qu'OCA a écrit la carte : un point de
         # sauvegarde l'annule avec lui, comme pour « Forcer ».
         with self.env.cr.savepoint():
             return super(
                 WizStockBarcodesReadTodo, with_scan_mark_guard(self)
             ).action_todo_next()
+
+    def _wms_authorized_issue_backorder(self):
+        self.ensure_one()
+        if self.env.context.get("barcode_backorder_action") != "create_backorder":
+            return False
+        pickings = self.stock_move_ids.picking_id | self.line_ids.picking_id
+        if len(pickings) != 1:
+            return False
+        picking = pickings
+        if picking.picking_type_id.code != "outgoing" or not (
+            picking.company_id.wms_3pl and picking.wms_outbound_request_id
+        ):
+            return False
+        reports = self.env["wms.pallet.issue.report"].sudo()
+        relevant = reports.browse()
+        for line in self.line_ids:
+            report = reports._wms_latest_for_package(picking, line.package_id)
+            if report and report._wms_move_is_current(picking, line.move_id):
+                relevant |= report
+        return bool(relevant) and all(
+            report.decision_ids
+            and report.authorization_ids.filtered(
+                lambda auth: auth.picking_id == picking
+            )
+            and report._wms_issue_short_on(picking)
+            for report in relevant
+        )
 
     def action_reset_lines(self):
         # La remise à zéro écrit les lignes de la carte : celle d'un autre bon
@@ -88,6 +125,34 @@ class WizStockBarcodesReadTodo(models.TransientModel):
         if not self._wms_screen_scan_required():
             return super().operation_quantities()
         moves = self.stock_move_ids | self.line_ids.move_id
+        wizard = self.wiz_barcode_id
+        scanned = wizard.package_id & wizard.wms_scanned_package_id
+        if scanned:
+            reports = self.env["wms.pallet.issue.report"].sudo()
+            for move in moves:
+                picking = move.picking_id
+                if picking.picking_type_id.code != "outgoing" or not (
+                    picking.company_id.wms_3pl
+                ):
+                    continue
+                ancestors = picking | picking._wms_backorder_parents()
+                for report in reports.search([
+                    ("picking_id", "in", ancestors.ids),
+                ]).filtered(
+                    lambda candidate: candidate.decision_ids
+                    and candidate._wms_move_is_current(picking, move)
+                ):
+                    active, _approval, _pending = reports._wms_active_chain(
+                        picking, report.root_package_id
+                    )
+                    if scanned in (
+                        report.root_package_id
+                        | report.planned_package_id | active
+                    ):
+                        raise UserError(_(
+                            "Scan the pallet again to count its photo-approved "
+                            "quantity."
+                        ))
         before = {
             line: (line.barcode_scanned, line.qty_picked) for line in moves.move_line_ids
         }

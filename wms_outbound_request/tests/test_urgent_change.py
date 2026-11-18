@@ -75,7 +75,7 @@ class TestUrgentChange(OutboundRequestCase):
         cls._make_pallet(cls.product_f, 20, owner=cls.alpha, name="F114")
         cls.dock = cls.env["res.partner"].create({"name": "Quai Delta 114"})
 
-    def _generated_request(self):
+    def _generated_request(self, picker=None):
         request = self._make_request()
         rows = [
             list(HEADER),
@@ -83,6 +83,8 @@ class TestUrgentChange(OutboundRequestCase):
             ["REF-S", "PS-082", "Article S", 5, "carton", "", "", ""],
         ]
         self._import(request, rows)
+        if picker:
+            request.picker_id = picker
         request.action_generate_picking()
         self.assertEqual(request.state, "done")
         return request
@@ -446,6 +448,23 @@ class TestUrgentChange(OutboundRequestCase):
         # Le fil de la demande garde l'ancienne et la nouvelle valeur.
         self.assertTrue(self._posted(request, "Le client a rappelé"))
         self.assertTrue(self._posted(request, "10 → 20"))
+
+    def test_regeneration_keeps_the_selected_operator(self):
+        request = self._generated_request(picker=self.operator)
+        self.assertEqual(request.picking_id.user_id, self.operator)
+        change = self._propose(request, new_requested_date=date(2026, 9, 8))
+        change.with_user(self.approver).action_approve()
+        self.assertEqual(request.picking_id.user_id, self.operator)
+        self.assertNotEqual(request.picking_id.user_id, self.approver)
+
+    def test_regeneration_keeps_legacy_delivery_responsible_without_picker(self):
+        request = self._generated_request()
+        self.assertFalse(request.picker_id)
+        request.picking_id.user_id = self.operator
+        change = self._propose(request, new_requested_date=date(2026, 9, 8))
+        change.with_user(self.approver).action_approve()
+        self.assertEqual(request.picking_id.user_id, self.operator)
+        self.assertNotEqual(request.picking_id.user_id, self.approver)
 
     def test_lot_and_expiry_change(self):
         lot_1 = self.env["stock.lot"].create(

@@ -698,7 +698,10 @@ class WmsOutboundChange(models.Model):
             request.write(header)
         for row in self.line_ids:
             row._wms_apply(request)
-        request.action_generate_picking()
+        # Un ancien bon peut porter un responsable sans choix sur la demande.
+        # Le conserver lors de la régénération, sans attribuer le nouveau bon
+        # à l'approbateur qui exécute cette action.
+        request._wms_generate_picking(previous_picking=old_picking)
 
     # ------------------------------------------------------------------
     # Trace

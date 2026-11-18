@@ -57,6 +57,7 @@ _FROZEN_FIELDS = {
     "strategy_pallet_id",
     "company_id",
     "warehouse_id",
+    "picker_id",
 }
 
 
@@ -128,6 +129,17 @@ class WmsOutboundRequest(models.Model):
         required=True,
         readonly=True,
     )
+    picker_id = fields.Many2one(
+        comodel_name="res.users",
+        string="Stock Operator",
+        domain=lambda self: [
+            ("all_group_ids", "in", self.env.ref("stock.group_stock_user").id)
+        ],
+        tracking=True,
+        copy=False,
+        help="Operator responsible for the generated delivery. The request creator "
+        "and the person generating the delivery remain separate.",
+    )
     state = fields.Selection(
         selection=[
             ("draft", "Draft"),
@@ -168,6 +180,7 @@ class WmsOutboundRequest(models.Model):
         required=True,
         index=True,
     )
+    is_3pl_company = fields.Boolean(related="company_id.wms_3pl")
     # Audit, point 7 (décision du 26 octobre 2026) : avec deux entrepôts, la
     # sortie partait toujours du premier. Vide sur une demande antérieure :
     # l'unique entrepôt de la société la sert (_wms_warehouse).
@@ -255,6 +268,10 @@ class WmsOutboundRequest(models.Model):
                 raise AccessError(
                     _("You cannot create an outbound request for another company.")
                 )
+            picker_id = vals.get("picker_id")
+            if "picker_id" not in vals:
+                picker_id = self.default_get(["picker_id"]).get("picker_id")
+            self._wms_check_picker(picker_id, company)
             if not vals.get("name") or vals["name"] == _("New"):
                 vals["name"] = (
                     self.env["ir.sequence"].next_by_code("wms.outbound.request")
@@ -300,10 +317,40 @@ class WmsOutboundRequest(models.Model):
             raise AccessError(
                 _("You cannot move an outbound request to another company.")
             )
+        if "picker_id" in vals or "company_id" in vals:
+            for request in self:
+                request._wms_check_picker(
+                    vals.get("picker_id", request.picker_id.id),
+                    self.env["res.company"].browse(
+                        vals.get("company_id", request.company_id.id)
+                    ),
+                )
         result = super().write(vals)
         # Après l'écriture, comme une contrainte : le refus annule la transaction.
         newly_placed._wms_check_lines_fit_warehouse()
         return result
+
+    def _wms_check_picker(self, picker_id, company):
+        """Check assignment before any request or delivery is written."""
+        if not picker_id:
+            return
+        group_xmlid = (
+            "wms_security.group_cariste" if company.wms_3pl else "stock.group_stock_user"
+        )
+        eligible = self.env["res.users"].search(
+            [
+                ("id", "=", picker_id),
+                ("active", "=", True),
+                ("share", "=", False),
+                ("company_ids", "in", [company.id]),
+                ("all_group_ids", "in", [self.env.ref(group_xmlid).id]),
+            ],
+            limit=1,
+        )
+        if not eligible:
+            raise ValidationError(
+                _("Choose an active internal stock operator allowed in the delivery company.")
+            )
 
     def _wms_check_owner_change(self, owner_id):
         """Le client d'une demande est gelé dès qu'elle porte des lignes.
@@ -848,6 +895,10 @@ class WmsOutboundRequest(models.Model):
         self.invalidate_recordset()
 
     def action_generate_picking(self):
+        """Generate a delivery for direct server callers without a picker choice."""
+        return self._wms_generate_picking()
+
+    def _wms_generate_picking(self, previous_picking=None):
         """Créer le bon de sortie de la demande et garder le lien (INV-129).
 
         Retourne le picking créé — l'ouverture est le rôle de
@@ -869,6 +920,7 @@ class WmsOutboundRequest(models.Model):
                     picking=self.picking_id.name,
                 )
             )
+        self._wms_check_picker(self.picker_id.id, self.company_id)
         lines = self.line_ids.filtered(
             lambda line: line.state == "accepted" and line.quantity > 0
         )
@@ -893,9 +945,12 @@ class WmsOutboundRequest(models.Model):
         # proposition laisserait le coordinateur sans liste d'emplacements.
         self._propose_pallets()
         picking_type = self._wms_out_picking_type()
+        responsible_user = self.picker_id or (
+            previous_picking.user_id if previous_picking else False
+        )
         picking = (
             with_server_guard(self.env["stock.picking"].with_company(self.company_id))
-            .create(self._wms_picking_vals(picking_type))
+            .create(self._wms_picking_vals(picking_type, responsible_user))
             .with_context(**{SERVER_GUARD_CONTEXT_KEY: None})
         )
         move_model = self.env["stock.move"].with_company(self.company_id)
@@ -913,6 +968,9 @@ class WmsOutboundRequest(models.Model):
         return picking
 
     def action_generate_picking_and_open(self):
+        self.ensure_one()
+        if self.company_id.wms_3pl and not self.picker_id:
+            raise UserError(_("Choose the stock operator before generating the delivery."))
         picking = self.action_generate_picking()
         return {
             "type": "ir.actions.act_window",
@@ -922,7 +980,7 @@ class WmsOutboundRequest(models.Model):
             "target": "current",
         }
 
-    def _wms_picking_vals(self, picking_type):
+    def _wms_picking_vals(self, picking_type, responsible_user=None):
         self.ensure_one()
         vals = {
             "picking_type_id": picking_type.id,
@@ -933,6 +991,7 @@ class WmsOutboundRequest(models.Model):
             "owner_id": self.owner_id.id,
             "origin": self.name,
             "company_id": self.company_id.id,
+            **({"user_id": responsible_user.id} if responsible_user else {}),
             "wms_picking_strategy": self.wms_picking_strategy,
             "wms_picking_strategy_pallet_id": self.strategy_pallet_id.id,
             "wms_outbound_request_id": self.id,

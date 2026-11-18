@@ -1741,3 +1741,25 @@ msgid ""
 msgstr ""
 "%(product)s : %(old_quantity)s → %(new_quantity)s carton(s), lot "
 "%(old_lot)s → %(new_lot)s, DLC %(old_expiry)s → %(new_expiry)s"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__picker_id
+msgid "Stock Operator"
+msgstr "Cariste"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_wms_outbound_request__picker_id
+msgid "Operator responsible for the generated delivery. The request creator and the person generating the delivery remain separate."
+msgstr "Cariste responsable du bon de sortie généré. Le créateur de la demande et la personne qui génère le bon restent distincts."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Choose an active internal stock operator allowed in the delivery company."
+msgstr "Choisissez un cariste interne actif autorisé dans la société du bon de sortie."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Choose the stock operator before generating the delivery."
+msgstr "Choisissez le cariste avant de générer le bon de sortie."

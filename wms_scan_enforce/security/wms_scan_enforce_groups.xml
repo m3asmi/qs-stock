@@ -28,4 +28,7 @@
     <record id="wms_security.group_coordinateur_logistique" model="res.groups">
         <field name="implied_ids" eval="[(4, ref('group_loading_discrepancy_accept'))]"/>
     </record>
+    <record id="wms_security.group_shipment_administrator" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('group_loading_discrepancy_accept'))]"/>
+    </record>
 </odoo>

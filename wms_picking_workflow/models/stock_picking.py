@@ -309,6 +309,7 @@ class StockPicking(models.Model):
 
     def _validate_tier(self, tiers=False):
         self.ensure_one()
+        self._wms_check_shipment_tier_action(tiers)
         if self._wms_check_reception_admin_approval_access(tiers):
             tiers = self._wms_reception_admin_reviews("validate")
         user = self.env.user
@@ -335,9 +336,20 @@ class StockPicking(models.Model):
 
     def _rejected_tier(self, tiers=False):
         self.ensure_one()
+        self._wms_check_shipment_tier_action(tiers)
         if self._wms_check_reception_admin_approval_access(tiers):
             tiers = self._wms_reception_admin_reviews("reject")
         return super()._rejected_tier(tiers)
+
+    def _wms_check_shipment_tier_action(self, tiers=False):
+        """Bind reviews to this picking; outgoing administrators also need write access."""
+        self.ensure_one()
+        if tiers and tiers - self.review_ids:
+            raise AccessError(_("Reviews must belong to this transfer."))
+        if self.picking_type_code != "outgoing" or not self.company_id.wms_3pl:
+            return
+        if self.env.user.has_group("wms_security.group_shipment_administrator"):
+            self.check_access("write")
 
     def button_validate(self):
         """Refuser une réception dont le circuit a été composé avant la règle.

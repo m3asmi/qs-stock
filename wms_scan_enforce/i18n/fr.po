@@ -1055,9 +1055,15 @@ msgstr "Sortie contrôlée par %(user)s."
 #. module: wms_scan_enforce
 #. odoo-python
 #: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Exit controlled by %(user)s after own preparation."
+msgstr "Sortie contrôlée par %(user)s après sa propre préparation."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
 msgid ""
 "Exit %(picking)s cannot be validated: it must be controlled (\"Controlled\") "
-"by a coordinator who did not prepare it."
+"before validation."
 msgstr ""
 "La sortie %(picking)s ne peut pas être validée : elle doit être contrôlée "
-"(« Contrôlé ») par un coordinateur qui ne l'a pas préparée."
+"(« Contrôlé ») avant validation."

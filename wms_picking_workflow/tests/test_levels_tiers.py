@@ -144,6 +144,25 @@ class TestValidationGroups(TransactionCase):
         for group in self.validation:
             self.assertNotIn(system, group.all_implied_ids, group.name)
 
+    def test_shipment_administration_is_an_independent_privilege(self):
+        admin = self.env.ref("wms_security.group_shipment_administrator")
+        privilege = self.env.ref("wms_security.privilege_shipment_administration")
+        self.assertEqual(admin.privilege_id, privilege)
+        hierarchy = self.env["res.groups"]._get_view_group_hierarchy()
+        self.assertEqual(hierarchy["privileges"][privilege.id]["group_ids"], [admin.id])
+        implied = admin.all_implied_ids
+        self.assertIn(self.env.ref(SHIPPING[0]), implied)
+        for forbidden in RECEPTION + (
+            "stock.group_stock_user",
+            "stock.group_stock_manager",
+            "base.group_system",
+            "base.group_erp_manager",
+        ):
+            self.assertNotIn(self.env.ref(forbidden), implied)
+        self.assertNotIn(admin, self.env.ref(SHIPPING[0]).all_implied_ids)
+        for level in EXPLOITATION:
+            self.assertNotIn(admin, self.env.ref(level).all_implied_ids)
+
     def test_a_new_installation_gives_them_to_nobody(self):
         """L'administrateur les attribue ; l'installation n'en donne aucun."""
         for group in self.validation.with_context(active_test=False):

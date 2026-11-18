@@ -72,4 +72,7 @@
         <field name="name">Shipment validation</field>
         <field name="privilege_id" ref="privilege_shipping_second_check"/>
     </record>
+    <record id="wms_security.group_shipment_administrator" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('group_shipping_second_check'))]"/>
+    </record>
 </odoo>

@@ -1,6 +1,8 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 from . import wms_loading_discrepancy
+from . import wms_pallet_issue_report
+from . import wms_pallet_issue_wizard
 from . import ir_default
 from . import res_company
 from . import stock_picking_type

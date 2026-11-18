@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="wms_pallet_issue_wizard_form" model="ir.ui.view">
+        <field name="name">wms.pallet.issue.wizard.form</field>
+        <field name="model">wms.pallet.issue.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Report a pallet issue">
+                <group>
+                    <field name="picking_id" readonly="1"/>
+                    <field name="available_package_ids" invisible="1"/>
+                    <field name="planned_package_id"
+                           domain="[('id', 'in', available_package_ids)]"/>
+                    <field name="photo" widget="image" required="1"
+                           options="{'size': [320, 320]}"/>
+                    <field name="physical_move_declaration" required="1"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Send report"
+                            class="btn-primary wms_issue_report_button"/>
+                    <button string="Cancel" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="wms_pallet_issue_refusal_wizard_form" model="ir.ui.view">
+        <field name="name">wms.pallet.issue.refusal.wizard.form</field>
+        <field name="model">wms.pallet.issue.refusal.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Refuse pallet replacement">
+                <group>
+                    <field name="report_id" readonly="1"/>
+                    <field name="reason" required="1"/>
+                    <field name="original_usable"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Confirm refusal" class="btn-primary"/>
+                    <button string="Cancel" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="wms_pallet_issue_approval_wizard_form" model="ir.ui.view">
+        <field name="name">wms.pallet.issue.approval.wizard.form</field>
+        <field name="model">wms.pallet.issue.approval.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Approve replacement pallet">
+                <group>
+                    <field name="report_id" readonly="1"/>
+                    <field name="available_package_ids" invisible="1"/>
+                    <field name="replacement_package_id" required="1"
+                           domain="[('id', 'in', available_package_ids)]"/>
+                    <field name="reason" required="1"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Approve replacement" class="btn-primary"/>
+                    <button string="Cancel" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="wms_pallet_issue_original_wizard_form" model="ir.ui.view">
+        <field name="name">wms.pallet.issue.original.wizard.form</field>
+        <field name="model">wms.pallet.issue.original.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Allow the original pallet">
+                <group>
+                    <field name="report_id" readonly="1"/>
+                    <field name="reason" required="1"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Allow original" class="btn-primary"/>
+                    <button string="Cancel" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="wms_pallet_issue_return_wizard_form" model="ir.ui.view">
+        <field name="name">wms.pallet.issue.return.wizard.form</field>
+        <field name="model">wms.pallet.issue.return.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Prove original pallet return">
+                <group>
+                    <field name="report_id" readonly="1"/>
+                    <field name="pallet_barcode" required="1"/>
+                    <field name="location_barcode" required="1"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Confirm return" class="btn-primary"/>
+                    <button string="Cancel" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="wms_pallet_issue_partial_wizard_form" model="ir.ui.view">
+        <field name="name">wms.pallet.issue.partial.wizard.form</field>
+        <field name="model">wms.pallet.issue.partial.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Authorize partial shipment">
+                <group>
+                    <field name="report_id" readonly="1"/>
+                    <field name="available_picking_ids" invisible="1"/>
+                    <field name="picking_id" required="1"
+                           domain="[('id', 'in', available_picking_ids)]"/>
+                    <field name="reference" required="1"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Record authorization" class="btn-primary"/>
+                    <button string="Cancel" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="wms_pallet_issue_report_list" model="ir.ui.view">
+        <field name="name">wms.pallet.issue.report.list</field>
+        <field name="model">wms.pallet.issue.report</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="reported_at"/>
+                <field name="picking_id"/>
+                <field name="planned_package_id"/>
+                <field name="user_id"/>
+            </list>
+        </field>
+    </record>
+    <record id="wms_pallet_issue_report_form" model="ir.ui.view">
+        <field name="name">wms.pallet.issue.report.form</field>
+        <field name="model">wms.pallet.issue.report</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <header>
+                    <button name="action_wms_open_replacement_approval" type="object"
+                            string="Choose and approve replacement" class="btn-primary"
+                            groups="wms_scan_enforce.group_loading_discrepancy_accept"/>
+                    <button name="action_wms_open_original_decision" type="object"
+                            string="Allow original" class="btn-primary"
+                            groups="wms_scan_enforce.group_loading_discrepancy_accept"/>
+                    <button name="action_wms_open_refusal" type="object"
+                            string="Refuse report" class="btn-secondary"
+                            groups="wms_scan_enforce.group_loading_discrepancy_accept"/>
+                    <button name="action_wms_open_return_proof" type="object"
+                            string="Prove return" class="btn-secondary"/>
+                    <button name="action_wms_open_partial_authorization" type="object"
+                            string="Authorize partial" class="btn-secondary"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="picking_id"/>
+                        <field name="move_id"/>
+                        <field name="request_line_id"/>
+                        <field name="planned_package_id"/>
+                        <field name="original_location_id"/>
+                        <field name="owner_id"/>
+                        <field name="user_id"/>
+                        <field name="reported_at"/>
+                        <field name="photo" widget="image"/>
+                        <field name="physical_move_declaration"/>
+                        <field name="return_proved_by_id"/>
+                        <field name="return_proved_at"/>
+                    </group>
+                    <group string="Replacement">
+                        <field name="replacement_line_ids" nolabel="1">
+                            <list create="0" edit="0" delete="0">
+                                <field name="package_id"/>
+                                <field name="wms_swap_reason"/>
+                                <field name="wms_swap_approval_state"/>
+                            </list>
+                        </field>
+                    </group>
+                    <group string="Decisions">
+                        <field name="decision_ids" nolabel="1">
+                            <list create="0" edit="0" delete="0">
+                                <field name="decided_at"/>
+                                <field name="decision"/>
+                                <field name="replacement_package_id"/>
+                                <field name="reason"/>
+                                <field name="user_id"/>
+                            </list>
+                        </field>
+                    </group>
+                    <group string="Partial Shipment Authorization">
+                        <field name="authorization_ids" nolabel="1">
+                            <list create="0" edit="0" delete="0">
+                                <field name="picking_id"/>
+                                <field name="reference"/>
+                                <field name="user_id"/>
+                                <field name="authorized_at"/>
+                            </list>
+                        </field>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="wms_outbound_request_form_pallet_issue" model="ir.ui.view">
+        <field name="name">wms.outbound.request.form.pallet.issue</field>
+        <field name="model">wms.outbound.request</field>
+        <field name="inherit_id" ref="wms_outbound_request.wms_outbound_request_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_wms_pallet_issue_reports" type="object"
+                        string="Pallet issue reports" class="btn-secondary"
+                        invisible="not picking_id"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="stock_picking_form_pallet_issue" model="ir.ui.view">
+        <field name="name">stock.picking.form.pallet.issue</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <field name="wms_pallet_issue_report_ids" invisible="1"/>
+                <field name="wms_outbound_request_id" invisible="1"/>
+                <button name="action_wms_pallet_issue_reports" type="object"
+                        string="Pallet issue reports" class="btn-secondary"
+                        invisible="wms_outbound_request_id or not wms_pallet_issue_report_ids"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

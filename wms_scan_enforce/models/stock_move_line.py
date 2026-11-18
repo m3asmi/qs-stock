@@ -5,10 +5,25 @@ from collections import defaultdict
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
-from .stock_picking import _SWAP_LOCK_BYPASS, _SWAP_LOCK_BYPASS_KEY, with_first_scan_guard
+from .stock_picking import (
+    _ISSUE_BACKORDER_SNAPSHOT_KEY,
+    _ISSUE_BACKORDER_REASSIGN,
+    _ISSUE_BACKORDER_REASSIGN_KEY,
+    _SWAP_LOCK_BYPASS,
+    _SWAP_LOCK_BYPASS_KEY,
+    with_first_scan_guard,
+)
 from .wms_loading_discrepancy import ACCEPT_GROUP
 
 _SCANNED_STATES = ("done", "done_forced")
+_ISSUE_CANCEL_RELEASE_KEY = "_wms_issue_cancel_release"
+_ISSUE_CANCEL_RELEASE = object()
+
+
+def with_issue_cancel_release(records):
+    return records.with_context(**{
+        _ISSUE_CANCEL_RELEASE_KEY: _ISSUE_CANCEL_RELEASE,
+    })
 
 
 class PalletOverCountError(ValidationError):
@@ -29,6 +44,7 @@ _PALLET_SWAP_FIELDS = frozenset(
         "wms_swap_approval_state",
         "wms_swap_decided_by_id",
         "wms_swap_decided_datetime",
+        "wms_issue_report_id",
     )
 )
 
@@ -120,6 +136,284 @@ def _sets_scan_mark(vals):
     return bool(vals.get("barcode_scanned")) or (
         vals.get("barcode_scan_state") == "done_forced"
     )
+
+
+def _wms_issue_count_error(records, package):
+    return UserError(records.env._(
+        "Pallet %(pallet)s has an unresolved photo report. "
+        "Prepare another planned pallet or ask the coordinator "
+        "to decide its replacement.",
+        pallet=package.name,
+    ))
+
+
+def _wms_check_issue_count(lines, vals=None):
+    """A photo report prevents a successful count from every stock path."""
+    vals = vals or {}
+    report_model = lines.env["wms.pallet.issue.report"].sudo()
+    for line in lines:
+        if vals:
+            raises_count = (
+                "qty_picked" in vals
+                and line.uom_id.compare(vals["qty_picked"], line.qty_picked) > 0
+            ) or (
+                vals.get("barcode_scanned") and not line.barcode_scanned
+            ) or (
+                vals.get("barcode_scan_state") in ("done", "done_forced")
+                and line.barcode_scan_state not in ("done", "done_forced")
+            )
+            moves_counted = (
+                (
+                    "package_id" in vals
+                    and vals["package_id"] != line.package_id.id
+                )
+                or "quant_id" in vals
+                or "move_id" in vals
+                or "picking_id" in vals
+            ) and (line.qty_picked or _marked(line))
+            if not (raises_count or moves_counted):
+                continue
+        elif not (line.qty_picked or _marked(line)):
+            continue
+        picking = line.picking_id or line.move_id.picking_id
+        if vals.get("picking_id"):
+            picking = lines.env["stock.picking"].browse(vals["picking_id"])
+        elif vals.get("move_id"):
+            picking = lines.env["stock.move"].browse(vals["move_id"]).picking_id
+        if (
+            not picking
+            or picking.picking_type_id.code != "outgoing"
+            or not picking.company_id.wms_3pl
+        ):
+            continue
+        package = (
+            lines.env["stock.package"].browse(vals["package_id"])
+            if vals.get("package_id")
+            else line.package_id
+        )
+        if vals.get("quant_id"):
+            package = lines.env["stock.quant"].browse(vals["quant_id"]).package_id
+        report_model._wms_serialize_packages(
+            picking.move_line_ids.package_id | package
+        )
+        if report_model._wms_blocks_package(picking, package):
+            raise _wms_issue_count_error(lines, package)
+        move = line.move_id
+        if vals.get("move_id"):
+            move = lines.env["stock.move"].browse(vals["move_id"])
+        if not move or not package:
+            continue
+        ancestors = picking | picking._wms_backorder_parents()
+        ancestor_reports = report_model.search([
+            ("picking_id", "in", ancestors.ids),
+        ])
+        photo_reports = ancestor_reports.filtered(
+            lambda report: report._wms_move_is_current(picking, move)
+        )
+        if not photo_reports and picking.backorder_id and ancestor_reports.filtered(
+            lambda report: not report.request_line_id
+            and report.move_id.product_id == move.product_id
+        ):
+            raise _wms_issue_count_error(lines, package)
+        if not photo_reports or package in (
+            photo_reports.root_package_id
+            | photo_reports.other_planned_package_ids
+        ):
+            continue
+        _report, _decision, has_issue = report_model._wms_approved_for_scan(
+            picking, move, package
+        )
+        if has_issue and (
+            line.env.context.get(_SCAN_MARK_GUARD_KEY) is not _SCAN_MARK_GUARD
+            or not _report
+        ):
+            raise _wms_issue_count_error(lines, package)
+
+
+def _wms_check_new_issue_count(model, vals_list):
+    """OCA's qty_picked inverse can set a count during create via update()."""
+    reports = model.env["wms.pallet.issue.report"].sudo()
+    affected = False
+    for vals in vals_list:
+        if not (
+            vals.get("qty_picked", 0) > 0
+            or (vals.get("picked") and vals.get("quantity", 0) > 0)
+        ):
+            continue
+        move = model.env["stock.move"].browse(vals.get("move_id"))
+        picking = model.env["stock.picking"].browse(
+            vals.get("picking_id")
+        ) or move.picking_id
+        package = model.env["stock.package"].browse(vals.get("package_id"))
+        if (
+            not picking or not package
+            or picking.picking_type_id.code != "outgoing"
+            or not picking.company_id.wms_3pl
+        ):
+            continue
+        picking.check_access("read")
+        reports._wms_serialize_packages(
+            picking.move_line_ids.package_id | package
+        )
+        if reports._wms_blocks_package(picking, package):
+            raise _wms_issue_count_error(model, package)
+        ancestors = picking | picking._wms_backorder_parents()
+        ancestor_reports = reports.search([
+            ("picking_id", "in", ancestors.ids),
+        ])
+        photo_reports = ancestor_reports.filtered(
+            lambda report: report._wms_move_is_current(picking, move)
+        )
+        if not photo_reports and picking.backorder_id and ancestor_reports.filtered(
+            lambda report: not report.request_line_id
+            and report.move_id.product_id == move.product_id
+        ):
+            raise _wms_issue_count_error(model, package)
+        if not photo_reports or package in (
+            photo_reports.root_package_id
+            | photo_reports.other_planned_package_ids
+        ):
+            continue
+        affected = True
+        approval, _decision, has_issue = reports._wms_approved_for_scan(
+            picking, move, package
+        )
+        if has_issue and (
+            model.env.context.get(_SCAN_MARK_GUARD_KEY) is not _SCAN_MARK_GUARD
+            or not approval
+        ):
+            raise _wms_issue_count_error(model, package)
+    return affected
+
+
+def _wms_check_issue_release(lines, vals=None):
+    """A reported original cannot lose unpicked reservation before return."""
+    triggers = {
+        "quantity", "location_id", "location_dest_id", "lot_id",
+        "package_id", "owner_id", "uom_id", "quant_id",
+        "move_id", "picking_id",
+    }
+    if vals is not None and not (triggers & vals.keys()):
+        return
+    reports = lines.env["wms.pallet.issue.report"].sudo()
+    candidates = []
+    packages = lines.env["stock.package"]
+    for line in lines:
+        if not line.env.su and not line.env.user.has_group(
+            "stock.group_stock_user"
+        ):
+            # The existing move-line rule gives this caller its stock error.
+            continue
+        picking = line.picking_id or line.move_id.picking_id
+        if not picking or not line.package_id:
+            continue
+        remaining = line.quantity - line.qty_picked
+        if line.uom_id.compare(remaining, 0) <= 0:
+            continue
+        if vals is not None:
+            target_picking = (
+                lines.env["stock.picking"].browse(vals["picking_id"])
+                if vals.get("picking_id") else picking
+            )
+            if vals.get("move_id"):
+                target_picking = lines.env["stock.move"].browse(
+                    vals["move_id"]
+                ).picking_id
+            if (
+                set(vals) <= {"move_id", "picking_id"}
+                and line.env.context.get(
+                    _SWAP_LOCK_BYPASS_KEY
+                ) is _SWAP_LOCK_BYPASS
+                and target_picking.backorder_id == picking
+                and target_picking.company_id == picking.company_id
+                and target_picking.wms_outbound_request_id
+                == picking.wms_outbound_request_id
+            ):
+                continue
+            releasing = (
+                "quantity" in vals
+                and line.uom_id.compare(vals["quantity"], line.quantity) < 0
+            ) or (
+                "package_id" in vals
+                and vals["package_id"] != line.package_id.id
+            ) or bool({
+                "location_id", "location_dest_id", "lot_id", "owner_id",
+                "uom_id", "quant_id",
+            } & vals.keys()) or (
+                "move_id" in vals and vals["move_id"] != line.move_id.id
+            ) or (
+                "picking_id" in vals
+                and vals["picking_id"] != picking.id
+            )
+            if not releasing:
+                continue
+        reportable = (
+            picking.picking_type_id.code == "outgoing"
+            and picking.company_id.wms_3pl
+        )
+        # A report can be committed between an absence lookup and the stock
+        # write. Every reportable release joins the photo/count package lock
+        # before that lookup, including when no report exists yet.
+        prior_report = (
+            reports.browse()
+            if reportable else reports._wms_latest_for_package(
+                picking, line.package_id
+            )
+        )
+        if not reportable and not prior_report and not line.wms_issue_report_id:
+            continue
+        packages |= picking.move_line_ids.package_id | line.package_id
+        candidates.append((line, picking, reportable, prior_report))
+    reports._wms_serialize_packages(packages)
+    for line, picking, reportable, prior_report in candidates:
+        report = (
+            reports._wms_latest_for_package(picking, line.package_id)
+            if reportable else prior_report
+        )
+        prior_approval = line.wms_issue_report_id
+        if not report and not prior_approval:
+            continue
+        reports._wms_require_all_returns_before_release(
+            picking, line.package_id
+        )
+        reports._wms_outstanding_chain_returns(
+            picking, prior_approval.root_package_id or line.package_id
+        )._wms_require_return_before_release()
+        if line.env.context.get(
+            _ISSUE_CANCEL_RELEASE_KEY
+        ) is _ISSUE_CANCEL_RELEASE or line.env.context.get(
+            _ISSUE_BACKORDER_REASSIGN_KEY
+        ) is _ISSUE_BACKORDER_REASSIGN:
+            continue
+        if report and not report.decision_ids:
+            raise UserError(lines.env._(
+                "Decide the pallet issue and record customer authorization "
+                "before releasing its unprepared reservation."
+            ))
+        if not report:
+            continue
+        short = report._wms_issue_short_on(picking)
+        if short and picking.wms_outbound_request_id and not (
+            report.authorization_ids.filtered(
+                lambda auth: auth.picking_id == picking
+            )
+        ):
+            raise UserError(lines.env._(
+                "Decide the pallet issue and record customer authorization "
+                "before releasing its unprepared reservation."
+            ))
+        snapshots = line.env.cr.cache.get(_ISSUE_BACKORDER_SNAPSHOT_KEY, {})
+        if picking.id not in snapshots or (short and not any(
+            package_id == report.root_package_id.id
+            and snapshot_report.root_package_id == report.root_package_id
+            and snapshot_report._wms_move_is_current(picking, line.move_id)
+            for report_id, package_id, *_rest in snapshots[picking.id]
+            for snapshot_report in reports.browse(report_id)
+        )):
+            raise UserError(lines.env._(
+                "Validate the delivery with its native backorder before "
+                "releasing the reported pallet reservation."
+            ))
 
 
 def _marked(line):
@@ -316,6 +610,9 @@ class StockMoveLine(models.Model):
     wms_swap_decided_datetime = fields.Datetime(
         string="Pallet Change Decided On", readonly=True, copy=False
     )
+    wms_issue_report_id = fields.Many2one(
+        "wms.pallet.issue.report", readonly=True, copy=False, ondelete="restrict"
+    )
     # Au rangement : la palette et l'emplacement lus par l'écran de scan. La
     # validation exige qu'ils soient encore ceux de la ligne.
     wms_scan_package_id = fields.Many2one(
@@ -398,13 +695,15 @@ class StockMoveLine(models.Model):
         # valeurs, contexte, valeur par défaut personnelle (relecture 21). Le
         # point de sauvegarde défait la création refusée, même pour un
         # appelant qui intercepterait l'erreur.
-        if _scan_mark_allowed(self):
+        issue_count = _wms_check_new_issue_count(self, vals_list)
+        if _scan_mark_allowed(self) and not issue_count:
             lines = super().create(vals_list)
         else:
             with self.env.cr.savepoint():
                 lines = super().create(vals_list)
-                if any(map(_marked, lines)):
+                if not _scan_mark_allowed(self) and any(map(_marked, lines)):
                     raise _scan_mark_error(self)
+                _wms_check_issue_count(lines)
         lines._wms_sync_mark_origin()
         lines.filtered(_marked)._wms_note_first_scan()
         _pickings(lines)._wms_clear_exit_control()
@@ -412,10 +711,12 @@ class StockMoveLine(models.Model):
         return lines
 
     def write(self, vals):
+        _wms_check_issue_release(self, vals)
         _check_swap_lock(self, vals)
         _check_pallet_swap_guard(self, vals)
         _check_putaway_scan_guard(self, vals)
         _check_mark_origin_guard(self, vals)
+        _wms_check_issue_count(self, vals)
         if _sets_scan_mark(vals) and not _scan_mark_allowed(self):
             # Après la règle générale des lignes (``wms_security``), qui refuse
             # d'abord un utilisateur sans rôle de stock ; le point de
@@ -502,6 +803,7 @@ class StockMoveLine(models.Model):
         # opérations détaillées) : une ligne réservée ou prélevée, non scannée,
         # d'une sortie armée suit la règle de « terminée ». Hors de l'écran,
         # annuler une réservation reste un geste natif.
+        _wms_check_issue_release(self)
         trace = []
         if self.env.context.get(_SCAN_MARK_GUARD_KEY) is _SCAN_MARK_GUARD:
             trace = _forced_trace(
@@ -533,7 +835,9 @@ class StockMoveLine(models.Model):
             skip_validation_check=True
         ).write({"wms_first_scan_datetime": fields.Datetime.now()})
 
-    def _wms_record_pallet_swap(self, replaced, reason):
+    def _wms_record_pallet_swap(
+        self, replaced, reason, issue_report=None, issue_decision=None
+    ):
         """Noter sur ces lignes la palette prise à la place de ``replaced``."""
         lines = self.with_context(**{_PALLET_SWAP_GUARD_KEY: _PALLET_SWAP_GUARD})
         vals = {
@@ -542,16 +846,43 @@ class StockMoveLine(models.Model):
             "wms_swap_user_id": self.env.user.id,
             "wms_swap_datetime": fields.Datetime.now(),
         }
-        # The option decides only whether a new swap waits; its state then decides alone.
+        # The option decides only whether an unreported new swap waits.
+        # Existing photo decisions always remain attached to their scans.
         pending = lines.filtered(
-            lambda line: line.picking_type_id
-            and line.picking_type_id._wms_swap_approval_enforced()
+            lambda line: issue_report or (
+                line.picking_type_id
+                and line.picking_type_id._wms_swap_approval_enforced()
+            )
         )
         (lines - pending).write(vals)
         if not pending:
             return
-        pending.write(dict(vals, wms_swap_approval_state="pending"))
         for line in pending:
+            if issue_report:
+                if (
+                    not issue_report._wms_move_is_current(
+                        line.picking_id or line.move_id.picking_id,
+                        line.move_id,
+                    )
+                    or issue_decision.replacement_package_id != line.package_id
+                    or issue_decision.report_id != issue_report
+                ):
+                    raise UserError(self.env._(
+                        "The scanned pallet no longer matches its photo approval."
+                    ))
+                line.write(dict(
+                    vals,
+                    wms_swap_replaced_package_id=issue_report.planned_package_id.id,
+                    wms_swap_approval_state="approved",
+                    wms_swap_decided_by_id=issue_decision.user_id.id,
+                    wms_swap_decided_datetime=issue_decision.decided_at,
+                    wms_issue_report_id=issue_report.id,
+                ))
+            else:
+                line.write(dict(vals, wms_swap_approval_state="pending"))
+        for line in pending:
+            if line.wms_issue_report_id:
+                continue
             line.picking_id.message_post(body=self.env._(
                 "Pallet change to approve: pallet %(pallet)s scanned instead of "
                 "%(replaced)s. Reason: %(reason)s",
@@ -579,6 +910,10 @@ class StockMoveLine(models.Model):
             raise UserError(self.env._(
                 "Pallet %(pallets)s: only a pallet change to approve can be decided, once.",
                 pallets=", ".join(decided.package_id.mapped("name")),
+            ))
+        if self.filtered("wms_issue_report_id"):
+            raise UserError(self.env._(
+                "This photo replacement was already decided before its scan."
             ))
         self.with_context(**{_PALLET_SWAP_GUARD_KEY: _PALLET_SWAP_GUARD}).write({
             "wms_swap_approval_state": state,

@@ -4,12 +4,14 @@ from odoo import models
 
 from .stock_move_line import (
     _check_swap_lock,
+    _wms_check_issue_release,
     _marked,
     check_forced,
     mark_counts_on,
     post_forced_notes,
     unmark_lines,
     wms_scan_armed,
+    with_issue_cancel_release,
 )
 from .stock_picking import _EXIT_CONTROL_CHECKED_KEY, with_swap_lock_bypass
 
@@ -20,6 +22,12 @@ _CLOSING_ACTIONS = ("create_backorder", "skip_backorder")
 
 class StockMove(models.Model):
     _inherit = "stock.move"
+
+    def _action_cancel(self):
+        _wms_check_issue_release(
+            with_issue_cancel_release(self.move_line_ids)
+        )
+        return super(StockMove, with_issue_cancel_release(self))._action_cancel()
 
     # Sur une sortie armée, finir sans scan revient au responsable du stock,
     # noté au bon (décision du lead du 04/11/2026). Deux puits, deux rôles :
@@ -33,6 +41,9 @@ class StockMove(models.Model):
         au responsable. Seuls les mouvements dont la décision change sont
         jugés : la réécrire ne clôt rien de plus."""
         if "picking_id" in vals:
+            _wms_check_issue_release(
+                self.move_line_ids, {"picking_id": vals["picking_id"]}
+            )
             # A line under approval keeps its exit, superuser too (backorder aside).
             _check_swap_lock(self.move_line_ids, {"picking_id": vals["picking_id"]})
         if self.env.su:

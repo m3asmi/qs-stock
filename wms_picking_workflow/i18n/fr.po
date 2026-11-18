@@ -18,6 +18,12 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 #. module: wms_picking_workflow
+#. odoo-python
+#: code:addons/wms_picking_workflow/models/stock_picking.py:0
+msgid "Reviews must belong to this transfer."
+msgstr "Les approbations doivent appartenir à ce transfert."
+
+#. module: wms_picking_workflow
 #: model:res.groups,name:wms_picking_workflow.group_n3_resp_logistique
 #: model:res.groups.privilege,name:wms_picking_workflow.privilege_reception_final_validation
 #: model:tier.definition,name:wms_picking_workflow.tier_def_incoming_n3
@@ -30,6 +36,18 @@ msgstr "Validation finale de la réception"
 #: model:tier.definition,name:wms_picking_workflow.tier_def_incoming_n2
 msgid "Reception validation"
 msgstr "Validation de la réception"
+
+#. module: wms_picking_workflow
+#: model:res.groups,name:wms_picking_workflow.group_reception_admin
+#: model:res.groups.privilege,name:wms_picking_workflow.privilege_reception_administration
+msgid "Reception administration"
+msgstr "Administration de la réception"
+
+#. module: wms_picking_workflow
+#. odoo-python
+#: code:addons/wms_picking_workflow/models/stock_picking.py:0
+msgid "The review does not belong to this picking."
+msgstr "La validation ne concerne pas ce bon."
 
 #. module: wms_picking_workflow
 #: model:res.groups,name:wms_picking_workflow.group_shipping_second_check

@@ -45,6 +45,15 @@ class TestExitControl(OutboundRequestCase):
                 ("control.other", coordinator),
             )
         ])
+        cls.shipment_admin = cls.env["res.users"].create({
+            "name": "shipment.admin", "login": "control.shipment.admin",
+            "group_ids": [Command.set([
+                cls.env.ref("wms_security.group_shipment_administrator").id,
+                cls.env.ref("stock.group_stock_user").id,
+                cls.env.ref("stock.group_tracking_lot").id,
+                cls.env.ref("stock.group_production_lot").id,
+            ])],
+        })
         cls.exits = 0
 
     def _prepared(self, user=None, qty=10):
@@ -115,6 +124,56 @@ class TestExitControl(OutboundRequestCase):
         self.picking_type_out.wms_exit_control_required = False
         with self.assertRaisesRegex(UserError, "does not require"):
             self._prepared().with_user(self.controller).action_wms_exit_control()
+
+    def test_shipment_administrator_controls_own_preparation(self):
+        admin = self.shipment_admin
+        picking = self._prepared(user=admin)
+        self.assertEqual(picking.wms_exit_scanner_ids, admin)
+        self.assertEqual(picking.wms_exit_control_state, "prepared")
+        self._refused(picking, "must be controlled")
+        picking.with_user(admin).action_wms_exit_control()
+        self.assertEqual(picking.wms_exit_controller_id, admin)
+        self.assertEqual(picking.wms_exit_control_state, "controlled")
+        self.assertTrue(picking.message_ids.filtered(
+            lambda message: admin.name in (message.body or "")
+            and "own preparation" in (message.body or "")
+        ))
+        line = picking.move_line_ids
+        line.with_user(admin).write({"location_dest_id": self.customer_loc.id})
+        self.assertEqual(picking.wms_exit_control_state, "prepared")
+        self._refused(picking, "must be controlled")
+        picking.with_user(admin).action_wms_exit_control()
+        self.assertEqual(picking.wms_exit_controller_id, admin)
+        shipment_tier = self.env.ref(
+            "wms_picking_workflow.tier_def_outgoing_n2", raise_if_not_found=False
+        )
+        if shipment_tier:
+            picking.request_validation()
+            picking.with_user(admin).validate_tier()
+            self.assertEqual(picking.review_ids.done_by, admin)
+        picking.with_user(admin).button_validate()
+        self.assertEqual(picking.state, "done")
+
+    def test_shipment_approval_alone_cannot_control_own_scan(self):
+        group = self.env.ref(
+            "wms_picking_workflow.group_shipping_second_check",
+            raise_if_not_found=False,
+        )
+        if not group:
+            self.skipTest("shipment approval module is not installed")
+        approver = self.env["res.users"].create({
+            "name": "approval.only", "login": "control.approval.only",
+            "group_ids": [Command.set([
+                self.env.ref("stock.group_stock_user").id,
+                self.env.ref("stock.group_tracking_lot").id,
+                self.env.ref("stock.group_production_lot").id,
+                group.id,
+            ])],
+        })
+        picking = self._prepared(user=approver)
+        with self.assertRaises(AccessError):
+            picking.with_user(approver).action_wms_exit_control()
+        self.assertFalse(picking.wms_exit_controller_id)
 
     def test_a_change_after_the_control_voids_it(self):
         picking = self._prepared()

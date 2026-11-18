@@ -17,7 +17,7 @@
 # The mixin fields (need_validation, validated, review_ids, ...) and the
 # button_validate gate remain inherited from stock_picking_tier_validation.
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.orm.identifiers import NewId
 
 
@@ -232,7 +232,8 @@ class StockPicking(models.Model):
     # Ces approbations restent visibles : chaque palier remplacé porte le
     # titulaire en done_by et un commentaire qui le dit.
     # « Porter » un palier s'entend comme ``base_tier_validation`` lit les
-    # approbateurs : membre **direct** du groupe (``user_ids``).
+    # approbateurs : membres directs ou hérités du groupe
+    # (``all_user_ids`` en Odoo 20).
     # Les groupes de chaque opération, du premier palier au dernier ; une
     # opération d'un seul palier n'a rien à remplacer et n'y figure pas.
     _WMS_STEP_GROUPS = (
@@ -249,7 +250,7 @@ class StockPicking(models.Model):
         lower = []
         for xmlids in self._WMS_STEP_GROUPS:
             steps = [self.env.ref(xmlid) for xmlid in xmlids]
-            held = [rank for rank, step in enumerate(steps) if step in user.group_ids]
+            held = [rank for rank, step in enumerate(steps) if step in user.all_group_ids]
             if held:
                 lower += steps[: max(held)]
         replaced = self.env["res.groups"].union(lower)
@@ -272,8 +273,45 @@ class StockPicking(models.Model):
         own = open_reviews.filtered(lambda review: user in review.reviewer_ids)
         return sorted(set(sequences) | set((in_place | own).mapped("sequence")))
 
+    def _wms_check_reception_admin_approval_access(self, tiers=False):
+        """The process privilege never overrides a picking write restriction."""
+        self.ensure_one()
+        if tiers and any(
+            review.model != self._name or review.res_id != self.id
+            for review in tiers
+        ):
+            raise AccessError(_("The review does not belong to this picking."))
+        administrator = (
+            self.picking_type_code == "incoming"
+            and self.company_id.wms_3pl
+            and self.env.user.has_group("wms_picking_workflow.group_reception_admin")
+        )
+        if administrator:
+            self.check_access("write")
+        return administrator
+
+    def _wms_reception_admin_reviews(self, decision):
+        """Derive the active tiers from the same sequence rule as OCA's buttons."""
+        self.ensure_one()
+        sequences = self._get_sequences_to_approve(self.env.user)
+        reviews = self.review_ids.filtered(
+            lambda review: review.status in ("waiting", "pending")
+            and (
+                review.sequence in sequences
+                or decision == "validate" and review.approve_sequence_bypass
+            )
+        )
+        own = reviews.filtered(lambda review: self.env.user in review.reviewer_ids)
+        if decision == "reject":
+            return own.sorted("sequence", reverse=True)
+        in_place = self._wms_lower_level_reviews(reviews, self.env.user)
+        return (in_place | own).sorted("sequence", reverse=True)
+
     def _validate_tier(self, tiers=False):
         self.ensure_one()
+        self._wms_check_shipment_tier_action(tiers)
+        if self._wms_check_reception_admin_approval_access(tiers):
+            tiers = self._wms_reception_admin_reviews("validate")
         user = self.env.user
         in_place = self._wms_lower_level_reviews(tiers or self.review_ids, user)
         if in_place:
@@ -295,6 +333,23 @@ class StockPicking(models.Model):
             )
             self.sudo().message_post(body=note)
         return super()._validate_tier(tiers)
+
+    def _rejected_tier(self, tiers=False):
+        self.ensure_one()
+        self._wms_check_shipment_tier_action(tiers)
+        if self._wms_check_reception_admin_approval_access(tiers):
+            tiers = self._wms_reception_admin_reviews("reject")
+        return super()._rejected_tier(tiers)
+
+    def _wms_check_shipment_tier_action(self, tiers=False):
+        """Bind reviews to this picking; outgoing administrators also need write access."""
+        self.ensure_one()
+        if tiers and tiers - self.review_ids:
+            raise AccessError(_("Reviews must belong to this transfer."))
+        if self.picking_type_code != "outgoing" or not self.company_id.wms_3pl:
+            return
+        if self.env.user.has_group("wms_security.group_shipment_administrator"):
+            self.check_access("write")
 
     def button_validate(self):
         """Refuser une réception dont le circuit a été composé avant la règle.

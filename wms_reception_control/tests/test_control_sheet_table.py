@@ -279,6 +279,28 @@ class TestControlSheetTable(TransactionCase):
         line.with_user(self.picker).write({"temperature": 2.0})
         self.assertEqual(line.temperature, 2.0)
 
+    def test_reception_administrator_validates_control_in_own_name(self):
+        group = self.env.ref(
+            "wms_picking_workflow.group_reception_admin", raise_if_not_found=False
+        )
+        if not group:
+            self.skipTest("The picking workflow is optional for this module")
+        administrator = self.env["res.users"].create(
+            {
+                "name": "Responsable réception",
+                "login": "responsable.reception.controle",
+                "group_ids": [(6, 0, (self.env.ref("stock.group_stock_user") | group).ids)],
+            }
+        )
+        control = self._make_control()
+        self._line(control)
+        control.with_user(administrator).action_validate_control()
+        self.assertEqual(control.control_validated_by, administrator)
+        self.assertTrue(control.control_validated_date)
+        self.assertNotIn(
+            self.env.ref("stock.group_stock_manager"), administrator.all_group_ids
+        )
+
     # I6
     def test_validation_stamp_is_server_managed(self):
         control = self._make_control()

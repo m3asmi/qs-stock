@@ -98,6 +98,8 @@
                             <field name="company_id" groups="base.group_multi_company"/>
                         </group>
                         <group string="Preparation">
+                            <field name="company_id" invisible="1"/>
+                            <field name="is_3pl_company" invisible="1"/>
                             <!-- Une société à un seul entrepôt n'a rien à choisir :
                                  le champ s'y remplit seul, et Odoo n'active le
                                  groupe qu'au second entrepôt. Gelé une fois choisi
@@ -113,6 +115,11 @@
                                    invisible="wms_picking_strategy != 'palette_precise'"
                                    required="wms_picking_strategy == 'palette_precise'"
                                    readonly="state not in ('draft', 'proposed')"/>
+                            <field name="picker_id" string="Stock Operator"
+                                   domain="[('all_group_ids', 'in', %(wms_security.group_cariste)d), ('company_ids', 'in', company_id), ('share', '=', False)]"
+                                   invisible="not is_3pl_company"
+                                   readonly="state in ('done', 'cancel')"
+                                   options="{'no_create': True}"/>
                             <field name="picking_id" readonly="1"/>
                             <field name="proposed_location_ids"
                                    widget="many2many_tags" readonly="1"/>

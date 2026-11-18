@@ -16,6 +16,12 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 #. module: wms_security
+#: model:res.groups,name:wms_security.group_shipment_administrator
+#: model:res.groups.privilege,name:wms_security.privilege_shipment_administration
+msgid "Shipment administration"
+msgstr "Administration de l'expédition"
+
+#. module: wms_security
 #. odoo-python
 #: code:addons/wms_security/models/stock_quant.py:0
 msgid ""

@@ -12,6 +12,7 @@ validation, qu'aucun groupe de réception ne donne.
 
 from lxml import etree
 
+from odoo.exceptions import AccessError
 from odoo.tests.common import TransactionCase
 
 from .test_wms_picking_workflow import _wms_category_vals
@@ -172,6 +173,91 @@ class TestN3InPlace(ValidationCase):
         review = self._review(picking, "tier_def_outgoing_n2")
         self.assertEqual(review.done_by, self.users["shipment"])
         self.assertFalse(review.comment, "personne n'est remplacé")
+
+    def test_shipment_administrator_approves_as_itself(self):
+        admin = self.env["res.users"].create({
+            "name": "Shipment administrator",
+            "login": "shipment_administrator_tier",
+            "group_ids": [(6, 0, [
+                self.env.ref("wms_security.group_shipment_administrator").id,
+                self.env.ref("stock.group_stock_user").id,
+            ])],
+        })
+        picking = self._expedition()
+        self.assertTrue(picking.with_user(admin).can_review)
+        picking.with_user(admin).validate_tier()
+        review = self._review(picking, "tier_def_outgoing_n2")
+        self.assertEqual(review.done_by, admin)
+        self.assertEqual(review.status, "approved")
+
+    def test_shipment_administrator_needs_write_access_to_approve_or_reject(self):
+        admin = self.env["res.users"].create({
+            "name": "Shipment approval without stock access",
+            "login": "shipment_admin_without_stock_access",
+            "group_ids": [(6, 0, [
+                self.env.ref("base.group_user").id,
+                self.env.ref("wms_security.group_shipment_administrator").id,
+            ])],
+        })
+        self.assertFalse(admin.has_group("stock.group_stock_user"))
+        for action in ("validate_tier", "reject_tier"):
+            picking = self._expedition()
+            with self.subTest(action=action), self.assertRaises(AccessError):
+                getattr(picking.with_user(admin), action)()
+            self.assertNotIn("approved", picking.review_ids.mapped("status"))
+            self.assertNotIn("rejected", picking.review_ids.mapped("status"))
+        picking = self._expedition()
+        wizard = self.env["comment.wizard"].with_user(admin).create({
+            "res_model": "stock.picking",
+            "res_id": picking.id,
+            "review_ids": [(6, 0, picking.review_ids.ids)],
+            "validate_reject": "validate",
+            "comment": "should not persist",
+        })
+        with self.assertRaises(AccessError):
+            wizard.add_comment()
+        self.assertFalse(picking.review_ids.comment)
+
+    def test_approval_refuses_reviews_from_another_picking_even_on_reception(self):
+        admin = self.env["res.users"].create({
+            "name": "Shipment approval with stock access",
+            "login": "shipment_admin_review_scope",
+            "group_ids": [(6, 0, [
+                self.env.ref("wms_security.group_shipment_administrator").id,
+                self.env.ref("stock.group_stock_user").id,
+            ])],
+        })
+        other = self._expedition()
+        for picking in (self._expedition(), self._reception()):
+            for action in ("_validate_tier", "_rejected_tier"):
+                with self.subTest(picking=picking.name, action=action), self.assertRaises(
+                    AccessError
+                ):
+                    getattr(picking.with_user(admin), action)(other.review_ids)
+        self.assertNotIn("approved", other.review_ids.mapped("status"))
+        self.assertNotIn("rejected", other.review_ids.mapped("status"))
+
+    def test_comment_wizard_checks_review_scope_even_on_reception(self):
+        admin = self.env["res.users"].create({
+            "name": "Shipment wizard approver",
+            "login": "shipment_admin_wizard_scope",
+            "group_ids": [(6, 0, [
+                self.env.ref("wms_security.group_shipment_administrator").id,
+                self.env.ref("stock.group_stock_user").id,
+            ])],
+        })
+        other = self._expedition()
+        for picking in (self._expedition(), self._reception()):
+            wizard = self.env["comment.wizard"].with_user(admin).create({
+                "res_model": "stock.picking",
+                "res_id": picking.id,
+                "review_ids": [(6, 0, other.review_ids.ids)],
+                "validate_reject": "validate",
+                "comment": "wrong transfer",
+            })
+            with self.subTest(picking=picking.name), self.assertRaises(AccessError):
+                wizard.add_comment()
+            self.assertFalse(other.review_ids.comment)
 
     def test_picking_form_shows_the_n3_rule(self):
         arch = etree.fromstring(

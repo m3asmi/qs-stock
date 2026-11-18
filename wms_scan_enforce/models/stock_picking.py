@@ -525,7 +525,7 @@ class StockPicking(models.Model):
         ).ids)]
 
     def action_wms_exit_control(self):
-        """"Controlled": a holder of the accept group who scanned no line of the prepared exit."""
+        """Control a prepared exit; the shipment administrator may also be its scanner."""
         self.ensure_one()
         if not self.env.su and not self.env.user.has_group(ACCEPT_GROUP):
             raise AccessError(self.env._(
@@ -548,7 +548,10 @@ class StockPicking(models.Model):
         chain = self
         while chain[-1].backorder_id and chain[-1].backorder_id not in chain:
             chain |= chain[-1].backorder_id
-        if self.env.user in chain.wms_exit_scanner_ids:
+        own_preparation = self.env.user in chain.wms_exit_scanner_ids
+        if own_preparation and not self.env.user.has_group(
+            "wms_security.group_shipment_administrator"
+        ):
             raise AccessError(self.env._(
                 "You scanned a line of %(picking)s: its control falls to a coordinator who "
                 "did not prepare it.", picking=self.name,
@@ -557,8 +560,14 @@ class StockPicking(models.Model):
             "wms_exit_controller_id": self.env.user.id,
             "wms_exit_control_datetime": self.env.cr.now(),
         })
+        message = (
+            self.env._("Exit controlled by %(user)s after own preparation.",
+                       user=self.env.user.name)
+            if own_preparation else
+            self.env._("Exit controlled by %(user)s.", user=self.env.user.name)
+        )
         self.message_post(
-            body=self.env._("Exit controlled by %(user)s.", user=self.env.user.name),
+            body=message,
             subtype_xmlid="mail.mt_note",
         )
         return True
@@ -597,7 +606,7 @@ class StockPicking(models.Model):
             if not picking._wms_exit_control_valid():
                 raise UserError(self.env._(
                     "Exit %(picking)s cannot be validated: it must be controlled "
-                    "(\"Controlled\") by a coordinator who did not prepare it.",
+                    "(\"Controlled\") before validation.",
                     picking=picking.name,
                 ))
 

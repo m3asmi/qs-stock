@@ -5,11 +5,16 @@
 from datetime import date, timedelta
 from unittest.mock import patch
 
+from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 from odoo.tests import tagged
 
 from odoo.addons.wms_outbound_request.tests.common import HEADER, OutboundRequestCase
+from odoo.addons.wms_scan_enforce.models.stock_move_line import with_scan_mark_guard
+from odoo.addons.wms_scan_enforce.models.wms_pallet_issue_report import (
+    create_pallet_issue_report,
+)
 
 PHOTO = (
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/"
@@ -2419,3 +2424,201 @@ class TestPalletIssueReport(OutboundRequestCase):
         with self.assertRaises(AccessError):
             scan.action_wms_open_pallet_issue_report()
         self.assertTrue(self._scan(picking, reserved, self.picker))
+
+    def _root_guard_shared_delivery(self):
+        product = self._make_product("Shared root guard", "PIR-ROOT-GUARD")
+        packages = self.env["stock.package"]
+        for name, day, qty in (("A", 1, 10), ("D", 2, 10),
+                               ("B", 3, 30), ("C", 4, 30)):
+            packages |= self._make_pallet(
+                product, qty, owner=self.alpha,
+                expiry_date=date(2027, 1, day), name="ROOT-%s" % name,
+            ).package_id
+        for package in packages:
+            package.quant_ids.owner_id = self.alpha
+        picking = self.env["stock.picking"].create({
+            "picking_type_id": self.picking_type_out.id,
+            "location_id": self.stock.id,
+            "location_dest_id": self.customer_loc.id,
+            "partner_id": self.alpha.id,
+            "owner_id": self.alpha.id,
+            "user_id": self.picker.id,
+            "move_ids": [Command.create({
+                "product_id": product.id,
+                "product_uom_qty": 20,
+                "uom_id": product.uom_id.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+            })],
+        })
+        picking.action_confirm()
+        picking.action_assign()
+        self.assertEqual(picking.move_line_ids.package_id, packages[:2])
+        return picking, packages
+
+    def _root_guard_historical_report(self, picking, package, root, others=None):
+        lines = picking.move_line_ids.filtered(
+            lambda line: line.package_id == root
+            or line.wms_issue_report_id.root_package_id == root
+        )
+        self.assertEqual(len(lines.move_id), 1)
+        wizard = self.env["wms.pallet.issue.wizard"].with_user(
+            self.picker
+        ).create({
+            "picking_id": picking.id,
+            "planned_package_id": package.id,
+            "photo": PHOTO,
+            "physical_move_declaration": "never_moved",
+        })
+        other_packages = others or self.env["stock.package"]
+        return create_pallet_issue_report(self.env, {
+            "picking_id": picking.id,
+            "move_id": lines.move_id.id,
+            "planned_package_id": package.id,
+            "root_package_id": root.id,
+            "original_location_id": package.quant_ids.location_id.id,
+            "owner_id": self.alpha.id,
+            "company_id": picking.company_id.id,
+            "user_id": self.picker.id,
+            "reported_at": fields.Datetime.now(),
+            "photo": PHOTO,
+            "physical_move_declaration": "never_moved",
+            "original_stock_snapshot": self.env[
+                "wms.pallet.issue.report"
+            ]._wms_stock_snapshot(package),
+            "planned_qty": 10,
+            "other_planned_package_ids": [Command.set(other_packages.ids)],
+            "source_wizard_id": wizard.id,
+        })
+
+    def test_governed_scan_keeps_other_root_line_untouched(self):
+        picking, packages = self._root_guard_shared_delivery()
+        first, second, replacement, _successor = packages
+        reports = self.env["wms.pallet.issue.report"]
+        for root in first | second:
+            self._report_wizard(picking, root).action_confirm()
+            reports.search([
+                ("picking_id", "=", picking.id),
+                ("planned_package_id", "=", root.id),
+            ]).with_user(self.coordinator).action_wms_approve_replacement(
+                replacement, "Shared B"
+            )
+        self._scan(picking, replacement, self.picker)
+        self._scan(picking, replacement, self.picker)
+        lines = picking.move_line_ids.filtered(
+            lambda line: line.package_id == replacement
+        ).sorted("id")
+        self.assertEqual(lines.wms_issue_report_id.root_package_id,
+                         first | second)
+        lines.write({
+            "qty_picked": 0,
+            "barcode_scanned": False,
+            "barcode_scan_state": "pending",
+        })
+        second_report = reports.search([
+            ("picking_id", "=", picking.id),
+            ("planned_package_id", "=", second.id),
+        ])
+        decision = second_report.decision_ids.sorted("id")[-1:]
+        with patch.object(type(reports), "_wms_approved_for_scan",
+                          return_value=(second_report, decision, True)):
+            self._scan(picking, replacement, self.picker)
+        self.assertFalse(lines[0].qty_picked)
+        self.assertEqual(lines[0].wms_issue_report_id.root_package_id, first)
+        self.assertEqual(lines[1].qty_picked, 10)
+        self.assertEqual(lines[1].wms_issue_report_id.root_package_id, second)
+
+    def _assert_historical_other_package_cannot_count_wrong_root(self, reverse):
+        picking, packages = self._root_guard_shared_delivery()
+        first, second, replacement, successor = packages
+        reports = self.env["wms.pallet.issue.report"]
+        self._report_wizard(picking, first).action_confirm()
+        report_a = reports.search([
+            ("picking_id", "=", picking.id),
+            ("planned_package_id", "=", first.id),
+        ])
+        report_a.with_user(self.coordinator).action_wms_approve_replacement(
+            replacement, "B for A"
+        )
+        self._scan(picking, replacement, self.picker)
+        source = picking.move_line_ids.filtered(
+            lambda line: line.package_id == second
+        )
+        legacy_others = picking.move_line_ids.filtered(
+            lambda line: line.move_id == source.move_id
+            and line.package_id != second and line.quantity > 0
+            and line.wms_issue_report_id.root_package_id != second
+        ).package_id
+        self.assertIn(replacement, legacy_others)
+        report_d = self._root_guard_historical_report(
+            picking, second, second, legacy_others
+        )
+        self.assertIn(replacement, report_d.other_planned_package_ids)
+        report_d.with_user(self.coordinator).action_wms_approve_replacement(
+            replacement, "B for D"
+        )
+        self._scan(picking, replacement, self.picker)
+        lines = picking.move_line_ids.filtered(
+            lambda line: line.package_id == replacement
+        ).sorted("id")
+        self.assertEqual(len(lines), 2)
+        lines.write({
+            "qty_picked": 0,
+            "barcode_scanned": False,
+            "barcode_scan_state": "pending",
+        })
+        if reverse:
+            report_b_a = self._root_guard_historical_report(
+                picking, replacement, first
+            )
+            report_b_a.with_user(self.coordinator).action_wms_allow_original(
+                "B usable for A"
+            )
+            report_b_d = self._root_guard_historical_report(
+                picking, replacement, second
+            )
+            self.assertTrue(reports._wms_blocks_package(picking, replacement))
+            report_b_d.with_user(self.coordinator).action_wms_approve_replacement(
+                successor, "C for D"
+            )
+        else:
+            report_b_d = self._root_guard_historical_report(
+                picking, replacement, second
+            )
+            report_b_d.with_user(self.coordinator).action_wms_approve_replacement(
+                successor, "C for D"
+            )
+            report_b_a = self._root_guard_historical_report(
+                picking, replacement, first
+            )
+            self.assertTrue(reports._wms_blocks_package(picking, replacement))
+            report_b_a.with_user(self.coordinator).action_wms_allow_original(
+                "B usable for A"
+            )
+        stale_d = lines.filtered(
+            lambda line: line.wms_issue_report_id.root_package_id == second
+        )
+        self.assertEqual(len(stale_d), 1)
+        with self.assertRaises(UserError):
+            stale_d.with_user(self.picker).write({"qty_picked": 10})
+        with self.assertRaises(UserError):
+            with_scan_mark_guard(stale_d.with_user(self.coordinator)).write({
+                "qty_picked": 10, "barcode_scan_state": "done_forced",
+            })
+        self.assertFalse(stale_d.qty_picked)
+        scanned = self._scan(picking, replacement, self.picker).filtered(
+            "qty_picked"
+        )
+        self.assertEqual(len(scanned), 1)
+        self.assertEqual(scanned.wms_issue_report_id.root_package_id, first)
+        scanned_c = self._scan(picking, successor, self.picker).filtered(
+            "qty_picked"
+        )
+        self.assertEqual(len(scanned_c), 1)
+        self.assertEqual(scanned_c.wms_issue_report_id.root_package_id, second)
+
+    def test_historical_other_package_cannot_count_wrong_root(self):
+        self._assert_historical_other_package_cannot_count_wrong_root(False)
+
+    def test_historical_other_package_inverse_order_keeps_b_scannable(self):
+        self._assert_historical_other_package_cannot_count_wrong_root(True)

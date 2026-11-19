@@ -97,6 +97,8 @@ def _check_putaway_scan_guard(records, vals):
 # code en sudo (installation, tâches planifiées) la pose comme avant.
 _SCAN_MARK_GUARD = object()
 _SCAN_MARK_GUARD_KEY = "_wms_scan_enforce_scan_mark_guard"
+_ISSUE_ROOT_SCAN_GUARD = object()
+_ISSUE_ROOT_SCAN_KEY = "_wms_scan_enforce_issue_root_scan"
 
 
 def with_scan_mark_guard(records):
@@ -110,6 +112,22 @@ def with_scan_mark_guard(records):
     }
     context[_SCAN_MARK_GUARD_KEY] = _SCAN_MARK_GUARD
     return records.with_env(records.env(context=context))
+
+
+def with_issue_root_scan(records, report):
+    """Carry the server-selected photo approval through OCA's line choice."""
+    return records.with_context(**{
+        _ISSUE_ROOT_SCAN_KEY: (_ISSUE_ROOT_SCAN_GUARD, report.id),
+    })
+
+
+def issue_root_scan_report(records):
+    value = records.env.context.get(_ISSUE_ROOT_SCAN_KEY)
+    if isinstance(value, tuple) and len(value) == 2 and (
+        value[0] is _ISSUE_ROOT_SCAN_GUARD
+    ):
+        return records.env["wms.pallet.issue.report"].browse(value[1])
+    return records.env["wms.pallet.issue.report"]
 
 
 def _scan_mark_allowed(records):
@@ -203,6 +221,11 @@ def _wms_check_issue_count(lines, vals=None):
             move = lines.env["stock.move"].browse(vals["move_id"])
         if not move or not package:
             continue
+        audit = line.wms_issue_report_id
+        if audit and not report_model._wms_audit_allows_count(
+            picking, move, package, audit
+        ):
+            raise _wms_issue_count_error(lines, package)
         ancestors = picking | picking._wms_backorder_parents()
         ancestor_reports = report_model.search([
             ("picking_id", "in", ancestors.ids),
@@ -215,9 +238,11 @@ def _wms_check_issue_count(lines, vals=None):
             and report.move_id.product_id == move.product_id
         ):
             raise _wms_issue_count_error(lines, package)
-        if not photo_reports or package in (
-            photo_reports.root_package_id
-            | photo_reports.other_planned_package_ids
+        ordinary = (
+            line.package_id == package and not audit and line.quantity > 0
+        )
+        if not photo_reports or package in photo_reports.root_package_id or (
+            ordinary and package in photo_reports.other_planned_package_ids
         ):
             continue
         _report, _decision, has_issue = report_model._wms_approved_for_scan(
@@ -226,6 +251,7 @@ def _wms_check_issue_count(lines, vals=None):
         if has_issue and (
             line.env.context.get(_SCAN_MARK_GUARD_KEY) is not _SCAN_MARK_GUARD
             or not _report
+            or (not audit and issue_root_scan_report(line) != _report)
         ):
             raise _wms_issue_count_error(lines, package)
 
@@ -257,6 +283,11 @@ def _wms_check_new_issue_count(model, vals_list):
         )
         if reports._wms_blocks_package(picking, package):
             raise _wms_issue_count_error(model, package)
+        audit = reports.browse(vals.get("wms_issue_report_id"))
+        if audit and not reports._wms_audit_allows_count(
+            picking, move, package, audit
+        ):
+            raise _wms_issue_count_error(model, package)
         ancestors = picking | picking._wms_backorder_parents()
         ancestor_reports = reports.search([
             ("picking_id", "in", ancestors.ids),
@@ -269,9 +300,12 @@ def _wms_check_new_issue_count(model, vals_list):
             and report.move_id.product_id == move.product_id
         ):
             raise _wms_issue_count_error(model, package)
-        if not photo_reports or package in (
-            photo_reports.root_package_id
-            | photo_reports.other_planned_package_ids
+        ordinary = move.move_line_ids.filtered(
+            lambda line: line.package_id == package
+            and not line.wms_issue_report_id and line.quantity > 0
+        )
+        if not photo_reports or package in photo_reports.root_package_id or (
+            ordinary and package in photo_reports.other_planned_package_ids
         ):
             continue
         affected = True
@@ -281,6 +315,7 @@ def _wms_check_new_issue_count(model, vals_list):
         if has_issue and (
             model.env.context.get(_SCAN_MARK_GUARD_KEY) is not _SCAN_MARK_GUARD
             or not approval
+            or issue_root_scan_report(model) != approval
         ):
             raise _wms_issue_count_error(model, package)
     return affected

@@ -20,6 +20,8 @@ from .stock_move_line import (
     line_note_values,
     mark_counts_on,
     post_forced_notes,
+    issue_root_scan_report,
+    with_issue_root_scan,
     with_scan_mark_guard,
     wms_scan_armed,
 )
@@ -3088,6 +3090,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         allowed, issue_report, issue_decision = self._wms_issue_scan_decision()
         if not allowed:
             return False
+        scan = with_issue_root_scan(self, issue_report) if issue_report else self
         astray = (
             not self.env.context.get("wms_pallet_rescan_counted")
             and self._wms_astray_putaway_lines()
@@ -3119,11 +3122,13 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         refusal = None
         try:
             with self.env.cr.savepoint() as savepoint:
-                whole = self._wms_whole_pallet_taken()
+                whole = scan._wms_whole_pallet_taken()
                 if whole:
-                    move_lines_dic = self._wms_take_whole_pallet(whole)
+                    move_lines_dic = scan._wms_take_whole_pallet(whole)
                 else:
-                    move_lines_dic = super()._process_stock_move_line()
+                    move_lines_dic = super(
+                        WizStockBarcodesReadPicking, scan
+                    )._process_stock_move_line()
                 lines = self.env["stock.move.line"].browse(list(move_lines_dic or ()))
                 refusal = self._wms_other_client_refusal(package, lines)
                 if refusal:
@@ -3208,6 +3213,14 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         mouvements sans lot annoncé passent d'abord.
         """
         lines = super()._get_candidate_stock_move_lines(moves_todo, sml_vals)
+        report = issue_root_scan_report(self)
+        if report:
+            picking = self._wms_pallet_picking()
+            lines = lines.filtered(
+                lambda line: line.package_id == self.package_id
+                and line.wms_issue_report_id.root_package_id == report.root_package_id
+                and report._wms_move_is_current(picking, line.move_id)
+            )
         if not self.lot_id or len(moves_todo) < 2:
             return lines
         announcing = moves_todo.filtered(
@@ -3226,6 +3239,17 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         premier, les autres restaient attendus (recette MKZ du 25 octobre
         2026).
         """
+        report = issue_root_scan_report(self)
+        if report:
+            picking = self._wms_pallet_picking()
+            moves_todo = moves_todo.filtered(
+                lambda move: report._wms_move_is_current(picking, move)
+            )
+            if len(moves_todo) != 1:
+                raise UserError(_(
+                    "Choose and approve this replacement from the photo "
+                    "report before scan."
+                ))
         if self.lot_id and len(moves_todo) > 1:
             moves_todo = moves_todo.sorted(self._wms_announced_lot_rank)
         return super().create_new_stock_move_line(moves_todo, available_qty)

@@ -161,18 +161,17 @@ class WmsPalletIssueReport(models.Model):
             )
 
     @api.model
-    def _wms_latest_for_package(self, picking, package):
+    def _wms_latest_for_package(self, picking, package, root=None):
         if not picking or not package:
             return self.browse()
         origin = picking | picking._wms_backorder_parents()
-        return self.search(
-            [
-                ("picking_id", "in", origin.ids),
-                ("planned_package_id", "=", package.id),
-            ],
-            order="reported_at desc, id desc",
-            limit=1,
-        )
+        domain = [
+            ("picking_id", "in", origin.ids),
+            ("planned_package_id", "=", package.id),
+        ]
+        if root:
+            domain.append(("root_package_id", "=", root.id))
+        return self.search(domain, order="reported_at desc, id desc", limit=1)
 
     @api.model
     def _wms_active_chain(self, picking, root):
@@ -183,7 +182,7 @@ class WmsPalletIssueReport(models.Model):
         seen = set()
         while current and current.id not in seen:
             seen.add(current.id)
-            report = self._wms_latest_for_package(picking, current)
+            report = self._wms_latest_for_package(picking, current, root)
             if not report:
                 return current, approval, False
             # A successor's older report belongs to a previous replacement
@@ -207,8 +206,42 @@ class WmsPalletIssueReport(models.Model):
         raise UserError(_("The pallet replacement chain is circular."))
 
     @api.model
+    def _wms_audit_allows_count(self, picking, move, package, audit):
+        """A counted audited line must still belong to its own active root."""
+        if not audit or not audit._wms_move_is_current(picking, move):
+            return False
+        active, _approval, pending = self._wms_active_chain(
+            picking, audit.root_package_id
+        )
+        return active == package and not pending
+
+    @api.model
+    def _wms_current_roots(self, picking):
+        origins = picking | picking._wms_backorder_parents()
+        return self.search([
+            ("picking_id", "in", origins.ids),
+        ]).root_package_id
+
+    @api.model
+    def _wms_pending_for_package(self, picking, package, move=None):
+        """Only unresolved reports on a current chain for this physical pallet."""
+        for root in self._wms_current_roots(picking) | package:
+            active, report, pending = self._wms_active_chain(picking, root)
+            if active == package and pending and report and not (
+                report.decision_ids
+            ) and (
+                not move or report._wms_move_is_current(picking, move)
+            ):
+                return report
+        return self.browse()
+
+    @api.model
     def _wms_approved_for_scan(self, picking, move, scanned):
         """Latest report approval for a candidate, or an unresolved report."""
+        if self._wms_pending_for_package(picking, scanned, move):
+            return (
+                self.browse(), self.env["wms.pallet.issue.decision"], True
+            )
         reports_seen = False
         roots = (
             move.move_line_ids.filtered(
@@ -225,7 +258,7 @@ class WmsPalletIssueReport(models.Model):
                 lambda report: report._wms_move_is_current(picking, move)
             ).root_package_id
         for root in roots:
-            latest = self._wms_latest_for_package(picking, root)
+            latest = self._wms_latest_for_package(picking, root, root)
             if latest and latest._wms_move_is_current(picking, move):
                 reports_seen = True
             active, report, pending = self._wms_active_chain(picking, root)
@@ -252,24 +285,27 @@ class WmsPalletIssueReport(models.Model):
 
     @api.model
     def _wms_blocks_package(self, picking, package):
-        report = self._wms_latest_for_package(picking, package)
-        root = report.root_package_id if report else package
-        if self._wms_outstanding_chain_returns(picking, root):
-            return True
-        if not report:
+        if not package:
             return False
-        if root != package:
-            active, approval, pending = self._wms_active_chain(picking, root)
-            if active == package and approval and not pending:
-                return False
-        decision = report.decision_ids.sorted("id")[-1:]
-        if report.physical_move_declaration == "needs_return" and not (
-            report.return_proved_at
-        ):
+        if self._wms_pending_for_package(picking, package):
             return True
-        return not decision or decision.decision not in (
-            "original_usable", "replacement_refused_usable"
-        )
+        if self._wms_outstanding_returns(picking, package):
+            return True
+        roots = self._wms_current_roots(picking)
+        if not self._wms_latest_for_package(picking, package) or (
+            picking.move_line_ids.filtered(
+                lambda line: line.package_id == package
+                and not line.wms_issue_report_id and line.quantity > 0
+            )
+        ):
+            roots |= package
+        for root in roots:
+            active, _report, pending = self._wms_active_chain(picking, root)
+            if active == package and not pending and not (
+                self._wms_outstanding_chain_returns(picking, root)
+            ):
+                return False
+        return True
 
     def _wms_require_return_before_release(self):
         for report in self:

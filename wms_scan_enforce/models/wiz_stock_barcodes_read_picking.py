@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
+from odoo.tools.misc import formatLang
 from odoo.tools.translate import get_translation
 
 from odoo.addons.wms_outbound_request.models.security import (
@@ -323,6 +324,77 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     wms_proposed_qty = fields.Float(digits="Product Unit of Measure")
     # Only the last screen action's visual result; stock guards never read it.
     wms_scan_count_success = fields.Boolean(readonly=True, copy=False)
+    wms_scan_count_receipt = fields.Char(readonly=True, copy=False)
+    wms_scan_count_guard_enabled = fields.Boolean(
+        compute="_compute_wms_scan_count_guard_enabled"
+    )
+    # A delayed button call carries the generation shown when it was pressed.
+    # Reconciliation advances it under the same wizard row lock as counting.
+    wms_scan_generation = fields.Integer(default=1, copy=False)
+    # Written with each physical read; the button must count that same read.
+    wms_scan_intent = fields.Char(copy=False)
+
+    @api.depends(
+        "picking_id",
+        "picking_batch_id",
+        "picking_type_code",
+        "picking_id.picking_type_id.wms_scan_required",
+        "picking_id.picking_type_id.company_id.wms_3pl",
+    )
+    def _compute_wms_scan_count_guard_enabled(self):
+        for wizard in self:
+            wizard.wms_scan_count_guard_enabled = bool(
+                wizard.picking_id
+                and not wizard.picking_batch_id
+                and wizard.picking_type_code == "outgoing"
+                and wizard._wms_scan_screen_armed()
+            )
+
+    def _wms_check_scan_generation(self):
+        self.ensure_one()
+        expected = self.env.context.get("wms_scan_enforce_generation")
+        expected_intent = self.env.context.get("wms_scan_enforce_intent")
+        expected_quantity = self.env.context.get("wms_scan_enforce_quantity")
+        if expected is None or not self.wms_scan_count_guard_enabled:
+            return
+        self.lock_for_update(allow_referencing=True)
+        self.invalidate_recordset(
+            ["wms_scan_generation", "wms_scan_intent", "product_qty"]
+        )
+        if expected != self.wms_scan_generation:
+            raise UserError(
+                _("The scan result is out of date. Refresh the counted state before trying again.")
+            )
+        if expected_intent and expected_intent != self.wms_scan_intent:
+            raise UserError(
+                _("The pallet changed before this scan was counted. Scan it again.")
+            )
+        if expected_quantity is not None:
+            uom = self.product_uom_id or self.product_id.uom_id
+            different = (
+                uom.compare(self.product_qty, expected_quantity)
+                if uom
+                else self.product_qty != expected_quantity
+            )
+            if different:
+                raise UserError(
+                    _(
+                        "The quantity changed before this scan was counted. "
+                        "Check it and confirm again."
+                    )
+                )
+
+    def wms_reconcile_count(self):
+        """Invalidate any older button request before rereading the count."""
+        self.ensure_one()
+        if not self.wms_scan_count_guard_enabled:
+            raise UserError(
+                _("Counted state can only be reconciled on an enforced outbound picking.")
+            )
+        self.lock_for_update(allow_referencing=True)
+        self.invalidate_recordset(["wms_scan_generation"])
+        self.wms_scan_generation += 1
+        return {"generation": self.wms_scan_generation}
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -342,6 +414,8 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         ).create(with_code_defaults(self, vals_list, _SCAN_EVIDENCE_FIELDS))
 
     def write(self, vals):
+        if vals.get("wms_scan_count_success") is False:
+            vals = dict(vals, wms_scan_count_receipt=False)
         # Form onchanges run on a pseudo-record: reset on the actual write too.
         # A picking or batch changed (unlocked, chosen) is a new context too;
         # ``action_confirm`` sets the flag after its own picking choice.
@@ -362,7 +436,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 "picking_batch_id",
             )
         ):
-            vals = dict(vals, wms_scan_count_success=False)
+            vals = dict(vals, wms_scan_count_success=False, wms_scan_count_receipt=False)
         # ``action_confirm`` réécrit tout le cache de l'écran : une valeur
         # inchangée passe, seule une valeur nouvelle exige le scan.
         if not self._wms_has_scan_evidence_guard():
@@ -1039,6 +1113,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # The native package onchange calls this directly in manual entry.
         if self.manual_entry:
             self.wms_scan_count_success = False
+            self.wms_scan_count_receipt = False
         if not self.env.context.get("wms_pallet_package_id"):
             package = self._wms_pallet_barcode_package()
             if package:
@@ -1264,7 +1339,14 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # line it belongs to and keeps it. The view saves this onchange value.
         if not (barcode or "").strip():
             self.wms_scan_count_success = False
+            self.wms_scan_count_receipt = False
         return super().on_barcode_scanned(barcode)
+
+    def dummy_on_barcode_scanned(self):
+        # Check before process_barcode can select a pallet or count it.
+        if len(self) == 1:
+            self._wms_check_scan_generation()
+        return super().dummy_on_barcode_scanned()
 
     def process_barcode(self, barcode):
         """Un scan qui confirme l'écran (confirmation automatique d'OCA, ou
@@ -1277,6 +1359,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         ):
             return self._wms_process_barcode(barcode)
         self.wms_scan_count_success = False
+        self.wms_scan_count_receipt = False
         buffer = _SoundBuffer()
         res = self.with_context(**{_SOUND_BUFFER_KEY: buffer})._wms_process_barcode(
             barcode
@@ -1756,6 +1839,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
 
     def action_clean_package(self):
         self.wms_scan_count_success = False
+        self.wms_scan_count_receipt = False
         before = self._wms_proposal_state()
         res = super().action_clean_package()
         self._wms_drop_stale_proposal(before)
@@ -1763,6 +1847,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
 
     def action_clean_product(self):
         self.wms_scan_count_success = False
+        self.wms_scan_count_receipt = False
         before = self._wms_proposal_state()
         res = super().action_clean_product()
         self._wms_drop_stale_proposal(before)
@@ -1770,6 +1855,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
 
     def action_clean_lot(self):
         self.wms_scan_count_success = False
+        self.wms_scan_count_receipt = False
         before = self._wms_proposal_state()
         res = super().action_clean_lot()
         self._wms_drop_stale_proposal(before)
@@ -1781,6 +1867,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # celui de l'écran enregistré, au dernier scan ou bouton.
         if self.manual_entry and self._origin:
             self.wms_scan_count_success = False
+            self.wms_scan_count_receipt = False
             self._wms_follow_typed_lot()
             self._wms_drop_stale_proposal(self._origin._wms_proposal_state())
 
@@ -2065,10 +2152,13 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         """Dire où ranger une palette scannée ailleurs qu'à l'emplacement que
         sa fiche retient, et qu'un nouveau scan l'y a rangée : la validation
         refuserait sinon sans que l'écran l'ait dit."""
+        if len(self) == 1:
+            self._wms_check_scan_generation()
         self._wms_note_scan_confirmation()
         if len(self) != 1:
             return super().action_confirm()
         self.wms_scan_count_success = False
+        self.wms_scan_count_receipt = False
         counted = self.package_id
         eligible = bool(
             self.picking_type_code == "outgoing"
@@ -2092,6 +2182,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         }
         # Lus avant : la confirmation vide la palette et la destination.
         package = self.wms_scanned_package_id
+        counted_uom = self.product_uom_id or self.product_id.uom_id
         location = self.location_dest_id
         retained = self._wms_retained_putaway_destination()
         put_right = retained and self._wms_astray_putaway_lines()
@@ -2104,10 +2195,27 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if res and eligible:
             # Read after the confirm, which may have chosen the picking.
             pickings |= self._wms_exit_pickings()
-            self.wms_scan_count_success = any(
-                line.uom_id.compare(line.qty_picked, before.get(line.id, 0)) > 0
-                for line in self._wms_counted_package_lines(pickings, counted)
+            lines = self._wms_counted_package_lines(pickings, counted)
+            uom = counted_uom
+            added = sum(
+                line.uom_id._compute_quantity(
+                    line.qty_picked - before.get(line.id, 0), uom, round=False
+                )
+                for line in lines
+                if line.uom_id.compare(line.qty_picked, before.get(line.id, 0)) > 0
             )
+            self.wms_scan_count_success = bool(added)
+            if added and not self.picking_batch_id:
+                self.wms_scan_count_receipt = _(
+                    "Recorded · %(pallet)s · +%(quantity)s %(unit)s",
+                    pallet=counted.name,
+                    quantity=formatLang(
+                        self.env,
+                        uom.round(added),
+                        digits=self.env["decimal.precision"].precision_get("Product Unit"),
+                    ),
+                    unit=uom.name,
+                )
         if not res or not retained:
             return res
         if location != retained:

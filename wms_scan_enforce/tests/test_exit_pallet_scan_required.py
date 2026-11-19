@@ -200,6 +200,8 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         self._scan_whole(screen, self.pallet_p)
         self.assertEqual(self._counted(picking)[self.pallet_p.package_id], (True, 40))
         self.assertTrue(screen.wms_scan_count_success)
+        self.assertIn(self.pallet_p.package_id.name, screen.wms_scan_count_receipt)
+        self.assertIn("40", screen.wms_scan_count_receipt)
         self.assertFalse(screen.package_id, "the native next card remains active")
 
     def _scan_code(self, screen, code):
@@ -214,6 +216,77 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         self._scan_code(screen, self.pallet_p.package_id.name)
         self.assertEqual(self._scanned_qty(picking, self.pallet_p), 40)
         self.assertFalse(screen.wms_scan_count_success)
+        self.assertFalse(screen.wms_scan_count_receipt)
+
+    def test_manual_selection_after_count_clears_receipt(self):
+        picking = self._outgoing_picking()
+        screen = self._scan_screen(picking)
+        self._scan_whole(screen, self.pallet_p)
+        self.assertTrue(screen.wms_scan_count_receipt)
+        self._choose_by_hand(screen, self.pallet_q)
+        self.assertFalse(screen.wms_scan_count_success)
+        self.assertFalse(screen.wms_scan_count_receipt)
+
+    def test_reconciliation_invalidates_a_delayed_count_request(self):
+        picking = self._outgoing_picking()
+        screen = self._scan_screen(picking)
+        old_generation = screen.wms_scan_generation
+        screen.barcode = self.pallet_p.package_id.name
+        before = self._counted(picking)
+        self.assertEqual(
+            screen.wms_reconcile_count()["generation"], old_generation + 1
+        )
+        with self.assertRaises(UserError):
+            screen.with_context(
+                wms_scan_enforce_generation=old_generation
+            ).dummy_on_barcode_scanned()
+        with self.assertRaises(UserError):
+            screen.with_context(
+                wms_scan_enforce_generation=old_generation
+            ).action_confirm()
+        self.assertEqual(self._counted(picking), before)
+
+    def test_delayed_save_cannot_change_the_intended_pallet_for_count(self):
+        picking = self._outgoing_picking()
+        screen = self._scan_screen(picking)
+        screen.wms_reconcile_count()
+        generation = screen.wms_scan_generation
+        before = self._counted(picking)
+        screen.write(
+            {"barcode": self.pallet_p.package_id.name, "wms_scan_intent": "read-p"}
+        )
+        # The old save reaches the same wizard after the newer read was saved.
+        screen.write(
+            {"barcode": self.pallet_q.package_id.name, "wms_scan_intent": "read-q"}
+        )
+        button = screen.with_context(
+            wms_scan_enforce_generation=generation,
+            wms_scan_enforce_intent="read-p",
+        )
+        with self.assertRaisesRegex(UserError, "The pallet changed"):
+            button.dummy_on_barcode_scanned()
+        with self.assertRaisesRegex(UserError, "The pallet changed"):
+            button.action_confirm()
+        self.assertEqual(self._counted(picking), before)
+
+    def test_delayed_quantity_save_cannot_change_the_confirmed_amount(self):
+        picking = self._partial_exit()
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_p)
+        screen.wms_scan_intent = "same-pallet-read"
+        screen.product_qty = 5
+        generation = screen.wms_scan_generation
+        before = self._counted(picking)
+        # An earlier, larger quantity save reaches this same wizard last.
+        screen.product_qty = 10
+        button = screen.with_context(
+            wms_scan_enforce_generation=generation,
+            wms_scan_enforce_intent="same-pallet-read",
+            wms_scan_enforce_quantity=5,
+        )
+        with self.assertRaisesRegex(UserError, "quantity changed"):
+            button.action_confirm()
+        self.assertEqual(self._counted(picking), before)
 
     def test_a_wrong_barcode_after_count_clears_success_without_counting(self):
         picking = self._outgoing_picking()
@@ -223,6 +296,7 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         self.assertEqual(self._scanned_qty(picking, self.pallet_p), 40)
         self.assertFalse(self._scanned_qty(picking, self.pallet_q))
         self.assertFalse(screen.wms_scan_count_success)
+        self.assertFalse(screen.wms_scan_count_receipt)
         self.assertIn(screen.message_type, ("more_match", "not_found"))
 
     def test_a_blank_scan_after_count_clears_success(self):
@@ -237,6 +311,7 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         self._scan_code(screen, "   ")
         self.assertEqual(self._counted(picking), before)
         self.assertFalse(screen.wms_scan_count_success)
+        self.assertFalse(screen.wms_scan_count_receipt)
 
     def test_a_count_on_the_candidate_picking_shows_success(self):
         """Screen without a picking, one candidate: the native confirm takes
@@ -271,6 +346,19 @@ class TestExitPalletScanRequired(OutboundRequestCase):
         self.assertTrue(self._confirm(screen, 10), screen.message)
         self.assertEqual(self._scanned_qty(picking, self.pallet_p), 10)
         self.assertTrue(screen.wms_scan_count_success)
+        self.assertIn(self.pallet_p.package_id.name, screen.wms_scan_count_receipt)
+        self.assertIn("10", screen.wms_scan_count_receipt)
+
+    def test_two_partial_counts_on_one_pallet_have_separate_receipts(self):
+        picking = self._partial_exit()
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_p)
+        self.assertTrue(self._confirm(screen, 10))
+        self.assertIn("10", screen.wms_scan_count_receipt)
+        self._scan(screen, self.pallet_p)
+        self.assertTrue(self._confirm(screen, 5))
+        self.assertEqual(self._scanned_qty(picking, self.pallet_p), 15)
+        self.assertIn("5", screen.wms_scan_count_receipt)
 
     def test_another_pallet_chosen_after_a_scan_is_refused(self):
         """P scannée, et comptée entière, puis Q choisie à la main : le scan de
@@ -319,6 +407,26 @@ class TestExitPalletScanRequired(OutboundRequestCase):
             self.assertTrue(
                 arch.xpath("//field[@name='wms_scan_count_success'][@force_save='1']")
             )
+            self.assertEqual(
+                len(arch.xpath("//field[@name='wms_scan_count_receipt'][@force_save='1']")),
+                1,
+            )
+            if view_id == "stock_barcodes.view_stock_barcodes_read_picking_form":
+                self.assertTrue(arch.xpath("//field[@name='wms_scan_generation']"))
+                self.assertTrue(arch.xpath("//field[@name='wms_scan_intent']"))
+                for button in ("dummy_on_barcode_scanned", "action_confirm"):
+                    self.assertTrue(
+                        arch.xpath(
+                            "//button[@name='%s'][contains(@context, "
+                            "'wms_scan_enforce_generation')]" % button
+                        )
+                    )
+                    self.assertTrue(
+                        arch.xpath(
+                            "//button[@name='%s'][contains(@context, "
+                            "'wms_scan_enforce_intent')]" % button
+                        )
+                    )
         style = (
             Path(__file__).resolve().parents[1] / "static/src/scss/scan_screen.scss"
         ).read_text()

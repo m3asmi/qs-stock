@@ -752,9 +752,11 @@ class TestScanCountReceiptClient(ScanScreenDenseCase):
         read("PALLET-Q");
         await waitFor(() => oldSave && document.querySelector(".wms_scan_count_uncertain"),
             "Q save was not held");
-        const refresh = [...document.querySelectorAll(".o_notification button")]
+        const refreshButton = () => [...document.querySelectorAll(".o_notification button")]
             .find((item) => item.textContent.includes("Refresh counted state"));
-        await waitFor(() => refresh && !refresh.disabled, "reconciliation unavailable");
+        await waitFor(() => refreshButton() && !refreshButton().disabled,
+            "reconciliation unavailable");
+        const refresh = refreshButton();
         refresh.click();
         await waitFor(() => !document.querySelector(".wms_scan_count_uncertain"),
             "reconciliation failed");
@@ -858,9 +860,11 @@ class TestScanCountReceiptClient(ScanScreenDenseCase):
         confirm.click();
         await waitFor(() => oldSave && document.querySelector(".wms_scan_count_uncertain"),
             "quantity 10 save was not held");
-        const refresh = [...document.querySelectorAll(".o_notification button")]
+        const refreshButton = () => [...document.querySelectorAll(".o_notification button")]
             .find((item) => item.textContent.includes("Refresh counted state"));
-        await waitFor(() => refresh && !refresh.disabled, "reconciliation unavailable");
+        await waitFor(() => refreshButton() && !refreshButton().disabled,
+            "reconciliation unavailable");
+        const refresh = refreshButton();
         refresh.click();
         await waitFor(() => !document.querySelector(".wms_scan_count_uncertain"),
             "reconciliation failed");

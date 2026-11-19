@@ -721,6 +721,29 @@ div.alert.barcode-info:has(> .wms_scan_band_refusal) {
     }
 }
 
+.wms_admissible_picks {
+    .wms_admissible_pick {
+        min-height: 48px;
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--o-border-color);
+        font-size: 1rem;
+
+        strong {
+            font-size: 1.15rem;
+        }
+    }
+
+    .wms_admissible_pick_pending {
+        background: var(--bs-warning-bg-subtle, #fff3cd);
+        border-left: 4px solid var(--bs-warning, #ffc107);
+    }
+
+    .wms_admissible_pick_refused {
+        background: var(--bs-danger-bg-subtle, #f8d7da);
+        border-left: 4px solid var(--bs-danger, #dc3545);
+    }
+}
+
 // Au téléphone et à la tablette, sous le PC (992 px) : les terminaux de scan
 // à 768 px montraient les mêmes défauts que le téléphone (revue MKZ du
 // 16 novembre 2026, 768 × 1024). Au PC, rien ne change.

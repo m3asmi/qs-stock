@@ -1325,6 +1325,12 @@ msgstr "Choisissez une palette actuellement réservée sur cette sortie."
 #. module: wms_scan_enforce
 #. odoo-python
 #: code:addons/wms_scan_enforce/models/wms_pallet_issue_wizard.py:0
+msgid "This replacement pallet is assigned to multiple delivery moves. Contact the coordinator before reporting this pallet."
+msgstr "Cette palette remplaçante est affectée à plusieurs mouvements du bon. Contactez le coordinateur avant de signaler cette palette."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_pallet_issue_wizard.py:0
 msgid "This pallet belongs to another client."
 msgstr "Cette palette appartient à un autre client."
 
@@ -1468,10 +1474,14 @@ msgid "The alternative pallet is already planned on this delivery."
 msgstr "La palette de remplacement est déjà prévue sur ce bon de sortie."
 
 #. module: wms_scan_enforce
-#. odoo-python
-#: code:addons/wms_scan_enforce/models/wms_pallet_issue_wizard.py:0
-msgid "This pallet serves multiple planned pallets. Keep its scans unchanged and contact the coordinator before replacing it."
-msgstr "Cette palette sert plusieurs palettes prévues. Conservez ses scans et contactez le coordinateur avant de la remplacer."
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_pallet_issue_report__root_package_id
+msgid "Source pallet"
+msgstr "Palette d'origine"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_pallet_issue_report__planned_qty
+msgid "Reported quantity"
+msgstr "Quantité signalée"
 
 #. module: wms_scan_enforce
 #: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_resume_actions

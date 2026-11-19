@@ -44,7 +44,8 @@ class WmsPalletIssueReport(models.Model):
         "stock.package", required=True, ondelete="restrict", check_company=True
     )
     root_package_id = fields.Many2one(
-        "stock.package", required=True, ondelete="restrict", check_company=True
+        "stock.package", string="Source pallet", required=True,
+        ondelete="restrict", check_company=True
     )
     original_location_id = fields.Many2one(
         "stock.location",
@@ -64,7 +65,10 @@ class WmsPalletIssueReport(models.Model):
         required=True,
     )
     original_stock_snapshot = fields.Json(required=True)
-    planned_qty = fields.Float(required=True, digits="Product Unit of Measure")
+    planned_qty = fields.Float(
+        string="Reported quantity", required=True,
+        digits="Product Unit of Measure"
+    )
     other_planned_package_ids = fields.Many2many(
         "stock.package", relation="wms_issue_other_planned_package_rel",
         column1="report_id", column2="package_id", readonly=True,
@@ -83,7 +87,9 @@ class WmsPalletIssueReport(models.Model):
         "wms.pallet.issue.partial.authorization", "report_id", readonly=True
     )
 
-    _source_wizard_unique = models.UniqueIndex("(source_wizard_id)")
+    _source_wizard_unique = models.UniqueIndex(
+        "(source_wizard_id, root_package_id)"
+    )
 
     @api.model
     def _wms_stock_snapshot(self, package):
@@ -458,7 +464,19 @@ class WmsPalletIssueReport(models.Model):
             raise UserError(_(
                 "Scan the original pallet and its exact reserved position."
             ))
-        self.sudo().with_context(**{_RETURN_KEY: _RETURN_CAPABILITY}).write({
+        shared = self.search([
+            ("source_wizard_id", "=", self.source_wizard_id),
+            ("picking_id", "=", self.picking_id.id),
+            ("planned_package_id", "=", package.id),
+            ("original_location_id", "=", expected.id),
+            ("physical_move_declaration", "=", "needs_return"),
+        ])
+        if any(report.original_stock_snapshot != self.original_stock_snapshot
+               for report in shared):
+            raise UserError(_(
+                "Scan the original pallet and its exact reserved position."
+            ))
+        shared.sudo().with_context(**{_RETURN_KEY: _RETURN_CAPABILITY}).write({
             "return_package_barcode": pallet_barcode,
             "return_location_barcode": expected.barcode,
             "return_proved_by_id": self.env.user.id,
@@ -536,7 +554,7 @@ class WmsPalletIssueReport(models.Model):
             raise UserError(_("Explain why the original pallet is usable."))
         self._wms_serialize_packages(self.planned_package_id)
         latest = self._wms_latest_for_package(
-            self.picking_id, self.planned_package_id
+            self.picking_id, self.planned_package_id, self.root_package_id
         )
         if latest != self or self.decision_ids:
             raise UserError(_("This pallet report has already been decided."))
@@ -634,7 +652,9 @@ class WmsPalletIssueReport(models.Model):
             ancestors |= current
             if current == self.planned_package_id:
                 break
-            prior = self._wms_latest_for_package(picking, current)
+            prior = self._wms_latest_for_package(
+                picking, current, self.root_package_id
+            )
             decision = prior.decision_ids.sorted("id")[-1:]
             if not decision or decision.decision != "replacement_approved":
                 break
@@ -780,7 +800,7 @@ class WmsPalletIssueReport(models.Model):
             self.picking_id.move_line_ids.package_id | package
         )
         latest = self._wms_latest_for_package(
-            self.picking_id, self.planned_package_id
+            self.picking_id, self.planned_package_id, self.root_package_id
         )
         if latest != self or self.picking_id.state in ("done", "cancel"):
             raise UserError(_("This pallet report is no longer current."))
@@ -826,7 +846,7 @@ class WmsPalletIssueReport(models.Model):
             raise UserError(_("Explain the refusal of this pallet issue."))
         self._wms_serialize_packages(self.picking_id.move_line_ids.package_id)
         latest = self._wms_latest_for_package(
-            self.picking_id, self.planned_package_id
+            self.picking_id, self.planned_package_id, self.root_package_id
         )
         if latest != self or self.picking_id.state in ("done", "cancel"):
             raise UserError(_("This pallet report is no longer current."))

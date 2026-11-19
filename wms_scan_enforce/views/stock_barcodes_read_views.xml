@@ -118,6 +118,9 @@
                 <span class="d-none wms_scan_band_refusal"
                       invisible="message_type not in ('more_match', 'not_found')"/>
                 <field name="wms_scan_count_success" invisible="1" force_save="1"/>
+                <field name="wms_scan_count_receipt" readonly="1" nolabel="1"
+                       class="wms_scan_count_receipt" force_save="1"
+                       invisible="not wms_scan_count_success or not wms_scan_count_receipt"/>
                 <span class="wms_scan_band_counted oi" data-icon="check_circle"
                       role="img" aria-label="OK"
                       invisible="not wms_scan_count_success"/>
@@ -285,6 +288,17 @@
             <xpath expr="/form" position="attributes">
                 <attribute name="class" add="wms_scan_dense" separator=" "/>
             </xpath>
+            <xpath expr="//group[@name='scan_fields']" position="before">
+                <field name="wms_scan_count_guard_enabled" invisible="1"/>
+                <field name="wms_scan_generation" invisible="1" readonly="1"/>
+                <field name="wms_scan_intent" invisible="1" force_save="1"/>
+            </xpath>
+            <xpath expr="//button[@name='dummy_on_barcode_scanned']" position="attributes">
+                <attribute name="context">{'wms_scan_enforce_generation': wms_scan_generation, 'wms_scan_enforce_intent': wms_scan_intent}</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_confirm']" position="attributes">
+                <attribute name="context">{'wms_scan_enforce_generation': wms_scan_generation, 'wms_scan_enforce_intent': wms_scan_intent}</attribute>
+            </xpath>
             <xpath expr="//div[@name='info']" position="attributes">
                 <attribute name="class" add="wms_scan_info" separator=" "/>
             </xpath>
@@ -301,6 +315,16 @@
                 <span class="d-none wms_scan_band_refusal"
                       invisible="message_type not in ('more_match', 'not_found')"/>
                 <field name="wms_scan_count_success" invisible="1" force_save="1"/>
+                <field name="wms_scan_count_receipt" readonly="1" nolabel="1"
+                       class="wms_scan_count_receipt" force_save="1"
+                       invisible="not wms_scan_count_success or not wms_scan_count_receipt"/>
+                <span class="wms_scan_count_pending" role="status">Saving scan…</span>
+                <span class="wms_scan_count_unknown" role="alert">
+                    Scan status unconfirmed — refresh and check quantity.
+                </span>
+                <span class="wms_scan_count_refused_text" role="alert">
+                    Scan refused — check the error.
+                </span>
                 <span class="wms_scan_band_counted oi" data-icon="check_circle"
                       role="img" aria-label="OK"
                       invisible="not wms_scan_count_success"/>

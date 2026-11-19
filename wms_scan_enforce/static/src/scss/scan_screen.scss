@@ -128,6 +128,75 @@ div.alert.barcode-info:has(> .wms_scan_band_refusal) {
     font-size: 1.25rem;
 }
 
+.barcode-info > .wms_scan_count_receipt {
+    flex: 1 1 100%;
+    width: 100%;
+    font-weight: 700;
+    white-space: normal;
+}
+
+.wms_scan_count_pending,
+.wms_scan_count_unknown,
+.wms_scan_count_refused_text {
+    display: none;
+}
+
+// Native Odoo disables the form buttons for the full object action, including
+// its reload. A prior green receipt cannot describe a read still in flight.
+.o_form_view.wms_scan_dense:has(
+    #dummy_on_barcode_scanned:disabled,
+    button[name="action_confirm"]:disabled
+),
+.o_form_view.wms_scan_dense.wms_scan_count_updating {
+    .wms_scan_band {
+        background-color: $wms-scan-band !important;
+    }
+
+    .wms_scan_count_receipt,
+    .wms_scan_band_counted {
+        display: none !important;
+    }
+
+    .wms_scan_count_pending {
+        display: inline !important;
+        font-weight: 700;
+    }
+}
+
+.o_form_view.wms_scan_dense.wms_scan_count_refused {
+    .wms_scan_band {
+        background-color: $wms-scan-refusal !important;
+    }
+
+    .wms_scan_count_receipt,
+    .wms_scan_band_counted,
+    .wms_scan_count_pending {
+        display: none !important;
+    }
+
+    .wms_scan_count_refused_text {
+        display: inline !important;
+        font-weight: 700;
+    }
+}
+
+.o_form_view.wms_scan_dense.wms_scan_count_uncertain {
+    .wms_scan_band {
+        background-color: $wms-scan-refusal !important;
+    }
+
+    .wms_scan_count_receipt,
+    .wms_scan_band_counted,
+    .wms_scan_count_pending {
+        display: none !important;
+    }
+
+    .wms_scan_count_unknown {
+        display: inline !important;
+        font-weight: 700;
+    }
+}
+
 // La bande : une ligne d'actions (retour, transfert, caméra, cadenas), le
 // client sur une ligne, l'étape ou le refus sur une ligne tronquée. 203 px
 // avant, une centaine après.
@@ -264,6 +333,11 @@ div.alert.barcode-info:has(> .wms_scan_band_refusal) {
                 overflow-wrap: anywhere;
                 text-overflow: clip;
             }
+        }
+
+        > .wms_scan_count_receipt {
+            order: 5;
+            text-align: start;
         }
 
         // L'icône du code-barres ne sert que d'ancre au bouton caméra : elle

@@ -18,6 +18,99 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Recorded · %(pallet)s · +%(quantity)s %(unit)s"
+msgstr "Enregistré · %(pallet)s · +%(quantity)s %(unit)s"
+
+#. module: wms_scan_enforce
+#. odoo-javascript
+#: code:addons/wms_scan_enforce/static/src/js/scan_count_receipt.js:0
+msgid "Scan %s was not submitted. Wait for the current action, then scan it again."
+msgstr "Le scan %s n'a pas été transmis. Attendez la fin de l'action en cours, puis scannez-le à nouveau."
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
+msgid "Saving scan…"
+msgstr "Enregistrement du scan…"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
+msgid "Scan status unconfirmed — refresh and check quantity."
+msgstr "État du scan non confirmé — actualisez et vérifiez la quantité."
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_compact
+msgid "Scan refused — check the error."
+msgstr "Scan refusé — vérifiez l'erreur."
+
+#. module: wms_scan_enforce
+#. odoo-javascript
+#: code:addons/wms_scan_enforce/static/src/js/scan_count_receipt.js:0
+msgid "Scan %s was refused. Check the error before scanning again."
+msgstr "Scan %s refusé. Vérifiez l'erreur avant de scanner à nouveau."
+
+#. module: wms_scan_enforce
+#. odoo-javascript
+#: code:addons/wms_scan_enforce/static/src/js/scan_count_receipt.js:0
+msgid "Count refused. Check the error before scanning again."
+msgstr "Comptage refusé. Vérifiez l'erreur avant de scanner à nouveau."
+
+#. module: wms_scan_enforce
+#. odoo-javascript
+#: code:addons/wms_scan_enforce/static/src/js/scan_count_receipt.js:0
+msgid "Correct the highlighted field before retrying."
+msgstr "Corrigez le champ signalé avant de réessayer."
+
+#. module: wms_scan_enforce
+#. odoo-javascript
+#: code:addons/wms_scan_enforce/static/src/js/scan_count_receipt.js:0
+msgid "Scan %s was not submitted. Refresh the counted state before retrying."
+msgstr "Le scan %s n'a pas été transmis. Actualisez l'état du comptage avant de réessayer."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "The scan result is out of date. Refresh the counted state before trying again."
+msgstr "Le résultat du scan est dépassé. Actualisez l'état du comptage avant de réessayer."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "The pallet changed before this scan was counted. Scan it again."
+msgstr "La palette a changé avant le comptage de ce scan. Scannez-la à nouveau."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "The quantity changed before this scan was counted. Check it and confirm again."
+msgstr "La quantité a changé avant le comptage de ce scan. Vérifiez-la et confirmez à nouveau."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Counted state can only be reconciled on an enforced outbound picking."
+msgstr "L'état du comptage ne peut être actualisé que sur une sortie à scan obligatoire."
+
+#. module: wms_scan_enforce
+#. odoo-javascript
+#: code:addons/wms_scan_enforce/static/src/js/scan_count_receipt.js:0
+msgid "Count result unknown. Refresh and check the counted quantity before retrying."
+msgstr "Résultat du comptage inconnu. Actualisez et vérifiez la quantité comptée avant de réessayer."
+
+#. module: wms_scan_enforce
+#. odoo-javascript
+#: code:addons/wms_scan_enforce/static/src/js/scan_count_receipt.js:0
+msgid "Refresh counted state"
+msgstr "Actualiser l'état du comptage"
+
+#. module: wms_scan_enforce
+#. odoo-javascript
+#: code:addons/wms_scan_enforce/static/src/js/scan_count_receipt.js:0
+msgid "Check the counted quantity before scanning again."
+msgstr "Vérifiez la quantité comptée avant de scanner à nouveau."
+
 
 #. module: wms_scan_enforce
 #: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_loading_discrepancy__company_id

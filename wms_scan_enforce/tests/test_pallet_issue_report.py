@@ -1553,8 +1553,7 @@ class TestPalletIssueReport(OutboundRequestCase):
         before_report_ids = reports.search([
             ("picking_id", "=", picking.id),
         ]).ids
-        with self.assertRaisesRegex(UserError, "multiple planned pallets"):
-            self._report_wizard(picking, replacement).action_confirm()
+        # The approval of both origins remains independently scannable.
         self.assertEqual(reports.search([
             ("picking_id", "=", picking.id),
         ]).ids, before_report_ids)
@@ -1619,9 +1618,7 @@ class TestPalletIssueReport(OutboundRequestCase):
         report_ids = reports.search([
             ("picking_id", "=", picking.id),
         ]).ids
-        shared_wizard = self._report_wizard(picking, replacement)
-        with self.assertRaisesRegex(UserError, "multiple planned pallets"):
-            shared_wizard.action_confirm()
+        # Re-reporting and decisions are covered by the separate test below.
         self.assertEqual(reports.search([
             ("picking_id", "=", picking.id),
         ]).ids, report_ids)
@@ -1642,6 +1639,217 @@ class TestPalletIssueReport(OutboundRequestCase):
         picking.button_validate()
         self.assertEqual(picking.state, "done")
         self.assertFalse(picking.backorder_ids)
+
+    def test_shared_replacement_report_keeps_two_root_decisions(self):
+        product = self._make_product("Shared report", "PIR-REREPORT")
+        roots = self.env["stock.package"]
+        for name, day in (("A", 1), ("D", 2)):
+            roots |= self._make_pallet(
+                product, 10, owner=self.alpha,
+                expiry_date=date(2027, 1, day), name="REREPORT-%s" % name,
+            ).package_id
+        replacement = self._make_pallet(
+            product, 30, owner=self.alpha,
+            expiry_date=date(2027, 1, 3), name="REREPORT-B",
+        ).package_id
+        successor = self._make_pallet(
+            product, 30, owner=self.alpha,
+            expiry_date=date(2027, 1, 4), name="REREPORT-C",
+        ).package_id
+        for package in roots | replacement | successor:
+            package.quant_ids.owner_id = self.alpha
+        picking = self.env["stock.picking"].create({
+            "picking_type_id": self.picking_type_out.id,
+            "location_id": self.stock.id,
+            "location_dest_id": self.customer_loc.id,
+            "partner_id": self.alpha.id,
+            "owner_id": self.alpha.id,
+            "user_id": self.picker.id,
+            "move_ids": [Command.create({
+                "product_id": product.id,
+                "product_uom_qty": 20,
+                "uom_id": product.uom_id.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+            })],
+        })
+        picking.action_confirm()
+        picking.action_assign()
+        reports = self.env["wms.pallet.issue.report"]
+        for root in roots:
+            self._report_wizard(picking, root).action_confirm()
+            reports.search([
+                ("picking_id", "=", picking.id),
+                ("planned_package_id", "=", root.id),
+            ]).with_user(self.coordinator).action_wms_approve_replacement(
+                replacement, "B assigned to this root"
+            )
+        self._scan(picking, replacement, self.picker)
+        self._scan(picking, replacement, self.picker)
+        replacement.quant_ids.location_id.barcode = "REREPORT-B-POS"
+        wizard = self._report_wizard(picking, replacement)
+        wizard.physical_move_declaration = "needs_return"
+        wizard.action_confirm()
+        shared = reports.search([
+            ("picking_id", "=", picking.id),
+            ("planned_package_id", "=", replacement.id),
+        ])
+        self.assertEqual(shared.root_package_id, roots)
+        self.assertEqual(sorted(shared.mapped("planned_qty")), [10, 10])
+        self.assertEqual(len(set(shared.mapped("source_wizard_id"))), 1)
+        wizard.action_confirm()
+        self.assertEqual(reports.search([
+            ("source_wizard_id", "=", wizard.id),
+        ]), shared)
+        self.assertFalse(picking.move_line_ids.filtered(
+            lambda line: line.package_id == replacement and line.qty_picked
+        ))
+        shared[0].with_user(self.coordinator).action_wms_approve_replacement(
+            successor, "C for first root"
+        )
+        shared[1].with_user(self.coordinator).action_wms_approve_replacement(
+            successor, "C for second root"
+        )
+        with self.assertRaisesRegex(UserError, "reserved position"):
+            picking.button_validate()
+        location = replacement.quant_ids.location_id
+        shared[0].with_user(self.picker).action_wms_record_return_scan(
+            replacement.name, location.barcode
+        )
+        self.assertEqual(len(shared.filtered("return_proved_at")), 2)
+        self.assertTrue(reports._wms_blocks_package(picking, replacement))
+        self._scan(picking, successor, self.picker)
+        counted_before_retry = sum(picking.move_line_ids.filtered(
+            lambda line: line.package_id == successor
+        ).mapped("qty_picked"))
+        wizard.action_confirm()
+        self.assertEqual(sum(picking.move_line_ids.filtered(
+            lambda line: line.package_id == successor
+        ).mapped("qty_picked")), counted_before_retry)
+        self._scan(picking, successor, self.picker)
+        counted = picking.move_line_ids.filtered(
+            lambda line: line.package_id == successor and line.qty_picked
+        )
+        self.assertEqual(set(counted.wms_issue_report_id.root_package_id.ids),
+                         set(roots.ids))
+        self.assertEqual(sum(counted.mapped("qty_picked")), 20)
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertFalse(picking.backorder_ids)
+
+    def _assert_shared_rereport_mixed_decisions(self, inverse=False):
+        product = self._make_product("Mixed shared report", "PIR-MIXED")
+        roots = self.env["stock.package"]
+        for name, day in (("A", 1), ("D", 2)):
+            roots |= self._make_pallet(
+                product, 10, owner=self.alpha,
+                expiry_date=date(2027, 1, day), name="MIXED-%s" % name,
+            ).package_id
+        replacement = self._make_pallet(
+            product, 30, owner=self.alpha,
+            expiry_date=date(2027, 1, 3), name="MIXED-B",
+        ).package_id
+        successor = self._make_pallet(
+            product, 30, owner=self.alpha,
+            expiry_date=date(2027, 1, 4), name="MIXED-C",
+        ).package_id
+        for package in roots | replacement | successor:
+            package.quant_ids.owner_id = self.alpha
+        picking = self.env["stock.picking"].create({
+            "picking_type_id": self.picking_type_out.id,
+            "location_id": self.stock.id,
+            "location_dest_id": self.customer_loc.id,
+            "partner_id": self.alpha.id,
+            "owner_id": self.alpha.id,
+            "user_id": self.picker.id,
+            "move_ids": [Command.create({
+                "product_id": product.id,
+                "product_uom_qty": 20,
+                "uom_id": product.uom_id.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+            })],
+        })
+        picking.action_confirm()
+        picking.action_assign()
+        reports = self.env["wms.pallet.issue.report"]
+        for root in roots:
+            self._report_wizard(picking, root).action_confirm()
+            reports.search([
+                ("picking_id", "=", picking.id),
+                ("planned_package_id", "=", root.id),
+            ]).with_user(self.coordinator).action_wms_approve_replacement(
+                replacement, "B for this root"
+            )
+        self._scan(picking, replacement, self.picker)
+        self._scan(picking, replacement, self.picker)
+        wizard = self._report_wizard(picking, replacement)
+        wizard.action_confirm()
+        shared = reports.search([
+            ("picking_id", "=", picking.id),
+            ("planned_package_id", "=", replacement.id),
+        ], order="id")
+        self.assertEqual(shared.root_package_id, roots)
+        c_root, b_root = (roots[0], roots[1]) if inverse else (
+            roots[1], roots[0]
+        )
+        shared.filtered(
+            lambda report: report.root_package_id == c_root
+        ).with_user(self.coordinator).action_wms_approve_replacement(
+            successor, "C for this root"
+        )
+        self.assertTrue(reports._wms_blocks_package(picking, replacement))
+        with self.assertRaisesRegex(UserError, "pending photo report"):
+            self._report_wizard(picking, replacement).action_confirm()
+        shared.filtered(
+            lambda report: report.root_package_id == b_root
+        ).with_user(self.coordinator).action_wms_allow_original(
+            "B is usable for this root"
+        )
+        self.assertFalse(reports._wms_blocks_package(picking, replacement))
+        stale = picking.move_line_ids.filtered(
+            lambda line: line.package_id == replacement
+            and line.wms_issue_report_id.root_package_id == c_root
+        )
+        self.assertEqual(len(stale), 1)
+        self.assertGreater(stale.quantity, 0)
+        with self.assertRaises(UserError):
+            stale.with_user(self.picker).write({"qty_picked": 10})
+        self.assertFalse(stale.qty_picked)
+        screen = self.env["wiz.stock.barcodes.read.picking"].with_user(
+            self.picker
+        ).browse(picking.with_user(self.picker).action_barcode_scan()["res_id"])
+        card = screen.todo_line_ids.filtered(
+            lambda candidate: stale in candidate.line_ids
+        )
+        self.assertEqual(len(card), 1)
+        with self.assertRaises(UserError):
+            card.with_user(self.coordinator).action_todo_next()
+        self.assertFalse(stale.qty_picked or stale.barcode_scanned)
+        counted_b = self._scan(picking, replacement, self.picker).filtered(
+            "qty_picked"
+        )
+        self.assertEqual(len(counted_b), 1)
+        self.assertEqual(counted_b.wms_issue_report_id.root_package_id, b_root)
+        counted_c = self._scan(picking, successor, self.picker).filtered(
+            "qty_picked"
+        )
+        self.assertEqual(len(counted_c), 1)
+        self.assertEqual(counted_c.wms_issue_report_id.root_package_id, c_root)
+        next_wizard = self._report_wizard(picking, replacement)
+        next_wizard.action_confirm()
+        next_reports = reports.search([
+            ("source_wizard_id", "=", next_wizard.id),
+        ])
+        self.assertEqual(next_reports.root_package_id, b_root)
+        self.assertEqual(next_reports.planned_qty, 10)
+        self.assertEqual(stale.wms_issue_report_id.root_package_id, c_root)
+
+    def test_shared_rereport_mixed_decisions_keep_each_root_scannable(self):
+        self._assert_shared_rereport_mixed_decisions()
+
+    def test_shared_rereport_inverse_decisions_keep_b_and_c_distinct(self):
+        self._assert_shared_rereport_mixed_decisions(inverse=True)
 
     def test_shared_uncounted_candidate_on_two_moves_cannot_be_reported(self):
         product = self._make_product("Article deux mouvements", "PIR-2MOVES")
@@ -1696,22 +1904,36 @@ class TestPalletIssueReport(OutboundRequestCase):
             )
         before = [
             (line.id, line.move_id.id, line.package_id.id,
-             line.quantity, line.qty_picked, line.wms_issue_report_id.id)
+             line.quantity, line.qty_picked, line.wms_issue_report_id.id,
+             line.barcode_scanned, line.barcode_scan_state)
             for line in picking.move_line_ids.sorted("id")
         ]
+        before_reports = reports.search([
+            ("picking_id", "=", picking.id),
+        ])
+        before_decisions = before_reports.decision_ids
+        before_messages = picking.message_ids
         quants = (roots | replacement).quant_ids
         before_quants = [
             (quant.id, quant.quantity, quant.reserved_quantity)
             for quant in quants.sorted("id")
         ]
-        with self.assertRaisesRegex(UserError, "multiple planned pallets"):
-            self._report_wizard(picking, replacement).action_confirm()
+        wizard = self._report_wizard(picking, replacement)
+        with self.assertRaisesRegex(UserError, "multiple delivery moves"):
+            wizard.action_confirm()
         self.assertEqual(reports.search([
             ("picking_id", "=", picking.id),
-        ]).mapped("planned_package_id"), roots)
+        ]), before_reports)
+        self.assertEqual(before_reports.decision_ids, before_decisions)
+        self.assertEqual(picking.message_ids, before_messages)
+        self.assertEqual(reports.search([
+            ("picking_id", "=", picking.id),
+            ("planned_package_id", "=", replacement.id),
+        ]), reports)
         self.assertEqual([
             (line.id, line.move_id.id, line.package_id.id,
-             line.quantity, line.qty_picked, line.wms_issue_report_id.id)
+             line.quantity, line.qty_picked, line.wms_issue_report_id.id,
+             line.barcode_scanned, line.barcode_scan_state)
             for line in picking.move_line_ids.sorted("id")
         ], before)
         self.assertEqual([
@@ -1962,7 +2184,7 @@ class TestPalletIssueReport(OutboundRequestCase):
         self.assertEqual(taking.lot_id, lot_a)
         self.assertEqual(taking.wms_issue_report_id, report)
 
-    def test_multiswap_partial_keeps_only_root_allocation(self):
+    def _assert_multiswap_partial_keeps_only_root_allocation(self, second_qty):
         product = self._make_product("Article issue chaîne", "PIR-CHAIN")
         original = self._make_pallet(
             product, 30, owner=self.alpha,
@@ -2018,26 +2240,32 @@ class TestPalletIssueReport(OutboundRequestCase):
         )
         screen = self._scan_screen(picking, second, self.picker)
         screen.wms_swap_reason = "Palette B inaccessible"
-        screen.product_qty = 5
+        screen.product_qty = second_qty
         self.assertTrue(screen.action_confirm(), screen.message)
         self.assertEqual(sum(picking.move_line_ids.filtered(
             lambda line: line.package_id == second
-        ).mapped("qty_picked")), 5)
+        ).mapped("qty_picked")), second_qty)
         self._scan(picking, other, self.picker)
         for report in report_a | report_b:
             report.with_user(self.coordinator).action_wms_authorize_partial(
-                "Accord client pour quinze cartons"
+                "Accord client pour expédition partielle"
             )
         picking.button_validate()
         backorder = picking.backorder_ids
         self.assertEqual(len(backorder), 1)
-        self.assertEqual(backorder.move_ids.product_uom_qty, 25)
+        self.assertEqual(backorder.move_ids.product_uom_qty, 30 - second_qty)
         self.assertEqual(sum(backorder.move_line_ids.filtered(
             lambda line: line.package_id == original
-        ).mapped("quantity_product_uom")), 25)
+        ).mapped("quantity_product_uom")), 30 - second_qty)
         self.assertFalse(backorder.move_line_ids.filtered(
             lambda line: line.package_id == first
         ))
+
+    def test_multiswap_partial_keeps_only_root_allocation(self):
+        self._assert_multiswap_partial_keeps_only_root_allocation(5)
+
+    def test_multiswap_full_second_report_keeps_root_allocation(self):
+        self._assert_multiswap_partial_keeps_only_root_allocation(10)
 
     def test_authorized_shortage_uses_native_backorder_with_exact_pallet(self):
         request = self._make_request()

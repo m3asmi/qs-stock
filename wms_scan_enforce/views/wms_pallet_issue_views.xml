@@ -118,6 +118,8 @@
                 <field name="reported_at"/>
                 <field name="picking_id"/>
                 <field name="planned_package_id"/>
+                <field name="root_package_id"/>
+                <field name="planned_qty"/>
                 <field name="user_id"/>
             </list>
         </field>
@@ -148,6 +150,8 @@
                         <field name="move_id"/>
                         <field name="request_line_id"/>
                         <field name="planned_package_id"/>
+                        <field name="root_package_id"/>
+                        <field name="planned_qty"/>
                         <field name="original_location_id"/>
                         <field name="owner_id"/>
                         <field name="user_id"/>

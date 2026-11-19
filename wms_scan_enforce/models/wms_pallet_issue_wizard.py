@@ -97,7 +97,7 @@ class WmsPalletIssueWizard(models.TransientModel):
         package = self.planned_package_id
         reports = self.env["wms.pallet.issue.report"]
 
-        def check_shared_allocations():
+        def report_allocations():
             origins = self.env["stock.package"]
             active_lines = picking.move_line_ids.filtered(
                 lambda line: line.state not in ("done", "cancel")
@@ -112,10 +112,14 @@ class WmsPalletIssueWizard(models.TransientModel):
                 lambda line: line.package_id == package
             ):
                 audit = candidate.wms_issue_report_id
-                if not audit or audit._wms_move_is_current(
-                    picking, candidate.move_id
-                ):
-                    origins |= audit.root_package_id or candidate.package_id
+                if not audit:
+                    origins |= candidate.package_id
+                elif audit._wms_move_is_current(picking, candidate.move_id):
+                    active, _approval, pending = reports._wms_active_chain(
+                        picking, audit.root_package_id
+                    )
+                    if active == package and not pending:
+                        origins |= audit.root_package_id
             possible_roots = (
                 active_lines.package_id
                 | active_lines.wms_issue_report_id.root_package_id
@@ -133,52 +137,80 @@ class WmsPalletIssueWizard(models.TransientModel):
                     for move in related_moves
                 ):
                     origins |= root
-            if len(origins) > 1:
+            allocations = []
+            for origin in origins:
+                audited = active_lines.filtered(
+                    lambda line: line.package_id == package
+                    and line.wms_issue_report_id.root_package_id == origin
+                    and line.wms_issue_report_id._wms_move_is_current(
+                        picking, line.move_id
+                    )
+                )
+                reserved = active_lines.filtered(
+                    lambda line: line.package_id == origin
+                    and not line.wms_issue_report_id
+                    and not line.uom_id.is_zero(line.quantity)
+                )
+                relevant = audited or reserved
+                if not relevant or len(relevant.move_id) != 1:
+                    raise UserError(_(
+                        "Choose one pallet currently reserved on this delivery."
+                    ))
+                allocations.append((origin, relevant))
+            if len(set(
+                move.id for _origin, relevant in allocations
+                for move in relevant.move_id
+            )) > 1:
                 raise UserError(_(
-                    "This pallet serves multiple planned pallets. Keep its "
-                    "scans unchanged and contact the coordinator before "
-                    "replacing it."
+                    "This replacement pallet is assigned to multiple delivery "
+                    "moves. Contact the coordinator before reporting this pallet."
                 ))
+            return allocations
 
+        existing = reports.search(
+            [("source_wizard_id", "=", self.id)], limit=1
+        )
+        if existing:
+            return {"type": "ir.actions.act_window_close"}
+        if reports._wms_pending_for_package(picking, package):
+            raise UserError(_("This pallet already has a pending photo report."))
         lines, root = self._wms_planned_lines(picking, package)
         if not lines:
             raise UserError(
                 _("Choose one pallet currently reserved on this delivery.")
             )
-        existing = reports.search(
-            [("source_wizard_id", "=", self.id)], limit=1
-        )
-        if existing:
-            return {"type": "ir.actions.act_window_close"}
-        check_shared_allocations()
+        report_allocations()
         reports._wms_serialize_packages(picking.move_line_ids.package_id | package)
-        lines, root = self._wms_planned_lines(picking, package)
         existing = reports.search(
             [("source_wizard_id", "=", self.id)], limit=1
         )
         if existing:
             return {"type": "ir.actions.act_window_close"}
-        check_shared_allocations()
+        if reports._wms_pending_for_package(picking, package):
+            raise UserError(_("This pallet already has a pending photo report."))
+        lines, root = self._wms_planned_lines(picking, package)
+        if not lines:
+            raise UserError(
+                _("Choose one pallet currently reserved on this delivery.")
+            )
+        allocations = report_allocations()
         if not self.photo:
             raise UserError(
                 _("Take a photo of the pallet issue before reporting it.")
             )
-        if not lines or len(lines.move_id) != 1:
+        if not allocations:
             raise UserError(
                 _("Choose one pallet currently reserved on this delivery.")
             )
-        line = lines[0]
         positions = package.quant_ids.filtered(
             lambda quant: quant.quantity > 0
             and quant.location_id.usage == "internal"
         ).location_id
-        if len(positions) != 1 or (
-            root == package and positions != line.location_id
+        if len(positions) != 1 or any(
+            origin == package and positions != relevant[0].location_id
+            for origin, relevant in allocations
         ):
             raise UserError(_("The planned pallet has no unique stock position."))
-        prior = reports._wms_latest_for_package(picking, package)
-        if prior and not prior.decision_ids:
-            raise UserError(_("This pallet already has a pending photo report."))
         if picking.owner_id or picking.partner_id:
             expected = (
                 picking.owner_id or picking.partner_id
@@ -190,7 +222,8 @@ class WmsPalletIssueWizard(models.TransientModel):
             ).commercial_partner_id
             if owners != expected:
                 raise AccessError(_("This pallet belongs to another client."))
-        if line.company_id != picking.company_id or (
+        if any(relevant[0].company_id != picking.company_id
+               for origin, relevant in allocations) or (
             package.company_id and package.company_id != picking.company_id
         ):
             raise AccessError(_("This pallet belongs to another company."))
@@ -205,51 +238,57 @@ class WmsPalletIssueWizard(models.TransientModel):
                 )
             )
         request = picking.wms_outbound_request_id
-        request_line = self.env["wms.outbound.request.line"]
+        request_lines = self.env["wms.outbound.request.line"]
         if request:
             request_lines = picking._wms_request_lines(request)
             line_moves = picking._wms_line_moves(request_lines)
-            request_line = request_lines.filtered(
-                lambda candidate: line.move_id in line_moves[candidate]
-            )
-            if len(request_line) != 1:
-                raise UserError(
-                    _("The planned pallet has no unique client request line.")
-                )
         with self.env.cr.savepoint():
-            create_pallet_issue_report(self.env, {
-                "picking_id": picking.id,
-                "move_id": line.move_id.id,
-                "request_line_id": request_line.id or False,
-                "planned_package_id": package.id,
-                "root_package_id": root.id,
-                "original_location_id": positions.id,
-                "owner_id": (picking.owner_id or picking.partner_id).id
-                or False,
-                "company_id": picking.company_id.id,
-                "user_id": self.env.user.id,
-                "reported_at": fields.Datetime.now(),
-                "photo": self.photo,
-                "physical_move_declaration": self.physical_move_declaration,
-                "original_stock_snapshot": self.env[
-                    "wms.pallet.issue.report"
-                ]._wms_stock_snapshot(package),
-                "planned_qty": sum(lines.mapped("quantity_product_uom")),
-                "other_planned_package_ids": [Command.set(
-                    (picking.move_line_ids.filtered(
-                        lambda candidate: candidate.move_id == line.move_id
-                        and candidate.package_id != root
-                        and candidate.quantity > 0
-                        and candidate.wms_issue_report_id.root_package_id != root
-                    ).package_id).ids
-                )],
-                "source_wizard_id": self.id,
-            })
+            for origin, relevant in allocations:
+                line = relevant[0]
+                request_line = request_lines.filtered(
+                    lambda candidate: line.move_id in line_moves[candidate]
+                ) if request else request_lines
+                if request and len(request_line) != 1:
+                    raise UserError(_(
+                        "The planned pallet has no unique client request line."
+                    ))
+                create_pallet_issue_report(self.env, {
+                    "picking_id": picking.id,
+                    "move_id": line.move_id.id,
+                    "request_line_id": request_line.id or False,
+                    "planned_package_id": package.id,
+                    "root_package_id": origin.id,
+                    "original_location_id": positions.id,
+                    "owner_id": (picking.owner_id or picking.partner_id).id
+                    or False,
+                    "company_id": picking.company_id.id,
+                    "user_id": self.env.user.id,
+                    "reported_at": fields.Datetime.now(),
+                    "photo": self.photo,
+                    "physical_move_declaration": self.physical_move_declaration,
+                    "original_stock_snapshot": self.env[
+                        "wms.pallet.issue.report"
+                    ]._wms_stock_snapshot(package),
+                    "planned_qty": sum(relevant.mapped("quantity_product_uom")),
+                    "other_planned_package_ids": [Command.set(
+                        (picking.move_line_ids.filtered(
+                            lambda candidate: candidate.move_id == line.move_id
+                            and candidate.package_id != origin
+                            and candidate.package_id != package
+                            and not candidate.wms_issue_report_id
+                            and candidate.quantity > 0
+                        ).package_id).ids
+                    )],
+                    "source_wizard_id": self.id,
+                })
             # The scanner may keep a zero-reservation line bearing the old
             # scan mark. Reopen every line of this reported pallet on its move.
+            affected_moves = self.env["stock.move"]
+            for origin, relevant in allocations:
+                affected_moves |= relevant.move_id
             reset_lines = picking.move_line_ids.filtered(
                 lambda candidate: candidate.package_id == package
-                and candidate.move_id == line.move_id
+                and candidate.move_id in affected_moves
                 and candidate.state not in ("done", "cancel")
             )
             counted = reset_lines.filtered(

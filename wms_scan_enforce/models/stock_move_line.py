@@ -402,7 +402,10 @@ def _wms_check_issue_release(lines, vals=None):
     reports._wms_serialize_packages(packages)
     for line, picking, reportable, prior_report in candidates:
         report = (
-            reports._wms_latest_for_package(picking, line.package_id)
+            reports._wms_latest_for_package(
+                picking, line.package_id,
+                line.wms_issue_report_id.root_package_id or line.package_id,
+            )
             if reportable else prior_report
         )
         prior_approval = line.wms_issue_report_id

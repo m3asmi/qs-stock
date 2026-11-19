@@ -879,3 +879,114 @@ class TestScanCountReceiptClient(ScanScreenDenseCase):
             ready="odoo.isReady",
             login="admin",
         )
+
+    def test_confirm_waits_for_edited_partial_quantity(self):
+        """The first tap counts the quantity still entering the form."""
+        self.env["stock.quant"].create({
+            "product_id": self.product.id,
+            "location_id": self.picking.location_id.id,
+            "lot_id": self.lot.id,
+            "package_id": self.package.id,
+            "quantity": 30,
+        })
+        self.picking.action_confirm()
+        self.picking.action_assign()
+        self.browser_js(
+            "/odoo",
+            """
+(async () => {
+    const env = odoo.__WOWL_DEBUG__.root.env;
+    const action = await env.services.orm.call(
+        "stock.picking", "action_barcode_scan", [[%(picking_id)d]]
+    );
+    await env.services.action.doAction(action);
+    const read = (code) => {
+        for (const key of code) {
+            document.body.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true}));
+        }
+        document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+    };
+    const waitFor = async (predicate, name) => {
+        const deadline = Date.now() + 20000;
+        while (!predicate() && Date.now() < deadline) {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        if (!predicate()) {
+            throw new Error(name);
+        }
+    };
+    read("%(package_name)s");
+    await waitFor(() => document.querySelector(".o_form_view")?.textContent
+        .includes("%(package_name)s") &&
+        !document.querySelector(".wms_scan_count_updating"), "pallet scan did not settle");
+    const quantity = [...document.querySelectorAll("[name='product_qty'] input")]
+        .find((item) => !item.readOnly && item.getClientRects().length);
+    const confirm = document.querySelector("button[name='action_confirm']");
+    if (!quantity || !confirm || confirm.disabled) {
+        throw new Error("partial quantity form is unavailable");
+    }
+    const originalOpen = XMLHttpRequest.prototype.open;
+    const originalSend = XMLHttpRequest.prototype.send;
+    let pendingOnchange = null;
+    let firstOnchangeDone = false;
+    let confirmResponse = null;
+    XMLHttpRequest.prototype.open = function(method, url, ...rest) {
+        this.wmsCountUrl = url;
+        return originalOpen.call(this, method, url, ...rest);
+    };
+    XMLHttpRequest.prototype.send = function(...args) {
+        if (this.wmsCountUrl?.includes("/onchange") &&
+            args[0]?.includes('"product_qty":3')) {
+            this.addEventListener("loadend", () => { firstOnchangeDone = true; },
+                {once: true});
+        }
+        if (!pendingOnchange && this.wmsCountUrl?.includes("/onchange") &&
+            args[0]?.includes('"product_qty":7')) {
+            pendingOnchange = {request: this, args};
+            return;
+        }
+        if (this.wmsCountUrl?.includes("/action_confirm")) {
+            this.addEventListener("load", () => {
+                confirmResponse = JSON.parse(this.response);
+            }, {once: true});
+        }
+        return originalSend.apply(this, args);
+    };
+    try {
+        quantity.value = "3";
+        quantity.dispatchEvent(new Event("input", {bubbles: true}));
+        quantity.dispatchEvent(new Event("change", {bubbles: true}));
+        await waitFor(() => firstOnchangeDone && quantity.value === "3",
+            "first quantity did not settle");
+        quantity.value = "7";
+        quantity.dispatchEvent(new Event("input", {bubbles: true}));
+        quantity.dispatchEvent(new Event("change", {bubbles: true}));
+        await waitFor(() => pendingOnchange, "quantity 7 onchange was not held");
+        confirm.click();
+        originalSend.apply(pendingOnchange.request, pendingOnchange.args);
+        await waitFor(() => confirmResponse, "confirmation did not reach the server");
+        if (confirmResponse.error) {
+            throw new Error("first confirmation refused: " + confirmResponse.error.data.message);
+        }
+        await waitFor(() => document.querySelector(".wms_scan_count_receipt")?.textContent
+            .includes("%(package_name)s") &&
+            document.querySelector(".wms_scan_count_receipt")?.textContent.includes("+7"),
+            "first confirmation did not record +7 on the scanned pallet");
+        if (document.querySelector(".wms_scan_count_refused")) {
+            throw new Error("valid edited quantity was refused");
+        }
+        console.log("test successful");
+    } finally {
+        XMLHttpRequest.prototype.open = originalOpen;
+        XMLHttpRequest.prototype.send = originalSend;
+    }
+})().catch((error) => console.error(error.message));
+"""
+            % {"picking_id": self.picking.id, "package_name": self.package.name},
+            ready="odoo.isReady",
+            login="admin",
+        )
+        self.assertEqual(sum(self.picking.move_line_ids.mapped("qty_picked")), 7)
+        self.assertEqual(sum(self.picking.move_line_ids.filtered(
+            lambda line: line.package_id == self.package
+        ).mapped("qty_picked")), 7)

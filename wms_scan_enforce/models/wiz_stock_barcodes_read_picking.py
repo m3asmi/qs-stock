@@ -2,6 +2,8 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 from collections import defaultdict
 
+from markupsafe import Markup
+
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.tools.translate import get_translation
@@ -69,6 +71,20 @@ _QUANT_SCAN_FIELDS = (
     "product_qty",
 )
 
+# The guided card that ``determine_todo_action`` (OCA) sets; a lot read during
+# a package scan can switch it (``action_lot_scaned_post``).
+_GUIDED_CARD_FIELDS = (
+    "todo_line_id",
+    "guided_location_id",
+    "guided_location_dest_id",
+    "guided_product_id",
+    "guided_lot_id",
+    "location_dest_id",
+    "picking_product_qty",
+    "picking_batch_product_qty",
+    "visible_force_done",
+)
+
 
 def _many2one_id(value):
     if isinstance(value, models.BaseModel):
@@ -122,6 +138,398 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     """
 
     _inherit = "wiz.stock.barcodes.read.picking"
+
+    wms_admissible_picks_html = fields.Html(
+        string="Pallets to pick", compute="_compute_wms_admissible_picks_html"
+    )
+
+    @api.depends(
+        "picking_id", "picking_id.move_line_ids.package_id",
+        "picking_id.move_line_ids.location_id",
+        "picking_id.move_line_ids.quantity",
+        "picking_id.move_line_ids.qty_picked",
+        "picking_id.move_line_ids.state",
+        "picking_id.move_line_ids.wms_swap_approval_state",
+        "picking_id.move_line_ids.wms_swap_replaced_package_id",
+        "picking_id.move_line_ids.wms_issue_report_id",
+        "picking_id.move_ids.qty_picked",
+        "picking_id.wms_pallet_issue_report_ids.decision_ids",
+        "picking_id.wms_pallet_issue_report_ids.return_proved_at",
+    )
+    def _compute_wms_admissible_picks_html(self):
+        for wizard in self:
+            wizard.wms_admissible_picks_html = False
+            picking = wizard.picking_id
+            if not picking or not picking._wms_exit_scan_required():
+                continue
+            lines = picking.move_line_ids.filtered(
+                lambda line: line.package_id
+                and line.state not in ("done", "cancel")
+                and line.wms_swap_approval_state not in ("pending", "refused")
+                and not line.wms_issue_report_id
+                and line.uom_id.compare(line.quantity, line.qty_picked) > 0
+            )
+            photo_blocked, photo_picks, photo_statuses = (
+                wizard._wms_photo_pick_projection(picking)
+            )
+            # A counted replacement consumes the named reserved pallet first.
+            # Keep each credited carton on one original line when a package has
+            # several lines (for example, several lots).
+            substituted = defaultdict(float)
+            blocked_origins = set()
+            status_cards = list(photo_statuses)
+            shown_statuses = set()
+            for swap in picking.move_line_ids.filtered(
+                lambda line: line.wms_swap_replaced_package_id
+                and (
+                    line.uom_id.compare(line.qty_picked, 0) > 0
+                    or line.wms_swap_approval_state in ("pending", "refused")
+                )
+            ):
+                if swap.wms_swap_approval_state in ("pending", "refused"):
+                    key = (swap.move_id.id, swap.wms_swap_replaced_package_id.id)
+                    blocked_origins.add(key)
+                    status_key = (
+                        *key, swap.package_id.id, swap.wms_swap_approval_state
+                    )
+                    if status_key not in shown_statuses:
+                        shown_statuses.add(status_key)
+                        message = (
+                            _(
+                                "Replacement awaiting approval. "
+                                "Continue with another listed pallet."
+                            )
+                            if swap.wms_swap_approval_state == "pending"
+                            else _(
+                                "Replacement refused. "
+                                "Correct its line before rescanning."
+                            )
+                        )
+                        status_cards.append(Markup(
+                            '<div class="wms_admissible_pick '
+                            'wms_admissible_pick_{state}">'
+                            '<strong>{original} → {replacement}</strong>'
+                            '<div>{message}</div>'
+                            '</div>'
+                        ).format(
+                            state=swap.wms_swap_approval_state,
+                            original=swap.wms_swap_replaced_package_id.name,
+                            replacement=swap.package_id.name,
+                            message=message,
+                        ))
+                    continue
+                candidates = lines.filtered(
+                    lambda line: line.move_id == swap.move_id
+                    and line.package_id == swap.wms_swap_replaced_package_id
+                ).sorted(lambda line: line.lot_id != swap.lot_id)
+                uncredited = swap.uom_id._compute_quantity(
+                    swap.qty_picked, swap.move_id.uom_id, round=False
+                )
+                for original in candidates:
+                    available = max(
+                        original.quantity - original.qty_picked
+                        - substituted[original.id], 0,
+                    )
+                    credited = min(
+                        original.uom_id._compute_quantity(
+                            available, swap.move_id.uom_id, round=False
+                        ),
+                        uncredited,
+                    )
+                    substituted[original.id] += swap.move_id.uom_id._compute_quantity(
+                        credited, original.uom_id, round=False
+                    )
+                    uncredited -= credited
+                    if swap.move_id.uom_id.is_zero(uncredited):
+                        break
+            cards = []
+            move_budget = {}
+            package_budget = {}
+            native_picks = [
+                (
+                    line.location_id, line.package_id, line.product_id,
+                    line.lot_id, line.uom_id,
+                    line.quantity - line.qty_picked - substituted[line.id],
+                    line.move_id, False, False,
+                )
+                for line in lines
+                if (line.move_id.id, line.package_id.id)
+                not in blocked_origins | photo_blocked
+            ]
+            for pick in sorted(
+                native_picks + photo_picks,
+                key=lambda item: (item[0].display_name, item[1].name),
+            ):
+                location, package, product, lot, unit, qty, move, approved, root = pick
+                if unit.compare(qty, 0) <= 0:
+                    continue
+                if move.id not in move_budget:
+                    move_budget[move.id] = max(
+                        move.product_uom_qty - move.qty_picked, 0
+                    )
+                move_remaining = move.uom_id._compute_quantity(
+                    move_budget[move.id], unit, round=False
+                )
+                remaining = min(qty, move_remaining)
+                if approved:
+                    if package.id not in package_budget:
+                        package_budget[package.id] = (
+                            wizard._wms_photo_package_available(picking, package)
+                        )
+                    physical_remaining = product.uom_id._compute_quantity(
+                        package_budget[package.id], unit, round=False
+                    )
+                    remaining = min(remaining, physical_remaining)
+                if unit.compare(remaining, 0) <= 0:
+                    continue
+                move_budget[move.id] -= unit._compute_quantity(
+                    remaining, move.uom_id, round=False
+                )
+                if approved:
+                    package_budget[package.id] -= unit._compute_quantity(
+                        remaining, product.uom_id, round=False
+                    )
+                cards.append(Markup(
+                    '<div class="wms_admissible_pick">'
+                    '<strong>{location}</strong> · <strong>{package}</strong>'
+                    '<div>{product}{lot} · {quantity:g} {unit}{approved}{root}</div>'
+                    '</div>'
+                ).format(
+                    location=location.display_name or _("Location unavailable"),
+                    package=package.name,
+                    product=product.display_name,
+                    lot=(" · " + lot.name) if lot else "",
+                    quantity=remaining,
+                    unit=unit.display_name,
+                    approved=(" · " + _("Approved replacement")) if approved else "",
+                    root=(" · " + _("Reserved: %(pallet)s", pallet=root.name))
+                    if root else "",
+                ))
+            wizard.wms_admissible_picks_html = Markup().join(status_cards + cards)
+
+    def _wms_photo_pick_projection(self, picking):
+        """Project task 70's live report chain without changing reservations."""
+        reports = self.env["wms.pallet.issue.report"].sudo()
+        blocked = set()
+        picks = []
+        statuses = []
+        for move in picking.move_ids:
+            roots = (
+                move.move_line_ids.filtered(
+                    lambda line: not line.wms_issue_report_id
+                ).package_id
+                | move.move_line_ids.wms_issue_report_id.root_package_id
+            )
+            for root in roots:
+                latest = reports._wms_latest_for_package(picking, root)
+                if not latest or not latest._wms_move_is_current(picking, move):
+                    continue
+                active, approval, pending = reports._wms_active_chain(picking, root)
+                key = (move.id, root.id)
+                blocked.add(key)
+                source = approval if active != root else latest
+                remaining = max(source._wms_remaining_root_qty(picking, move), 0)
+                if move.product_id.uom_id.compare(remaining, 0) <= 0:
+                    continue
+                if pending:
+                    statuses.append(self._wms_photo_pick_status(
+                        approval.planned_package_id,
+                        _("Photo report awaiting a decision. Prepare another pallet."),
+                    ))
+                    continue
+                outstanding = reports._wms_outstanding_chain_returns(picking, root)
+                if outstanding or reports._wms_blocks_package(picking, active):
+                    statuses.append(self._wms_photo_pick_status(
+                        active,
+                        _("Return scan required before this pallet can be picked."),
+                    ))
+                    continue
+                if active != root:
+                    limitation = self._wms_photo_successor_limitation(
+                        picking, move, approval, active
+                    )
+                    if limitation:
+                        statuses.append(self._wms_photo_pick_status(
+                            active, limitation
+                        ))
+                        continue
+                    selected, _decision, _has_issue = (
+                        reports._wms_approved_for_scan(picking, move, active)
+                    )
+                    if selected and selected.root_package_id != root:
+                        statuses.append(self._wms_photo_pick_status(
+                            root,
+                            _(
+                                "This approved pallet waits for the preceding "
+                                "allocation to finish."
+                            ),
+                        ))
+                        continue
+                    decision = approval.decision_ids.sorted("id")[-1:]
+                    if (
+                        not selected
+                        or not approval
+                        or not decision
+                        or decision.decision != "replacement_approved"
+                        or not approval._wms_candidate_physical_matches(
+                            picking, decision
+                        )
+                    ):
+                        statuses.append(self._wms_photo_pick_status(
+                            active,
+                            _("Approved replacement changed. Ask for a new decision."),
+                        ))
+                        continue
+                    try:
+                        approval._wms_validate_candidate(active, picking, move)
+                    except UserError:
+                        statuses.append(self._wms_photo_pick_status(
+                            active,
+                            _(
+                                "Approved replacement unavailable. "
+                                "Ask for a new decision."
+                            ),
+                        ))
+                        continue
+                quants = active.quant_ids.filtered(
+                    lambda quant: quant.quantity > 0
+                    and quant.location_id.usage == "internal"
+                )
+                locations = quants.location_id
+                if len(locations) != 1:
+                    statuses.append(self._wms_photo_pick_status(
+                        active,
+                        _("Approved replacement changed. Ask for a new decision."),
+                    ))
+                    continue
+                reserved = move.move_line_ids.filtered(
+                    lambda line: line.package_id == root
+                    and not line.wms_issue_report_id
+                    and line.state not in ("done", "cancel")
+                )
+                if active == root and reserved:
+                    line_remaining = sum(
+                        line.uom_id._compute_quantity(
+                            max(line.quantity - line.qty_picked, 0),
+                            move.product_id.uom_id, round=False,
+                        )
+                        for line in reserved
+                    )
+                    if not move.product_id.uom_id.compare(
+                        line_remaining, remaining
+                    ):
+                        for line in reserved:
+                            picks.append((
+                                locations, root, move.product_id, line.lot_id,
+                                line.uom_id,
+                                max(line.quantity - line.qty_picked, 0),
+                                move, False, root,
+                            ))
+                        continue
+                allocated_lots = reserved.lot_id
+                lots = quants.lot_id
+                lot = (
+                    allocated_lots
+                    if active == root and len(allocated_lots) == 1
+                    and not reserved.filtered(lambda line: not line.lot_id)
+                    else lots if len(lots) == 1 else self.env["stock.lot"]
+                )
+                picks.append((
+                    locations, active, move.product_id,
+                    lot, move.product_id.uom_id, remaining, move,
+                    active != root, root,
+                ))
+        return blocked, picks, statuses
+
+    def _wms_photo_package_available(self, picking, package):
+        """Free physical cartons plus this delivery's unpicked reservations."""
+        available = 0.0
+        for quant in package.quant_ids.filtered(
+            lambda item: item.quantity > 0 and item.location_id.usage == "internal"
+        ):
+            lines = picking.move_line_ids.filtered(
+                lambda line: line.package_id == package
+                and line.wms_issue_report_id
+                and line.state not in ("done", "cancel")
+                and line.product_id == quant.product_id
+                and line.lot_id == quant.lot_id
+                and line.owner_id == quant.owner_id
+                and line.location_id == quant.location_id
+            )
+            own_reserved = sum(
+                max(
+                    line.quantity_product_uom
+                    - line.uom_id._compute_quantity(
+                        line.qty_picked, quant.product_id.uom_id, round=False
+                    ),
+                    0,
+                )
+                for line in lines
+            )
+            available += max(quant.quantity - quant.reserved_quantity, 0)
+            available += min(quant.reserved_quantity, own_reserved)
+        return available
+
+    def _wms_photo_pick_status(self, package, message):
+        return Markup(
+            '<div class="wms_admissible_pick wms_admissible_pick_pending">'
+            '<strong>{package}</strong><div>{message}</div></div>'
+        ).format(package=package.name, message=message)
+
+    def _wms_photo_successor_limitation(self, picking, move, report, package):
+        """This guided release supports a successor with one matching lot."""
+        if not report or not report._wms_move_is_current(picking, move):
+            return False
+        quants = package.quant_ids.filtered(
+            lambda quant: quant.quantity > 0
+            and quant.location_id.usage == "internal"
+            and quant.product_id == move.product_id
+        )
+        physical_lots = {quant.lot_id.id or False for quant in quants}
+        if len(physical_lots) > 1:
+            return _(
+                "Approved pallet %(pallet)s contains several lots. "
+                "Ask the coordinator for instructions.",
+                pallet=package.name,
+            )
+        allocated_lots = {
+            line.lot_id.id
+            for line in move.move_line_ids
+            if line.package_id == report.root_package_id
+            and not line.wms_issue_report_id
+            and line.state not in ("done", "cancel")
+            and line.lot_id
+        }
+        if allocated_lots and physical_lots != allocated_lots:
+            return _(
+                "Approved pallet %(pallet)s has a different lot than "
+                "reservation %(reserved)s. Ask the coordinator for instructions.",
+                pallet=package.name,
+                reserved=report.root_package_id.name,
+            )
+        return False
+
+    def _wms_unsupported_guided_photo_scan(self):
+        if (
+            self.option_group_id.barcode_guided_mode != "guided"
+            or not self.picking_id
+            or not self.picking_id._wms_exit_scan_required()
+            or not self.package_id
+            or not self.product_id
+        ):
+            return False
+        reports = self.env["wms.pallet.issue.report"].sudo()
+        for move in self.picking_id.move_ids.filtered(
+            lambda candidate: candidate.product_id == self.product_id
+        ):
+            report, _decision, _has_issue = reports._wms_approved_for_scan(
+                self.picking_id, move, self.package_id
+            )
+            if report:
+                return self._wms_photo_successor_limitation(
+                    self.picking_id, move, report, self.package_id
+                )
+        return False
 
     wms_swap_reserved_package_ids = fields.Many2many(
         comodel_name="stock.package",
@@ -627,6 +1035,10 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         return (same_lot or pending)[:1].package_id
 
     def check_done_conditions(self):
+        limitation = self._wms_unsupported_guided_photo_scan()
+        if limitation:
+            self._set_messagge_info("more_match", limitation)
+            return False
         res = super().check_done_conditions()
         if not res:
             return res
@@ -891,6 +1303,10 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         return len(stock) == 1 and stock != self.location_id
 
     def _check_guided_values(self):
+        limitation = self._wms_unsupported_guided_photo_scan()
+        if limitation:
+            self._set_messagge_info("more_match", limitation)
+            return False
         if self._wms_pallet_elsewhere():
             self._set_messagge_info(
                 "more_match",
@@ -908,9 +1324,10 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # ligne guidée, et la palette réservée reste atteignable.
         guided = self.guided_location_id
         self.guided_location_id = location
-        res = self._wms_check_guided_values()
-        self.guided_location_id = guided
-        return res
+        try:
+            return self._wms_check_guided_values()
+        finally:
+            self.guided_location_id = guided
 
     def _wms_check_guided_values(self):
         """Le contrôle guidé d'OCA ; sur un écran armé, son refus dit le cas
@@ -1044,6 +1461,20 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             if package:
                 return self._wms_read_pallet_as_taken_package(package)
         before = {name: self[name] for name in _QUANT_SCAN_FIELDS}
+        # A refused read must leave a pallet already being prepared intact.
+        # OCA fills product/lot/quantity from B before this method knows that
+        # B is an unsupported photo successor; our quant hook also resets the
+        # previous proposal and replacement reason when the package changes.
+        before.update({
+            "lot_name": self.lot_name,
+            "wms_proposed_qty": self.wms_proposed_qty,
+            "wms_swap_reason": self.wms_swap_reason,
+            "step": self.step,
+        })
+        # B's lot read inside super() can switch to B's card before a refusal.
+        before.update({
+            name: self[name] for name in _GUIDED_CARD_FIELDS if name in self._fields
+        })
         self._wms_follow_other_pallet()
         res = super().process_barcode_package_id()
         # Lue par son code-barres, la palette n'est lue que si l'écran affiche
@@ -1062,6 +1493,16 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if res and not self._wms_check_pallet_owner(self.package_id):
             self.update(before)
             return False
+        # The package scan already identifies an approved photo successor and
+        # its product. Refuse this guided-only unsupported lot before OCA can
+        # offer a quantity; confirmation repeats the guard if the form changes.
+        limitation = res and not self.manual_entry and (
+            self._wms_unsupported_guided_photo_scan()
+        )
+        if limitation:
+            self.update(before)
+            self._set_messagge_info("more_match", limitation)
+            return False
         # En saisie manuelle, ``onchange_package_id`` passe aussi par ici avec
         # le nom tapé : ce n'est pas un scan.
         if res and not self.manual_entry:
@@ -1072,7 +1513,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     def _wms_go_to_pallet_card(self):
         """Sur une sortie guidée sous scan bloquant, la palette lue que réserve
         une autre carte à faire du bon fait passer l'écran sur cette carte, au
-        lieu du refus « Wrong product » de la carte courante (tâche 532).
+        lieu du refus « Wrong product » ou « Wrong lot » de la carte courante.
 
         Le passage est celui d'OCA quand l'écran change de carte en gardant ce
         qui est lu (``_refresh_todo_records_keep_screen``) : la carte remplit
@@ -1089,18 +1530,12 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if (
             self.option_group_id.barcode_guided_mode != "guided"
             or not self.package_id
-            or self.product_id == self.guided_product_id
         ):
             return
         card = (self.todo_line_ids - self.todo_line_id).filtered(
             lambda todo: todo._origin.state == "pending"
             and todo.product_id == self.product_id
-            and any(
-                picking._wms_exit_scan_required()
-                for picking in self._wms_pallet_lines(
-                    todo.line_ids, self.package_id
-                ).picking_id
-            )
+            and self._wms_card_accepts_scanned_package(todo)
         )[:1]
         if not card:
             return
@@ -1108,6 +1543,41 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         self.determine_todo_action(card)
         self.update(screen_vals)
         self.action_show_step()
+
+    def _wms_card_accepts_scanned_package(self, todo):
+        """A guided card owns its reserved pallet or its approved successor."""
+        lines = todo.line_ids.filtered(
+            lambda line: line.picking_id._wms_exit_scan_required()
+        )
+        lot_matches = (
+            not self.lot_id or not todo.lot_id or todo.lot_id == self.lot_id
+        )
+        if lot_matches and self.package_id in lines.package_id:
+            return True
+        reports = self.env["wms.pallet.issue.report"].sudo()
+        for line in lines:
+            report, _decision, _has_issue = reports._wms_approved_for_scan(
+                line.picking_id, line.move_id, self.package_id
+            )
+            if (
+                report
+                and report.root_package_id == line.package_id
+                and lot_matches
+                and not self._wms_photo_successor_limitation(
+                    line.picking_id, line.move_id, report, self.package_id
+                )
+            ):
+                return True
+        return False
+
+    def action_lot_scaned_post(self, lot):
+        res = super().action_lot_scaned_post(lot)
+        # A multi-lot pallet leaves the native lot selector empty. Once its
+        # label is read, follow the card for that lot without choosing it for
+        # the operator at the package scan.
+        if self.package_id and self.lot_id and not self.manual_entry:
+            self._wms_go_to_pallet_card()
+        return res
 
     def process_barcode_result_package_id(self):
         package = self._wms_pallet_barcode_package()
@@ -1783,6 +2253,8 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             self.wms_scan_count_success = False
             self._wms_follow_typed_lot()
             self._wms_drop_stale_proposal(self._origin._wms_proposal_state())
+            if self.lot_id and self.package_id == self.wms_scanned_package_id:
+                self._wms_go_to_pallet_card()
 
     def _wms_follow_typed_lot(self):
         """À la réception, le lot tapé à la main remplace le lot lu : celui de

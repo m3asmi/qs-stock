@@ -359,6 +359,20 @@
          client web ignore un blanc qui contient un retour à la ligne : l'espace
          avant l'unité est rendue par un t-out explicite (« 0 / 60 Uni »,
          « (0 Uni) », rejeu MKZ du 29 octobre 2026). -->
+    <record id="wms_view_stock_barcodes_read_picking_admissible" model="ir.ui.view">
+        <field name="name">wms.stock.barcodes.read.picking.admissible</field>
+        <field name="model">wiz.stock.barcodes.read.picking</field>
+        <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_read_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='scan_fields']" position="before">
+                <field name="wms_admissible_picks_html" widget="html"
+                       readonly="1" nolabel="1"
+                       class="wms_admissible_picks"
+                       invisible="not wms_admissible_picks_html"/>
+            </xpath>
+        </field>
+    </record>
+
     <record id="wms_view_stock_barcodes_todo_kanban_compact" model="ir.ui.view">
         <field name="name">wms.stock.barcodes.todo.kanban.compact</field>
         <field name="model">wiz.stock.barcodes.read.todo</field>

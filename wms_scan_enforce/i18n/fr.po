@@ -822,6 +822,77 @@ msgid "Pallet Change Approval"
 msgstr "Approbation du changement de palette"
 
 #. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wiz_stock_barcodes_read_picking__wms_admissible_picks_html
+msgid "Pallets to pick"
+msgstr "Palettes à prélever"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Replacement awaiting approval. Continue with another listed pallet."
+msgstr "Remplacement en attente d'approbation. Préparez une autre palette indiquée."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Replacement refused. Correct its line before rescanning."
+msgstr "Remplacement refusé. Corrigez sa ligne avant de scanner à nouveau."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Photo report awaiting a decision. Prepare another pallet."
+msgstr "Signalement photo en attente de décision. Préparez une autre palette."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Return scan required before this pallet can be picked."
+msgstr "Scannez le retour avant de prélever cette palette."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Approved replacement changed. Ask for a new decision."
+msgstr "La palette approuvée a changé. Demandez une nouvelle décision."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Approved replacement"
+msgstr "Remplacement approuvé"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Reserved: %(pallet)s"
+msgstr "Réservation : %(pallet)s"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Approved replacement unavailable. Ask for a new decision."
+msgstr "Palette approuvée indisponible. Demandez une nouvelle décision."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "This approved pallet waits for the preceding allocation to finish."
+msgstr "Cette palette approuvée attend la fin de la réservation précédente."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Approved pallet %(pallet)s contains several lots. Ask the coordinator for instructions."
+msgstr "La palette approuvée %(pallet)s contient plusieurs lots. Demandez une consigne au coordinateur."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Approved pallet %(pallet)s has a different lot than reservation %(reserved)s. Ask the coordinator for instructions."
+msgstr "La palette approuvée %(pallet)s porte un lot différent de la réservation %(reserved)s. Demandez une consigne au coordinateur."
+
+#. module: wms_scan_enforce
 #: model:ir.model.fields.selection,name:wms_scan_enforce.selection__stock_move_line__wms_swap_approval_state__pending
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_picking_search_wms_swap_approval
 msgid "To Approve"

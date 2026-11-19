@@ -358,6 +358,13 @@ class TestScanCountReceiptClient(ScanScreenDenseCase):
     if (document.querySelector(".wms_scan_count_uncertain")) {
         throw new Error("explicit reread failed");
     }
+    const clean = Date.now() + 5000;
+    while (document.querySelector(".o_form_dirty") && Date.now() < clean) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    if (document.querySelector(".o_form_dirty")) {
+        throw new Error("lost onchange form remained dirty after refresh");
+    }
     console.log("test successful");
 })().catch((error) => console.error(error.message));
 """
@@ -427,7 +434,7 @@ class TestScanCountReceiptClient(ScanScreenDenseCase):
             quantity.value !== "7") {
             throw new Error("onchange refusal hid its server reason or submitted a count");
         }
-        await env.services.action.doAction(action);
+        await env.services.action.doAction(action, {forceLeave: true});
         const clean = Date.now() + 5000;
         while (document.querySelector(".o_form_dirty") && Date.now() < clean) {
             await new Promise((resolve) => setTimeout(resolve, 50));
@@ -501,6 +508,15 @@ class TestScanCountReceiptClient(ScanScreenDenseCase):
             getComputedStyle(green).display !== "none" ||
             getComputedStyle(label).display === "none") {
             throw new Error("A's success remains visible after B was refused");
+        }
+        // Discard the rejected barcode without autosaving it on navigation.
+        await env.services.action.doAction(action, {forceLeave: true});
+        const clean = Date.now() + 5000;
+        while (document.querySelector(".o_form_dirty") && Date.now() < clean) {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        if (document.querySelector(".o_form_dirty")) {
+            throw new Error("refused barcode form remained dirty after discard");
         }
         console.log("test successful");
     } finally {

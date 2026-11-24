@@ -73,3 +73,15 @@ msgstr "Validation rejetée"
 #: code:addons/wms_picking_workflow/models/tier_review.py:0
 msgid "Reject this validation from its picking with a reason."
 msgstr "Rejetez cette validation depuis son bon en indiquant un motif."
+
+#. module: wms_picking_workflow
+#. odoo-python
+#: code:addons/wms_picking_workflow/models/stock_picking.py:0
+msgid "The user who created this reception cannot approve its validation. Ask another authorized approver."
+msgstr "La personne qui a créé cette réception ne peut pas approuver sa validation. Demandez à une autre personne habilitée de l'approuver."
+
+#. module: wms_picking_workflow
+#. odoo-python
+#: code:addons/wms_picking_workflow/models/stock_picking.py:0
+msgid "Final reception validation is locked on this transfer; its operation type must remain a 3PL reception."
+msgstr "La validation finale de cette réception est verrouillée ; son type d'opération doit rester une réception 3PL."

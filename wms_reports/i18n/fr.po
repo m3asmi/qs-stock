@@ -96,6 +96,11 @@ msgid "Delivery Note Report"
 msgstr "Rapport bon de livraison"
 
 #. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+msgid "Source location"
+msgstr "Emplacement prélevé"
+
+#. module: wms_reports
 #: model:ir.actions.report,name:wms_reports.action_report_wms_expedition_by_client
 msgid "Expedition Report (by client)"
 msgstr "Rapport d'expéditions (par client)"

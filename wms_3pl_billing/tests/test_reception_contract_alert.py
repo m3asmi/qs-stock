@@ -11,6 +11,8 @@ from odoo.exceptions import AccessError
 from odoo.tests import new_test_user, tagged
 from odoo.tests.common import TransactionCase
 
+from .test_wms_3pl_billing import _wms_category_vals
+
 
 @tagged("post_install", "-at_install")
 class TestReceptionContractAlert(TransactionCase):
@@ -22,7 +24,12 @@ class TestReceptionContractAlert(TransactionCase):
         cls.owner = cls.env["res.partner"].create({"name": "Contract alert owner"})
         cls.other_owner = cls.env["res.partner"].create({"name": "Other owner"})
         cls.product = cls.env["product.product"].create(
-            {"name": "Contract alert product", "type": "consu", "is_storable": True}
+            {
+                "name": "Contract alert product",
+                "type": "consu",
+                "is_storable": True,
+                **_wms_category_vals(cls.env),
+            }
         )
         cls.warehouse = cls.env["stock.warehouse"].search(
             [("company_id", "=", cls.company.id)], limit=1

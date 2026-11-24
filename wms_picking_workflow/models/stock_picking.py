@@ -18,7 +18,7 @@
 # button_validate gate remain inherited from stock_picking_tier_validation.
 from markupsafe import Markup
 
-from odoo import _, api, fields, models
+from odoo import SUPERUSER_ID, _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.orm.identifiers import NewId
 
@@ -104,7 +104,45 @@ class StockPicking(models.Model):
                         picking=", ".join(verrouillees.mapped("display_name")),
                     )
                 )
-        return super().write(vals)
+        if "picking_type_id" not in vals:
+            return super().write(vals)
+        new_type = self.env["stock.picking.type"].browse(vals["picking_type_id"])
+        new_is_reception = new_type.code == "incoming" and new_type.company_id.wms_3pl
+        locked_leaving_reception = self.filtered(
+            lambda picking: picking.picking_type_id != new_type
+            and picking.wms_n3_verrouille
+            and picking.picking_type_code == "incoming"
+            and picking.company_id.wms_3pl
+            and not new_is_reception
+        )
+        if locked_leaving_reception:
+            self.check_access("write")
+            raise UserError(
+                _(
+                    "Final reception validation is locked on this transfer; "
+                    "its operation type must remain a 3PL reception."
+                )
+            )
+        changing_receptions = self.filtered(
+            lambda picking: picking.review_ids
+            and picking.state in self._state_from
+            and picking.picking_type_id != new_type
+            and (
+                new_is_reception
+                or picking.picking_type_code == "incoming"
+                and picking.company_id.wms_3pl
+            )
+        )
+        if not changing_receptions:
+            return super().write(vals)
+        self.check_access("write")
+        # OCA freezes operation fields while reviews exist. The operation
+        # change makes those reviews obsolete, so remove them first and keep
+        # the reset and write atomic if a later stock guard refuses the change.
+        with self.env.cr.savepoint():
+            for picking in changing_receptions:
+                picking.restart_validation()
+            return super().write(vals)
 
     @api.depends(
         "picking_type_code",
@@ -277,6 +315,25 @@ class StockPicking(models.Model):
         own = open_reviews.filtered(lambda review: user in review.reviewer_ids)
         return sorted(set(sequences) | set((in_place | own).mapped("sequence")))
 
+    def _wms_is_reception_creator_approver(self, user):
+        self.ensure_one()
+        return (
+            self.env.uid != SUPERUSER_ID
+            and self.picking_type_code == "incoming"
+            and self.company_id.wms_3pl
+            and self.create_uid == user
+        )
+
+    def _wms_check_reception_creator_approval(self):
+        self.ensure_one()
+        if self._wms_is_reception_creator_approver(self.env.user):
+            raise UserError(
+                _(
+                    "The user who created this reception cannot approve its "
+                    "validation. Ask another authorized approver."
+                )
+            )
+
     def _wms_check_reception_admin_approval_access(self, tiers=False):
         """The process privilege never overrides a picking write restriction."""
         self.ensure_one()
@@ -316,6 +373,7 @@ class StockPicking(models.Model):
         self._wms_check_shipment_tier_action(tiers)
         if self._wms_check_reception_admin_approval_access(tiers):
             tiers = self._wms_reception_admin_reviews("validate")
+        self._wms_check_reception_creator_approval()
         user = self.env.user
         in_place = self._wms_lower_level_reviews(tiers or self.review_ids, user)
         if in_place:
@@ -337,6 +395,12 @@ class StockPicking(models.Model):
             )
             self.sudo().message_post(body=note)
         return super()._validate_tier(tiers)
+
+    def validate_tier(self):
+        self.ensure_one()
+        # Refuse before OCA can open a comment wizard for this approval.
+        self._wms_check_reception_creator_approval()
+        return super().validate_tier()
 
     def reject_tier(self):
         """Ask for a reason only when rejecting a 3PL reception or shipment."""

@@ -43,10 +43,22 @@ class TierReview(models.Model):
             and picking.picking_type_code in ("incoming", "outgoing")
         )
 
+    def _wms_check_reception_creator_approval(self, model, res_id):
+        if model == "stock.picking" and res_id:
+            picking = self.env["stock.picking"].browse(res_id).exists()
+            if picking:
+                picking._wms_check_reception_creator_approval()
+
     @api.model_create_multi
     def create(self, vals_list):
+        defaults = self.default_get(["model", "res_id", "status"])
+        for vals in vals_list:
+            values = {**defaults, **vals}
+            if values.get("status") == "approved":
+                self._wms_check_reception_creator_approval(
+                    values.get("model"), values.get("res_id")
+                )
         if not has_rejection_capability(self):
-            defaults = self.default_get(["model", "res_id", "status"])
             for vals in vals_list:
                 values = {**defaults, **vals}
                 if values.get("status") == "rejected" and self._wms_is_3pl_picking_rejection(
@@ -58,6 +70,13 @@ class TierReview(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
+        if vals.get("status") == "approved" or {"model", "res_id"} & vals.keys():
+            for review in self:
+                if vals.get("status", review.status) == "approved":
+                    self._wms_check_reception_creator_approval(
+                        vals.get("model", review.model),
+                        vals.get("res_id", review.res_id),
+                    )
         if not has_rejection_capability(self) and (
             vals.get("status") == "rejected" or {"model", "res_id"} & vals.keys()
         ):

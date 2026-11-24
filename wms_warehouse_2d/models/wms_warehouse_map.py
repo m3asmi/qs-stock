@@ -110,7 +110,9 @@ class WmsWarehouseMap(models.AbstractModel):
         # Build quant data: group quants by location (respecting user access)
         quant_domain = [("location_id", "in", locations.ids)]
         if owner_id:
-            quant_domain.append(("owner_id", "=", owner_id))
+            quant_domain.extend(
+                [("owner_id", "=", owner_id), ("quantity", ">", 0)]
+            )
 
         quants = Quant.search(quant_domain)
         category_ids = self._wms_category_descendants(product_category_id)
@@ -146,15 +148,19 @@ class WmsWarehouseMap(models.AbstractModel):
             corridors.add(corridor)
             racks.add(rack)
 
-            raw_fill = loc.fill_state if hasattr(loc, "fill_state") else False
             loc_quants = quant_by_location.get(loc.id, [])
+            # L'état stocké est celui de tous les propriétaires. Une carte
+            # filtrée ne doit pas en déduire l'occupation d'un autre client.
+            raw_fill = (
+                "being_filled" if loc_quants else "empty"
+            ) if owner_id else (loc.fill_state if hasattr(loc, "fill_state") else False)
             top_products = self._build_product_summary(loc_quants)
             owner_breakdown = self._build_owner_breakdown(loc_quants)
             age_days, age_state = self._wms_stock_age(loc_quants)
 
             slots = self._wms_capacity_slots(loc)
             fill_percent = self._compute_fill_percent(
-                loc, loc_quants, raw_fill, slots
+                loc, loc_quants, raw_fill, slots, owner_filtered=bool(owner_id)
             )
             blocked = self._wms_is_blocked(loc)
             bucket = self._wms_fill_bucket(
@@ -647,7 +653,9 @@ class WmsWarehouseMap(models.AbstractModel):
             return None
         return max(capacities.mapped("quantity") or [0]) or None
 
-    def _compute_fill_percent(self, location, quants, raw_fill_state, slots=None):
+    def _compute_fill_percent(
+        self, location, quants, raw_fill_state, slots=None, owner_filtered=False
+    ):
         """Taux d'occupation réel de l'emplacement, en pourcentage.
 
         Mesuré en places palette dès qu'un plafond est configuré — c'est la
@@ -666,6 +674,23 @@ class WmsWarehouseMap(models.AbstractModel):
         que le planificateur d'Odoo ne balaie que plus tard.
         """
         slots = self._wms_capacity_slots(location) if slots is None else slots
+        if owner_filtered:
+            if not quants:
+                return 0
+            if slots:
+                used = len(
+                    {
+                        quant.package_id.id
+                        for quant in quants
+                        if quant.package_id
+                        and quant.uom_id.compare(quant.quantity, 0) > 0
+                    }
+                )
+                if used:
+                    return min(100, int(round(100.0 * used / slots)))
+            # Sans colis ou capacité, aucun taux réel n'est connu : seul le
+            # stock positif du propriétaire permet l'état partiel.
+            return 50
         if slots:
             used = len(
                 location.quant_ids.filtered(

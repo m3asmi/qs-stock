@@ -4,7 +4,7 @@
     "name": "Reception Control",
     "summary": "Fiche digitale de contrôle de réception avec statuts par "
     "palette",
-    "version": "20.0.2.4.2",
+    "version": "20.0.2.5.0",
     "category": "Inventory/Inventory",
     "author": "Qamar Soft",
     "license": "AGPL-3",
@@ -24,6 +24,8 @@
     ],
     "data": [
         "data/wms_reception_control_sequence.xml",
+        "data/wms_oversize_digest_cron.xml",
+        "views/res_config_settings_views.xml",
         "views/wms_pallet_views.xml",
         "views/wms_reception_control_views.xml",
         "views/wms_reception_control_mobile.xml",

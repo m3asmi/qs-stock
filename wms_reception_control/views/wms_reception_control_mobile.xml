@@ -53,8 +53,8 @@
                     </group>
                     <field name="line_ids" mode="list,form"
                            readonly="state == 'validated' or lines_locked">
-                        <!-- Quatre colonnes toujours visibles sur mobile
-                             (Palette, Cartons, DLC, Statut) — Article, Lot et
+                        <!-- Cinq colonnes toujours visibles sur mobile
+                             (Palette, Cartons, DLC, Hors gabarit, Statut) — Article, Lot et
                              Emplacement restent accessibles via le sélecteur de
                              colonnes optionnelles, sans surcharger l'écran de
                              poche. -->
@@ -72,6 +72,7 @@
                             <field name="carton_qty" string="Cartons" sum="Cartons"/>
                             <field name="lot_id" context="{'default_product_id': product_id}" domain="[('product_id', '=', product_id)]" string="Lot" optional="hide"/>
                             <field name="expiry_date" string="DLC"/>
+                            <field name="oversized_pallet"/>
                             <field name="validated_location_id" string="Emplacement" optional="hide"/>
                             <field name="line_status" string="Statut" widget="badge"
                                    decoration-success="line_status == 'conform'"
@@ -140,6 +141,7 @@
                         </div>
                         <div class="d-flex">
                             <span><field name="carton_qty"/> cartons</span>
+                            <field name="oversized_pallet"/>
                             <span class="ms-auto">DLC <field name="expiry_date"/></span>
                         </div>
                         <field name="missing_reason" class="text-warning"

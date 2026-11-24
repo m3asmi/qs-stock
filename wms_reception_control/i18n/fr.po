@@ -1510,3 +1510,80 @@ msgstr "La réception de %(sheet)s est faite : son contrôle ne peut plus change
 #: code:addons/wms_reception_control/models/wms_reception_control.py:0
 msgid "The control of this reception is validated: only a stock manager can change its lines."
 msgstr "Le contrôle de cette réception est validé : seul un responsable de stock peut en modifier les lignes."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_wms_reception_control_line__oversized_pallet
+msgid "Oversized Pallet"
+msgstr "Palette hors gabarit"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_stock_picking__oversize_digest_date
+msgid "Oversized Pallet Digest Date"
+msgstr "Date du relevé des palettes hors gabarit"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_res_company__wms_oversize_last_digest_date
+msgid "Oversized Pallet Last Digest Date"
+msgstr "Date du dernier relevé des palettes hors gabarit"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,field_description:wms_reception_control.field_res_config_settings__wms_oversize_recipient_ids
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.res_config_settings_view_form_wms_oversize
+msgid "Oversized Pallet Digest Recipients"
+msgstr "Destinataires du relevé des palettes hors gabarit"
+
+#. module: wms_reception_control
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.wms_reception_control_view_search
+msgid "Oversized pallets"
+msgstr "Palettes hors gabarit"
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_wms_reception_control_line__oversized_pallet
+msgid "Physical oversized pallet observed at reception; does not block control."
+msgstr "Palette hors gabarit constatée à la réception ; ne bloque pas le contrôle."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_stock_picking__oversize_digest_date
+msgid "Server-managed: this reception has already appeared in an oversized pallet digest."
+msgstr "Géré par le serveur : cette réception figure déjà dans un relevé des palettes hors gabarit."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_res_company__wms_oversize_last_digest_date
+msgid "Server-managed day of the last oversized pallet digest for this company."
+msgstr "Jour géré par le serveur du dernier relevé des palettes hors gabarit pour cette société."
+
+#. module: wms_reception_control
+#: model:ir.model.fields,help:wms_reception_control.field_res_config_settings__wms_oversize_recipient_ids
+#: model_terms:ir.ui.view,arch_db:wms_reception_control.res_config_settings_view_form_wms_oversize
+msgid "Internal users who receive the daily digest of oversized pallets. Empty list: no digest is sent."
+msgstr "Utilisateurs internes qui reçoivent le relevé quotidien des palettes hors gabarit. Sans destinataire, aucun relevé n'est envoyé."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/stock_picking.py:0
+#: code:addons/wms_reception_control/models/res_company.py:0
+msgid "The oversized pallet digest state is server-managed."
+msgstr "L'état du relevé des palettes hors gabarit est géré par le serveur."
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/res_config_settings.py:0
+msgid "Only contacts of internal users, with no portal user, can receive the oversized pallet digest: %s"
+msgstr "Seuls les contacts d'utilisateurs internes, sans utilisateur du portail, peuvent recevoir le relevé des palettes hors gabarit : %s"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "Oversized pallets at reception: %s"
+msgstr "Palettes hors gabarit à la réception : %s"
+
+#. module: wms_reception_control
+#. odoo-python
+#: code:addons/wms_reception_control/models/wms_reception_control.py:0
+msgid "Receptions with oversized pallets:"
+msgstr "Réceptions comportant des palettes hors gabarit :"
+
+#. module: wms_reception_control
+#: model:ir.cron,name:wms_reception_control.ir_cron_wms_oversize_digest
+msgid "Oversized Pallets at Reception Digest"
+msgstr "Relevé des palettes hors gabarit à la réception"

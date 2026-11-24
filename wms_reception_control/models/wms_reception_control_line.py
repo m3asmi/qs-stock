@@ -234,6 +234,11 @@ class WmsReceptionControlLine(models.Model):
         help="Compliant: the pallet is wrapped and stable. To redo requires "
         "an observation.",
     )
+    oversized_pallet = fields.Boolean(
+        string="Oversized Pallet",
+        default=False,
+        help="Physical oversized pallet observed at reception; does not block control.",
+    )
     missing_lot = fields.Boolean(
         string="Lot à compléter",
         compute="_compute_missing_data",
@@ -679,6 +684,10 @@ class WmsReceptionControlLine(models.Model):
             else {}
         )
         res = super().write(vals)
+        if set(vals) == {"oversized_pallet"}:
+            # This nonblocking observation changes no stock/control evidence:
+            # approved reception tiers and the line's status remain intact.
+            return res
         if "pallet_id" in vals:
             self.pallet_id._wms_ensure_package()
             self._wms_drop_unused_packages(old_pallets - self.pallet_id)

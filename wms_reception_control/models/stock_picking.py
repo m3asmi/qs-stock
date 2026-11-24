@@ -13,6 +13,7 @@ from odoo.exceptions import (
 
 from odoo.addons.wms_pallet.models.stock_quant import QUARANTINE_PACKAGES_KEY
 
+from .reception_control_interface import has_server_guard
 from .wms_reception_control import PICKING_MIRROR_FIELDS, mirror_differs
 
 
@@ -36,6 +37,13 @@ class StockPicking(models.Model):
         comodel_name="wms.reception.control",
         inverse_name="picking_id",
         string="Reception Controls",
+    )
+    oversize_digest_date = fields.Date(
+        string="Oversized Pallet Digest Date",
+        default=False,
+        copy=False,
+        readonly=True,
+        help="Server-managed: this reception has already appeared in an oversized pallet digest.",
     )
     wms_reception_control_count = fields.Integer(
         string="Control Sheets",
@@ -544,7 +552,18 @@ class StockPicking(models.Model):
                     )
                 )
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if vals.get("oversize_digest_date"):
+                raise AccessError(_("The oversized pallet digest state is server-managed."))
+            # An ir.default or RPC context default must not suppress a digest.
+            vals["oversize_digest_date"] = False
+        return super().create(vals_list)
+
     def write(self, vals):
+        if "oversize_digest_date" in vals and not has_server_guard(self):
+            raise AccessError(_("The oversized pallet digest state is server-managed."))
         identity_fields = {
             "owner_id",
             "company_id",

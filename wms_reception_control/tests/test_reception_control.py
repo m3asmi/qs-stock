@@ -415,6 +415,58 @@ class TestReceptionControl(TransactionCase):
         control.unlink()
         self._assert_tier_reset(picking)
 
+    def test_oversized_flag_only_preserves_approved_tiers_but_mixed_edit_resets(self):
+        picking = self._make_picking()
+        if not picking._has_reception_tier_process():
+            self.skipTest("Tier workflow is optional in reduced configuration")
+        control = self._make_control(picking=picking)
+        line = self._add_line(control)
+        self._approve_tiers(picking)
+        approved_reviews = picking.review_ids
+        operator = self.env["res.users"].create(
+            {
+                "name": "Oversize operator",
+                "login": "oversize_operator_tiers",
+                "group_ids": [(6, 0, self.env.ref("stock.group_stock_user").ids)],
+            }
+        )
+
+        line.with_user(operator).write({"oversized_pallet": True})
+        picking.invalidate_recordset(["review_ids", "validation_status"])
+        self.assertEqual(picking.review_ids, approved_reviews)
+        self.assertEqual(picking.validation_status, "validated")
+
+        line.with_user(operator).write({"oversized_pallet": False, "carton_qty": 9})
+        self._assert_tier_reset(picking)
+
+    def test_oversized_digest_preserves_pending_tier_reviews(self):
+        picking = self._make_picking()
+        if not picking._has_reception_tier_process():
+            self.skipTest("Tier workflow is optional in reduced configuration")
+        control = self._make_control(picking=picking)
+        line = self._add_line(control)
+        line.write({"oversized_pallet": True})
+        supervisor = self._make_tier_user(
+            "Supervisor", "group_n2_chef_entrepot", "task062_tier_supervisor"
+        )
+        picking.with_user(supervisor).request_validation()
+        pending_reviews = picking.review_ids
+        self.assertTrue(pending_reviews)
+        self.assertNotEqual(picking.validation_status, "validated")
+
+        recipient = supervisor.partner_id
+        recipient.email = "oversize.tier@example.com"
+        self.env["ir.config_parameter"].sudo().set_str(
+            "wms_reception_control.oversize_recipient_ids", str(recipient.id)
+        )
+        mail = self.env["wms.reception.control"]._cron_wms_oversize_digest()
+        self.assertEqual(len(mail), 1)
+        self.assertIn(picking.name, mail.body_html)
+        self.assertTrue(picking.oversize_digest_date)
+        picking.invalidate_recordset(["review_ids", "validation_status"])
+        self.assertEqual(picking.review_ids, pending_reviews)
+        self.assertNotEqual(picking.validation_status, "validated")
+
     def test_attachment_rpc_commands_enforce_ownership_and_reset_tiers(self):
         picking = self._make_picking()
         control = self._make_control(picking=picking)

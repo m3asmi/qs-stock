@@ -7,8 +7,11 @@ INV-125 (défaut FEFO) et INV-126 (palette entamée compatible servie avant une
 palette pleine), plus les cas limites et régressions des Test Requirements de la tâche.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
+from freezegun import freeze_time
+
+from odoo import fields
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
 
@@ -66,6 +69,13 @@ class TestWmsPickingStrategy(TransactionCase):
         if "wms_zone_category_id" in self.env["product.product"]._fields:
             vals["wms_zone_category_id"] = self.category.id
         return self.env["product.product"].create(vals)
+
+    def _future_expiry(self, days):
+        """DLC encore servable, dans le fuseau de la société du test."""
+        today = fields.Date.context_today(
+            self.env["wms.pallet"].with_context(tz=self.env.company.tz or "UTC")
+        )
+        return today + timedelta(days=days)
 
     def _package_with_quant(self, product, quantity, lot=None, name=None, owner=None):
         package = self.env["stock.package"].create(
@@ -193,14 +203,14 @@ class TestWmsPickingStrategy(TransactionCase):
         )
 
     def test_fefo_reserves_nearest_expiry_pallet_first(self):
-        """FLOW-086 : deux palettes, DLC 15/12 et 20/01, sans mode explicite."""
+        """FLOW-086 : deux palettes, DLC proche et lointaine, sans mode explicite."""
         product = self._product("Article FEFO")
         near_package = self._package_with_quant(product, 40, name="PACK-FEFO-NEAR")
         near_pallet = self._pallet(
-            product, near_package, 40, expiry_date=date(2026, 12, 15)
+            product, near_package, 40, expiry_date=self._future_expiry(60)
         )
         far_package = self._package_with_quant(product, 40, name="PACK-FEFO-FAR")
-        self._pallet(product, far_package, 40, expiry_date=date(2027, 1, 20))
+        self._pallet(product, far_package, 40, expiry_date=self._future_expiry(120))
 
         picking = self._outbound_picking(product, 30)
         picking.action_assign()
@@ -210,7 +220,7 @@ class TestWmsPickingStrategy(TransactionCase):
         self.assertEqual(
             move.move_line_ids.package_id,
             near_pallet.package_id,
-            "la palette à la DLC la plus proche (15/12) est réservée en premier",
+            "la palette à la DLC la plus proche est réservée en premier",
         )
 
     def test_fefo_pallet_without_expiry_is_served_last(self):
@@ -222,7 +232,7 @@ class TestWmsPickingStrategy(TransactionCase):
         self._pallet(product, undated_package, 40)
         dated_package = self._package_with_quant(product, 40, name="PACK-FEFO-DATED")
         dated_pallet = self._pallet(
-            product, dated_package, 40, expiry_date=date(2026, 6, 1)
+            product, dated_package, 40, expiry_date=self._future_expiry(30)
         )
 
         picking = self._outbound_picking(product, 30)
@@ -295,7 +305,7 @@ class TestWmsPickingStrategy(TransactionCase):
         """La pleine passe devant l'entamée dans l'ordre d'aujourd'hui ; à
         DLC égale, l'entamée est servie d'abord, pour la finir."""
         product, opened_pallet, _full_pallet = self._opened_and_full_pallets(
-            "Article FEFO Entamee Dabord", date(2026, 12, 15), date(2026, 12, 15)
+            "Article FEFO Entamee Dabord", self._future_expiry(60), self._future_expiry(60)
         )
 
         picking = self._outbound_picking(product, 30)
@@ -308,7 +318,7 @@ class TestWmsPickingStrategy(TransactionCase):
         """Une demande d'une palette entière ne passe pas l'entamée : elle est
         finie (52), le reste (20) vient de la pleine, que 20 ne couvre pas."""
         product, opened_pallet, full_pallet = self._opened_and_full_pallets(
-            "Article FEFO Entamee Puis Pleine", date(2026, 12, 15), date(2026, 12, 15)
+            "Article FEFO Entamee Puis Pleine", self._future_expiry(60), self._future_expiry(60)
         )
 
         picking = self._outbound_picking(product, 72)
@@ -324,7 +334,7 @@ class TestWmsPickingStrategy(TransactionCase):
         l'ordre d'aujourd'hui, même DLC, demande 55 : 15 de l'entamée et la
         palette de 40 entière ; la 72 reste intacte."""
         product = self._product("Article FEFO Exemple 55")
-        expiry = date(2026, 12, 15)
+        expiry = self._future_expiry(60)
         opened = self._opened_pallet(product, 72, 15, expiry=expiry)
         whole_40 = self._whole_pallet(product, 40, expiry=expiry)
         whole_72 = self._whole_pallet(product, 72, expiry=expiry)
@@ -357,11 +367,33 @@ class TestWmsPickingStrategy(TransactionCase):
         )
         return list(move._wms_fefo_pallet_candidates())
 
+    def test_transient_fefo_probe_keeps_proposals_outside_reservation_scope(self):
+        with freeze_time("2026-11-24 01:00:00"):
+            self.env.company.tz = "America/New_York"  # Encore le 23 novembre.
+            product = self._product("Article DLC proposition transitoire")
+            older = self._pallet(
+                product,
+                self._package_with_quant(product, 10, name="PACK-PROPOSAL-OLD"),
+                10,
+                expiry_date=date(2026, 11, 22),
+            )
+            today = self._pallet(
+                product,
+                self._package_with_quant(product, 10, name="PACK-PROPOSAL-TODAY"),
+                10,
+                expiry_date=date(2026, 11, 23),
+            )
+            self.assertEqual(self._fefo_candidates(product), [older, today])
+
+            picking = self._outbound_picking(product, 10)
+            self.assertEqual(self._reserved_by_package(picking), {today.package_id: 10})
+            self.assertNotIn(older.package_id, picking.move_ids.move_line_ids.package_id)
+
     def test_fefo_opened_pallets_keep_todays_order(self):
         """Deux entamées, même DLC : l'ordre d'aujourd'hui reste entre elles,
         même quand le besoin couvre en entier la seconde (10)."""
         product = self._product("Article FEFO Deux Entamees")
-        expiry = date(2026, 12, 15)
+        expiry = self._future_expiry(60)
         small = self._opened_pallet(
             product, 20, 10, expiry=expiry, in_date="2019-06-01 00:00:00"
         )
@@ -376,7 +408,7 @@ class TestWmsPickingStrategy(TransactionCase):
         """Entamée finie (15), il reste 5 : aucune entière n'est couverte, la
         première dans l'ordre d'aujourd'hui (72) est servie."""
         product = self._product("Article FEFO Aucune Couverte")
-        expiry = date(2026, 12, 15)
+        expiry = self._future_expiry(60)
         opened = self._opened_pallet(product, 72, 15, expiry=expiry)
         self._whole_pallet(product, 40, expiry=expiry)
         whole_72 = self._whole_pallet(product, 72, expiry=expiry)
@@ -393,7 +425,7 @@ class TestWmsPickingStrategy(TransactionCase):
         (``carton_qty``) n'est pas entière, même jamais entamée et notée
         pleine : couverte ou non, elle reste à sa place d'aujourd'hui."""
         product = self._product("Article FEFO Colis Court")
-        expiry = date(2026, 12, 15)
+        expiry = self._future_expiry(60)
         whole_40 = self._whole_pallet(product, 40, expiry=expiry)
         short_package = self._package_with_quant(product, 30, name="PACK-SHORT-30")
         short_pallet = self._pallet(product, short_package, 72, expiry_date=expiry)
@@ -414,7 +446,7 @@ class TestWmsPickingStrategy(TransactionCase):
         ``extra_vals`` (10 cartons d'un autre propriétaire, ou d'un autre
         article), puis une palette entière de 100, créée en second, donc
         première dans l'ordre d'aujourd'hui ; même DLC."""
-        expiry = date(2026, 12, 15)
+        expiry = self._future_expiry(60)
         mixed = self._whole_pallet(product, 72, expiry=expiry)
         self.env["stock.quant"].create(
             dict(
@@ -504,7 +536,7 @@ class TestWmsPickingStrategy(TransactionCase):
         d'aujourd'hui, dépasse la demande de 40 ; la 40, que la demande
         couvre, est servie entière et la 72 reste intacte."""
         product = self._product("Article FEFO Deux Pleines")
-        expiry = date(2026, 12, 15)
+        expiry = self._future_expiry(60)
         small_pallet = self._whole_pallet(product, 40, expiry=expiry)
         self._whole_pallet(product, 72, expiry=expiry)
 
@@ -519,7 +551,7 @@ class TestWmsPickingStrategy(TransactionCase):
         n'est pas entière pour ce mouvement : couverte par le besoin, elle
         ne passe pas devant la première dans l'ordre d'aujourd'hui."""
         product = self._product("Article FEFO Pleine Reservee")
-        expiry = date(2026, 12, 15)
+        expiry = self._future_expiry(60)
         partly = self._whole_pallet(product, 40, expiry=expiry)
         whole_72 = self._whole_pallet(product, 72, expiry=expiry)
         other = self._outbound_picking(
@@ -537,7 +569,7 @@ class TestWmsPickingStrategy(TransactionCase):
         """Une palette entamée puis remise à sa capacité a été entamée
         (``open_since``, jamais réécrit) : ni entamée à finir ni entière."""
         product, refilled_pallet, full_pallet = self._opened_and_full_pallets(
-            "Article FEFO Remontee", date(2026, 12, 15), date(2026, 12, 15)
+            "Article FEFO Remontee", self._future_expiry(60), self._future_expiry(60)
         )
         refill = self.env["stock.picking"].create(
             {
@@ -580,8 +612,8 @@ class TestWmsPickingStrategy(TransactionCase):
         """DLC différentes : la plus proche reste la première clé, que la
         palette soit entamée ou entière."""
         for name, opened_expiry, full_expiry, expected in (
-            ("Entamee Proche", date(2026, 12, 15), date(2027, 1, 20), "opened"),
-            ("Pleine Proche", date(2027, 1, 20), date(2026, 12, 15), "full"),
+            ("Entamee Proche", self._future_expiry(60), self._future_expiry(120), "opened"),
+            ("Pleine Proche", self._future_expiry(120), self._future_expiry(60), "full"),
         ):
             with self.subTest(name=name):
                 product, opened_pallet, full_pallet = self._opened_and_full_pallets(
@@ -705,13 +737,13 @@ class TestWmsPickingStrategy(TransactionCase):
             product, 30, lot=lot_near, name="PACK-LOT-001"
         )
         self._pallet(
-            product, near_package, 30, expiry_date=date(2026, 11, 1), lot=lot_near
+            product, near_package, 30, expiry_date=self._future_expiry(30), lot=lot_near
         )
         far_package = self._package_with_quant(
             product, 30, lot=lot_far, name="PACK-LOT-002"
         )
         self._pallet(
-            product, far_package, 30, expiry_date=date(2027, 3, 1), lot=lot_far
+            product, far_package, 30, expiry_date=self._future_expiry(150), lot=lot_far
         )
 
         picking = self._outbound_picking(
@@ -877,7 +909,7 @@ class TestWmsPickingStrategy(TransactionCase):
                 package = self._package_with_quant(
                     product, 40, name="PACK-SANS-CLIENT-%s" % mode
                 )
-                self._pallet(product, package, 40, expiry_date=date(2026, 12, 1))
+                self._pallet(product, package, 40, expiry_date=self._future_expiry(60))
 
                 picking = self._picking_without_client(product, 10, mode=mode)
                 self.assertFalse(
@@ -910,7 +942,7 @@ class TestWmsPickingStrategy(TransactionCase):
                         package_a,
                         40,
                         owner=self.other_owner,
-                        expiry_date=date(2026, 11, 1),
+                        expiry_date=self._future_expiry(30),
                     )
                     self.env["stock.quant"].create(
                         {
@@ -941,7 +973,7 @@ class TestWmsPickingStrategy(TransactionCase):
                 package = self._package_with_quant(
                     product, 10, name="PACK-CONTACT-%s" % restriction
                 )
-                self._pallet(product, package, 10, expiry_date=date(2026, 12, 1))
+                self._pallet(product, package, 10, expiry_date=self._future_expiry(60))
                 self._loose_quant(product, 10)
 
                 picking = self._picking_without_client(
@@ -962,7 +994,7 @@ class TestWmsPickingStrategy(TransactionCase):
             product, 40, name="PACK-CHAINE-B", owner=self.other_owner
         )
         self._pallet(
-            product, package_b, 40, owner=self.other_owner, expiry_date=date(2026, 11, 1)
+            product, package_b, 40, owner=self.other_owner, expiry_date=self._future_expiry(30)
         )
         self.env["stock.quant"].create(
             {
@@ -1043,7 +1075,7 @@ class TestWmsPickingStrategy(TransactionCase):
                     package,
                     40,
                     owner=self.other_owner,
-                    expiry_date=date(2026, 11, 1),
+                    expiry_date=self._future_expiry(30),
                 )
                 self.env["stock.quant"].create(
                     {"product_id": product.id, "location_id": self.stock.id, "quantity": 20}
@@ -1068,7 +1100,7 @@ class TestWmsPickingStrategy(TransactionCase):
             }
         )
         return self._pallet(
-            product, package, quantity, owner=owner, expiry_date=date(2026, 11, 1)
+            product, package, quantity, owner=owner, expiry_date=self._future_expiry(30)
         )
 
     def test_own_stock_never_takes_a_client_pallet_with_unowned_quants(self):
@@ -1124,7 +1156,7 @@ class TestWmsPickingStrategy(TransactionCase):
                 package = self._package_with_quant(
                     product, 40, name="PACK-CONFLIT-%s" % mode, owner=self.other_owner
                 )
-                self._pallet(product, package, 40, expiry_date=date(2026, 11, 1))
+                self._pallet(product, package, 40, expiry_date=self._future_expiry(30))
 
                 for client in (self.owner, self.other_owner):
                     picking = self._outbound_picking(product, 10, mode=mode, partner=client)
@@ -1140,7 +1172,7 @@ class TestWmsPickingStrategy(TransactionCase):
         product = self._product("Article Palette Contact")
         package = self._package_with_quant(product, 40, name="PACK-CONTACT-PAL", owner=contact)
         pallet = self._pallet(
-            product, package, 40, owner=contact, expiry_date=date(2026, 11, 1)
+            product, package, 40, owner=contact, expiry_date=self._future_expiry(30)
         )
 
         picking = self._outbound_picking(product, 10, partner=contact)
@@ -1168,12 +1200,12 @@ class TestWmsPickingStrategy(TransactionCase):
     def _two_client_pallets(self, name):
         product = self._product(name)
         package_a = self._package_with_quant(product, 40, name="PACK-A-%s" % name)
-        pallet_a = self._pallet(product, package_a, 40, expiry_date=date(2026, 11, 1))
+        pallet_a = self._pallet(product, package_a, 40, expiry_date=self._future_expiry(30))
         package_b = self._package_with_quant(
             product, 40, name="PACK-B-%s" % name, owner=self.other_owner
         )
         pallet_b = self._pallet(
-            product, package_b, 40, owner=self.other_owner, expiry_date=date(2026, 12, 1)
+            product, package_b, 40, owner=self.other_owner, expiry_date=self._future_expiry(60)
         )
         return product, pallet_a, pallet_b
 
@@ -1233,7 +1265,7 @@ class TestWmsPickingStrategy(TransactionCase):
         )
         product = self._product("Article Stock Propre")
         package = self._package_with_quant(product, 40, name="PACK-STOCK-PROPRE")
-        self._pallet(product, package, 40, expiry_date=date(2026, 12, 1))
+        self._pallet(product, package, 40, expiry_date=self._future_expiry(60))
         self.env["stock.quant"].create(
             {"product_id": product.id, "location_id": self.stock.id, "quantity": 20}
         )
@@ -1343,7 +1375,7 @@ class TestWmsPickingStrategy(TransactionCase):
     def test_native_topup_flags_picking_and_names_quantity(self):
         product = self._product("Article Complement")
         package = self._package_with_quant(product, 10, name="PACK-COMPLEMENT")
-        self._pallet(product, package, 10, expiry_date=date(2026, 12, 1))
+        self._pallet(product, package, 10, expiry_date=self._future_expiry(60))
         self._loose_quant(product, 20)
 
         picking = self._outbound_picking(product, 25)
@@ -1362,7 +1394,7 @@ class TestWmsPickingStrategy(TransactionCase):
         """Bon de sortie servi pour 10 par sa palette et pour 15 nativement."""
         product = self._product(name)
         package = self._package_with_quant(product, 10, name="PACK-%s" % name)
-        self._pallet(product, package, 10, expiry_date=date(2026, 12, 1))
+        self._pallet(product, package, 10, expiry_date=self._future_expiry(60))
         self._loose_quant(product, 20)
         picking = self._outbound_picking(product, 25)
         lines = picking.move_ids.move_line_ids
@@ -1401,7 +1433,7 @@ class TestWmsPickingStrategy(TransactionCase):
     def test_strategy_covering_need_does_not_flag(self):
         product = self._product("Article Couvert")
         package = self._package_with_quant(product, 40, name="PACK-COUVERT")
-        self._pallet(product, package, 40, expiry_date=date(2026, 12, 1))
+        self._pallet(product, package, 40, expiry_date=self._future_expiry(60))
         self._loose_quant(product, 40)
 
         picking = self._outbound_picking(product, 30)
@@ -1536,7 +1568,7 @@ class TestWmsPickingStrategy(TransactionCase):
     def test_partial_unreserve_follows_remaining_reservation(self):
         covered = self._product("Article Partiel Couvert")
         package = self._package_with_quant(covered, 20, name="PACK-PARTIEL")
-        self._pallet(covered, package, 20, expiry_date=date(2026, 12, 1))
+        self._pallet(covered, package, 20, expiry_date=self._future_expiry(60))
         native = self._product("Article Partiel Natif")
         self._loose_quant(native, 10)
 
@@ -1582,13 +1614,13 @@ class TestWmsPickingStrategy(TransactionCase):
             product,
             self._package_with_quant(product, 40, name="PACK-QUAR-FEFO"),
             40,
-            expiry_date=date(2026, 11, 1),
+            expiry_date=self._future_expiry(30),
         )
         self._pallet(
             product,
             self._package_with_quant(product, 40, name="PACK-FREE-FEFO"),
             40,
-            expiry_date=date(2027, 3, 1),
+            expiry_date=self._future_expiry(150),
         )
         self._assert_quarantine_never_reserved(product, held, "fefo")
 
@@ -1616,22 +1648,535 @@ class TestWmsPickingStrategy(TransactionCase):
         self._assert_quarantine_never_reserved(product, held, "fifo")
 
     # ------------------------------------------------------------------
+    # Une DLC dépassée n'entre dans aucune réservation automatique 3PL.
+    # ------------------------------------------------------------------
+    def _expired_and_valid_pallets(self, name, valid_qty=30, expired_qty=30):
+        today = fields.Date.context_today(
+            self.env["wms.pallet"].with_context(tz=self.env.company.tz or "UTC")
+        )
+        product = self._product(name)
+        expired = self._pallet(
+            product,
+            self._package_with_quant(product, expired_qty, name="PACK-EXP-%s" % name),
+            expired_qty,
+            expiry_date=today - timedelta(days=1),
+        )
+        valid = self._pallet(
+            product,
+            self._package_with_quant(product, valid_qty, name="PACK-OK-%s" % name),
+            valid_qty,
+            expiry_date=today + timedelta(days=1),
+        )
+        return product, expired, valid
+
+    def test_expired_pallet_excluded_from_fefo_fifo_and_native_reservation(self):
+        for mode in ("fefo", "fifo", "article", "palette_entamee"):
+            with self.subTest(mode=mode):
+                product, expired, valid = self._expired_and_valid_pallets(
+                    "Article DLC %s" % mode
+                )
+                expired.package_id.quant_ids.write({"in_date": "2020-01-01 00:00:00"})
+                picking = self._outbound_picking(product, 20, mode=mode)
+                self.assertEqual(self._reserved_by_package(picking), {valid.package_id: 20})
+                self.assertNotIn(expired.package_id, picking.move_ids.move_line_ids.package_id)
+
+    def test_expired_pallet_is_not_used_for_native_topup(self):
+        product, expired, valid = self._expired_and_valid_pallets(
+            "Article DLC complément", valid_qty=5
+        )
+        picking = self._outbound_picking(product, 10, mode="fefo")
+        self.assertEqual(self._reserved_by_package(picking), {valid.package_id: 5})
+        self.assertNotIn(expired.package_id, picking.move_ids.move_line_ids.package_id)
+
+    def test_expired_precise_and_imposed_pallets_explain_refusal(self):
+        product, expired, _valid = self._expired_and_valid_pallets("Article DLC imposée")
+        for kwargs in (
+            {"mode": "palette_precise", "pallet": expired},
+            {"restrict_pallet": expired},
+        ):
+            with self.subTest(kwargs=kwargs):
+                picking = self._outbound_picking(product, 10, **kwargs)
+                self.assertFalse(picking.move_ids.move_line_ids)
+                messages = picking.message_ids.filtered(
+                    lambda msg: expired.name in (msg.body or "")
+                    and "DLC dépassée" in (msg.body or "")
+                )
+                self.assertEqual(len(messages), 1)
+                picking.action_assign()
+                self.assertFalse(picking.move_ids.move_line_ids)
+                self.assertEqual(
+                    len(
+                        picking.message_ids.filtered(
+                            lambda msg: expired.name in (msg.body or "")
+                            and "DLC dépassée" in (msg.body or "")
+                        )
+                    ),
+                    1,
+                )
+
+    def test_valid_move_imposed_pallet_prevails_over_expired_precise_pallet(self):
+        product, expired, valid = self._expired_and_valid_pallets(
+            "Article priorité palette mouvement"
+        )
+        picking = self._outbound_picking(
+            product,
+            10,
+            mode="palette_precise",
+            pallet=expired,
+            restrict_pallet=valid,
+        )
+        self.assertEqual(self._reserved_by_package(picking), {valid.package_id: 10})
+        self.assertFalse(
+            picking.message_ids.filtered(
+                lambda msg: expired.name in (msg.body or "")
+                and "DLC dépassée" in (msg.body or "")
+            )
+        )
+
+    def test_expired_imposed_lot_explains_refusal(self):
+        today = fields.Date.context_today(
+            self.env["wms.pallet"].with_context(tz=self.env.company.tz or "UTC")
+        )
+        product = self._product("Article lot DLC dépassée", tracking="lot")
+        lot = self.env["stock.lot"].create(
+            {"name": "LOT-EXPIRED", "product_id": product.id}
+        )
+        package = self._package_with_quant(product, 10, lot=lot, name="PACK-LOT-EXP")
+        pallet = self._pallet(
+            product, package, 10, expiry_date=today - timedelta(days=1), lot=lot
+        )
+        other_lot = self.env["stock.lot"].create(
+            {"name": "LOT-OTHER-VALID", "product_id": product.id}
+        )
+        other_package = self._package_with_quant(
+            product, 10, lot=other_lot, name="PACK-OTHER-VALID"
+        )
+        self._pallet(product, other_package, 10, expiry_date=today, lot=other_lot)
+        picking = self._outbound_picking(
+            product, 5, mode="lot_impose", restrict_lot=lot
+        )
+        self.assertFalse(picking.move_ids.move_line_ids)
+        self.assertEqual(picking.move_ids.quantity, 0)
+        self.assertEqual(
+            len(
+                picking.message_ids.filtered(
+                    lambda msg: pallet.name in (msg.body or "")
+                    and lot.name in (msg.body or "")
+                    and "DLC dépassée" in (msg.body or "")
+                )
+            ),
+            1,
+        )
+
+    def test_draft_expired_received_pallet_explains_imposed_lot_refusal(self):
+        """La réaffectation précède le passage de la palette reçue à stored."""
+        product = self._product("Article lot DLC réception", tracking="lot")
+        lot = self.env["stock.lot"].create(
+            {"name": "LOT-RECEIPT-EXPIRED", "product_id": product.id}
+        )
+        reservation_method = self.picking_type_out.reservation_method
+        self.picking_type_out.reservation_method = "manual"
+        try:
+            outgoing = self._outbound_picking(
+                product, 5, mode="lot_impose", restrict_lot=lot
+            )
+        finally:
+            self.picking_type_out.reservation_method = reservation_method
+        self.assertFalse(outgoing.move_ids.move_line_ids)
+
+        package = self._package_with_quant(
+            product, 5, lot=lot, name="PACK-RECEIPT-EXPIRED"
+        )
+        today = fields.Date.context_today(
+            self.env["wms.pallet"].with_context(tz=self.env.company.tz or "UTC")
+        )
+        pallet = self.env["wms.pallet"].create(
+            {
+                "owner_id": self.owner.id,
+                "product_id": product.id,
+                "sanitary_category_id": self.category.id,
+                "carton_qty": 5,
+                "dimension_id": self.dimension.id,
+                "package_id": package.id,
+                "lot_line_ids": [
+                    (0, 0, {
+                        "carton_qty": 5,
+                        "lot_id": lot.id,
+                        "expiry_date": today - timedelta(days=1),
+                    })
+                ],
+            }
+        )
+        self.assertEqual(pallet.state, "draft")
+        self.assertEqual(pallet.company_id, outgoing.company_id)
+        self.assertFalse(self.stock._wms_is_quarantine_area())
+
+        outgoing.action_assign()
+        self.assertFalse(outgoing.move_ids.move_line_ids)
+        self.assertEqual(outgoing.move_ids.quantity, 0)
+        self.assertTrue(
+            outgoing.message_ids.filtered(
+                lambda msg: pallet.name in (msg.body or "")
+                and lot.name in (msg.body or "")
+                and "DLC dépassée" in (msg.body or "")
+            )
+        )
+
+    def test_forced_imposed_lot_uses_valid_stock_for_forced_quantity(self):
+        product = self._product("Article lot forcé DLC", tracking="lot")
+        lot = self.env["stock.lot"].create(
+            {"name": "LOT-FORCE-VALID", "product_id": product.id}
+        )
+        valid_package = self._package_with_quant(
+            product, 10, lot=lot, name="PACK-FORCE-VALID"
+        )
+        valid = self._pallet(
+            product,
+            valid_package,
+            10,
+            lot=lot,
+            expiry_date=self._future_expiry(1),
+        )
+        expired_package = self._package_with_quant(
+            product, 10, lot=lot, name="PACK-FORCE-EXPIRED"
+        )
+        expired = self._pallet(
+            product,
+            expired_package,
+            10,
+            lot=lot,
+            expiry_date=self._future_expiry(-1),
+        )
+        reservation_method = self.picking_type_out.reservation_method
+        self.picking_type_out.reservation_method = "manual"
+        try:
+            picking = self._outbound_picking(
+                product, 20, mode="lot_impose", restrict_lot=lot
+            )
+        finally:
+            self.picking_type_out.reservation_method = reservation_method
+        move = picking.move_ids
+        self.assertEqual(move.quantity, 0)
+
+        move._action_assign(force_qty=5)
+        self.assertEqual(move.quantity, 5)
+        self.assertEqual(move.move_line_ids.package_id, valid.package_id)
+        self.assertFalse(expired.package_id.quant_ids.reserved_quantity)
+        self.assertFalse(
+            picking.message_ids.filtered(
+                lambda msg: "DLC dépassée" in (msg.body or "")
+            )
+        )
+
+    def test_imposed_lot_expiry_reason_converts_move_unit_to_product_unit(self):
+        product = self._product("Article lot DLC douzaines", tracking="lot")
+        dozen = self.env.ref("uom.product_uom_dozen")
+        lot = self.env["stock.lot"].create(
+            {"name": "LOT-DLC-DOZEN", "product_id": product.id}
+        )
+        valid = self._pallet(
+            product,
+            self._package_with_quant(product, 12, lot=lot, name="PACK-DOZEN-VALID"),
+            12,
+            lot=lot,
+            expiry_date=self._future_expiry(1),
+        )
+        expired = self._pallet(
+            product,
+            self._package_with_quant(product, 12, lot=lot, name="PACK-DOZEN-EXPIRED"),
+            12,
+            lot=lot,
+            expiry_date=self._future_expiry(-1),
+        )
+        self.assertEqual(dozen._compute_quantity(2, product.uom_id), 24)
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.picking_type_out.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+                "partner_id": self.owner.id,
+                "owner_id": self.owner.id,
+                "wms_picking_strategy": "lot_impose",
+            }
+        )
+        move = self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": product.id,
+                "uom_id": dozen.id,
+                "product_uom_qty": 2,
+                "restrict_lot_id": lot.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+            }
+        )
+        picking.action_confirm()
+        self.assertNotIn(expired.package_id, move.move_line_ids.package_id)
+        self.assertTrue(
+            picking.message_ids.filtered(
+                lambda msg: expired.name in (msg.body or "")
+                and lot.name in (msg.body or "")
+                and "DLC dépassée" in (msg.body or "")
+            )
+        )
+        self.assertEqual(valid.package_id.quant_ids.reserved_quantity, 0)
+
+    def _validate_stock_arrival(self, product, internal=False):
+        source = self.other_internal_loc if internal else self.supplier_loc
+        picking_type = self.internal_picking_type if internal else self.picking_type_in
+        if internal:
+            self.env["stock.quant"].create(
+                {
+                    "product_id": product.id,
+                    "location_id": source.id,
+                    "quantity": 5,
+                    "owner_id": self.other_owner.id,
+                }
+            )
+        picking_vals = {
+            "picking_type_id": picking_type.id,
+            "location_id": source.id,
+            "location_dest_id": self.stock.id,
+        }
+        if not internal:
+            picking_vals["owner_id"] = self.owner.id
+        arrival = self.env["stock.picking"].create(picking_vals)
+        self.env["stock.move"].create(
+            {
+                "picking_id": arrival.id,
+                "product_id": product.id,
+                "uom_id": product.uom_id.id,
+                "product_uom_qty": 5,
+                "location_id": source.id,
+                "location_dest_id": self.stock.id,
+            }
+        )
+        arrival.action_confirm()
+        arrival.action_assign()
+        line_vals = {"quantity": 5, "picked": True}
+        if not internal:
+            line_vals["owner_id"] = self.owner.id
+        arrival.move_line_ids.write(line_vals)
+        arrival.button_validate()
+        return arrival
+
+    def test_receipt_succeeds_when_pending_imposed_pallet_expires(self):
+        with freeze_time("2026-11-23 12:00:00"):
+            product = self._product("Article DLC attente réception")
+            package = self._package_with_quant(product, 10)
+            pallet = self._pallet(
+                product, package, 10, expiry_date=date(2026, 11, 24)
+            )
+            outgoing = self._outbound_picking(product, 10, restrict_pallet=pallet)
+            outgoing.move_ids._do_unreserve()
+        with freeze_time("2026-11-25 12:00:00"):
+            arrival = self._validate_stock_arrival(product)
+            self.assertEqual(arrival.state, "done")
+            self.assertFalse(outgoing.move_ids.move_line_ids)
+            self.assertTrue(
+                outgoing.message_ids.filtered(
+                    lambda msg: pallet.name in (msg.body or "")
+                    and "DLC dépassée" in (msg.body or "")
+                )
+            )
+
+    def test_internal_transfer_succeeds_when_pending_precise_pallet_expires(self):
+        with freeze_time("2026-11-23 12:00:00"):
+            product = self._product("Article DLC attente transfert")
+            package = self._package_with_quant(product, 10)
+            pallet = self._pallet(
+                product, package, 10, expiry_date=date(2026, 11, 24)
+            )
+            outgoing = self._outbound_picking(
+                product, 10, mode="palette_precise", pallet=pallet
+            )
+            outgoing.move_ids._do_unreserve()
+        with freeze_time("2026-11-25 12:00:00"):
+            transfer = self._validate_stock_arrival(product, internal=True)
+            self.assertEqual(transfer.state, "done")
+            self.assertFalse(outgoing.move_ids.move_line_ids)
+            self.assertTrue(
+                outgoing.message_ids.filtered(
+                    lambda msg: pallet.name in (msg.body or "")
+                    and "DLC dépassée" in (msg.body or "")
+                )
+            )
+
+    def test_expiry_today_and_missing_remain_reservable(self):
+        today = fields.Date.context_today(
+            self.env["wms.pallet"].with_context(tz=self.env.company.tz or "UTC")
+        )
+        product = self._product("Article DLC aujourd'hui")
+        today_pallet = self._pallet(
+            product,
+            self._package_with_quant(product, 10, name="PACK-DLC-TODAY"),
+            10,
+            expiry_date=today,
+        )
+        no_dlc = self._pallet(
+            product, self._package_with_quant(product, 10, name="PACK-NO-DLC"), 10
+        )
+        picking = self._outbound_picking(product, 15, mode="fefo")
+        self.assertEqual(
+            self._reserved_by_package(picking),
+            {today_pallet.package_id: 10, no_dlc.package_id: 5},
+        )
+
+    def test_company_local_day_controls_expiry_at_month_boundary(self):
+        with freeze_time("2026-11-30 11:30:00"):
+            self.env.company.tz = "Pacific/Auckland"  # 1 December locally.
+            product = self._product("Article DLC fuseau société")
+            expired = self._pallet(
+                product,
+                self._package_with_quant(product, 10, name="PACK-TZ-EXPIRED"),
+                10,
+                expiry_date=date(2026, 11, 30),
+            )
+            valid = self._pallet(
+                product,
+                self._package_with_quant(product, 10, name="PACK-TZ-TODAY"),
+                10,
+                expiry_date=date(2026, 12, 1),
+            )
+            picking = self._outbound_picking(product, 10, mode="article")
+            self.assertEqual(self._reserved_by_package(picking), {valid.package_id: 10})
+            self.assertNotIn(expired.package_id, picking.move_ids.move_line_ids.package_id)
+
+    def test_non_3pl_outbound_keeps_native_expired_pallet(self):
+        self.env.company.wms_3pl = False
+        product, expired, _valid = self._expired_and_valid_pallets(
+            "Article DLC société non 3PL"
+        )
+        expired.package_id.quant_ids.write({"in_date": "2020-01-01 00:00:00"})
+        picking = self._outbound_picking(product, 10, mode="fefo")
+        self.assertEqual(self._reserved_by_package(picking), {expired.package_id: 10})
+
+    def test_internal_move_and_strict_gather_keep_expired_pallet(self):
+        product, expired, _valid = self._expired_and_valid_pallets("Article DLC interne")
+        quant = self.env["stock.quant"].with_context(
+            wms_outbound_expiry_company_id=self.env.company.id
+        )
+        self.assertEqual(
+            quant._get_available_quantity(
+                product,
+                self.stock,
+                package_id=expired.package_id,
+                owner_id=self.owner,
+                strict=True,
+            ),
+            30,
+        )
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.internal_picking_type.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.other_internal_loc.id,
+            }
+        )
+        self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": product.id,
+                "uom_id": product.uom_id.id,
+                "product_uom_qty": 10,
+                "location_id": self.stock.id,
+                "location_dest_id": self.other_internal_loc.id,
+            }
+        )
+        picking.action_confirm()
+        self.assertEqual(picking.move_ids.move_line_ids.package_id, expired.package_id)
+
+    def test_expired_pallet_can_be_entered_manually_on_outgoing_line(self):
+        product, expired, _valid = self._expired_and_valid_pallets(
+            "Article DLC retour manuel"
+        )
+        picking = self._outbound_picking(product, 5, mode="article")
+        picking.move_ids._do_unreserve()
+        self.assertFalse(picking.move_ids.move_line_ids)
+        line = self.env["stock.move.line"].create(
+            {
+                "move_id": picking.move_ids.id,
+                "product_id": product.id,
+                "uom_id": product.uom_id.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+                "package_id": expired.package_id.id,
+                "owner_id": self.owner.id,
+                "quantity": 5,
+            }
+        )
+        self.assertEqual(line.package_id, expired.package_id)
+
+    def test_chained_outgoing_does_not_auto_reserve_expired_pallet(self):
+        """La chaîne réserve par lignes d'origine puis par recherche stricte."""
+        product = self._product("Article DLC chaîne")
+        incoming = self.env["stock.move"].create(
+            {
+                "product_id": product.id,
+                "uom_id": product.uom_id.id,
+                "product_uom_qty": 10,
+                "location_id": self.supplier_loc.id,
+                "location_dest_id": self.stock.id,
+            }
+        )
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.picking_type_out.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+                "partner_id": self.owner.id,
+                "owner_id": self.owner.id,
+            }
+        )
+        outgoing = self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": product.id,
+                "uom_id": product.uom_id.id,
+                "product_uom_qty": 10,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+                "move_orig_ids": [(4, incoming.id)],
+                "procure_method": "make_to_order",
+            }
+        )
+        (incoming | outgoing)._action_confirm(merge=False)
+        incoming._action_assign()
+        package = self.env["stock.package"].create({"name": "PACK-DLC-CHAIN"})
+        incoming.move_line_ids.write(
+            {
+                "result_package_id": package.id,
+                "owner_id": self.owner.id,
+                "quantity": 10,
+                "picked": True,
+            }
+        )
+        incoming._action_done()
+        outgoing._do_unreserve()
+        expired = self._pallet(
+            product, package, 10, expiry_date=self._future_expiry(-1)
+        )
+        outgoing._action_assign()
+        self.assertNotIn(expired.package_id, outgoing.move_line_ids.package_id)
+        self.assertEqual(outgoing.quantity, 0)
+
+    # ------------------------------------------------------------------
     # Palette imposée sur le mouvement (colonne « Palette » d'une demande)
     # ------------------------------------------------------------------
     def _imposed_pallet_stock(self, name, imposed_qty):
-        """Une palette proche (DLC 01/12), l'imposée (DLC lointaine), du vrac."""
+        """Une palette proche, l'imposée à DLC lointaine, du vrac."""
         product = self._product(name)
         self._pallet(
             product,
             self._package_with_quant(product, 40, name="PACK-NEAR-%s" % name),
             40,
-            expiry_date=date(2026, 12, 1),
+            expiry_date=self._future_expiry(60),
         )
         imposed = self._pallet(
             product,
             self._package_with_quant(product, imposed_qty, name="PACK-IMP-%s" % name),
             imposed_qty,
-            expiry_date=date(2027, 6, 1),
+            expiry_date=self._future_expiry(240),
         )
         self._loose_quant(product, 20)
         return product, imposed
@@ -1813,3 +2358,101 @@ class TestWmsPickingStrategy(TransactionCase):
             [("package_id", "=", package.id), ("lot_id", "=", False)]
         )
         self.assertFalse(without_lot.reserved_quantity)
+
+
+@tagged("post_install", "-at_install")
+class TestExpiredPalletQuarantineSource(TransactionCase):
+    def test_expired_imposed_pallet_is_served_from_quarantine_source(self):
+        # Le point d'entrée réel n'existe qu'avec wms_relay_zone. La porte
+        # d'intégration de ce test l'installe explicitement.
+        if "wms_relay_kind" not in self.env["stock.location"]._fields:
+            return
+        owner = self.env["res.partner"].create({"name": "Client DLC quarantaine"})
+        category_vals = {"name": "PEC DLC quarantaine"}
+        if "code" in self.env["wms.zone.category"]._fields:
+            category_vals["code"] = "DLC_QUAR"
+        category = self.env["wms.zone.category"].create(category_vals)
+        product = self.env["product.product"].create(
+            {
+                "name": "Article DLC quarantaine",
+                "is_storable": True,
+                "wms_zone_category_id": category.id,
+            }
+        )
+        stock = self.env.ref("stock.stock_location_stock")
+        quarantine = self.env["stock.location"].create(
+            {
+                "name": "Quarantaine DLC stratégie",
+                "usage": "internal",
+                "location_id": stock.id,
+                "wms_is_relay_zone": True,
+                "wms_relay_kind": "quarantaine",
+            }
+        )
+        self.assertTrue(quarantine._wms_is_quarantine_area())
+        package = self.env["stock.package"].create({"name": "PACK-DLC-QUAR"})
+        self.env["stock.quant"].create(
+            {
+                "product_id": product.id,
+                "location_id": quarantine.id,
+                "quantity": 10,
+                "package_id": package.id,
+                "owner_id": owner.id,
+            }
+        )
+        today = fields.Date.context_today(
+            self.env["wms.pallet"].with_context(tz=self.env.company.tz or "UTC")
+        )
+        pallet = self.env["wms.pallet"].create(
+            {
+                "owner_id": owner.id,
+                "product_id": product.id,
+                "sanitary_category_id": category.id,
+                "carton_qty": 10,
+                "dimension_id": self.env.ref("wms_pallet.pallet_dimension_euro").id,
+                "package_id": package.id,
+                "lot_line_ids": [
+                    (0, 0, {
+                        "carton_qty": 10,
+                        "expiry_date": today - timedelta(days=1),
+                    })
+                ],
+            }
+        )
+        pallet.state = "stored"
+        self.assertLess(pallet.expiry_date, today)
+        for mode in ("move", "palette_precise", "fefo"):
+            with self.subTest(mode=mode):
+                picking_vals = {
+                    "picking_type_id": self.env.ref("stock.picking_type_out").id,
+                    "location_id": quarantine.id,
+                    "location_dest_id": self.env.ref("stock.stock_location_customers").id,
+                    "partner_id": owner.id,
+                    "owner_id": owner.id,
+                    "wms_picking_strategy": (
+                        "palette_precise" if mode == "palette_precise" else "fefo"
+                    ),
+                }
+                if mode == "palette_precise":
+                    picking_vals["wms_picking_strategy_pallet_id"] = pallet.id
+                picking = self.env["stock.picking"].create(picking_vals)
+                move_vals = {
+                    "picking_id": picking.id,
+                    "product_id": product.id,
+                    "uom_id": product.uom_id.id,
+                    "product_uom_qty": 5,
+                    "location_id": quarantine.id,
+                    "location_dest_id": picking.location_dest_id.id,
+                }
+                if mode == "move":
+                    move_vals["wms_restrict_pallet_id"] = pallet.id
+                move = self.env["stock.move"].create(move_vals)
+                picking.action_confirm()
+                self.assertEqual(move.move_line_ids.package_id, package)
+                self.assertEqual(move.quantity, 5)
+                self.assertFalse(
+                    picking.message_ids.filtered(
+                        lambda msg: "DLC dépassée" in (msg.body or "")
+                    )
+                )
+                move._do_unreserve()

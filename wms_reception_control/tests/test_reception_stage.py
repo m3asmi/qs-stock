@@ -117,7 +117,16 @@ class TestReceptionStage(ReceptionListingCase):
         picking = self._announced()
         self._register_arrival(picking)
         picking.with_user(self.reviewers[0]).request_validation()
-        picking.with_user(self.reviewers[0]).reject_tier()
+        action = picking.with_user(self.reviewers[0]).reject_tier()
+        self.env["comment.wizard"].with_user(self.reviewers[0]).create(
+            {
+                "res_model": "stock.picking",
+                "res_id": picking.id,
+                "review_ids": [(6, 0, action["context"]["default_review_ids"])],
+                "validate_reject": "reject",
+                "comment": "Contrôle de réception à reprendre",
+            }
+        ).add_comment()
         picking.invalidate_recordset(["validation_status"])
         self.assertEqual(picking.validation_status, "rejected")
         self.assertEqual(self._stage(picking), "at_dock")

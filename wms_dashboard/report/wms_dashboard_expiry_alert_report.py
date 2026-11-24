@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Client report: "Produits proches péremption, produits périmés" (alerte) — an
 owner-scoped, read-only listing of ``wms.pallet.lot`` lines split in two:
-already expired, and expiring within the DLC alert threshold.
+already expired, and expiring strictly before the DLC alert threshold day.
 
 The lines come from ``wms.stock.snapshot._dlc_alert_lines``, the selection of
 the DLC cron (``action_run_dlc_alert``), with the threshold set in the

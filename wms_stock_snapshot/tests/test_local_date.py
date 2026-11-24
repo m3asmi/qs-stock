@@ -102,7 +102,7 @@ class TestDateLocaleDesTaches(SnapshotFixtureMixin, TransactionCase):
         self.assertEqual(set(lignes.mapped("date")), {JOUR_LOCAL})
 
     def test_l_horizon_dlc_part_du_jour_local(self):
-        """Une DLC au jour local + seuil est alertée dès 0 h 30 locale."""
+        """À 0 h 30 locale, J+N-1 est alerté et J+N est exclu."""
         produit = self.env["product.product"].create(
             {
                 "name": "Article DLC fuseau",
@@ -114,10 +114,18 @@ class TestDateLocaleDesTaches(SnapshotFixtureMixin, TransactionCase):
             }
         )
         jours = self.Snapshot._dlc_alert_days()
+        # J+N-1 local est exactement J+N UTC à cette heure : un calcul fondé
+        # sur le jour UTC exclurait la ligne, contrairement au jour local.
+        self.assertEqual(
+            JOUR_LOCAL + timedelta(days=jours - 1),
+            JOUR_UTC + timedelta(days=jours),
+        )
         with freeze_time(JUSTE_APRES_MINUIT_LOCAL):
             lot = self._wms_dlc_lot(produit, "LOT-FUSEAU", jours)
             ligne = self.env["wms.pallet.lot"].search([("lot_id", "=", lot.id)])
             # La fixture date la DLC du jour UTC ; elle est reposée au jour
-            # local + seuil, la dernière date que l'alerte doit encore couvrir.
-            ligne.expiry_date = JOUR_LOCAL + timedelta(days=jours)
+            # local + seuil - 1, la dernière date que l'alerte couvre.
+            ligne.expiry_date = JOUR_LOCAL + timedelta(days=jours - 1)
             self.assertIn(ligne, self.Snapshot._dlc_alert_lines())
+            ligne.expiry_date = JOUR_LOCAL + timedelta(days=jours)
+            self.assertNotIn(ligne, self.Snapshot._dlc_alert_lines())

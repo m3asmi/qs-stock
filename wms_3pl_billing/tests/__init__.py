@@ -47,3 +47,4 @@ from . import test_service_event_confirm_button  # noqa: F401
 from . import test_invoice_payment_term  # noqa: F401
 from . import test_reverse_replace_dg  # noqa: F401
 from . import test_contract_company_journal  # noqa: F401
+from . import test_reception_contract_alert  # noqa: F401

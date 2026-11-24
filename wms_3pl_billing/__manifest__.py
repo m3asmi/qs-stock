@@ -29,6 +29,7 @@
         "security/contract_portal_access.xml",
         "data/decimal_precision_data.xml",
         "data/wms_billing_cron.xml",
+        "data/wms_contract_alert_cron.xml",
         "data/wms_disarm_oca_invoice_cron.xml",
         "data/mail_templates.xml",
         "data/auditlog_pallet_valuation_data.xml",

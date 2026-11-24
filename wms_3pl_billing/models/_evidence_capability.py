@@ -22,6 +22,20 @@ def with_evidence_write_capability(records):
     )
 
 
+# The reception alert state is only set by successful transfer completion and
+# by the queued digest. A caller-supplied context value cannot forge it.
+_CONTRACT_ALERT_CONTEXT_KEY = "_wms_contract_alert_capability"
+_CONTRACT_ALERT_CAPABILITY = object()
+
+
+def has_contract_alert_capability(records):
+    return records.env.context.get(_CONTRACT_ALERT_CONTEXT_KEY) is _CONTRACT_ALERT_CAPABILITY
+
+
+def with_contract_alert_capability(records):
+    return records.with_context(**{_CONTRACT_ALERT_CONTEXT_KEY: _CONTRACT_ALERT_CAPABILITY})
+
+
 def has_risk_link_capability(records):
     return (
         records.env.context.get(_RISK_LINK_CONTEXT_KEY)

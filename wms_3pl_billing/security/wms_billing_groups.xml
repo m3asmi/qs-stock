@@ -21,6 +21,7 @@
             <field name="implied_ids" eval="[
                 Command.link(ref('group_resp_admin')),
                 Command.link(ref('wms_security.group_finance')),
+                Command.link(ref('wms_security.group_declared_value_after_validation')),
             ]"/>
             <field name="comment">
                 Final authority for contract and invoice confirmation.

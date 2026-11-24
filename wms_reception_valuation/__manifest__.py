@@ -9,7 +9,7 @@
     "license": "AGPL-3",
     # TASK-055 : dépendance additive — wms_valeur_declaree/wms_montant_assurance
     # deviennent des agrégats des palettes de la réception (INV-034).
-    # wms_security : profil d'exception (group_tariff_validate) de la
+    # wms_security : droit d'exception (group_declared_value_after_validation) de la
     # restriction d'écriture posée à la validation de la réception
     # (écart 13, « Geler la valeur déclarée »).
     "depends": ["stock", "wms_pallet", "wms_security"],

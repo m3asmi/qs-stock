@@ -308,6 +308,8 @@ class WarehouseMap extends Component {
     onOwnerChange(ev) {
         const val = ev.target.value;
         this.state.selectedOwnerId = val ? parseInt(val, 10) : null;
+        // The open popover still holds the previous owner's map response.
+        this.onPopoverClose();
         this.state.loading = true;
         this._loadMapData();
     }
@@ -399,6 +401,14 @@ class WarehouseMap extends Component {
         const locationId = parseInt(cell.dataset.locationId, 10);
         const location = this.state.locations.find((loc) => loc.id === locationId);
         if (!location) {
+            return;
+        }
+        if (
+            this.state.selectedOwnerId &&
+            !location.owner_breakdown.some(
+                (owner) => owner.id === this.state.selectedOwnerId && owner.qty > 0
+            )
+        ) {
             return;
         }
         // The real clamp against viewport bounds happens in LocationPopover

@@ -212,6 +212,72 @@ class TestWmsWarehouseMap(TransactionCase):
         self.assertIsNotNone(loc_a_data, "loc_a missing in filtered result")
         self.assertGreaterEqual(loc_a_data["quant_count"], 1)
 
+    def test_owner_filter_hides_other_owner_occupancy_and_content(self):
+        """Owner-only positions are empty; mixed positions show selected stock."""
+        other_owner = self.env["res.partner"].create({"name": "Other Client"})
+        other_product = self.env["product.product"].create(
+            {
+                "name": "Other Product",
+                "type": "consu",
+                "is_storable": True,
+                **_wms_category_vals(self.env),
+            }
+        )
+        other_only = self._capped_location("OTHER", slots=4)
+        mixed = self._capped_location("MIXED", slots=4)
+        Quant = self.env["stock.quant"]
+        for location, owner, product, package_name in (
+            (other_only, other_owner, other_product, "OTHER-PALLET"),
+            (mixed, other_owner, other_product, "MIXED-OTHER-PALLET"),
+            (mixed, self.owner, self.product, "MIXED-SELECTED-PALLET"),
+        ):
+            package = self.env["stock.package"].create({"name": package_name})
+            Quant.create(
+                {
+                    "product_id": product.id,
+                    "location_id": location.id,
+                    "package_id": package.id,
+                    "quantity": 7,
+                    "owner_id": owner.id,
+                }
+            )
+        # A location without configured capacity still has a global fill_state.
+        Quant.create(
+            {
+                "product_id": other_product.id,
+                "location_id": self.loc_a.id,
+                "quantity": 7,
+                "owner_id": other_owner.id,
+            }
+        )
+
+        unfiltered = self.MapService.get_map_data()
+        by_id = {entry["id"]: entry for entry in unfiltered["locations"]}
+        self.assertEqual(by_id[other_only.id]["fill_percent"], 25)
+        self.assertEqual(by_id[mixed.id]["fill_percent"], 50)
+
+        result = self.MapService.get_map_data(owner_id=self.owner.id)
+        by_id = {entry["id"]: entry for entry in result["locations"]}
+        for location in (other_only, self.loc_a):
+            entry = by_id[location.id]
+            self.assertEqual(entry["fill_percent"], 0)
+            self.assertEqual(entry["fill_state"], "empty")
+            self.assertEqual(entry["quant_count"], 0)
+            self.assertFalse(entry["top_products"])
+            self.assertFalse(entry["owner_breakdown"])
+            self.assertFalse(entry["pallet_refs"])
+
+        entry = by_id[mixed.id]
+        self.assertEqual(entry["fill_percent"], 25)
+        self.assertEqual(entry["quant_count"], 1)
+        self.assertEqual([p["id"] for p in entry["top_products"]], [self.product.id])
+        self.assertEqual([o["id"] for o in entry["owner_breakdown"]], [self.owner.id])
+        self.assertIn("MIXED-SELECTED-PALLET", entry["pallet_refs"])
+        self.assertNotIn("MIXED-OTHER-PALLET", entry["pallet_refs"])
+        tiles = {tile["key"]: tile for tile in result["tiles"]}
+        self.assertEqual(tiles["Z__OTHER"]["fill_percent"], 0)
+        self.assertEqual(tiles["Z__MIXED"]["fill_percent"], 25)
+
     def test_fill_state_label_present(self):
         """fill_state_label is a non-empty string."""
         result = self.MapService.get_map_data()

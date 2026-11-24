@@ -796,10 +796,24 @@ class StockPicking(models.Model):
                 taken.qty_picked, taken.product_id.uom_id, round=False
             )
         snapshot = []
+        direct_report_by_move = {}
         for line in self.move_line_ids.sorted("id"):
-            if not line.package_id or line.quantity <= line.qty_picked:
+            if not line.package_id:
                 continue
             report = reports._wms_latest_for_package(self, line.package_id)
+            if (
+                report
+                and report.root_package_id == line.package_id
+                and report.decision_ids
+                and report._wms_move_is_current(self, line.move_id)
+                and not self.wms_outbound_request_id
+                and self.picking_type_id.code == "outgoing"
+                and self.company_id.wms_3pl
+                and line.move_id._wms_reserve_scope() is not None
+            ):
+                direct_report_by_move[line.move_id.id] = report.id
+            if line.quantity <= line.qty_picked:
+                continue
             if not report or not report._wms_move_is_current(
                 self, line.move_id
             ) or not (
@@ -831,7 +845,28 @@ class StockPicking(models.Model):
             snapshot.append((
                 report.id, line.package_id.id,
                 line.location_id.id, line.lot_id.id,
-                line.owner_id.id, qty,
+                line.owner_id.id, qty, True,
+            ))
+        # Core unreserves the child before assigning it again. Keep the other
+        # still-planned pallets on a direct move ahead of the FIFO top-up.
+        for line in self.move_line_ids.sorted("id"):
+            report_id = direct_report_by_move.get(line.move_id.id)
+            if (
+                not report_id
+                or not line.package_id
+                or line.quantity <= line.qty_picked
+                or line.wms_issue_report_id
+                or reports._wms_latest_for_package(self, line.package_id)
+            ):
+                continue
+            qty = line.uom_id._compute_quantity(
+                line.quantity - line.qty_picked,
+                line.product_id.uom_id, round=False,
+            )
+            snapshot.append((
+                report_id, line.package_id.id,
+                line.location_id.id, line.lot_id.id,
+                line.owner_id.id, qty, False,
             ))
         return snapshot
 
@@ -843,23 +878,27 @@ class StockPicking(models.Model):
         backorder = self.backorder_ids.filtered(
             lambda picking: picking.state not in ("done", "cancel")
         )
+        if not backorder and all(not entry[-1] for entry in snapshot):
+            return
         if len(backorder) != 1:
             raise UserError(_(
                 "The reported pallet needs a native backorder before shipment."
             ))
         grouped = {}
         reports = self.env["wms.pallet.issue.report"].sudo()
-        for report_id, package_id, location_id, lot_id, owner_id, qty in snapshot:
+        for report_id, package_id, location_id, lot_id, owner_id, qty, required in snapshot:
             report = reports.browse(report_id)
             candidate = backorder.move_ids.filtered(
                 lambda move: report._wms_move_is_current(backorder, move)
             )
+            if not candidate and not required:
+                continue
             if len(candidate) != 1:
                 raise UserError(_(
                     "The reported pallet has no unique native backorder move."
                 ))
             grouped.setdefault(candidate.id, []).append(
-                (package_id, location_id, lot_id, owner_id, qty)
+                (package_id, location_id, lot_id, owner_id, qty, required)
             )
         for move_id, entries in grouped.items():
             move = with_issue_backorder_reassign(
@@ -868,15 +907,16 @@ class StockPicking(models.Model):
             residual = move.uom_id._compute_quantity(
                 move.product_uom_qty, move.product_id.uom_id, round=False
             )
-            if move.product_id.uom_id.compare(
-                sum(entry[-1] for entry in entries), residual
-            ) > 0:
+            required_entries = [entry for entry in entries if entry[-1]]
+            planned_entries = [entry for entry in entries if not entry[-1]]
+            required_qty = sum(entry[-2] for entry in required_entries)
+            if move.product_id.uom_id.compare(required_qty, residual) > 0:
                 raise UserError(_(
                     "The reported pallet reservation exceeds the native "
                     "backorder demand."
                 ))
             move._do_unreserve()
-            for package_id, location_id, lot_id, owner_id, qty in entries:
+            for package_id, location_id, lot_id, owner_id, qty, _required in required_entries:
                 taken = move._update_reserved_quantity(
                     qty,
                     self.env["stock.location"].browse(location_id),
@@ -889,6 +929,28 @@ class StockPicking(models.Model):
                         "The reported pallet is no longer fully reservable "
                         "on the native backorder."
                     ))
+            remaining = residual - required_qty
+            for package_id, location_id, lot_id, owner_id, qty, _required in planned_entries:
+                if move.product_id.uom_id.compare(remaining, 0) <= 0:
+                    break
+                location = self.env["stock.location"].browse(location_id)
+                lot = self.env["stock.lot"].browse(lot_id)
+                package = self.env["stock.package"].browse(package_id)
+                owner = self.env["res.partner"].browse(owner_id)
+                available = move._wms_scoped(
+                    move._wms_reserve_scope()
+                )._get_available_quantity(
+                    location, lot_id=lot, package_id=package,
+                    owner_id=owner, strict=False,
+                )
+                requested = min(qty, remaining, available)
+                if move.product_id.uom_id.compare(requested, 0) <= 0:
+                    continue
+                taken = move._update_reserved_quantity(
+                    requested, location, lot_id=lot, package_id=package,
+                    owner_id=owner,
+                )
+                remaining -= taken
             move._action_assign()
 
     # ------------------------------------------------------------------

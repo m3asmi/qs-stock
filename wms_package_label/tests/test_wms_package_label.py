@@ -11,9 +11,21 @@
 # already been decided, exactly as this task's own scope excludes recomputing
 # or ranking that engine.
 
-from odoo.exceptions import UserError, ValidationError
-from odoo.tests.common import TransactionCase, tagged
+import json
+from io import BytesIO
+from unittest.mock import patch
+
+from psycopg2.errors import SerializationFailure
+from werkzeug.exceptions import InternalServerError
+
+from odoo import SUPERUSER_ID, api
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.fields import Command
+from odoo.tests.common import HttpCase, TransactionCase, tagged
 from odoo.tools.safe_eval import safe_eval
+
+from odoo.addons.web.controllers.report import ReportController
+from odoo.addons.wms_package_label.controllers.report import WmsPackageLabelReportController
 
 
 def _sanitary_vals(env, key):
@@ -161,6 +173,356 @@ class TestWmsPackageLabel(TransactionCase):
         self.assertEqual(report.model, "stock.package")
         self.assertEqual(report.binding_type, "report")
         self.assertTrue(report.binding_model_id)
+
+    def test_only_pallet_label_serialization_reaches_odoo_retry(self):
+        cause = SerializationFailure("stale pallet row")
+        wrapped = InternalServerError()
+        wrapped.__cause__ = cause
+        controller = WmsPackageLabelReportController()
+        other_report = json.dumps(["/report/pdf/stock.report_delivery/42", "qweb-pdf"])
+        with patch.object(ReportController, "report_download", side_effect=wrapped):
+            for report_type in (
+                "qweb-pdf", "qweb-pdf-wkhtmltopdf", "qweb-pdf-paper-muncher",
+            ):
+                own_report = json.dumps([
+                    "/report/pdf/wms_package_label.report_package_pallet_label/42",
+                    report_type,
+                ])
+                with self.subTest(report_type=report_type):
+                    with self.assertRaises(SerializationFailure):
+                        controller.report_download(own_report)
+            with self.assertRaises(InternalServerError):
+                controller.report_download(other_report)
+
+
+@tagged("post_install", "-at_install")
+class TestPalletLabelReprintTrace(TransactionCase):
+    """A PDF generation, not an action or HTML preview, records a print."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        if "wms.pallet" not in cls.env:
+            return
+        cls.operator = cls.env["res.users"].create({
+            "name": "Pallet label operator",
+            "login": "pallet_label_reprint_operator",
+            "group_ids": [Command.set([cls.env.ref("stock.group_stock_user").id])],
+        })
+        cls.owner = cls.env["res.partner"].create({"name": "Label client"})
+        cls.product = cls.env["product.product"].create({
+            "name": "Label article", "is_storable": True,
+            **_sanitary_vals(cls.env, "REPRINT"),
+        })
+        cls.package = cls.env["stock.package"].create({"name": "PAL-REPRINT-01"})
+        cls.pallet = cls.env["wms.pallet"].create({
+            "name": cls.package.name,
+            "owner_id": cls.owner.id,
+            "product_id": cls.product.id,
+            "carton_qty": 1,
+            "dimension_id": cls.env.ref("wms_pallet.pallet_dimension_euro").id,
+            "package_id": cls.package.id,
+        })
+        cls.report = cls.env.ref("wms_package_label.action_report_package_pallet_label")
+        cls.evidence_subtype = cls.env.ref(
+            "wms_package_label.mt_pallet_label_print_audit"
+        )
+
+    def setUp(self):
+        super().setUp()
+        if "wms.pallet" not in self.env:
+            self.skipTest("wms_pallet is an optional dependent module")
+
+    def _print_pdf(self, package_ids=None):
+        report = self.report.with_user(self.operator).with_context(
+            force_report_rendering=True
+        )
+        ids = package_ids or self.package.ids
+        streams = {tuple(ids): {"stream": BytesIO(b"%PDF-1.4 test"), "attachment": None}}
+        with patch.object(type(report), "_pre_render_qweb_pdf", return_value=(streams, "pdf")):
+            return report._render_qweb_pdf(self.report.report_name, ids)
+
+    def _print_messages(self):
+        return self.env["mail.message"].search([
+            ("model", "=", "wms.pallet"),
+            ("res_id", "=", self.pallet.id),
+            ("subtype_id", "=", self.evidence_subtype.id),
+        ], order="id")
+
+    def test_ordinary_note_cannot_qualify_as_first_print(self):
+        self.pallet.with_user(self.operator).message_post(
+            body="ordinary note", subject="Pallet Label PDF",
+            subtype_xmlid="mail.mt_note",
+        )
+        self._print_pdf()
+        evidence = self._print_messages()
+        self.assertEqual(len(evidence), 1)
+        self.assertIn("first printed", evidence.body)
+
+    def test_stock_user_cannot_forge_or_mutate_evidence(self):
+        self.assertTrue(self.pallet.with_user(self.operator).has_access("write"))
+        Message = self.env["mail.message"].with_user(self.operator)
+        vals = {
+            "model": "wms.pallet", "res_id": self.pallet.id,
+            "body": "forged print", "subtype_id": self.evidence_subtype.id,
+        }
+        with self.assertRaisesRegex(AccessError, "Pallet label print evidence"):
+            Message.create(vals)
+        with self.assertRaisesRegex(AccessError, "Pallet label print evidence"):
+            Message.with_context(default_subtype_id=self.evidence_subtype.id).create({
+                "model": "wms.pallet", "res_id": self.pallet.id,
+                "body": "forged default print",
+            })
+        with self.assertRaisesRegex(AccessError, "Pallet label print evidence"):
+            Message.with_context(wms_package_label_print_token=True).create(vals)
+        with self.assertRaisesRegex(AccessError, "Pallet label print evidence"):
+            self.pallet.with_user(self.operator).message_post(
+                body="forged subtype",
+                subtype_xmlid="wms_package_label.mt_pallet_label_print_audit",
+            )
+
+        ordinary = self.pallet.with_user(self.operator).message_post(
+            body="ordinary note", subtype_xmlid="mail.mt_note"
+        )
+        with self.assertRaisesRegex(AccessError, "Pallet label print evidence"):
+            ordinary.write({"subtype_id": self.evidence_subtype.id})
+
+        self._print_pdf()
+        evidence = self._print_messages()
+        for values in (
+            {"subject": "changed"}, {"body": "changed"},
+            {"author_id": self.owner.id}, {"date": "2026-01-01 00:00:00"},
+        ):
+            with self.subTest(values=values):
+                with self.assertRaisesRegex(AccessError, "Pallet label print evidence"):
+                    evidence.with_user(self.operator).write(values)
+        # /mail/message/update_content passes a sudoed message to mail.thread.
+        with self.assertRaisesRegex(AccessError, "Pallet label print evidence"):
+            evidence.sudo().write({"body": "HTTP edit"})
+        with self.assertRaisesRegex(AccessError, "Pallet label print evidence"):
+            evidence.with_user(self.operator).unlink()
+        self.assertTrue(evidence.exists())
+
+        # mail.thread deletes a pallet's messages through sudo before unlinking.
+        self.pallet.unlink()
+        self.assertFalse(evidence.exists())
+
+    def test_two_pdf_prints_leave_one_reprint_with_actor_and_time(self):
+        self.report.with_user(self.operator).report_action(self.package)
+        self.assertFalse(self._print_messages())
+        html, kind = self.report.with_user(self.operator)._render_qweb_html(
+            self.report.report_name, self.package.ids
+        )
+        self.assertTrue(html)
+        self.assertEqual(kind, "html")
+        self.assertFalse(self._print_messages())
+
+        first_pdf, kind = self._print_pdf()
+        self.assertEqual((first_pdf, kind), (b"%PDF-1.4 test", "pdf"))
+        initial = self._print_messages()
+        self.assertEqual(len(initial), 1)
+        self.assertIn("first printed", initial.body)
+        self.assertNotIn("reprinted", initial.body)
+
+        self._print_pdf()
+        messages = self._print_messages()
+        self.assertEqual(len(messages), 2)
+        reprint = messages - initial
+        self.assertEqual(len(reprint), 1)
+        self.assertIn("reprinted", reprint.body)
+        self.assertEqual(reprint.author_id, self.operator.partner_id)
+        self.assertTrue(reprint.date)
+
+    def test_failed_pdf_does_not_create_print_evidence(self):
+        report = self.report.with_user(self.operator).with_context(
+            force_report_rendering=True
+        )
+        with patch.object(
+            type(report), "_pre_render_qweb_pdf",
+            side_effect=UserError("render failed"),
+        ):
+            with self.assertRaises(UserError):
+                report._render_qweb_pdf(self.report.report_name, self.package.ids)
+        self.assertFalse(self._print_messages())
+
+    def test_batch_print_records_each_pallet_separately(self):
+        package = self.env["stock.package"].create({"name": "PAL-REPRINT-02"})
+        pallet = self.env["wms.pallet"].create({
+            "name": package.name,
+            "owner_id": self.owner.id,
+            "product_id": self.product.id,
+            "carton_qty": 1,
+            "dimension_id": self.env.ref("wms_pallet.pallet_dimension_euro").id,
+            "package_id": package.id,
+        })
+        packages = self.package | package
+        action = packages.with_user(self.operator)._wms_action_print_labels()
+        self.assertEqual(action["report_name"], self.report.report_name)
+        ids = action["context"]["active_ids"]
+        for _ in range(2):
+            self._print_pdf(ids)
+        for current in (self.pallet, pallet):
+            messages = self.env["mail.message"].search([
+                ("model", "=", "wms.pallet"),
+                ("res_id", "=", current.id),
+                ("subtype_id", "=", self.evidence_subtype.id),
+            ], order="id")
+            self.assertEqual(len(messages), 2)
+            self.assertIn("first printed", messages[0].body)
+            self.assertIn("reprinted", messages[1].body)
+
+    def test_stale_transaction_retries_as_reprint(self):
+        # Two independent committed transactions are necessary here: the
+        # TransactionCase fixture itself is invisible to another cursor.
+        with self.registry.cursor() as fixture_cr:
+            fixture_env = api.Environment(fixture_cr, SUPERUSER_ID, {})
+            owner = fixture_env["res.partner"].create({"name": "TX label client"})
+            product = fixture_env["product.product"].create({
+                "name": "TX label article", "is_storable": True,
+                **_sanitary_vals(fixture_env, "TX"),
+            })
+            package = fixture_env["stock.package"].create({
+                "name": "PAL-TX-REPRINT",
+            })
+            pallet = fixture_env["wms.pallet"].create({
+                "name": package.name,
+                "owner_id": owner.id,
+                "product_id": product.id,
+                "carton_qty": 1,
+                "dimension_id": fixture_env.ref("wms_pallet.pallet_dimension_euro").id,
+                "package_id": package.id,
+            })
+            owner_id, product_id = owner.id, product.id
+            package_id, pallet_id = package.id, pallet.id
+            category_id = (
+                product.wms_zone_category_id.id
+                if "wms_zone_category_id" in product._fields else False
+            )
+            fixture_cr.commit()
+
+        def fake_pdf(*_args, **_kwargs):
+            return {
+                (package_id,): {
+                    "stream": BytesIO(b"%PDF-1.4 tx"), "attachment": None,
+                },
+            }, "pdf"
+
+        try:
+            with self.registry.cursor() as first_cr, self.registry.cursor() as stale_cr:
+                first_env = api.Environment(first_cr, SUPERUSER_ID, {})
+                stale_env = api.Environment(stale_cr, SUPERUSER_ID, {})
+                # The second request's snapshot predates the first print.
+                stale_cr.execute("SELECT id FROM wms_pallet WHERE id = %s", [pallet_id])
+                report_id = "wms_package_label.action_report_package_pallet_label"
+                with patch.object(
+                    type(first_env["ir.actions.report"]),
+                    "_pre_render_qweb_pdf", side_effect=fake_pdf,
+                ):
+                    first_env.ref(report_id).with_context(
+                        force_report_rendering=True
+                    )._render_qweb_pdf(
+                        "wms_package_label.report_package_pallet_label", [package_id]
+                    )
+                    first_cr.commit()
+                    with self.assertRaises(SerializationFailure):
+                        stale_env.ref(report_id).with_context(
+                            force_report_rendering=True
+                        )._render_qweb_pdf(
+                            "wms_package_label.report_package_pallet_label", [package_id]
+                        )
+                stale_cr.rollback()
+
+            with self.registry.cursor() as retry_cr:
+                retry_env = api.Environment(retry_cr, SUPERUSER_ID, {})
+                with patch.object(
+                    type(retry_env["ir.actions.report"]),
+                    "_pre_render_qweb_pdf", side_effect=fake_pdf,
+                ):
+                    retry_env.ref(report_id).with_context(
+                        force_report_rendering=True
+                    )._render_qweb_pdf(
+                        "wms_package_label.report_package_pallet_label", [package_id]
+                    )
+                retry_cr.commit()
+
+            with self.registry.cursor() as verify_cr:
+                verify_env = api.Environment(verify_cr, SUPERUSER_ID, {})
+                messages = verify_env["mail.message"].search([
+                    ("model", "=", "wms.pallet"),
+                    ("res_id", "=", pallet_id),
+                    ("subtype_id", "=", verify_env.ref(
+                        "wms_package_label.mt_pallet_label_print_audit"
+                    ).id),
+                ], order="id")
+                self.assertEqual(len(messages), 2)
+                self.assertIn("first printed", messages[0].body)
+                self.assertIn("reprinted", messages[1].body)
+        finally:
+            # These rows were committed solely to exercise two real snapshots.
+            with self.registry.cursor() as cleanup_cr:
+                cleanup_env = api.Environment(cleanup_cr, SUPERUSER_ID, {})
+                cleanup_env["mail.message"].search([
+                    ("model", "=", "wms.pallet"),
+                    ("res_id", "=", pallet_id),
+                ]).unlink()
+                cleanup_env["wms.pallet"].browse(pallet_id).unlink()
+                cleanup_env["stock.package"].browse(package_id).unlink()
+                cleanup_env["product.product"].browse(product_id).unlink()
+                cleanup_env["res.partner"].browse(owner_id).unlink()
+                if category_id:
+                    cleanup_env["wms.zone.category"].browse(category_id).unlink()
+                cleanup_cr.commit()
+
+
+@tagged("post_install", "-at_install")
+class TestPalletLabelReportDownload(HttpCase):
+    """The browser's normal download route must persist the print note."""
+
+    def test_report_download_writes_print_note(self):
+        if "wms.pallet" not in self.env:
+            self.skipTest("wms_pallet is an optional dependent module")
+        owner = self.env["res.partner"].create({"name": "HTTP label client"})
+        product = self.env["product.product"].create({
+            "name": "HTTP label article", "is_storable": True,
+            **_sanitary_vals(self.env, "HTTP"),
+        })
+        package = self.env["stock.package"].create({"name": "PAL-HTTP-REPRINT"})
+        pallet = self.env["wms.pallet"].create({
+            "name": package.name,
+            "owner_id": owner.id,
+            "product_id": product.id,
+            "carton_qty": 1,
+            "dimension_id": self.env.ref("wms_pallet.pallet_dimension_euro").id,
+            "package_id": package.id,
+        })
+        report = self.env.ref("wms_package_label.action_report_package_pallet_label")
+        self.authenticate("admin", "admin")
+
+        def fake_pdf(*_args, **_kwargs):
+            return {
+                (package.id,): {
+                    "stream": BytesIO(b"%PDF-1.4 route"), "attachment": None,
+                },
+            }, "pdf"
+
+        with patch.object(type(report), "_pre_render_qweb_pdf", side_effect=fake_pdf):
+            response = self.url_open("/report/download", data={
+                "data": json.dumps([
+                    f"/report/pdf/{report.report_name}/{package.id}", "qweb-pdf",
+                ]),
+                "csrf_token": self.csrf_token(),
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"%PDF-1.4 route")
+        messages = self.env["mail.message"].search([
+            ("model", "=", "wms.pallet"),
+            ("res_id", "=", pallet.id),
+            ("subtype_id", "=", self.env.ref(
+                "wms_package_label.mt_pallet_label_print_audit"
+            ).id),
+        ])
+        self.assertEqual(len(messages), 1)
+        self.assertIn("first printed", messages.body)
 
 
 # Odoo 20 place une classe sans étiquette en post_install, où les gardes des modules

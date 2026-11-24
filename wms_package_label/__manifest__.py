@@ -8,10 +8,13 @@
     "license": "AGPL-3",
     "category": "Warehouse",
     "depends": [
+        "mail",
         "qs_stock_pallet",
         "stock",
+        "web",
     ],
     "data": [
+        "data/wms_label_print_subtype.xml",
         "data/wms_label_template.xml",
         "report/package_label_report.xml",
         "views/wms_label_template_views.xml",

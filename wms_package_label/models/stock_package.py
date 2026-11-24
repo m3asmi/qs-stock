@@ -6,8 +6,10 @@ import re
 from reportlab.graphics.barcode import createBarcodeDrawing
 from reportlab.graphics.barcode.qrencoder import QR8bitByte, QRECI
 
-from odoo import api, fields, models
+from odoo import _, api, fields, models
 from odoo.tools.image import image_data_uri
+
+from .mail_message import _WMS_LABEL_PRINT_TOKEN
 
 # The package reference ('name') is the pallet number: qs_stock_pallet gives
 # a package of a pallet type its SSCC; this module adds no numbering.
@@ -231,3 +233,60 @@ class StockPackage(models.Model):
         if not self:
             return False
         return self.env["wms.package.label.print.wizard"]._print_action(self)
+
+
+class IrActionsReport(models.Model):
+    _inherit = "ir.actions.report"
+
+    def _render_qweb_pdf(self, report_ref, res_ids=None, data=None):
+        result = super()._render_qweb_pdf(report_ref, res_ids=res_ids, data=data)
+        report = self._get_report(report_ref)
+        if (
+            result[1] != "pdf"
+            or report != self.env.ref("wms_package_label.action_report_package_pallet_label")
+            or not res_ids
+            or "wms.pallet" not in self.env
+        ):
+            return result
+
+        package_ids = [res_ids] if isinstance(res_ids, int) else res_ids
+        pallets = self.env["wms.pallet"].search(
+            [("package_id", "in", package_ids)], order="id"
+        )
+        if not pallets:
+            return result
+
+        # Lock the pallet rows in stable order, then write a new row version
+        # without changing any field value. Under REPEATABLE READ, a second
+        # request with an older snapshot must retry before it reads the note;
+        # a lock alone would let both classify the PDF as a first print.
+        # Odoo's try_lock_for_update uses SKIP LOCKED and would lose a note.
+        pallets.flush_recordset(["package_id"])
+        self.env.cr.execute(
+            "SELECT id FROM wms_pallet WHERE id = ANY(%s) ORDER BY id FOR UPDATE",
+            [pallets.ids],
+        )
+        self.env.cr.execute(
+            "UPDATE wms_pallet SET id = id WHERE id = ANY(%s)",
+            [pallets.ids],
+        )
+        pallets.invalidate_recordset(flush=False)
+        subtype = self.env.ref("wms_package_label.mt_pallet_label_print_audit")
+        first_prints = self.env["mail.message"].search([
+            ("model", "=", "wms.pallet"),
+            ("res_id", "in", pallets.ids),
+            ("subtype_id", "=", subtype.id),
+        ]).mapped("res_id")
+        first_print_ids = set(first_prints)
+        for pallet in pallets:
+            pallet.with_context(wms_package_label_print_token=_WMS_LABEL_PRINT_TOKEN).message_post(
+                subject=_("Pallet Label PDF"),
+                body=(
+                    _("Pallet label reprinted.")
+                    if pallet.id in first_print_ids
+                    else _("Pallet label first printed.")
+                ),
+                author_id=self.env.user.partner_id.id,
+                subtype_xmlid="wms_package_label.mt_pallet_label_print_audit",
+            )
+        return result

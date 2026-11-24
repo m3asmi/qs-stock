@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+Copyright (C) 2026 Qamar Soft
+License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
+-->
+<odoo>
+    <data noupdate="1">
+        <record id="mt_pallet_label_print_audit" model="mail.message.subtype">
+            <field name="name">Pallet label print evidence</field>
+            <field name="description">Pallet label PDF generated</field>
+            <field name="res_model">wms.pallet</field>
+            <field name="default">False</field>
+            <field name="internal">True</field>
+            <field name="hidden">True</field>
+        </record>
+    </data>
+</odoo>

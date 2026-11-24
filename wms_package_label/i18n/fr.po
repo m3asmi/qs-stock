@@ -301,3 +301,43 @@ msgstr "Archivé"
 #: model_terms:ir.ui.view,arch_db:wms_package_label.wms_label_template_view_search
 msgid "Flow"
 msgstr "Flux"
+
+#. module: wms_package_label
+#. odoo-python
+#: code:addons/wms_package_label/models/stock_package.py:0
+msgid "Pallet label first printed."
+msgstr "Étiquette palette imprimée pour la première fois."
+
+#. module: wms_package_label
+#. odoo-python
+#: code:addons/wms_package_label/models/stock_package.py:0
+msgid "Pallet label reprinted."
+msgstr "Étiquette palette réimprimée."
+
+#. module: wms_package_label
+#. odoo-python
+#: code:addons/wms_package_label/models/stock_package.py:0
+msgid "Pallet Label PDF"
+msgstr "PDF de l'étiquette palette"
+
+#. module: wms_package_label
+#: model:mail.message.subtype,name:wms_package_label.mt_pallet_label_print_audit
+msgid "Pallet label print evidence"
+msgstr "Preuve d'impression de l'étiquette palette"
+
+#. module: wms_package_label
+#: model:mail.message.subtype,description:wms_package_label.mt_pallet_label_print_audit
+msgid "Pallet label PDF generated"
+msgstr "PDF de l'étiquette palette généré"
+
+#. module: wms_package_label
+#. odoo-python
+#: code:addons/wms_package_label/models/mail_message.py:0
+msgid "Pallet label print evidence cannot be created manually."
+msgstr "La preuve d'impression de l'étiquette palette ne peut pas être créée manuellement."
+
+#. module: wms_package_label
+#. odoo-python
+#: code:addons/wms_package_label/models/mail_message.py:0
+msgid "Pallet label print evidence is immutable."
+msgstr "La preuve d'impression de l'étiquette palette est immuable."

@@ -7,6 +7,7 @@ comme à l'expédition : c'est la mesure corrective contre le risque « erreur
 d'identification produit similaire ». La photo existait sur la fiche
 article et sur le bon de livraison ; elle manquait à l'écran de scan.
 """
+import ast
 import base64
 
 from odoo.tests.common import TransactionCase
@@ -80,4 +81,38 @@ class TestScanProductPhoto(TransactionCase):
             "wms_product_image",
             arch,
             "La photo doit apparaître sur l'écran de scan des transferts",
+        )
+
+    def test_products_without_photo_action_filters_effective_variant_image(self):
+        action = self.env.ref("wms_scan_enforce.wms_products_without_photo_action")
+        self.assertEqual(action.res_model, "product.product")
+        domain = ast.literal_eval(action.domain)
+        missing = self.env["product.product"].create(
+            {"name": "Photo missing", "wms_zone_category_id": self.category.id}
+        )
+        variant_photo = self.env["product.product"].create(
+            {
+                "name": "Variant photo",
+                "wms_zone_category_id": self.category.id,
+                "image_variant_1920": PIXEL_PNG,
+            }
+        )
+        found = self.env["product.product"].search(domain)
+        self.assertIn(missing, found)
+        self.assertNotIn(self.product, found)
+        self.assertNotIn(variant_photo, found)
+
+    def test_products_without_photo_menu_is_for_stock_managers(self):
+        menu = self.env.ref("wms_scan_enforce.wms_products_without_photo_menu")
+        self.assertEqual(
+            menu.parent_id,
+            self.env.ref("stock.menu_product_in_config_stock"),
+        )
+        self.assertEqual(
+            menu.group_ids,
+            self.env.ref("stock.group_stock_manager"),
+        )
+        self.assertEqual(
+            menu.action,
+            self.env.ref("wms_scan_enforce.wms_products_without_photo_action"),
         )

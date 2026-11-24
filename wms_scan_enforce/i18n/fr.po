@@ -19,6 +19,12 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 #. module: wms_scan_enforce
+#: model:ir.actions.act_window,name:wms_scan_enforce.wms_products_without_photo_action
+#: model:ir.ui.menu,name:wms_scan_enforce.wms_products_without_photo_menu
+msgid "Products without photo"
+msgstr "Produits sans photo"
+
+#. module: wms_scan_enforce
 #. odoo-python
 #: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
 msgid "Recorded · %(pallet)s · +%(quantity)s %(unit)s"

@@ -6,8 +6,8 @@
          code-barres. La vue de base est celle du socle abstrait : les écrans
          de réception, d'expédition et de transfert interne en héritent tous,
          de sorte que la photo apparaît aux trois moments de scan. Un article
-         sans image n'affiche aucun cadre : au téléphone, le cadre vide prenait
-         la place de l'écran (recette du 29 octobre 2026). -->
+         sans image affiche le repère du widget image natif, mais seulement
+         après sélection de l'article. Le widget reste borné à 96 px. -->
     <record id="wms_view_stock_barcodes_read_form_photo" model="ir.ui.view">
         <field name="name">wms.stock.barcodes.read.form.photo</field>
         <field name="model">wiz.stock.barcodes.read</field>
@@ -19,10 +19,25 @@
                        options="{'size': [96, 96]}"
                        nolabel="1"
                        class="oe_inline ms-2 align-top wms_scan_photo"
-                       invisible="not wms_product_image"/>
+                       invisible="not product_id"/>
             </xpath>
         </field>
     </record>
+
+    <!-- Les variantes héritent aussi de la photo de leur modèle : filtrer les
+         deux images évite de signaler comme manquante une photo visible au scan. -->
+    <record id="wms_products_without_photo_action" model="ir.actions.act_window">
+        <field name="name">Products without photo</field>
+        <field name="res_model">product.product</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('image_variant_1920', '=', False), ('product_tmpl_id.image_1920', '=', False)]</field>
+    </record>
+    <menuitem id="wms_products_without_photo_menu"
+              name="Products without photo"
+              parent="stock.menu_product_in_config_stock"
+              action="wms_products_without_photo_action"
+              sequence="6"
+              groups="stock.group_stock_manager"/>
 
     <!-- Décision du 11 octobre 2026 : à la sortie, une autre palette que la
          palette réservée avertit dès le scan, nomme la palette réservée, et

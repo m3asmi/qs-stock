@@ -1,7 +1,10 @@
 # Copyright 2026 Qamar Soft
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
-from odoo import api, fields, models
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
 from odoo.tools import format_datetime
+
+from .rejection_capability import has_rejection_capability
 
 
 class TierReview(models.Model):
@@ -28,6 +31,52 @@ class TierReview(models.Model):
     # superutilisateur comme le champ stocké d'OCA : le lecteur n'a pas
     # forcément accès à chaque approbateur.
     todo_by = fields.Char(store=False, compute_sudo=True)
+
+    def _wms_is_3pl_picking_rejection(self, model, res_id):
+        """Check the target through the caller's access and company context."""
+        if model != "stock.picking" or not res_id:
+            return False
+        picking = self.env["stock.picking"].browse(res_id).exists()
+        return bool(
+            picking
+            and picking.company_id.wms_3pl
+            and picking.picking_type_code in ("incoming", "outgoing")
+        )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not has_rejection_capability(self):
+            defaults = self.default_get(["model", "res_id", "status"])
+            for vals in vals_list:
+                values = {**defaults, **vals}
+                if values.get("status") == "rejected" and self._wms_is_3pl_picking_rejection(
+                    values.get("model"), values.get("res_id")
+                ):
+                    raise UserError(
+                        _("Reject this validation from its picking with a reason.")
+                    )
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if not has_rejection_capability(self) and (
+            vals.get("status") == "rejected" or {"model", "res_id"} & vals.keys()
+        ):
+            for review in self:
+                status = vals.get("status", review.status)
+                model = vals.get("model", review.model)
+                res_id = vals.get("res_id", review.res_id)
+                changed = (
+                    review.status != "rejected"
+                    or model != review.model
+                    or res_id != review.res_id
+                )
+                if status == "rejected" and changed and self._wms_is_3pl_picking_rejection(
+                    model, res_id
+                ):
+                    raise UserError(
+                        _("Reject this validation from its picking with a reason.")
+                    )
+        return super().write(vals)
 
     @api.depends("reviewer_ids")
     @api.depends_context("lang")

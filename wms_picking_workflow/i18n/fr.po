@@ -55,3 +55,21 @@ msgstr "La validation ne concerne pas ce bon."
 #: model:tier.definition,name:wms_picking_workflow.tier_def_outgoing_n2
 msgid "Shipment validation"
 msgstr "Validation de l'expédition"
+
+#. module: wms_picking_workflow
+#. odoo-python
+#: code:addons/wms_picking_workflow/models/stock_picking.py:0
+msgid "Enter a reason before rejecting this validation."
+msgstr "Indiquez un motif avant de rejeter cette validation."
+
+#. module: wms_picking_workflow
+#. odoo-python
+#: code:addons/wms_picking_workflow/models/stock_picking.py:0
+msgid "Validation rejected"
+msgstr "Validation rejetée"
+
+#. module: wms_picking_workflow
+#. odoo-python
+#: code:addons/wms_picking_workflow/models/tier_review.py:0
+msgid "Reject this validation from its picking with a reason."
+msgstr "Rejetez cette validation depuis son bon en indiquant un motif."

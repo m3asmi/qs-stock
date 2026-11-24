@@ -16,9 +16,13 @@
 #
 # The mixin fields (need_validation, validated, review_ids, ...) and the
 # button_validate gate remain inherited from stock_picking_tier_validation.
+from markupsafe import Markup
+
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.orm.identifiers import NewId
+
+from .rejection_capability import with_rejection_capability
 
 
 class StockPicking(models.Model):
@@ -334,12 +338,51 @@ class StockPicking(models.Model):
             self.sudo().message_post(body=note)
         return super()._validate_tier(tiers)
 
-    def _rejected_tier(self, tiers=False):
+    def reject_tier(self):
+        """Ask for a reason only when rejecting a 3PL reception or shipment."""
+        self.ensure_one()
+        if not self.company_id.wms_3pl or self.picking_type_code not in (
+            "incoming",
+            "outgoing",
+        ):
+            return super().reject_tier()
+        sequences = self._get_sequences_to_approve(self.env.user)
+        reviews = self.review_ids.filtered(lambda review: review.sequence in sequences)
+        self._wms_check_shipment_tier_action(reviews)
+        self._wms_check_reception_admin_approval_access(reviews)
+        return self._add_comment("reject", reviews)
+
+    def _rejected_tier(self, tiers=False, reason=None):
         self.ensure_one()
         self._wms_check_shipment_tier_action(tiers)
         if self._wms_check_reception_admin_approval_access(tiers):
             tiers = self._wms_reception_admin_reviews("reject")
-        return super()._rejected_tier(tiers)
+        if not self.company_id.wms_3pl or self.picking_type_code not in (
+            "incoming",
+            "outgoing",
+        ):
+            return super()._rejected_tier(tiers)
+        if not isinstance(reason, str) or not reason.strip():
+            raise UserError(_("Enter a reason before rejecting this validation."))
+        reason = reason.strip()
+        reviews = (tiers or self.review_ids).filtered(
+            lambda review: review.status in ("waiting", "pending")
+            and self.env.user in review.reviewer_ids
+        )
+        # OCA builds the rejection notice inside _rejected_tier, from the
+        # review's current comment. Keep the comment and decision atomic if
+        # a caller catches an error and commits its outer transaction.
+        with self.env.cr.savepoint():
+            reviews.write({"comment": reason})
+            result = super()._rejected_tier(
+                with_rejection_capability(tiers or self.review_ids)
+            )
+            rejected = reviews.filtered(lambda review: review.status == "rejected")
+            if rejected:
+                self.message_post(
+                    body=Markup("<p>%s: %s</p>") % (_("Validation rejected"), reason)
+                )
+        return result
 
     def _wms_check_shipment_tier_action(self, tiers=False):
         """Bind reviews to this picking; outgoing administrators also need write access."""

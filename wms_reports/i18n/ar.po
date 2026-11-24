@@ -79,6 +79,11 @@ msgstr "الدفعة / رقم التسلسل"
 
 #. module: wms_reports
 #: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+msgid "Source location"
+msgstr "موقع السحب"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
 msgid "Aucun mouvement de stock."
 msgstr "لا توجد حركات مخزون."
 

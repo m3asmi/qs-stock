@@ -305,6 +305,79 @@ class TestWmsQwebReports(TransactionCase):
         )
         self.assertTrue(html, "BL render returned empty HTML — field crash likely")
 
+    def test_done_delivery_note_shows_each_source_location_code_on_its_line(self):
+        """Two picks of one product keep their own source code and quantity."""
+        self.env["res.lang"]._activate_lang("fr_FR")
+        self.env["ir.module.module"]._load_module_terms(["wms_reports"], ["fr_FR"])
+        self.owner.lang = "fr_FR"
+        picking = self._make_picking()
+        first_location = self.env["stock.location"].create(
+            {
+                "name": "C01-R01-E1-P01",
+                "barcode": "SCAN-C01-P01",
+                "usage": "internal",
+                "location_id": self.location_stock.id,
+                "company_id": self.env.company.id,
+            }
+        )
+        second_location = self.env["stock.location"].create(
+            {
+                "name": "C01-R01-E1-P02",
+                "barcode": False,
+                "usage": "internal",
+                "location_id": self.location_stock.id,
+                "company_id": self.env.company.id,
+            }
+        )
+        move = self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": self.product_no_img.id,
+                "product_uom_qty": 5.0,
+                "uom_id": self.product_no_img.uom_id.id,
+                "location_id": self.location_stock.id,
+                "location_dest_id": self.location_output.id,
+                "state": "assigned",
+            }
+        )
+        for location, quantity in ((first_location, 2.0), (second_location, 3.0)):
+            self.env["stock.move.line"].create(
+                {
+                    "picking_id": picking.id,
+                    "move_id": move.id,
+                    "product_id": self.product_no_img.id,
+                    "uom_id": self.product_no_img.uom_id.id,
+                    "location_id": location.id,
+                    "location_dest_id": self.location_output.id,
+                    "quantity": quantity,
+                }
+            )
+        move.write({"state": "done"})
+        picking.write({"state": "done"})
+
+        html, _mime = self.env["ir.actions.report"]._render_qweb_html(
+            "wms_reports.report_wms_delivery_note", picking.ids
+        )
+        table = lxml_html.fromstring(html).xpath(
+            "//table[thead/tr/th[normalize-space()='Emplacement prélevé']]"
+        )
+        self.assertEqual(len(table), 1)
+        rows = table[0].xpath("./tbody/tr")
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(
+            [row.xpath("normalize-space(./td[9])") for row in rows],
+            ["SCAN-C01-P01", "C01-R01-E1-P02"],
+        )
+        self.assertEqual(
+            [
+                float(row.xpath("normalize-space(./td[5])").replace(",", "."))
+                for row in rows
+            ],
+            [2.0, 3.0],
+        )
+        self.assertEqual(len(rows[0].xpath("./td[4]/*")), 1)
+        self.assertFalse(rows[1].xpath("normalize-space(./td[4])"))
+
     def test_delivery_note_prints_the_product_photo(self):
         """Guide C.7 : le bon de livraison porte la photo de chaque article
         qui en a une ; sans photo, la case reste vide."""

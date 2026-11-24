@@ -177,6 +177,7 @@
                                     <th>Unité</th>
                                     <th>Lot / N° de série</th>
                                     <th>DLC</th>
+                                    <th>Source location</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -236,12 +237,15 @@
                                             <td>
                                                 <span t-if="wms_dlc" t-out="wms_dlc" t-options="{'widget': 'date'}" />
                                             </td>
+                                            <td style="word-break:break-word;overflow-wrap:anywhere;">
+                                                <span t-out="ml.location_id.barcode or ml.location_id.name" />
+                                            </td>
                                         </tr>
                                     </t>
                                 </t>
                                 <t t-if="not o.move_line_ids">
                                     <tr>
-                                        <td colspan="8" class="text-center text-muted">
+                                        <td colspan="9" class="text-center text-muted">
                                             Aucun mouvement de stock.
                                         </td>
                                     </tr>

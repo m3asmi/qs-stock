@@ -33,7 +33,9 @@ import logging
 from datetime import date
 
 from odoo import _, fields, models
+from odoo.addons.wms_pallet.models.stock_quant import OUTBOUND_EXPIRY_COMPANY_KEY
 from odoo.exceptions import UserError
+from odoo.tools.mail import html2plaintext
 from odoo.tools.misc import formatLang
 
 from .security import with_server_guard
@@ -85,6 +87,13 @@ class StockMove(models.Model):
         # réservent des lots de mouvements, qu'un refus ferait tous échouer ;
         # le refus est rendu par ``stock.picking.action_assign``.
         moves = self - self._wms_client_outgoing_without_owner()
+        expired = moves.browse()
+        for move in moves:
+            reason = move._wms_expired_imposed_reason(force_qty=force_qty)
+            if reason:
+                move._wms_signal_expired_imposed(reason)
+                expired |= move
+        moves -= expired
         kwargs = {"force_qty": force_qty}
         # La palette imposée vaut aussi pour une réservation forcée
         # (``force_qty``), qui ne prend alors que dans son colis.
@@ -120,9 +129,11 @@ class StockMove(models.Model):
         batches = {}
         for move in self:
             scope = move._wms_reserve_scope()
-            batches[scope] = batches.get(scope, self.browse()) | move
+            company_id = move.picking_id.company_id.id if scope is not None else False
+            key = (scope, company_id)
+            batches[key] = batches.get(key, self.browse()) | move
         res = None
-        for scope, batch in batches.items():
+        for (scope, _company_id), batch in batches.items():
             if scope is None:
                 res = super(StockMove, batch)._action_assign(**kwargs)
                 continue
@@ -137,6 +148,31 @@ class StockMove(models.Model):
                     StockMove, batch._wms_scoped((owner_id, True))
                 )._action_assign(**kwargs)
         return res
+
+    def _get_available_move_lines(self, assigned_moves_ids, partially_available_moves_ids):
+        """Écarter aussi les colis expirés du chemin chaîné d'Odoo.
+
+        Ce chemin lit les lignes du mouvement d'origine puis réserve par
+        recherche stricte, que le filtre de ``stock.quant._get_gather_domain``
+        laisse volontairement entière pour les mouvements manuels et faits.
+        """
+        available = super()._get_available_move_lines(
+            assigned_moves_ids, partially_available_moves_ids
+        )
+        if (
+            not available
+            or self._wms_reserve_scope() is None
+            or self.location_id._wms_is_quarantine_area()
+        ):
+            return available
+        expired = self.env["stock.quant"]._wms_expired_package_ids(
+            self.picking_id.company_id
+        )
+        return {
+            key: quantity
+            for key, quantity in available.items()
+            if key[2].id not in expired
+        }
 
     def _prepare_merge_moves_distinct_fields(self):
         # Deux palettes imposées du même article ne se fondent jamais en un
@@ -172,7 +208,12 @@ class StockMove(models.Model):
 
     def _wms_scoped(self, scope):
         """Ces mouvements, sous le filtre de propriétaire ``scope``."""
-        return self.with_context(**{RESERVE_SCOPE_KEY: scope})
+        return self.with_context(
+            **{
+                RESERVE_SCOPE_KEY: scope,
+                OUTBOUND_EXPIRY_COMPANY_KEY: self.picking_id.company_id.id,
+            }
+        )
 
     def _wms_client_scoped(self):
         """Ce mouvement, limité au seul stock de son client pour la stratégie
@@ -381,7 +422,7 @@ class StockMove(models.Model):
             ("state", "=", "stored"),
             ("residual_carton_qty", ">", 0),
             ("owner_id.commercial_partner_id", "=", self._wms_expected_owner().id),
-        ] + self._wms_quarantine_domain()
+        ] + self._wms_quarantine_domain() + self._wms_expiry_domain()
         return self.env["wms.pallet"].search(
             domain, order="residual_carton_qty asc, expiry_date asc"
         )
@@ -409,7 +450,7 @@ class StockMove(models.Model):
             ("state", "=", "stored"),
             ("residual_carton_qty", ">", 0),
             ("owner_id.commercial_partner_id", "=", self._wms_expected_owner().id),
-        ] + self._wms_quarantine_domain()
+        ] + self._wms_quarantine_domain() + self._wms_expiry_domain()
 
     # ------------------------------------------------------------------
     # FIFO
@@ -586,6 +627,124 @@ class StockMove(models.Model):
             return []
         return [("wms_quarantined", "=", False)]
 
+    def _wms_company_today(self):
+        """Jour de la société du bon, indépendant du fuseau de l'opérateur."""
+        self.ensure_one()
+        return fields.Date.context_today(
+            self.with_context(tz=self.picking_id.company_id.tz or "UTC")
+        )
+
+    def _wms_expiry_domain(self):
+        """Limiter la DLC aux vraies réservations de sortie 3PL."""
+        self.ensure_one()
+        if (
+            self._wms_reserve_scope() is None
+            or self.location_id._wms_is_quarantine_area()
+        ):
+            return []
+        return [
+            "|",
+            ("expiry_date", "=", False),
+            ("expiry_date", ">=", self._wms_company_today()),
+        ]
+
+    def _wms_expired_lot_pallet(self):
+        """Palette expirée du lot imposé encore présente à la source."""
+        self.ensure_one()
+        pallets = self.env["wms.pallet"].search(
+            [
+                ("company_id", "=", self.picking_id.company_id.id),
+                ("product_id", "=", self.product_id.id),
+                ("owner_id.commercial_partner_id", "=", self._wms_expected_owner().id),
+                ("lot_line_ids.lot_id", "=", self.restrict_lot_id.id),
+                ("expiry_date", "<", self._wms_company_today()),
+            ]
+            + self._wms_quarantine_domain()
+        )
+        unfiltered = self.with_context(**{OUTBOUND_EXPIRY_COMPANY_KEY: False})
+        for pallet in pallets:
+            if unfiltered._get_available_quantity(
+                self.location_id,
+                lot_id=self.restrict_lot_id,
+                package_id=pallet.package_id,
+                strict=False,
+            ) > 0:
+                return pallet
+        return self.env["wms.pallet"]
+
+    def _wms_expired_imposed_reason(self, force_qty=False):
+        """Motif qui interdit seulement la réservation automatique imposée."""
+        self.ensure_one()
+        if (
+            self._wms_reserve_scope() is None
+            or self._should_bypass_reservation()
+            or self.location_id._wms_is_quarantine_area()
+        ):
+            return False
+        today = self._wms_company_today()
+        pallet = self.wms_restrict_pallet_id
+        if pallet and pallet.expiry_date and pallet.expiry_date < today:
+            return _(
+                "La palette %(pallet)s imposée sur %(picking)s a une DLC "
+                "dépassée (%(expiry)s) : réservation automatique refusée.",
+                pallet=pallet.name,
+                picking=self.picking_id.name,
+                expiry=pallet.expiry_date,
+            )
+        if pallet:
+            return False
+        picking = self.picking_id
+        pallet = picking.wms_picking_strategy_pallet_id
+        if (
+            picking.wms_picking_strategy == "palette_precise"
+            and pallet.product_id == self.product_id
+            and pallet.expiry_date
+            and pallet.expiry_date < today
+        ):
+            return _(
+                "La palette %(pallet)s demandée pour %(picking)s a une DLC "
+                "dépassée (%(expiry)s) : réservation automatique refusée.",
+                pallet=pallet.name,
+                picking=picking.name,
+                expiry=pallet.expiry_date,
+            )
+        if picking.wms_picking_strategy != "lot_impose" or not self.restrict_lot_id:
+            return False
+        need = force_qty if force_qty else self.product_uom_qty - self.quantity
+        need = self.uom_id._compute_quantity(
+            need, self.product_id.uom_id, rounding_method="HALF-UP"
+        )
+        if self.product_id.uom_id.compare(need, 0) <= 0:
+            return False
+        scope = self._wms_reserve_scope()
+        available = self._wms_scoped(scope)._get_available_quantity(
+            self.location_id, lot_id=self.restrict_lot_id, strict=False
+        )
+        if self.product_id.uom_id.compare(available, need) >= 0:
+            return False
+        pallet = self._wms_expired_lot_pallet()
+        if not pallet:
+            return False
+        return _(
+            "Le lot %(lot)s demandé pour %(picking)s comprend la "
+            "palette %(pallet)s à DLC dépassée (%(expiry)s) : elle "
+            "est exclue de la réservation automatique.",
+            lot=self.restrict_lot_id.name,
+            picking=picking.name,
+            pallet=pallet.name,
+            expiry=pallet.expiry_date,
+        )
+
+    def _wms_signal_expired_imposed(self, reason):
+        """Tracer une seule fois le motif sur le bon, sans arrêter le flux entrant."""
+        self.ensure_one()
+        picking = self.picking_id
+        if not any(
+            html2plaintext(message.body or "").strip() == reason
+            for message in picking.message_ids
+        ):
+            picking.sudo().message_post(body=reason)
+
     def _wms_expected_owner(self):
         """Client attendu pour ce mouvement, au sens de la ségrégation par client.
 
@@ -616,7 +775,14 @@ class StockMove(models.Model):
         if not pallets:
             return
         uom = self.product_id.uom_id
+        is_quarantine_source = self.location_id._wms_is_quarantine_area()
         for pallet in pallets:
+            if (
+                not is_quarantine_source
+                and pallet.expiry_date
+                and pallet.expiry_date < self._wms_company_today()
+            ):
+                continue
             need = self.product_uom_qty - self.quantity
             if uom.compare(need, 0) <= 0:
                 break

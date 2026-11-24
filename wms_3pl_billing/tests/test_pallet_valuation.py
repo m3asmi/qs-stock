@@ -1049,6 +1049,80 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
         with self.assertRaises(UserError):
             pallet.with_user(stranger).write({"unit_price_kg": 1.0})
 
+    def test_new_right_alone_cannot_edit_invoiced_pallet_without_reception(self):
+        pallet = self._invoiced_pallet()
+        self.assertFalse(pallet.picking_id)
+        authorized_after_validation = self._new_right_only_user(
+            "wms_post_validation_only@example.com"
+        )
+        self.assertTrue(authorized_after_validation.has_group(
+            "wms_security.group_declared_value_after_validation"
+        ))
+        self.assertFalse(authorized_after_validation.has_group(
+            "wms_security.group_tariff_validate"
+        ))
+
+        with self.assertRaisesRegex(UserError, "Tarifs : validation"):
+            pallet.with_user(authorized_after_validation).write(
+                {"unit_price_kg": 71.0}
+            )
+        self.assertEqual(pallet.unit_price_kg, 70.0)
+
+    def _new_right_only_user(self, login, manager=False):
+        return self.env["res.users"].create(
+            {
+                "name": "Declared value right without Tariffs",
+                "login": login,
+                "group_ids": [(6, 0, [
+                    self.env.ref(
+                        "stock.group_stock_manager"
+                        if manager
+                        else "stock.group_stock_user"
+                    ).id,
+                    self.env.ref(
+                        "wms_security.group_declared_value_after_validation"
+                    ).id,
+                ])],
+            }
+        )
+
+    def test_new_right_alone_can_edit_invoiced_pallet_from_done_reception(self):
+        pallet = self._invoiced_pallet()
+        picking = self._validated_picking()
+        pallet.sudo().write({"picking_id": picking.id})
+        self.assertTrue(pallet.risk_coverage_invoiced)
+        self.assertEqual(pallet.picking_id.state, "done")
+        authorized = self._new_right_only_user(
+            "wms_post_validation_invoiced_done@example.com", manager=True
+        )
+
+        pallet.with_user(authorized).write({"unit_price_kg": 71.0})
+        self.assertEqual(pallet.unit_price_kg, 71.0)
+        pallet.with_user(authorized).write({"picking_id": False})
+        with self.assertRaisesRegex(UserError, "Tarifs : validation"):
+            pallet.with_user(authorized).write({"unit_price_kg": 72.0})
+
+    def test_invoiced_pallet_attach_to_done_reception_needs_both_rights(self):
+        pallet = self._invoiced_pallet()
+        picking = self._validated_picking()
+        authorized = self._new_right_only_user(
+            "wms_post_validation_attach_invoiced@example.com", manager=True
+        )
+        tariff = self._stock_user(
+            "wms_tariff_attach_invoiced@example.com", authorized=True, manager=True
+        )
+
+        with self.assertRaisesRegex(UserError, "Tarifs : validation"):
+            pallet.with_user(authorized).write({"picking_id": picking.id})
+        with self.assertRaisesRegex(UserError, "Valeur déclarée après validation"):
+            pallet.with_user(tariff).write({"picking_id": picking.id})
+
+        dg = self._stock_user(
+            "wms_dg_attach_invoiced@example.com", dg=True, manager=True
+        )
+        pallet.with_user(dg).write({"picking_id": picking.id})
+        self.assertEqual(pallet.picking_id, picking)
+
     def test_authorized_group_can_edit_after_invoicing(self):
         pallet = self._invoiced_pallet()
         authorized = self.env["res.users"].create(
@@ -1421,10 +1495,8 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
         self._validate_picking(picking)
         return pallet
 
-    def _stock_user(self, login, authorized=False, manager=False):
-        """Un magasinier, un responsable stock, ou l'un des deux habilité aux
-        tarifs. Le responsable stock est celui que l'ACL laisse supprimer une
-        palette (``wms_pallet/security/ir.access.csv``)."""
+    def _stock_user(self, login, authorized=False, manager=False, dg=False):
+        """Stock access with optional tariff right or DG role."""
         groups = [
             self.env.ref(
                 "stock.group_stock_manager"
@@ -1436,9 +1508,13 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
             groups.append(
                 self.env.ref("wms_security.group_tariff_validate").id
             )
+        if dg:
+            groups.append(self.env.ref("wms_3pl_billing.group_dg").id)
         return self.env["res.users"].create(
             {
-                "name": "Responsable Tarifs" if authorized else "Magasinier",
+                "name": (
+                    "Direction" if dg else "Responsable Tarifs" if authorized else "Magasinier"
+                ),
                 "login": login,
                 "group_ids": [(6, 0, groups)],
             }
@@ -1461,11 +1537,111 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
         self.assertIn("validée", str(caught.exception))
         self.assertNotIn("facturée", str(caught.exception))
 
+    def test_finance_without_dg_cannot_change_validated_pallet_value(self):
+        pallet = self._validated_pallet()
+        finance = self.env["res.users"].create({
+            "name": "Finance without DG",
+            "login": "wms_pallet_finance_no_dg@example.com",
+            "group_ids": [(6, 0, [
+                self.env.ref("stock.group_stock_user").id,
+                self.env.ref("wms_security.group_finance").id,
+            ])],
+        })
+        self.assertTrue(finance.has_group("wms_security.group_tariff_validate"))
+        self.assertFalse(finance.has_group(
+            "wms_security.group_declared_value_after_validation"
+        ))
+
+        for vals in (
+            {"declared_value": 1.0},
+            {"unit_price_kg": 71.0},
+            {"weight": 900.0},
+            {"valuation_mode": "declared_value"},
+            {"picking_id": False},
+        ):
+            with self.subTest(vals=vals):
+                with self.assertRaisesRegex(
+                    UserError, "Valeur déclarée après validation"
+                ):
+                    pallet.with_user(finance).write(vals)
+        self.assertEqual(pallet.unit_price_kg, 70.0)
+        self.assertEqual(pallet.picking_id.state, "done")
+
+    def test_dg_implies_right_and_can_correct_both_values(self):
+        pallet = self._validated_pallet()
+        picking = self._validated_picking()
+        dg = self._stock_user("wms_declared_dg@example.com", dg=True)
+        self.assertTrue(dg.has_group(
+            "wms_security.group_declared_value_after_validation"
+        ))
+
+        pallet.with_user(dg).write({"unit_price_kg": 71.0})
+        picking.with_user(dg).write({"wms_valeur_declaree": 750.0})
+
+        self.assertEqual(pallet.unit_price_kg, 71.0)
+        self.assertEqual(picking.wms_valeur_declaree, 750.0)
+
+    def test_nondg_can_rewrite_existing_pallet_sum_but_not_change_it(self):
+        pallet = self._validated_pallet()
+        picking = pallet.picking_id
+        finance = self._stock_user(
+            "wms_declared_same_sum@example.com", authorized=True
+        )
+        total = pallet.declared_value
+
+        picking.with_user(finance).write({"wms_valeur_declaree": total})
+        with self.assertRaises(UserError):
+            picking.with_user(finance).write({"wms_valeur_declaree": total + 1.0})
+
+        self.assertEqual(picking.wms_valeur_declaree, total)
+
+    def test_finance_cannot_create_or_delete_on_done_reception_but_dg_can(self):
+        picking = self._validated_picking()
+        pallet = self._validated_pallet()
+        finance = self.env["res.users"].create({
+            "name": "Finance stock manager without DG",
+            "login": "wms_declared_finance_manager@example.com",
+            "group_ids": [(6, 0, [
+                self.env.ref("stock.group_stock_manager").id,
+                self.env.ref("wms_security.group_finance").id,
+            ])],
+        })
+        vals = self._pallet_vals(
+            valuation_mode="declared_value", declared_value=99000.0
+        )
+        with self.assertRaisesRegex(UserError, "Valeur déclarée après validation"):
+            self.env["wms.pallet"].with_user(finance).with_context(
+                default_picking_id=picking.id
+            ).create(vals)
+        with self.assertRaisesRegex(UserError, "Valeur déclarée après validation"):
+            pallet.with_user(finance).unlink()
+
+        dg = self._stock_user(
+            "wms_declared_dg_manager@example.com", manager=True, dg=True
+        )
+        created = self._pallet_as(
+            dg, valuation_mode="declared_value", declared_value=99000.0,
+            picking_id=picking.id,
+        )
+        self.assertEqual(created.picking_id, picking)
+        created.with_user(dg).unlink()
+        self.assertFalse(created.exists())
+
+    def test_superuser_keeps_post_validation_exception(self):
+        pallet = self._validated_pallet()
+        picking = self._validated_picking()
+
+        pallet.sudo().write({"unit_price_kg": 72.0})
+        picking.sudo().write({"wms_valeur_declaree": 760.0})
+
+        self.assertEqual(pallet.unit_price_kg, 72.0)
+        self.assertEqual(picking.wms_valeur_declaree, 760.0)
+
     def test_authorized_group_can_edit_after_reception_validated(self):
         pallet = self._validated_pallet()
         authorized = self.env["res.users"].create(
             {
-                "name": "Responsable Tarifs (réception)",
+                "name": "Direction (réception)",
                 "login": "wms_authorized_reception_gate@example.com",
                 "group_ids": [
                     (
@@ -1474,7 +1650,7 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
                         [
                             self.env.ref("stock.group_stock_user").id,
                             self.env.ref(
-                                "wms_security.group_tariff_validate"
+                                "wms_3pl_billing.group_dg"
                             ).id,
                         ],
                     )
@@ -1594,7 +1770,7 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
         pallet = self._validated_pallet()
         authorized = self._stock_user(
             "wms_authorized_unlink_gate@example.com",
-            authorized=True,
+            dg=True,
             manager=True,
         )
         pallet.with_user(authorized).unlink()
@@ -1620,7 +1796,7 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
         pallet = self._validated_pallet()
         authorized = self.env["res.users"].create(
             {
-                "name": "Responsable Tarifs (trace)",
+                "name": "Direction (trace)",
                 "login": "wms_authorized_reception_trace@example.com",
                 "group_ids": [
                     (
@@ -1629,7 +1805,7 @@ class TestWmsPalletValuationRestrictedWrite(TestWmsPalletValuationBase):
                         [
                             self.env.ref("stock.group_stock_user").id,
                             self.env.ref(
-                                "wms_security.group_tariff_validate"
+                                "wms_3pl_billing.group_dg"
                             ).id,
                         ],
                     )

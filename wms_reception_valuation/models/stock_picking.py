@@ -281,7 +281,9 @@ class StockPicking(models.Model):
         if "wms_valeur_declaree" not in vals or self.env.su:
             return
         value = vals["wms_valeur_declaree"]
-        if not self.env.user.has_group("wms_security.group_tariff_validate"):
+        if not self.env.user.has_group(
+            "wms_security.group_declared_value_after_validation"
+        ):
             # Réécrire la somme de ses palettes ne change rien : permis.
             locked = self.filtered(
                 lambda picking: picking.state == "done"
@@ -295,7 +297,7 @@ class StockPicking(models.Model):
                     _(
                         "La réception %(picking)s est déjà validée : la valeur "
                         "déclarée ne peut plus être modifiée que par un profil "
-                        "habilité (Tarifs : validation).",
+                        "habilité (Valeur déclarée après validation).",
                         picking=", ".join(locked.mapped("name")),
                     )
                 )

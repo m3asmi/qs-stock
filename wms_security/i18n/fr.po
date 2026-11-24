@@ -16,6 +16,11 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 #. module: wms_security
+#: model:res.groups,name:wms_security.group_declared_value_after_validation
+msgid "Declared value after validation"
+msgstr "Valeur déclarée après validation"
+
+#. module: wms_security
 #: model:res.groups,name:wms_security.group_shipment_administrator
 #: model:res.groups.privilege,name:wms_security.privilege_shipment_administration
 msgid "Shipment administration"

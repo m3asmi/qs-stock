@@ -293,15 +293,15 @@ class WmsPallet(models.Model):
     # ── Bascule de mode et restriction d'écriture post-facturation ───────
 
     def _wms_valuation_gate_open(self):
-        """Le profil habilité (« Autorisation restreinte ») passe.
-
-        Les trois portes de l'écart 13 — écriture, création, suppression —
-        partagent cette exception : ce qu'un magasinier ne peut plus faire
-        seul après validation, un responsable Tarifs le peut, et sa
-        modification est tracée.
-        """
+        """Existing tariff exception for invoiced evidence without a done reception."""
         return self.env.su or self.env.user.has_group(
             "wms_security.group_tariff_validate"
+        )
+
+    def _wms_post_validation_gate_open(self):
+        """Right to correct a pallet tied to a validated reception."""
+        return self.env.su or self.env.user.has_group(
+            "wms_security.group_declared_value_after_validation"
         )
 
     def _wms_check_created_on_validated_reception(self, vals_list):
@@ -310,10 +310,13 @@ class WmsPallet(models.Model):
         borne vaut donc aussi à la création, sans quoi il suffit de créer la
         palette directement sur la réception close.
         """
-        if self._wms_valuation_gate_open():
+        if self._wms_post_validation_gate_open():
             return
+        default_picking_id = self.default_get(["picking_id"]).get("picking_id")
         picking_ids = {
-            vals["picking_id"] for vals in vals_list if vals.get("picking_id")
+            vals.get("picking_id", default_picking_id)
+            for vals in vals_list
+            if vals.get("picking_id", default_picking_id)
         }
         if not picking_ids:
             return
@@ -327,7 +330,7 @@ class WmsPallet(models.Model):
                 _(
                     "La réception %(picking)s est déjà validée : une palette "
                     "ne peut plus y être ajoutée que par un profil habilité "
-                    "(Tarifs : validation).",
+                    "(Valeur déclarée après validation).",
                     picking=", ".join(validated.mapped("name")),
                 )
             )
@@ -501,20 +504,6 @@ class WmsPallet(models.Model):
         touched = _VALUATION_EVIDENCE_FIELDS & vals.keys()
         if not touched:
             return
-        if self._wms_valuation_gate_open():
-            return
-        invoiced = self.filtered("risk_coverage_invoiced")
-        if invoiced:
-            raise UserError(
-                _(
-                    "La palette %(pallet)s a déjà été facturée au titre "
-                    "de la couverture du risque : %(fields)s ne "
-                    "peut plus être modifié que par un profil habilité "
-                    "(Tarifs : validation).",
-                    pallet=", ".join(invoiced.mapped("name")),
-                    fields=", ".join(sorted(touched)),
-                )
-            )
         # Écart 13 : le verrou précédent ne mordait qu'à la facturation, or
         # entre la validation de la réception d'origine et la facturation de
         # fin de mois il peut s'écouler jusqu'à un mois pendant lequel la
@@ -535,13 +524,32 @@ class WmsPallet(models.Model):
                 pallet.picking_id.state == "done" or target.state == "done"
             )
         )
-        if validated:
+        if validated and not self._wms_post_validation_gate_open():
             raise UserError(
                 _(
                     "La réception de la palette %(pallet)s est déjà "
                     "validée : %(fields)s ne peut plus être modifié "
-                    "que par un profil habilité (Tarifs : validation).",
+                    "que par un profil habilité (Valeur déclarée après validation).",
                     pallet=", ".join(validated.mapped("name")),
+                    fields=", ".join(sorted(touched)),
+                )
+            )
+        # La réception déjà validée porte son propre droit d'exception. Pour
+        # une palette sans réception validée AVANT l'écriture, la borne de
+        # facturation conserve le droit Tarifs, même si l'écriture la rattache
+        # simultanément à une réception validée.
+        invoiced = self.filtered(
+            lambda pallet: pallet.risk_coverage_invoiced
+            and pallet.picking_id.state != "done"
+        )
+        if invoiced and not self._wms_valuation_gate_open():
+            raise UserError(
+                _(
+                    "La palette %(pallet)s a déjà été facturée au titre "
+                    "de la couverture du risque : %(fields)s ne "
+                    "peut plus être modifié que par un profil habilité "
+                    "(Tarifs : validation).",
+                    pallet=", ".join(invoiced.mapped("name")),
                     fields=", ".join(sorted(touched)),
                 )
             )
@@ -637,7 +645,7 @@ class WmsPallet(models.Model):
         bornes de validation : la règle demande une autorisation restreinte, pas
         une immuabilité.
         """
-        if self._wms_valuation_gate_open():
+        if self._wms_post_validation_gate_open():
             return
         validated = self.filtered(
             lambda pallet: pallet.picking_id.state == "done"
@@ -647,7 +655,7 @@ class WmsPallet(models.Model):
                 _(
                     "La réception de la palette %(pallet)s est déjà "
                     "validée : la palette ne peut plus être supprimée que "
-                    "par un profil habilité (Tarifs : validation).",
+                    "par un profil habilité (Valeur déclarée après validation).",
                     pallet=", ".join(validated.mapped("name")),
                 )
             )

@@ -320,11 +320,30 @@ class TestWmsReceptionValuation(TransactionCase):
             picking.with_user(stranger).write({"wms_valeur_declaree": 1.0})
         self.assertIn("validée", str(caught.exception))
 
+    def test_finance_without_dg_cannot_change_validated_reception_value(self):
+        picking = self._validated_incoming()
+        finance = self.env["res.users"].create({
+            "name": "Finance without DG",
+            "login": "wms_reception_finance_no_dg@example.com",
+            "group_ids": [(6, 0, [
+                self.env.ref("stock.group_stock_user").id,
+                self.env.ref("wms_security.group_finance").id,
+            ])],
+        })
+        self.assertTrue(finance.has_group("wms_security.group_tariff_validate"))
+        self.assertFalse(finance.has_group(
+            "wms_security.group_declared_value_after_validation"
+        ))
+
+        with self.assertRaisesRegex(UserError, "Valeur déclarée après validation"):
+            picking.with_user(finance).write({"wms_valeur_declaree": 750.0})
+        self.assertEqual(picking.wms_valeur_declaree, 500.0)
+
     def test_authorized_group_can_write_after_validation(self):
         picking = self._validated_incoming()
         authorized = self.env["res.users"].create(
             {
-                "name": "Responsable Tarifs",
+                "name": "Droit valeur déclarée",
                 "login": "wms_reception_gate_authorized@example.com",
                 "group_ids": [
                     (
@@ -333,7 +352,7 @@ class TestWmsReceptionValuation(TransactionCase):
                         [
                             self.env.ref("stock.group_stock_user").id,
                             self.env.ref(
-                                "wms_security.group_tariff_validate"
+                                "wms_security.group_declared_value_after_validation"
                             ).id,
                         ],
                     )
@@ -363,7 +382,7 @@ class TestWmsReceptionValuation(TransactionCase):
         picking = self._validated_incoming()
         authorized = self.env["res.users"].create(
             {
-                "name": "Responsable Tarifs (trace)",
+                "name": "Droit valeur déclarée (trace)",
                 "login": "wms_reception_gate_trace@example.com",
                 "group_ids": [
                     (
@@ -372,7 +391,7 @@ class TestWmsReceptionValuation(TransactionCase):
                         [
                             self.env.ref("stock.group_stock_user").id,
                             self.env.ref(
-                                "wms_security.group_tariff_validate"
+                                "wms_security.group_declared_value_after_validation"
                             ).id,
                         ],
                     )

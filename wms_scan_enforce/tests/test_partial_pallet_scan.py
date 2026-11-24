@@ -608,6 +608,35 @@ class TestPartialPalletScan(OutboundRequestCase):
             ],
         )
 
+    def test_kept_screen_forgets_proposal_after_count_before_new_input(self):
+        """A new quantity on retained A cannot be used to count pallet B."""
+        self.picking_type_out.barcode_option_group_id.keep_screen_values = True
+        second = self._make_multi_lot_pallet(
+            self.product_multi, [(self.lot_a, 20), (self.lot_b, 20)], "PML2"
+        )
+        picking = self._outgoing_picking([(self.product_multi, 80)])
+        screen = self._scan_screen(picking)
+        self._scan_whole(screen, self.pallet_multi, leaves=False)
+        self.assertEqual(screen.package_id, self.pallet_multi.package_id)
+        self.assertFalse(screen.product_qty)
+        screen.product_qty = 40
+        screen.barcode = second.package_id.name
+        self.assertFalse(screen.process_barcode_package_id())
+        screen._barcode_scanned = second.package_id.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertEqual(screen.package_id, self.pallet_multi.package_id)
+        self.assertEqual(screen.product_qty, 40)
+        self.assertEqual(
+            sum(picking.move_line_ids.filtered(
+                lambda line: line.package_id == self.pallet_multi.package_id
+            ).mapped("qty_picked")),
+            40,
+        )
+        self.assertFalse(sum(picking.move_line_ids.filtered(
+            lambda line: line.package_id == second.package_id
+        ).mapped("qty_picked")))
+
     def test_a_pallet_already_partly_scanned_is_not_taken_whole_again(self):
         """Un lot de la palette déjà pris : la palette n'est plus entière, le
         lot pris n'est pas compté deux fois. Entière, son scan la compterait
@@ -1036,14 +1065,152 @@ class TestPartialPalletScan(OutboundRequestCase):
             self.assertFalse(form.product_qty)
 
     def test_a_typed_quantity_stays_when_the_pallet_changes(self):
-        """Une quantité tapée n'est pas une proposition : elle reste."""
-        picking, reserved, other = self._reserved_and_spare()
+        """Un autre scan ne remplace pas une quantité saisie et non comptée."""
+        other = self._make_owned_pallet(self.product_plain, 30, "P30B")
+        picking = self._outgoing_picking([(self.product_plain, 20)])
+        reserved = (
+            self.pallet_30
+            if picking.move_line_ids.package_id == self.pallet_30.package_id
+            else other
+        )
+        other = other if reserved == self.pallet_30 else self.pallet_30
+        screen = self._scan_screen(picking)
+        self._scan(screen, reserved)
+        screen.product_qty = 12
+        screen._barcode_scanned = other.package_id.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertEqual(screen.package_id, reserved.package_id)
+        self.assertEqual(screen.product_qty, 12)
+        self.assertFalse(sum(picking.move_line_ids.mapped("qty_picked")))
+        screen.action_clean_values()
+        self.assertFalse(screen.product_qty)
+        self._scan(screen, other)
+        self.assertFalse(screen.product_qty)
+
+    def test_clear_forgets_proposal_before_equal_typed_quantity(self):
+        """A quantity typed after Clear is not an old pallet's proposal."""
+        whole_product = self._make_product("Article entier 605", "WE-605")
+        whole = self._make_owned_pallet(whole_product, 12, "WE12")
+        picking = self._outgoing_picking([
+            (whole_product, 12), (self.product_plain, 20),
+        ])
+        spare = self._make_owned_pallet(self.product_plain, 30, "P30B")
+        part = self.pallet_30
+        self.assertEqual(
+            picking.move_line_ids.filtered(
+                lambda line: line.package_id == part.package_id
+            ).quantity,
+            20,
+        )
         screen = self._scan_screen(picking)
         with self._refused_confirmation():
-            self._scan(screen, reserved)
-            screen.product_qty = 12
-            self._scan(screen, other)
+            self._scan(screen, whole)
+        self.assertEqual(screen.product_qty, 12)
+        screen.action_clean_values()
+        self.assertFalse(screen.product_qty)
+        self._scan(screen, part)
+        self.assertFalse(screen.product_qty)
+        screen.product_qty = 12
+        screen.barcode = spare.package_id.name
+        self.assertFalse(screen.process_barcode_package_id())
+        screen._barcode_scanned = spare.package_id.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertEqual(screen.package_id, part.package_id)
+        self.assertEqual(screen.product_qty, 12)
+        self.assertFalse(sum(picking.move_line_ids.mapped("qty_picked")))
+
+    def test_package_trash_forgets_old_proposal_after_typed_quantity(self):
+        """Clearing A's package must not mark B's equal input as a proposal."""
+        whole_product = self._make_product("Article entier 605", "WE-605")
+        whole = self._make_owned_pallet(whole_product, 12, "WE12")
+        picking = self._outgoing_picking([
+            (whole_product, 12), (self.product_plain, 20),
+        ])
+        spare = self._make_owned_pallet(self.product_plain, 30, "P30B")
+        screen = self._scan_screen(picking)
+        with self._refused_confirmation():
+            self._scan(screen, whole)
+        self.assertEqual(screen.product_qty, 12)
+        screen.product_qty = 6
+        screen.action_clean_package()
+        self.assertFalse(screen.package_id)
+        self.assertEqual(screen.product_qty, 6)
+        self._scan(screen, self.pallet_30)
+        screen.product_qty = 12
+        screen.barcode = spare.package_id.name
+        self.assertFalse(screen.process_barcode_package_id())
+        self.assertEqual(screen.package_id, self.pallet_30.package_id)
+        self.assertEqual(screen.product_qty, 12)
+        self.assertFalse(sum(picking.move_line_ids.mapped("qty_picked")))
+
+    def test_new_whole_pallet_keeps_equal_fresh_proposal_after_trash(self):
+        """A fresh proposal of the same number belongs to the new pallet."""
+        first_product = self._make_product("Article entier A 605", "WEA-605")
+        next_product = self._make_product("Article entier B 605", "WEB-605")
+        first = self._make_owned_pallet(first_product, 12, "WEA12")
+        next_pallet = self._make_owned_pallet(next_product, 12, "WEB12")
+        picking = self._outgoing_picking([
+            (first_product, 12), (next_product, 12),
+        ])
+        screen = self._scan_screen(picking)
+        with self._refused_confirmation():
+            self._scan(screen, first)
             self.assertEqual(screen.product_qty, 12)
+            screen.product_qty = 6
+            screen.action_clean_package()
+            self._scan(screen, next_pallet)
+        self.assertEqual(screen.package_id, next_pallet.package_id)
+        self.assertEqual(screen.product_qty, 12)
+        self.assertEqual(screen.wms_proposed_qty, 12)
+        self.assertFalse(sum(picking.move_line_ids.mapped("qty_picked")))
+
+    def test_typed_multi_lot_quantity_and_lot_survive_another_scan(self):
+        """The unconfirmed lot and quantity belong to the scanned pallet."""
+        picking = self._outgoing_picking([(self.product_multi, 10)])
+        screen = self._scan_screen(picking)
+        self._scan(screen, self.pallet_multi)
+        screen.lot_id = self.lot_a
+        screen.product_qty = 6
+        screen._barcode_scanned = self.pallet_40.package_id.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertEqual(screen.package_id, self.pallet_multi.package_id)
+        self.assertEqual(screen.lot_id, self.lot_a)
+        self.assertEqual(screen.product_qty, 6)
+        self.assertFalse(sum(picking.move_line_ids.mapped("qty_picked")))
+
+    def test_duplicate_package_name_cannot_hide_another_pallet(self):
+        """A name shared by A and B cannot silently replace A's draft."""
+        other = self._make_owned_pallet(self.product_plain, 30, "P30B")
+        picking = self._outgoing_picking([(self.product_plain, 20)])
+        reserved = (
+            self.pallet_30
+            if picking.move_line_ids.package_id == self.pallet_30.package_id
+            else other
+        )
+        other = other if reserved == self.pallet_30 else self.pallet_30
+        screen = self._scan_screen(picking)
+        self._scan(screen, reserved)
+        screen.product_qty = 12
+        other.package_id.name = reserved.package_id.name
+        screen.barcode = reserved.package_id.name
+        self.assertFalse(screen.process_barcode_package_id())
+        self.assertIn("Confirm or clear", screen.message)
+        screen._barcode_scanned = reserved.package_id.name
+        screen._on_barcode_scanned()
+        screen.dummy_on_barcode_scanned()
+        self.assertEqual(screen.package_id, reserved.package_id)
+        self.assertEqual(screen.product_qty, 12)
+        self.assertIn("Clear", screen.message)
+        self.assertFalse(sum(picking.move_line_ids.mapped("qty_picked")))
+        self.assertNotEqual(reserved.barcode, reserved.package_id.name)
+        screen.barcode = reserved.barcode
+        self.assertTrue(screen.process_barcode_package_id(), screen.message)
+        self.assertEqual(screen.package_id, reserved.package_id)
+        self.assertEqual(screen.product_qty, 12)
+        self.assertFalse(sum(picking.move_line_ids.mapped("qty_picked")))
 
     def test_a_proposal_does_not_outlive_its_lot(self):
         """La palette du lot LOT-105 proposée, puis son lot vidé, ou un autre

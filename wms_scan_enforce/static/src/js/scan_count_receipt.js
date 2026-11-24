@@ -316,6 +316,11 @@ patch(StockBarcodesFormController.prototype, {
             clickParams.name
         ) && record.resModel === "wiz.stock.barcodes.read.picking" &&
             record.data.wms_scan_count_guard_enabled;
+        if (countAction && clickParams.name === "action_confirm") {
+            // Flush the field's pending input and onchange before taking the
+            // operator's quantity. The native save does this too, but later.
+            await record.isDirty();
+        }
         // The native form save can finish, then an older offline web_save can
         // overwrite the wizard before action_confirm. Keep the operator's
         // quantity from the click, before any save or reload changes the form.

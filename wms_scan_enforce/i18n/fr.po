@@ -754,6 +754,12 @@ msgstr "La palette %(pending)s est encore à l'écran, non enregistrée : touche
 #. module: wms_scan_enforce
 #. odoo-python
 #: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Confirm or clear the quantity entered for pallet %(pallet)s before scanning another pallet."
+msgstr "Confirmez ou effacez la quantité saisie pour la palette %(pallet)s avant de scanner une autre palette."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
 msgid "Article code %(product)s, printed on its cartons: on an exit, scan the pallet label instead."
 msgstr "Code de l'article %(product)s, imprimé sur ses cartons : en sortie, scannez plutôt l'étiquette de la palette."
 

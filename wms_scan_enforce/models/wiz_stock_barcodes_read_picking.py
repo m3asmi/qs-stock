@@ -512,25 +512,27 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             )
         return False
 
-    def _wms_unsupported_guided_photo_scan(self):
+    def _wms_unsupported_guided_photo_scan(self, package=None):
+        products = package.quant_ids.product_id if package else self.product_id
+        package = package or self.package_id
         if (
             self.option_group_id.barcode_guided_mode != "guided"
             or not self.picking_id
             or not self.picking_id._wms_exit_scan_required()
-            or not self.package_id
-            or not self.product_id
+            or not package
+            or not products
         ):
             return False
         reports = self.env["wms.pallet.issue.report"].sudo()
         for move in self.picking_id.move_ids.filtered(
-            lambda candidate: candidate.product_id == self.product_id
+            lambda candidate: candidate.product_id in products
         ):
             report, _decision, _has_issue = reports._wms_approved_for_scan(
-                self.picking_id, move, self.package_id
+                self.picking_id, move, package
             )
             if report:
                 return self._wms_photo_successor_limitation(
-                    self.picking_id, move, report, self.package_id
+                    self.picking_id, move, report, package
                 )
         return False
 
@@ -1155,6 +1157,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
 
     def action_clean_values(self):
         res = super().action_clean_values()
+        self._wms_propose(0.0)
         self.wms_scan_count_success = False
         self.wms_swap_reason = False
         self._wms_set_scan_evidence(dict.fromkeys(_SCAN_EVIDENCE_FIELDS, False))
@@ -1533,6 +1536,36 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if self.manual_entry:
             self.wms_scan_count_success = False
             self.wms_scan_count_receipt = False
+        if (
+            not self.manual_entry
+            and self.picking_type_code == "outgoing"
+            and self._wms_scan_screen_armed()
+            and self.package_id
+            and self.wms_scanned_package_id == self.package_id
+            and self.product_qty
+        ):
+            uom = self.product_uom_id or self.product_id.uom_id
+            proposed = self.wms_proposed_qty
+            entered = not proposed or (uom and uom.compare(self.product_qty, proposed))
+            if entered:
+                packages = (
+                    self._wms_pallet_barcode_package() or self._wms_read_packages()
+                )
+                # Names are not unique: a scan matching both A and B may
+                # resolve to B in OCA, even though A is among the matches.
+                if packages and packages != self.package_id:
+                    limitation = len(packages) == 1 and (
+                        self._wms_unsupported_guided_photo_scan(packages)
+                    )
+                    self._set_messagge_info(
+                        "more_match",
+                        limitation or _(
+                            "Confirm or clear the quantity entered for pallet "
+                            "%(pallet)s before scanning another pallet.",
+                            pallet=self.package_id.name,
+                        ),
+                    )
+                    return False
         if not self.env.context.get("wms_pallet_package_id"):
             package = self._wms_pallet_barcode_package()
             if package:
@@ -2417,14 +2450,14 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         pas. Sinon l'écran d'une palette non proposée gardait la quantité de la
         précédente, prête à être confirmée, et un autre lot tapé à la main
         celle du premier (relecture du 30 octobre 2026). Une quantité tapée
-        reste."""
+        reste, mais son ancien marqueur de proposition ne suit pas l'identité."""
         identity, proposal = before
-        if (
-            proposal is not None
-            and self._wms_proposal_identity() != identity
-            and self.product_qty == proposal
-        ):
+        if self._wms_proposal_identity() == identity:
+            return
+        if proposal is not None and self.product_qty == proposal:
             self._wms_propose(self._wms_proposed_qty())
+        elif self.product_qty != self.wms_proposed_qty:
+            self.wms_proposed_qty = 0.0
 
     def _wms_controlled_pallet_qty(self):
         """La quantité que la fiche de contrôle a constatée pour la palette,
@@ -2755,6 +2788,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # ``stock_barcodes`` remplace la destination par la palette scannée,
         # cadenas ou non : la destination verrouillée est remise.
         locked = self.keep_result_package and self.result_package_id
+        previous_identity = self._wms_proposal_identity()
         previous_package = self.package_id
         res = super().set_info_from_quants(quants)
         if locked and self.picking_type_code == "outgoing":
@@ -2779,6 +2813,8 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # Un motif donné pour une palette ne vaut pas pour la suivante.
         if self.package_id != previous_package:
             self.wms_swap_reason = False
+        if self._wms_proposal_identity() != previous_identity:
+            self.wms_proposed_qty = 0.0
         # La palette à plusieurs lots que la sortie prend entière : sa quantité
         # est proposée, aucun lot n'est à choisir (recette MKZ C.3). Celle d'un
         # lot, ou sans lot, l'est aussi (rejeu MKZ du 29 octobre 2026).
@@ -3069,8 +3105,15 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 trace = [(line.picking_id, line_note_values(line)) for line in marked]
                 check_forced(self.env, trace)
             post_forced_notes(self.env, trace)
-            return result
-        return super(WizStockBarcodesReadPicking, with_scan_mark_guard(self)).action_done()
+        else:
+            result = super(
+                WizStockBarcodesReadPicking, with_scan_mark_guard(self)
+            ).action_done()
+        if result:
+            # A kept screen can bypass action_clean_values after a count.
+            # Its visible quantity is OCA's to retain; only the old proposal ends.
+            self.wms_proposed_qty = 0.0
+        return result
 
     def _process_stock_move_line(self):
         return with_scan_mark_guard(self)._wms_process_stock_move_line()

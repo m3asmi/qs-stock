@@ -150,6 +150,43 @@ class TestGuidedExitFollowCard(OutboundRequestCase):
         )
         return report
 
+    def test_approved_successor_waits_for_previous_draft_quantity(self):
+        """A typed quantity on an approved successor survives the next scan."""
+        picking = self._delivery(((self.product_y, 10), (self.product_x, 10)))
+        planned = picking.move_line_ids.filtered(
+            lambda line: line.product_id == self.product_y
+        ).package_id[:1]
+        successor = self._make_pallet(
+            self.product_y, 20, self.alpha, name="Y-APPROVED-DRAFT"
+        ).package_id
+        successor.quant_ids.owner_id = self.alpha
+        self._approve_photo(picking, planned, successor)
+        self.assertFalse(picking.move_line_ids.filtered(
+            lambda line: line.package_id == successor
+        ))
+        next_package = picking.move_line_ids.filtered(
+            lambda line: line.product_id == self.product_x
+        ).package_id[:1]
+        screen = self._scan_screen(picking)
+        self._scan(screen, successor)
+        self.assertEqual(screen.package_id, successor, screen.message)
+        screen.product_qty = 6
+        before = (
+            screen.todo_line_id, screen.package_id, screen.product_id,
+            screen.lot_id, screen.product_qty, screen.wms_swap_reason,
+            screen.guided_product_id, screen.guided_lot_id,
+            screen.guided_location_id, screen.wms_scanned_package_id,
+        )
+        self._scan(screen, next_package)
+        self.assertEqual(before, (
+            screen.todo_line_id, screen.package_id, screen.product_id,
+            screen.lot_id, screen.product_qty, screen.wms_swap_reason,
+            screen.guided_product_id, screen.guided_lot_id,
+            screen.guided_location_id, screen.wms_scanned_package_id,
+        ))
+        self.assertFalse(self._picked(picking, successor))
+        self.assertFalse(self._picked(picking, next_package))
+
     def test_pallet_of_another_card_switches_to_that_card(self):
         picking = self._picking()
         screen = self._scan_screen(picking)

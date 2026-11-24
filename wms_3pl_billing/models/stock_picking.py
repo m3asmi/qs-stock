@@ -65,24 +65,9 @@ class StockPicking(models.Model):
     def _wms_owner_has_contract_on(self, day):
         """Use the billing bounds for this owner's active company contracts."""
         self.ensure_one()
-        # A receiving operator may not read contracts. The explicit owner and
-        # company domain prevents sudo from accepting another client's cover.
-        contracts = self.env["contract.contract"].sudo().with_context(
-            active_test=True
-        ).search([
-            ("partner_id", "=", self.owner_id.id),
-            ("company_id", "=", self.company_id.id),
-        ])
-        for contract in contracts:
-            storage_lines = contract._wms_billable_contract_lines(contract).filtered(
-                lambda line: line.qty_type in ("wms_storage", "wms_forfait")
-            )
-            if not storage_lines:
-                continue
-            start, end = contract._wms_billing_bounds(contract)
-            if (not start or start <= day) and (not end or day <= end):
-                return True
-        return False
+        return bool(self.env["contract.contract"]._wms_storage_coverage_windows(
+            [self.owner_id.id], self.company_id, day, day
+        ).get(self.owner_id.id))
 
     def _action_done(self):
         result = super()._action_done()

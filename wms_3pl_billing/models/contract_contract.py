@@ -1,9 +1,11 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 import logging
+from collections import Counter
 from datetime import timedelta
 
 from dateutil.relativedelta import relativedelta
+from markupsafe import Markup
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
@@ -257,6 +259,161 @@ class ContractContract(models.Model):
             if terminate_date and (not end or terminate_date < end):
                 end = terminate_date
         return start, end
+
+    @api.model
+    def _wms_storage_coverage_windows(self, owner_ids, company, period_start, period_end):
+        """Inclusive storage coverage by owner, using the reception's policy."""
+        if not owner_ids:
+            return {}
+        windows = {owner_id: [] for owner_id in owner_ids}
+        # Reception operators cannot read contracts. The explicit owner and
+        # company domain keeps this narrow under sudo, including cron runs.
+        contracts = self.sudo().with_context(active_test=True).search([
+            ("partner_id", "in", owner_ids),
+            ("company_id", "=", company.id),
+        ])
+        for contract in contracts:
+            storage_lines = contract._wms_billable_contract_lines(contract).filtered(
+                lambda line: line.qty_type in ("wms_storage", "wms_forfait")
+            )
+            if not storage_lines:
+                continue
+            start, end = contract._wms_billing_bounds(contract)
+            first = max(period_start, start) if start else period_start
+            last = min(period_end, end) if end else period_end
+            if first <= last:
+                windows[contract.partner_id.id].append((first, last))
+        return {owner_id: sorted(bounds) for owner_id, bounds in windows.items()}
+
+    @api.model
+    def _wms_first_uncovered_stock_day(self, first, last, coverage):
+        """First occupied day not inside any active storage contract window."""
+        day = first
+        for covered_first, covered_last in coverage:
+            if covered_last < day:
+                continue
+            if covered_first > day:
+                return day
+            day = max(day, covered_last + timedelta(days=1))
+            if day > last:
+                return False
+        return day if day <= last else False
+
+    @api.model
+    def _wms_uncovered_stock_owners(self, company, period_start, period_end):
+        """Owners with physical stock at any point of an uncovered business day.
+
+        Seed positions once from the canonical snapshot calculation at the
+        opening of the month, then replay only this month's done movements.
+        Pallet dates cannot express an unpacked position or a past absence
+        erased by a later return. This report never changes the pallet basis
+        used for invoices.
+        """
+        if not company.wms_3pl:
+            return []
+        Basis = self.env["wms.billing.stock.basis"].with_company(company)
+        period_dt_start, period_dt_end = Basis._wms_period_bounds(
+            period_start, period_end, company
+        )
+        Snapshot = self.env["wms.stock.snapshot"].sudo().with_company(
+            company
+        ).with_context(active_test=False)
+        positions = Snapshot._compute_qty_at_date(
+            period_start - timedelta(days=1), include_negative=True
+        )
+        internal_locations = self.env["stock.location"].sudo().with_context(
+            active_test=False
+        ).search([
+            ("company_id", "=", company.id),
+            ("usage", "=", "internal"),
+        ])
+        if not internal_locations:
+            return []
+        internal_ids = set(internal_locations.ids)
+        moves = self.env["stock.move.line"].sudo().with_company(company).search([
+            ("company_id", "=", company.id),
+            ("owner_id", "!=", False),
+            ("state", "=", "done"),
+            ("date", ">=", period_dt_start),
+            ("date", "<=", period_dt_end),
+            "|",
+            ("location_id", "in", internal_locations.ids),
+            ("location_dest_id", "in", internal_locations.ids),
+        ], order="date, id")
+        owner_ids = {key[0] for key in positions if key[0]} | set(moves.owner_id.ids)
+        coverage = self._wms_storage_coverage_windows(
+            list(owner_ids), company, period_start, period_end
+        )
+        product_ids = {key[2] for key in positions} | set(moves.product_id.ids)
+        uoms = {
+            product.id: product.uom_id
+            for product in self.env["product.product"].sudo().browse(product_ids)
+        }
+        positive_positions = Counter(
+            key[0] for key, qty in positions.items()
+            if key[0] and uoms[key[2]].compare(qty, 0.0) > 0
+        )
+        uncovered = {}
+
+        def present_owners():
+            return {owner_id for owner_id, count in positive_positions.items() if count}
+
+        def note_occupancy(owners, first, last):
+            for owner_id in owners - uncovered.keys():
+                day = self._wms_first_uncovered_stock_day(
+                    first, last, coverage.get(owner_id, [])
+                )
+                if day:
+                    uncovered[owner_id] = day
+
+        cursor = period_start
+        event_day = None
+        occupied_today = set()
+        for move in moves:
+            day = Basis._wms_business_date(move.date, company)
+            if day != event_day:
+                if event_day is not None:
+                    note_occupancy(occupied_today, event_day, event_day)
+                    cursor = event_day + timedelta(days=1)
+                if cursor < day:
+                    note_occupancy(present_owners(), cursor, day - timedelta(days=1))
+                event_day = day
+                occupied_today = present_owners()
+            owner_id = move.owner_id.id
+            product_id = move.product_id.id
+            lot_id = move.lot_id.id or False
+            qty = move.quantity_product_uom
+            uom = uoms[product_id]
+            for location, delta in (
+                (move.location_id, -qty),
+                (move.location_dest_id, qty),
+            ):
+                if location.id not in internal_ids:
+                    continue
+                key = (owner_id, location.id, product_id, lot_id)
+                before = positions.get(key, 0.0)
+                after = before + delta
+                was_positive = uom.compare(before, 0.0) > 0
+                is_positive = uom.compare(after, 0.0) > 0
+                positive_positions[owner_id] += is_positive - was_positive
+                positions[key] = after
+            if positive_positions[owner_id]:
+                occupied_today.add(owner_id)
+        if event_day is not None:
+            note_occupancy(occupied_today, event_day, event_day)
+            cursor = event_day + timedelta(days=1)
+        if cursor <= period_end:
+            note_occupancy(present_owners(), cursor, period_end)
+        owners = self.env["res.partner"].browse(uncovered).sorted("display_name")
+        return [
+            {
+                "owner": owner.display_name,
+                "company": company.display_name,
+                "month": period_start,
+                "first_day": uncovered[owner.id],
+            }
+            for owner in owners
+        ]
 
     def _wms_billing_window(self, period_start, period_end):
         """Les jours de la période que le contrat couvre, ou ``None``."""
@@ -790,8 +947,30 @@ class ContractContract(models.Model):
         else:
             domain.append(("company_id.wms_month_end_auto", "=", True))
         contracts = self.search(domain)
-        result = {"created_count": 0, "error_count": 0, "notified": 0, "failures": []}
-        for company, company_contracts in contracts.grouped("company_id").items():
+        result = {
+            "created_count": 0,
+            "error_count": 0,
+            "notified": 0,
+            "failures": [],
+            "uncovered_stock_count": 0,
+            "uncovered_stock": [],
+            "uncovered_stock_report_failures": [],
+        }
+        # A company with stock but no eligible billing contract still needs
+        # the read-only month-end warning. Keep the invoice candidate query.
+        if companies is None:
+            report_domain = [
+                ("wms_3pl", "=", True),
+                ("wms_month_end_auto", "=", True),
+            ]
+            if not self.env.su:
+                report_domain.append(("id", "in", self.env.companies.ids))
+            report_companies = self.env["res.company"].search(report_domain)
+        else:
+            report_companies = companies.filtered("wms_3pl")
+        by_company = contracts.grouped("company_id")
+        for company in contracts.company_id | report_companies:
+            company_contracts = by_company.get(company, self.browse())
             company_result = self.with_company(
                 company
             )._wms_billing_month_end_company(company_contracts.with_company(company))
@@ -853,14 +1032,40 @@ class ContractContract(models.Model):
                     ),
                 ),
             )
+        if result["uncovered_stock"]:
+            message = "%s %s" % (
+                message,
+                _(
+                    "Stock without a covering contract: %(rows)s",
+                    rows="; ".join(
+                        _("%(owner)s (%(company)s, %(month)s, from %(day)s)",
+                          owner=row["owner"],
+                          company=row["company"],
+                          month=format_date(self.env, row["month"], date_format="MMMM y"),
+                          day=format_date(self.env, row["first_day"]))
+                        for row in result["uncovered_stock"]
+                    ),
+                ),
+            )
+        if result["uncovered_stock_report_failures"]:
+            message = "%s %s" % (
+                message,
+                _(
+                    "The stock contract coverage check failed for: %(companies)s. "
+                    "Review the server log before closing this month.",
+                    companies=", ".join(result["uncovered_stock_report_failures"]),
+                ),
+            )
         return {
             "type": "ir.actions.client",
             "tag": "display_notification",
             "params": {
                 "title": _("Month-end billing"),
                 "message": message,
-                "type": "warning" if errors else "success",
-                "sticky": bool(errors),
+                "type": "warning" if errors or result["uncovered_stock_count"]
+                or result["uncovered_stock_report_failures"] else "success",
+                "sticky": bool(errors or result["uncovered_stock_count"]
+                               or result["uncovered_stock_report_failures"]),
             },
         }
 
@@ -891,6 +1096,19 @@ class ContractContract(models.Model):
         failures = []
         created_moves = self.env["account.move"]
         caught_up_months = set()
+        uncovered_stock_report_failures = []
+        try:
+            with self.env.cr.savepoint():
+                uncovered_stock = self._wms_uncovered_stock_owners(
+                    self.env.company, period_start, period_end
+                )
+        except Exception:  # noqa: BLE001 — reporting cannot cancel billing
+            uncovered_stock = []
+            uncovered_stock_report_failures = [self.env.company.display_name]
+            _logger.exception(
+                "wms_billing_month_end: stock-without-contract report failed for %s",
+                self.env.company.name,
+            )
 
         for contract in contracts:
             for month_start, month_end in contract._wms_month_end_periods(period_start):
@@ -949,6 +1167,8 @@ class ContractContract(models.Model):
                 error_count=error_count,
                 caught_up_months=sorted(caught_up_months),
                 failures=failures,
+                uncovered_stock=uncovered_stock,
+                uncovered_stock_report_failed=bool(uncovered_stock_report_failures),
             )
         except Exception:  # noqa: BLE001 — prévenir ne doit jamais défaire
             notified = 0
@@ -962,6 +1182,9 @@ class ContractContract(models.Model):
             "error_count": error_count,
             "notified": notified,
             "failures": failures,
+            "uncovered_stock_count": len(uncovered_stock),
+            "uncovered_stock": uncovered_stock,
+            "uncovered_stock_report_failures": uncovered_stock_report_failures,
         }
 
     @api.model
@@ -1390,6 +1613,8 @@ class ContractContract(models.Model):
         error_count=0,
         caught_up_months=None,
         failures=None,
+        uncovered_stock=None,
+        uncovered_stock_report_failed=False,
     ):
         """Prévenir le responsable logistique de l'issue du mois.
 
@@ -1409,7 +1634,12 @@ class ContractContract(models.Model):
 
         :return: nombre de courriels mis en file (0 ou 1)
         """
-        if not moves and not error_count:
+        if (
+            not moves
+            and not error_count
+            and not uncovered_stock
+            and not uncovered_stock_report_failed
+        ):
             return 0
         template = self.env.ref(
             "wms_3pl_billing.mail_template_month_end_review",
@@ -1442,7 +1672,7 @@ class ContractContract(models.Model):
             )
             return 0
         lang = self.env.company.partner_id.lang
-        template.with_context(
+        rendered = template.with_context(
             # Les dates s'écrivent dans la langue de la société, comme les mois
             # rattrapés, jamais en ISO.
             wms_period_start=format_date(self.env, period_start, lang_code=lang),
@@ -1455,11 +1685,45 @@ class ContractContract(models.Model):
                 format_date(self.env, month, lang_code=lang, date_format="MMMM y")
                 for month in caught_up_months or []
             ),
-        ).send_mail(
+        )
+        email_values = {
+            "recipient_ids": [(4, partner.id) for partner in recipients]
+        }
+        if uncovered_stock or uncovered_stock_report_failed:
+            # Render first, then append. The template is noupdate and can be
+            # customised by the administrator; replacing its XML on upgrade
+            # would discard that work. Use the same per-record language as
+            # send_mail_batch; Markup escapes every owner name.
+            effective_template, _res_ids = next(iter(
+                rendered._classify_per_lang([self.env.company.id]).values()
+            ))
+            body = effective_template._render_field("body_html", [self.env.company.id])[
+                self.env.company.id
+            ]
+            self = self.with_context(lang=effective_template.env.lang or lang)
+            body_html = Markup(body or "")
+            if uncovered_stock:
+                rows_html = Markup("").join(
+                    Markup("<li>%s — %s</li>") % (
+                        row["owner"],
+                        format_date(
+                            self.env, row["first_day"], lang_code=self.env.lang
+                        ),
+                    )
+                    for row in uncovered_stock
+                )
+                body_html += Markup("<p><strong>%s</strong></p><ul>%s</ul>") % (
+                    _("Stock without a covering contract"), rows_html
+                )
+            if uncovered_stock_report_failed:
+                body_html += Markup("<p><strong>%s</strong></p>") % _(
+                    "The stock contract coverage check failed. Review the "
+                    "server log before closing this month."
+                )
+            email_values["body_html"] = body_html
+        rendered.send_mail(
             self.env.company.id,
-            email_values={
-                "recipient_ids": [(4, partner.id) for partner in recipients]
-            },
+            email_values=email_values,
         )
         return 1
 

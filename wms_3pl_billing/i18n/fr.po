@@ -1800,6 +1800,36 @@ msgid "Technical error; the server log gives the detail."
 msgstr "Erreur technique ; le journal du serveur en donne le détail."
 
 #. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Stock without a covering contract"
+msgstr "Stock sans contrat couvrant la période"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Stock without a covering contract: %(rows)s"
+msgstr "Stock sans contrat couvrant la période : %(rows)s"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "%(owner)s (%(company)s, %(month)s, from %(day)s)"
+msgstr "%(owner)s (%(company)s, %(month)s, depuis le %(day)s)"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "The stock contract coverage check failed for: %(companies)s. Review the server log before closing this month."
+msgstr "Le contrôle de couverture contractuelle du stock a échoué pour : %(companies)s. Consultez le journal du serveur avant de clore ce mois."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "The stock contract coverage check failed. Review the server log before closing this month."
+msgstr "Le contrôle de couverture contractuelle du stock a échoué. Consultez le journal du serveur avant de clore ce mois."
+
+#. module: wms_3pl_billing
 #: model:ir.model.fields,field_description:wms_3pl_billing.field_res_company__wms_insurance_rate
 msgid "Insurance Rate (contracts)"
 msgstr "Taux de couverture du risque (contrats)"

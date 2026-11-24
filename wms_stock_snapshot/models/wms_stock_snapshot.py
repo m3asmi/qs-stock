@@ -453,7 +453,7 @@ class WmsStockSnapshot(models.Model):
         return fields.Date.context_today(self.with_context(tz=tz))
 
     @api.model
-    def _compute_qty_at_date(self, snapshot_date, owner_id=None):
+    def _compute_qty_at_date(self, snapshot_date, owner_id=None, include_negative=False):
         """Return aggregated quantities from done move lines up to snapshot_date.
 
         Uses stock.move.line (state='done', date <= snapshot_date) to compute
@@ -461,6 +461,9 @@ class WmsStockSnapshot(models.Model):
         Incoming to internal location: +qty. Outgoing from internal location: -qty.
 
         Returns a dict keyed by (owner_id, location_id, product_id, lot_id) → qty.
+        By default only positive positions enter a snapshot. ``include_negative``
+        retains signed nonzero positions for historical movement replay; it
+        does not change the stored snapshot or its other callers.
         """
         snapshot_date = fields.Date.to_date(snapshot_date)
         dt_end = self._wms_snapshot_cutoff(snapshot_date)
@@ -513,7 +516,8 @@ class WmsStockSnapshot(models.Model):
         result = {}
         for key, qty in qty_map.items():
             uom = uoms[key[2]]
-            if uom.compare(qty, 0.0) > 0:
+            comparison = uom.compare(qty, 0.0)
+            if comparison > 0 or (include_negative and comparison < 0):
                 result[key] = uom.round(qty)
         return result
 

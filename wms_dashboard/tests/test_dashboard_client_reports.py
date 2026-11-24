@@ -197,6 +197,25 @@ class TestDashboardExpiryAlertSeparation(TestDashboardClientReportsBase):
         far_ids = (expired | near_expiry).mapped("lot_id").ids
         self.assertNotIn(self.lot_far.id, far_ids)
 
+    def test_expiry_alert_stops_before_the_threshold_day(self):
+        self.env["ir.config_parameter"].sudo().set_str(
+            "wms_stock_snapshot.dlc_alert_days", "7"
+        )
+        today = self.env["wms.stock.snapshot"]._wms_snapshot_today()
+        lines = self.env["wms.pallet.lot"].search(
+            [("lot_id", "in", (self.lot_near | self.lot_far).ids)]
+        )
+        for line in lines:
+            line.expiry_date = today + timedelta(
+                days=6 if line.lot_id == self.lot_near else 7
+            )
+
+        report = self.env["report.wms_dashboard.report_wms_dashboard_expiry_alert"]
+        expired, near_expiry = report._get_alert_lines(self.owner_a.id)
+        self.assertIn(self.lot_expired, expired.lot_id)
+        self.assertIn(self.lot_near, near_expiry.lot_id)
+        self.assertNotIn(self.lot_far, (expired | near_expiry).lot_id)
+
 
 class TestDashboardExpiryAlertMatchesCron(TestDashboardClientReportsBase):
     """The report and the DLC cron of wms_stock_snapshot list the same lots."""

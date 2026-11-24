@@ -92,6 +92,25 @@ class TestDlcAlertSingle(SnapshotFixtureMixin, TransactionCase):
         self.Snapshot.action_run_dlc_alert()
         self.assertTrue(self._open_activities(later))
 
+    def test_dlc_alert_lines_stop_before_the_threshold_day(self):
+        """J+N is excluded, while J+N-1 and expired DLCs are included."""
+        self._set_days("7")
+        today = self.Snapshot._wms_snapshot_today()
+        before = self._wms_dlc_lot(self.product_dlc, "LOT-SEUIL-J6", 1)
+        at_horizon = self._wms_dlc_lot(self.product_dlc, "LOT-SEUIL-J7", 1)
+        expired = self._wms_dlc_lot(self.product_dlc, "LOT-SEUIL-EXPIRE", 1)
+        for lot, expiry in (
+            (before, today + timedelta(days=6)),
+            (at_horizon, today + timedelta(days=7)),
+            (expired, today - timedelta(days=1)),
+        ):
+            self.env["wms.pallet.lot"].search([("lot_id", "=", lot.id)]).expiry_date = expiry
+
+        lines = self.Snapshot._dlc_alert_lines(
+            [("lot_id", "in", (before | at_horizon | expired).ids)]
+        )
+        self.assertEqual(set(lines.lot_id.ids), {before.id, expired.id})
+
     def test_the_inventory_settings_show_the_threshold(self):
         arch = etree.fromstring(
             self.env["res.config.settings"].get_view(view_type="form")["arch"]

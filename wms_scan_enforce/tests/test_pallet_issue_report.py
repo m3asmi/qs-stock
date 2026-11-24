@@ -2412,6 +2412,11 @@ class TestPalletIssueReport(OutboundRequestCase):
         ).package_id
         for package in original | other:
             package.quant_ids.owner_id = self.alpha
+        # L'original reste strictement plus ancien après l'ajout de stock.
+        # Sans dates distinctes, Odoo arrondit les deux entrées à la seconde
+        # et le choix du reliquat dépend de l'instant de création du test.
+        original.quant_ids.in_date = "2020-01-01 00:00:00"
+        other.quant_ids.in_date = "2020-02-01 00:00:00"
         picking = self.env["stock.picking"].create({
             "picking_type_id": self.picking_type_out.id,
             "location_id": self.stock.id,
@@ -2465,6 +2470,250 @@ class TestPalletIssueReport(OutboundRequestCase):
         ).mapped("qty_picked")), 20)
         child.button_validate()
         self.assertEqual(child.state, "done")
+
+    def _direct_reported_root_fully_picked(self):
+        picking, reserved, _free = self._exit(qty=40)
+        original, other = reserved.sorted("name")
+        picking.wms_picking_strategy = "fifo"
+        original.quant_ids.in_date = "2020-01-01 00:00:00"
+        other.quant_ids.in_date = "2020-02-01 00:00:00"
+        self.env["stock.quant"]._update_available_quantity(
+            self.product, original.quant_ids.location_id, 10,
+            package_id=original, owner_id=self.alpha,
+        )
+        self._report_wizard(picking, original).action_confirm()
+        report = self.env["wms.pallet.issue.report"].search([
+            ("picking_id", "=", picking.id),
+        ])
+        report.with_user(self.coordinator).action_wms_allow_original(
+            "Palette d'origine utilisable"
+        )
+        screen = self._scan_screen(picking, original, self.picker)
+        screen.product_qty = 30
+        self.assertTrue(screen.action_confirm(), screen.message)
+        self.assertEqual(sum(picking.move_line_ids.filtered(
+            lambda line: line.package_id == original
+        ).mapped("qty_picked")), 30)
+        return picking, original, other
+
+    def test_direct_child_keeps_other_planned_when_reported_root_fully_picked(self):
+        picking, original, other = self._direct_reported_root_fully_picked()
+        picking.button_validate()
+        child = picking.backorder_ids
+        self.assertEqual(len(child), 1)
+        self.assertEqual(sum(child.move_line_ids.filtered(
+            lambda line: line.package_id == original
+        ).mapped("quantity_product_uom")), 0)
+        self.assertEqual(sum(child.move_line_ids.filtered(
+            lambda line: line.package_id == other
+        ).mapped("quantity_product_uom")), 10)
+
+    def test_direct_fully_picked_root_does_not_force_native_backorder(self):
+        picking, _original, _other = self._direct_reported_root_fully_picked()
+        picking.picking_type_id.create_backorder = "never"
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        self.assertFalse(picking.backorder_ids)
+
+    def test_direct_skipped_reported_move_ignores_other_moves_backorder(self):
+        picking, _original, _other = self._direct_reported_root_fully_picked()
+        extra_product = self._make_product(
+            "Article avec reliquat distinct", "PIR-MIXED-BO"
+        )
+        extra_pallet = self._make_pallet(
+            extra_product, 10, owner=self.alpha,
+            expiry_date=date(2027, 5, 1), name="MIXED-BO",
+        ).package_id
+        extra_pallet.quant_ids.owner_id = self.alpha
+        extra_move = self.env["stock.move"].create({
+            "picking_id": picking.id,
+            "product_id": extra_product.id,
+            "product_uom_qty": 20,
+            "uom_id": extra_product.uom_id.id,
+            "location_id": self.stock.id,
+            "location_dest_id": self.customer_loc.id,
+        })
+        extra_move._action_confirm()
+        extra_move._action_assign()
+        self.assertEqual(extra_move.move_line_ids.package_id, extra_pallet)
+        with_scan_mark_guard(extra_move.move_line_ids.with_user(self.picker)).write({
+            "qty_picked": 10,
+            "barcode_scanned": True,
+        })
+        reported_move = picking.move_ids - extra_move
+        reported_move.sudo().barcode_backorder_action = "skip_backorder"
+        picking.button_validate()
+        self.assertEqual(picking.state, "done")
+        child = picking.backorder_ids
+        self.assertEqual(len(child), 1)
+        self.assertEqual(child.move_ids.product_id, extra_product)
+        self.assertEqual(child.move_ids.product_uom_qty, 10)
+
+    def test_direct_child_tops_up_when_other_planned_stock_shrinks(self):
+        picking, reserved, _free = self._exit(qty=40)
+        original, other = reserved[0], reserved[1]
+        picking.wms_picking_strategy = "fifo"
+        original.quant_ids.in_date = "2020-01-01 00:00:00"
+        other.quant_ids.in_date = "2020-02-01 00:00:00"
+        self.env["stock.quant"]._update_available_quantity(
+            self.product, original.quant_ids.location_id, 10,
+            package_id=original, owner_id=self.alpha,
+        )
+        self._report_wizard(picking, original).action_confirm()
+        report = self.env["wms.pallet.issue.report"].search([
+            ("picking_id", "=", picking.id),
+        ])
+        report.with_user(self.coordinator).action_wms_allow_original(
+            "Palette d'origine utilisable"
+        )
+        self.assertEqual(sum(self._scan(
+            picking, original, self.picker
+        ).mapped("qty_picked")), 10)
+        # La réservation planifiée existe encore, mais son quant physique
+        # ne couvre plus cette réservation au moment de créer le reliquat.
+        self.env["stock.quant"]._update_available_quantity(
+            self.product, other.quant_ids.location_id, -29,
+            package_id=other, owner_id=self.alpha,
+        )
+        picking.button_validate()
+        child = picking.backorder_ids
+        self.assertEqual(len(child), 1)
+        self.assertEqual(sum(child.move_line_ids.filtered(
+            lambda line: line.package_id == original
+        ).mapped("quantity_product_uom")), 29)
+        self.assertEqual(sum(child.move_line_ids.filtered(
+            lambda line: line.package_id == other
+        ).mapped("quantity_product_uom")), 1)
+
+    def test_direct_child_keeps_unowned_planned_package_when_allowed(self):
+        product = self._make_product("Article reliquat sans owner", "PIR-UNOWNED")
+        original = self._make_pallet(
+            product, 30, owner=self.alpha,
+            expiry_date=date(2027, 1, 1), name="UNOWNED-A",
+        ).package_id
+        original.quant_ids.owner_id = self.alpha
+        other = self.env["stock.package"].create({"name": "PACK-PIR-UNOWNED-C"})
+        self.env["stock.quant"].create({
+            "product_id": product.id,
+            "location_id": self.shelf.id,
+            "quantity": 10,
+            "package_id": other.id,
+        })
+        original.quant_ids.in_date = "2020-01-01 00:00:00"
+        other.quant_ids.in_date = "2020-02-01 00:00:00"
+        self.picking_type_out.owner_restriction = "partner_or_unassigned"
+        picking = self.env["stock.picking"].create({
+            "picking_type_id": self.picking_type_out.id,
+            "location_id": self.stock.id,
+            "location_dest_id": self.customer_loc.id,
+            "partner_id": self.alpha.id,
+            "owner_id": self.alpha.id,
+            "user_id": self.picker.id,
+            "wms_picking_strategy": "fifo",
+            "move_ids": [Command.create({
+                "product_id": product.id,
+                "product_uom_qty": 40,
+                "uom_id": product.uom_id.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+            })],
+        })
+        picking.action_confirm()
+        picking.action_assign()
+        self.assertEqual(picking.move_line_ids.package_id, original | other)
+        self.assertFalse(picking.move_line_ids.filtered(
+            lambda line: line.package_id == other
+        ).owner_id)
+        self.env["stock.quant"]._update_available_quantity(
+            product, original.quant_ids.location_id, 10,
+            package_id=original, owner_id=self.alpha,
+        )
+        self._report_wizard(picking, original).action_confirm()
+        report = self.env["wms.pallet.issue.report"].search([
+            ("picking_id", "=", picking.id),
+        ])
+        report.with_user(self.coordinator).action_wms_allow_original(
+            "Palette d'origine utilisable"
+        )
+        self.assertEqual(sum(self._scan(
+            picking, original, self.picker
+        ).mapped("qty_picked")), 10)
+        picking.button_validate()
+        child = picking.backorder_ids
+        self.assertEqual(len(child), 1)
+        self.assertEqual(sum(child.move_line_ids.filtered(
+            lambda line: line.package_id == original
+        ).mapped("quantity_product_uom")), 20)
+        self.assertEqual(sum(child.move_line_ids.filtered(
+            lambda line: line.package_id == other
+        ).mapped("quantity_product_uom")), 10)
+
+    def test_direct_child_keeps_unpicked_remainder_of_other_planned_pallet(self):
+        product = self._make_product("Article reliquat prélevé", "PIR-PART")
+        original = self._make_pallet(
+            product, 30, owner=self.alpha,
+            expiry_date=date(2027, 1, 1), name="PART-A",
+        ).package_id
+        other = self._make_pallet(
+            product, 10, owner=self.alpha,
+            expiry_date=date(2027, 1, 2), name="PART-C",
+        ).package_id
+        for package in original | other:
+            package.quant_ids.owner_id = self.alpha
+        original.quant_ids.in_date = "2020-01-01 00:00:00"
+        other.quant_ids.in_date = "2020-02-01 00:00:00"
+        picking = self.env["stock.picking"].create({
+            "picking_type_id": self.picking_type_out.id,
+            "location_id": self.stock.id,
+            "location_dest_id": self.customer_loc.id,
+            "partner_id": self.alpha.id,
+            "owner_id": self.alpha.id,
+            "user_id": self.picker.id,
+            "wms_picking_strategy": "fifo",
+            "move_ids": [Command.create({
+                "product_id": product.id,
+                "product_uom_qty": 40,
+                "uom_id": product.uom_id.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+            })],
+        })
+        picking.action_confirm()
+        picking.action_assign()
+        self.assertEqual(picking.move_line_ids.package_id, original | other)
+        other_line = picking.move_line_ids.filtered(
+            lambda line: line.package_id == other
+        )
+        with_scan_mark_guard(other_line.with_user(self.picker)).write({
+            "qty_picked": 4, "barcode_scanned": True,
+            "result_package_id": False,
+        })
+        self.assertEqual(sum(picking.move_line_ids.filtered(
+            lambda line: line.package_id == other
+        ).mapped("qty_picked")), 4)
+        self.env["stock.quant"]._update_available_quantity(
+            product, original.quant_ids.location_id, 10,
+            package_id=original, owner_id=self.alpha,
+        )
+        self._report_wizard(picking, original).action_confirm()
+        report = self.env["wms.pallet.issue.report"].search([
+            ("picking_id", "=", picking.id),
+        ])
+        report.with_user(self.coordinator).action_wms_allow_original(
+            "Palette d'origine utilisable"
+        )
+        self.assertEqual(sum(self._scan(
+            picking, original, self.picker
+        ).mapped("qty_picked")), 10)
+        picking.button_validate()
+        child = picking.backorder_ids
+        self.assertEqual(len(child), 1)
+        self.assertEqual(sum(child.move_line_ids.filtered(
+            lambda line: line.package_id == original
+        ).mapped("quantity_product_uom")), 20)
+        self.assertEqual(sum(child.move_line_ids.filtered(
+            lambda line: line.package_id == other
+        ).mapped("quantity_product_uom")), 6)
 
     def test_earlier_replacement_does_not_reopen_shipped_original_shortage(self):
         product = self._make_product("Article décisions successives", "PIR-OLD")

@@ -34,6 +34,17 @@ class TestReceptionContractAlert(TransactionCase):
         cls.warehouse = cls.env["stock.warehouse"].search(
             [("company_id", "=", cls.company.id)], limit=1
         )
+        cls.own_receipt_type = cls.warehouse.in_type_id
+        if "owner_restriction" in cls.own_receipt_type._fields:
+            # The warehouse receipt type belongs to clients when owner
+            # accounting is installed. Own stock needs its own operation type.
+            cls.own_receipt_type = cls.own_receipt_type.copy(
+                {
+                    "name": "Contract alert own stock receipt",
+                    "sequence_code": "OWNALERT",
+                    "owner_restriction": "standard_behavior",
+                }
+            )
         cls.today = fields.Date.context_today(cls.env["stock.picking"])
         cls.recipient = new_test_user(
             cls.env,
@@ -87,6 +98,8 @@ class TestReceptionContractAlert(TransactionCase):
         picking_type = self.env["stock.picking.type"].search(
             [("warehouse_id", "=", warehouse.id), ("code", "=", code)], limit=1
         )
+        if code == "incoming" and not owner and company == self.company:
+            picking_type = self.own_receipt_type
         source = (
             self.env.ref("stock.stock_location_suppliers")
             if code == "incoming" else warehouse.lot_stock_id
@@ -122,6 +135,11 @@ class TestReceptionContractAlert(TransactionCase):
         )
         picking.action_confirm()
         move.quantity = 1
+        if code == "incoming" and owner:
+            # Client ownership must exist on the physical line before
+            # _action_done: owner accounting checks before stock copies the
+            # picking header owner to its move lines.
+            move.move_line_ids.write({"owner_id": owner.id})
         move.picked = True
         picking.with_user(validating_user or self.env.user)._action_done()
         self.assertEqual(picking.state, "done")

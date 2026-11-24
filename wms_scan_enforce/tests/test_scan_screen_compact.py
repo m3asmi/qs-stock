@@ -57,13 +57,18 @@ class TestScanScreenCompact(TransactionCase):
     def _options(self, node):
         return ast.literal_eval(node.get("options") or "{}")
 
-    def test_photo_frame_only_when_the_product_has_an_image(self):
-        """Un article sans image n'affiche plus de cadre vide."""
+    def test_photo_or_native_placeholder_only_after_product_selection(self):
+        """Le widget image montre la photo ou son repère natif, jamais à vide."""
         photo = self._one(self.arch, "//field[@name='wms_product_image']")
+        self.assertEqual(photo.get("widget"), "image")
         invisible = photo.get("invisible")
         self.assertTrue(
+            safe_eval(invisible, {"product_id": False, "wms_product_image": False}),
+            "Avant le scan d'un article, aucun repère photo ne doit occuper l'écran",
+        )
+        self.assertFalse(
             safe_eval(invisible, {"product_id": 1, "wms_product_image": False}),
-            "Un article scanné sans image ne doit afficher aucun cadre photo",
+            "Sans image, le widget doit afficher le repère natif d'Odoo",
         )
         self.assertFalse(
             safe_eval(invisible, {"product_id": 1, "wms_product_image": "1.2 Kb"}),

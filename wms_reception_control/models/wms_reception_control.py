@@ -3,8 +3,10 @@
 
 from datetime import date
 
+from markupsafe import Markup
+
 from odoo import _, api, fields, models
-from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.exceptions import AccessError, LockError, UserError, ValidationError
 
 from .reception_control_interface import (
     SERVER_GUARD,
@@ -212,6 +214,7 @@ class WmsReceptionControl(models.Model):
         inverse_name="control_id",
         string="Control Lines",
     )
+    _WMS_OVERSIZE_RECIPIENTS_PARAM = "wms_reception_control.oversize_recipient_ids"
     state = fields.Selection(
         selection=[
             ("to_check", "À contrôler"),
@@ -682,6 +685,121 @@ class WmsReceptionControl(models.Model):
         if PICKING_MIRROR_FIELDS.keys() & vals.keys():
             self._wms_mirror_to_picking()
         return result
+
+    @api.model
+    def _wms_oversize_internal_partners(self, partners):
+        """Reject portal and shared contacts, including ones hidden by rules."""
+        internal = partners.sudo().with_context(active_test=True).filtered(
+            lambda partner: partner.user_ids
+            and not any(user.share for user in partner.user_ids)
+        )
+        return partners.browse(internal.ids)
+
+    @api.model
+    def _wms_oversize_configured_recipients(self):
+        """Keep active internal contacts even before they have an email."""
+        raw = self.env["ir.config_parameter"].sudo().get_str(
+            self._WMS_OVERSIZE_RECIPIENTS_PARAM, ""
+        ) or ""
+        ids = [
+            int(part)
+            for part in raw.replace(";", ",").split(",")
+            if part.strip().isdigit()
+        ]
+        partners = self.env["res.partner"].browse(ids).exists()
+        return self._wms_oversize_internal_partners(partners)
+
+    @api.model
+    def _wms_oversize_company_recipients(self, partners, company):
+        """A shared contact is eligible only if all its users can read company."""
+        allowed = partners.sudo().with_context(active_test=True).filtered(
+            lambda partner: partner.user_ids
+            and all(company in user.company_ids for user in partner.user_ids)
+        )
+        return partners.browse(allowed.ids)
+
+    @api.model
+    def _cron_wms_oversize_digest(self):
+        """Queue the daily company digest; mark each reception only after queueing."""
+        controls = self.sudo().search(
+            [
+                ("line_ids.oversized_pallet", "=", True),
+                ("picking_id.oversize_digest_date", "=", False),
+            ],
+            order="company_id, id",
+        )
+        mails = self.env["mail.mail"]
+        configured = self._wms_oversize_configured_recipients()
+        if not configured:
+            return mails
+        for company, company_controls in controls.grouped("company_id").items():
+            # A second run, including a manual invocation, waits for the next
+            # local business day; the company row serializes concurrent runs.
+            try:
+                company.lock_for_update(allow_referencing=True)
+            except LockError:
+                # SKIP LOCKED leaves the transaction usable; this company
+                # remains pending while the others can still be reported.
+                continue
+            company_day = fields.Date.context_today(
+                company.with_context(tz=company.tz or "UTC")
+            )
+            company.invalidate_recordset(["wms_oversize_last_digest_date"])
+            if company.wms_oversize_last_digest_date == company_day:
+                continue
+            recipients = self._wms_oversize_company_recipients(
+                configured, company
+            ).filtered("email")
+            if not recipients:
+                continue
+            try:
+                # Control creation locks the picking first; keep that order to
+                # avoid waiting on a concurrent replacement of a control.
+                company_controls.picking_id.lock_for_update()
+                company_controls.lock_for_update()
+            except LockError:
+                continue
+            company_controls.invalidate_recordset(["line_ids"])
+            company_controls.picking_id.invalidate_recordset(["oversize_digest_date"])
+            pending = company_controls.filtered(
+                lambda control: not control.picking_id.oversize_digest_date
+                and any(control.line_ids.mapped("oversized_pallet"))
+            )
+            if not pending:
+                continue
+            rows = Markup("").join(
+                Markup("<li>%s — %s — %s</li>")
+                % (
+                    control.picking_id.name,
+                    control.owner_id.display_name,
+                    ", ".join(
+                        control.line_ids.filtered("oversized_pallet").pallet_id.mapped("name")
+                    ),
+                )
+                for control in pending
+            )
+            mail = self.env["mail.mail"].sudo().with_company(company).create(
+                {
+                    "subject": _("Oversized pallets at reception: %s", len(pending)),
+                    "body_html": Markup("<p>%s</p><ul>%s</ul>")
+                    % (_("Receptions with oversized pallets:"), rows),
+                    "recipient_ids": [(6, 0, recipients.ids)],
+                    "auto_delete": False,
+                }
+            )
+            # The sole server-owned marker must not alter or wait for OCA tier
+            # reviews; this bypass applies only to this one-field write.
+            pending.picking_id.with_context(
+                **{
+                    SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD,
+                    "skip_validation_check": True,
+                }
+            ).write({"oversize_digest_date": company_day})
+            company.with_context(
+                **{SERVER_GUARD_CONTEXT_KEY: SERVER_GUARD}
+            ).write({"wms_oversize_last_digest_date": company_day})
+            mails |= mail
+        return mails
 
     def _wms_mirror_to_picking(self):
         """La réception suit la fiche : immatriculation, chauffeur, température.

@@ -117,6 +117,7 @@
                                     <field name="quality_status" optional="show"/>
                                     <field name="observation" optional="show"/>
                                     <field name="preparation_status" optional="show"/>
+                                    <field name="oversized_pallet" optional="show"/>
                                     <field name="line_status" string="Statut de contrôle" widget="badge"
                                            decoration-success="line_status == 'conform'"
                                            decoration-warning="line_status in ('to_complete', 'with_reserve')"
@@ -151,6 +152,7 @@
                                             <field name="temperature"/>
                                             <field name="quality_status"/>
                                             <field name="preparation_status"/>
+                                            <field name="oversized_pallet"/>
                                         </group>
                                     </group>
                                     <group string="Contrôle Emplacement">
@@ -215,6 +217,8 @@
                 <separator/>
                 <filter name="with_gap" string="Avec écart de palettes"
                         domain="[('gap_pallet_qty', '!=', 0)]"/>
+                <filter name="oversized_pallet" string="Oversized pallets"
+                        domain="[('line_ids.oversized_pallet', '=', True)]"/>
                 <separator/>
                 <filter name="today" string="Arrivées aujourd'hui"
                         domain="[('arrival_datetime', '&gt;=', context_today().strftime('%Y-%m-%d 00:00:00'))]"/>
@@ -320,6 +324,7 @@
                                     <field name="temperature"/>
                                     <field name="quality_status"/>
                                     <field name="preparation_status"/>
+                                    <field name="oversized_pallet"/>
                                 </group>
                             </group>
                             <group string="Contrôle Emplacement">

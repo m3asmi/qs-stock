@@ -25,3 +25,4 @@ from . import test_unannounced_pallet_label  # noqa: F401
 from . import test_control_sheet_table  # noqa: F401
 from . import test_listing_unit_price  # noqa: F401
 from . import test_mobile_control_validation  # noqa: F401
+from . import test_oversize_digest  # noqa: F401

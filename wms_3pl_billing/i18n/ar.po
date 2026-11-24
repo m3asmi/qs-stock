@@ -28,3 +28,33 @@ msgid ""
 msgstr ""
 "تفوتر الفوترة المجدولة لنهاية الشهر هذه الشركة. أما نهاية الشهر التي يطلقها "
 "المدير العام يدويًا فتفوترها في جميع الأحوال."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Stock without a covering contract"
+msgstr "مخزون دون عقد يغطي الفترة"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Stock without a covering contract: %(rows)s"
+msgstr "مخزون دون عقد يغطي الفترة: %(rows)s"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "%(owner)s (%(company)s, %(month)s, from %(day)s)"
+msgstr "%(owner)s (%(company)s، %(month)s، ابتداءً من %(day)s)"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "The stock contract coverage check failed for: %(companies)s. Review the server log before closing this month."
+msgstr "فشل التحقق من تغطية المخزون بالعقود للشركات: %(companies)s. راجع سجل الخادم قبل إغلاق هذا الشهر."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "The stock contract coverage check failed. Review the server log before closing this month."
+msgstr "فشل التحقق من تغطية المخزون بالعقود. راجع سجل الخادم قبل إغلاق هذا الشهر."

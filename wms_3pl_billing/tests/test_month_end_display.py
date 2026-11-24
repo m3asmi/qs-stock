@@ -59,6 +59,35 @@ class TestMonthEndDisplay(TestWmsInvoiceGenerationBase):
         self.assertIn("Fin de mois : 0 facture(s) brouillon", mail.subject)
         self.assertIn("0</strong> facture(s) brouillon", mail.body_html)
 
+    def test_uncovered_warning_uses_template_language_and_keeps_custom_body(self):
+        template = self.env.ref("wms_3pl_billing.mail_template_month_end_review")
+        template.write({
+            "lang": "fr_FR",
+            "body_html": "<p>Custom month-end recap</p>",
+        })
+        self.env.company.partner_id.lang = "en_US"
+        self.env.user.lang = "en_US"
+
+        notified = self.Contract.with_context(lang="en_US")._wms_notify_month_end(
+            self.env["account.move"],
+            *SEPTEMBER,
+            uncovered_stock=[{
+                "owner": "Owner <unsafe>",
+                "company": self.env.company.name,
+                "month": SEPTEMBER[0],
+                "first_day": SEPTEMBER[0],
+            }],
+        )
+
+        self.assertEqual(notified, 1)
+        mail = self.env["mail.mail"].search([
+            ("model", "=", "res.company"),
+            ("res_id", "=", self.env.company.id),
+        ], order="id desc", limit=1)
+        self.assertIn("Custom month-end recap", mail.body_html)
+        self.assertIn("Stock sans contrat couvrant la période", mail.body_html)
+        self.assertIn("Owner &lt;unsafe&gt;", mail.body_html)
+
     def test_a_draft_contract_cause_names_the_state_label(self):
         """La cause d'un contrat non validé nomme son état comme on le lit."""
         line = self.contract.contract_line_ids[:1]

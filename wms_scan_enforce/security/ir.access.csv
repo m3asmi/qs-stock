@@ -19,4 +19,6 @@ access_wms_pallet_issue_partial_wizard_user,wms.pallet.issue.partial.wizard stoc
 access_wms_pallet_issue_approval_wizard_coordinator,wms.pallet.issue.approval.wizard coordinator,wms.pallet.issue.approval.wizard,wms_scan_enforce.group_loading_discrepancy_accept,cru,
 access_wms_alternative_proposal_user,wms.alternative.pallet.proposal stock user,wms.alternative.pallet.proposal,stock.group_stock_user,cru,
 access_wms_alternative_proposal_coordinator,wms.alternative.pallet.proposal coordinator,wms.alternative.pallet.proposal,wms_scan_enforce.group_loading_discrepancy_accept,cru,
+access_wms_alternative_return_proof_wizard_user,wms.alternative.return.proof.wizard stock user,wms.alternative.return.proof.wizard,stock.group_stock_user,cru,
+wms_alternative_return_proof_wizard_company_rule,Physical return proof wizard: multi-company,wms.alternative.return.proof.wizard,,crud,"[('company_id', 'in', company_ids)]"
 wms_alternative_proposal_company_rule,Alternative pallet proposal: multi-company,wms.alternative.pallet.proposal,,crud,"[('company_id', 'in', company_ids)]"

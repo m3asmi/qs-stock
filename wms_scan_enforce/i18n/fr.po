@@ -1289,16 +1289,19 @@ msgstr "Photo"
 
 #. module: wms_scan_enforce
 #: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_pallet_issue_wizard__physical_move_declaration
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__physical_move_declaration
 msgid "Physical Move Declaration"
 msgstr "Déplacement physique de la palette"
 
 #. module: wms_scan_enforce
 #: model:ir.model.fields.selection,name:wms_scan_enforce.selection__wms_pallet_issue_wizard__physical_move_declaration__never_moved
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_wms_alternative_return_proof_wizard_form
 msgid "Original Never Moved"
 msgstr "Palette d'origine non déplacée"
 
 #. module: wms_scan_enforce
 #: model:ir.model.fields.selection,name:wms_scan_enforce.selection__wms_pallet_issue_wizard__physical_move_declaration__needs_return
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_wms_alternative_return_proof_wizard_form
 msgid "Original Needs Return"
 msgstr "Retour de la palette d'origine nécessaire"
 
@@ -2024,3 +2027,270 @@ msgstr "La palette scannée dépasse la quantité autorisée pour ce bon."
 #: code:addons/wms_scan_enforce/models/stock_move.py:0
 msgid "Scan the approved pallet %(pallet)s in full before validating %(picking)s; a partial validation would discard its approval."
 msgstr "Scannez entièrement la palette approuvée %(pallet)s avant de valider %(picking)s ; une validation partielle perdrait son approbation."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields.selection,name:wms_scan_enforce.selection__wms_alternative_pallet_proposal__physical_move_declaration__never_moved
+msgid "Original Pallet Never Moved"
+msgstr "Palette initiale jamais déplacée"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields.selection,name:wms_scan_enforce.selection__wms_alternative_pallet_proposal__physical_move_declaration__needs_return
+msgid "Original Pallet Needs Return"
+msgstr "Retour de la palette initiale nécessaire"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__return_declared_by_id
+msgid "Declared By"
+msgstr "Déclaré par"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__return_declared_datetime
+msgid "Declared On"
+msgstr "Déclaré le"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__return_proof_package_id
+msgid "Returned Pallet Scanned"
+msgstr "Palette retournée scannée"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__return_proof_location_id
+msgid "Original Position Scanned"
+msgstr "Position initiale scannée"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__return_proof_package_barcode
+msgid "Pallet Barcode Scanned"
+msgstr "Code-barres de palette scanné"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__return_proof_location_barcode
+msgid "Position Barcode Scanned"
+msgstr "Code-barres de position scanné"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__return_proved_by_id
+msgid "Return Scanned By"
+msgstr "Retour scanné par"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__return_proved_datetime
+msgid "Return Scanned On"
+msgstr "Retour scanné le"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_wms_alternative_pallet_proposal_form
+msgid "Record Physical Return"
+msgstr "Attester le retour physique"
+
+#. module: wms_scan_enforce
+#: model:ir.model,name:wms_scan_enforce.model_wms_alternative_return_proof_wizard
+msgid "Original Pallet Physical Return Proof"
+msgstr "Preuve du retour physique de la palette initiale"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_return_proof_wizard__pallet_barcode
+msgid "Original Pallet Barcode"
+msgstr "Code-barres de la palette initiale"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_return_proof_wizard__location_barcode
+msgid "Original Position Barcode"
+msgstr "Code-barres de la position initiale"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_wms_alternative_return_proof_wizard_form
+msgid "Confirm Return Scans"
+msgstr "Confirmer les scans du retour"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_wms_alternative_return_proof_wizard_form
+msgid "Scan original pallet label"
+msgstr "Scanner l'étiquette de la palette initiale"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_wms_alternative_return_proof_wizard_form
+msgid "Scan original position label"
+msgstr "Scanner l'étiquette de la position initiale"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "The reserved pallet position differs from recorded stock; ask the stock manager to correct it."
+msgstr "La position réservée de la palette diffère du stock enregistré ; demandez au responsable de stock de la corriger."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "Only an operator of this company can record the original pallet's return."
+msgstr "Seul un opérateur de cette société peut attester le retour de la palette initiale."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "The physical move declaration is already recorded."
+msgstr "La déclaration de déplacement physique est déjà enregistrée."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "Choose whether the original pallet was moved."
+msgstr "Indiquez si la palette initiale a été déplacée."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "Recorded stock does not match the original pallet position; ask the stock manager to correct it before approval."
+msgstr "Le stock enregistré ne correspond pas à la position initiale de la palette ; demandez au responsable de stock de le corriger avant l'autorisation."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "Declare that the original pallet needs return first."
+msgstr "Déclarez d'abord que la palette initiale doit être retournée."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "The original pallet return was already scanned."
+msgstr "Le retour de la palette initiale a déjà été scanné."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "Scan the original pallet and its exact reserved position."
+msgstr "Scannez la palette initiale et sa position réservée exacte."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "Declare whether the original pallet was moved before approval or departure."
+msgstr "Déclarez si la palette initiale a été déplacée avant l'autorisation ou le départ."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "Scan the returned original pallet and its reserved position before approval or departure."
+msgstr "Scannez la palette initiale retournée et sa position réservée avant l'autorisation ou le départ."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "The original pallet return proof is inconsistent."
+msgstr "La preuve du retour de la palette initiale est incohérente."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_return_proof_wizard.py:0
+msgid "Return proof details are server-managed."
+msgstr "Les détails de la preuve de retour sont gérés par le serveur."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_return_proof_wizard.py:0
+msgid "Choose an accessible pallet proposal."
+msgstr "Choisissez une proposition de palette accessible."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__return_proof_required
+msgid "Physical Return Proof Required"
+msgstr "Preuve de retour physique requise"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.report_wms_delivery_note_return_proof
+msgid "Original pallet return"
+msgstr "Retour de la palette initiale"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_alternative_return_proof_snapshot
+msgid "Completed Delivery Return Evidence"
+msgstr "Preuve de retour du bon de livraison terminé"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "Completed delivery return evidence is server-managed."
+msgstr "La preuve de retour du bon de livraison terminé est gérée par le serveur."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_move__wms_alternative_return_origin_move_id
+msgid "Original Pallet Move"
+msgstr "Mouvement de la palette initiale"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move.py:0
+msgid "The original pallet move lineage is server-managed."
+msgstr "La filiation du mouvement de la palette initiale est gérée par le serveur."
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.report_wms_delivery_note_return_proof
+msgid "Pallet"
+msgstr "Palette"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.report_wms_delivery_note_return_proof
+msgid "Original position"
+msgstr "Position initiale"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.report_wms_delivery_note_return_proof
+msgid "Physical status"
+msgstr "État physique"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.report_wms_delivery_note_return_proof
+msgid "Recorded by"
+msgstr "Enregistré par"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.report_wms_delivery_note_return_proof
+msgid "Recorded on"
+msgstr "Enregistré le"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.report_wms_delivery_note_return_proof
+msgid "Returned"
+msgstr "Retournée"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.report_wms_delivery_note_return_proof
+msgid "Never moved"
+msgstr "Jamais déplacée"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move.py:0
+msgid "The original pallet reservation did not remain intact on its backorder; record its physical return before departure."
+msgstr "La réservation de la palette d'origine n'est pas restée intacte sur son reliquat ; enregistrez son retour physique avant le départ."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_return_proof_wizard__return_scan_expected
+msgid "Return Scan Expected"
+msgstr "Scan de retour attendu"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__original_count_started
+msgid "Original Pallet Counting Started"
+msgstr "Comptage de la palette d'origine commencé"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__return_proof_history
+msgid "Earlier Original Pallet Return Scans"
+msgstr "Scans précédents du retour de la palette d'origine"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__original_reservation_released
+msgid "Original Reservation Released After Return"
+msgstr "Réservation initiale libérée après retour"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "The original pallet has multiple active transfers; open return proof from the current transfer."
+msgstr "La palette d'origine est réservée sur plusieurs transferts actifs ; ouvrez la preuve de retour depuis le transfert concerné."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_return_proof_wizard__current_picking_id
+msgid "Current Picking"
+msgstr "Transfert en cours"

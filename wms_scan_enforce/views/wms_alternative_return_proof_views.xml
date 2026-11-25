@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_wms_alternative_return_proof_wizard_form" model="ir.ui.view">
+        <field name="name">wms.alternative.return.proof.wizard.form</field>
+        <field name="model">wms.alternative.return.proof.wizard</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="1" delete="0">
+                <sheet>
+                    <group>
+                        <field name="proposal_id"/>
+                        <field name="current_picking_id" invisible="1"/>
+                        <field name="original_package_id"/>
+                        <field name="original_location_id"/>
+                        <field name="physical_move_declaration"/>
+                        <field name="return_scan_expected" invisible="1"/>
+                    </group>
+                    <group invisible="not return_scan_expected">
+                        <field name="pallet_barcode" placeholder="Scan original pallet label"/>
+                        <field name="location_barcode" placeholder="Scan original position label"/>
+                    </group>
+                </sheet>
+                <footer>
+                    <button name="action_declare_never_moved" type="object"
+                            string="Original Never Moved" class="btn-primary"
+                            invisible="physical_move_declaration"/>
+                    <button name="action_declare_needs_return" type="object"
+                            string="Original Needs Return"
+                            invisible="physical_move_declaration"/>
+                    <button name="action_confirm_return" type="object"
+                            string="Confirm Return Scans" class="btn-primary"
+                            invisible="not return_scan_expected"/>
+                    <button special="cancel" string="Cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

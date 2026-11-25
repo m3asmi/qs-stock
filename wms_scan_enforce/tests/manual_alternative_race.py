@@ -15,14 +15,17 @@ import base64
 import logging
 import threading
 import time
-from datetime import date
+from datetime import date, timedelta
 from io import BytesIO
 
 from PIL import Image
 
-from odoo import api
+from odoo import api, fields
 from odoo.exceptions import UserError
 from odoo.fields import Command
+
+from odoo.addons.wms_picking_strategy.models.stock_quant import RESERVE_PACKAGE_KEY
+from odoo.addons.wms_scan_enforce.models.stock_move_line import with_scan_mark_guard
 
 
 _logger = logging.getLogger(__name__)
@@ -49,6 +52,14 @@ def _fixture(env):
         "group_ids": [Command.set([
             env.ref("wms_scan_enforce.group_loading_discrepancy_accept").id,
             env.ref("stock.group_stock_user").id,
+        ])],
+    })
+    operator = env["res.users"].create({
+        "name": "Race return operator 567", "login": "race.return.operator.567",
+        "group_ids": [Command.set([
+            env.ref("wms_security.group_cariste").id,
+            env.ref("stock.group_tracking_lot").id,
+            env.ref("stock.group_production_lot").id,
         ])],
     })
     image = BytesIO()
@@ -106,6 +117,7 @@ def _fixture(env):
             screen, original.package_id, record.move_ids,
         )
         result._wms_validate_current()
+        result.with_user(operator)._wms_declare_physical_move("never_moved")
         return result
 
     return product, pallet, picking, proposal, coordinator
@@ -343,6 +355,526 @@ def _run_metadata_race(env, proposal_id, pallet_id, quant_id=None, lot_id=None):
     return outcomes
 
 
+def run_count_proof_race(env):
+    """A count on an old snapshot must retry after a committed return scan.
+
+    Run alone on a fresh task624_alt_return_race_* disposable database. The
+    fixture is committed so the two cursors see the same physical reservation.
+    """
+    if not env.cr.dbname.startswith("task624_alt_return_race_"):
+        raise AssertionError("run only on an owned disposable task624 race DB")
+    product, pallet, picking, proposal, _coordinator = _fixture(env)
+    item = product("RACE624-COUNT")
+    pallets = [
+        pallet(item, "RACE624-A"), pallet(item, "RACE624-B"),
+    ]
+    transfer = picking(item)
+    original = next(
+        record for record in pallets
+        if record.package_id == transfer.move_line_ids.package_id
+    )
+    candidate = next(record for record in pallets if record != original)
+    replacement = proposal(transfer, original, candidate)
+    # The earlier declaration is immutable; counting must have begun before
+    # the return scan, so a second count tests proof freshness.
+    line = transfer.move_line_ids
+    line.write({"qty_picked": 1})
+    assert replacement.original_count_started
+    replacement.original_location_id.barcode = "RACE624-RETURN-SLOT"
+    env.cr.commit()
+
+    registry = env.registry
+    with registry.cursor() as stale_cursor:
+        stale = api.Environment(stale_cursor, env.uid, dict(env.context))
+        stale_cursor.execute(
+            "SELECT qty_picked FROM stock_move_line WHERE id = %s", [line.id]
+        )
+        assert stale_cursor.fetchone()[0] == 1
+        with registry.cursor() as proof_cursor:
+            proof = api.Environment(proof_cursor, env.uid, dict(env.context))
+            active = proof["wms.alternative.pallet.proposal"].browse(replacement.id)
+            active.with_user(proof["res.users"].search([
+                ("login", "=", "race.return.operator.567"),
+            ], limit=1))._wms_record_return_scan(
+                original.package_id.name, "RACE624-RETURN-SLOT",
+            )
+            proof_cursor.commit()
+        try:
+            stale["stock.move.line"].browse(line.id).write({"qty_picked": 2})
+            stale_cursor.commit()
+        except Exception as error:
+            assert getattr(error, "pgcode", None) == "40001", error
+            stale_cursor.rollback()
+        else:
+            raise AssertionError("stale count committed after a newer return scan")
+
+    with registry.cursor() as retry_cursor:
+        retry = api.Environment(retry_cursor, env.uid, dict(env.context))
+        current = retry["wms.alternative.pallet.proposal"].browse(replacement.id)
+        assert current.return_proved_datetime
+        assert retry["stock.move.line"].browse(line.id).qty_picked == 1
+        retry["stock.move.line"].browse(line.id).write({"qty_picked": 2})
+        assert not current.return_proved_datetime
+        assert len(current.return_proof_history) == 1
+        retry_cursor.commit()
+    return "stale count retried; fresh count archived the proof"
+
+
+def run_cancel_count_race(env):
+    """A cancellation snapshot must retry after a count archives its proof.
+
+    Run alone on a fresh task624_alt_return_race_* disposable database. The
+    manual split leaves one carton on the parent and 29 on its descendant,
+    both reserving the same original pallet and sharing the recorded return.
+    """
+    if not env.cr.dbname.startswith("task624_alt_return_race_"):
+        raise AssertionError("run only on an owned task624 race DB")
+    product, pallet, picking, proposal, _coordinator = _fixture(env)
+    item = product("RACE624-CANCEL")
+    pallets = [
+        pallet(item, "RACE624-CANCEL-A"), pallet(item, "RACE624-CANCEL-B"),
+    ]
+    parent = picking(item)
+    original = next(
+        record for record in pallets
+        if record.package_id == parent.move_line_ids.package_id
+    )
+    candidate = next(record for record in pallets if record != original)
+    replacement = proposal(parent, original, candidate)
+    replacement.original_location_id.barcode = "RACE624-CANCEL-SLOT"
+    operator = env["res.users"].search([
+        ("login", "=", "race.return.operator.567"),
+    ], limit=1)
+    action = parent.with_user(operator).action_barcode_scan()
+    screen = env["wiz.stock.barcodes.read.picking"].with_user(operator).browse(
+        action["res_id"]
+    )
+    screen.product_id = item
+    screen.location_id = original.package_id.quant_ids.location_id
+    screen.barcode = original.package_id.name
+    assert screen.process_barcode_package_id()
+    screen.product_qty = 1
+    assert screen.action_confirm(), screen.message
+    replacement.with_user(operator)._wms_record_return_scan(
+        original.package_id.name, "RACE624-CANCEL-SLOT",
+    )
+    assert replacement.return_proved_datetime
+    parent_line = parent.move_line_ids.filtered(
+        lambda line: line.package_id == original.package_id
+    )
+    assert len(parent_line) == 1
+    screen.todo_line_ids.filtered(
+        lambda todo: parent_line in todo.line_ids
+    ).action_todo_next()
+    parent.action_split_transfer()
+    descendant = parent.backorder_ids
+    assert len(descendant) == 1
+    descendant_line = descendant.move_line_ids.filtered(
+        lambda line: line.package_id == original.package_id
+    )
+    assert len(descendant_line) == 1
+    assert replacement.return_proved_datetime
+    env.cr.commit()
+
+    registry = env.registry
+    with registry.cursor() as stale_cursor:
+        stale = api.Environment(stale_cursor, env.uid, dict(env.context))
+        # Reading the proof fixes a repeatable-read snapshot before the count.
+        stale_cursor.execute(
+            "SELECT return_proved_datetime FROM wms_alternative_pallet_proposal "
+            "WHERE id = %s", [replacement.id],
+        )
+        assert stale_cursor.fetchone()[0]
+        with registry.cursor() as count_cursor:
+            count = api.Environment(count_cursor, env.uid, dict(env.context))
+            # The '+ N' count reaches this same archival primitive after
+            # changing its own line. Calling it directly isolates the proposal
+            # row, the sole mandatory conflict point available to cancellation.
+            assert descendant_line.qty_picked == 0
+            count["wms.alternative.pallet.proposal"].browse(
+                replacement.id
+            )._wms_archive_return_proof()
+            current = count["wms.alternative.pallet.proposal"].browse(
+                replacement.id
+            )
+            assert not current.return_proved_datetime
+            count_cursor.commit()
+        try:
+            stale["stock.picking"].browse(parent.id).action_cancel()
+            stale_cursor.commit()
+        except Exception as error:
+            assert getattr(error, "pgcode", None) == "40001", error
+            stale_cursor.rollback()
+        else:
+            raise AssertionError("stale cancellation used a count-invalidated proof")
+
+    with registry.cursor() as retry_cursor:
+        retry = api.Environment(retry_cursor, env.uid, dict(env.context))
+        current = retry["wms.alternative.pallet.proposal"].browse(replacement.id)
+        assert not current.return_proved_datetime
+        try:
+            retry["stock.picking"].browse(parent.id).action_cancel()
+        except UserError as error:
+            assert "Scan the returned original pallet" in str(error), error
+        else:
+            raise AssertionError("fresh cancellation accepted an invalidated proof")
+        assert retry["stock.picking"].browse(parent.id).state != "cancel"
+        reserved = sum(retry["stock.quant"].search([
+            ("package_id", "=", original.package_id.id),
+        ]).mapped("reserved_quantity"))
+        assert reserved == 30, reserved
+        retry_cursor.rollback()
+    return "stale cancellation retried; fresh cancellation kept the reservation"
+
+
+def run_release_count_race(env):
+    """A scanner release must conflict with a concurrent count's proof archival.
+
+    Run alone on a fresh task624_alt_return_race_* disposable database. The
+    manual split leaves the parent and the descendant reserving the original
+    pallet, with a proof already consumed on this parent. After the company
+    leaves 3PL mode, the old parent card must not reduce its reservation from a
+    snapshot in which a newer descendant count has not yet archived the proof.
+    """
+    if not env.cr.dbname.startswith("task624_alt_return_race_"):
+        raise AssertionError("run only on an owned task624 race DB")
+    product, pallet, picking, proposal, _coordinator = _fixture(env)
+    item = product("RACE624-RELEASE")
+    pallets = [
+        pallet(item, "RACE624-RELEASE-A"), pallet(item, "RACE624-RELEASE-B"),
+    ]
+    parent = picking(item)
+    original = next(
+        record for record in pallets
+        if record.package_id == parent.move_line_ids.package_id
+    )
+    candidate = next(record for record in pallets if record != original)
+    replacement = proposal(parent, original, candidate)
+    replacement.original_location_id.barcode = "RACE624-RELEASE-SLOT"
+    operator = env["res.users"].search([
+        ("login", "=", "race.return.operator.567"),
+    ], limit=1)
+    action = parent.with_user(operator).action_barcode_scan()
+    screen = env["wiz.stock.barcodes.read.picking"].with_user(operator).browse(
+        action["res_id"]
+    )
+    screen.product_id = item
+    screen.location_id = original.package_id.quant_ids.location_id
+    screen.barcode = original.package_id.name
+    assert screen.process_barcode_package_id(), screen.message
+    screen.product_qty = 2
+    assert screen.action_confirm(), screen.message
+    replacement.with_user(operator)._wms_record_return_scan(
+        original.package_id.name, "RACE624-RELEASE-SLOT",
+    )
+    assert replacement.return_proved_datetime
+    parent_line = parent.move_line_ids.filtered(
+        lambda line: line.package_id == original.package_id
+    )
+    assert len(parent_line) == 1
+    assert parent_line.qty_picked == 2
+    screen.todo_line_ids.filtered(
+        lambda todo: parent_line in todo.line_ids
+    ).action_todo_next()
+    assert parent_line.quantity == 2
+    assert replacement.original_reservation_released
+    assert len(replacement.return_proof_history) == 1
+    parent.action_split_transfer()
+    descendant = parent.backorder_ids
+    assert len(descendant) == 1
+    descendant_line = descendant.move_line_ids.filtered(
+        lambda line: line.package_id == original.package_id
+    )
+    assert len(descendant_line) == 1
+    # Correct the parent down to one carton while keeping its reservation and
+    # the proof recorded for this very picking/generation.
+    with_scan_mark_guard(parent_line).write({"qty_picked": 1})
+    assert parent_line.qty_picked == 1
+    assert parent_line.quantity == 2
+    assert replacement.return_proved_datetime
+    env.company.wms_3pl = False
+    env.cr.commit()
+
+    registry = env.registry
+    with registry.cursor() as stale_cursor:
+        stale = api.Environment(stale_cursor, env.uid, dict(env.context))
+        # Reading the proof fixes a repeatable-read snapshot before the count.
+        stale_cursor.execute(
+            "SELECT return_proved_datetime FROM wms_alternative_pallet_proposal "
+            "WHERE id = %s", [replacement.id],
+        )
+        assert stale_cursor.fetchone()[0]
+        with registry.cursor() as count_cursor:
+            count = api.Environment(count_cursor, env.uid, dict(env.context))
+            # The '+ N' count of the same pallet archives this proof on the
+            # proposal row after changing its own reserved line.
+            count_line = count["stock.move.line"].browse(descendant_line.id)
+            assert count_line.qty_picked == 0
+            with_scan_mark_guard(count_line).write({"qty_picked": 1})
+            current = count["wms.alternative.pallet.proposal"].browse(
+                replacement.id
+            )
+            assert not current.return_proved_datetime
+            assert len(current.return_proof_history) == 2
+            count_cursor.commit()
+        try:
+            # Card finishing reduces the parent's reserved quantity under its
+            # old snapshot; the proof it consumes is gone in committed state.
+            stale_line = stale["stock.move.line"].browse(parent_line.id)
+            with_scan_mark_guard(stale_line).write({"quantity": 1})
+            stale_cursor.commit()
+        except Exception as error:
+            assert getattr(error, "pgcode", None) == "40001", error
+            stale_cursor.rollback()
+        else:
+            raise AssertionError("stale scanner release used invalidated proof")
+
+    with registry.cursor() as retry_cursor:
+        retry = api.Environment(retry_cursor, env.uid, dict(env.context))
+        current = retry["wms.alternative.pallet.proposal"].browse(replacement.id)
+        assert not current.return_proved_datetime
+        retry_line = retry["stock.move.line"].browse(parent_line.id)
+        assert retry_line.quantity == 2, retry_line.quantity
+        try:
+            with_scan_mark_guard(retry_line).write({"quantity": 1})
+        except UserError as error:
+            assert "Scan the returned original pallet" in str(error), error
+            retry_cursor.rollback()
+        else:
+            raise AssertionError("fresh scanner release accepted invalid proof")
+        reserved = sum(retry["stock.quant"].search([
+            ("package_id", "=", original.package_id.id),
+        ]).mapped("reserved_quantity"))
+        assert reserved == 30, reserved
+    return "stale release retried; fresh release demanded a return scan"
+
+
+def _completion_call(picking, finish):
+    if finish == "button_validate":
+        return picking.button_validate()
+    if finish == "_action_done":
+        return picking._action_done()
+    raise AssertionError("unknown completion entry point: %s" % finish)
+
+
+def run_completion_count_race(env, finish="button_validate"):
+    """Native completion must conflict with a count archiving its return proof.
+
+    Run alone on a fresh task624_alt_return_race_* disposable database. A sealed
+    manual split leaves two cartons on the parent and 28 on the descendant, both
+    on the original pallet. The parent's proof was consumed by the split; after
+    3PL is disabled, a descendant '+ N' count archives it on the proposal row.
+    Completion has no scanner-card guard there, so the proposal row is the only
+    common conflict point that can force the stale validation to retry. ``finish``
+    exercises both callers of ``_wms_check_alternative_return_proof``.
+    """
+    if not env.cr.dbname.startswith("task624_alt_return_race_"):
+        raise AssertionError("run only on an owned task624 race DB")
+    product, pallet, picking, proposal, _coordinator = _fixture(env)
+    item = product("RACE624-COMPLETION")
+    pallets = [
+        pallet(item, "RACE624-COMPLETION-A"),
+        pallet(item, "RACE624-COMPLETION-B"),
+    ]
+    parent = picking(item)
+    original = next(
+        record for record in pallets
+        if record.package_id == parent.move_line_ids.package_id
+    )
+    candidate = next(record for record in pallets if record != original)
+    replacement = proposal(parent, original, candidate)
+    replacement.original_location_id.barcode = "RACE624-COMPLETION-SLOT"
+    operator = env["res.users"].search([
+        ("login", "=", "race.return.operator.567"),
+    ], limit=1)
+    action = parent.with_user(operator).action_barcode_scan()
+    screen = env["wiz.stock.barcodes.read.picking"].with_user(operator).browse(
+        action["res_id"]
+    )
+    screen.product_id = item
+    screen.location_id = original.package_id.quant_ids.location_id
+    screen.barcode = original.package_id.name
+    assert screen.process_barcode_package_id(), screen.message
+    screen.product_qty = 2
+    assert screen.action_confirm(), screen.message
+    replacement.with_user(operator)._wms_record_return_scan(
+        original.package_id.name, "RACE624-COMPLETION-SLOT",
+    )
+    assert replacement.return_proved_datetime
+    parent_line = parent.move_line_ids.filtered(
+        lambda line: line.package_id == original.package_id
+    )
+    assert len(parent_line) == 1
+    screen.todo_line_ids.filtered(
+        lambda todo: parent_line in todo.line_ids
+    ).action_todo_next()
+    assert parent_line.quantity == 2
+    assert replacement.original_reservation_released
+    assert len(replacement.return_proof_history) == 1
+    parent.action_split_transfer()
+    descendant = parent.backorder_ids
+    assert len(descendant) == 1
+    descendant_line = descendant.move_line_ids.filtered(
+        lambda line: line.package_id == original.package_id
+    )
+    assert len(descendant_line) == 1
+    # The parent leaves two cartons reserved but only one counted; its proof
+    # belongs to this picking and generation, not to the descendant's count.
+    with_scan_mark_guard(parent_line).write({"qty_picked": 1})
+    assert parent_line.qty_picked == 1
+    assert parent_line.quantity == 2
+    assert replacement.return_proved_datetime
+    env.company.wms_3pl = False
+    env.cr.commit()
+
+    registry = env.registry
+    with registry.cursor() as stale_cursor:
+        stale = api.Environment(stale_cursor, env.uid, dict(env.context))
+        # Reading the proof fixes a repeatable-read snapshot before the count.
+        stale_cursor.execute(
+            "SELECT return_proved_datetime FROM wms_alternative_pallet_proposal "
+            "WHERE id = %s", [replacement.id],
+        )
+        assert stale_cursor.fetchone()[0]
+        with registry.cursor() as count_cursor:
+            count = api.Environment(count_cursor, env.uid, dict(env.context))
+            count_line = count["stock.move.line"].browse(descendant_line.id)
+            assert count_line.qty_picked == 0
+            with_scan_mark_guard(count_line).write({"qty_picked": 1})
+            current = count["wms.alternative.pallet.proposal"].browse(
+                replacement.id
+            )
+            assert not current.return_proved_datetime
+            assert len(current.return_proof_history) == 2
+            count_cursor.commit()
+        try:
+            # Native completion writes the line quantity without the scanner
+            # card's release guard; it must still retry on the proposal row.
+            _completion_call(stale["stock.picking"].browse(parent.id), finish)
+            stale_cursor.commit()
+        except Exception as error:
+            assert getattr(error, "pgcode", None) == "40001", error
+            stale_cursor.rollback()
+        else:
+            raise AssertionError("stale completion used a count-invalidated proof")
+
+    with registry.cursor() as retry_cursor:
+        retry = api.Environment(retry_cursor, env.uid, dict(env.context))
+        current = retry["wms.alternative.pallet.proposal"].browse(replacement.id)
+        assert not current.return_proved_datetime
+        retry_line = retry["stock.move.line"].browse(parent_line.id)
+        assert retry_line.quantity == 2, retry_line.quantity
+        reserved = sum(retry["stock.quant"].search([
+            ("package_id", "=", original.package_id.id),
+        ]).mapped("reserved_quantity"))
+        assert reserved == 30, reserved
+        try:
+            _completion_call(retry["stock.picking"].browse(parent.id), finish)
+        except UserError as error:
+            assert "Scan the returned original pallet" in str(error), error
+            retry_cursor.rollback()
+        else:
+            raise AssertionError("fresh completion accepted an invalidated proof")
+        assert sum(retry["stock.quant"].search([
+            ("package_id", "=", original.package_id.id),
+        ]).mapped("reserved_quantity")) == 30
+    return "%s: stale completion retried; fresh demanded a return scan" % finish
+
+
+def run_completion_count_race_action_done(env):
+    """Same invariant through the server-side ``_action_done`` caller."""
+    return run_completion_count_race(env, finish="_action_done")
+
+
+def run_split_release_chain(env, fixture=None):
+    """A proved source cancellation must release its remainder's snapshot.
+
+    Reviewer scenario: 40 demanded, 30 reserved on the original pallet and 10
+    unreserved; the source is cancelled after proof, the remainder is reserved
+    and 20 cartons leave on another transfer before the remainder is cancelled.
+    """
+    if not env.cr.dbname.startswith("task565_alt_race_"):
+        raise AssertionError("run only on an owned task565_alt_race_* disposable DB")
+    product, pallet, _picking, proposal, _coordinator = fixture or _fixture(env)
+    operation = env.ref("stock.picking_type_out")
+    previous_method = operation.reservation_method
+    previous_days = operation.reservation_days_before
+    operation.reservation_method = "manual"
+    operation.reservation_days_before = 0
+    item = product("RACE624-SPLIT-RELEASE")
+    source_pallet = pallet(item, "RACE624-SPLIT-A")
+    original = source_pallet.package_id
+    source = env["stock.picking"].create({
+        "picking_type_id": operation.id,
+        "scheduled_date": fields.Datetime.now() + timedelta(days=30),
+        "location_id": env.ref("stock.stock_location_stock").id,
+        "location_dest_id": env.ref("stock.stock_location_customers").id,
+        "partner_id": source_pallet.owner_id.id,
+        "owner_id": source_pallet.owner_id.id,
+        "move_ids": [Command.create({
+            "product_id": item.id, "product_uom_qty": 40,
+            "uom_id": item.uom_id.id,
+            "location_id": env.ref("stock.stock_location_stock").id,
+            "location_dest_id": env.ref("stock.stock_location_customers").id,
+        })],
+    })
+    source.action_confirm()
+    source.action_assign()
+    assert sum(original.quant_ids.mapped("reserved_quantity")) == 30
+    candidate = pallet(item, "RACE624-SPLIT-B")
+    replacement = proposal(source, source_pallet, candidate)
+    assert replacement.return_declared_datetime
+    source.action_split_transfer()
+    remainder = source.backorder_ids
+    assert len(remainder) == 1
+    assert remainder.move_ids.product_uom_qty == 10
+    assert sum(original.quant_ids.mapped("reserved_quantity")) == 30
+    source.action_cancel()
+    assert source.state == "cancel"
+    assert not sum(original.quant_ids.mapped("reserved_quantity"))
+    assert replacement.original_reservation_released
+    remainder.move_ids.with_context(
+        **{RESERVE_PACKAGE_KEY: original.id}
+    )._action_assign()
+    assert sum(original.quant_ids.mapped("reserved_quantity")) == 10
+    other_type = operation.copy({
+        "name": "Race split release other shipment",
+        "sequence_code": "RACE624-SPLIT-OTHER",
+        "wms_alternative_approval": False,
+        "wms_scan_required": False,
+        "create_backorder": "never",
+        "reservation_method": "at_confirm",
+    })
+    other = env["stock.picking"].create({
+        "picking_type_id": other_type.id,
+        "location_id": env.ref("stock.stock_location_stock").id,
+        "location_dest_id": env.ref("stock.stock_location_customers").id,
+        "partner_id": source_pallet.owner_id.id,
+        "owner_id": source_pallet.owner_id.id,
+        "move_ids": [Command.create({
+            "product_id": item.id, "product_uom_qty": 20,
+            "uom_id": item.uom_id.id,
+            "location_id": env.ref("stock.stock_location_stock").id,
+            "location_dest_id": env.ref("stock.stock_location_customers").id,
+            "wms_restrict_pallet_id": source_pallet.id,
+        })],
+    })
+    other.action_confirm()
+    other.action_assign()
+    assert sum(other.move_line_ids.mapped("quantity_product_uom")) == 20
+    other.move_line_ids.picked = True
+    other.button_validate()
+    assert other.state == "done"
+    assert sum(original.quant_ids.mapped("reserved_quantity")) == 10
+    remainder.action_cancel()
+    assert remainder.state == "cancel"
+    assert replacement.return_declared_datetime
+    assert not sum(original.quant_ids.mapped("reserved_quantity"))
+    operation.reservation_method = previous_method
+    operation.reservation_days_before = previous_days
+    return "proved source release kept the valid remainder proof"
+
+
 def run(env):
     """Two approved-proposal contenders, then approval versus native assign."""
     if not env.cr.dbname.startswith("task565_alt_race_"):
@@ -529,9 +1061,12 @@ def run(env):
         assert cursor.fetchone()[0] == before_version, (
             "a company without either policy acquired the package mutex"
         )
+    split_release = run_split_release_chain(
+        env, (product, pallet, picking, proposal, _coordinator)
+    )
     _logger.info(
-        "RACE_OK %s %s %s %s METADATA %s QUANT_LOT %s", first_race["second"],
-        native_race["second"], flag_off_race["second"],
+        "RACE_OK %s %s %s %s METADATA %s QUANT_LOT %s SPLIT_RELEASE %s",
+        first_race["second"], native_race["second"], flag_off_race["second"],
         flag_off_native_race["second"], metadata_race["approval"],
-        quant_lot_race["approval"],
+        quant_lot_race["approval"], split_release,
     )

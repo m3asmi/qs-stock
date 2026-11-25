@@ -1,5 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+from contextlib import nullcontext
+
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 
@@ -35,6 +37,10 @@ class StockMove(models.Model):
     wms_alternative_plan_snapshot = fields.Json(
         string="Approved Pallet Plan", readonly=True, copy=False,
     )
+    wms_alternative_return_origin_move_id = fields.Many2one(
+        "stock.move", string="Original Pallet Move", readonly=True,
+        copy=False, index=True, ondelete="restrict", check_company=True,
+    )
 
     def _wms_current_alternative_plan(self):
         self.ensure_one()
@@ -53,6 +59,10 @@ class StockMove(models.Model):
         picking = self.picking_id
         return bool(
             self.wms_alternative_plan_snapshot
+            # A native split copies the server-managed origin lineage, not the
+            # snapshot or the picking seal. Its proof duty survives a later
+            # policy disable through that link alone.
+            or self.wms_alternative_return_origin_move_id
             or picking and picking.picking_type_code == "outgoing"
             and picking.company_id.wms_3pl
             and picking.picking_type_id.wms_alternative_approval
@@ -78,8 +88,13 @@ class StockMove(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         purpose = alternative_reservation_purpose(self)
+        if "default_wms_alternative_return_origin_move_id" in self.env.context:
+            raise AccessError(_("The original pallet move lineage is server-managed."))
         if not purpose:
             for vals in vals_list:
+                if vals.get("wms_alternative_return_origin_move_id"):
+                    raise AccessError(_("The original pallet move lineage is server-managed."))
+                vals["wms_alternative_return_origin_move_id"] = False
                 if "wms_alternative_plan_snapshot" in vals:
                     raise AccessError(_("The planned pallet audit is server-managed."))
                 vals["wms_alternative_plan_snapshot"] = False
@@ -151,16 +166,37 @@ class StockMove(models.Model):
             with_issue_cancel_release(self.move_line_ids)
         )
         # Cancellation removes reservations, rather than substituting them.
-        self.filtered(
+        releases = []
+        protected = self.filtered(
             lambda move: move._wms_alternative_plan_applies()
-        )._wms_bind_alternative_plan()
+        )
+        if protected:
+            origins = protected.picking_id
+            for picking in protected.picking_id:
+                origins |= picking._wms_backorder_parents()
+            proposals = self.env["wms.alternative.pallet.proposal"].sudo().search([
+                ("state", "in", ("pending", "refused")),
+                "|", ("move_id", "in", protected.ids),
+                ("picking_id", "in", origins.ids),
+            ])
+            for move in protected:
+                for proposal in proposals:
+                    if proposal._wms_move_is_current(move.picking_id, move):
+                        proposal._wms_lock_return_proof()
+                        proposal._wms_require_return_proof()
+                        proposal._wms_validate_original_return_stock(move=move)
+                        releases.append((proposal, move.picking_id, move))
+        protected._wms_bind_alternative_plan()
         # Both capabilities reach the native cancellation and its line writes:
         # the issue-return release and the alternative-plan reservation guard.
-        return super(
+        result = super(
             StockMove, with_alternative_reservation_guard(
                 with_issue_cancel_release(self), "cancel"
             ),
         )._action_cancel()
+        for proposal, picking, move in releases:
+            proposal._wms_note_original_release(picking, move)
+        return result
 
     # Sur une sortie armée, finir sans scan revient au responsable du stock,
     # noté au bon (décision du lead du 04/11/2026). Deux puits, deux rôles :
@@ -169,6 +205,8 @@ class StockMove(models.Model):
     # soit l'écriture qui l'a laissée sans couverture.
 
     def write(self, vals):
+        if "wms_alternative_return_origin_move_id" in vals:
+            raise AccessError(_("The original pallet move lineage is server-managed."))
         """Clore un mouvement d'une sortie armée dont rien n'est scanné ni
         « terminé » (carte « terminée » sans ligne, écriture directe) revient
         au responsable. Seuls les mouvements dont la décision change sont
@@ -247,6 +285,29 @@ class StockMove(models.Model):
         moves = self if across else with_swap_lock_bypass(self)
         return super(StockMove, moves)._merge_moves(merge_into=merge_into).with_env(self.env)
 
+    @api.model
+    def _prepare_merge_moves_distinct_fields(self):
+        fields_to_distinguish = super()._prepare_merge_moves_distinct_fields()
+        return fields_to_distinguish + ["wms_alternative_return_origin_move_id"]
+
+    def _prepare_move_split_vals(self, qty):
+        self.ensure_one()
+        vals = super()._prepare_move_split_vals(qty)
+        if alternative_reservation_purpose(self) != "finish":
+            return vals
+        origin = self.wms_alternative_return_origin_move_id
+        if not origin:
+            proposals = self.env["wms.alternative.pallet.proposal"].sudo().search([
+                ("move_id", "=", self.id),
+                ("company_id", "=", self.company_id.id),
+                ("state", "in", ("pending", "refused")),
+            ], limit=1)
+            if proposals:
+                origin = self
+        if origin:
+            vals["wms_alternative_return_origin_move_id"] = origin.id
+        return vals
+
     def _wms_check_approved_reservations_before_finish(self):
         """Do not let core delete an approved, uncounted pallet on a picked move."""
         protected = self.filtered(
@@ -288,6 +349,35 @@ class StockMove(models.Model):
         le responsable seul, noté au bon avec l'écart. Avec un reliquat, rien
         n'est abandonné. L'écart se mesure avant la validation, et la note se
         pose après : une validation qui échoue n'en laisse pas (relecture 13)."""
+        def retained_state(proposal, move):
+            lines = move.move_line_ids
+            quants = proposal.original_package_id.quant_ids
+            return (
+                tuple(sorted(
+                    (line.id, line.quantity, line.qty_picked,
+                     line.package_id.id, line.location_id.id, line.lot_id.id,
+                     line.owner_id.id)
+                    for line in lines
+                )),
+                tuple(sorted(
+                    (quant.id, quant.quantity, quant.reserved_quantity,
+                     quant.location_id.id, quant.lot_id.id, quant.owner_id.id)
+                    for quant in quants
+                )),
+            )
+
+        retained = {}
+        for picking in self.picking_id:
+            for proposal in picking._wms_retained_original_proposals(
+                cancel_backorder=cancel_backorder, completing_moves=self
+            ):
+                current_move = proposal._wms_current_original_move(picking=picking)
+                retained[current_move.id] = (
+                    picking.id, retained_state(proposal, current_move), proposal
+                )
+        self.picking_id._wms_check_alternative_return_proof(
+            cancel_backorder=cancel_backorder, completing_moves=self
+        )
         self._wms_check_approved_reservations_before_finish()
         trace = []
         if not self.env.su:
@@ -311,13 +401,33 @@ class StockMove(models.Model):
         judged = set(self.picking_id.ids) - checked
         self.picking_id.browse(judged)._wms_check_exit_control()
         checked |= judged
-        try:
-            result = super(
-                StockMove, with_alternative_reservation_guard(self, "finish")
-            )._action_done(cancel_backorder=cancel_backorder)
-        finally:
-            checked -= judged
+        original_pickings = self.picking_id
+        return_evidence = {
+            picking.id: picking._wms_alternative_return_evidence()
+            for picking in original_pickings
+        }
+        with (self.env.cr.savepoint() if retained else nullcontext()):
+            try:
+                result = super(
+                    StockMove, with_alternative_reservation_guard(self, "finish")
+                )._action_done(cancel_backorder=cancel_backorder)
+                for move_id, (picking_id, before, proposal) in retained.items():
+                    move = self.browse(move_id)
+                    if (
+                        move.state in ("done", "cancel")
+                        or move.picking_id.backorder_id.id != picking_id
+                        or any(line.picking_id != move.picking_id
+                               for line in move.move_line_ids)
+                        or retained_state(proposal, move) != before
+                    ):
+                        raise UserError(self.env._(
+                            "The original pallet reservation did not remain intact "
+                            "on its backorder; record its physical return before departure."
+                        ))
+            finally:
+                checked -= judged
         post_forced_notes(self.env, trace)
+        original_pickings._wms_freeze_alternative_return_proofs(return_evidence)
         return result
 
     def _wms_covered_qty(self):

@@ -24,6 +24,13 @@ _PROTECTED_FIELDS = (
     "decided_datetime", "original_location_id", "original_stock_snapshot",
     "proposed_stock_snapshot", "original_lots_display", "proposed_lots_display",
     "request_line_ids", "request_line_snapshot", "request_lines_display",
+    "physical_move_declaration", "return_declared_by_id",
+    "return_declared_datetime", "return_proof_package_id",
+    "return_proof_location_id", "return_proof_package_barcode",
+    "return_proof_location_barcode", "return_proved_by_id",
+    "return_proved_datetime", "return_proof_required", "original_count_started",
+    "return_proof_history",
+    "original_reservation_released",
 )
 
 
@@ -118,6 +125,56 @@ class WmsAlternativePalletProposal(models.Model):
     )
     decided_datetime = fields.Datetime(readonly=True)
 
+    return_proof_required = fields.Boolean(
+        string="Physical Return Proof Required", readonly=True, copy=False,
+        default=False,
+    )
+    original_count_started = fields.Boolean(
+        string="Original Pallet Counting Started", readonly=True, copy=False,
+        default=False,
+    )
+    return_proof_history = fields.Json(
+        string="Earlier Original Pallet Return Scans", readonly=True,
+        copy=False, default=list,
+    )
+    original_reservation_released = fields.Boolean(
+        string="Original Reservation Released After Return", readonly=True,
+        copy=False, default=False,
+    )
+    physical_move_declaration = fields.Selection(
+        [("never_moved", "Original Pallet Never Moved"),
+         ("needs_return", "Original Pallet Needs Return")],
+        string="Physical Move Declaration", readonly=True, copy=False,
+    )
+    return_declared_by_id = fields.Many2one(
+        "res.users", string="Declared By", readonly=True, copy=False,
+        ondelete="restrict",
+    )
+    return_declared_datetime = fields.Datetime(
+        string="Declared On", readonly=True, copy=False,
+    )
+    return_proof_package_id = fields.Many2one(
+        "stock.package", string="Returned Pallet Scanned", readonly=True,
+        copy=False, ondelete="restrict",
+    )
+    return_proof_location_id = fields.Many2one(
+        "stock.location", string="Original Position Scanned", readonly=True,
+        copy=False, ondelete="restrict",
+    )
+    return_proof_package_barcode = fields.Text(
+        string="Pallet Barcode Scanned", readonly=True, copy=False,
+    )
+    return_proof_location_barcode = fields.Char(
+        string="Position Barcode Scanned", readonly=True, copy=False,
+    )
+    return_proved_by_id = fields.Many2one(
+        "res.users", string="Return Scanned By", readonly=True, copy=False,
+        ondelete="restrict",
+    )
+    return_proved_datetime = fields.Datetime(
+        string="Return Scanned On", readonly=True, copy=False,
+    )
+
     def _wms_internal(self):
         return self.env.context.get(_WRITE_KEY) is _WRITE_CAPABILITY
 
@@ -143,6 +200,15 @@ class WmsAlternativePalletProposal(models.Model):
         positions = self._wms_stock_quants(original).location_id
         if len(positions) != 1:
             raise UserError(_("The planned pallet has no single original position."))
+        reserved = move.move_line_ids.filtered(
+            lambda line: line.package_id == original
+            and line.state not in ("done", "cancel")
+        )
+        if not reserved or any(line.location_id != positions for line in reserved):
+            raise UserError(_(
+                "The reserved pallet position differs from recorded stock; "
+                "ask the stock manager to correct it."
+            ))
         request = picking.wms_outbound_request_id
         request_lines = request.line_ids.filtered(lambda line: line.move_id == move)
         if request and not request_lines:
@@ -196,6 +262,19 @@ class WmsAlternativePalletProposal(models.Model):
             "state": "pending",
             "decided_by_id": False,
             "decided_datetime": False,
+            "return_proof_required": True,
+            "original_count_started": False,
+            "return_proof_history": [],
+            "original_reservation_released": False,
+            "physical_move_declaration": False,
+            "return_declared_by_id": False,
+            "return_declared_datetime": False,
+            "return_proof_package_id": False,
+            "return_proof_location_id": False,
+            "return_proof_package_barcode": False,
+            "return_proof_location_barcode": False,
+            "return_proved_by_id": False,
+            "return_proved_datetime": False,
         }
         safe = without_defaults(self, _PROTECTED_FIELDS)
         return safe.with_context(**{_WRITE_KEY: _WRITE_CAPABILITY}).create(vals)
@@ -266,6 +345,7 @@ class WmsAlternativePalletProposal(models.Model):
         )
         if (
             not reserved
+            or any(line.location_id != self.original_location_id for line in reserved)
             or any(line.barcode_scanned or line.qty_picked or line.picked for line in reserved)
             or uom.compare(sum(reserved.mapped("quantity_product_uom")), self.quantity)
         ):
@@ -320,6 +400,419 @@ class WmsAlternativePalletProposal(models.Model):
         ):
             raise AccessError(_("Only a different coordinator of this company may decide."))
         self.picking_id.check_access("write")
+
+    def _wms_move_is_current(self, picking, move, require_reservation=True):
+        """Only the unique native backorder of this move may inherit its proof."""
+        self.ensure_one()
+        if move.picking_id != picking or move.company_id != self.company_id:
+            return False
+        if picking != self.picking_id and (
+            picking not in self.picking_id._wms_backorder_chain()
+            or picking.wms_outbound_request_id
+            != self.picking_id.wms_outbound_request_id
+        ):
+            return False
+        root_move = (
+            self.move_id.wms_alternative_return_origin_move_id or self.move_id
+        )
+        if move != self.move_id and (
+            picking == self.picking_id
+            or not move.wms_alternative_return_origin_move_id
+            or move.wms_alternative_return_origin_move_id != root_move
+            or move.product_id != self.product_id
+        ):
+            return False
+        if not require_reservation:
+            return True
+        return bool(move.move_line_ids.filtered(
+            lambda line: line.package_id == self.original_package_id
+            and line.state not in ("done", "cancel")
+            and line.quantity_product_uom > 0
+        ))
+
+    def _wms_current_original_moves(self, picking=None):
+        self.ensure_one()
+        candidates = self.env["stock.move"]
+        pickings = picking or self.picking_id | self.picking_id._wms_backorder_chain()
+        for current in pickings:
+            candidates |= current.move_ids.filtered(
+                lambda move: move.state not in ("done", "cancel")
+                and self._wms_move_is_current(current, move)
+            )
+        return candidates
+
+    def _wms_current_original_move(self, picking=None):
+        self.ensure_one()
+        candidates = self._wms_current_original_moves(picking=picking)
+        if len(candidates) > 1:
+            raise UserError(_(
+                "The original pallet has multiple active transfers; "
+                "open return proof from the current transfer."
+            ))
+        return candidates
+
+    def _wms_return_operator_rights(self, picking=None):
+        self.ensure_one()
+        current_move = self._wms_current_original_move(picking=picking)
+        current_picking = current_move.picking_id
+        if (
+            not current_move
+            or self.state not in ("pending", "refused")
+            or current_picking.company_id != self.company_id
+            or self.picking_id not in (
+                current_picking | current_picking._wms_backorder_parents()
+            )
+            or current_picking.state in ("done", "cancel")
+            or current_move.state in ("done", "cancel")
+            or not self.env.user.has_group("wms_security.group_cariste")
+            or self.company_id not in self.env.companies
+        ):
+            raise AccessError(_(
+                "Only an operator of this company can record the original "
+                "pallet's return."
+            ))
+        self.picking_id.check_access("read")
+        current_picking.check_access("write")
+        return current_move
+
+    def action_open_return_proof(self):
+        self.ensure_one()
+        picking_id = self.env.context.get("wms_alternative_return_picking_id")
+        picking = self.env["stock.picking"].browse(picking_id).exists()
+        if picking_id and not picking:
+            raise AccessError(_("Choose an accessible pallet proposal."))
+        current_move = self._wms_return_operator_rights(picking=picking)
+        wizard = self.env["wms.alternative.return.proof.wizard"].create({
+            "proposal_id": self.id,
+            "current_picking_id": current_move.picking_id.id,
+        })
+        return {
+            "type": "ir.actions.act_window",
+            "res_model": wizard._name,
+            "res_id": wizard.id,
+            "view_mode": "form",
+            "target": "new",
+        }
+
+    def _wms_declare_physical_move(self, declaration, picking=None):
+        self.ensure_one()
+        current_move = self._wms_return_operator_rights(picking=picking)
+        self.original_package_id._wms_lock_alternative_packages()
+        self._wms_lock()
+        self._wms_return_operator_rights(picking=picking)
+        if self.physical_move_declaration:
+            raise UserError(_("The physical move declaration is already recorded."))
+        if declaration == "never_moved":
+            self._wms_validate_original_return_stock(move=current_move)
+            reserved = current_move.move_line_ids.filtered(
+                lambda line: line.package_id == self.original_package_id
+                and line.state not in ("done", "cancel")
+            )
+            if self._wms_original_has_count() or any(
+                   line.barcode_scanned or line.qty_picked or line.picked
+                   for line in reserved):
+                raise UserError(_("The planned pallet has changed or counting has begun."))
+        elif declaration != "needs_return":
+            raise UserError(_("Choose whether the original pallet was moved."))
+        self.with_context(**{_WRITE_KEY: _WRITE_CAPABILITY}).write({
+            "physical_move_declaration": declaration,
+            "return_declared_by_id": self.env.user.id,
+            "return_declared_datetime": fields.Datetime.now(),
+        })
+
+    def _wms_validate_original_return_stock(self, move=None):
+        self.ensure_one()
+        original = self.original_package_id
+        move = move or self._wms_current_original_move()
+        quants = self._wms_stock_quants(original)
+        reserved = move.move_line_ids.filtered(
+            lambda line: line.package_id == original
+            and line.state not in ("done", "cancel")
+        )
+        if (
+            not move or not reserved or not quants
+            or len(quants.location_id) != 1
+            or quants.location_id != self.original_location_id
+            or any(line.location_id != self.original_location_id for line in reserved)
+        ):
+            raise UserError(_(
+                "Recorded stock does not match the original pallet position; "
+                "ask the stock manager to correct it before approval."
+            ))
+        released = self.original_reservation_released or (
+            move != self.move_id and self.move_id.state == "done"
+        )
+        if not released:
+            if self._wms_snapshot(original) != self.original_stock_snapshot:
+                raise UserError(_(
+                    "Recorded stock does not match the original pallet position; "
+                    "ask the stock manager to correct it before approval."
+                ))
+            return
+        frozen = {tuple(row[:4]) for row in self.original_stock_snapshot["quants"]}
+        current = {}
+        for quant in quants:
+            key = (
+                quant.product_id.id, quant.lot_id.id or False,
+                quant.owner_id.id or False, quant.location_id.id,
+            )
+            if key not in frozen:
+                raise UserError(_(
+                    "Recorded stock does not match the original pallet position; "
+                    "ask the stock manager to correct it before approval."
+                ))
+            quantity, reserved_qty = current.get(key, (0, 0))
+            current[key] = (
+                quantity + quant.quantity,
+                reserved_qty + quant.reserved_quantity,
+            )
+        needs = {}
+        for line in reserved:
+            key = (
+                line.product_id.id, line.lot_id.id or False,
+                line.owner_id.id or False, line.location_id.id,
+            )
+            needs[key] = needs.get(key, 0) + line.quantity_product_uom
+        uom = self.product_id.uom_id
+        if any(
+            key not in current
+            or uom.compare(current[key][0], amount) < 0
+            or uom.compare(current[key][1], amount) < 0
+            for key, amount in needs.items()
+        ):
+            raise UserError(_(
+                "Recorded stock does not match the original pallet position; "
+                "ask the stock manager to correct it before approval."
+            ))
+
+    def _wms_note_original_release(self, picking, move):
+        self.ensure_one()
+        vals = {}
+        if not self.original_reservation_released:
+            vals["original_reservation_released"] = True
+        if self.return_proved_datetime:
+            history = list(self.return_proof_history or [])
+            generation = sum(
+                not row.get("released_on_picking_id") for row in history
+            )
+            if not any(
+                row.get("released_on_picking_id") == picking.id
+                and row.get("generation") == generation
+                for row in history
+            ):
+                history.append({
+                    **self._wms_return_proof_entry(),
+                    "released_on_picking_id": picking.id,
+                    "generation": generation,
+                    "by_name": self.return_proved_by_id.name,
+                })
+                vals["return_proof_history"] = history
+        if vals:
+            self.with_context(**{_WRITE_KEY: _WRITE_CAPABILITY}).write(vals)
+        plan = dict(move.wms_alternative_plan_snapshot or [])
+        package_id = self.original_package_id.id
+        if package_id in plan:
+            current = sum(
+                line.quantity_product_uom for line in move.move_line_ids
+                if line.package_id == self.original_package_id
+                and line.state not in ("done", "cancel")
+            )
+            if self.product_id.uom_id.compare(current, plan[package_id]) > 0:
+                raise UserError(_(
+                    "The planned pallet reservation changed without approval."
+                ))
+            if self.product_id.uom_id.is_zero(current):
+                del plan[package_id]
+            else:
+                plan[package_id] = current
+            revised = [[key, plan[key]] for key in sorted(plan)]
+            if revised != move.wms_alternative_plan_snapshot:
+                with_alternative_reservation_guard(move, "finish").write({
+                    "wms_alternative_plan_snapshot": revised,
+                })
+
+    def _wms_return_proof_entry(self):
+        self.ensure_one()
+        return {
+            "package_id": self.return_proof_package_id.id,
+            "location_id": self.return_proof_location_id.id,
+            "package_barcode": self.return_proof_package_barcode,
+            "location_barcode": self.return_proof_location_barcode,
+            "by_id": self.return_proved_by_id.id,
+            "proved_at": fields.Datetime.to_string(self.return_proved_datetime),
+        }
+
+    def _wms_record_return_scan(self, pallet_barcode, location_barcode,
+                                picking=None):
+        self.ensure_one()
+        current_move = self._wms_return_operator_rights(picking=picking)
+        if not self._wms_return_scan_needed():
+            raise UserError(_("Declare that the original pallet needs return first."))
+        if self.return_proved_datetime:
+            raise UserError(_("The original pallet return was already scanned."))
+        self.original_package_id._wms_lock_alternative_packages()
+        self._wms_lock()
+        current_move = self._wms_return_operator_rights(picking=picking)
+        if self.return_proved_datetime:
+            raise UserError(_("The original pallet return was already scanned."))
+        expected_pallet = self.original_package_id.name
+        expected_location = self.original_location_id.barcode
+        scanned_pallet = (pallet_barcode or "").strip()
+        reference = self.env["stock.package"]._wms_label_qr_reference(
+            scanned_pallet
+        )
+        if (
+            not expected_pallet or not expected_location
+            or reference != expected_pallet
+            or (location_barcode or "").strip() != expected_location
+        ):
+            raise UserError(_(
+                "Scan the original pallet and its exact reserved position."
+            ))
+        self._wms_validate_original_return_stock(move=current_move)
+        self.with_context(**{_WRITE_KEY: _WRITE_CAPABILITY}).write({
+            "return_proof_package_id": self.original_package_id.id,
+            "return_proof_location_id": self.original_location_id.id,
+            "return_proof_package_barcode": scanned_pallet,
+            "return_proof_location_barcode": expected_location,
+            "return_proved_by_id": self.env.user.id,
+            "return_proved_datetime": fields.Datetime.now(),
+        })
+
+    def _wms_original_has_count(self):
+        self.ensure_one()
+        if self.original_count_started:
+            return True
+        root_move = (
+            self.move_id.wms_alternative_return_origin_move_id or self.move_id
+        )
+        # A sibling proposal cannot erase this physical count by being created
+        # after the scanner card was reset. Read only existence, within the
+        # exact native move lineage, package and company.
+        if self.sudo().search_count([
+            ("id", "!=", self.id),
+            ("company_id", "=", self.company_id.id),
+            ("original_package_id", "=", self.original_package_id.id),
+            ("original_count_started", "=", True),
+            "|", ("move_id", "=", root_move.id),
+            ("move_id.wms_alternative_return_origin_move_id", "=", root_move.id),
+        ]):
+            return True
+        moves = self._wms_current_original_moves()
+        lines = moves.move_line_ids.filtered(
+            lambda line: line.package_id == self.original_package_id
+            and line.state not in ("done", "cancel")
+        )
+        uom = self.product_id.uom_id
+        return any(
+            uom.compare(
+                line.uom_id._compute_quantity(
+                    line.qty_picked, uom, round=False
+                ), 0,
+            ) > 0 for line in lines
+        )
+
+    def _wms_note_original_count(self):
+        self.ensure_one()
+        if (
+            self.state in ("pending", "refused")
+            and not self.original_count_started
+            and self._wms_original_has_count()
+        ):
+            self.with_context(**{_WRITE_KEY: _WRITE_CAPABILITY}).write({
+                "original_count_started": True,
+            })
+
+    def _wms_lock_return_proof(self):
+        self.ensure_one()
+        # Cancellation must conflict here, not only on the native move writes:
+        # a count invalidating this proof updates the same row.
+        self.env.cr.execute(
+            "UPDATE wms_alternative_pallet_proposal "
+            "SET write_date = write_date WHERE id = %s", [self.id],
+        )
+        self.env.invalidate_all()
+
+    def _wms_archive_return_proof(self):
+        self.ensure_one()
+        # A positive count and a return scan must update the same row. Even
+        # when this snapshot sees no proof and counting was already recorded,
+        # PostgreSQL repeatable-read then retries a count raced by a newer scan.
+        self.env.cr.execute(
+            "UPDATE wms_alternative_pallet_proposal "
+            "SET write_date = write_date WHERE id = %s", [self.id],
+        )
+        # A previously opened wizard belongs to an earlier observation. Clear
+        # only this proposal's staged reads, including another operator's form.
+        staged = self.env["wms.alternative.return.proof.wizard"].sudo().search([
+            ("proposal_id", "=", self.id),
+        ])
+        if staged:
+            staged.write({"pallet_barcode": False, "location_barcode": False})
+        if not self.return_proved_datetime:
+            return
+        history = list(self.return_proof_history or [])
+        history.append(self._wms_return_proof_entry())
+        self.with_context(**{_WRITE_KEY: _WRITE_CAPABILITY}).write({
+            "return_proof_history": history,
+            "return_proof_package_id": False,
+            "return_proof_location_id": False,
+            "return_proof_package_barcode": False,
+            "return_proof_location_barcode": False,
+            "return_proved_by_id": False,
+            "return_proved_datetime": False,
+        })
+
+    def _wms_return_scan_needed(self):
+        self.ensure_one()
+        counted = (
+            self.original_count_started
+            if self.state in ("approved", "superseded")
+            else self._wms_original_has_count()
+        )
+        return self.physical_move_declaration == "needs_return" or (
+            self.physical_move_declaration == "never_moved"
+            and counted
+        )
+
+    def _wms_require_return_proof(self):
+        self.ensure_one()
+        if (
+            self.state in ("approved", "superseded")
+            and self.decided_datetime
+            and not self.return_proof_required
+        ):
+            # The approval released its initial reservation before this field
+            # existed. Keep that decided workflow without inventing a proof.
+            return
+        if (
+            self.physical_move_declaration not in ("never_moved", "needs_return")
+            or not self.return_declared_by_id
+            or not self.return_declared_datetime
+        ):
+            raise UserError(_(
+                "Declare whether the original pallet was moved before approval or departure."
+            ))
+        return_scan_needed = self._wms_return_scan_needed() or self.return_proved_datetime
+        if return_scan_needed and not (
+            self.return_proof_package_id == self.original_package_id
+            and self.return_proof_location_id == self.original_location_id
+            and self.return_proof_package_barcode
+            and self.return_proof_location_barcode
+            and self.return_proved_by_id
+            and self.return_proved_datetime
+        ):
+            raise UserError(_(
+                "Scan the returned original pallet and its reserved position "
+                "before approval or departure."
+            ))
+        if not return_scan_needed and (
+            self.return_proof_package_id or self.return_proof_location_id
+            or self.return_proof_package_barcode
+            or self.return_proof_location_barcode
+            or self.return_proved_by_id or self.return_proved_datetime
+        ):
+            raise UserError(_("The original pallet return proof is inconsistent."))
 
     def _wms_validate_approved_for_scan(self):
         """The prior decision only covers its still-current reserved pallet."""
@@ -403,9 +896,22 @@ class WmsAlternativePalletProposal(models.Model):
         (self.original_package_id | self.proposed_package_id)._wms_lock_alternative_packages()
         self._wms_lock()
         if self.state == "approved":
+            self._wms_require_return_proof()
             return True
         if self.state != "pending":
             raise UserError(_("Only a pending pallet proposal can be approved."))
+        self._wms_require_return_proof()
+        competing_returns = self.search([
+            ("move_id", "=", self.move_id.id),
+            ("original_package_id", "=", self.original_package_id.id),
+            ("state", "in", ("pending", "refused")),
+            ("id", "!=", self.id),
+        ])
+        for competing_return in competing_returns:
+            if competing_return._wms_return_scan_needed():
+                competing_return._wms_require_return_proof()
+        if self._wms_return_scan_needed():
+            self._wms_validate_original_return_stock()
         reserved = self._wms_validate_current()
         move = self.move_id
         with self.env.cr.savepoint():
@@ -467,6 +973,7 @@ class WmsAlternativePalletProposal(models.Model):
             self.with_context(**{_WRITE_KEY: _WRITE_CAPABILITY}).write({
                 "state": "approved", "decided_by_id": self.env.user.id,
                 "decided_datetime": fields.Datetime.now(),
+                "return_proof_required": True,
             })
             competing = self.search([
                 ("move_id", "=", move.id),

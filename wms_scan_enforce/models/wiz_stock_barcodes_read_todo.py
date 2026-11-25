@@ -3,7 +3,11 @@
 from odoo import _, models
 from odoo.exceptions import UserError
 
-from .stock_move_line import _scan_mark_error, with_scan_mark_guard
+from .stock_move_line import (
+    _scan_mark_error,
+    _wms_note_alternative_original_count,
+    with_scan_mark_guard,
+)
 
 
 class WizStockBarcodesReadTodo(models.TransientModel):
@@ -101,7 +105,17 @@ class WizStockBarcodesReadTodo(models.TransientModel):
         # est refusée, comme « terminée » et « + N » (relecture 29).
         if not self.env.su and not self._wms_card_on_its_screen():
             raise _scan_mark_error(self)
-        return super().action_reset_lines()
+        self.ensure_one()
+        _wms_note_alternative_original_count(self.line_ids)
+        wizard = self.wiz_barcode_id
+        # OCA rebuilds (and deletes) this card in fill_todo_records; keep the
+        # screen reference before that rebuild for its final todo selection.
+        self.state = "pending"
+        self.line_ids.barcode_scan_state = "pending"
+        self.line_ids.qty_picked = 0.0
+        wizard.action_clean_values()
+        wizard.fill_todo_records()
+        wizard.determine_todo_action()
 
     def operation_quantities(self):
         # « + N » marque « scannées » les lignes qu'il compte.

@@ -6,6 +6,9 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 from .stock_picking import (
+    _MANUAL_SPLIT_KEEP_CAPABILITY,
+    _MANUAL_SPLIT_KEEP_KEY,
+    _MANUAL_SPLIT_LINE_IDS_KEY,
     _ISSUE_BACKORDER_SNAPSHOT_KEY,
     _ISSUE_BACKORDER_REASSIGN,
     _ISSUE_BACKORDER_REASSIGN_KEY,
@@ -274,6 +277,119 @@ def _check_alternative_line_guard(records, vals=None, operation="write"):
         raise AccessError(records.env._(
             "A planned pallet reservation can change only through its approved proposal."
         ))
+
+
+def _wms_pending_original_proposals(lines):
+    proposals = lines.env["wms.alternative.pallet.proposal"]
+    moves = lines.move_id.filtered(lambda move: move._wms_alternative_plan_applies())
+    if not moves:
+        return proposals
+    origins = moves.picking_id
+    for picking in moves.picking_id:
+        origins |= picking._wms_backorder_parents()
+    candidates = proposals.sudo().search([
+        ("state", "in", ("pending", "refused")),
+        "|", ("move_id", "in", moves.ids),
+        ("picking_id", "in", origins.ids),
+    ])
+    return candidates.filtered(lambda proposal: any(
+        proposal._wms_move_is_current(move.picking_id, move)
+        for move in moves
+    ))
+
+
+def _wms_original_count_snapshot(lines):
+    return {
+        line.id: (
+            line.move_id.id,
+            line.package_id.id,
+            line.uom_id._compute_quantity(
+                line.qty_picked, line.product_id.uom_id, round=False
+            ),
+        )
+        for line in lines
+    }
+
+
+def _wms_note_alternative_original_count(lines, before=None):
+    counted = lines.filtered(
+        lambda line: line.state not in ("done", "cancel")
+        and line.qty_picked > 0
+    )
+    if not counted:
+        return
+    for proposal in _wms_pending_original_proposals(counted).sorted("id"):
+        original_lines = counted.filtered(
+            lambda line: line.package_id == proposal.original_package_id
+            and proposal._wms_move_is_current(line.move_id.picking_id, line.move_id)
+        )
+        if not original_lines:
+            continue
+        if before is not None and any(
+            proposal.product_id.uom_id.compare(
+                line.uom_id._compute_quantity(
+                    line.qty_picked, proposal.product_id.uom_id, round=False
+                ),
+                prior[2] if (
+                    (prior := before.get(line.id))
+                    and prior[:2] == (line.move_id.id, proposal.original_package_id.id)
+                ) else 0,
+            ) > 0
+            for line in original_lines
+        ):
+            proposal._wms_archive_return_proof()
+        proposal._wms_note_original_count()
+
+
+def _wms_check_alternative_return_release(lines, vals=None, operation="write"):
+    # Only the server-held scanner capability can otherwise bypass the plan
+    # guard. Ordinary stock changes and the native finish/swap keep their path.
+    guarded = {}
+    if not _has_scan_mark_capability(lines):
+        return guarded
+    vals = vals or {}
+    source_identity = {
+        "package_id", "quant_id", "move_id", "picking_id", "product_id",
+        "lot_id", "owner_id", "location_id", "uom_id",
+    }
+    if operation == "write" and not ({"quantity"} | source_identity) & vals.keys():
+        return guarded
+    for proposal in _wms_pending_original_proposals(lines):
+        for line in lines:
+            if (
+                not proposal._wms_move_is_current(line.move_id.picking_id, line.move_id)
+                or line.package_id != proposal.original_package_id
+                or line.state in ("done", "cancel")
+                or line.quantity_product_uom <= 0
+            ):
+                continue
+            release = operation == "unlink" or (
+                "quantity" in vals
+                and line.uom_id.compare(vals["quantity"], line.quantity) < 0
+            ) or any(
+                name in vals and line[name].id != (vals[name] or False)
+                for name in source_identity
+            )
+            if release:
+                if "qty_picked" in vals and line.uom_id.compare(
+                    vals["qty_picked"], line.qty_picked
+                ) > 0:
+                    raise UserError(lines.env._(
+                        "Scan the returned original pallet and its reserved "
+                        "position before approval or departure."
+                    ))
+                # A count can archive this proof on the proposal row. Lock that
+                # row before reading it, as cancellation does: when the company
+                # no longer serializes packages, this is the only common write
+                # that makes a stale scanner release retry.
+                proposal._wms_lock_return_proof()
+                proposal._wms_require_return_proof()
+                proposal._wms_validate_original_return_stock(move=line.move_id)
+                guarded[proposal.id] = (
+                    proposal, line.move_id.picking_id, line.move_id,
+                )
+                break
+    return guarded
 
 
 def _check_mark_origin_guard(records, vals):
@@ -919,11 +1035,21 @@ class StockMoveLine(models.Model):
         lines.filtered(_marked)._wms_note_first_scan()
         _pickings(lines)._wms_clear_exit_control()
         _pickings(lines.filtered(_marked))._wms_note_exit_scanner()
+        _wms_note_alternative_original_count(lines, before={})
         return lines
 
     def write(self, vals):
         self._wms_check_stock_user()
+        count_fields = {
+            "qty_picked", "picked", "quantity", "package_id", "quant_id",
+            "move_id", "product_id", "uom_id",
+        }
+        count_before = (
+            _wms_original_count_snapshot(self)
+            if count_fields & vals.keys() else None
+        )
         _wms_check_issue_release(self, vals)
+        return_releases = _wms_check_alternative_return_release(self, vals)
         _check_swap_lock(self, vals)
         if set(vals) == {"owner_id"} and has_alternative_owner_finish_guard(self):
             # Odoo assigns the picking owner before moving its quants. Keep
@@ -994,6 +1120,10 @@ class StockMoveLine(models.Model):
             self._wms_note_first_scan()
         if _sets_scan_mark(vals):
             _pickings(self.filtered(_marked))._wms_note_exit_scanner()
+        if count_before is not None:
+            _wms_note_alternative_original_count(self, before=count_before)
+        for proposal, picking, move in return_releases.values():
+            proposal._wms_note_original_release(picking, move)
         return result
 
     def _wms_sync_mark_origin(self, taken=True):
@@ -1038,7 +1168,19 @@ class StockMoveLine(models.Model):
         }
 
     def unlink(self):
+        if self.env.context.get(_MANUAL_SPLIT_KEEP_KEY) is _MANUAL_SPLIT_KEEP_CAPABILITY:
+            kept_ids = set(self.env.context.get(_MANUAL_SPLIT_LINE_IDS_KEY, ()))
+            if kept_ids:
+                # Core `_do_unreserve` sends all unpicked lines in one unlink.
+                # Preserve only the exact server-selected sealed lines; the
+                # remainder follows this model's ordinary unlink guards.
+                remainder = self.filtered(lambda line: line.id not in kept_ids)
+                if remainder != self:
+                    return remainder.unlink() if remainder else True
         self._wms_check_stock_user()
+        return_releases = _wms_check_alternative_return_release(
+            self, operation="unlink"
+        )
         _check_alternative_line_guard(self, operation="unlink")
         # L'écran supprime les lignes d'un mouvement « en attente » (carte,
         # opérations détaillées) : une ligne réservée ou prélevée, non scannée,
@@ -1053,6 +1195,8 @@ class StockMoveLine(models.Model):
             check_forced(self.env, trace)
         pickings = _pickings(self)
         result = super().unlink()
+        for proposal, picking, move in return_releases.values():
+            proposal._wms_note_original_release(picking, move)
         post_forced_notes(self.env, trace)
         pickings._wms_clear_exit_control()
         return result

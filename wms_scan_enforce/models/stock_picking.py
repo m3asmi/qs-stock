@@ -82,6 +82,9 @@ _BARCODE_FINISH_KEY = "_wms_alternative_barcode_finish"
 _BARCODE_FINISH_CAPABILITY = object()
 _OWNER_FINISH_KEY = "_wms_alternative_owner_finish"
 _OWNER_FINISH_CAPABILITY = object()
+_MANUAL_SPLIT_KEEP_KEY = "_wms_alternative_manual_split_keep"
+_MANUAL_SPLIT_KEEP_CAPABILITY = object()
+_MANUAL_SPLIT_LINE_IDS_KEY = "_wms_alternative_manual_split_line_ids"
 
 
 def has_alternative_barcode_finish_guard(records):
@@ -342,6 +345,9 @@ class StockPicking(models.Model):
     wms_alternative_plan_bound = fields.Boolean(
         string="Pallet Plan Sealed", readonly=True, copy=False,
     )
+    wms_alternative_return_proof_snapshot = fields.Json(
+        string="Completed Delivery Return Evidence", readonly=True, copy=False,
+    )
 
     def _compute_wms_alternative_proposals_available(self):
         # Same relationship criterion as action_wms_alternative_proposals:
@@ -350,16 +356,29 @@ class StockPicking(models.Model):
         # keeps the flag independent of the reader's own record rules.
         proposals = self.env["wms.alternative.pallet.proposal"].sudo()
         for picking in self:
-            picking.wms_alternative_proposals_available = bool(proposals.search_count([
-                "|", ("picking_id", "=", picking.id),
-                ("move_id.picking_id", "=", picking.id),
-            ]))
+            picking.wms_alternative_proposals_available = bool(
+                proposals.search_count([
+                    "|", ("picking_id", "=", picking.id),
+                    ("move_id.picking_id", "=", picking.id),
+                ]) or picking.sudo()._wms_alternative_return_proposals()
+            )
+
+    def _wms_alternative_plan_sealed(self):
+        self.ensure_one()
+        # A sealed plan keeps its proof obligations after the 3PL policy is off.
+        return bool(
+            self.wms_alternative_plan_bound
+            or any(
+                move.wms_alternative_plan_snapshot
+                or move.wms_alternative_return_origin_move_id
+                for move in self.move_ids
+            )
+        )
 
     def _wms_has_alternative_plan(self):
         self.ensure_one()
         return bool(
-            self.wms_alternative_plan_bound
-            or any(self.move_ids.mapped("wms_alternative_plan_snapshot"))
+            self._wms_alternative_plan_sealed()
             or self.picking_type_code == "outgoing"
             and self.company_id.wms_3pl
             and self.picking_type_id.wms_alternative_approval
@@ -369,12 +388,19 @@ class StockPicking(models.Model):
         )
 
     def _wms_active_alternative_proposals(self):
-        return self.env["wms.alternative.pallet.proposal"].sudo().search([
+        model = self.env["wms.alternative.pallet.proposal"].sudo()
+        direct = model.search([
             "|",
             ("picking_id", "in", self.ids),
             ("move_id.picking_id", "in", self.ids),
             ("state", "in", ("pending", "approved")),
         ])
+        inherited = model
+        for picking in self:
+            inherited |= picking.sudo()._wms_alternative_return_proposals().filtered(
+                lambda proposal: proposal.state in ("pending", "approved")
+            )
+        return direct | inherited
 
     @api.constrains("batch_id")
     def _check_alternative_proposal_without_batch(self):
@@ -398,13 +424,16 @@ class StockPicking(models.Model):
     def action_wms_alternative_proposals(self):
         self.ensure_one()
         self.check_access("read")
+        inherited = self._wms_alternative_return_proposals()
         return {
             "type": "ir.actions.act_window",
             "name": _("Alternative Pallet Proposals"),
             "res_model": "wms.alternative.pallet.proposal",
             "view_mode": "list,form",
-            "domain": ["|", ("picking_id", "=", self.id),
-                       ("move_id.picking_id", "=", self.id)],
+            "domain": ["|", "|", ("picking_id", "=", self.id),
+                       ("move_id.picking_id", "=", self.id),
+                       ("id", "in", inherited.ids)],
+            "context": {"wms_alternative_return_picking_id": self.id},
         }
 
     wms_loading_discrepancy_ids = fields.One2many(
@@ -491,6 +520,12 @@ class StockPicking(models.Model):
             if vals.get("wms_alternative_plan_bound"):
                 raise AccessError(_("The planned pallet audit is server-managed."))
             vals["wms_alternative_plan_bound"] = False
+            if (
+                "wms_alternative_return_proof_snapshot" in vals
+                or "default_wms_alternative_return_proof_snapshot" in self.env.context
+            ):
+                raise AccessError(_("Completed delivery return evidence is server-managed."))
+            vals["wms_alternative_return_proof_snapshot"] = False
         # Jugé sur les bons créés, pas sur les valeurs passées : une valeur par
         # défaut (contexte ``default_*``, ``ir.default``) s'ajoute plus bas.
         pickings = super().create(vals_list)
@@ -506,6 +541,11 @@ class StockPicking(models.Model):
         return self.env._("An exit is controlled by its \"Controlled\" button only.")
 
     def write(self, vals):
+        if "wms_alternative_return_proof_snapshot" in vals and (
+            alternative_reservation_purpose(self) != "finish"
+            or any(picking.wms_alternative_return_proof_snapshot for picking in self)
+        ):
+            raise AccessError(_("Completed delivery return evidence is server-managed."))
         if "wms_alternative_plan_bound" in vals and not (
             vals["wms_alternative_plan_bound"] is True
             and alternative_reservation_purpose(self) == "assign"
@@ -742,12 +782,240 @@ class StockPicking(models.Model):
             ("move_id", "in", pickings.move_ids.ids),
             ("state", "=", "approved"),
         ]).mapped("proposed_package_id")
+        retained = self.env["stock.move.line"]
+        for picking in pickings:
+            for proposal in picking._wms_retained_original_proposals(
+                cancel_backorder=picking._wms_validation_cancels_backorder()
+            ):
+                retained |= proposal._wms_current_original_move(
+                    picking=picking
+                ).move_line_ids
         for sml in pickings.move_line_ids:
-            if not sml.qty_picked and sml.package_id in approved:
+            if not sml.qty_picked and (sml.package_id in approved or sml in retained):
                 continue
             sml.write({"quantity": sml.qty_picked, "picked": bool(sml.qty_picked)})
 
+    def _wms_validation_cancels_backorder(self):
+        self.ensure_one()
+        return self.picking_type_id.create_backorder == "never" or (
+            self.picking_type_id.create_backorder != "always"
+            and self.id in self.env.context.get("picking_ids_not_to_backorder", [])
+        )
+
+    def _wms_retained_original_proposals(self, cancel_backorder=False,
+                                         completing_moves=None):
+        self.ensure_one()
+        proposals = self.env["wms.alternative.pallet.proposal"]
+        if cancel_backorder or self.state in ("done", "cancel"):
+            return proposals
+        completing = (
+            self.move_ids if completing_moves is None
+            else completing_moves & self.move_ids
+        )
+        if not completing.filtered(
+            lambda move: move.picked and move.quantity > 0
+            and move.state not in ("done", "cancel")
+        ):
+            return proposals
+        for proposal in self._wms_alternative_return_proposals():
+            move = proposal._wms_current_original_move(picking=self)
+            lines = move.move_line_ids
+            if (
+                proposal.state not in ("pending", "refused")
+                or move.picked
+                or move.product_uom_qty <= 0
+                or not lines
+                or any(
+                    line.state in ("done", "cancel")
+                    or line.package_id != proposal.original_package_id
+                    or line.barcode_scanned or line.picked or line.qty_picked
+                    or line.quantity_product_uom <= 0
+                    for line in lines
+                )
+                or move.product_id.uom_id.compare(
+                    sum(lines.mapped("quantity_product_uom")),
+                    min(
+                        proposal.quantity,
+                        move.uom_id._compute_quantity(
+                            move.product_uom_qty, move.product_id.uom_id, round=False
+                        ),
+                    ),
+                )
+            ):
+                continue
+            proposal._wms_validate_original_return_stock(move=move)
+            proposals |= proposal
+        return proposals
+
+    def _wms_alternative_return_proposals(self):
+        self.ensure_one()
+        model = self.env["wms.alternative.pallet.proposal"]
+        if (
+            self.picking_type_code != "outgoing"
+            or not self._wms_has_alternative_plan()
+            or not (self.company_id.wms_3pl or self._wms_alternative_plan_sealed())
+        ):
+            return model
+        self.check_access("read")
+        origins = self | self._wms_backorder_parents()
+        origins.check_access("read")
+        candidates = model.sudo().search([
+            ("company_id", "=", self.company_id.id),
+            "|", ("picking_id", "in", origins.ids),
+            ("move_id", "in", self.move_ids.ids),
+        ])
+        return candidates.filtered(
+            lambda proposal: proposal.picking_id == self or any(
+                proposal._wms_move_is_current(self, move, require_reservation=False)
+                for move in self.move_ids
+            )
+        )
+
+    def _wms_check_alternative_return_proof(self, cancel_backorder=None,
+                                            completing_moves=None):
+        for picking in self:
+            cancels = (
+                picking._wms_validation_cancels_backorder()
+                if cancel_backorder is None else cancel_backorder
+            )
+            retained = picking._wms_retained_original_proposals(
+                cancel_backorder=cancels, completing_moves=completing_moves
+            )
+            for proposal in picking._wms_alternative_return_proposals():
+                if proposal.state == "approved" or (
+                    proposal.state == "superseded" and proposal.decided_datetime
+                ):
+                    # Completion consumes the recorded proof. A count archiving
+                    # it writes this same row: lock it first so a stale
+                    # repeatable-read validation retries instead of releasing
+                    # the original pallet on invalidated evidence.
+                    proposal._wms_lock_return_proof()
+                    proposal._wms_require_return_proof()
+                    continue
+                move = proposal._wms_current_original_move(picking=picking)
+                if (
+                    proposal.state not in ("pending", "refused")
+                    or picking.state in ("done", "cancel")
+                    or move not in picking.move_ids
+                    or proposal in retained
+                ):
+                    continue
+                original_lines = move.move_line_ids.filtered(
+                    lambda line: line.package_id == proposal.original_package_id
+                    and line.state not in ("done", "cancel")
+                )
+                if not original_lines:
+                    continue
+                picked = sum(
+                    line.uom_id._compute_quantity(
+                        line.qty_picked, proposal.product_id.uom_id, round=False
+                    ) for line in original_lines
+                )
+                reserved_original = sum(
+                    line.quantity_product_uom for line in original_lines
+                )
+                if proposal.product_id.uom_id.compare(
+                    picked, reserved_original
+                ) < 0:
+                    # The narrowest conflict point: only a partial pick that
+                    # relies on recorded proof takes this lock. A concurrent
+                    # '+ N' count archives proof by updating this row, which
+                    # forces the stale validation to retry with 40001.
+                    proposal._wms_lock_return_proof()
+                    proposal._wms_require_return_proof()
+                    proposal._wms_validate_original_return_stock(move=move)
+
+    def _wms_alternative_return_evidence(self):
+        self.ensure_one()
+        proofs = []
+        for proposal in self._wms_alternative_return_proposals():
+            history = proposal.return_proof_history or []
+            current_generation = sum(
+                not row.get("released_on_picking_id") for row in history
+            )
+            released_current = False
+            for row in history:
+                if row.get("released_on_picking_id") != self.id:
+                    continue
+                if not all(row.get(name) for name in (
+                    "package_barcode", "location_barcode", "by_name", "proved_at"
+                )):
+                    continue
+                proofs.append({
+                    "pallet": row["package_barcode"],
+                    "location": row["location_barcode"],
+                    "returned": True,
+                    "user": row["by_name"],
+                    "when_utc": row["proved_at"],
+                })
+                released_current |= row.get("generation") == current_generation
+            returned = bool(proposal.return_proved_datetime)
+            if returned and released_current:
+                continue
+            if returned and not (
+                proposal.return_proof_package_id == proposal.original_package_id
+                and proposal.return_proof_location_id == proposal.original_location_id
+                and proposal.return_proof_package_barcode
+                and proposal.return_proof_location_barcode
+                and proposal.return_proved_by_id
+                and proposal.return_proved_datetime
+            ):
+                continue
+            if not returned and not (
+                proposal.physical_move_declaration == "never_moved"
+                and not proposal._wms_return_scan_needed()
+                and proposal.return_declared_by_id
+                and proposal.return_declared_datetime
+            ):
+                continue
+            when = (proposal.return_proved_datetime if returned
+                    else proposal.return_declared_datetime)
+            proofs.append({
+                "pallet": (proposal.return_proof_package_barcode if returned
+                           else proposal.original_package_id.name),
+                "location": (proposal.return_proof_location_barcode if returned
+                             else proposal.original_location_id.complete_name),
+                "returned": returned,
+                "user": (proposal.return_proved_by_id
+                         or proposal.return_declared_by_id).name,
+                "when_utc": fields.Datetime.to_string(when),
+            })
+        return proofs
+
+    def _wms_freeze_alternative_return_proofs(self, evidence=None):
+        for picking in self:
+            if (
+                picking.state == "done"
+                and (picking._wms_has_alternative_plan() or evidence and evidence[picking.id])
+                and not picking.wms_alternative_return_proof_snapshot
+            ):
+                rows = (
+                    evidence[picking.id] if evidence is not None
+                    else picking._wms_alternative_return_evidence()
+                )
+                with_alternative_reservation_guard(picking, "finish").write({
+                    "wms_alternative_return_proof_snapshot": {"rows": rows},
+                })
+
+    def _wms_alternative_return_proofs(self):
+        self.ensure_one()
+        snapshot = self.wms_alternative_return_proof_snapshot
+        rows = (
+            snapshot["rows"] if self.state == "done" and isinstance(snapshot, dict)
+            else self._wms_alternative_return_evidence()
+        )
+        proofs = []
+        for row in rows:
+            local_when = fields.Datetime.context_timestamp(
+                self, fields.Datetime.from_string(row["when_utc"])
+            )
+            proofs.append({
+                **row, "when": local_when.strftime("%Y-%m-%d %H:%M"),
+            })
+        return proofs
+
     def button_validate(self):
+        self._wms_check_alternative_return_proof()
         self.move_ids._wms_check_approved_reservations_before_finish()
         for picking in self:
             picking._wms_check_issue_returns_before_done()
@@ -801,6 +1069,9 @@ class StockPicking(models.Model):
 
     def _action_done(self):
         # Server callers (batch included) skip ``button_validate``.
+        self._wms_check_alternative_return_proof(
+            cancel_backorder=self.env.context.get("cancel_backorder", False)
+        )
         for picking in self:
             picking._wms_check_issue_returns_before_done()
         self.move_ids._wms_check_approved_reservations_before_finish()
@@ -823,6 +1094,10 @@ class StockPicking(models.Model):
         })
         judged = set(self.ids) - checked
         checked |= judged
+        return_evidence = {
+            picking.id: picking._wms_alternative_return_evidence()
+            for picking in self
+        }
         try:
             if any(picking._wms_has_alternative_plan() for picking in self):
                 result = super(
@@ -834,6 +1109,7 @@ class StockPicking(models.Model):
                 picking._wms_restore_issue_backorder_reservation(
                     issue_snapshots[picking.id]
                 )
+            self._wms_freeze_alternative_return_proofs(return_evidence)
             return result
         finally:
             for picking_id in newly_noted:
@@ -1246,12 +1522,72 @@ class StockPicking(models.Model):
                     picking=picking.name,
                 ))
 
+    def do_unreserve(self):
+        # Native Split can call this after moving its new backorder, for a
+        # manual or future-date reservation. Keep sealed source lines intact;
+        # stock.move._do_unreserve still handles all other lines itself.
+        if (
+            alternative_reservation_purpose(self) == "finish"
+            and self.env.context.get(_MANUAL_SPLIT_KEEP_KEY)
+            is _MANUAL_SPLIT_KEEP_CAPABILITY
+        ):
+            kept = self.env["stock.move.line"]
+            for move in self.move_ids:
+                if move.state in ("done", "cancel") or move.picked:
+                    continue
+                plan = dict(move.wms_alternative_plan_snapshot or [])
+                if not plan:
+                    continue
+                if move._wms_current_alternative_plan() != move.wms_alternative_plan_snapshot:
+                    raise UserError(_(
+                        "The planned pallet reservation changed without approval."
+                    ))
+                kept |= move.move_line_ids.filtered(
+                    lambda line: line.package_id.id in plan
+                    and line.state not in ("done", "cancel")
+                    and not line.picked and line.quantity_product_uom > 0
+                )
+            guarded = self.with_context(**{
+                _MANUAL_SPLIT_LINE_IDS_KEY: tuple(kept.ids),
+            })
+            return super(StockPicking, guarded).do_unreserve()
+        releases = []
+        if alternative_reservation_purpose(self) == "finish":
+            for picking in self:
+                for proposal in picking._wms_alternative_return_proposals():
+                    move = proposal._wms_current_original_move(picking=picking)
+                    if (
+                        proposal.state not in ("pending", "refused")
+                        or move not in picking.move_ids
+                        or move.state in ("done", "cancel")
+                        or move.picked
+                    ):
+                        continue
+                    unreserved = move.move_line_ids.filtered(
+                        lambda line: line.package_id == proposal.original_package_id
+                        and line.state not in ("done", "cancel")
+                        and not line.picked
+                        and line.quantity_product_uom > 0
+                    )
+                    if unreserved:
+                        proposal._wms_require_return_proof()
+                        proposal._wms_validate_original_return_stock(move=move)
+                        releases.append((proposal, picking, move))
+        result = super().do_unreserve()
+        for proposal, picking, move in releases:
+            proposal._wms_note_original_release(picking, move)
+        return result
+
     def action_split_transfer(self):
         # Native Split changes demand before creating its backorder move.
         if any(picking._wms_has_alternative_plan() for picking in self):
-            return super(
-                StockPicking, with_alternative_reservation_guard(self, "finish")
-            ).action_split_transfer()
+            guarded = with_alternative_reservation_guard(self, "finish").with_context(
+                **{_MANUAL_SPLIT_KEEP_KEY: _MANUAL_SPLIT_KEEP_CAPABILITY}
+            )
+            # A failed unreserve must also roll back the split and the
+            # backorder created before core reaches do_unreserve.
+            with self.env.cr.savepoint():
+                return super(StockPicking, guarded).action_split_transfer()
         return super().action_split_transfer()
 
     def _create_backorder(self, backorder_moves=None, from_manual_backorder=False):

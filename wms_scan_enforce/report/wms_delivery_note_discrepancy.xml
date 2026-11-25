@@ -50,4 +50,41 @@
             </t>
         </xpath>
     </template>
+    <template id="report_wms_delivery_note_return_proof"
+              inherit_id="wms_reports.report_wms_delivery_note_document">
+        <xpath expr="//div[hasclass('row', 'mt-5')]" position="before">
+            <t t-set="wms_return_proofs"
+               t-value="o._wms_alternative_return_proofs()"/>
+            <t t-if="wms_return_proofs">
+                <div class="mt-4">
+                    <h5>Original pallet return</h5>
+                    <table class="table table-sm table-bordered">
+                        <thead>
+                            <tr>
+                                <th>Pallet</th>
+                                <th>Original position</th>
+                                <th>Physical status</th>
+                                <th>Recorded by</th>
+                                <th>Recorded on</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <t t-foreach="wms_return_proofs" t-as="wms_proof">
+                                <tr>
+                                    <td t-out="wms_proof['pallet']"/>
+                                    <td t-out="wms_proof['location']"/>
+                                    <td>
+                                        <t t-if="wms_proof['returned']">Returned</t>
+                                        <t t-else="">Never moved</t>
+                                    </td>
+                                    <td t-out="wms_proof['user']"/>
+                                    <td t-out="wms_proof['when']"/>
+                                </tr>
+                            </t>
+                        </tbody>
+                    </table>
+                </div>
+            </t>
+        </xpath>
+    </template>
 </odoo>

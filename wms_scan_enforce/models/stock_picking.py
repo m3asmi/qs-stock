@@ -71,8 +71,34 @@ from odoo.addons.wms_outbound_request.models.security import (
 )
 
 from .wms_loading_discrepancy import _DECISION_FIELDS, ACCEPT_GROUP, DIMENSIONS
+from .wms_alternative_pallet_proposal import (
+    alternative_reservation_purpose,
+    with_alternative_reservation_guard,
+)
 
 _logger = logging.getLogger(__name__)
+
+_BARCODE_FINISH_KEY = "_wms_alternative_barcode_finish"
+_BARCODE_FINISH_CAPABILITY = object()
+_OWNER_FINISH_KEY = "_wms_alternative_owner_finish"
+_OWNER_FINISH_CAPABILITY = object()
+
+
+def has_alternative_barcode_finish_guard(records):
+    return records.env.context.get(_BARCODE_FINISH_KEY) is _BARCODE_FINISH_CAPABILITY
+
+
+def with_alternative_barcode_finish_guard(records):
+    return records.with_context(**{_BARCODE_FINISH_KEY: _BARCODE_FINISH_CAPABILITY})
+
+
+def has_alternative_owner_finish_guard(records):
+    return records.env.context.get(_OWNER_FINISH_KEY) is _OWNER_FINISH_CAPABILITY
+
+
+def with_alternative_owner_finish_guard(records):
+    return records.with_context(**{_OWNER_FINISH_KEY: _OWNER_FINISH_CAPABILITY})
+
 
 _DIMENSION_LABELS = dict(DIMENSIONS)
 
@@ -302,6 +328,61 @@ class StockPicking(models.Model):
         string="Pallet issue reports", readonly=True,
     )
 
+    wms_alternative_proposal_ids = fields.One2many(
+        "wms.alternative.pallet.proposal", "picking_id",
+        string="Alternative Pallet Proposals", readonly=True,
+    )
+    # Non-stored flag mirroring action_wms_alternative_proposals' domain: a
+    # backorder keeps the approved alternative through move_id.picking_id, not
+    # through the proposal's original picking_id (the One2many inverse above).
+    wms_alternative_proposals_available = fields.Boolean(
+        string="Alternative Pallet Proposals Available",
+        compute="_compute_wms_alternative_proposals_available",
+    )
+    wms_alternative_plan_bound = fields.Boolean(
+        string="Pallet Plan Sealed", readonly=True, copy=False,
+    )
+
+    def _compute_wms_alternative_proposals_available(self):
+        # Same relationship criterion as action_wms_alternative_proposals:
+        # proposals on this picking OR on a move now attached to it. sudo()
+        # reads only existence (a count), never exposes proposal data, and
+        # keeps the flag independent of the reader's own record rules.
+        proposals = self.env["wms.alternative.pallet.proposal"].sudo()
+        for picking in self:
+            picking.wms_alternative_proposals_available = bool(proposals.search_count([
+                "|", ("picking_id", "=", picking.id),
+                ("move_id.picking_id", "=", picking.id),
+            ]))
+
+    def _wms_has_alternative_plan(self):
+        self.ensure_one()
+        return bool(
+            self.wms_alternative_plan_bound
+            or any(self.move_ids.mapped("wms_alternative_plan_snapshot"))
+            or self.picking_type_code == "outgoing"
+            and self.company_id.wms_3pl
+            and self.picking_type_id.wms_alternative_approval
+            and any(
+                move._wms_current_alternative_plan() for move in self.move_ids
+            )
+        )
+
+    def _wms_active_alternative_proposals(self):
+        return self.env["wms.alternative.pallet.proposal"].sudo().search([
+            "|",
+            ("picking_id", "in", self.ids),
+            ("move_id.picking_id", "in", self.ids),
+            ("state", "in", ("pending", "approved")),
+        ])
+
+    @api.constrains("batch_id")
+    def _check_alternative_proposal_without_batch(self):
+        if self.filtered("batch_id")._wms_active_alternative_proposals():
+            raise AccessError(_(
+                "A transfer with a pending or approved alternative cannot join a batch."
+            ))
+
     def action_wms_pallet_issue_reports(self):
         self.ensure_one()
         self.check_access("read")
@@ -312,6 +393,18 @@ class StockPicking(models.Model):
             "view_mode": "list,form",
             "domain": [("picking_id", "=", self.id)],
             "context": {"create": False},
+        }
+
+    def action_wms_alternative_proposals(self):
+        self.ensure_one()
+        self.check_access("read")
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Alternative Pallet Proposals"),
+            "res_model": "wms.alternative.pallet.proposal",
+            "view_mode": "list,form",
+            "domain": ["|", ("picking_id", "=", self.id),
+                       ("move_id.picking_id", "=", self.id)],
         }
 
     wms_loading_discrepancy_ids = fields.One2many(
@@ -394,6 +487,10 @@ class StockPicking(models.Model):
             for vals in vals_list for name in _EXIT_CONTROL_FIELDS
         ):
             raise AccessError(self._wms_exit_control_forged_error())
+        for vals in vals_list:
+            if vals.get("wms_alternative_plan_bound"):
+                raise AccessError(_("The planned pallet audit is server-managed."))
+            vals["wms_alternative_plan_bound"] = False
         # Jugé sur les bons créés, pas sur les valeurs passées : une valeur par
         # défaut (contexte ``default_*``, ``ir.default``) s'ajoute plus bas.
         pickings = super().create(vals_list)
@@ -409,6 +506,30 @@ class StockPicking(models.Model):
         return self.env._("An exit is controlled by its \"Controlled\" button only.")
 
     def write(self, vals):
+        if "wms_alternative_plan_bound" in vals and not (
+            vals["wms_alternative_plan_bound"] is True
+            and alternative_reservation_purpose(self) == "assign"
+        ):
+            raise AccessError(_("The planned pallet audit is server-managed."))
+        if "batch_id" in vals and vals["batch_id"] and any(
+            picking.batch_id.id != vals["batch_id"]
+            for picking in self
+        ) and self._wms_active_alternative_proposals():
+            raise AccessError(_(
+                "A transfer with a pending or approved alternative cannot join a batch."
+            ))
+        strategy_fields = {"wms_picking_strategy", "wms_picking_strategy_pallet_id"}
+        if strategy_fields & vals.keys() and self.sudo().wms_alternative_proposal_ids:
+            raise AccessError(_(
+                "The pallet strategy cannot change after an alternative proposal."
+            ))
+        if {"picking_type_id", "company_id"} & vals.keys() and any(
+            picking._wms_has_alternative_plan()
+            for picking in self
+        ):
+            raise AccessError(_(
+                "A transfer with a planned pallet cannot change operation type or company."
+            ))
         if "wms_first_scan_datetime" in vals and not has_first_scan_guard(self):
             raise AccessError(_("The first scan of a delivery is set by the scan."))
         if _SCANNER_UNAVAILABLE_FIELDS & vals.keys() and not (
@@ -423,6 +544,11 @@ class StockPicking(models.Model):
             return super().write(vals)
         self._wms_check_type_keeps_scan(vals["picking_type_id"])
         return super().write(vals)
+
+    @api.ondelete(at_uninstall=False)
+    def _unlink_except_sealed_alternative_plan(self):
+        if any(picking._wms_has_alternative_plan() for picking in self):
+            raise AccessError(_("A transfer with a planned pallet cannot be deleted."))
 
     # Le refus de scan ne paraît qu'à « Valider », après les approbations
     # (constat du 7 novembre 2026) : la déclaration reste possible pendant et
@@ -601,7 +727,28 @@ class StockPicking(models.Model):
     # ------------------------------------------------------------------
     # Garde de validation
     # ------------------------------------------------------------------
+    def set_quantity_from_picked(self):
+        # Barcode validation aligns each line's quantity to what was picked.
+        # For an approved but wholly uncounted pallet, writing quantity=0 would
+        # release its frozen reservation: the native backorder would then
+        # re-reserve the freed original pallet (or lose the approved one with
+        # manual reservation), and _action_assign would refuse that change.
+        # Keep those lines untouched, exactly as the ordinary button_validate
+        # path (which never zeroes them) already does.
+        if not has_alternative_barcode_finish_guard(self):
+            return super().set_quantity_from_picked()
+        pickings = self.filtered(lambda p: p.state not in ("done", "cancel"))
+        approved = self.env["wms.alternative.pallet.proposal"].sudo().search([
+            ("move_id", "in", pickings.move_ids.ids),
+            ("state", "=", "approved"),
+        ]).mapped("proposed_package_id")
+        for sml in pickings.move_line_ids:
+            if not sml.qty_picked and sml.package_id in approved:
+                continue
+            sml.write({"quantity": sml.qty_picked, "picked": bool(sml.qty_picked)})
+
     def button_validate(self):
+        self.move_ids._wms_check_approved_reservations_before_finish()
         for picking in self:
             picking._wms_check_issue_returns_before_done()
             picking._wms_check_scan_points()
@@ -636,6 +783,14 @@ class StockPicking(models.Model):
         noted = [picking_id for picking_id in self.ids if picking_id not in snapshots]
         snapshots.update(dict.fromkeys(noted, last_package.id))
         try:
+            barcodes = self.env.context.get("stock_barcodes_validate_picking")
+            guarded = self.filtered(
+                lambda picking: picking._wms_has_alternative_plan()
+            ) if barcodes else self.browse()
+            if guarded:
+                return super(
+                    StockPicking, with_alternative_barcode_finish_guard(self)
+                ).button_validate()
             return super().button_validate()
         finally:
             for picking_id in noted:
@@ -648,6 +803,7 @@ class StockPicking(models.Model):
         # Server callers (batch included) skip ``button_validate``.
         for picking in self:
             picking._wms_check_issue_returns_before_done()
+        self.move_ids._wms_check_approved_reservations_before_finish()
         self._wms_check_swap_approval()
         checked = self.env.cr.cache.setdefault(_EXIT_CONTROL_CHECKED_KEY, set())
         self.filtered(lambda picking: picking.id not in checked)._wms_check_exit_control()
@@ -668,7 +824,12 @@ class StockPicking(models.Model):
         judged = set(self.ids) - checked
         checked |= judged
         try:
-            result = super()._action_done()
+            if any(picking._wms_has_alternative_plan() for picking in self):
+                result = super(
+                    StockPicking, with_alternative_owner_finish_guard(self)
+                )._action_done()
+            else:
+                result = super()._action_done()
             for picking in self:
                 picking._wms_restore_issue_backorder_reservation(
                     issue_snapshots[picking.id]
@@ -1085,6 +1246,14 @@ class StockPicking(models.Model):
                     picking=picking.name,
                 ))
 
+    def action_split_transfer(self):
+        # Native Split changes demand before creating its backorder move.
+        if any(picking._wms_has_alternative_plan() for picking in self):
+            return super(
+                StockPicking, with_alternative_reservation_guard(self, "finish")
+            ).action_split_transfer()
+        return super().action_split_transfer()
+
     def _create_backorder(self, backorder_moves=None, from_manual_backorder=False):
         # Core moves the lines of the backordered moves: the swap lock lets it.
         if backorder_moves:
@@ -1142,8 +1311,12 @@ class StockPicking(models.Model):
         choisie à la main) lisent cette seule condition."""
         return (
             self.picking_type_code == "outgoing"
-            and self.company_id.wms_3pl
-            and self.picking_type_id.wms_scan_required
+            and (
+                self.wms_alternative_plan_bound
+                or any(self.move_ids.mapped("wms_alternative_plan_snapshot"))
+                or self.company_id.wms_3pl
+                and self.picking_type_id.wms_scan_required
+            )
         )
 
     def _wms_check_scan_points(self):

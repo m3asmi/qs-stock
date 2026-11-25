@@ -49,8 +49,9 @@
         <field name="arch" type="xml">
             <xpath expr="//group[@name='scan_fields']" position="before">
                 <field name="wms_swap_required" invisible="1"/>
+                <field name="wms_alternative_approval" invisible="1"/>
                 <div class="alert alert-warning mb-2 wms_swap_alert" role="alert"
-                     invisible="not wms_swap_required">
+                     invisible="not wms_swap_required or wms_alternative_approval">
                     <strong>This is not the reserved pallet.</strong>
                     <div>
                         Reserved pallet:
@@ -63,6 +64,32 @@
                         <field name="wms_swap_reason" class="w-100"
                                placeholder="Reason required to take this pallet"/>
                     </div>
+                </div>
+                <div class="alert alert-warning mb-2 wms_swap_alert" role="alert"
+                     invisible="not wms_swap_required or not wms_alternative_approval">
+                    <strong>Alternative pallet: coordinator approval required.</strong>
+                    <div>
+                        Planned pallet:
+                        <field name="wms_swap_reserved_package_ids"
+                               widget="many2many_tags" readonly="1" class="oe_inline"/>
+                    </div>
+                    <div>
+                        <label for="wms_alternative_original_package_id"/>
+                        <field name="wms_alternative_original_package_id"
+                               domain="[('id', 'in', wms_swap_reserved_package_ids)]"
+                               class="w-100"/>
+                    </div>
+                    <div>
+                        <label for="wms_swap_reason" string="Observation"/>
+                        <field name="wms_swap_reason" class="w-100"/>
+                    </div>
+                    <div>
+                        <label for="wms_alternative_photo"/>
+                        <field name="wms_alternative_photo" widget="image"
+                               options="{'size': [160, 160]}"/>
+                    </div>
+                    <button name="action_wms_propose_alternative" type="object"
+                            string="Propose Alternative" class="btn-primary"/>
                 </div>
             </xpath>
         </field>

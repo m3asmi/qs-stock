@@ -17,6 +17,8 @@
                        invisible="code != 'outgoing' or not wms_scan_required"/>
                 <field name="wms_exit_control_required"
                        invisible="code != 'outgoing' or not wms_scan_required"/>
+                <field name="wms_alternative_approval" groups="stock.group_stock_manager"
+                       invisible="code != 'outgoing' or not company_id"/>
             </xpath>
         </field>
     </record>

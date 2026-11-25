@@ -52,6 +52,7 @@
         "wizards/wms_loading_control_wizard.xml",
         "views/wms_loading_discrepancy_views.xml",
         "views/stock_picking_views.xml",
+        "views/wms_alternative_pallet_views.xml",
         "views/wms_scanner_unavailable_views.xml",
         "views/res_config_settings_views.xml",
         "report/wms_delivery_note_discrepancy.xml",

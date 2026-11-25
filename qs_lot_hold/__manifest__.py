@@ -4,7 +4,7 @@
     "name": "QS Lot Hold",
     "summary": "Hold state of a lot (available, pending, blocked), traced decisions, "
     "no reservation nor ordinary move of a held lot, dedicated operation.",
-    "version": "20.0.1.3.0",
+    "version": "20.0.1.3.1",
     "category": "Inventory",
     "author": "Qamar Soft",
     "website": "https://github.com/m3asmi/qs-socle",

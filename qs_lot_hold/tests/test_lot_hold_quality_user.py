@@ -289,6 +289,52 @@ class TestLotHoldQualityUser(BaseCommon):
             self.env.ref("stock.view_production_lot_form").id,
         )
 
+    def test_lot_history_follows_existing_decision_read_right(self):
+        lot = self._lot("HISTORY", 3)
+        self._decide(lot, "hold", self.controller)
+        # A test-only read grant represents a trade user who reads lots but has no
+        # inventory or lot-hold right; it changes no production ACL.
+        self.env["ir.access"].create(
+            {
+                "name": "Test trade lot reader",
+                "model_id": self.env["ir.model"]._get_id("stock.lot"),
+                "group_id": self.env.ref("base.group_user").id,
+                "operation": "r",
+                "domain": "[]",
+            }
+        )
+        reader = new_test_user(
+            self.env, login="qs_lot_trade_reader", groups="base.group_user"
+        )
+        Decision = self.env["qs.stock.lot.hold.decision"]
+        self.assertTrue(lot.with_user(reader).has_access("read"))
+        self.assertFalse(Decision.with_user(reader).has_access("read"))
+        native = self._lot_form(reader)["views"]["form"]
+        self.assertEqual(native["id"], self.env.ref("stock.view_production_lot_form").id)
+        self.assertNotIn('name="qs_hold_decision_ids"', native["arch"])
+        self.assertEqual(
+            lot.with_user(reader).read(["qs_hold_state"])[0]["qs_hold_state"], "pending"
+        )
+        quality_view = self.env.ref("qs_lot_hold.stock_lot_view_form_hold_quality")
+        self.assertNotIn(
+            'name="qs_hold_decision_ids"',
+            lot.with_user(reader).get_view(quality_view.id, "form")["arch"],
+        )
+
+        stock_user = new_test_user(
+            self.env, login="qs_lot_stock_history", groups="stock.group_stock_user"
+        )
+        self.assertTrue(Decision.with_user(stock_user).has_access("read"))
+        self.assertIn(
+            'name="qs_hold_decision_ids"', self._lot_form(stock_user)["views"]["form"]["arch"]
+        )
+        self.assertEqual(len(Form(lot.with_user(stock_user)).qs_hold_decision_ids), 1)
+        self.assertIn(
+            'name="qs_hold_decision_ids"',
+            self._lot_form(self.controller)["views"]["form"]["arch"],
+        )
+        self.assertEqual(len(Form(lot.with_user(self.controller)).qs_hold_decision_ids), 1)
+
     def test_quality_user_cannot_cancel_a_receipt(self):
         """The Cancel button of a receipt is visible to a quality user; the
         server refuses it (read only on transfers and moves)."""

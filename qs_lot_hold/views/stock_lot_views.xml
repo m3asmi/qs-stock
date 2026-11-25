@@ -56,6 +56,7 @@
                 <group
                     name="qs_hold_decisions"
                     string="Hold Decisions"
+                    groups="stock.group_stock_user,qs_lot_hold.group_lot_hold"
                     invisible="not qs_hold_decision_ids"
                 >
                     <field name="qs_hold_decision_ids" colspan="2" nolabel="1">
@@ -163,6 +164,7 @@
                     <group
                         name="qs_hold_decisions"
                         string="Hold Decisions"
+                        groups="stock.group_stock_user,qs_lot_hold.group_lot_hold"
                         invisible="not qs_hold_decision_ids"
                     >
                         <field name="qs_hold_decision_ids" colspan="2" nolabel="1">

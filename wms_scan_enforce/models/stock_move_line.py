@@ -11,9 +11,12 @@ from .stock_picking import (
     _ISSUE_BACKORDER_REASSIGN_KEY,
     _SWAP_LOCK_BYPASS,
     _SWAP_LOCK_BYPASS_KEY,
+    has_alternative_barcode_finish_guard,
+    has_alternative_owner_finish_guard,
     with_first_scan_guard,
 )
 from .wms_loading_discrepancy import ACCEPT_GROUP
+from .wms_alternative_pallet_proposal import alternative_reservation_purpose
 
 _SCANNED_STATES = ("done", "done_forced")
 _ISSUE_CANCEL_RELEASE_KEY = "_wms_issue_cancel_release"
@@ -24,6 +27,12 @@ def with_issue_cancel_release(records):
     return records.with_context(**{
         _ISSUE_CANCEL_RELEASE_KEY: _ISSUE_CANCEL_RELEASE,
     })
+
+
+_ALTERNATIVE_RESERVATION_FIELDS = frozenset({
+    "package_id", "result_package_id", "quant_id", "move_id", "picking_id",
+    "product_id", "lot_id", "owner_id", "location_id", "quantity", "uom_id",
+})
 
 
 class PalletOverCountError(ValidationError):
@@ -53,6 +62,10 @@ def _check_pallet_swap_guard(records, vals):
     if (
         _PALLET_SWAP_FIELDS.intersection(vals)
         and records.env.context.get(_PALLET_SWAP_GUARD_KEY) is not _PALLET_SWAP_GUARD
+        and not (
+            alternative_reservation_purpose(records) == "swap"
+            and not any(vals.get(name) for name in _PALLET_SWAP_FIELDS)
+        )
     ):
         raise AccessError(
             records.env._("The pallet change of a move line is recorded by the scan.")
@@ -137,8 +150,141 @@ def _scan_mark_allowed(records):
     )
 
 
+def _has_scan_mark_capability(records):
+    return records.env.context.get(_SCAN_MARK_GUARD_KEY) is _SCAN_MARK_GUARD
+
+
+def _alternative_line_internal(records):
+    return bool(
+        alternative_reservation_purpose(records)
+        or records.env.context.get(_SCAN_MARK_GUARD_KEY) is _SCAN_MARK_GUARD
+    )
+
+
+def _alternative_policy_pickings(records, vals):
+    move = records.env["stock.move"].browse(vals.get("move_id"))
+    picking = records.env["stock.picking"].browse(vals.get("picking_id"))
+    return (move.picking_id | picking).filtered(
+        lambda item: any(item.move_ids.mapped("wms_alternative_plan_snapshot"))
+        or item.picking_type_code == "outgoing"
+        and item.company_id.wms_3pl
+        and item.picking_type_id.wms_alternative_approval
+    )
+
+
+def _alternative_create_membership(records, vals):
+    """Include ORM defaults used for links without trusting other defaults."""
+    defaults = records.default_get(["move_id", "picking_id", "quant_id"])
+    return {**defaults, **vals}
+
+
+def _check_scan_counts_stay_on_plan(lines):
+    """A scanner mark cannot invent a reserved pallet on another move."""
+    for move in lines.move_id:
+        if not move._wms_alternative_plan_applies():
+            continue
+        plan = dict(move.wms_alternative_plan_snapshot or [])
+        amounts = defaultdict(float)
+        for line in move.move_line_ids:
+            if line.state in ("done", "cancel") or not line.package_id:
+                continue
+            quantity = line.quantity_product_uom
+            picked = line.uom_id._compute_quantity(
+                line.qty_picked, move.product_id.uom_id, round=False
+            )
+            if (
+                (move.product_id.uom_id.compare(quantity, 0) > 0
+                 or move.product_id.uom_id.compare(picked, 0) > 0)
+                and line.package_id.id not in plan
+            ):
+                raise AccessError(lines.env._(
+                    "A scanned pallet must belong to this transfer's approved plan."
+                ))
+            amounts[line.package_id.id] += picked
+        if any(
+            move.product_id.uom_id.compare(amount, plan.get(package_id, 0)) > 0
+            for package_id, amount in amounts.items()
+        ):
+            raise AccessError(lines.env._(
+                "A scanned pallet exceeds this transfer's approved quantity."
+            ))
+
+
+def _native_effective_owner_quants(line, owner_id):
+    picking = line.picking_id or line.move_id.picking_id
+    if (
+        not picking or not picking._wms_has_alternative_plan()
+        or picking.owner_id.id != owner_id
+    ):
+        return line.env["stock.quant"]
+    pallet = line.package_id.wms_pallet_id
+    client_id = picking.owner_id.commercial_partner_id.id
+    if not pallet or pallet.owner_id.commercial_partner_id.id != client_id:
+        return line.env["stock.quant"]
+    quants = line.package_id.quant_ids.filtered(
+        lambda quant: quant.product_id == line.product_id
+        and quant.location_id == line.location_id
+        and (quant.quantity > 0 or quant.reserved_quantity > 0)
+    )
+    owners = quants._wms_known_owner_ids()
+    if not quants or any(owners[quant.id] != {client_id} for quant in quants):
+        return line.env["stock.quant"]
+    return quants.filtered(
+        lambda quant: quant.lot_id == line.lot_id
+        and quant.owner_id == line.owner_id
+    )
+
+
+def _native_preserve_source_owner_line(line, owner_id):
+    quants = _native_effective_owner_quants(line, owner_id)
+    return bool(quants) and line.owner_id.id != owner_id
+
+
+def _check_alternative_line_guard(records, vals=None, operation="write"):
+    if _alternative_line_internal(records):
+        return
+    vals = vals or {}
+    if operation == "write" and not records:
+        return
+    if operation == "write" and not _ALTERNATIVE_RESERVATION_FIELDS.intersection(vals):
+        return
+    if operation == "write" and has_alternative_barcode_finish_guard(records) and (
+        set(vals) == {"quantity", "picked"}
+        and all(
+            line.uom_id.compare(vals["quantity"], line.qty_picked) == 0
+            and vals["picked"] is bool(line.qty_picked)
+            and (
+                not line.qty_picked
+                or mark_counts_on(line, line.picking_id or line.move_id.picking_id)
+            )
+            for line in records
+        )
+    ):
+        return
+    if operation == "write" and set(vals) == {"owner_id"}:
+        if all(line.owner_id.id == vals["owner_id"] for line in records):
+            return
+    old = (records.picking_id | records.move_id.picking_id).filtered(
+        lambda item: any(item.move_ids.mapped("wms_alternative_plan_snapshot"))
+        or item.picking_type_code == "outgoing"
+        and item.company_id.wms_3pl
+        and item.picking_type_id.wms_alternative_approval
+    )
+    if old or _alternative_policy_pickings(records, vals):
+        raise AccessError(records.env._(
+            "A planned pallet reservation can change only through its approved proposal."
+        ))
+
+
 def _check_mark_origin_guard(records, vals):
-    if "wms_mark_picking_id" in vals and not _scan_mark_allowed(records):
+    if (
+        "wms_mark_picking_id" in vals
+        and not _scan_mark_allowed(records)
+        and not (
+            alternative_reservation_purpose(records) == "swap"
+            and not vals["wms_mark_picking_id"]
+        )
+    ):
         raise AccessError(
             records.env._("The transfer of a scan mark is recorded by the scan.")
         )
@@ -540,10 +686,7 @@ def _is_scan(vals):
 def wms_scan_armed(picking):
     """Le bon sort sous le scan bloquant : sortie d'un type armé dans une
     société 3PL."""
-    return (
-        picking.picking_type_code == "outgoing"
-        and picking.picking_type_id._wms_scan_enforced()
-    )
+    return bool(picking and picking._wms_exit_scan_required())
 
 
 def line_note_values(line):
@@ -692,7 +835,7 @@ class StockMoveLine(models.Model):
             and not line.uom_id.is_zero(line.qty_picked)
             and line.state not in ("done", "cancel")
             and line.picking_code == "outgoing"
-            and line.picking_type_id._wms_scan_enforced()
+            and wms_scan_armed(line.picking_id or line.move_id.picking_id)
         )
         if not lines:
             return
@@ -720,10 +863,31 @@ class StockMoveLine(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        # Match wms_security's refusal before inspecting linked moves.
+        self._wms_check_stock_user(self._wms_companies_to_create(vals_list))
         # Context defaults fill the line like vals do.
-        defaults = {key[8:] for key in self.env.context if key.startswith("default_")}
+        defaults = {
+            key[8:]: value for key, value in self.env.context.items()
+            if key.startswith("default_")
+        }
+        purpose = alternative_reservation_purpose(self)
+        needs_plan_guard = False
         for vals in vals_list:
-            _check_pallet_swap_guard(self, defaults.union(vals))
+            membership = _alternative_create_membership(self, vals)
+            needs_plan_guard |= bool(_alternative_policy_pickings(self, membership))
+            _check_alternative_line_guard(
+                self, membership, operation="create"
+            )
+            if purpose == "swap":
+                # Core otherwise inherits move.picked from a counted sibling;
+                # context or personal defaults must not pre-count the new line.
+                vals["picked"] = False
+                vals["qty_picked"] = 0
+                vals["barcode_scanned"] = False
+                vals["barcode_scan_state"] = "pending"
+                vals["wms_mark_picking_id"] = False
+                vals.update({name: False for name in _PALLET_SWAP_FIELDS})
+            _check_pallet_swap_guard(self, defaults | vals)
             _check_putaway_scan_guard(self, vals)
             _check_mark_origin_guard(self, vals)
         # Un scan ne se pose que par un utilisateur du stock : la règle
@@ -733,12 +897,21 @@ class StockMoveLine(models.Model):
         # valeurs, contexte, valeur par défaut personnelle (relecture 21). Le
         # point de sauvegarde défait la création refusée, même pour un
         # appelant qui intercepterait l'erreur.
+        # Preserve the native no-savepoint path when no pallet policy or scan
+        # mark needs checking. A savepoint flushes pending stock computations,
+        # which can be incomplete in Odoo's backorder/push pipeline.
         issue_count = _wms_check_new_issue_count(self, vals_list)
-        if _scan_mark_allowed(self) and not issue_count:
+        if _scan_mark_allowed(self) and not issue_count and not needs_plan_guard:
             lines = super().create(vals_list)
         else:
             with self.env.cr.savepoint():
                 lines = super().create(vals_list)
+                if needs_plan_guard:
+                    # Core can attach a picking-only line to a move here.
+                    # Check actual membership before the savepoint commits.
+                    _check_alternative_line_guard(lines, operation="create")
+                    if _has_scan_mark_capability(self):
+                        _check_scan_counts_stay_on_plan(lines)
                 if not _scan_mark_allowed(self) and any(map(_marked, lines)):
                     raise _scan_mark_error(self)
                 _wms_check_issue_count(lines)
@@ -749,8 +922,20 @@ class StockMoveLine(models.Model):
         return lines
 
     def write(self, vals):
+        self._wms_check_stock_user()
         _wms_check_issue_release(self, vals)
         _check_swap_lock(self, vals)
+        if set(vals) == {"owner_id"} and has_alternative_owner_finish_guard(self):
+            # Odoo assigns the picking owner before moving its quants. Keep
+            # the reserved line's exact source owner when the pallet belongs
+            # to the same client, including an ownerless or contact-owned quant.
+            preserved = self.filtered(
+                lambda line: _native_preserve_source_owner_line(line, vals["owner_id"])
+            )
+            if preserved:
+                remaining = self - preserved
+                return remaining.write(vals) if remaining else True
+        _check_alternative_line_guard(self, vals)
         _check_pallet_swap_guard(self, vals)
         _check_putaway_scan_guard(self, vals)
         _check_mark_origin_guard(self, vals)
@@ -772,7 +957,23 @@ class StockMoveLine(models.Model):
             check_forced(self.env, trace)
         marks = self._wms_marks_before(vals)
         pickings = _pickings(self)
-        result = super().write(vals)
+        scan_plan_change = (
+            _has_scan_mark_capability(self)
+            and bool({
+                "quantity", "qty_picked", "package_id", "quant_id", "picked",
+                "move_id", "picking_id",
+            } & vals.keys())
+            and any(
+                move._wms_alternative_plan_applies()
+                for move in self.move_id
+            )
+        )
+        if scan_plan_change:
+            with self.env.cr.savepoint():
+                result = super().write(vals)
+                _check_scan_counts_stay_on_plan(self)
+        else:
+            result = super().write(vals)
         (pickings | _pickings(self))._wms_clear_exit_control()
         post_forced_notes(self.env, trace)
         broken = self.browse(
@@ -837,6 +1038,8 @@ class StockMoveLine(models.Model):
         }
 
     def unlink(self):
+        self._wms_check_stock_user()
+        _check_alternative_line_guard(self, operation="unlink")
         # L'écran supprime les lignes d'un mouvement « en attente » (carte,
         # opérations détaillées) : une ligne réservée ou prélevée, non scannée,
         # d'une sortie armée suit la règle de « terminée ». Hors de l'écran,
@@ -874,7 +1077,8 @@ class StockMoveLine(models.Model):
         ).write({"wms_first_scan_datetime": fields.Datetime.now()})
 
     def _wms_record_pallet_swap(
-        self, replaced, reason, issue_report=None, issue_decision=None
+        self, replaced, reason, approved_proposal=False,
+        issue_report=None, issue_decision=None,
     ):
         """Noter sur ces lignes la palette prise à la place de ``replaced``."""
         lines = self.with_context(**{_PALLET_SWAP_GUARD_KEY: _PALLET_SWAP_GUARD})
@@ -885,10 +1089,12 @@ class StockMoveLine(models.Model):
             "wms_swap_datetime": fields.Datetime.now(),
         }
         # The option decides only whether an unreported new swap waits.
-        # Existing photo decisions always remain attached to their scans.
+        # Existing photo decisions always remain attached to their scans; a
+        # swap already approved through an alternative proposal waits for none.
         pending = lines.filtered(
             lambda line: issue_report or (
-                line.picking_type_id
+                not approved_proposal
+                and line.picking_type_id
                 and line.picking_type_id._wms_swap_approval_enforced()
             )
         )

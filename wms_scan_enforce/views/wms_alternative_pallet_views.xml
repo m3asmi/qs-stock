@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_wms_alternative_pallet_proposal_list" model="ir.ui.view">
+        <field name="name">wms.alternative.pallet.proposal.list</field>
+        <field name="model">wms.alternative.pallet.proposal</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="picking_id"/>
+                <field name="original_package_id"/>
+                <field name="proposed_package_id"/>
+                <field name="product_id"/>
+                <field name="quantity"/>
+                <field name="proposed_by_id"/>
+                <field name="state" widget="badge"/>
+                <field name="decided_by_id"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_wms_alternative_pallet_proposal_form" model="ir.ui.view">
+        <field name="name">wms.alternative.pallet.proposal.form</field>
+        <field name="model">wms.alternative.pallet.proposal</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <header>
+                    <button name="action_approve" type="object" string="Approve"
+                            groups="wms_scan_enforce.group_loading_discrepancy_accept"
+                            class="btn-primary" invisible="state != 'pending'"/>
+                    <button name="action_refuse" type="object" string="Refuse"
+                            groups="wms_scan_enforce.group_loading_discrepancy_accept"
+                            invisible="state != 'pending'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="picking_id"/>
+                            <field name="original_package_id"/>
+                            <field name="proposed_package_id"/>
+                            <field name="product_id"/>
+                            <field name="owner_id"/>
+                            <field name="quantity"/>
+                            <field name="original_location_id"/>
+                            <field name="request_line_ids" widget="many2many_tags"/>
+                            <field name="request_lines_display"/>
+                            <field name="original_lots_display"/>
+                            <field name="proposed_lots_display"/>
+                        </group>
+                        <group>
+                            <field name="photo" widget="image"/>
+                            <field name="observation"/>
+                            <field name="proposed_by_id"/>
+                            <field name="proposed_datetime"/>
+                            <field name="decided_by_id"/>
+                            <field name="decided_datetime"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+</odoo>

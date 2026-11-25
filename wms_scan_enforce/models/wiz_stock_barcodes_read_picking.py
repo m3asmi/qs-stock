@@ -722,6 +722,30 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 return False, empty_report, empty_decision
         return True, report.with_env(self.env), decision.with_env(self.env)
 
+    wms_alternative_photo = fields.Image(
+        string="Photo of Alternative Pallet", max_width=2048, max_height=2048,
+    )
+    wms_alternative_original_package_id = fields.Many2one(
+        "stock.package", string="Planned Pallet to Replace",
+    )
+    wms_alternative_approval = fields.Boolean(
+        compute="_compute_wms_alternative_approval",
+        string="Alternative Approval Required",
+    )
+
+    @api.depends(
+        "picking_id.picking_type_id.wms_alternative_approval",
+        "picking_id.move_ids.wms_alternative_plan_snapshot",
+    )
+    def _compute_wms_alternative_approval(self):
+        for screen in self:
+            picking = screen.picking_id
+            screen.wms_alternative_approval = bool(
+                picking and (
+                    picking.picking_type_id.wms_alternative_approval
+                    or any(picking.move_ids.mapped("wms_alternative_plan_snapshot"))
+                )
+            )
     # Au rangement, ce que l'écran a lu d'un code, jamais ce qui a été saisi :
     # la confirmation le note sur les lignes qu'elle prend.
     wms_scanned_package_id = fields.Many2one(
@@ -931,10 +955,8 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # sans bon, aucune ligne réservée à comparer. Le contrôle suit le scan
         # bloquant de la sortie (spécification), sans effet hors société 3PL.
         picking = self._wms_pallet_picking()
-        picking_type = picking.picking_type_id
         if (
-            picking_type.code != "outgoing"
-            or not picking_type._wms_scan_enforced()
+            not picking._wms_exit_scan_required()
             or not self.package_id
             or not self.product_id
         ):
@@ -1113,6 +1135,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         return (same_lot or pending)[:1].package_id
 
     def check_done_conditions(self):
+        self._wms_lock_alternative_count()
         limitation = self._wms_unsupported_guided_photo_scan()
         if limitation:
             self._set_messagge_info("more_match", limitation)
@@ -1139,7 +1162,50 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             return False
         if not self._wms_check_exit_pallet_scanned():
             return False
+        if not self._wms_retained_alternative_plan_matches():
+            self._set_messagge_info(
+                "more_match",
+                _("The planned pallet reservation is missing or changed; reserve it again."),
+            )
+            return False
+        approved = self._wms_approved_alternative()
+        if approved and (approved.picking_id.batch_id or self.picking_batch_id):
+            self._set_messagge_info(
+                "more_match",
+                _("Alternative pallets in a batch require a separate approved workflow."),
+            )
+            return False
+        policy_picking = self._wms_alternative_picking()
+        if self._wms_ambiguous_batch_alternative():
+            self._set_messagge_info(
+                "more_match",
+                _("Alternative pallets in a batch require a separate approved workflow."),
+            )
+            return False
+        if policy_picking and not policy_picking._wms_exit_scan_required():
+            self._set_messagge_info(
+                "more_match",
+                _("Alternative pallet approval requires blocking scan on this operation type."),
+            )
+            return False
         reserved = self._wms_swap_reserved_packages()
+        if reserved and policy_picking and (
+            policy_picking.batch_id or self.picking_batch_id
+        ):
+            self._set_messagge_info(
+                "more_match",
+                _("Alternative pallets in a batch require a separate approved workflow."),
+            )
+            return False
+        if reserved and policy_picking:
+            self._set_messagge_info(
+                "more_match",
+                _(
+                    "This pallet needs the coordinator's approval before it can be "
+                    "counted. Add a photo and observation, then propose it."
+                ),
+            )
+            return False
         if reserved and not issue_report and not (
             self.wms_swap_reason or ""
         ).strip():
@@ -1155,11 +1221,167 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             return False
         return res
 
+    def _wms_ambiguous_batch_alternative(self):
+        """Fail closed when an unsupported batch could count a free pallet."""
+        self.ensure_one()
+        if not self.picking_batch_id or not self.package_id or not self.product_id:
+            return False
+        card = self.todo_line_id
+        batch_pickings = self._wms_exit_pickings()
+        if card:
+            pickings = (
+                (card.stock_move_ids | card.line_ids.move_id).picking_id
+                & batch_pickings
+            )
+        else:
+            # Unguided OCA screens have no selected card. Their confirmation
+            # searches the batch by product; use that same reachable set and
+            # the pallet's owner to exclude other clients' independent cards.
+            owners = self._wms_pallet_owners(self.package_id)
+            pickings = batch_pickings.filtered(
+                lambda picking: self.product_id in picking.move_ids.product_id
+                and (
+                    not owners
+                    or not self._wms_exit_clients(picking)
+                    or bool(owners & self._wms_exit_clients(picking))
+                )
+            )
+        if not pickings:
+            return False
+        relevant = pickings.filtered(
+            lambda picking: picking.picking_type_code == "outgoing"
+            and picking.company_id.wms_3pl
+            and self.product_id in picking.move_ids.product_id
+        )
+        protected = relevant.filtered(
+            lambda picking: picking.picking_type_id.wms_alternative_approval
+            or any(picking.move_ids.mapped("wms_alternative_plan_snapshot"))
+        )
+        if not protected:
+            return False
+        lines = self._wms_pallet_lines(
+            relevant.move_line_ids, relevant.move_line_ids.package_id
+        ).filtered(lambda line: line.product_id == self.product_id)
+        if not protected & (lines.picking_id | lines.move_id.picking_id):
+            return False
+        matching = lines.filtered(lambda line: line.package_id == self.package_id)
+        if not matching:
+            return True
+        product_uom = self.product_id.uom_id
+        available = sum(
+            max(0, line.quantity_product_uom - line.uom_id._compute_quantity(
+                line.qty_picked, product_uom, round=False
+            ))
+            for line in matching
+        )
+        requested = (self.product_uom_id or product_uom)._compute_quantity(
+            self.product_qty, product_uom, round=False
+        )
+        return product_uom.compare(requested, available) > 0
+
+    def _wms_alternative_picking(self):
+        self.ensure_one()
+        picking = self._wms_pallet_picking()
+        if (
+            picking and (
+                any(picking.move_ids.mapped("wms_alternative_plan_snapshot"))
+                or picking.picking_type_code == "outgoing"
+                and picking.company_id.wms_3pl
+                and picking.picking_type_id.wms_alternative_approval
+            )
+        ):
+            return picking
+        return self.env["stock.picking"]
+
+    def _wms_alternative_policy(self):
+        self.ensure_one()
+        picking = self._wms_alternative_picking()
+        return bool(picking and not picking.batch_id and not self.picking_batch_id)
+
+    def _wms_lock_alternative_count(self):
+        """Serialize the scanned pallet's eligibility with approval and stock."""
+        self.ensure_one()
+        picking = self._wms_alternative_picking()
+        if not picking or not self.package_id:
+            return
+        plans = picking.move_ids.mapped("wms_alternative_plan_snapshot")
+        package_ids = {self.package_id.id}
+        package_ids.update(
+            package_id for plan in plans for package_id, _quantity in plan or []
+        )
+        self.env["stock.package"].browse(sorted(package_ids))._wms_lock_alternative_packages()
+        self.env.cr.execute(
+            "UPDATE stock_picking SET write_date = write_date WHERE id = %s",
+            [picking.id],
+        )
+        self.env.invalidate_all()
+
+    def _wms_retained_alternative_plan_matches(self):
+        """A canceled plan cannot be replaced by a scan without approval."""
+        self.ensure_one()
+        picking = self._wms_alternative_picking()
+        if not picking or not self.product_id:
+            return True
+        for move in picking.move_ids.filtered(
+            lambda item: item.product_id == self.product_id
+            and item.wms_alternative_plan_snapshot
+            and item.state not in ("done", "cancel")
+        ):
+            if move._wms_current_alternative_plan() != move.wms_alternative_plan_snapshot:
+                return False
+        return True
+
+    def action_wms_propose_alternative(self):
+        """The scanned alternative becomes a pending, immutable proposal."""
+        self.ensure_one()
+        if (
+            not self._wms_alternative_policy()
+            or self.manual_entry
+            or not self.package_id
+            or self.package_id != self.wms_scanned_package_id
+        ):
+            raise UserError(_("Scan an alternative pallet on a single outgoing transfer."))
+        reserved = self._wms_swap_reserved_packages()
+        original = self.wms_alternative_original_package_id
+        if len(reserved) == 1 and not original:
+            original = reserved
+        if not reserved or (len(reserved) > 1 and not original):
+            raise UserError(_("Choose the planned pallet to replace."))
+        if original not in reserved:
+            raise UserError(_("This first approval path needs one whole planned pallet."))
+        if not (self.wms_swap_reason or "").strip() or not self.wms_alternative_photo:
+            raise UserError(_("A photo and an observation are required for this proposal."))
+        lines = self._wms_pallet_lines(self.picking_id.move_line_ids, original)
+        moves = lines.move_id
+        if len(moves) != 1 or moves.product_id != self.product_id:
+            raise UserError(_("The proposed pallet must replace one planned article."))
+        proposal = self.env["wms.alternative.pallet.proposal"]._wms_create_from_scan(
+            self, original, moves
+        )
+        proposal._wms_validate_current()
+        return {
+            "type": "ir.actions.act_window", "res_model": proposal._name,
+            "res_id": proposal.id, "view_mode": "form", "target": "current",
+        }
+
+    def _wms_approved_alternative(self):
+        self.ensure_one()
+        pickings = self._wms_exit_pickings()
+        if not self.package_id or not pickings:
+            return self.env["wms.alternative.pallet.proposal"]
+        return self.env["wms.alternative.pallet.proposal"].search([
+            ("move_id.picking_id", "in", pickings.ids),
+            ("proposed_package_id", "=", self.package_id.id),
+            ("state", "=", "approved"),
+        ], limit=1)
+
     def action_clean_values(self):
         res = super().action_clean_values()
         self._wms_propose(0.0)
         self.wms_scan_count_success = False
         self.wms_swap_reason = False
+        self.wms_alternative_photo = False
+        self.wms_alternative_original_package_id = False
         self._wms_set_scan_evidence(dict.fromkeys(_SCAN_EVIDENCE_FIELDS, False))
         return res
 
@@ -1249,8 +1471,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # par son nom qu'un autre colis peut porter.
         packages = self._wms_read_packages()
         picking = self._wms_pallet_picking(packages)
-        picking_type = picking.picking_type_id
-        if picking_type.code != "outgoing" or not picking_type._wms_scan_enforced():
+        if not picking._wms_exit_scan_required():
             return
         quants = self.env["stock.quant"].search(
             [
@@ -1354,8 +1575,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         ).filtered(
             lambda line: line.product_id == self.product_id
             and line.location_id == self.location_id
-            and line.picking_id.picking_type_id._wms_scan_enforced()
-            and line.picking_id.picking_type_id.code == "outgoing"
+            and line.picking_id._wms_exit_scan_required()
         )
         return lines.location_id[:1]
 
@@ -1373,8 +1593,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         partait n'est plus là où elle est, et l'écran, que le client peut
         écrire, ne la fait pas compter ailleurs."""
         if not self.package_id or not any(
-            picking.picking_type_code == "outgoing"
-            and picking.picking_type_id._wms_scan_enforced()
+            picking._wms_exit_scan_required()
             for picking in self._wms_exit_pickings()
         ):
             return False
@@ -2813,6 +3032,8 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         # Un motif donné pour une palette ne vaut pas pour la suivante.
         if self.package_id != previous_package:
             self.wms_swap_reason = False
+            self.wms_alternative_photo = False
+            self.wms_alternative_original_package_id = False
         if self._wms_proposal_identity() != previous_identity:
             self.wms_proposed_qty = 0.0
         # La palette à plusieurs lots que la sortie prend entière : sa quantité
@@ -3119,6 +3340,11 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         return with_scan_mark_guard(self)._wms_process_stock_move_line()
 
     def _wms_process_stock_move_line(self):
+        self._wms_lock_alternative_count()
+        if not self._wms_retained_alternative_plan_matches():
+            raise UserError(_(
+                "The planned pallet reservation is missing or changed; reserve it again."
+            ))
         self._wms_lock_scan_packages()
         if self._wms_unresolved_pallet_issue():
             self._wms_refuse_pallet_at_confirmation(
@@ -3141,6 +3367,13 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if astray:
             return self._wms_rescan_astray_pallet(astray)
         package = self.package_id
+        approved = self._wms_approved_alternative()
+        if approved:
+            if approved.picking_id.batch_id or self.picking_batch_id:
+                raise UserError(_(
+                    "Alternative pallets in a batch require a separate approved workflow."
+                ))
+            approved._wms_validate_approved_for_scan()
         # Lu avant que le scan ne pose sa ligne : la palette scannée y serait.
         reserved = self._wms_swap_reserved_packages()
         replaced = (
@@ -3200,6 +3433,13 @@ class WizStockBarcodesReadPicking(models.TransientModel):
                 issue_decision=issue_decision,
             )
             self.wms_swap_reason = False
+        if approved and lines:
+            self._wms_pallet_taking_lines(package, lines).filtered(
+                lambda line: not line.wms_swap_replaced_package_id
+            )._wms_record_pallet_swap(
+                approved.original_package_id, approved.observation,
+                approved_proposal=True,
+            )
         return move_lines_dic
 
     def _wms_pallet_taking_lines(self, package, lines):

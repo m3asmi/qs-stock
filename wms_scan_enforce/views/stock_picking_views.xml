@@ -44,6 +44,22 @@
                         invisible="wms_exit_control_state != 'prepared' or state in ('done', 'cancel')"/>
             </xpath>
             <xpath expr="//sheet/notebook" position="inside">
+                <page string="Alternative Pallets" name="wms_alternative_pallets"
+                      invisible="picking_type_code != 'outgoing' or not wms_alternative_proposals_available">
+                    <field name="wms_alternative_proposals_available" invisible="1"/>
+                    <button name="action_wms_alternative_proposals" type="object"
+                            string="Open Pallet Proposals" class="btn-primary"/>
+                    <field name="wms_alternative_proposal_ids" readonly="1">
+                        <list>
+                            <field name="original_package_id"/>
+                            <field name="proposed_package_id"/>
+                            <field name="quantity"/>
+                            <field name="proposed_by_id"/>
+                            <field name="state" widget="badge"/>
+                            <field name="decided_by_id"/>
+                        </list>
+                    </field>
+                </page>
                 <page string="Contrôle au chargement"
                       name="wms_loading_control">
                     <group string="Exit Control" invisible="not wms_exit_control_state">

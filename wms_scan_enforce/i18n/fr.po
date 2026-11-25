@@ -1007,11 +1007,13 @@ msgstr "À approuver"
 
 #. module: wms_scan_enforce
 #: model:ir.model.fields.selection,name:wms_scan_enforce.selection__stock_move_line__wms_swap_approval_state__approved
+#: model:ir.model.fields.selection,name:wms_scan_enforce.selection__wms_alternative_pallet_proposal__state__approved
 msgid "Approved"
 msgstr "Approuvé"
 
 #. module: wms_scan_enforce
 #: model:ir.model.fields.selection,name:wms_scan_enforce.selection__stock_move_line__wms_swap_approval_state__refused
+#: model:ir.model.fields.selection,name:wms_scan_enforce.selection__wms_alternative_pallet_proposal__state__refused
 msgid "Refused"
 msgstr "Refusé"
 
@@ -1027,11 +1029,13 @@ msgstr "Changement de palette décidé le"
 
 #. module: wms_scan_enforce
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_picking_form_wms_loading_control
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_wms_alternative_pallet_proposal_form
 msgid "Approve"
 msgstr "Approuver"
 
 #. module: wms_scan_enforce
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_picking_form_wms_loading_control
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_wms_alternative_pallet_proposal_form
 msgid "Refuse"
 msgstr "Refuser"
 
@@ -1567,3 +1571,456 @@ msgstr "Code-barres de la palette"
 #: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_pallet_issue_return_wizard__location_barcode
 msgid "Location Barcode"
 msgstr "Code-barres de l'emplacement"
+
+
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_pallet_swap
+msgid "<strong>Alternative pallet: coordinator approval required.</strong>"
+msgstr ""
+"<strong>Palette alternative : autorisation de la coordinatrice "
+"requise.</strong>"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "A pallet named by the client cannot be replaced."
+msgstr "Une palette désignée par le client ne peut pas être remplacée."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "A pallet proposal and its decision are immutable."
+msgstr "Une proposition de palette et sa décision sont définitives."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "A pallet proposal cannot be copied."
+msgstr "Une proposition de palette ne peut pas être copiée."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "A photo and an observation are required for this proposal."
+msgstr ""
+"Une photo et une observation sont obligatoires pour cette proposition."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wiz_stock_barcodes_read_picking__wms_alternative_approval
+msgid "Alternative Approval Required"
+msgstr "Autorisation de palette alternative requise"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__proposed_lots_display
+msgid "Alternative Lots and Expiries"
+msgstr "Lots et DLC de la palette alternative"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__proposed_package_id
+msgid "Alternative Pallet"
+msgstr "Palette alternative"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking_type__wms_alternative_approval
+msgid "Alternative Pallet Approval"
+msgstr "Autorisation des palettes alternatives"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_alternative_proposal_ids
+msgid "Alternative Pallet Proposals"
+msgstr "Propositions de palettes alternatives"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__proposed_stock_snapshot
+msgid "Alternative Pallet Stock at Proposal"
+msgstr "Stock de la palette alternative lors de la proposition"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_picking_form_wms_loading_control
+msgid "Alternative Pallets"
+msgstr "Palettes alternatives"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__owner_id
+msgid "Client Owner"
+msgstr "Client propriétaire"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__decided_by_id
+msgid "Decided By"
+msgstr "Décidée par"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__decided_datetime
+msgid "Decided Datetime"
+msgstr "Date de décision"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__observation
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_pallet_swap
+msgid "Observation"
+msgstr "Observation"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,help:wms_scan_enforce.field_stock_picking_type__wms_alternative_approval
+#: model:ir.model.fields,help:wms_scan_enforce.field_wiz_stock_barcodes_read_picking__wms_alternative_approval
+msgid ""
+"On a 3PL outgoing transfer, an alternative whole pallet needs a "
+"coordinator's approval before it can be counted."
+msgstr ""
+"Pour une sortie 3PL, une palette entière alternative doit être autorisée par"
+" la coordinatrice avant son comptage."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "Only a different coordinator of this company may decide."
+msgstr ""
+"Seule une coordinatrice de cette société, distincte de l'auteur de la "
+"proposition, peut décider."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "Only a pending pallet proposal can be approved."
+msgstr "Seule une proposition de palette en attente peut être approuvée."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "Only a pending pallet proposal can be refused."
+msgstr "Seule une proposition de palette en attente peut être refusée."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking_type.py:0
+msgid "Only a stock manager can change the alternative pallet policy."
+msgstr ""
+"Seul un responsable de stock peut modifier la règle des palettes "
+"alternatives."
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.view_picking_form_wms_loading_control
+msgid "Open Pallet Proposals"
+msgstr "Ouvrir les propositions de palettes"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__original_stock_snapshot
+msgid "Original Pallet Stock at Proposal"
+msgstr "Stock de la palette initiale lors de la proposition"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__original_location_id
+msgid "Original Position"
+msgstr "Position initiale"
+
+#. module: wms_scan_enforce
+#: model:ir.model,name:wms_scan_enforce.model_wms_alternative_pallet_proposal
+msgid "Outgoing Alternative Pallet Proposal"
+msgstr "Proposition de palette alternative à la sortie"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields.selection,name:wms_scan_enforce.selection__wms_alternative_pallet_proposal__state__pending
+msgid "Pending"
+msgstr "En attente"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wiz_stock_barcodes_read_picking__wms_alternative_photo
+msgid "Photo of Alternative Pallet"
+msgstr "Photo de la palette alternative"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__photo
+msgid "Photo of Proposed Pallet"
+msgstr "Photo de la palette proposée"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__original_lots_display
+msgid "Planned Lots and Expiries"
+msgstr "Lots et DLC de la palette prévue"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__original_package_id
+msgid "Planned Pallet"
+msgstr "Palette prévue"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_pallet_swap
+msgid "Planned pallet:"
+msgstr "Palette prévue :"
+
+#. module: wms_scan_enforce
+#: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_pallet_swap
+msgid "Propose Alternative"
+msgstr "Proposer une autre palette"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "Propose an alternative pallet from its scan screen."
+msgstr "Proposez une palette alternative depuis son écran de scan."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__proposed_by_id
+msgid "Proposed By"
+msgstr "Proposée par"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__proposed_datetime
+msgid "Proposed Datetime"
+msgstr "Date de proposition"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Scan an alternative pallet on a single outgoing transfer."
+msgstr "Scannez une palette alternative sur un seul bon de sortie."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields.selection,name:wms_scan_enforce.selection__wms_alternative_pallet_proposal__state__superseded
+msgid "Superseded"
+msgstr "Remplacée"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "The alternative pallet could not be reserved in full."
+msgstr "La palette alternative n'a pas pu être réservée entièrement."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "The alternative pallet does not have the required expiry."
+msgstr "La palette alternative n'a pas la DLC exigée."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "The alternative pallet does not have the required lot."
+msgstr "La palette alternative n'a pas le lot exigé."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "The alternative pallet is no longer compatible or free."
+msgstr "La palette alternative n'est plus compatible ou disponible."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "The approved pallet no longer has the required expiry."
+msgstr "La palette approuvée n'a plus la DLC exigée."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "The approved pallet no longer has the required lot."
+msgstr "La palette approuvée n'a plus le lot exigé."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "The approved pallet or its reservation has changed; propose again."
+msgstr ""
+"La palette approuvée ou sa réservation a changé ; faites une nouvelle "
+"proposition."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "The planned pallet has changed or counting has begun."
+msgstr "La palette prévue a changé ou son comptage a commencé."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "The planned pallet has no single original position."
+msgstr "La palette prévue n'a pas une seule position initiale."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "The proposed pallet must replace one planned article."
+msgstr "La palette proposée doit remplacer un seul article prévu."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "This first approval path needs one whole planned pallet."
+msgstr "Cette première procédure exige une seule palette prévue entière."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid ""
+"This pallet needs the coordinator's approval before it can be counted. Add a"
+" photo and observation, then propose it."
+msgstr ""
+"Cette palette doit être autorisée par la coordinatrice avant son comptage. "
+"Ajoutez une photo et une observation, puis proposez-la."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "This transfer no longer allows a pallet proposal."
+msgstr "Ce bon ne permet plus de proposer une autre palette."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__request_line_ids
+msgid "Client Request Lines"
+msgstr "Lignes de demande client"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__request_line_snapshot
+msgid "Client Request at Proposal"
+msgstr "Demande client lors de la proposition"
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wms_alternative_pallet_proposal__request_lines_display
+msgid "Frozen Client Request"
+msgstr "Demande client conservée"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "The client request line for this pallet is missing."
+msgstr "La ligne de demande client de cette palette est introuvable."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_wiz_stock_barcodes_read_picking__wms_alternative_original_package_id
+msgid "Planned Pallet to Replace"
+msgstr "Palette prévue à remplacer"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Choose the planned pallet to replace."
+msgstr "Choisissez la palette prévue à remplacer."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking_type.py:0
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Alternative pallet approval requires blocking scan on this operation type."
+msgstr "L'autorisation des palettes alternatives exige le scan bloquant sur ce type d'opération."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "Alternative pallets in a batch require a separate approved workflow."
+msgstr "Les palettes alternatives d'un lot de transferts exigent une procédure d'autorisation distincte."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "A transfer with a pending or approved alternative cannot join a batch."
+msgstr "Un bon avec une palette alternative en attente ou autorisée ne peut pas rejoindre un lot de transferts."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "The pallet strategy cannot change after an alternative proposal."
+msgstr "La stratégie de palette ne peut plus changer après une proposition de remplacement."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_move__wms_alternative_plan_snapshot
+msgid "Approved Pallet Plan"
+msgstr "Plan de palettes autorisé"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move.py:0
+msgid "The planned pallet audit is server-managed."
+msgstr "La trace des palettes prévues est gérée par le serveur."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move.py:0
+msgid "The planned pallet reservation changed without approval."
+msgstr "La réservation des palettes prévues a changé sans autorisation."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move.py:0
+msgid "The planned pallet's article, quantity and source are fixed."
+msgstr "L'article, la quantité et la source de la palette prévue sont figés."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "A transfer with a planned pallet cannot change operation type or company."
+msgstr "Un bon avec une palette prévue ne peut pas changer de type d'opération ni de société."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move_line.py:0
+msgid "A planned pallet reservation can change only through its approved proposal."
+msgstr "Une réservation de palette prévue ne change que par une proposition autorisée."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wms_alternative_pallet_proposal.py:0
+msgid "The alternative pallet has more reservations than physical stock."
+msgstr "La palette alternative a plus de réservations que de stock physique."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking_type.py:0
+msgid "Blocking scan must stay enabled while planned pallets remain open."
+msgstr "Le scan bloquant doit rester actif tant que des palettes prévues restent en cours."
+
+#. module: wms_scan_enforce
+#: model:ir.model.fields,field_description:wms_scan_enforce.field_stock_picking__wms_alternative_plan_bound
+msgid "Pallet Plan Sealed"
+msgstr "Plan des palettes figé"
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move.py:0
+msgid "A transfer with a planned pallet cannot add a new move."
+msgstr "Un bon avec une palette prévue ne peut pas recevoir un nouveau mouvement."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move.py:0
+msgid "A planned pallet move cannot be deleted."
+msgstr "Un mouvement avec une palette prévue ne peut pas être supprimé."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move.py:0
+msgid "A transfer with a planned pallet cannot delete a move."
+msgstr "Un bon avec une palette prévue ne peut pas perdre un mouvement."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_picking.py:0
+msgid "A transfer with a planned pallet cannot be deleted."
+msgstr "Un bon avec une palette prévue ne peut pas être supprimé."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/wiz_stock_barcodes_read_picking.py:0
+msgid "The planned pallet reservation is missing or changed; reserve it again."
+msgstr "La réservation de la palette prévue est absente ou modifiée ; réservez-la de nouveau."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move_line.py:0
+msgid "A scanned pallet must belong to this transfer's approved plan."
+msgstr "La palette scannée doit appartenir au plan autorisé de ce bon."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move_line.py:0
+msgid "A scanned pallet exceeds this transfer's approved quantity."
+msgstr "La palette scannée dépasse la quantité autorisée pour ce bon."
+
+#. module: wms_scan_enforce
+#. odoo-python
+#: code:addons/wms_scan_enforce/models/stock_move.py:0
+msgid "Scan the approved pallet %(pallet)s in full before validating %(picking)s; a partial validation would discard its approval."
+msgstr "Scannez entièrement la palette approuvée %(pallet)s avant de valider %(picking)s ; une validation partielle perdrait son approbation."

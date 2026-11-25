@@ -2,7 +2,8 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 import logging
 
-from odoo import api, fields, models
+from odoo import _, api, fields, models
+from odoo.exceptions import AccessError, UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -23,6 +24,52 @@ _CODE_TO_OPTION_GROUP = {
 
 class StockPickingType(models.Model):
     _inherit = "stock.picking.type"
+
+    wms_alternative_approval = fields.Boolean(
+        string="Alternative Pallet Approval",
+        default=False,
+        help="On a 3PL outgoing transfer, an alternative whole pallet needs a "
+             "coordinator's approval before it can be counted.",
+    )
+
+    def write(self, vals):
+        if (
+            "wms_alternative_approval" in vals
+            and not self.env.su
+            and not self.env.user.has_group("stock.group_stock_manager")
+        ):
+            raise AccessError(_("Only a stock manager can change the alternative pallet policy."))
+        for picking_type in self:
+            if (
+                vals.get("wms_alternative_approval", picking_type.wms_alternative_approval)
+                and not vals.get("wms_scan_required", picking_type.wms_scan_required)
+            ):
+                raise UserError(_(
+                    "Alternative pallet approval requires blocking scan on this operation type."
+                ))
+        if vals.get("wms_scan_required") is False:
+            active = self.env["stock.move"].search([
+                ("picking_type_id", "in", self.ids),
+                ("state", "not in", ("done", "cancel")),
+            ])
+            if any(active.mapped("wms_alternative_plan_snapshot")):
+                raise UserError(_(
+                    "Blocking scan must stay enabled while planned pallets remain open."
+                ))
+        if vals.get("wms_alternative_approval"):
+            enabling = self.filtered(
+                lambda picking_type: not picking_type.wms_alternative_approval
+                and picking_type.code == "outgoing"
+                and picking_type.company_id.wms_3pl
+            )
+            if enabling:
+                self.env["stock.move"].search([
+                    ("picking_type_id", "in", enabling.ids),
+                    ("picking_id.picking_type_code", "=", "outgoing"),
+                    ("picking_id.company_id.wms_3pl", "=", True),
+                    ("state", "not in", ("done", "cancel")),
+                ])._wms_bind_alternative_plan()
+        return super().write(vals)
 
     wms_scan_required = fields.Boolean(
         string="Scan bloquant",
@@ -130,6 +177,25 @@ class StockPickingType(models.Model):
         comme celui qu'une couche client met dans les valeurs de création des
         types d'un entrepôt, reste.
         """
+        if not self.env.su and not self.env.user.has_group("stock.group_stock_manager"):
+            for vals in vals_list:
+                if vals.get("wms_alternative_approval"):
+                    raise AccessError(
+                        _("Only a stock manager can change the alternative pallet policy.")
+                    )
+                # Neither a context default nor ir.default can enable the policy.
+                vals["wms_alternative_approval"] = False
+        defaults = self.default_get([
+            "wms_alternative_approval", "wms_scan_required",
+        ])
+        for vals in vals_list:
+            if (
+                vals.get("wms_alternative_approval", defaults.get("wms_alternative_approval"))
+                and not vals.get("wms_scan_required", defaults.get("wms_scan_required"))
+            ):
+                raise UserError(_(
+                    "Alternative pallet approval requires blocking scan on this operation type."
+                ))
         self._wms_fill_default_option_group(vals_list)
         records = super().create(vals_list)
         # Une valeur posée par le contexte (`default_wms_scan_required`) n'apparaît

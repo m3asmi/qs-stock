@@ -103,7 +103,7 @@
             <xpath expr="//group[@name='scan_fields']" position="before">
                 <field name="wms_issue_report_enabled" invisible="1"/>
                 <button name="action_wms_open_pallet_issue_report" type="object"
-                        string="Report a pallet issue with photo"
+                        string="Wrong pallet"
                         class="btn btn-warning wms_issue_report_button"
                         invisible="not wms_issue_report_enabled"/>
             </xpath>
@@ -331,6 +331,8 @@
                 <attribute name="class" add="wms_scan_dense" separator=" "/>
             </xpath>
             <xpath expr="//group[@name='scan_fields']" position="before">
+                <span class="d-none wms_outbound_scan_marker"
+                      invisible="not picking_id or picking_type_code != 'outgoing'"/>
                 <field name="wms_scan_count_guard_enabled" invisible="1"/>
                 <field name="wms_scan_generation" invisible="1" readonly="1"/>
                 <field name="wms_scan_intent" invisible="1" force_save="1"/>

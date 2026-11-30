@@ -112,6 +112,52 @@ $wms-scan-icon: 24px; // une seule taille d'icône dans la barre du bas
     font-weight: 600;
 }
 
+// Sur un bon d'expédition, les deux actions de repli sont accessibles avec
+// des gants. Le composant caméra garde son montage et sa condition Odoo.
+.wms_scan_dense:has(.wms_outbound_scan_marker:not(.o_invisible_modifier)) {
+    .barcode-info.wms_scan_band [name="action_open_picking"] {
+        flex: 1 1 64px !important;
+    }
+
+    .wms_issue_report_button:not(.o_invisible_modifier) {
+        display: block;
+        width: 100%;
+        min-height: 64px;
+        margin: 4px 0;
+    }
+
+    .barcode-info.wms_scan_band > span:has(.o_mobile_barcode) {
+        flex: 0 0 clamp(128px, 40vw, 168px);
+        order: 1;
+        width: clamp(128px, 40vw, 168px);
+
+        .o_barcode_mobile_container,
+        .o_mobile_barcode {
+            width: 100%;
+        }
+
+        .o_mobile_barcode {
+            min-height: 48px;
+            height: 48px;
+            gap: 8px;
+            border: 2px solid #fff !important;
+            font-size: 1rem;
+            font-weight: 600;
+        }
+    }
+
+    @media (max-width: 399px) {
+        .barcode-info.wms_scan_band [name="action_open_picking"] {
+            max-width: 80px;
+        }
+
+        .barcode-info.wms_scan_band > span:has(.o_mobile_barcode) {
+            flex-basis: 104px;
+            width: 104px;
+        }
+    }
+}
+
 // L'écran d'un lot de transferts (tâche 559) n'est pas dense : sa bande garde
 // la couleur et le texte blanc de stock_barcodes, et seul le repère de refus
 // la passe au rouge foncé (blanc : 6,5:1). Plus précise que la règle de

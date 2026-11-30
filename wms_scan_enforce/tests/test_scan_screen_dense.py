@@ -17,8 +17,12 @@ de scan défilait de 7 px sur le côté à 360 et 412 px (rejeu 6 du 3 novembre
 article, avec un article posé et sa quantité à saisir, et en saisie manuelle.
 """
 
-from odoo.fields import Command
+from datetime import timedelta
+
+from odoo.fields import Command, Date
 from odoo.tests import HttpCase, tagged
+
+from odoo.addons.wms_outbound_request.tests.common import OutboundRequestCase
 
 MEASURE = """
 (async () => {
@@ -700,3 +704,157 @@ class TestOutboundScanActions(ScanScreenDenseCase):
             ready="odoo.isReady",
             login="admin",
         )
+
+
+@tagged("post_install", "-at_install", "wms_scan_enforce")
+class TestAssignedListToScan(HttpCase, OutboundRequestCase):
+    """Le bon ouvert depuis la liste reste la cible du scan du cariste."""
+
+    browser_size = "412x820"
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.picking_type_out.barcode_option_group_id = cls.env.ref(
+            "stock_barcodes.stock_barcodes_option_group_picking_out"
+        )
+        cls.picking_type_out.company_id.wms_3pl = True
+        cls.picking_type_out.wms_scan_required = True
+        cls.picker = cls.env["res.users"].create(
+            {
+                "name": "Cariste liste scan",
+                "login": "cariste.liste.scan",
+                "password": "cariste.liste.scan",
+                "group_ids": [
+                    Command.set(
+                        [
+                            cls.env.ref("wms_security.group_cariste").id,
+                            cls.env.ref("stock.group_tracking_lot").id,
+                            cls.env.ref("stock.group_production_lot").id,
+                        ]
+                    )
+                ],
+            }
+        )
+        # Un nouvel utilisateur ouvre sinon OdooBot en plein écran mobile.
+        if "odoobot_state" in cls.picker._fields:
+            cls.picker.sudo().odoobot_state = "disabled"
+        cls.product_lot = cls._make_product("Article liste scan", "PL-LISTE")
+        cls.product_lot.tracking = "lot"
+        cls.lot = cls.env["stock.lot"].create(
+            {"name": "LOT-LISTE", "product_id": cls.product_lot.id}
+        )
+        cls.pallet = cls._make_pallet(
+            cls.product_lot, 40, owner=cls.alpha,
+            expiry_date=Date.context_today(cls.env.user) + timedelta(days=365),
+            lot=cls.lot, name="LISTE",
+        )
+        cls.pallet.package_id.quant_ids.owner_id = cls.alpha
+
+    def _assigned_picking(self):
+        picking = self.env["stock.picking"].create(
+            {
+                "picking_type_id": self.picking_type_out.id,
+                "location_id": self.stock.id,
+                "location_dest_id": self.customer_loc.id,
+                "partner_id": self.alpha.id,
+                "owner_id": self.alpha.id,
+                "user_id": self.picker.id,
+                "move_ids": [
+                    Command.create(
+                        {
+                            "product_id": self.product_lot.id,
+                            "product_uom_qty": 10,
+                            "uom_id": self.product_lot.uom_id.id,
+                            "location_id": self.stock.id,
+                            "location_dest_id": self.customer_loc.id,
+                        }
+                    )
+                ],
+            }
+        )
+        picking.action_confirm()
+        picking.action_assign()
+        self.assertEqual(picking.state, "assigned")
+        return picking
+
+    def test_assigned_list_opens_selected_delivery_and_saves_partial_scan(self):
+        first = self._assigned_picking()
+        second = self._assigned_picking()
+        self.browser_js(
+            "/odoo",
+            """
+(async () => {
+    const env = odoo.__WOWL_DEBUG__.root.env;
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 100));
+    const until = async (stage, condition) => {
+        const deadline = Date.now() + 15000;
+        while (Date.now() < deadline) {
+            const result = await condition();
+            if (result) return result;
+            await pause();
+        }
+        throw new Error(`${stage}: timed out; ` + JSON.stringify({
+            list: !!document.querySelector(".o_list_view"),
+            kanban: !!document.querySelector(".o_kanban_view"),
+            form: !!document.querySelector(".o_form_view"),
+            rows: document.querySelectorAll(".o_list_view tr.o_data_row").length,
+            loading: !!document.querySelector(".o_loading_indicator"),
+            blocked: !!document.querySelector(".o_blockUI:not(.o_blockUI_invisible)"),
+            odoobot: !!document.querySelector(".o-mail-ChatWindow"),
+        }));
+    };
+    await env.services.action.doAction("stock.action_picking_tree_outgoing", {
+        additionalContext: {search_default_my_transfers: 1, search_default_available: 1},
+    });
+    const cards = await until("assigned kanban and both bons", () => {
+        const found = [...document.querySelectorAll(".o_kanban_view .o_kanban_record")];
+        return found.some((card) => card.textContent.includes("%(first_name)s"))
+            && found.some((card) => card.textContent.includes("%(second_name)s")) && found;
+    });
+    cards.find((card) => card.textContent.includes("%(first_name)s")).click();
+    await until("individual scan screen", () => document.querySelector(".wms_scan_band"));
+    const reference = document.querySelector(
+        ".barcode-info button[name='action_open_picking']");
+    if (!reference?.textContent.includes("%(first_name)s")) {
+        throw new Error("scan screen does not name the selected delivery");
+    }
+    env.services.barcode.bus.trigger("barcode_scanned", {barcode: "%(package_name)s"});
+    await until("pallet barcode accepted", async () => {
+        const records = await env.services.orm.searchRead(
+            "wiz.stock.barcodes.read.picking", [["picking_id", "=", %(first_id)d]],
+            ["package_id"], {order: "id desc", limit: 1});
+        return records[0]?.package_id?.[0] === %(package_id)d;
+    });
+    const quantity = await until("quantity field", () => document.querySelector(
+        ".o_form_view [name='product_qty'] input"));
+    quantity.value = "7";
+    quantity.dispatchEvent(new Event("input", {bubbles: true}));
+    quantity.dispatchEvent(new Event("change", {bubbles: true}));
+    const save = await until("save action", () => document.querySelector(
+        ".oe_stock_barcodes_bottombar button[name='action_confirm']"));
+    save.click();
+    await until("saved picked quantity", async () => {
+        const lines = await env.services.orm.searchRead(
+            "stock.move.line", [["picking_id", "in", [%(first_id)d, %(second_id)d]]],
+            ["picking_id", "qty_picked"]);
+        return lines.filter((line) => line.picking_id[0] === %(first_id)d)
+            .reduce((total, line) => total + line.qty_picked, 0) === 7;
+    });
+    console.log("test successful");
+})().catch((error) => console.error(error.message));
+"""
+            % {
+                "first_name": first.name,
+                "second_name": second.name,
+                "first_id": first.id,
+                "second_id": second.id,
+                "package_name": self.pallet.package_id.name,
+                "package_id": self.pallet.package_id.id,
+            },
+            ready="odoo.isReady",
+            login=self.picker.login,
+        )
+        self.env.invalidate_all(flush=False)
+        self.assertEqual(sum(first.move_line_ids.mapped("qty_picked")), 7)
+        self.assertEqual(sum(second.move_line_ids.mapped("qty_picked")), 0)

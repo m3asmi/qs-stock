@@ -1252,8 +1252,8 @@ msgstr ""
 
 #. module: wms_scan_enforce
 #: model_terms:ir.ui.view,arch_db:wms_scan_enforce.wms_view_stock_barcodes_read_picking_form_issue_report
-msgid "Report a pallet issue with photo"
-msgstr "Signaler un problème de palette avec photo"
+msgid "Wrong pallet"
+msgstr "Mauvaise palette"
 
 #. module: wms_scan_enforce
 #. odoo-python

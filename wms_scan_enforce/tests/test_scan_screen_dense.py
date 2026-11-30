@@ -535,3 +535,168 @@ class TestScanScreenDensePc(ScanScreenDenseCase):
         nom du colis entier, quantité que la barre ne couvre pas ; le
         transfert, le client et le colis pris ouvrent leur fiche."""
         self._assert_dense(phone=False, opens=True)
+
+
+@tagged("post_install", "-at_install", "wms_scan_enforce")
+class TestOutboundScanActions(ScanScreenDenseCase):
+    browser_size = "412x820"
+
+    def test_unassigned_generic_outgoing_screen_keeps_compact_camera(self):
+        self.picking.picking_type_id.wms_scan_required = False
+        self.browser_js(
+            "/odoo",
+            """
+(async () => {
+    const env = odoo.__WOWL_DEBUG__.root.env;
+    const action = await env.services.orm.call(
+        "stock.picking.type", "action_barcode_scan", [[%d]]);
+    const [wizard] = await env.services.orm.read(
+        "wiz.stock.barcodes.read.picking", [action.res_id], ["picking_id"]);
+    await env.services.action.doAction(action);
+    const deadline = Date.now() + 10000;
+    while (!document.querySelector(".wms_outbound_scan_marker")
+            && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const marker = document.querySelector(".wms_outbound_scan_marker");
+    const camera = document.querySelector(".wms_scan_band .o_mobile_barcode");
+    if (wizard.picking_id || (marker && !marker.classList.contains("o_invisible_modifier"))
+            || (camera && camera.getBoundingClientRect().width > 64)) {
+        console.error("generic outgoing scan received individual picking actions: "
+            + JSON.stringify({picking: wizard.picking_id, marker: marker?.className,
+                cameraWidth: camera?.getBoundingClientRect().width}));
+    } else {
+        console.log("test successful");
+    }
+})().catch((error) => console.error(error.message));
+"""
+            % self.picking.picking_type_id.id,
+            ready="odoo.isReady",
+            login="admin",
+        )
+
+    def test_individual_scan_actions_before_first_read(self):
+        self.picking.picking_type_id.company_id.wms_3pl = True
+        self.picking.picking_type_id.wms_scan_required = True
+        self.picking.picking_type_id.wms_swap_approval_required = True
+        self.picking.user_id = self.env.ref("base.user_admin")
+        self.picking.action_confirm()
+        self.browser_js(
+            "/odoo",
+            """
+(async () => {
+    const env = odoo.__WOWL_DEBUG__.root.env;
+    const action = await env.services.orm.call(
+        "stock.picking", "action_barcode_scan", [[%d]]);
+    await env.services.action.doAction(action);
+    const deadline = Date.now() + 10000;
+    while (!document.querySelector(".wms_scan_band") && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (navigator.mediaDevices?.getUserMedia) {
+        const cameraDeadline = Date.now() + 10000;
+        while (!document.querySelector(".wms_scan_band .o_mobile_barcode")
+                && Date.now() < cameraDeadline) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+    }
+    const issue = document.querySelector("button[name='action_wms_open_pallet_issue_report']");
+    const camera = document.querySelector(".wms_scan_band .o_mobile_barcode");
+    const visible = (element) => element && element.getBoundingClientRect().width > 0
+        && element.getBoundingClientRect().height > 0;
+    const faults = [];
+    if (!visible(issue) || issue.getBoundingClientRect().height < 64
+            || issue.getBoundingClientRect().width < 200
+            || !issue.textContent.includes("Wrong pallet")) {
+        faults.push("photo report action missing or too small before scan");
+    }
+    if (navigator.mediaDevices?.getUserMedia && !visible(camera)) {
+        faults.push("camera fallback action missing");
+    }
+    if (camera && (camera.getBoundingClientRect().height < 48
+            || camera.getBoundingClientRect().width < 128)) {
+        faults.push("camera fallback action too small");
+    }
+    if (!document.querySelector(
+            ".oe_stock_barcodes_bottombar button[name='action_add_scan_manual']")) {
+        faults.push("manual add action missing");
+    }
+    if (issue && visible(issue)) {
+        issue.click();
+        const until = Date.now() + 10000;
+        while (!document.querySelector(".modal [name='planned_package_id']")
+                && Date.now() < until) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        if (!document.querySelector(".modal [name='planned_package_id']")
+                || !document.querySelector(".modal [name='photo']")
+                || !document.querySelector(".modal [name='physical_move_declaration']")) {
+            faults.push("existing photo report form did not open");
+        }
+    }
+    if (faults.length) {
+        console.error(faults.join(", "));
+    } else {
+        console.log("test successful");
+    }
+})().catch((error) => console.error(error.message));
+"""
+            % self.picking.id,
+            ready="odoo.isReady",
+            login="admin",
+        )
+
+    def test_assigned_manual_quantity_and_save_remain_touchable(self):
+        self.picking.picking_type_id.company_id.wms_3pl = True
+        self.picking.picking_type_id.wms_scan_required = True
+        self.picking.user_id = self.env.ref("base.user_admin")
+        self.picking.action_confirm()
+        self.browser_js(
+            "/odoo",
+            """
+(async () => {
+    const env = odoo.__WOWL_DEBUG__.root.env;
+    const action = await env.services.orm.call(
+        "stock.picking", "action_barcode_scan", [[%(picking)d]]);
+    await env.services.orm.write("wiz.stock.barcodes.read.picking", [action.res_id], {
+        manual_entry: true, product_id: %(product)d, lot_id: %(lot)d,
+        package_id: %(package)d, product_qty: 7,
+    });
+    await env.services.action.doAction(action);
+    const deadline = Date.now() + 10000;
+    while (!document.querySelector("[name='product_qty'] input")
+            && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const quantity = document.querySelector("[name='product_qty'] input");
+    const add = document.querySelector(
+        ".oe_stock_barcodes_bottombar button[name='action_add_scan_manual']");
+    const save = document.querySelector(
+        ".oe_stock_barcodes_bottombar button[name='action_confirm']");
+    const visible = (element) => element && element.getBoundingClientRect().height > 0;
+    const faults = [];
+    if (!visible(quantity) || !visible(save) || !visible(add)) {
+        faults.push("manual quantity, Add or Save unavailable");
+    } else {
+        const box = quantity.getBoundingClientRect();
+        if (document.elementFromPoint(box.left + box.width / 2,
+                box.top + box.height / 2) !== quantity) {
+            faults.push("manual quantity covered");
+        }
+    }
+    if (faults.length) {
+        console.error(faults.join(", "));
+    } else {
+        console.log("test successful");
+    }
+})().catch((error) => console.error(error.message));
+"""
+            % {
+                "picking": self.picking.id,
+                "product": self.product.id,
+                "lot": self.lot.id,
+                "package": self.package.id,
+            },
+            ready="odoo.isReady",
+            login="admin",
+        )

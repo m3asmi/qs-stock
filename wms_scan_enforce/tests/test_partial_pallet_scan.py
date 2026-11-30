@@ -264,6 +264,18 @@ class TestPartialPalletScan(OutboundRequestCase):
     # ------------------------------------------------------------------
     # Les cas
     # ------------------------------------------------------------------
+    def test_assigned_delivery_scan_counts_only_the_open_delivery(self):
+        first = self._outgoing_picking([(self.product_lot, 10)])
+        second = self._outgoing_picking([(self.product_lot, 10)])
+        (first | second).write({"user_id": self.picker.id})
+
+        screen = self._scan_screen(first)
+        self.assertEqual(screen.picking_id, first)
+        self._take(screen, self.pallet_40, 7, lot=self.lot)
+
+        self.assertEqual(sum(first.move_line_ids.mapped("qty_picked")), 7)
+        self.assertEqual(sum(second.move_line_ids.mapped("qty_picked")), 0)
+
     def test_partial_pallet_leaves_its_rest_in_the_pallet(self):
         """20 cartons sur 40 : la sortie se valide, 20 restent dans la palette."""
         picking = self._outgoing_picking([(self.product_lot, 20)])

@@ -1,6 +1,6 @@
 # Copyright 2026 Qamar Soft
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
-from odoo import api, models
+from odoo import _, api, models
 from odoo.fields import Domain
 
 
@@ -40,3 +40,38 @@ class StockPicking(models.Model):
                 Domain(action["domain"]) | Domain("id", "in", pallets.ids)
             )
         return action
+
+
+class WmsReceptionControl(models.Model):
+    _inherit = "wms.reception.control"
+
+    @api.depends(
+        "picking_id.wms_reception_ready_blocker",
+        "picking_id.state",
+        "line_ids.pallet_id.declared_value",
+        "line_ids.pallet_id.state",
+        "line_ids.pallet_id.picking_id",
+    )
+    @api.depends_context("lang")
+    # pylint: disable-next=missing-return  # a compute returns nothing
+    def _compute_pallet_value_blocker(self):
+        super()._compute_pallet_value_blocker()
+        for control in self:
+            picking = control.picking_id
+            if not picking or picking.state in ("done", "cancel"):
+                continue
+            if not picking._wms_requires_declared_value():
+                continue
+            missing = control.line_ids.pallet_id.filtered(
+                lambda pallet: not pallet.picking_id
+                and pallet.state != "cancelled"
+                and pallet.declared_value <= 0
+            )
+            if missing:
+                note = _(
+                    "Valeur déclarée à renseigner sur les palettes ajoutées : %(pallets)s.",
+                    pallets=", ".join(missing.mapped("name")),
+                )
+                control.pallet_value_blocker = "\n".join(
+                    filter(None, (control.pallet_value_blocker, note))
+                )

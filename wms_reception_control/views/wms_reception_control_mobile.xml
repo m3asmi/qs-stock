@@ -28,6 +28,15 @@
                     <field name="state" widget="statusbar" statusbar_visible="to_check,checking,with_reserves,validated"/>
                 </header>
                 <sheet>
+                    <field name="pallet_value_blocker" invisible="1"/>
+                    <div class="alert alert-warning" role="status"
+                         invisible="not pallet_value_blocker">
+                        <strong>Valeurs déclarées à compléter avant le scan.</strong>
+                        <div><field name="pallet_value_blocker" readonly="1" nolabel="1"/></div>
+                        <button name="action_open_reception_pallets" type="object"
+                                string="Renseigner les valeurs des palettes"
+                                class="btn-secondary"/>
+                    </div>
                     <!-- Le contrôleur scanne l'étiquette d'une palette au lieu
                          de chercher sa ligne : le widget écoute le lecteur et
                          ouvre la ligne, sans champ ni bouton (tâche 523). Non

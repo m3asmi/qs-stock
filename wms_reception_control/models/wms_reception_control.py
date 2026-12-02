@@ -97,8 +97,19 @@ class WmsReceptionControl(models.Model):
     )
     pallet_value_blocker = fields.Char(
         string="Missing Pallet Values",
-        related="picking_id.wms_reception_ready_blocker",
+        compute="_compute_pallet_value_blocker",
     )
+
+    @api.depends(
+        "picking_id.wms_reception_ready_blocker",
+        "picking_id.state",
+        "line_ids.pallet_id.declared_value",
+        "line_ids.pallet_id.state",
+    )
+    @api.depends_context("lang")
+    def _compute_pallet_value_blocker(self):
+        for control in self:
+            control.pallet_value_blocker = control.picking_id.wms_reception_ready_blocker
 
     def action_open_reception_pallets(self):
         self.ensure_one()

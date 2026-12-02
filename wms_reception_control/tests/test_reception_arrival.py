@@ -235,16 +235,41 @@ class TestReceptionArrival(ReceptionListingCase):
         self.assertEqual(picking.wms_reception_stage, "at_dock")
         self.assertEqual(picking.wms_reception_next_step, "make_ready")
         blocker = picking.wms_reception_ready_blocker
-        self.assertEqual(blocker, picking._wms_valeur_declaree_error(picking))
-        self.assertIn("Palettes", blocker)
+        pallets = picking.wms_pallet_ids
+        self.assertEqual(len(pallets), 2)
+        for pallet in pallets:
+            self.assertIn(pallet.name, blocker)
+        control = picking.wms_reception_control_ids
+        self.assertEqual(control.pallet_value_blocker, blocker)
+        action = control.action_open_reception_pallets()
+        self.assertEqual(action["res_model"], "wms.pallet")
 
         picking.wms_pallet_ids.write({"declared_value": 1000.0})
         self.assertFalse(picking.wms_reception_ready_blocker)
+        self.assertFalse(control.pallet_value_blocker)
         self.assertEqual(picking.wms_reception_next_step, "make_ready")
 
         picking.action_confirm()
         self.assertIn(picking.state, ("confirmed", "assigned"))
         self.assertEqual(picking.wms_reception_next_step, "finish_control")
+        self.assertFalse(picking.wms_reception_ready_blocker)
+
+    def test_draft_reception_names_the_one_pallet_without_value(self):
+        self._require_declared_value()
+        picking = self._announced(values=(1000, 0))
+        self._register_arrival(picking)
+        self.assertEqual(picking.state, "draft")
+        blocker = picking.wms_reception_ready_blocker
+        pallets = picking.wms_pallet_ids
+        missing = pallets.filtered(lambda pallet: pallet.declared_value <= 0)
+        valued = pallets - missing
+        self.assertEqual(len(missing), 1)
+        self.assertEqual(len(valued), 1)
+        self.assertIn(missing.name, blocker)
+        self.assertNotIn(valued.name, blocker)
+        self.assertEqual(picking.wms_reception_control_ids.pallet_value_blocker, blocker)
+
+        missing.declared_value = 800
         self.assertFalse(picking.wms_reception_ready_blocker)
 
     def test_sheet_opened_by_hand_leaves_a_draft_to_mark(self):

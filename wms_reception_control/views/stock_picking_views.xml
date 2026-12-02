@@ -106,9 +106,9 @@
                 <div class="alert alert-info mb-0" role="status"
                      invisible="wms_reception_next_step != 'await_approval'">
                     <strong>Étape suivante :</strong> la validation est
-                    demandée ; elle attend l'approbation du valideur indiqué
-                    dans les validations de la réception. Une fois approuvée,
-                    validez la réception.
+                    demandée. L'utilisateur habilité clique sur le bouton vert
+                    « Approuver la réception » dans l'encart d'approbation. Ensuite, cliquez
+                    sur « Valider » en haut du bon pour recevoir les palettes.
                 </div>
                 <div class="alert alert-info mb-0" role="status"
                      invisible="wms_reception_next_step != 'validate'">

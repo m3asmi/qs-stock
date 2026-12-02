@@ -194,8 +194,10 @@ class StockPicking(models.Model):
                 # La valeur déclarée vient de wms_reception_valuation, optionnel.
                 "wms_valeur_declaree",
                 "wms_pallet_ids",
+                "wms_pallet_ids.declared_value",
+                "wms_pallet_ids.state",
             )
-            if name in self._fields
+            if name.split(".")[0] in self._fields
         ]
     )
     # Le motif est le refus traduit : il suit la langue du lecteur.
@@ -215,9 +217,13 @@ class StockPicking(models.Model):
             self.state == "draft"
             and "wms_valeur_declaree" in self._fields
             and self._wms_requires_declared_value()
-            and self.wms_valeur_declaree <= 0
         ):
-            return self._wms_valeur_declaree_error(self)
+            try:
+                self._wms_check_each_pallet_valued(UserError)
+            except UserError as refusal:
+                return str(refusal.args[0])
+            if self.wms_valeur_declaree <= 0:
+                return self._wms_valeur_declaree_error(self)
         return False
 
     def action_wms_control_reception(self):

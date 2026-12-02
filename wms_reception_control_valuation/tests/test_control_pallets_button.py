@@ -8,6 +8,7 @@ renvoie pourtant à ce bouton : elle doit y être, sans que le lien soit posé p
 tôt. Une palette déjà liée à une autre réception reste sous la sienne seulement.
 """
 
+from odoo.fields import Command
 from odoo.tests import TransactionCase, tagged
 
 
@@ -86,6 +87,58 @@ class TestControlPalletsButton(TransactionCase):
         self.assertEqual(self._button_pallets(picking), linked | added)
         self.assertEqual(picking.wms_pallet_count, 2)
         self.assertFalse(added.picking_id)
+
+    def test_control_warns_for_unlinked_pallet_without_value(self):
+        self.env.company.wms_3pl = True
+        picking = self._reception()
+        linked = self._pallet(picking)
+        linked.declared_value = 1000
+        added = self._pallet()
+        control = self._control(picking, linked | added)
+
+        self.assertTrue(picking.wms_valeur_declaree > 0)
+        self.assertFalse(picking.wms_reception_ready_blocker)
+        self.assertIn(added.name, control.pallet_value_blocker)
+        self.assertNotIn(linked.name, control.pallet_value_blocker)
+        self.assertIn(added, self._button_pallets(picking))
+
+        added.declared_value = 500
+        self.assertFalse(control.pallet_value_blocker)
+
+    def test_mobile_control_offers_value_correction(self):
+        view = self.env.ref("wms_reception_control.wms_reception_control_mobile_form")
+        arch = view.arch_db
+        self.assertIn('name="pallet_value_blocker"', arch)
+        self.assertIn('name="action_open_reception_pallets"', arch)
+
+    def test_new_control_without_reception_has_no_value_warning(self):
+        control = self.env["wms.reception.control"].new({})
+        self.assertFalse(control.pallet_value_blocker)
+
+    def test_confirmed_reception_warns_for_unlinked_pallet(self):
+        self.env.company.wms_3pl = True
+        picking = self._reception()
+        linked = self._pallet(picking)
+        linked.declared_value = 1000
+        picking.move_ids = [
+            Command.create(
+                {
+                    "product_id": self.product.id,
+                    "product_uom_qty": 4,
+                    "uom_id": self.product.uom_id.id,
+                    "location_id": self.supplier.id,
+                    "location_dest_id": self.stock_location.id,
+                }
+            )
+        ]
+        picking.action_confirm()
+        self.assertNotEqual(picking.state, "draft")
+
+        added = self._pallet()
+        control = self._control(picking, linked | added)
+        self.assertIn(added.name, control.pallet_value_blocker)
+        added.declared_value = 500
+        self.assertFalse(control.pallet_value_blocker)
 
     def test_pallet_of_another_reception_stays_there(self):
         """Une palette liée à une autre réception n'apparaît que sous la

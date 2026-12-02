@@ -16,7 +16,10 @@
 #
 # The mixin fields (need_validation, validated, review_ids, ...) and the
 # button_validate gate remain inherited from stock_picking_tier_validation.
+from copy import deepcopy
+
 from markupsafe import Markup
+from lxml import etree
 
 from odoo import SUPERUSER_ID, _, api, fields, models
 from odoo.exceptions import AccessError, UserError
@@ -315,10 +318,43 @@ class StockPicking(models.Model):
         own = open_reviews.filtered(lambda review: user in review.reviewer_ids)
         return sorted(set(sequences) | set((in_place | own).mapped("sequence")))
 
+    def _add_tier_validation_label(self, node, params):
+        label = super()._add_tier_validation_label(node, params)
+        approval = label.xpath(".//button[@name='validate_tier']")
+        if approval:
+            approval_allowed = etree.Element("field")
+            approval_allowed.set("name", "wms_reception_approval_allowed")
+            approval_allowed.set("invisible", "1")
+            label.insert(0, approval_allowed)
+            button = approval[0]
+            reception_button = deepcopy(button)
+            button.set("invisible", "not can_review or picking_type_code == 'incoming'")
+            reception_button.set("string", "Approuver la réception")
+            reception_button.set(
+                "invisible",
+                "not can_review or picking_type_code != 'incoming' or "
+                "not wms_reception_approval_allowed",
+            )
+            button.addnext(reception_button)
+        return label
+
+    wms_reception_approval_allowed = fields.Boolean(
+        compute="_compute_wms_reception_approval_allowed"
+    )
+
+    @api.depends("create_uid", "picking_type_code", "company_id.wms_3pl")
+    @api.depends_context("uid")
+    def _compute_wms_reception_approval_allowed(self):
+        for picking in self:
+            picking.wms_reception_approval_allowed = not (
+                picking._wms_is_reception_creator_approver(self.env.user)
+            )
+
     def _wms_is_reception_creator_approver(self, user):
         self.ensure_one()
         return (
             self.env.uid != SUPERUSER_ID
+            and user != self.env.ref("base.user_admin")
             and self.picking_type_code == "incoming"
             and self.company_id.wms_3pl
             and self.create_uid == user

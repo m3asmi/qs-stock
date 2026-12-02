@@ -95,6 +95,23 @@ class WmsReceptionControl(models.Model):
         check_company=True,
         required=True,
     )
+    pallet_value_blocker = fields.Char(
+        string="Missing Pallet Values",
+        related="picking_id.wms_reception_ready_blocker",
+    )
+
+    def action_open_reception_pallets(self):
+        self.ensure_one()
+        picking = self.picking_id
+        if hasattr(picking, "action_view_wms_pallets"):
+            return picking.action_view_wms_pallets()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Reception"),
+            "res_model": "stock.picking",
+            "view_mode": "form",
+            "res_id": picking.id,
+        }
     listing_id = fields.Many2one(
         comodel_name="wms.reception.listing",
         string="Listing client",

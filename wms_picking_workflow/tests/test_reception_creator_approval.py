@@ -2,6 +2,8 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """A reception's creator cannot approve its own validation tiers."""
 
+from lxml import etree
+
 from odoo import SUPERUSER_ID
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Command
@@ -44,6 +46,7 @@ class TestReceptionCreatorApproval(ValidationCase):
         picking = self._reception_created_by(creator)
         first = self._review(picking, "tier_def_incoming_n2")
         self.assertTrue(picking.with_user(creator).can_review)
+        self.assertFalse(picking.with_user(creator).wms_reception_approval_allowed)
         with self.assertRaises(UserError):
             picking.with_user(creator).validate_tier()
         with self.assertRaises(UserError):
@@ -134,6 +137,39 @@ class TestReceptionCreatorApproval(ValidationCase):
         with self.assertRaises(UserError):
             wizard.add_comment()
         self.assertFalse(picking.review_ids.filtered(lambda review: review.status == "approved"))
+
+    def test_base_administrator_can_approve_own_reception(self):
+        administrator = self.env.ref("base.user_admin")
+        administrator.write(
+            {
+                "group_ids": [
+                    Command.link(
+                        self.env.ref(
+                            "wms_picking_workflow.group_reception_admin"
+                        ).id
+                    )
+                ]
+            }
+        )
+        picking = self._reception_created_by(administrator)
+        self.assertTrue(picking.with_user(administrator).can_review)
+        self.assertTrue(picking.with_user(administrator).wms_reception_approval_allowed)
+        picking.with_user(administrator).validate_tier()
+        self.assertEqual(set(picking.review_ids.mapped("status")), {"approved"})
+        self.assertEqual(picking.review_ids.done_by, administrator)
+
+    def test_reception_approval_button_names_its_action(self):
+        arch = etree.fromstring(
+            self.env["stock.picking"].get_view(view_type="form")["arch"]
+        )
+        buttons = arch.xpath("//button[@name='validate_tier']")
+        self.assertEqual(len(buttons), 2)
+        reception_button = next(
+            button for button in buttons if button.get("string") == "Approuver la réception"
+        )
+        self.assertIn(
+            "picking_type_code != 'incoming'", reception_button.get("invisible")
+        )
 
     def test_creator_cannot_approve_by_direct_review_write(self):
         creator = self.users["reception"]

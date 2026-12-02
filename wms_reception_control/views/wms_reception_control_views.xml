@@ -50,6 +50,15 @@
                     <field name="state" widget="statusbar" statusbar_visible="to_check,checking,with_reserves,validated"/>
                 </header>
                 <sheet>
+                    <field name="pallet_value_blocker" invisible="1"/>
+                    <div class="alert alert-warning" role="status"
+                         invisible="not pallet_value_blocker">
+                        <strong>Valeurs déclarées à compléter avant le scan.</strong>
+                        <div><field name="pallet_value_blocker" readonly="1" nolabel="1"/></div>
+                        <button name="action_open_reception_pallets" type="object"
+                                string="Renseigner les valeurs des palettes"
+                                class="btn-secondary"/>
+                    </div>
                     <div class="oe_title">
                         <h1><field name="name"/></h1>
                     </div>

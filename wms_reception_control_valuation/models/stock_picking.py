@@ -13,6 +13,11 @@ class StockPicking(models.Model):
     déclarée nulle renvoie pourtant à ce bouton : elle doit y être visible et
     comptée dès sa saisie, sans que le lien soit posé plus tôt (rejeu MKZ du
     8 novembre 2026, guide A.7).
+
+    Hors brouillon, le bandeau nomme aussi les palettes déjà liées dont la
+    valeur déclarée est nulle : la valeur de la réception ne les couvre plus
+    quand le total des autres reste positif, alors que la validation les
+    refuse une par une (revue du 2 décembre 2026).
     """
 
     _inherit = "stock.picking"
@@ -48,6 +53,8 @@ class WmsReceptionControl(models.Model):
     @api.depends(
         "picking_id.wms_reception_ready_blocker",
         "picking_id.state",
+        "picking_id.wms_pallet_ids.declared_value",
+        "picking_id.wms_pallet_ids.state",
         "line_ids.pallet_id.declared_value",
         "line_ids.pallet_id.state",
         "line_ids.pallet_id.picking_id",
@@ -62,16 +69,37 @@ class WmsReceptionControl(models.Model):
                 continue
             if not picking._wms_requires_declared_value():
                 continue
-            missing = control.line_ids.pallet_id.filtered(
+            notes = []
+            added = control.line_ids.pallet_id.filtered(
                 lambda pallet: not pallet.picking_id
                 and pallet.state != "cancelled"
                 and pallet.declared_value <= 0
             )
-            if missing:
-                note = _(
-                    "Valeur déclarée à renseigner sur les palettes ajoutées : %(pallets)s.",
-                    pallets=", ".join(missing.mapped("name")),
+            if added:
+                notes.append(
+                    _(
+                        "Valeur déclarée à renseigner sur les palettes ajoutées : "
+                        "%(pallets)s.",
+                        pallets=", ".join(added.mapped("name")),
+                    )
                 )
+            # Hors brouillon, le refus de validation porte sur chaque palette
+            # liée (wms_reception_valuation), alors que le refus d'écran de la
+            # réception ne vaut qu'en brouillon : sans cette note, un total
+            # resté positif masque la palette remise à zéro.
+            if picking.state != "draft":
+                linked = picking._wms_valued_pallets().filtered(
+                    lambda pallet: pallet.declared_value <= 0
+                )
+                if linked:
+                    notes.append(
+                        _(
+                            "Valeur déclarée à renseigner sur les palettes de la "
+                            "réception : %(pallets)s.",
+                            pallets=", ".join(linked.mapped("name")),
+                        )
+                    )
+            if notes:
                 control.pallet_value_blocker = "\n".join(
-                    filter(None, (control.pallet_value_blocker, note))
+                    filter(None, (control.pallet_value_blocker, *notes))
                 )

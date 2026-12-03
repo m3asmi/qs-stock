@@ -140,6 +140,41 @@ class TestControlPalletsButton(TransactionCase):
         added.declared_value = 500
         self.assertFalse(control.pallet_value_blocker)
 
+    def test_confirmed_reception_warns_for_linked_pallet_without_value(self):
+        """Une palette déjà liée remise à zéro après confirmation est nommée,
+        même quand le total des autres palettes reste positif : la validation
+        la refuse pourtant une par une (revue du 2 décembre 2026)."""
+        self.env.company.wms_3pl = True
+        picking = self._reception()
+        valued = self._pallet(picking)
+        valued.declared_value = 1000
+        emptied = self._pallet(picking)
+        emptied.declared_value = 500
+        picking.move_ids = [
+            Command.create(
+                {
+                    "product_id": self.product.id,
+                    "product_uom_qty": 8,
+                    "uom_id": self.product.uom_id.id,
+                    "location_id": self.supplier.id,
+                    "location_dest_id": self.stock_location.id,
+                }
+            )
+        ]
+        picking.action_confirm()
+        self.assertNotEqual(picking.state, "draft")
+        control = self._control(picking, valued | emptied)
+        self.assertFalse(control.pallet_value_blocker)
+
+        emptied.declared_value = 0
+        self.assertTrue(picking.wms_valeur_declaree > 0)
+        self.assertIn(emptied.name, control.pallet_value_blocker)
+        self.assertNotIn(valued.name, control.pallet_value_blocker)
+        self.assertIn(emptied, self._button_pallets(picking))
+
+        emptied.declared_value = 500
+        self.assertFalse(control.pallet_value_blocker)
+
     def test_pallet_of_another_reception_stays_there(self):
         """Une palette liée à une autre réception n'apparaît que sous la
         sienne, même posée sur la fiche de celle-ci.

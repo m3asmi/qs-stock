@@ -7,3 +7,5 @@ from . import stock_quant
 from . import wms_outbound_change
 from . import wms_outbound_change_line
 from . import product_template
+from . import res_company
+from . import res_config_settings

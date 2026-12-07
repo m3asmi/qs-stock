@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="res_config_settings_view_form_wms_last_lot" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.wms.last.lot</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="stock.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@name='operations_setting_container']" position="inside">
+                <setting id="wms_last_lot_threshold"
+                         company_dependent="1"
+                         help="A delivery is flagged as last lot when an owner's balance in cartons after it is at or below this number.">
+                    <field name="wms_last_lot_threshold"/>
+                </setting>
+            </xpath>
+        </field>
+    </record>
+</odoo>

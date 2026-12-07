@@ -114,14 +114,21 @@ class OutboundRequestCase(TransactionCase):
 
     @classmethod
     def _make_pallet(
-        cls, product, carton_qty, owner, expiry_date=None, lot=None, name="P"
+        cls,
+        product,
+        carton_qty,
+        owner,
+        expiry_date=None,
+        lot=None,
+        name="P",
+        location=None,
     ):
         package = cls.env["stock.package"].create(
             {"name": "PACK-082-%s-%s" % (product.default_code, name)}
         )
         quant_vals = {
             "product_id": product.id,
-            "location_id": cls.shelf.id,
+            "location_id": (location or cls.shelf).id,
             "quantity": carton_qty,
             "package_id": package.id,
         }

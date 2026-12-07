@@ -21,6 +21,53 @@
         </field>
     </record>
 
+    <!-- Solde de stock du propriétaire : sous les opérations du bon, en
+         lecture seule, et seulement sur une sortie 3PL ouverte (le calcul
+         rend un tableau vide ailleurs). -->
+    <record id="view_picking_form_wms_stock_balance" model="ir.ui.view">
+        <field name="name">stock.picking.form.wms.stock.balance</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='operations']/field[@name='move_ids']" position="after">
+                <group string="Owner Stock Balance"
+                       name="wms_stock_balance"
+                       invisible="not wms_stock_balance_html"
+                       groups="stock.group_stock_user">
+                    <field name="wms_stock_last_lot" readonly="1"/>
+                    <field name="wms_stock_balance_html" readonly="1" nolabel="1" colspan="2"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="vpicktree_wms_stock_balance" model="ir.ui.view">
+        <field name="name">stock.picking.list.wms.stock.balance</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.vpicktree"/>
+        <field name="arch" type="xml">
+            <!-- Écart à la note MediExperts : pas de regroupement par chambre.
+                 Les champs du solde sont calculés, non stockés, donc non
+                 groupables ; stock.picking n'a pas de champ chambre (seul
+                 stock.location.wms_chamber_id, dans wms_warehouse_plan, dont ce
+                 module ne dépend pas). Un champ lié ou stocké est une décision
+                 à part. -->
+            <field name="origin" position="after">
+                <field name="wms_stock_balance_html" column_invisible="True"
+                       groups="stock.group_stock_user"/>
+                <field name="wms_stock_balance_cartons" optional="show"
+                       groups="stock.group_stock_user"
+                       column_invisible="context.get('restricted_picking_type_code', 'outgoing') != 'outgoing'"
+                       invisible="not wms_stock_balance_html"
+                       decoration-danger="wms_stock_last_lot"/>
+                <field name="wms_stock_last_lot" optional="show"
+                       groups="stock.group_stock_user"
+                       column_invisible="context.get('restricted_picking_type_code', 'outgoing') != 'outgoing'"
+                       invisible="not wms_stock_balance_html"/>
+            </field>
+        </field>
+    </record>
+
     <record id="view_picking_search_wms_direct_delivery" model="ir.ui.view">
         <field name="name">stock.picking.search.wms.direct.delivery</field>
         <field name="model">stock.picking</field>

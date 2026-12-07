@@ -596,6 +596,70 @@ class WmsOutboundRequest(models.Model):
     def _wms_owner_pallets(self, product, lot=None):
         """Palettes servables pour cette demande, et elles seules.
 
+        Le calcul appartient à ``_wms_stock_pallets``, qui ne dépend d'aucune
+        demande : le bon de sortie le reprend pour son solde de stock. La
+        demande n'y ajoute que son contexte — son client, sa société, son
+        entrepôt de départ, et son propre bon, dont la réservation lui reste
+        acquise.
+        """
+        self.ensure_one()
+        # Audit, point 7 : seul le stock de l'entrepôt de départ. Sans entrepôt
+        # dans une société qui en a plusieurs, toute disponibilité est refusée
+        # (import, ajout de ligne, modification urgente, proposition).
+        warehouse = self._wms_required_warehouse()
+        return self._wms_stock_pallets(
+            self.owner_id, self.company_id, warehouse, product, lot, self.picking_id
+        )
+
+    def _wms_has_foreign_quant_owner(self, pallet):
+        self.ensure_one()
+        return self._wms_pallet_has_foreign_owner(pallet, self.owner_id)
+
+    @api.model
+    def _wms_pallet_available(self, pallet, lot=None):
+        """Cartons disponibles sur une palette pour cette demande, hors
+        réservation de son propre bon (voir ``_wms_stock_pallet_available``)."""
+        return self._wms_stock_pallet_available(pallet, lot, self.picking_id)
+
+    @api.model
+    def _wms_reserved_by_others(self, pallet, lot=None):
+        """Cartons de la palette réservés par un autre bon que le sien."""
+        return self._wms_stock_reserved_elsewhere(pallet, lot, self.picking_id)
+
+    def _wms_available_cartons(self, product, lot=None):
+        self.ensure_one()
+        return sum(
+            self._wms_pallet_available(pallet, lot)
+            for pallet in self._wms_owner_pallets(product, lot)
+        )
+
+    # ------------------------------------------------------------------
+    # Disponible d'un propriétaire, sans demande de sortie
+    # ------------------------------------------------------------------
+    @api.model
+    def _wms_stock_pallet_domain(self, owner, company, warehouse, product):
+        """Les palettes rangées d'un client, pour un article, dans une société
+        et, quand il est connu, un entrepôt."""
+        domain = [
+            ("owner_id", "=", owner.id),
+            ("product_id", "=", product.id),
+            ("company_id", "=", company.id),
+            ("state", "=", "stored"),
+            # Décision du 11 octobre 2026 : une palette en quarantaine
+            # n'est servie à aucune sortie.
+            ("wms_quarantined", "=", False),
+            ("residual_carton_qty", ">", 0),
+        ]
+        if warehouse:
+            domain.append(("location_id", "child_of", warehouse.view_location_id.id))
+        return domain
+
+    @api.model
+    def _wms_stock_pallets(
+        self, owner, company, warehouse, product, lot=None, exclude_picking=None
+    ):
+        """Palettes servables d'un client, et elles seules.
+
         Deux garde-fous plutôt qu'un :
 
         1. ``wms.pallet.owner_id`` — la ségrégation métier par client, celle que
@@ -605,51 +669,41 @@ class WmsOutboundRequest(models.Model):
            renseignée et qu'elle désigne un autre client, la palette est
            écartée. Deux vérités qui divergent sur la propriété d'une
            marchandise, c'est le cas où l'on ne sert pas.
+
+        Avec un lot, seules les palettes où il reste disponible, hors
+        réservations de ``exclude_picking``.
         """
-        self.ensure_one()
-        domain = [
-            ("owner_id", "=", self.owner_id.id),
-            ("product_id", "=", product.id),
-            ("company_id", "=", self.company_id.id),
-            ("state", "=", "stored"),
-            # Décision du 11 octobre 2026 : une palette en quarantaine
-            # n'est servie à aucune sortie.
-            ("wms_quarantined", "=", False),
-            ("residual_carton_qty", ">", 0),
-        ]
-        # Audit, point 7 : seul le stock de l'entrepôt de départ. Sans entrepôt
-        # dans une société qui en a plusieurs, toute disponibilité est refusée
-        # (import, ajout de ligne, modification urgente, proposition).
-        warehouse = self._wms_required_warehouse()
-        if warehouse:
-            domain.append(("location_id", "child_of", warehouse.view_location_id.id))
-        pallets = self.env["wms.pallet"].search(domain)
+        pallets = self.env["wms.pallet"].search(
+            self._wms_stock_pallet_domain(owner, company, warehouse, product)
+        )
         pallets = pallets.filtered(
-            lambda pallet: not self._wms_has_foreign_quant_owner(pallet)
+            lambda pallet: not self._wms_pallet_has_foreign_owner(pallet, owner)
         )
         if lot:
             pallets = pallets.filtered(
-                lambda pallet: self._wms_pallet_available(pallet, lot) > 0
+                lambda pallet: self._wms_stock_pallet_available(
+                    pallet, lot, exclude_picking
+                )
+                > 0
             )
         return pallets
 
-    def _wms_has_foreign_quant_owner(self, pallet):
-        self.ensure_one()
+    @api.model
+    def _wms_pallet_has_foreign_owner(self, pallet, owner):
         package = pallet.package_id
         if not package:
             return False
-        quants = package.quant_ids
         return any(
-            quant.owner_id and quant.owner_id != self.owner_id for quant in quants
+            quant.owner_id and quant.owner_id != owner for quant in package.quant_ids
         )
 
     @api.model
-    def _wms_pallet_available(self, pallet, lot=None):
+    def _wms_stock_pallet_available(self, pallet, lot=None, exclude_picking=None):
         """Cartons disponibles sur une palette, éventuellement pour un lot.
 
         Le reste physique moins ce que les autres sorties y réservent déjà
         (audit logistics, point 4) : sans cela, deux demandes acceptaient
-        chacune toute la palette. La réservation du bon de cette demande lui
+        chacune toute la palette. La réservation de ``exclude_picking`` lui
         reste acquise, pour qu'une modification urgente la retrouve.
         """
         if lot:
@@ -657,11 +711,12 @@ class WmsOutboundRequest(models.Model):
             residual = sum(lot_lines.mapped("residual_carton_qty"))
         else:
             residual = pallet.residual_carton_qty
-        return max(residual - self._wms_reserved_by_others(pallet, lot), 0)
+        reserved = self._wms_stock_reserved_elsewhere(pallet, lot, exclude_picking)
+        return max(residual - reserved, 0)
 
     @api.model
-    def _wms_reserved_by_others(self, pallet, lot=None):
-        """Cartons de la palette réservés par un autre bon que le sien."""
+    def _wms_stock_reserved_elsewhere(self, pallet, lot=None, exclude_picking=None):
+        """Cartons de la palette réservés par un autre bon que ``exclude_picking``."""
         if not pallet.package_id:
             return 0
         domain = [
@@ -672,8 +727,8 @@ class WmsOutboundRequest(models.Model):
         ]
         if lot:
             domain.append(("lot_id", "=", lot.id))
-        if self.picking_id:
-            domain.append(("picking_id", "!=", self.picking_id.id))
+        if exclude_picking:
+            domain.append(("picking_id", "!=", exclude_picking.id))
         lines = self.env["stock.move.line"].search(domain)
         reserved = pallet.product_id.uom_id.round(
             sum(lines.mapped("quantity_product_uom"))
@@ -682,12 +737,23 @@ class WmsOutboundRequest(models.Model):
         # disponible : arrondi au carton supérieur.
         return math.ceil(reserved)
 
-    def _wms_available_cartons(self, product, lot=None):
-        self.ensure_one()
-        return sum(
-            self._wms_pallet_available(pallet, lot)
-            for pallet in self._wms_owner_pallets(product, lot)
-        )
+    @api.model
+    def _wms_stock_availability(
+        self, owner, company, warehouse, product, lot=None, exclude_picking=None
+    ):
+        """(cartons disponibles, palettes qui en portent) d'un client.
+
+        Une palette compte dès qu'elle offre un carton, entamée ou non.
+        """
+        cartons = pallet_count = 0
+        for pallet in self._wms_stock_pallets(
+            owner, company, warehouse, product, lot, exclude_picking
+        ):
+            available = self._wms_stock_pallet_available(pallet, lot, exclude_picking)
+            if available > 0:
+                cartons += available
+                pallet_count += 1
+        return cartons, pallet_count
 
     # ------------------------------------------------------------------
     # Proposition de palettes — l'ordre appartient à TASK-081

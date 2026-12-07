@@ -1763,3 +1763,111 @@ msgstr "Choisissez un cariste interne actif autorisé dans la société du bon d
 #: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
 msgid "Choose the stock operator before generating the delivery."
 msgstr "Choisissez le cariste avant de générer le bon de sortie."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_stock_picking__wms_stock_balance_html
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.view_picking_form_wms_stock_balance
+msgid "Owner Stock Balance"
+msgstr "Solde de stock du client"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_stock_picking__wms_stock_balance_html
+msgid ""
+"For each article and lot of this delivery: the owner's cartons and "
+"pallets available before it (reservations of other transfers deducted), "
+"the cartons planned on it and the balance left."
+msgstr ""
+"Pour chaque article et lot de ce bon : les cartons et palettes du client "
+"disponibles avant lui (réservations des autres transferts déduites), les "
+"cartons prévus sur ce bon et le solde restant."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_stock_picking__wms_stock_balance_cartons
+msgid "Lowest Balance (cartons)"
+msgstr "Solde le plus bas (cartons)"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_stock_picking__wms_stock_balance_cartons
+msgid ""
+"The lowest balance in cartons among the articles and lots of this "
+"delivery, once it is shipped."
+msgstr ""
+"Le plus bas des soldes en cartons des articles et lots de ce bon, une "
+"fois expédié."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_stock_picking__wms_stock_last_lot
+msgid "Last Lot"
+msgstr "Dernier lot"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_stock_picking__wms_stock_last_lot
+msgid ""
+"Set when a balance in cartons of this delivery is at or below the last "
+"lot threshold of its company."
+msgstr ""
+"Coché quand un solde en cartons de ce bon est inférieur ou égal au seuil "
+"« dernier lot » de sa société."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_res_company__wms_last_lot_threshold
+#: model:ir.model.fields,field_description:wms_outbound_request.field_res_config_settings__wms_last_lot_threshold
+msgid "Last Lot Threshold (cartons)"
+msgstr "Seuil « dernier lot » (cartons)"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_res_company__wms_last_lot_threshold
+#: model:ir.model.fields,help:wms_outbound_request.field_res_config_settings__wms_last_lot_threshold
+msgid ""
+"A delivery is flagged as last lot when, for one of its articles and lots, "
+"the owner's balance in cartons after it is at or below this number. 0: "
+"flagged only when the stock is used up."
+msgstr ""
+"Un bon de sortie est signalé « dernier lot » quand, pour l'un de ses "
+"articles et lots, le solde en cartons du client après lui est inférieur "
+"ou égal à ce nombre. 0 : signalé seulement quand le stock est épuisé."
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.res_config_settings_view_form_wms_last_lot
+msgid ""
+"A delivery is flagged as last lot when an owner's balance in cartons "
+"after it is at or below this number."
+msgstr ""
+"Un bon de sortie est signalé « dernier lot » quand le solde en cartons "
+"d'un client après lui est inférieur ou égal à ce nombre."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/stock_picking.py:0
+msgid "Article"
+msgstr "Article"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/stock_picking.py:0
+msgid "Lot"
+msgstr "Lot"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/stock_picking.py:0
+msgid "Available Cartons"
+msgstr "Cartons disponibles"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/stock_picking.py:0
+msgid "Available Pallets"
+msgstr "Palettes disponibles"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/stock_picking.py:0
+msgid "Planned Cartons"
+msgstr "Cartons prévus"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/stock_picking.py:0
+msgid "Balance (cartons)"
+msgstr "Solde (cartons)"

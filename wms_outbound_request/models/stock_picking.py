@@ -14,6 +14,11 @@ encore la même demande, et le contrôle au chargement doit pouvoir s'y
 rattacher.
 """
 
+import math
+from collections import defaultdict
+
+from markupsafe import Markup
+
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
@@ -46,6 +51,31 @@ class StockPicking(models.Model):
         compute="_compute_wms_outbound_request_ref",
         help="Distinct client references of the accepted request lines with a "
         "retained quantity, in line order.",
+    )
+    # Solde de stock du propriétaire (note MediExperts du 4/12/2026, cahier
+    # « Rapport stock restant client ») : lu à l'écran, jamais stocké ; aucune
+    # écriture de stock ni de réservation.
+    wms_stock_balance_html = fields.Html(
+        string="Owner Stock Balance",
+        compute="_compute_wms_stock_balance",
+        groups="stock.group_stock_user",
+        help="For each article and lot of this delivery: the owner's cartons and "
+        "pallets available before it (reservations of other transfers "
+        "deducted), the cartons planned on it and the balance left.",
+    )
+    wms_stock_balance_cartons = fields.Integer(
+        string="Lowest Balance (cartons)",
+        compute="_compute_wms_stock_balance",
+        groups="stock.group_stock_user",
+        help="The lowest balance in cartons among the articles and lots of this "
+        "delivery, once it is shipped.",
+    )
+    wms_stock_last_lot = fields.Boolean(
+        string="Last Lot",
+        compute="_compute_wms_stock_balance",
+        groups="stock.group_stock_user",
+        help="Set when a balance in cartons of this delivery is at or below the "
+        "last lot threshold of its company.",
     )
     # La dérogation à la règle « une sortie naît d'une
     # demande ». Réservée par ``groups`` : un magasinier ne peut ni la lire
@@ -91,6 +121,175 @@ class StockPicking(models.Model):
             picking.wms_outbound_request_ref = ", ".join(
                 dict.fromkeys(ref for ref in refs if ref)
             )
+
+    @api.depends_context("uid", "allowed_company_ids")
+    @api.depends(
+        "state",
+        "owner_id",
+        "partner_id",
+        "company_id",
+        "company_id.wms_last_lot_threshold",
+        "picking_type_id",
+        "location_id",
+        "move_ids.state",
+        "move_ids.location_id",
+        "move_ids.product_qty",
+        "move_ids.restrict_lot_id",
+        "move_ids.move_line_ids.quantity",
+        "move_ids.move_line_ids.lot_id",
+    )
+    def _compute_wms_stock_balance(self):
+        for picking in self:
+            rows = picking._wms_stock_balance_rows()
+            threshold = picking.company_id.wms_last_lot_threshold
+            balances = [row["balance"] for row in rows]
+            picking.wms_stock_balance_cartons = min(balances) if balances else 0
+            picking.wms_stock_last_lot = any(
+                balance <= threshold for balance in balances
+            )
+            picking.wms_stock_balance_html = (
+                picking._wms_stock_balance_table(rows, threshold) if rows else False
+            )
+
+    def _wms_stock_balance_applies(self):
+        """Une sortie 3PL encore ouverte, dont le client est connu.
+
+        Le client est celui que la stratégie de préparation réserve
+        (``_wms_expected_owner`` de ``wms_picking_strategy``) : le
+        propriétaire du bon, à défaut l'entité commerciale du destinataire.
+        """
+        self.ensure_one()
+        return bool(
+            self.picking_type_code == "outgoing"
+            and self.company_id.wms_3pl
+            and self.state not in ("done", "cancel")
+            and self._wms_expected_owner()
+        )
+
+    def _wms_stock_planned_cartons(self):
+        """Cartons prévus sur ce bon, par (article, lot) : les lignes réservées
+        d'un mouvement, sinon sa quantité demandée. Arrondi au carton
+        supérieur : le prévu n'est jamais sous-estimé, donc le solde jamais
+        surestimé."""
+        self.ensure_one()
+        planned = defaultdict(float)
+        for move in self.move_ids.filtered(
+            lambda move: move.state not in ("done", "cancel")
+        ):
+            lines = move.move_line_ids.filtered("quantity")
+            if lines:
+                for line in lines:
+                    planned[(line.product_id, line.lot_id)] += (
+                        line.quantity_product_uom
+                    )
+            else:
+                planned[(move.product_id, move.restrict_lot_id)] += move.product_qty
+        return {
+            key: math.ceil(key[0].uom_id.round(quantity))
+            for key, quantity in planned.items()
+        }
+
+    def _wms_stock_balance_rows(self):
+        """Une ligne par article et lot : disponible avant ce bon (réservations
+        des autres bons déduites, pas la sienne), prévu sur ce bon, solde.
+
+        Le calcul est celui de la demande de sortie (``_wms_stock_availability``),
+        pour le client, la société et l'entrepôt du bon : un bon sans demande
+        (dérogation, reliquat, retour) est couvert de la même façon.
+        """
+        self.ensure_one()
+        if not self._wms_stock_balance_applies():
+            return []
+        stock = self.env["wms.outbound.request"]
+        warehouse = self._wms_stock_balance_warehouse()
+        if not warehouse:
+            # Source hors de tout entrepôt : pas de chiffre plutôt que celui
+            # d'un entrepôt d'où le bon ne part pas (ni d'erreur dans un champ
+            # calculé).
+            return []
+        if any(
+            move.location_id.warehouse_id != warehouse
+            for move in self.move_ids
+            if move.state not in ("done", "cancel")
+        ):
+            # Un mouvement ouvert réserve depuis sa propre source : si elle est
+            # dans un autre entrepôt (ou hors de tout entrepôt), le solde de
+            # l'entrepôt du bon serait faux pour lui. Pas de chiffre plutôt
+            # qu'un chiffre faux.
+            return []
+        rows = []
+        owner = self._wms_expected_owner()
+        planned = self._wms_stock_planned_cartons()
+        for (product, lot), planned_cartons in sorted(
+            planned.items(),
+            key=lambda item: (item[0][0].display_name, item[0][1].name or ""),
+        ):
+            cartons, pallets = stock._wms_stock_availability(
+                owner,
+                self.company_id,
+                warehouse,
+                product,
+                lot or None,
+                exclude_picking=self,
+            )
+            rows.append(
+                {
+                    "product": product,
+                    "lot": lot,
+                    "available": cartons,
+                    "pallets": pallets,
+                    "planned": planned_cartons,
+                    "balance": cartons - planned_cartons,
+                }
+            )
+        return rows
+
+    def _wms_stock_balance_warehouse(self):
+        """L'entrepôt de départ : celui de l'emplacement source seulement, car
+        Odoo réserve depuis ``move.location_id`` (modifiable sur un bon
+        brouillon ou une sortie directe). Ni le type d'opération ni l'unique
+        entrepôt de la société ne le remplacent : une source hors de tout
+        entrepôt ne donne aucun entrepôt, donc aucun solde."""
+        self.ensure_one()
+        return self.location_id.warehouse_id
+
+    @api.model
+    def _wms_stock_balance_table(self, rows, threshold):
+        headers = (
+            _("Article"),
+            _("Lot"),
+            _("Available Cartons"),
+            _("Available Pallets"),
+            _("Planned Cartons"),
+            _("Balance (cartons)"),
+        )
+        head = Markup("").join(
+            Markup('<th class="text-end">%s</th>') % header
+            if index > 1
+            else Markup("<th>%s</th>") % header
+            for index, header in enumerate(headers)
+        )
+        body = Markup("").join(
+            Markup(
+                '<tr class="%s"><td>%s</td><td>%s</td><td class="text-end">%s</td>'
+                '<td class="text-end">%s</td><td class="text-end">%s</td>'
+                '<td class="text-end fw-bold">%s</td></tr>'
+            )
+            % (
+                "text-danger" if row["balance"] <= threshold else "",
+                row["product"].display_name,
+                row["lot"].name or "",
+                row["available"],
+                row["pallets"],
+                row["planned"],
+                row["balance"],
+            )
+            for row in rows
+        )
+        return Markup(
+            '<table class="table table-sm o_wms_stock_balance">'
+            "<thead><tr>%s</tr></thead><tbody>%s</tbody></table>"
+        ) % (head, body)
 
     @api.model_create_multi
     def create(self, vals_list):

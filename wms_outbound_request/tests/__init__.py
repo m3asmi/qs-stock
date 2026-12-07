@@ -22,3 +22,4 @@ from . import test_finance_header_buttons
 from . import test_import_pallet_imposed
 from . import test_product_reference_owner
 from . import test_picker_assignment
+from . import test_stock_balance

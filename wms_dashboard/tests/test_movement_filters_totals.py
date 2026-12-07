@@ -130,7 +130,7 @@ class TestMovementFiltersTotals(TransactionCase):
 
     def _wizard(self, **extra):
         vals = {
-            "owner_id": self.owner.id,
+            "owner_ids": [self.owner.id],
             "date_from": date(2026, 8, 1),
             "date_to": date(2026, 8, 31),
             "direction": "both",
@@ -186,7 +186,7 @@ class TestMovementFiltersTotals(TransactionCase):
 
     def _query(self, wizard):
         return {
-            "owner_id": wizard.owner_id.id,
+            "owner_ids": wizard.owner_ids.ids,
             "date_from": wizard.date_from.isoformat(),
             "date_to": wizard.date_to.isoformat(),
             "direction": wizard.direction,

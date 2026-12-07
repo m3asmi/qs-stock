@@ -117,8 +117,8 @@ msgstr "Quantity"
 
 #. module: wms_reports
 #: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_stock_by_client
-msgid "Aucune donnée de stock pour ce client à cette date."
-msgstr "No stock data for this client on this date."
+msgid "Aucune donnée de stock pour les critères choisis."
+msgstr "No stock data for the chosen criteria."
 
 #. module: wms_reports
 #: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
@@ -147,5 +147,5 @@ msgstr "Destination"
 
 #. module: wms_reports
 #: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
-msgid "Aucune expédition pour ce client sur cette période."
-msgstr "No expeditions for this client in this period."
+msgid "Aucune expédition pour les critères choisis."
+msgstr "No expeditions for the chosen criteria."

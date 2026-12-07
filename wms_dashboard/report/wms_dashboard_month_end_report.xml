@@ -19,11 +19,13 @@
             <t t-call="web.external_layout">
                 <div class="page">
                     <h2>Inventaire fin de mois</h2>
-                    <p><strong>Client :</strong> <span t-out="owner_name"/></p>
+                    <p><strong><t t-out="owner_title"/> :</strong> <span t-out="owner_label"/></p>
                     <p><strong>Clôture :</strong> <span t-out="month_end_date"/></p>
+                    <p><strong>Uniquement en stock :</strong> <span t-out="'oui' if only_in_stock else 'non'"/></p>
                     <table class="table table-sm table-bordered mt-4">
                         <thead>
                             <tr>
+                                <th t-if="show_owner">Client</th>
                                 <th>Article</th>
                                 <th>Lot</th>
                                 <th>DLC</th>
@@ -37,6 +39,7 @@
                             <t t-if="docs">
                                 <t t-foreach="docs" t-as="line">
                                     <tr>
+                                        <td t-if="show_owner"><span t-out="line.owner_id.name or ''"/></td>
                                         <td><span t-out="line.product_id.display_name"/></td>
                                         <td><span t-out="line.lot_id.name or ''"/></td>
                                         <td><span t-field="line.expiry_date"/></td>
@@ -50,7 +53,7 @@
                             <t t-else="">
                                 <tr>
                                     <td colspan="7" class="text-center text-muted">
-                                        Aucun stock pour ce client à la clôture du mois.
+                                        Aucun stock pour les critères choisis à la clôture du mois.
                                     </td>
                                 </tr>
                             </t>

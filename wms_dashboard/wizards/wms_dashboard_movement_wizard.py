@@ -8,16 +8,19 @@ from odoo.exceptions import ValidationError
 
 
 class WmsDashboardMovementWizard(models.TransientModel):
-    """Select owner, date range and direction for the movement report."""
+    """Select clients, date range and direction for the movement report."""
 
     _name = "wms.dashboard.movement.wizard"
+    _inherit = ["wms.report.owner.filter"]
     _description = "Movement Report Wizard (Entrées / Sorties / Mouvements)"
 
-    owner_id = fields.Many2one(
+    owner_ids = fields.Many2many(
         comodel_name="res.partner",
-        string="Client (Owner)",
-        required=True,
-        help="Filter validated moves for this owner/client.",
+        relation="wms_dashboard_movement_wizard_owner_rel",
+        column1="wizard_id",
+        column2="partner_id",
+        string="Clients (Owners)",
+        help="Show the validated moves of these clients only. Leave empty for all clients.",
     )
     product_id = fields.Many2one(
         comodel_name="product.product",
@@ -52,8 +55,7 @@ class WmsDashboardMovementWizard(models.TransientModel):
     def _report_data(self):
         self.ensure_one()
         return {
-            "owner_id": self.owner_id.id,
-            "owner_name": self.owner_id.name,
+            "owner_ids": self.owner_ids.ids,
             "date_from": self.date_from.isoformat(),
             "date_to": self.date_to.isoformat(),
             "direction": self.direction,

@@ -60,13 +60,13 @@ class TestDashboardReportsBase(TransactionCase):
 
     def _pallet_report_wizard(self):
         return self.env["wms.dashboard.pallet.report.wizard"].create(
-            {"owner_id": self.owner.id, "only_in_stock": False}
+            {"owner_ids": [self.owner.id], "only_in_stock": False}
         )
 
     def _movement_report_wizard(self):
         return self.env["wms.dashboard.movement.wizard"].create(
             {
-                "owner_id": self.owner.id,
+                "owner_ids": [self.owner.id],
                 "date_from": date(2026, 1, 1),
                 "date_to": date(2026, 12, 31),
                 "direction": "both",
@@ -99,7 +99,7 @@ class TestDashboardPalletReport(TestDashboardReportsBase):
         self.assertNotIn(cancelled, report_model._get_pallets(self.owner.id, True))
         self.assertIn(cancelled, report_model._get_pallets(self.owner.id, False))
         wizard = self.env["wms.dashboard.pallet.report.wizard"].create(
-            {"owner_id": self.owner.id}
+            {"owner_ids": [self.owner.id]}
         )
         self.assertNotIn(cancelled, self.env["wms.pallet"].search(wizard._pallet_domain()))
 
@@ -128,7 +128,7 @@ class TestDashboardPalletReport(TestDashboardReportsBase):
         pallets = report_model._get_pallets(lonely.id, False)
         self.assertFalse(pallets)
         wizard = self.env["wms.dashboard.pallet.report.wizard"].create(
-            {"owner_id": lonely.id}
+            {"owner_ids": [lonely.id]}
         )
         wizard.action_print_pdf()  # must not raise
 

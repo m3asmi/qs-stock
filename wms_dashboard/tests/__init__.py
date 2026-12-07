@@ -6,3 +6,4 @@ from . import test_dashboard_report_figures
 from . import test_report_labels
 from . import test_dashboard_pallet_action
 from . import test_movement_filters_totals
+from . import test_report_owner_filter

@@ -33,17 +33,19 @@ class WmsDashboardMovementReport(models.AbstractModel):
     """QWeb/XLSX report model for the owner-scoped movement listing."""
 
     _name = "report.wms_dashboard.report_wms_dashboard_movement"
-    _inherit = "report.report_xlsx.abstract"
+    _inherit = ["report.report_xlsx.abstract", "wms.report.owner.filter"]
     _description = "Movement Report (Entrées / Sorties)"
 
     def _get_move_lines(
-        self, owner_id, date_from, date_to, direction, product_id=False, lot_id=False
+        self, owner_ids, date_from, date_to, direction, product_id=False, lot_id=False
     ):
+        # Aucun client choisi : tous les clients de la société courante.
         domain = [
             ("state", "=", "done"),
+            ("company_id", "=", self.env.company.id),
             "|",
-            ("package_id.wms_pallet_id.owner_id", "=", owner_id),
-            ("result_package_id.wms_pallet_id.owner_id", "=", owner_id),
+            self._wms_owner_domain_term("package_id.wms_pallet_id.owner_id", owner_ids),
+            self._wms_owner_domain_term("result_package_id.wms_pallet_id.owner_id", owner_ids),
         ]
         # Jours locaux : le fuseau et la borne de fin de jour du relevé de
         # stock (``wms_stock_snapshot``, déjà chargé par ``wms_reports``).
@@ -66,6 +68,16 @@ class WmsDashboardMovementReport(models.AbstractModel):
             domain.append(("lot_id", "=", lot_id))
         return self.env["stock.move.line"].search(domain, order="date asc")
 
+    def _wms_line_owner(self, line, owner_ids):
+        """Le client d'une ligne : le propriétaire de la palette, de l'un ou
+        l'autre côté du mouvement, parmi les clients demandés."""
+        owner_ids = self._wms_owner_ids(owner_ids)
+        for package in (line.package_id, line.result_package_id):
+            owner = package.wms_pallet_id[:1].owner_id
+            if owner and (not owner_ids or owner.id in owner_ids):
+                return owner
+        return self.env["res.partner"]
+
     @staticmethod
     def _pallet_totals(move_lines):
         """Distinct physical pallets touched by the selected transfer lines."""
@@ -82,25 +94,24 @@ class WmsDashboardMovementReport(models.AbstractModel):
         return len(incoming), len(outgoing)
 
     def _get_report_values(self, docids, data=None):
-        owner_id = data and data.get("owner_id")
-        owner_name = data and data.get("owner_name", "")
+        owner_values = self._wms_owner_values(data)
+        owner_ids = owner_values["owner_ids"]
         date_from = data and data.get("date_from")
         date_to = data and data.get("date_to")
         direction = (data and data.get("direction")) or "both"
-        owner = self.env["res.partner"].browse(owner_id) if owner_id else self.env["res.partner"]
+        product_id = (data and data.get("product_id")) or False
+        lot_id = (data and data.get("lot_id")) or False
         move_lines = self._get_move_lines(
-            owner_id,
-            date_from,
-            date_to,
-            direction,
-            product_id=(data and data.get("product_id")) or False,
-            lot_id=(data and data.get("lot_id")) or False,
+            owner_ids, date_from, date_to, direction, product_id=product_id, lot_id=lot_id
         )
         pallets_in, pallets_out = self._pallet_totals(move_lines)
+        line_owners = {line.id: self._wms_line_owner(line, owner_ids) for line in move_lines}
         return {
+            **owner_values,
             "docs": move_lines,
-            "owner": owner,
-            "owner_name": owner_name,
+            "line_owners": line_owners,
+            "show_owner": self._wms_show_owner(line_owners.values()),
+            "criteria": self._criteria_text(direction, product_id, lot_id),
             "date_from": date_from,
             "date_to": date_to,
             "period_from": _period_date(self.env, date_from),
@@ -113,50 +124,65 @@ class WmsDashboardMovementReport(models.AbstractModel):
             "data": data or {},
         }
 
+    def _criteria_text(self, direction, product_id, lot_id):
+        """Les critères autres que le client et la période, tels que choisis."""
+        criteria = [
+            "Sens : "
+            + {"in": "Entrées", "out": "Sorties"}.get(direction, "Entrées et sorties")
+        ]
+        if product_id:
+            product = self.env["product.product"].browse(product_id)
+            criteria.append(f"Article : {product.display_name}")
+        if lot_id:
+            criteria.append(f"Lot : {self.env['stock.lot'].browse(lot_id).name}")
+        return " | ".join(criteria)
+
     def generate_xlsx_report(self, workbook, data, objs):
-        owner_id = data and data.get("owner_id")
-        owner_name = data and data.get("owner_name", "Unknown")
+        owner_values = self._wms_owner_values(data)
+        owner_ids = owner_values["owner_ids"]
         date_from = data and data.get("date_from")
         date_to = data and data.get("date_to")
         direction = (data and data.get("direction")) or "both"
+        product_id = (data and data.get("product_id")) or False
+        lot_id = (data and data.get("lot_id")) or False
 
         move_lines = self._get_move_lines(
-            owner_id,
-            date_from,
-            date_to,
-            direction,
-            product_id=(data and data.get("product_id")) or False,
-            lot_id=(data and data.get("lot_id")) or False,
+            owner_ids, date_from, date_to, direction, product_id=product_id, lot_id=lot_id
         )
+        line_owners = {line.id: self._wms_line_owner(line, owner_ids) for line in move_lines}
+        show_owner = self._wms_show_owner(line_owners.values())
 
         bold = workbook.add_format({"bold": True})
         number_fmt = workbook.add_format({"num_format": "#,##0.00"})
 
         sheet = workbook.add_worksheet("Mouvements")
-        sheet.set_column(0, 0, 20)  # Date
-        sheet.set_column(1, 1, 20)  # Sens
-        sheet.set_column(2, 2, 20)  # Picking ref
-        sheet.set_column(3, 3, 40)  # Product
-        sheet.set_column(4, 4, 15)  # Qty
-        sheet.set_column(5, 5, 30)  # Location dest
-
+        # Les critères choisis, en tête : clients (ou tous), période, puis le
+        # reste (sens, article, lot).
         row = 0
-        sheet.write(row, 0, f"Mouvements — Client: {owner_name}", bold)
+        sheet.write(
+            row, 0,
+            f"Mouvements — {owner_values['owner_title']} : {owner_values['owner_label']}",
+            bold,
+        )
         sheet.write(
             row,
             3,
             f"Du: {_period_date(self.env, date_from)} Au: {_period_date(self.env, date_to)}",
             bold,
         )
-        row += 2
+        row += 1
+        sheet.write(row, 0, self._criteria_text(direction, product_id, lot_id))
+        row += 1
 
-        headers = ["Date", "Sens", "Référence", "Produit", "Quantité", "Destination"]
-        for col, header in enumerate(headers):
-            sheet.write(row, col, header, bold)
+        offset = self._wms_xlsx_header(
+            sheet, bold, row,
+            ["Date", "Sens", "Référence", "Produit", "Quantité", "Destination"],
+            [20, 20, 20, 40, 15, 30], show_owner,
+        )
         row += 1
 
         if not move_lines:
-            sheet.write(row, 0, "Aucun mouvement pour ce client / cette période.")
+            sheet.write(row, 0, "Aucun mouvement pour les critères choisis.")
             return
 
         # Les heures s'affichent dans le fuseau qui borne les jours.
@@ -169,10 +195,12 @@ class WmsDashboardMovementReport(models.AbstractModel):
             )
             code = line.picking_id.picking_type_code
             sens = {"incoming": "Entrée", "outgoing": "Sortie"}.get(code, code or "")
-            sheet.write(row, 0, date_val)
-            sheet.write(row, 1, sens)
-            sheet.write(row, 2, line.picking_id.name or "")
-            sheet.write(row, 3, line.product_id.display_name)
-            sheet.write(row, 4, line.quantity, number_fmt)
-            sheet.write(row, 5, line.location_dest_id.complete_name or "")
+            if show_owner:
+                self._wms_xlsx_owner_cell(sheet, row, line_owners[line.id].name)
+            sheet.write(row, offset, date_val)
+            sheet.write(row, offset + 1, sens)
+            sheet.write(row, offset + 2, line.picking_id.name or "")
+            sheet.write(row, offset + 3, line.product_id.display_name)
+            sheet.write(row, offset + 4, line.quantity, number_fmt)
+            sheet.write(row, offset + 5, line.location_dest_id.complete_name or "")
             row += 1

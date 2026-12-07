@@ -7,7 +7,7 @@
         <field name="arch" type="xml">
             <form string="Situation Palettes / Lots">
                 <group>
-                    <field name="owner_id"/>
+                    <field name="owner_ids" widget="many2many_tags" placeholder="Tous les clients"/>
                     <field name="only_in_stock"/>
                 </group>
                 <footer>
@@ -33,7 +33,7 @@
         <field name="arch" type="xml">
             <form string="Mouvements">
                 <group>
-                    <field name="owner_id"/>
+                    <field name="owner_ids" widget="many2many_tags" placeholder="Tous les clients"/>
                     <field name="direction"/>
                     <field name="product_id"/>
                     <field name="lot_id"/>
@@ -78,7 +78,7 @@
         <field name="arch" type="xml">
             <form string="Inventaire fin de mois">
                 <group>
-                    <field name="owner_id"/>
+                    <field name="owner_ids" widget="many2many_tags" placeholder="Tous les clients"/>
                     <field name="only_in_stock"/>
                 </group>
                 <footer>
@@ -146,7 +146,7 @@
         <field name="arch" type="xml">
             <form string="Alerte péremption">
                 <group>
-                    <field name="owner_id"/>
+                    <field name="owner_ids" widget="many2many_tags" placeholder="Tous les clients"/>
                 </group>
                 <footer>
                     <button string="PDF" name="action_print_pdf" type="object" class="btn-primary"/>

@@ -23,7 +23,7 @@ class WmsDashboardMonthEndReport(models.AbstractModel):
     """QWeb/XLSX report model for the owner-scoped month-end inventory."""
 
     _name = "report.wms_dashboard.report_wms_dashboard_month_end"
-    _inherit = "report.report_xlsx.abstract"
+    _inherit = ["report.report_xlsx.abstract", "wms.report.owner.filter"]
     _description = "Month-End Inventory Report"
 
     def _month_end_date(self):
@@ -34,8 +34,12 @@ class WmsDashboardMonthEndReport(models.AbstractModel):
         """
         return self.env["wms.stock.snapshot"]._wms_snapshot_today()
 
-    def _get_lot_lines(self, owner_id, only_in_stock):
-        domain = [("owner_id", "=", owner_id)]
+    def _get_lot_lines(self, owner_ids, only_in_stock):
+        # Aucun client choisi : tous les clients de la société courante.
+        domain = [
+            self._wms_owner_domain_term("owner_id", owner_ids),
+            ("pallet_id.company_id", "=", self.env.company.id),
+        ]
         if only_in_stock:
             # Palette reçue et rangée : un brouillon n'est pas en stock.
             domain.append(("pallet_id.state", "=", "stored"))
@@ -44,30 +48,24 @@ class WmsDashboardMonthEndReport(models.AbstractModel):
         )
 
     def _get_report_values(self, docids, data=None):
-        owner_id = data and data.get("owner_id")
-        owner_name = data and data.get("owner_name", "")
+        owner_values = self._wms_owner_values(data)
         only_in_stock = bool(data and data.get("only_in_stock"))
-        owner = (
-            self.env["res.partner"].browse(owner_id)
-            if owner_id
-            else self.env["res.partner"]
-        )
-        lines = self._get_lot_lines(owner_id, only_in_stock)
+        lines = self._get_lot_lines(owner_values["owner_ids"], only_in_stock)
         return {
+            **owner_values,
             "docs": lines,
-            "owner": owner,
-            "owner_name": owner_name,
+            "show_owner": self._wms_show_owner(lines.owner_id),
             "only_in_stock": only_in_stock,
             "month_end_date": self._month_end_date().isoformat(),
             "data": data or {},
         }
 
     def generate_xlsx_report(self, workbook, data, objs):
-        owner_id = data and data.get("owner_id")
-        owner_name = data and data.get("owner_name", "Unknown")
+        owner_values = self._wms_owner_values(data)
         only_in_stock = bool(data and data.get("only_in_stock"))
 
-        lines = self._get_lot_lines(owner_id, only_in_stock)
+        lines = self._get_lot_lines(owner_values["owner_ids"], only_in_stock)
+        show_owner = self._wms_show_owner(lines.owner_id)
 
         bold = workbook.add_format({"bold": True})
         number_fmt = workbook.add_format({"num_format": "#,##0"})
@@ -76,42 +74,41 @@ class WmsDashboardMonthEndReport(models.AbstractModel):
         date_fmt = workbook.add_format({"num_format": 14})
 
         sheet = workbook.add_worksheet("Inventaire fin de mois")
-        sheet.set_column(0, 0, 40)  # Article
-        sheet.set_column(1, 1, 20)  # Lot
-        sheet.set_column(2, 2, 15)  # DLC
-        sheet.set_column(3, 3, 20)  # Palette
-        sheet.set_column(4, 4, 15)  # Cartons
-        sheet.set_column(5, 5, 15)  # Cartons restants
-        sheet.set_column(6, 6, 30)  # Emplacement
-
+        # Les critères choisis, en tête : clients (ou tous), clôture, état du stock.
         row = 0
         sheet.write(
             row, 0,
             f"Inventaire fin de mois ({self._month_end_date().isoformat()}) — "
-            f"Client: {owner_name}",
+            f"{owner_values['owner_title']} : {owner_values['owner_label']}",
             bold,
         )
-        row += 2
+        row += 1
+        sheet.write(
+            row, 0,
+            "Uniquement en stock : " + ("oui" if only_in_stock else "non"),
+        )
+        row += 1
 
-        headers = [
-            "Article", "Lot", "DLC", "Palette",
-            "Cartons", "Cartons restants", "Emplacement",
-        ]
-        for col, header in enumerate(headers):
-            sheet.write(row, col, header, bold)
+        offset = self._wms_xlsx_header(
+            sheet, bold, row,
+            ["Article", "Lot", "DLC", "Palette", "Cartons", "Cartons restants", "Emplacement"],
+            [40, 20, 15, 20, 15, 15, 30], show_owner,
+        )
         row += 1
 
         if not lines:
-            sheet.write(row, 0, "Aucun stock pour ce client à la clôture du mois.")
+            sheet.write(row, 0, "Aucun stock pour les critères choisis à la clôture du mois.")
             return
 
         for line in lines:
-            sheet.write(row, 0, line.product_id.display_name)
-            sheet.write(row, 1, line.lot_id.name or "")
+            if show_owner:
+                self._wms_xlsx_owner_cell(sheet, row, line.owner_id.name)
+            sheet.write(row, offset, line.product_id.display_name)
+            sheet.write(row, offset + 1, line.lot_id.name or "")
             if line.expiry_date:
-                sheet.write_datetime(row, 2, line.expiry_date, date_fmt)
-            sheet.write(row, 3, line.pallet_id.name or "")
-            sheet.write(row, 4, line.carton_qty, number_fmt)
-            sheet.write(row, 5, line.residual_carton_qty, number_fmt)
-            sheet.write(row, 6, line.pallet_id.location_id.complete_name or "")
+                sheet.write_datetime(row, offset + 2, line.expiry_date, date_fmt)
+            sheet.write(row, offset + 3, line.pallet_id.name or "")
+            sheet.write(row, offset + 4, line.carton_qty, number_fmt)
+            sheet.write(row, offset + 5, line.residual_carton_qty, number_fmt)
+            sheet.write(row, offset + 6, line.pallet_id.location_id.complete_name or "")
             row += 1

@@ -7,16 +7,19 @@ from odoo import fields, models
 
 
 class WmsDashboardPalletReportWizard(models.TransientModel):
-    """Select owner and stock state for the pallet/lot situation report."""
+    """Select clients and stock state for the pallet/lot situation report."""
 
     _name = "wms.dashboard.pallet.report.wizard"
+    _inherit = ["wms.report.owner.filter"]
     _description = "Pallet / Lot Situation Report Wizard"
 
-    owner_id = fields.Many2one(
+    owner_ids = fields.Many2many(
         comodel_name="res.partner",
-        string="Client (Owner)",
-        required=True,
-        help="Filter pallets for this owner/client.",
+        relation="wms_dashboard_pallet_report_wizard_owner_rel",
+        column1="wizard_id",
+        column2="partner_id",
+        string="Clients (Owners)",
+        help="Show the pallets of these clients only. Leave empty for all clients.",
     )
     only_in_stock = fields.Boolean(
         string="Uniquement en stock",
@@ -27,30 +30,33 @@ class WmsDashboardPalletReportWizard(models.TransientModel):
 
     def _pallet_domain(self):
         self.ensure_one()
-        domain = [("owner_id", "=", self.owner_id.id)]
+        owner_filter = self.env["wms.report.owner.filter"]
+        domain = [
+            ("company_id", "=", self.env.company.id),
+            owner_filter._wms_owner_domain_term("owner_id", self.owner_ids),
+        ]
         if self.only_in_stock:
             # Même base que le rapport : reçue et rangée, jamais un brouillon.
             domain.append(("state", "=", "stored"))
         return domain
 
-    def action_print_pdf(self):
+    def _report_data(self):
         self.ensure_one()
-        data = {
-            "owner_id": self.owner_id.id,
-            "owner_name": self.owner_id.name,
+        return {
+            "owner_ids": self.owner_ids.ids,
             "only_in_stock": self.only_in_stock,
         }
+
+    def action_print_pdf(self):
+        self.ensure_one()
+        data = self._report_data()
         return self.env.ref(
             "wms_dashboard.action_report_wms_dashboard_pallet_situation"
         ).report_action(self, data=data)
 
     def action_print_xlsx(self):
         self.ensure_one()
-        data = {
-            "owner_id": self.owner_id.id,
-            "owner_name": self.owner_id.name,
-            "only_in_stock": self.only_in_stock,
-        }
+        data = self._report_data()
         return self.env.ref(
             "wms_dashboard.action_report_wms_dashboard_pallet_situation_xlsx"
         ).report_action(self, data=data)

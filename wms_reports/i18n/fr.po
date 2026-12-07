@@ -26,10 +26,10 @@ msgid "'From Date' must be earlier than or equal to 'To Date'."
 msgstr "La date de début doit être antérieure ou égale à la date de fin."
 
 #. module: wms_reports
-#: model:ir.model.fields,field_description:wms_reports.field_wms_report_expedition_wizard__owner_id
-#: model:ir.model.fields,field_description:wms_reports.field_wms_report_stock_wizard__owner_id
-msgid "Client (Owner)"
-msgstr "Client (propriétaire)"
+#: model:ir.model.fields,field_description:wms_reports.field_wms_report_expedition_wizard__owner_ids
+#: model:ir.model.fields,field_description:wms_reports.field_wms_report_stock_wizard__owner_ids
+msgid "Clients (Owners)"
+msgstr "Clients (propriétaires)"
 
 #. module: wms_reports
 #: model:ir.model.fields,field_description:wms_reports.field_wms_report_expedition_wizard__create_uid
@@ -54,14 +54,14 @@ msgid "Display Name"
 msgstr "Nom d'affichage"
 
 #. module: wms_reports
-#: model:ir.model.fields,help:wms_reports.field_wms_report_expedition_wizard__owner_id
-msgid "Filter outgoing moves for this owner/client."
-msgstr "Filtre les mouvements sortants pour ce client propriétaire."
+#: model:ir.model.fields,help:wms_reports.field_wms_report_expedition_wizard__owner_ids
+msgid "Show the outgoing moves of these clients only. Leave empty for all clients."
+msgstr "Affiche les mouvements sortants de ces clients seulement. Laisser vide pour tous les clients."
 
 #. module: wms_reports
-#: model:ir.model.fields,help:wms_reports.field_wms_report_stock_wizard__owner_id
-msgid "Filter stock quantities for this owner/client."
-msgstr "Filtre les quantités en stock pour ce client propriétaire."
+#: model:ir.model.fields,help:wms_reports.field_wms_report_stock_wizard__owner_ids
+msgid "Show stock quantities of these clients only. Leave empty for all clients."
+msgstr "Affiche les quantités en stock de ces clients seulement. Laisser vide pour tous les clients."
 
 #. module: wms_reports
 #: model:ir.model.fields,field_description:wms_reports.field_wms_report_expedition_wizard__date_from

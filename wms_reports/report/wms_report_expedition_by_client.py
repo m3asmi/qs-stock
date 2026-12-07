@@ -15,11 +15,14 @@ class WmsReportExpeditionByClient(models.AbstractModel):
     """QWeb/XLSX report model for per-client outgoing expedition moves."""
 
     _name = "report.wms_reports.report_wms_expedition_by_client"
-    _inherit = "report.report_xlsx.abstract"
+    _inherit = ["report.report_xlsx.abstract", "wms.report.owner.filter"]
     _description = "Expedition by Client Report"
 
-    def _wms_owner_domain(self, owner_id):
-        """Domaine de propriété d'une ligne de mouvement pour ce client.
+    def _wms_owner_domain(self, owner_ids):
+        """Domaine de propriété d'une ligne de mouvement pour ces clients.
+
+        ``owner_ids`` vide : tous les clients, c'est-à-dire toute ligne dont la
+        palette (ou, sans palette, le bon) a un propriétaire.
 
         Ce n'est pas ``stock.move.line.owner_id``, et la raison mérite d'être
         exacte. Ce champ est la consignation native d'Odoo. Le coeur le
@@ -43,11 +46,15 @@ class WmsReportExpeditionByClient(models.AbstractModel):
         ligne dont la palette appartient au client B ne doit jamais remonter
         dans le rapport du client A, même si l'en-tête du picking porte A.
         """
+        owner_ids = self._wms_owner_ids(owner_ids)
+        picking_term = self._wms_owner_domain_term("picking_id.owner_id", owner_ids)
         if "wms.pallet" not in self.env:
-            return [("picking_id.owner_id", "=", owner_id)]
+            return [picking_term]
         pallets = self.env["wms.pallet"].search([("package_id", "!=", False)])
         owned_package_ids = pallets.filtered(
-            lambda pallet: pallet.owner_id.id == owner_id
+            lambda pallet: pallet.owner_id.id in owner_ids
+            if owner_ids
+            else pallet.owner_id
         ).package_id.ids
         all_package_ids = pallets.package_id.ids
         return [
@@ -55,10 +62,15 @@ class WmsReportExpeditionByClient(models.AbstractModel):
             ("package_id", "in", owned_package_ids),
             "&",
             ("package_id", "not in", all_package_ids),
-            ("picking_id.owner_id", "=", owner_id),
+            picking_term,
         ]
 
-    def _wms_report_tz(self, owner_id):
+    def _wms_line_owner(self, line):
+        """Le client d'une ligne : celui de sa palette, sinon celui du bon."""
+        pallet = line.package_id.wms_pallet_id[:1] if "wms.pallet" in self.env else False
+        return (pallet and pallet.owner_id) or line.picking_id.owner_id
+
+    def _wms_report_tz(self, owner_ids):
         """Fuseau du rapport : celui du client, sinon de la société, sinon de
         l'utilisateur ; UTC en dernier recours.
 
@@ -67,7 +79,8 @@ class WmsReportExpeditionByClient(models.AbstractModel):
         précédent et s'affiche une heure plus tôt. Le client d'abord : le
         rapport est son document, rendu déjà dans sa langue.
         """
-        owner = self.env["res.partner"].browse(owner_id) if owner_id else None
+        owner_ids = self._wms_owner_ids(owner_ids)
+        owner = self.env["res.partner"].browse(owner_ids).exists() if len(owner_ids) == 1 else None
         return (
             (owner and owner.tz)
             or self.env.company.partner_id.tz
@@ -92,8 +105,8 @@ class WmsReportExpeditionByClient(models.AbstractModel):
             .replace(tzinfo=None)
         )
 
-    def _get_expedition_moves(self, owner_id, date_from, date_to):
-        """Return validated outgoing stock.move.line records for the owner and date range.
+    def _get_expedition_moves(self, owner_ids, date_from, date_to):
+        """Return validated outgoing stock.move.line records for the owners and date range.
 
         Ownership is resolved through `wms.pallet` — see `_wms_owner_domain`.
         The period is in local days (see `_wms_report_tz`): from local
@@ -103,8 +116,9 @@ class WmsReportExpeditionByClient(models.AbstractModel):
         domain = [
             ("picking_id.picking_type_code", "=", "outgoing"),
             ("picking_id.state", "=", "done"),
-        ] + self._wms_owner_domain(owner_id)
-        tz_name = self._wms_report_tz(owner_id)
+            ("company_id", "=", self.env.company.id),
+        ] + self._wms_owner_domain(owner_ids)
+        tz_name = self._wms_report_tz(owner_ids)
         if date_from:
             start = self._wms_utc_bound(fields.Date.to_date(date_from), tz_name)
             domain.append(("date", ">=", start))
@@ -114,25 +128,25 @@ class WmsReportExpeditionByClient(models.AbstractModel):
         return self.env["stock.move.line"].search(domain, order="date asc")
 
     def _get_report_values(self, docids, data=None):
-        owner_id = data and data.get("owner_id")
-        owner_name = data and data.get("owner_name", "")
+        owner_values = self._wms_owner_values(data)
+        owner = owner_values["owner"]
+        owner_ids = owner_values["owner_ids"]
         date_from = data and data.get("date_from")
         date_to = data and data.get("date_to")
-        if owner_id:
-            owner = self.env["res.partner"].browse(owner_id)
-        else:
-            owner = self.env["res.partner"]
-        move_lines = self._get_expedition_moves(owner_id, date_from, date_to)
-        owner_lang = owner.lang if owner else False
+        move_lines = self._get_expedition_moves(owner_ids, date_from, date_to)
+        line_owners = {line.id: self._wms_line_owner(line) for line in move_lines}
+        owner_lang = owner.lang if len(owner) == 1 else False
         report_lang = _resolve_active_lang(self.env, owner_lang)
         report_dir = _lang_to_dir(report_lang)
+        owner_values.update(self._wms_owner_texts(owner_ids, owner, report_lang))
         return {
+            **owner_values,
             "docs": move_lines,
-            "owner": owner,
-            "owner_name": owner_name,
+            "line_owners": line_owners,
+            "show_owner": self._wms_show_owner(line_owners.values()),
             "date_from": fields.Date.to_date(date_from),
             "date_to": fields.Date.to_date(date_to),
-            "report_tz": self._wms_report_tz(owner_id),
+            "report_tz": self._wms_report_tz(owner_ids),
             "data": data or {},
             "report_lang": report_lang,
             "report_dir": report_dir,
@@ -140,13 +154,15 @@ class WmsReportExpeditionByClient(models.AbstractModel):
 
     def generate_xlsx_report(self, workbook, data, objs):
         """Generate XLSX expedition report for the given owner and date range."""
-        owner_id = data and data.get("owner_id")
-        owner_name = data and data.get("owner_name", "Client inconnu")
+        owner_values = self._wms_owner_values(data)
+        owner_ids = owner_values["owner_ids"]
         date_from = data and data.get("date_from")
         date_to = data and data.get("date_to")
 
-        move_lines = self._get_expedition_moves(owner_id, date_from, date_to)
-        tz_name = self._wms_report_tz(owner_id)
+        move_lines = self._get_expedition_moves(owner_ids, date_from, date_to)
+        tz_name = self._wms_report_tz(owner_ids)
+        line_owners = {line.id: self._wms_line_owner(line) for line in move_lines}
+        show_owner = self._wms_show_owner(line_owners.values())
 
         bold = workbook.add_format({"bold": True})
         number_fmt = workbook.add_format({"num_format": "#,##0.00"})
@@ -156,15 +172,11 @@ class WmsReportExpeditionByClient(models.AbstractModel):
         date_fmt = workbook.add_format({"num_format": 22})
 
         sheet = workbook.add_worksheet("Expéditions")
-        sheet.set_column(0, 0, 25)  # Date
-        sheet.set_column(1, 1, 20)  # Picking ref
-        sheet.set_column(2, 2, 40)  # Product
-        sheet.set_column(3, 3, 15)  # Qty done
-        sheet.set_column(4, 4, 15)  # UoM
-        sheet.set_column(5, 5, 30)  # Dest location
-
+        # Les critères choisis, en tête : clients (ou tous), puis la période.
         row = 0
-        sheet.write(row, 0, f"Expéditions du client : {owner_name}", bold)
+        title = owner_values["owner_title"]
+        label = owner_values["owner_label"]
+        sheet.write(row, 0, f"Expéditions — {title} : {label}", bold)
         sheet.write(row, 2, "Du", bold)
         if date_from:
             sheet.write_datetime(row, 3, fields.Date.to_date(date_from), period_fmt)
@@ -174,21 +186,26 @@ class WmsReportExpeditionByClient(models.AbstractModel):
         row += 1
         row += 1
 
-        headers = ["Date", "Référence BL", "Produit", "Qté Expédiée", "Unité", "Destination"]
-        for col, header in enumerate(headers):
-            sheet.write(row, col, header, bold)
+        offset = self._wms_xlsx_header(
+            sheet, bold, row,
+            ["Date", "Référence BL", "Produit", "Qté Expédiée", "Unité", "Destination"],
+            [25, 20, 40, 15, 15, 30], show_owner,
+        )
         row += 1
 
         if not move_lines:
-            sheet.write(row, 0, "Aucune expédition pour ce client / cette période.")
+            sheet.write(row, 0, "Aucune expédition pour les critères choisis.")
             return
 
         for line in move_lines:
+            if show_owner:
+                self._wms_xlsx_owner_cell(sheet, row, line_owners[line.id].name)
             if line.date:
-                sheet.write_datetime(row, 0, self._wms_local(line.date, tz_name), date_fmt)
-            sheet.write(row, 1, line.picking_id.name or "")
-            sheet.write(row, 2, line.product_id.display_name)
-            sheet.write(row, 3, line.quantity, number_fmt)  # O19: qty_done renamed to quantity
-            sheet.write(row, 4, line.uom_id.name)
-            sheet.write(row, 5, line.location_dest_id.complete_name)
+                sheet.write_datetime(row, offset, self._wms_local(line.date, tz_name), date_fmt)
+            sheet.write(row, offset + 1, line.picking_id.name or "")
+            sheet.write(row, offset + 2, line.product_id.display_name)
+            # O19: qty_done renamed to quantity
+            sheet.write(row, offset + 3, line.quantity, number_fmt)
+            sheet.write(row, offset + 4, line.uom_id.name)
+            sheet.write(row, offset + 5, line.location_dest_id.complete_name)
             row += 1

@@ -19,12 +19,13 @@
             <t t-call="web.external_layout">
                 <div class="page">
                     <h2>Alerte péremption</h2>
-                    <p><strong>Client :</strong> <span t-out="owner_name"/></p>
+                    <p><strong><t t-out="owner_title"/> :</strong> <span t-out="owner_label"/></p>
 
                     <h4>Produits périmés</h4>
                     <table class="table table-sm table-bordered">
                         <thead>
                             <tr>
+                                <th t-if="show_owner">Client</th>
                                 <th>DLC</th>
                                 <th>Lot</th>
                                 <th>Article</th>
@@ -37,6 +38,7 @@
                             <t t-if="expired">
                                 <t t-foreach="expired" t-as="line">
                                     <tr>
+                                        <td t-if="show_owner"><span t-out="line.owner_id.name or ''"/></td>
                                         <td><span t-field="line.expiry_date"/></td>
                                         <td><span t-out="line.lot_id.name or ''"/></td>
                                         <td><span t-out="line.product_id.display_name"/></td>
@@ -48,7 +50,7 @@
                             </t>
                             <t t-else="">
                                 <tr>
-                                    <td colspan="6" class="text-center text-muted">Aucun produit périmé.</td>
+                                    <td t-att-colspan="7 if show_owner else 6" class="text-center text-muted">Aucun produit périmé.</td>
                                 </tr>
                             </t>
                         </tbody>
@@ -58,6 +60,7 @@
                     <table class="table table-sm table-bordered">
                         <thead>
                             <tr>
+                                <th t-if="show_owner">Client</th>
                                 <th>DLC</th>
                                 <th>Lot</th>
                                 <th>Article</th>
@@ -70,6 +73,7 @@
                             <t t-if="near_expiry">
                                 <t t-foreach="near_expiry" t-as="line">
                                     <tr>
+                                        <td t-if="show_owner"><span t-out="line.owner_id.name or ''"/></td>
                                         <td><span t-field="line.expiry_date"/></td>
                                         <td><span t-out="line.lot_id.name or ''"/></td>
                                         <td><span t-out="line.product_id.display_name"/></td>
@@ -81,7 +85,7 @@
                             </t>
                             <t t-else="">
                                 <tr>
-                                    <td colspan="6" class="text-center text-muted">
+                                    <td t-att-colspan="7 if show_owner else 6" class="text-center text-muted">
                                         Aucun produit proche de la péremption.
                                     </td>
                                 </tr>

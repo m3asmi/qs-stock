@@ -194,7 +194,7 @@ class TestDashboardStockReportFigures(TransactionCase):
             ._get_pallets(self.owner.id, True),
             "pallet_wizard": self.env["wms.pallet"].search(
                 self.env["wms.dashboard.pallet.report.wizard"]
-                .create({"owner_id": self.owner.id})
+                .create({"owner_ids": [self.owner.id]})
                 ._pallet_domain()
             ),
             "month_end": self.env["report.wms_dashboard.report_wms_dashboard_month_end"]

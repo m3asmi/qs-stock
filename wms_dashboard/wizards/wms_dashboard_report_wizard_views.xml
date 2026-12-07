@@ -112,7 +112,9 @@
         <field name="arch" type="xml">
             <form string="Situation DLC">
                 <group>
-                    <field name="owner_id"/>
+                    <field name="owner_ids" widget="many2many_tags" placeholder="Tous les clients"/>
+                    <field name="horizon_months"/>
+                    <field name="reference_date"/>
                     <field name="only_in_stock"/>
                 </group>
                 <footer>

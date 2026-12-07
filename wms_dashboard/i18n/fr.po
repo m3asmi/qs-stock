@@ -26,11 +26,7 @@ msgid "'From Date' must be earlier than or equal to 'To Date'."
 msgstr "La date de début doit être antérieure ou égale à la date de fin."
 
 #. module: wms_dashboard
-#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_dlc_wizard__owner_id
-msgid "Client (Owner)"
-msgstr "Client (propriétaire)"
-
-#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_dlc_wizard__owner_ids
 #: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_expiry_alert_wizard__owner_ids
 #: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_month_end_wizard__owner_ids
 #: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_movement_wizard__owner_ids
@@ -78,11 +74,7 @@ msgid "Exclude shipped/depleted pallets — leave unchecked for a full historica
 msgstr "Exclut les palettes expédiées ou épuisées — laisser décoché pour un listing historique complet."
 
 #. module: wms_dashboard
-#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_dlc_wizard__owner_id
-msgid "Filter lot lines for this owner/client."
-msgstr "Filtre les lignes de lot pour ce client propriétaire."
-
-#. module: wms_dashboard
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_dlc_wizard__owner_ids
 #: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_expiry_alert_wizard__owner_ids
 #: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_month_end_wizard__owner_ids
 msgid "Show the lot lines of these clients only. Leave empty for all clients."
@@ -207,3 +199,29 @@ msgstr "Affiche uniquement les mouvements de cet article. Laisser vide pour tous
 #: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_movement_wizard__lot_id
 msgid "Show movements of this lot only. Leave empty for all lots."
 msgstr "Affiche uniquement les mouvements de ce lot. Laisser vide pour tous les lots."
+
+#. module: wms_dashboard
+#. odoo-python
+#: code:addons/wms_dashboard/wizards/wms_dashboard_dlc_wizard.py:0
+msgid "The horizon cannot be negative."
+msgstr "L'horizon ne peut pas être négatif."
+
+#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_dlc_wizard__horizon_months
+msgid "Horizon (months)"
+msgstr "Horizon (mois)"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_dlc_wizard__horizon_months
+msgid "Lists the lots whose expiry date falls on or before the reference date plus this number of calendar months, expired lots included."
+msgstr "Liste les lots dont la DLC tombe au plus tard à la date de référence augmentée de ce nombre de mois calendaires, DLC dépassées comprises."
+
+#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_dlc_wizard__reference_date
+msgid "Reference Date"
+msgstr "Date de référence"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_dlc_wizard__reference_date
+msgid "The day the horizon is counted from. Defaults to today, in the time zone of the user."
+msgstr "Le jour à partir duquel l'horizon est compté. Par défaut aujourd'hui, dans le fuseau de l'utilisateur."

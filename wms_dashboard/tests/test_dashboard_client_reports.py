@@ -277,7 +277,7 @@ class TestDashboardClientReportsRenderReadOnly(TestDashboardClientReportsBase):
 
     def test_month_end_renders_pdf_and_xlsx_read_only(self):
         wizard = self.env["wms.dashboard.month.end.wizard"].create(
-            {"owner_id": self.owner_a.id, "only_in_stock": False}
+            {"owner_ids": [self.owner_a.id], "only_in_stock": False}
         )
         data = wizard._report_data()
         pallet_count = self.env["wms.pallet"].search_count([])
@@ -307,7 +307,7 @@ class TestDashboardClientReportsRenderReadOnly(TestDashboardClientReportsBase):
 
     def test_expiry_alert_renders_pdf_and_xlsx_read_only(self):
         wizard = self.env["wms.dashboard.expiry.alert.wizard"].create(
-            {"owner_id": self.owner_a.id}
+            {"owner_ids": [self.owner_a.id]}
         )
         data = wizard._report_data()
         pallet_count = self.env["wms.pallet"].search_count([])
@@ -394,9 +394,9 @@ class TestDashboardClientReportsRenderReadOnly(TestDashboardClientReportsBase):
         """Regression 4 : no report recomputes a billing amount."""
         aml_count_before = self.env["account.move.line"].search_count([])
         for model_name, vals in (
-            ("wms.dashboard.month.end.wizard", {"owner_id": self.owner_a.id}),
+            ("wms.dashboard.month.end.wizard", {"owner_ids": [self.owner_a.id]}),
             ("wms.dashboard.dlc.wizard", {"owner_id": self.owner_a.id}),
-            ("wms.dashboard.expiry.alert.wizard", {"owner_id": self.owner_a.id}),
+            ("wms.dashboard.expiry.alert.wizard", {"owner_ids": [self.owner_a.id]}),
         ):
             wizard = self.env[model_name].create(vals)
             wizard.action_print_pdf()

@@ -44,7 +44,7 @@ class TestTask035Red(TransactionCase):
         """
         wizard = self.env["wms.report.stock.wizard"].create(
             {
-                "owner_id": self.owner_fr.id,
+                "owner_ids": [self.owner_fr.id],
                 "date": "2026-06-01",
             }
         )
@@ -64,7 +64,7 @@ class TestTask035Red(TransactionCase):
         """RED: expedition report with owner.lang='fr_FR' (inactive) → QWebException."""
         wizard = self.env["wms.report.expedition.wizard"].create(
             {
-                "owner_id": self.owner_fr.id,
+                "owner_ids": [self.owner_fr.id],
                 "date_from": "2026-01-01",
                 "date_to": "2026-12-31",
             }

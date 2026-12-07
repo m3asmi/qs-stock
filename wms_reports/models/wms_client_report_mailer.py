@@ -131,11 +131,10 @@ class WmsClientReportMailer(models.AbstractModel):
         un PDF qui n'en est pas un.
         """
         wizard = self.env["wms.report.stock.wizard"].create(
-            {"owner_id": owner.id, "date": report_date}
+            {"owner_ids": owner.ids, "date": report_date}
         )
         data = {
-            "owner_id": owner.id,
-            "owner_name": owner.name,
+            "owner_ids": owner.ids,
             "date": report_date.isoformat(),
         }
         # L'identifiant externe, et non ``report_name`` : l'édition PDF et

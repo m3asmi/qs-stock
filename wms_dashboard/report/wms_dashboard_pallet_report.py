@@ -19,18 +19,22 @@ class WmsDashboardPalletReport(models.AbstractModel):
     """QWeb/XLSX report model for the owner-scoped pallet/lot situation."""
 
     _name = "report.wms_dashboard.report_wms_dashboard_pallet_situation"
-    _inherit = "report.report_xlsx.abstract"
+    _inherit = ["report.report_xlsx.abstract", "wms.report.owner.filter"]
     _description = "Pallet / Lot Situation Report"
 
-    def _get_pallets(self, owner_id, only_in_stock):
-        domain = [("owner_id", "=", owner_id)]
+    def _get_pallets(self, owner_ids, only_in_stock):
+        # Aucun client choisi : tous les clients de la société courante.
+        domain = [
+            self._wms_owner_domain_term("owner_id", owner_ids),
+            ("company_id", "=", self.env.company.id),
+        ]
         if only_in_stock:
             # En stock = reçue et rangée. Une palette annoncée, jamais reçue
             # (brouillon), n'entre dans aucune base (décision du 9 octobre 2026).
             domain.append(("state", "=", "stored"))
         return self.env["wms.pallet"].search(domain, order="lot_id, name")
 
-    def _get_rows(self, owner_id, only_in_stock):
+    def _get_rows(self, owner_ids, only_in_stock):
         """Une ligne par palette et par lot.
 
         Le lot, ses cartons restants et sa DLC viennent de la ligne de lot :
@@ -39,7 +43,7 @@ class WmsDashboardPalletReport(models.AbstractModel):
         ligne de lot garde sa propre ligne.
         """
         rows = []
-        for pallet in self._get_pallets(owner_id, only_in_stock):
+        for pallet in self._get_pallets(owner_ids, only_in_stock):
             for line in pallet.lot_line_ids.sorted(lambda line: line.id) or [None]:
                 source = line or pallet
                 rows.append(
@@ -53,24 +57,23 @@ class WmsDashboardPalletReport(models.AbstractModel):
         return rows
 
     def _get_report_values(self, docids, data=None):
-        owner_id = data and data.get("owner_id")
-        owner_name = data and data.get("owner_name", "")
+        owner_values = self._wms_owner_values(data)
         only_in_stock = bool(data and data.get("only_in_stock"))
-        owner = self.env["res.partner"].browse(owner_id) if owner_id else self.env["res.partner"]
+        rows = self._get_rows(owner_values["owner_ids"], only_in_stock)
         return {
-            "docs": self._get_rows(owner_id, only_in_stock),
-            "owner": owner,
-            "owner_name": owner_name,
+            **owner_values,
+            "docs": rows,
+            "show_owner": self._wms_show_owner(row["pallet"].owner_id for row in rows),
             "only_in_stock": only_in_stock,
             "data": data or {},
         }
 
     def generate_xlsx_report(self, workbook, data, objs):
-        owner_id = data and data.get("owner_id")
-        owner_name = data and data.get("owner_name", "Unknown")
+        owner_values = self._wms_owner_values(data)
         only_in_stock = bool(data and data.get("only_in_stock"))
 
-        rows = self._get_rows(owner_id, only_in_stock)
+        rows = self._get_rows(owner_values["owner_ids"], only_in_stock)
+        show_owner = self._wms_show_owner(row["pallet"].owner_id for row in rows)
 
         bold = workbook.add_format({"bold": True})
         number_fmt = workbook.add_format({"num_format": "#,##0"})
@@ -79,39 +82,43 @@ class WmsDashboardPalletReport(models.AbstractModel):
         date_fmt = workbook.add_format({"num_format": 14})
 
         sheet = workbook.add_worksheet("Palettes par lot")
-        sheet.set_column(0, 0, 20)  # Palette
-        sheet.set_column(1, 1, 20)  # Lot
-        sheet.set_column(2, 2, 40)  # Article
-        sheet.set_column(3, 3, 15)  # Cartons restants
-        sheet.set_column(4, 4, 15)  # Entamée
-        sheet.set_column(5, 5, 15)  # DLC
-        sheet.set_column(6, 6, 30)  # Emplacement
-
+        # Les critères choisis, en tête : clients (ou tous), état du stock.
         row = 0
-        sheet.write(row, 0, f"Palettes / Lots — Client: {owner_name}", bold)
-        row += 2
+        sheet.write(
+            row, 0,
+            f"Palettes / Lots — {owner_values['owner_title']} : {owner_values['owner_label']}",
+            bold,
+        )
+        row += 1
+        sheet.write(
+            row, 0,
+            "Uniquement en stock : " + ("oui" if only_in_stock else "non"),
+        )
+        row += 1
 
-        headers = [
-            "Palette", "Lot", "Article", "Cartons restants", "Entamée", "DLC", "Emplacement",
-        ]
-        for col, header in enumerate(headers):
-            sheet.write(row, col, header, bold)
+        offset = self._wms_xlsx_header(
+            sheet, bold, row,
+            ["Palette", "Lot", "Article", "Cartons restants", "Entamée", "DLC", "Emplacement"],
+            [20, 20, 40, 15, 15, 15, 30], show_owner,
+        )
         row += 1
 
         if not rows:
-            sheet.write(row, 0, "Aucune palette pour ce client.")
+            sheet.write(row, 0, "Aucune palette pour les critères choisis.")
             return
 
         for line in rows:
             pallet = line["pallet"]
-            sheet.write(row, 0, pallet.name)
-            sheet.write(row, 1, line["lot"].name or "")
-            sheet.write(row, 2, pallet.product_id.display_name)
+            if show_owner:
+                self._wms_xlsx_owner_cell(sheet, row, pallet.owner_id.name)
+            sheet.write(row, offset, pallet.name)
+            sheet.write(row, offset + 1, line["lot"].name or "")
+            sheet.write(row, offset + 2, pallet.product_id.display_name)
             # Les cartons de ce lot encore sur la palette : une palette entamée
             # ne porte plus ceux qu'elle a reçus.
-            sheet.write(row, 3, line["residual_carton_qty"], number_fmt)
-            sheet.write(row, 4, "Oui" if pallet.is_open else "Non")
+            sheet.write(row, offset + 3, line["residual_carton_qty"], number_fmt)
+            sheet.write(row, offset + 4, "Oui" if pallet.is_open else "Non")
             if line["expiry_date"]:
-                sheet.write_datetime(row, 5, line["expiry_date"], date_fmt)
-            sheet.write(row, 6, pallet.location_id.complete_name or "")
+                sheet.write_datetime(row, offset + 5, line["expiry_date"], date_fmt)
+            sheet.write(row, offset + 6, pallet.location_id.complete_name or "")
             row += 1

@@ -6,7 +6,7 @@
         <field name="arch" type="xml">
             <form string="Expéditions par client">
                 <group>
-                    <field name="owner_id" />
+                    <field name="owner_ids" widget="many2many_tags" placeholder="Tous les clients" />
                     <field name="date_from" />
                     <field name="date_to" />
                 </group>

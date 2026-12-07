@@ -107,23 +107,23 @@ class TestWmsQwebReports(TransactionCase):
         """wms.report.stock.wizard can be instantiated with owner and date."""
         wizard = self.env["wms.report.stock.wizard"].create(
             {
-                "owner_id": self.owner.id,
+                "owner_ids": [self.owner.id],
                 "date": date.today().isoformat(),
             }
         )
-        self.assertEqual(wizard.owner_id, self.owner)
+        self.assertEqual(wizard.owner_ids, self.owner)
         self.assertTrue(wizard.date)
 
     def test_expedition_wizard_creates(self):
         """wms.report.expedition.wizard can be instantiated with owner and dates."""
         wizard = self.env["wms.report.expedition.wizard"].create(
             {
-                "owner_id": self.owner.id,
+                "owner_ids": [self.owner.id],
                 "date_from": date.today().isoformat(),
                 "date_to": date.today().isoformat(),
             }
         )
-        self.assertEqual(wizard.owner_id, self.owner)
+        self.assertEqual(wizard.owner_ids, self.owner)
 
     def test_expedition_wizard_date_constraint(self):
         """Expedition wizard raises ValidationError when date_from > date_to."""
@@ -132,7 +132,7 @@ class TestWmsQwebReports(TransactionCase):
         with self.assertRaises(ValidationError):
             self.env["wms.report.expedition.wizard"].create(
                 {
-                    "owner_id": self.owner.id,
+                    "owner_ids": [self.owner.id],
                     "date_from": "2026-06-10",
                     "date_to": "2026-06-01",
                 }
@@ -208,7 +208,7 @@ class TestWmsQwebReports(TransactionCase):
         }
         # Use a dummy TransientModel record as docid
         wizard = self.env["wms.report.stock.wizard"].create(
-            {"owner_id": self.owner.id, "date": date.today().isoformat()}
+            {"owner_ids": [self.owner.id], "date": date.today().isoformat()}
         )
         values = report_model._get_report_values(wizard.ids, data=data)
         self.assertIn("docs", values)
@@ -241,7 +241,7 @@ class TestWmsQwebReports(TransactionCase):
         }
         wizard = self.env["wms.report.expedition.wizard"].create(
             {
-                "owner_id": self.owner.id,
+                "owner_ids": [self.owner.id],
                 "date_from": "2026-01-01",
                 "date_to": "2026-12-31",
             }
@@ -425,7 +425,7 @@ class TestWmsQwebReports(TransactionCase):
         """Expedition report render via _render_qweb_html must return non-empty HTML."""
         wizard = self.env["wms.report.expedition.wizard"].create(
             {
-                "owner_id": self.owner.id,
+                "owner_ids": [self.owner.id],
                 "date_from": "2026-01-01",
                 "date_to": "2026-12-31",
             }
@@ -447,7 +447,7 @@ class TestWmsQwebReports(TransactionCase):
         """Stock-by-client report render via _render_qweb_html must return non-empty HTML."""
         wizard = self.env["wms.report.stock.wizard"].create(
             {
-                "owner_id": self.owner.id,
+                "owner_ids": [self.owner.id],
                 "date": "2026-06-01",
             }
         )
@@ -506,7 +506,7 @@ class TestWmsQwebReports(TransactionCase):
         installed_codes = {code for code, _ in self.env["res.lang"].get_installed()}
         report_model = self.env["report.wms_reports.report_wms_stock_by_client"]
         wizard = self.env["wms.report.stock.wizard"].create(
-            {"owner_id": self.owner.id, "date": "2026-06-01"}
+            {"owner_ids": [self.owner.id], "date": "2026-06-01"}
         )
         data = {
             "owner_id": self.owner.id,
@@ -522,7 +522,7 @@ class TestWmsQwebReports(TransactionCase):
         installed_codes = {code for code, _ in self.env["res.lang"].get_installed()}
         report_model = self.env["report.wms_reports.report_wms_expedition_by_client"]
         wizard = self.env["wms.report.expedition.wizard"].create(
-            {"owner_id": self.owner.id, "date_from": "2026-01-01", "date_to": "2026-12-31"}
+            {"owner_ids": [self.owner.id], "date_from": "2026-01-01", "date_to": "2026-12-31"}
         )
         data = {
             "owner_id": self.owner.id,
@@ -586,7 +586,7 @@ class TestWmsQwebReports(TransactionCase):
         self.owner.invalidate_recordset(["lang"])
         self.assertEqual(self.owner.lang, inactive.code)
         wizard = self.env["wms.report.stock.wizard"].create(
-            {"owner_id": self.owner.id, "date": "2026-06-01"}
+            {"owner_ids": [self.owner.id], "date": "2026-06-01"}
         )
         data = {
             "owner_id": self.owner.id,
@@ -603,7 +603,7 @@ class TestWmsQwebReports(TransactionCase):
     def test_expedition_renders_html_no_fr_fr_crash(self):
         """Expedition report HTML render must not crash with Invalid language code (TASK-035)."""
         wizard = self.env["wms.report.expedition.wizard"].create(
-            {"owner_id": self.owner.id, "date_from": "2026-01-01", "date_to": "2026-12-31"}
+            {"owner_ids": [self.owner.id], "date_from": "2026-01-01", "date_to": "2026-12-31"}
         )
         data = {
             "owner_id": self.owner.id,

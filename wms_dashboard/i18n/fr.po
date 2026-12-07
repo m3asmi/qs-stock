@@ -27,12 +27,16 @@ msgstr "La date de début doit être antérieure ou égale à la date de fin."
 
 #. module: wms_dashboard
 #: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_dlc_wizard__owner_id
-#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_expiry_alert_wizard__owner_id
-#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_month_end_wizard__owner_id
-#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_movement_wizard__owner_id
-#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_pallet_report_wizard__owner_id
 msgid "Client (Owner)"
 msgstr "Client (propriétaire)"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_expiry_alert_wizard__owner_ids
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_month_end_wizard__owner_ids
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_movement_wizard__owner_ids
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_pallet_report_wizard__owner_ids
+msgid "Clients (Owners)"
+msgstr "Clients (propriétaires)"
 
 #. module: wms_dashboard
 #: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_dlc_wizard__create_uid
@@ -75,20 +79,24 @@ msgstr "Exclut les palettes expédiées ou épuisées — laisser décoché pour
 
 #. module: wms_dashboard
 #: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_dlc_wizard__owner_id
-#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_expiry_alert_wizard__owner_id
-#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_month_end_wizard__owner_id
 msgid "Filter lot lines for this owner/client."
 msgstr "Filtre les lignes de lot pour ce client propriétaire."
 
 #. module: wms_dashboard
-#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_pallet_report_wizard__owner_id
-msgid "Filter pallets for this owner/client."
-msgstr "Filtre les palettes pour ce client propriétaire."
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_expiry_alert_wizard__owner_ids
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_month_end_wizard__owner_ids
+msgid "Show the lot lines of these clients only. Leave empty for all clients."
+msgstr "Affiche les lignes de lot de ces clients seulement. Laisser vide pour tous les clients."
 
 #. module: wms_dashboard
-#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_movement_wizard__owner_id
-msgid "Filter validated moves for this owner/client."
-msgstr "Filtre les mouvements validés pour ce client propriétaire."
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_pallet_report_wizard__owner_ids
+msgid "Show the pallets of these clients only. Leave empty for all clients."
+msgstr "Affiche les palettes de ces clients seulement. Laisser vide pour tous les clients."
+
+#. module: wms_dashboard
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_movement_wizard__owner_ids
+msgid "Show the validated moves of these clients only. Leave empty for all clients."
+msgstr "Affiche les mouvements validés de ces clients seulement. Laisser vide pour tous les clients."
 
 #. module: wms_dashboard
 #: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_movement_wizard__date_from

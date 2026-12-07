@@ -6,7 +6,7 @@
         <field name="arch" type="xml">
             <form string="Stock par client">
                 <group>
-                    <field name="owner_id" />
+                    <field name="owner_ids" widget="many2many_tags" placeholder="Tous les clients" />
                     <field name="date" />
                 </group>
                 <footer>

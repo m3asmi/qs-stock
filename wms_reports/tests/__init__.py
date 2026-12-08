@@ -11,3 +11,4 @@ from . import test_reports_display
 from . import test_stock_report_owners
 from . import test_delivery_note_name
 from . import test_report_owner_filter
+from . import test_stock_by_client_french_title

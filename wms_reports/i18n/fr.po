@@ -141,6 +141,11 @@ msgid "Stock by Client Report"
 msgstr "Rapport stock par client"
 
 #. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_stock_by_client
+msgid "Stock par client"
+msgstr "Stock par client"
+
+#. module: wms_reports
 #: model:ir.model.fields,help:wms_reports.field_wms_report_stock_wizard__date
 msgid "Show stock quantities as of this date."
 msgstr "Affiche les quantités en stock à cette date."

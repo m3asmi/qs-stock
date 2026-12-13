@@ -940,11 +940,17 @@ class WmsZoneDerogation(models.Model):
             if existing:
                 skipped += 1
                 continue
+            # Le jour du demandeur, à qui l'alerte est assignée, jamais celui
+            # du fuseau de l'utilisateur du cron qui écrit ce résumé stocké.
+            local = fields.Datetime.context_timestamp(
+                derog.with_context(tz=derog.user_id.tz or "UTC"),
+                derog.derogation_datetime,
+            )
             derog.activity_schedule(
                 activity_type_id=alert_type.id,
                 summary=_(
                     "Dérogation sanitaire active depuis le %(date)s",
-                    date=fields.Date.to_string(derog.derogation_datetime.date()),
+                    date=fields.Date.to_string(local.date()),
                 ),
                 date_deadline=fields.Date.context_today(self),
                 user_id=derog.user_id.id,

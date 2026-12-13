@@ -406,7 +406,7 @@ class WmsOutboundChange(models.Model):
         self.ensure_one()
         request = self.request_id
         products = self.env["product.product"].union(
-            *(product for product, _lot, _pallet, _qty in self._wms_resulting_lines())
+            product for product, _lot, _pallet, _qty in self._wms_resulting_lines()
         )
         foreign = products.filtered(
             lambda product: product.wms_owner_id

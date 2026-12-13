@@ -732,6 +732,32 @@ class TestZoneDerogationAlertCron(TestZoneDerogationBase):
         )
         self.assertEqual(len(activity), len(activity_after))
 
+    def test_40b_daily_alert_summary_gives_the_requester_day(self):
+        """Activée le 30/11 à 20:00 UTC, la dérogation date du 01/12 pour un
+        demandeur à Tokyo (UTC+9) : l'alerte qui lui est assignée donne son
+        jour, quel que soit le fuseau du cron qui l'écrit."""
+        requester = new_test_user(
+            self.env,
+            login="wms_derog_authorize_tokyo",
+            groups="stock.group_stock_user,wms_security.group_derogation_authorize",
+            tz="Asia/Tokyo",
+        )
+        with self.mock_datetime_and_now("2026-11-30 20:00:00"):
+            derog = self.env(user=requester)["wms.zone.derogation"].create(
+                {
+                    "product_id": self.product_fish.id,
+                    "location_id": self.loc_zone_produce.id,
+                    "justification": "Jour du demandeur dans l'alerte (fin de mois).",
+                }
+            )
+        self.assertEqual(derog.state, "active")
+        self.env["wms.zone.derogation"].with_context(
+            tz="UTC"
+        ).action_run_derogation_alert()
+        summary = self._alerts(derog).summary
+        self.assertIn("2026-12-01", summary)
+        self.assertNotIn("2026-11-30", summary)
+
     def _alerts(self, derog):
         return self.env["mail.activity"].search(
             [("res_model", "=", "wms.zone.derogation"), ("res_id", "=", derog.id)]

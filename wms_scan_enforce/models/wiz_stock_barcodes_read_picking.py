@@ -995,11 +995,9 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         """Les clients des sorties ``pickings`` : ``owner_id`` du bon, sinon
         son destinataire, par entité commerciale ; vide hors sortie."""
         return self.env["res.partner"].union(
-            *(
-                (picking.owner_id or picking.partner_id).commercial_partner_id
-                for picking in pickings
-                if picking.picking_type_id.code == "outgoing"
-            )
+            (picking.owner_id or picking.partner_id).commercial_partner_id
+            for picking in pickings
+            if picking.picking_type_id.code == "outgoing"
         )
 
     def _wms_pallet_owners(self, package):

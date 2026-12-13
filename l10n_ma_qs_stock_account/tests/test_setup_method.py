@@ -1,9 +1,10 @@
 import logging
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import tagged
+from odoo.tools import format_date
 
 from odoo.addons.l10n_ma_qs_stock_account import _l10n_ma_stock_post_init
 from odoo.addons.l10n_ma_qs_stock_account.wizard.stock_closing_wizard import INVENTORY_REPORT
@@ -415,6 +416,27 @@ class TestStockSetupAndMethod(StockMaCommon):
             self.assertEqual(closing_wizard.action_print_inventory()["type"], "ir.actions.act_url")
         wizard.action_compute_impact()
         self.assertTrue(wizard.impact_ready)
+
+    def test_wizard_closing_day_is_the_utc_day_of_the_closing(self):
+        """The closing of 31 March ends at 23:59:59 UTC, already 1 April in Tokyo: for a manager there,
+        the day after the closing is 1 April, and both messages print 31 March."""
+        march_31 = date(2026, 3, 31)
+        family = self._category("Clôturée le 31 mars")
+        product = self._product("Article clôturé le 31 mars", family)
+        self._receive(product, 4, 10, at=datetime(2026, 3, 31, 12))
+        self.company.action_close_stock_valuation(at_date=march_31, auto_post=True)
+        # 1 April, 03:00 UTC: noon in Tokyo
+        with self.mock_datetime_and_now("2026-04-01 03:00:00"):
+            wizard = self._wizard(company=self.company, scope="category", categ_id=family.id,
+                                  cost_method="fifo", date_effect=march_31).with_context(tz="Asia/Tokyo")
+            self.assertEqual(fields.Date.context_today(wizard), date(2026, 4, 1))
+            day = format_date(wizard.env, march_31)
+            with self.assertRaisesRegex(UserError, f"dernière clôture de stock, du {day}"):
+                wizard.action_compute_impact()
+            # the next day passes the closing rule and stops at the inventory of that same closing
+            wizard.date_effect = march_31 + timedelta(days=1)
+            with self.assertRaisesRegex(UserError, f"Imprimez d'abord l'inventaire détaillé de la clôture du {day}"):
+                wizard.action_compute_impact()
 
     # Follow-ups of the review (tasks/FIX-20-stock-valorise-suites.md)
 

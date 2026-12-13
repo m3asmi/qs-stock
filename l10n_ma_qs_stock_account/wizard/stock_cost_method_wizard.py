@@ -123,10 +123,15 @@ class L10nMaStockCostMethodWizard(models.TransientModel):
         if self.date_effect > fields.Date.context_today(self):
             raise UserError(_("La date d'effet ne peut être postérieure à aujourd'hui."))
         closing = company.sudo()._get_last_closing_move()
-        if closing and self.date_effect <= closing.closing_datetime.date():
+        # The closing day is the UTC day of closing_datetime, not converted to the user's zone: Odoo
+        # sets it to the end of the closing's day in UTC (stock_account/models/res_company.py:70) and
+        # compares the stock moves with it in UTC (:91-99), as _l10n_ma_start does with date_effect.
+        # odoo20: keep utc-day - the closing convention is the UTC day (stock_account res_company.py:70)
+        closing_day = closing and closing.closing_datetime.date()
+        if closing and self.date_effect <= closing_day:
             raise UserError(_(
                 "La date d'effet doit suivre la dernière clôture de stock, du %(date)s : une période "
-                "clôturée ne se rejoue pas.", date=format_date(self.env, closing.closing_datetime.date())))
+                "clôturée ne se rejoue pas.", date=format_date(self.env, closing_day)))
         # Odoo values an earlier date with the current method (stock_account product.py:145-176): the
         # inventory of the last closing is archived first, valued as that closing was. Only when it
         # can be archived, final: no family left at standard cost (this wizard is its way out) and
@@ -136,7 +141,7 @@ class L10nMaStockCostMethodWizard(models.TransientModel):
             raise UserError(_(
                 "Imprimez d'abord l'inventaire détaillé de la clôture du %(date)s : il est archivé tel "
                 "que cette clôture l'a valorisé, avant que la méthode change.",
-                date=format_date(self.env, closing.closing_datetime.date())))
+                date=format_date(self.env, closing_day)))
 
     def _l10n_ma_company_alone(self):
         """The company as superuser, alone in the allowed companies: `with_company` keeps the

@@ -121,7 +121,9 @@ class TestWmsReorgPlanCompanyIsolation(TransactionCase):
         ou la ligne elle-même, passe dans la société B."""
         with self.assertRaisesRegex(UserError, "company inconsistencies"):
             self.plan_a.write({"company_id": self.company_b.id})
-        with self.assertRaisesRegex(UserError, "company inconsistencies"):
+        # A line never changes plan, whatever the company (refused before
+        # the company check can see it).
+        with self.assertRaisesRegex(ValidationError, "reste dans le plan"):
             self.plan_a.line_ids.write({"plan_id": self.plan_b.id})
 
     def _foreign_move(self):

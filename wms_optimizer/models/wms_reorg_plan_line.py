@@ -102,21 +102,55 @@ class WmsReorgPlanLine(models.Model):
             # Set explicitly, so no default applies: neither a context
             # default_move_id key nor a personal ir.default.
             vals["move_id"] = False
+            if "state" in vals:
+                raise self._wms_state_error()
+        # A context default_state key or a personal ir.default does not stick:
+        # the computed readonly state is recomputed on read (20.0
+        # orm/fields.py:1834-1836), and a plan's creation cleans the default_*
+        # keys before creating its lines (orm/models.py:4436).
         return super().create(vals_list)
+
+    def write(self, vals):
+        if "state" in vals:
+            raise self._wms_state_error()
+        # A line is born with its plan and never moves: re-parented (directly,
+        # or by a plan's Command.link / Command.set), an executed line would
+        # carry its done state into another plan.
+        if "plan_id" in vals and any(
+            line.plan_id and line.plan_id.id != vals["plan_id"] for line in self
+        ):
+            raise ValidationError(
+                _(
+                    "Une ligne de plan de réorganisation reste dans le plan où "
+                    "elle est née : elle ne passe pas dans un autre plan."
+                )
+            )
+        return super().write(vals)
 
     @api.depends("dest_location_id", "move_id.state")
     def _compute_state(self):
         for line in self:
-            if not line.dest_location_id:
-                line.state = "unresolved"
-            elif not line.move_id:
-                line.state = "proposed"
-            elif line.move_id.state == "done":
-                line.state = "done"
-            elif line.move_id.state == "cancel":
-                line.state = "cancelled"
-            else:
-                line.state = "in_progress"
+            line.state = line._wms_computed_state()
+
+    def _wms_state_error(self):
+        return ValidationError(
+            _(
+                "L'état d'une ligne de plan de réorganisation suit sa "
+                "destination et son transfert : il ne s'écrit pas."
+            )
+        )
+
+    def _wms_computed_state(self):
+        self.ensure_one()
+        if not self.dest_location_id:
+            return "unresolved"
+        if not self.move_id:
+            return "proposed"
+        if self.move_id.state == "done":
+            return "done"
+        if self.move_id.state == "cancel":
+            return "cancelled"
+        return "in_progress"
 
     @api.constrains("plan_id")
     def _check_locations_company(self):

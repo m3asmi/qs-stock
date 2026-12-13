@@ -32,6 +32,15 @@ from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
 
+# Passage d'état accordé à une seule écriture, posé par ``_wms_write_state``.
+# Il vit dans le cache du curseur, sous un objet qu'aucun appel RPC ne peut
+# nommer, et non dans le contexte : base_automation lance ses actions après
+# l'écriture, avec le contexte de l'appelant, qui le leur transmettrait.
+_STATE_GRANT = object()
+
+# États où un plan peut encore être supprimé : rien n'a bougé, ou il est abandonné.
+_UNLINKABLE_STATES = ("proposed", "cancelled")
+
 
 class WmsReorgPlan(models.Model):
     _name = "wms.reorg.plan"
@@ -151,6 +160,42 @@ class WmsReorgPlan(models.Model):
             vals["state"] = "proposed"
         return super().create(vals_list)
 
+    def write(self, vals):
+        if "state" in vals:
+            # Who may not write at all is refused as such, first.
+            self.check_access("write")
+            # Consumed here, before super(): an automated action run after
+            # this write finds no grant left.
+            grant = self.env.cr.cache.pop(_STATE_GRANT, None)
+            if grant != (frozenset(self.ids), vals["state"]):
+                raise UserError(
+                    _(
+                        "L'état d'un plan de réorganisation ne change que par "
+                        "ses actions (accepter, exécuter, terminer, abandonner)."
+                    )
+                )
+        return super().write(vals)
+
+    @api.ondelete(at_uninstall=False)
+    def _unlink_except_engaged(self):
+        engaged = self.filtered(lambda plan: plan.state not in _UNLINKABLE_STATES)
+        if engaged:
+            raise UserError(
+                _(
+                    "Un plan accepté, en cours ou terminé ne se supprime pas : "
+                    "abandonnez-le d'abord (%(names)s).",
+                    names=", ".join(engaged.mapped("name")),
+                )
+            )
+
+    def _wms_write_state(self, state):
+        """Seule voie d'un changement d'état : les actions du plan."""
+        self.env.cr.cache[_STATE_GRANT] = (frozenset(self.ids), state)
+        try:
+            return self.write({"state": state})
+        finally:
+            self.env.cr.cache.pop(_STATE_GRANT, None)
+
     # ------------------------------------------------------------------
     # Cycle de vie du plan (proposé / accepté / en cours / terminé / abandonné)
     # ------------------------------------------------------------------
@@ -166,7 +211,7 @@ class WmsReorgPlan(models.Model):
                         state=plan.state,
                     )
                 )
-        self.write({"state": "accepted"})
+        self._wms_write_state("accepted")
 
     def action_execute(self):
         """Génère les transferts internes des lignes résolues.
@@ -199,7 +244,7 @@ class WmsReorgPlan(models.Model):
                 )
             )
         picking = self._wms_create_transfer_picking(lines)
-        self.state = "in_progress"
+        self._wms_write_state("in_progress")
         return picking
 
     def action_mark_done(self):
@@ -225,7 +270,7 @@ class WmsReorgPlan(models.Model):
                     name=self.name,
                 )
             )
-        self.state = "done"
+        self._wms_write_state("done")
 
     def action_cancel(self):
         for plan in self:
@@ -236,7 +281,7 @@ class WmsReorgPlan(models.Model):
             )
             if pickings:
                 pickings.action_cancel()
-            plan.state = "cancelled"
+            plan._wms_write_state("cancelled")
 
     # ------------------------------------------------------------------
     # Points d'entrée des crons — INV-122 : ne font jamais que proposer.

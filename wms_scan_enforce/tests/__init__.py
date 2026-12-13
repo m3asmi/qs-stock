@@ -47,3 +47,4 @@ from . import test_internal_whole_pallet_at_destination
 from . import test_outbound_auto_backorder
 from . import test_resumable_deliveries
 from . import test_alternative_pallet_approval
+from . import test_set_quantity_from_picked_private

@@ -12,8 +12,15 @@ se facture alors sur la facture suivante, sur sa propre ligne au nom du mois.
 administratif le lit, personne ne le modifie.
 """
 
-from odoo import api, fields, models
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
 from odoo.tools import format_date, format_datetime
+
+# Passage d'état accordé à une seule écriture, posé par ``_wms_write_state``.
+# Il vit dans le cache du curseur, sous un objet qu'aucun appel RPC ne peut
+# nommer, et non dans le contexte : base_automation lance ses actions après
+# l'écriture, avec le contexte de l'appelant, qui le leur transmettrait.
+_STATE_GRANT = object()
 
 
 class WmsOverrunDeferral(models.Model):
@@ -130,17 +137,68 @@ class WmsOverrunDeferral(models.Model):
                 ).mapped("quantity")
             )
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if vals.get("state", "open") != "open":
+                raise self._wms_state_error()
+            # Set explicitly, so no default applies: neither a context
+            # default_state key, which the caller of the month-end billing
+            # may carry, nor a personal ir.default.
+            vals["state"] = "open"
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if "state" in vals:
+            # Who may not write at all is refused as such, first.
+            self.check_access("write")
+            # Consumed here, before super(): an automated action run after
+            # this write finds no grant left.
+            grant = self.env.cr.cache.pop(_STATE_GRANT, None)
+            if grant != (frozenset(self.ids), vals["state"]):
+                raise self._wms_state_error()
+        return super().write(vals)
+
+    @api.ondelete(at_uninstall=False)
+    def _unlink_except_regularised(self):
+        if self.filtered(lambda deferral: deferral.state != "open"):
+            raise UserError(
+                _(
+                    "Un dépassement reporté régularisé est une preuve de "
+                    "facturation : il ne se supprime pas."
+                )
+            )
+
+    def _wms_state_error(self):
+        return UserError(
+            _(
+                "L'état d'un dépassement reporté ne change que par la "
+                "facturation : régularisé à la facture qui le règle, rouvert "
+                "à l'annulation de celle-ci."
+            )
+        )
+
+    def _wms_write_state(self, vals):
+        """Seule voie d'un changement d'état : la facturation."""
+        self.env.cr.cache[_STATE_GRANT] = (frozenset(self.ids), vals["state"])
+        try:
+            return self.write(vals)
+        finally:
+            self.env.cr.cache.pop(_STATE_GRANT, None)
+
     def _wms_settle(self, volume, month):
         """Clore le mois : dépassement et couverture dus sont facturés."""
-        self.write({"state": "regularised", "regularised_on": month, "volume": volume})
+        self._wms_write_state(
+            {"state": "regularised", "regularised_on": month, "volume": volume}
+        )
 
     def _wms_reopen(self):
         """Une facture qui le réglait est annulée ou supprimée : le mois se
         recalcule et se refacture, moins ce que les factures restantes
         portent."""
-        self.filtered(lambda deferral: deferral.state == "regularised").write(
-            {"state": "open", "regularised_on": False}
-        )
+        self.filtered(
+            lambda deferral: deferral.state == "regularised"
+        )._wms_write_state({"state": "open", "regularised_on": False})
 
     def _wms_defer(self, owner_id, contract_id, date_start, date_end, missing):
         """Noter le mois ouvert, facturé sans dépassement ni RISK-OVR (aucune

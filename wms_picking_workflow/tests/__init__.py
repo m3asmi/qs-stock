@@ -8,3 +8,4 @@ from . import test_company_scope
 from . import test_french_reviews
 from . import test_rejection_reason
 from . import test_reception_creator_approval
+from . import test_request_validation_rights

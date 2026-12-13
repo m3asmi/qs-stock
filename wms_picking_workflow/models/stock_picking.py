@@ -253,9 +253,18 @@ class StockPicking(models.Model):
         un circuit sans validation finale. Une exigence née une fois ne se
         retire donc plus : elle est inscrite sur la réception, et le domaine du
         palier la relit telle quelle.
+
+        Bouton public : seul qui peut écrire sur les transferts demande leur
+        validation, N3 ou non ; le verrou ne s'écrit (en sudo) que là où OCA
+        compose le circuit.
         """
+        self.check_access("write")
         for picking in self:
-            if not picking.wms_n3_verrouille and picking._wms_n3_is_required():
+            if (
+                not picking.wms_n3_verrouille
+                and picking._check_state_from_condition()
+                and picking._wms_n3_is_required()
+            ):
                 picking.sudo().write(
                     {
                         "wms_n3_verrouille": True,

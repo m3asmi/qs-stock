@@ -7,3 +7,4 @@ from . import test_reorg_cron_companies
 from . import test_reorg_plan_execution_moves_own_pallet
 from . import test_reorg_plan_execution_warehouses
 from . import test_reorg_plan_chatter
+from . import test_reorg_plan_state_guard

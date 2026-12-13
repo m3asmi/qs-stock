@@ -767,6 +767,10 @@ class StockPicking(models.Model):
     # ------------------------------------------------------------------
     # Garde de validation
     # ------------------------------------------------------------------
+    # Called only from Python (stock_barcodes' validation, its batch wizard):
+    # never over RPC, where it would rewrite every line's quantity outside
+    # the validation, after reading the approved proposals in sudo.
+    @api.private
     def set_quantity_from_picked(self):
         # Barcode validation aligns each line's quantity to what was picked.
         # For an approved but wholly uncounted pallet, writing quantity=0 would

@@ -1,11 +1,11 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
-"""Les demandes d'approbation se lisent en français (recette MKZ du 24 octobre
+"""Les demandes d'approbation se lisent en français (recette client du 24 octobre
 2026, A.8) : le nom des paliers livrés et la date d'approbation, au format de
 la langue du lecteur et non au format ISO.
 
-Les noms anglais vus en recette venaient des copies de paliers que
-``mkz_base`` faisait pour sa société, sans traduction ; les paliers livrés ici
+Les noms anglais vus en recette venaient des copies de paliers qu'une
+couche client faisait pour sa société, sans traduction ; les paliers livrés ici
 sont traduits.
 """
 from datetime import datetime
@@ -49,7 +49,7 @@ class TestFrenchReviews(TransactionCase):
         )
 
     def test_todo_by_in_reader_language(self):
-        # Recette MKZ du 25 octobre 2026, A.8 : « À faire par » restait
+        # Recette client du 25 octobre 2026, A.8 : « À faire par » restait
         # « Groupe Reception validation », figé à la demande dans la langue
         # de celui qui l'avait faite.
         tier = self.env.ref("wms_picking_workflow.tier_def_incoming_n2")

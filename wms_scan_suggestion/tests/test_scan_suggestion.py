@@ -204,7 +204,7 @@ class TestScanSuggestion(TransactionCase):
         suggest.assert_not_called()
 
     def test_no_reason_before_a_package_is_scanned(self):
-        """Recette MKZ du 28 octobre 2026 : l'écran ouvert sur une réception
+        """Recette client du 28 octobre 2026 : l'écran ouvert sur une réception
         disait « le colis scanné ne correspond à aucune palette » avant tout
         scan."""
         picking = self.env["stock.picking"].create(

@@ -102,7 +102,7 @@ class StockQuant(models.Model):
             "view_mode": "list,form",
             # La liste par défaut des quants porte sample="1" : vide, elle
             # montrait des données d'exemple, de fausses anomalies (recette
-            # MKZ D.6, 06/11). La liste simple du cœur n'en a pas.
+            # client D.6, 06/11). La liste simple du cœur n'en a pas.
             "views": [
                 (self.env.ref("stock.view_stock_quant_tree_simple").id, "list"),
                 (False, "form"),

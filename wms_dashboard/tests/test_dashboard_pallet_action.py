@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Le tableau de bord « Palettes / Cartons » ne compte pas les palettes annulées.
 
-Recette MKZ D.1 du 06/11/2026 : les cartons restants d'un client dépassaient
+Recette client D.1 du 06/11/2026 : les cartons restants d'un client dépassaient
 son stock réel de 10, ceux de deux palettes annulées, jamais arrivées.
 """
 from odoo.tests.common import TransactionCase, tagged

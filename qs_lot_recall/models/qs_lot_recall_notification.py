@@ -560,7 +560,7 @@ class QsLotRecallNotification(models.Model):
                 mail.write({"state": "exception", "failure_reason": str(error)})
         pairs = list(zip(recipients, mails, strict=True))
         reached = self.env["res.partner"].union(
-            *(partner for partner, mail in pairs if mail.state == "sent")
+            partner for partner, mail in pairs if mail.state == "sent"
         )
         failures = "; ".join(
             f"{partner.display_name} ({mail.failure_reason or mail.state})"

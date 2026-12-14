@@ -1,6 +1,6 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
-"""Inventaire > Analyse > Stock compte le stock des clients (recette 20.0 de MKZ).
+"""Inventaire > Analyse > Stock compte le stock des clients (recette 20.0 d'un client 3PL).
 
 stock_owner_restriction ne compte par défaut que le stock sans propriétaire :
 chez un 3PL, le rapport affichait 0 pour des palettes clientes en stock.

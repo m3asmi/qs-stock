@@ -1,6 +1,6 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
-"""Seul un responsable termine un ajustement d'inventaire (recette MKZ, fiche E.1)."""
+"""Seul un responsable termine un ajustement d'inventaire (recette client, fiche E.1)."""
 
 from odoo import fields
 from odoo.exceptions import UserError
@@ -142,7 +142,7 @@ class TestInventoryFinishRights(TransactionCase):
         self.assertFalse(self.adjustment.stock_move_ids)
 
     def test_manager_finish_applies_the_counted_difference(self):
-        # Recette MKZ E.1 : 72 en stock, 70 comptés, « Terminer » laissait 72.
+        # Recette client E.1 : 72 en stock, 70 comptés, « Terminer » laissait 72.
         self._counted(7)
         self.adjustment.with_user(self.manager).action_state_to_done()
         self.assertEqual(self.adjustment.state, "done")

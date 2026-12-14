@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """« Confirmer » ne s'affiche que sur une prestation qu'on peut confirmer.
 
-Recette MKZ D.4 du 06/11/2026 : sur une ligne écartée, le bouton restait
+Recette client D.4 du 06/11/2026 : sur une ligne écartée, le bouton restait
 affiché alors que le serveur refuse de confirmer une ligne écartée.
 """
 from lxml import etree

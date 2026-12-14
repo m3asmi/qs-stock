@@ -6,7 +6,7 @@ from odoo.tests import TransactionCase, tagged
 @tagged("post_install", "-at_install")
 class TestStockMenusLang(TransactionCase):
     """Les menus « Jobs » et « Batch Transfers » d'Opérations viennent du module
-    ``stock``, dont le français est vide : recette MKZ du 05/11/2026, ils
+    ``stock``, dont le français est vide : recette client du 05/11/2026, ils
     restaient en anglais. Ce module les traduit depuis son fr.po."""
 
     @classmethod

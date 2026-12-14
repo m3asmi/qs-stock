@@ -1,9 +1,9 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
-"""Fiche E.1 du guide MKZ : qui applique un écart et qui supprime un ajustement.
+"""Fiche E.1 du guide client : qui applique un écart et qui supprime un ajustement.
 
 Le blocage des emplacements comptés vient d'OCA ``stock_inventory_lockdown``,
-que seul le module client installe : ses promesses se testent dans biz-mkz.
+que seul le module client installe : ses promesses se testent dans le dépôt du client.
 """
 
 from odoo.exceptions import AccessError, UserError

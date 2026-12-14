@@ -241,7 +241,7 @@ class TestZoneDerogationFlow(TestZoneDerogationBase):
 
     def test_refusals_name_the_group_by_its_label(self):
         """Un refus nomme le groupe par son libellé, lu sur le groupe, jamais
-        par son nom technique (rejeu MKZ B.5 du 04/11/2026)."""
+        par son nom technique (rejeu client B.5 du 04/11/2026)."""
         request = self.env.ref("wms_security.group_derogation_request")
         authorize = self.env.ref("wms_security.group_derogation_authorize")
         with self.assertRaises(AccessError) as created:
@@ -1197,7 +1197,7 @@ class TestZoneDerogationWizard(TestZoneDerogationBase):
         self.assertIn(self.product_fish.display_name, name)
         self.assertIn(self.loc_zone_produce.display_name, name)
         day = fields.Datetime.context_timestamp(derog, derog.derogation_datetime)
-        # Le jour au format de la langue du lecteur, pas en ISO (recette MKZ
+        # Le jour au format de la langue du lecteur, pas en ISO (recette client
         # du 24 octobre 2026).
         self.env["res.lang"]._activate_lang("fr_FR")
         french = derog.with_context(lang="fr_FR").display_name

@@ -1,8 +1,8 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
-"""Une dérogation se crée par l'assistant seul (fiche B.5 du guide MKZ).
+"""Une dérogation se crée par l'assistant seul (fiche B.5 du guide client).
 
-Recette MKZ du 05/11/2026 : « Nouveau » sur la liste des dérogations ouvrait
+Recette client du 05/11/2026 : « Nouveau » sur la liste des dérogations ouvrait
 une fiche qui ne s'enregistrait jamais (demandeur et horodatage en lecture
 seule, vides), avec déjà l'état « Active » et le bouton « Planifier le
 transfert correctif ». Le cariste, qui ne fait que demander, se voit refuser

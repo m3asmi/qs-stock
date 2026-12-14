@@ -258,7 +258,7 @@ class TestWmsBillingQuantity(common.TransactionCase):
         cls.contract.action_wms_validate()
         cls.period_start = datetime.date(2026, 5, 1)
         cls.period_end = datetime.date(2026, 5, 31)
-        # Une base 3PL tient plusieurs sociétés (la recette MKZ en a deux) : un
+        # Une base 3PL tient plusieurs sociétés (la recette client en a deux) : un
         # emplacement interne d'une autre société, trié avant ceux de la
         # société courante, ne doit pas servir aux relevés de celle-ci.
         other_company = cls.env["res.company"].create({"name": "Other 3PL company"})

@@ -8,7 +8,7 @@ from odoo.tests import TransactionCase, tagged
 
 @tagged("post_install", "-at_install")
 class TestDeliveryNoteName(TransactionCase):
-    """Recette MKZ C.7 du 06/11/2026 : le menu Imprimer d'un transfert offrait
+    """Recette client C.7 du 06/11/2026 : le menu Imprimer d'un transfert offrait
     deux entrées « Bon de livraison », le bon natif d'Odoo et le nôtre, sans
     rien pour les distinguer. Le nôtre prend un nom propre ; le natif reste."""
 

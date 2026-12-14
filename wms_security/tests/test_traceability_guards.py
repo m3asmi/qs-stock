@@ -1,6 +1,6 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
-"""Le mouvement de stock reste traçable (exigence MKZ du 12 octobre 2026).
+"""Le mouvement de stock reste traçable (exigence client du 12 octobre 2026).
 
 Un lot qui a servi ne s'efface pas et un mouvement fait ne se supprime pas ;
 les flux d'Odoo de l'opérateur (réservation, quantité, reliquat, annulation)

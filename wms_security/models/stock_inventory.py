@@ -70,7 +70,7 @@ class StockInventory(models.Model):
         )
 
     def _wms_apply_counted_quants(self):
-        """« Terminer » applique les écarts comptés (recette MKZ, fiche E.1).
+        """« Terminer » applique les écarts comptés (recette client, fiche E.1).
 
         OCA ``stock_inventory`` ne fait que clore l'ajustement : la quantité
         comptée resterait en attente et le stock inchangé. Dans une société 3PL

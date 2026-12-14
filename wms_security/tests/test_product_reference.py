@@ -460,7 +460,7 @@ class TestProductReference(TransactionCase):
         )
         self.assertFalse(any(template.product_variant_ids.mapped("default_code")))
 
-    # Article sans société (cas de MKZ), décision du 17/11 : l'ORM ne le juge
+    # Article sans société (cas d'un client 3PL), décision du 17/11 : l'ORM ne le juge
     # que s'il a un client ; la fiche exige sa référence sous une société 3PL.
     def _no_company_env(self, company):
         return self.Template.with_context(allowed_company_ids=company.ids)

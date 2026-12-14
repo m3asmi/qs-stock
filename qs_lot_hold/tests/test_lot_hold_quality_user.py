@@ -251,7 +251,7 @@ class TestLotHoldQualityUser(BaseCommon):
         return Lot.get_views([(view.id, "form")])
 
     def test_quality_user_opens_the_lot_form(self):
-        """CIB acceptance of 11/11: a quality user opens a lot's form and reads
+        """Acceptance of 11/11: a quality user opens a lot's form and reads
         every field of it (the count buttons of sale_stock, purchase_stock or
         repair read orders they have no right on), with Hold and Release."""
         lot = self._lot("OPENED", 10)

@@ -100,7 +100,7 @@
 
     <!-- Au téléphone, l'action mobile s'ouvre sur cette vue (mobile_view_mode
          d'Odoo, « kanban » par défaut) : la liste de bureau débordait de
-         l'écran, camion, écart et statut hors de vue (relevé MKZ du
+         l'écran, camion, écart et statut hors de vue (relevé client du
          29 octobre 2026 à 412 px). -->
     <record id="wms_reception_control_mobile_kanban" model="ir.ui.view">
         <field name="name">wms.reception.control.mobile.kanban</field>

@@ -98,7 +98,7 @@ class TestReceptionStage(ReceptionListingCase):
 
         picking.with_user(self.reviewers[0]).request_validation()
         self.assertEqual(self._stage(picking), "to_approve")
-        # Le bandeau suit le circuit (recette MKZ du 24 octobre 2026).
+        # Le bandeau suit le circuit (recette client du 24 octobre 2026).
         self.assertEqual(picking.wms_reception_next_step, "await_approval")
         for reviewer in self.reviewers:
             picking.with_user(reviewer).validate_tier()

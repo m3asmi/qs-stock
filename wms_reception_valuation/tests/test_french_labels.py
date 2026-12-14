@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """La palette se lit en français : le bouton de sa réception aussi.
 
-Recette MKZ du 24 octobre 2026 (A.5) : le bouton s'appelait « Reception » en
+Recette client du 24 octobre 2026 (A.5) : le bouton s'appelait « Reception » en
 français. Odoo traduit un bouton intelligent par son élément entier
 (``<span class="o_stat_text">Reception</span>``) ; le catalogue ne portait que
 le mot, qui ne s'appliquait donc pas.

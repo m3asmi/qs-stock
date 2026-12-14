@@ -332,7 +332,7 @@ class TestDeclaredValueAggregate(TransactionCase):
         with self.assertRaises(ValidationError):
             picking.action_confirm()
 
-    # ── Recette MKZ (MKZ/IN/00003) : le refus dit où saisir la valeur ──────
+    # ── Recette client (WH/IN/00003) : le refus dit où saisir la valeur ────
 
     def _line(self, picking):
         self.env["stock.move"].create(

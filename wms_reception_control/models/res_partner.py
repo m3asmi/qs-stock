@@ -33,7 +33,7 @@ class ResPartner(models.Model):
         """Les contacts proposés comme transporteur d'un camion à l'arrivée.
 
         Jamais le contact d'un utilisateur interne ni OdooBot : Entrée retenait
-        « Administrator », premier par ordre alphabétique (recette MKZ du 29
+        « Administrator », premier par ordre alphabétique (recette client du 29
         octobre 2026). Une couche client restreint davantage en surchargeant
         cette méthode.
         """

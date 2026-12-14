@@ -65,7 +65,7 @@ class StockPicking(models.Model):
         string="Next Step",
         compute="_compute_wms_reception_guidance",
     )
-    # Ce qui manque encore pour sortir la réception du brouillon (recette MKZ
+    # Ce qui manque encore pour sortir la réception du brouillon (recette client
     # du 29 octobre 2026) : le refus de la confirmation, dit avant le clic.
     wms_reception_ready_blocker = fields.Char(
         string="Missing Before Scanning",
@@ -173,7 +173,7 @@ class StockPicking(models.Model):
                     else "finish_control"
                 )
             elif stage == "to_approve":
-                # Le bandeau suit le circuit (recette MKZ du 24 octobre
+                # Le bandeau suit le circuit (recette client du 24 octobre
                 # 2026) : approbation attendue, puis la réception à valider.
                 picking.wms_reception_next_step = (
                     "validate"

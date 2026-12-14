@@ -1,6 +1,6 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
-"""La colonne « PU/kg » de la fiche de contrôle (tâche MKZ 69, point 1).
+"""La colonne « PU/kg » de la fiche de contrôle (tâche client 69, point 1).
 
 Choix de Rachid du 17 novembre 2026 : la colonne se montre par défaut, et la
 fiche reprend le prix unitaire au kilo que le listing annonce, comme son poids.
@@ -109,7 +109,7 @@ class TestControlUnitPrice(TransactionCase):
         self.assertEqual(values[pallet.id]["unit_price_kg"], 5.0)
 
     def test_each_lot_of_a_multi_lot_pallet_shows_its_own_price(self):
-        """Décision du lead (tâche MKZ 69, point 1b) : une ligne de fiche par
+        """Décision du lead (tâche client 69, point 1b) : une ligne de fiche par
         lot, avec le prix commun aux lignes du listing de ce lot ; la palette,
         à deux prix, n'en reçoit aucun et se valorise par sa valeur déclarée."""
         self.env.company.wms_accept_multi_lot_pallet = True

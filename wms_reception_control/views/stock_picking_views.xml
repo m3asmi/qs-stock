@@ -87,7 +87,7 @@
                     ligne par palette reçue.</span>
                 </div>
                 <!-- À quai mais en brouillon : le scan ne s'ouvre qu'une fois la
-                     réception marquée à faire (recette MKZ du 29 octobre 2026). -->
+                     réception marquée à faire (recette client du 29 octobre 2026). -->
                 <div class="alert alert-warning mb-0" role="status"
                      invisible="wms_reception_next_step != 'make_ready'">
                     <strong>Next step:</strong> the reception is not open to scanning yet.

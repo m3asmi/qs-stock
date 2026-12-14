@@ -265,7 +265,7 @@ class TestWmsReceptionValuation(TransactionCase):
         ses valeurs vides (``Field._init_column_data``) ; sans ``init_storage``, il
         les calcule toutes, puis vérifie la contrainte de valeur positive sur
         chaque réception calculée : une réception validée avant l'installation,
-        sans valeur, faisait échouer l'installation (recette MKZ, niveau 1 b).
+        sans valeur, faisait échouer l'installation (recette client, niveau 1 b).
         """
         picking = self._validated_incoming()
         # Reproduire la réception d'avant l'installation : colonne vide.

@@ -66,7 +66,7 @@ class WmsZoneDerogationWizard(models.TransientModel):
             # Mêmes zones et même catégorie que le contrôle du mouvement : la
             # destination, sa zone et sa chambre ; la palette prime l'article.
             # Un emplacement sans catégorie d'une chambre interdite avertit
-            # comme la chambre (recette MKZ).
+            # comme la chambre (recette client).
             product_cat = Move._wms_sanitary_category(product, wiz.pallet_ref)
             zone = Move._wms_destination_zones(wiz.location_id).filtered(
                 lambda loc, cat=product_cat: cat
@@ -99,7 +99,7 @@ class WmsZoneDerogationWizard(models.TransientModel):
             )
         vals = {
             # Une référence s'écrit "modèle,id" : un enregistrement passé tel
-            # quel est stocké comme "wms.pallet(4,)" (recette MKZ).
+            # quel est stocké comme "wms.pallet(4,)" (recette client).
             "pallet_ref": (
                 f"{self.pallet_ref._name},{self.pallet_ref.id}"
                 if self.pallet_ref

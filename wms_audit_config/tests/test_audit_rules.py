@@ -5,7 +5,7 @@ from odoo.tests.common import TransactionCase
 from .test_business_day_wiring import _wms_category_vals
 
 #: Les dix familles d'opérations critiques : six que la tâche déduit des
-#: endroits où le métier exige ailleurs une trace, quatre de l'exigence MKZ.
+#: endroits où le métier exige ailleurs une trace, quatre de l'exigence client.
 CRITICAL_MODELS = (
     "wms.tariff.config",  # modification d'un tarif
     "wms.pallet",  # modification d'une valeur déclarée
@@ -13,7 +13,7 @@ CRITICAL_MODELS = (
     "stock.picking",  # validation de réception
     "account.move",  # validation de facture
     "wms.occupancy.record",  # écriture d'occupation
-    # Exigence MKZ du 12 octobre 2026 : emplacements, lots et péremptions,
+    # Exigence client du 12 octobre 2026 : emplacements, lots et péremptions,
     # contrats.
     "stock.lot",
     "stock.location",
@@ -116,7 +116,7 @@ class TestAuditRules(TransactionCase):
         )
 
     def test_lot_expiry_change_is_provable(self):
-        """Exigence MKZ du 12 octobre 2026 : la date de péremption d'un lot."""
+        """Exigence client du 12 octobre 2026 : la date de péremption d'un lot."""
         product = self.env["product.product"].create(
             {
                 "name": "QA Lot audit",
@@ -142,7 +142,7 @@ class TestAuditRules(TransactionCase):
         self.assertEqual(line.log_id.user_id, self.env.user)
 
     def test_contract_price_change_is_provable(self):
-        """Exigence MKZ du 12 octobre 2026 : le prix d'une ligne de contrat."""
+        """Exigence client du 12 octobre 2026 : le prix d'une ligne de contrat."""
         self.env.user.group_ids |= self.env.ref("wms_3pl_billing.group_resp_admin")
         owner = self.env["res.partner"].create({"name": "QA Owner contract audit"})
         contract = self.env["contract.contract"].create(

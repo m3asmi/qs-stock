@@ -1,6 +1,6 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
-"""Les refus que le guide MKZ promet à chaque profil (fiche D.9).
+"""Les refus que le guide client promet à chaque profil (fiche D.9).
 
 Ne sont repris ici que les refus qu'aucun autre test n'éprouve ; les autres
 le sont déjà :

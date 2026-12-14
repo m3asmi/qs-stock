@@ -5,7 +5,7 @@ from odoo.exceptions import UserError
 
 
 class StockLot(models.Model):
-    """Un lot qui a servi ne s'efface pas (exigence MKZ du 12 octobre 2026).
+    """Un lot qui a servi ne s'efface pas (exigence client du 12 octobre 2026).
 
     Odoo laisse tout utilisateur du stock supprimer un lot, et les lignes de
     mouvement comme les lignes de lot des palettes le perdent alors en silence

@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 """Le transfert correctif d'une dérogation de palette emporte la palette entière.
 
-Constaté deux fois à la recette MKZ : le transfert correctif n'était qu'un
+Constaté deux fois à la recette client : le transfert correctif n'était qu'un
 mouvement isolé, sans opération, sans colis ni propriétaire, que personne ne
 pouvait exécuter, et la dérogation passait régularisée sur-le-champ. Il est
 désormais une opération interne de l'entrepôt qui prend le colis de la palette

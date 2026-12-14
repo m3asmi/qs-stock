@@ -268,7 +268,7 @@ class WmsZoneDerogation(models.Model):
     @api.depends_context("tz", "uid", "lang")
     def _compute_display_name(self):
         # Sans nom propre, le titre serait « wms.zone.derogation,5 » (recette
-        # MKZ) : la palette ou l'article, l'emplacement, le jour.
+        # client) : la palette ou l'article, l'emplacement, le jour.
         for derog in self:
             subject = (
                 derog.pallet_ref.exists() if derog.pallet_ref else derog.product_id

@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Le bon de livraison entreposage prend son nom français sur une base installée.
 
-Recette MKZ C.7 du 06/11/2026 : le menu Imprimer offrait deux « Bon de
+Recette client C.7 du 06/11/2026 : le menu Imprimer offrait deux « Bon de
 livraison », le bon natif d'Odoo et le nôtre. Le nôtre s'appelle désormais
 « Bon de livraison entreposage ». Sur une base déjà installée, la mise à jour
 n'écrit que le nom anglais, et le chargement du fr.po ne remplace pas une

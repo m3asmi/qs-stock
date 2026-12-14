@@ -58,7 +58,7 @@
     </record>
 
     <!--
-        Exigence MKZ du 12 octobre 2026 : journal des modifications obligatoire
+        Exigence client du 12 octobre 2026 : journal des modifications obligatoire
         sur les emplacements, les lots et leurs dates de péremption, et les
         contrats. Une règle journalise tous les champs du modèle : nom et
         référence du lot, dates de péremption, d'utilisation, de retrait et

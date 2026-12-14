@@ -340,7 +340,7 @@ class TestMonthEndCatchUp(ServiceAccessoireMixin):
         """Un contrat resté en brouillon, avec du stock et un tarif approuvé,
         n'est pas facturé : la fin de mois le nomme parmi les contrats en
         échec, avec son client, son mois et la validation du DG qui manque
-        (fiche D.5 du guide MKZ)."""
+        (fiche D.5 du guide client)."""
         owner = self._service_owner("QA Draft Client Owner")
         self._wms_pallets(21, owner=owner)
         contract = self.env["contract.contract"].create(

@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 """Le courriel de fin de mois se lit juste en français (tâche 445).
 
-Lu sur la recette MKZ : un objet « Fin de mois :  facture(s) brouillon » quand
+Lu sur la recette client : un objet « Fin de mois :  facture(s) brouillon » quand
 aucun brouillon n'est fait, un contrat en échec « État actuel : draft », des
 dates de période en ISO (2026-09-01).
 """

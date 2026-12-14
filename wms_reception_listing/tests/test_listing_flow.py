@@ -140,7 +140,7 @@ class TestListingFlow(ReceptionListingCase):
 
     def test_confirmed_listing_keeps_its_file_and_reception_gets_a_copy(self):
         """Le fichier d'origine reste sur le listing confirmé, et la réception
-        en montre une copie à ses lecteurs habituels (guide MKZ, listing, étape 5).
+        en montre une copie à ses lecteurs habituels (guide client, listing, étape 5).
         """
         self._sample_products()
         listing = self._import_as_operator()
@@ -304,7 +304,7 @@ class TestListingFlow(ReceptionListingCase):
         self.assertEqual(listing.state, "analyzed")
 
     # ------------------------------------------------------------------
-    # Valeur déclarée saisie sur le listing (recette MKZ du 29 octobre
+    # Valeur déclarée saisie sur le listing (recette client du 29 octobre
     # 2026, REC-00008) : un fichier sans valeur se complète avant
     # « Confirmer », une fois par ligne, et la valeur suit sans ressaisie.
     # ------------------------------------------------------------------

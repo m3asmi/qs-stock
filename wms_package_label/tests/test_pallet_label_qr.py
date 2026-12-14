@@ -146,7 +146,7 @@ class TestPalletLabelQrCode(TransactionCase):
     def test_accented_payload_filling_a_qr_version_prints(self):
         """An accented code whose UTF-8 bytes would fill a QR version but for
         the 8 bits of the ECI designator: reportlab chose that version without
-        them and raised "code length overflow" (MKZ sheets A.2, A.6)."""
+        them and raised "code length overflow" (client sheets A.2, A.6)."""
 
         def bytes_filling(version):
             """Payload bytes that fill `version` at level L when only the

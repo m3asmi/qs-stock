@@ -1,6 +1,6 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
-"""Le prix unitaire au kilo du listing (tâche MKZ 69, point 1).
+"""Le prix unitaire au kilo du listing (tâche client 69, point 1).
 
 Choix de Rachid du 17 novembre 2026 : une colonne « Prix unitaire (kg) » au
 listing. Poids et prix renseignés, la valeur déclarée se calcule (poids × prix)

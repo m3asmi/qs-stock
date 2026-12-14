@@ -109,7 +109,7 @@ class TestPalletLabelsAtReception(ReceptionListingCase):
     # À la confirmation
     # ------------------------------------------------------------------
     def test_confirming_prints_nothing(self):
-        """Décision du 17/11 (tâche MKZ 69) : le listing peut encore changer
+        """Décision du 17/11 (tâche client 69) : le listing peut encore changer
         à l'arrivée du camion ; l'impression se déclenche plus tard, à la
         demande, depuis la fiche de contrôle ou le listing."""
         listing, action = self._confirmed()

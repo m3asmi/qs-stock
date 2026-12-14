@@ -1,6 +1,6 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
-"""La ligne Propriétaires du PDF de stock à une date (recette MKZ C.9, 06/11/2026).
+"""La ligne Propriétaires du PDF de stock à une date (recette client C.9, 06/11/2026).
 
 Elle nommait tout le périmètre du client : la société, puis chacun de ses
 contacts, l'utilisateur portail compris. Elle ne nomme plus que les

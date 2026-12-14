@@ -174,13 +174,13 @@ class WmsReceptionListingLine(models.Model):
     declared_value = fields.Float(string="Declared Value")
     dimension_name = fields.Char(string="Dimensions")
     weight = fields.Float(string="Weight (kg)")
-    # Poids et prix renseignés, la valeur déclarée en découle (tâche MKZ 69) :
+    # Poids et prix renseignés, la valeur déclarée en découle (tâche client 69) :
     # voir _wms_apply_unit_price.
     # La précision du prix au kilo de la palette (wms_3pl_billing) ; sans
     # lui, Odoo retombe sur deux décimales (precision_get).
     unit_price_kg = fields.Float(string="Unit Price (kg)", digits="WMS Price per kg")
     # La valeur déclarée du fichier, ou saisie : celle que la ligne reprend
-    # quand le poids ou le prix part (tâche MKZ 69). Écrite par le serveur.
+    # quand le poids ou le prix part (tâche client 69). Écrite par le serveur.
     declared_value_entered = fields.Float(
         string="Declared Value (file or typed)", readonly=True
     )
@@ -480,7 +480,7 @@ class WmsReceptionListingLine(models.Model):
         if valid and business:
             # Seule sa valeur déclarée s'écrit sur une ligne valide, tant que
             # son listing est analysé : un fichier sans valeur se complète
-            # avant « Confirmer » (recette MKZ du 29 octobre 2026, REC-00008).
+            # avant « Confirmer » (recette client du 29 octobre 2026, REC-00008).
             # Le verrou du listing, celui de la confirmation, rend l'état lu sûr.
             typing_value = business == {"declared_value"} and "listing_id" not in vals
             if typing_value:
@@ -497,7 +497,7 @@ class WmsReceptionListingLine(models.Model):
                     )
                 )
         # La règle de la fiche, pour toute écriture : une ligne rejetée ne se
-        # corrige que dans un listing analysé (guide MKZ, fiche A.2). Hors de
+        # corrige que dans un listing analysé (guide client, fiche A.2). Hors de
         # là, seule la liste blanche s'écrit, tout autre champ, futur ou lié
         # stocké (owner_id), est refusé. Déplacée, la ligne doit quitter un
         # listing analysé et entrer dans un autre. Le verrou du listing, celui

@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Le motif d'une ligne rejetée se lit en français, sans code brut.
 
-Recette MKZ (guide, parties A) : l'onglet « Lignes à corriger » montrait
+Recette client (guide, parties A) : l'onglet « Lignes à corriger » montrait
 « missing:référence client obligatoire. ». Le code reste dans le motif
 enregistré, que les compteurs du listing lisent ; seul l'affichage change.
 """

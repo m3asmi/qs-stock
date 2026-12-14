@@ -31,7 +31,7 @@ HEADER = [
     "client_ref", "product_ref", "quantity", "pallet_ref",
     "cartons/palette", "lot", "dlc", "dimensions",
 ]
-# Colonnes que la fenêtre de saisie ne montre plus (demande MKZ : un seul
+# Colonnes que la fenêtre de saisie ne montre plus (demande du client : un seul
 # champ de quantité) ; le test les pose sur l'assistant enregistré.
 NOT_IN_FORM = ("cartons_per_pallet",)
 DLC = date(2027, 1, 31)
@@ -462,7 +462,7 @@ class TestListingManualEntry(ReceptionListingCase):
     # Formulaire : un seul bouton principal par situation, sans fichier
     # ------------------------------------------------------------------
     def test_cartons_per_pallet_only_in_optional_list_columns(self):
-        """Demande MKZ : « Cartons par palette » quitte les formulaires de
+        """Demande du client : « Cartons par palette » quitte les formulaires de
         saisie et de ligne ; il reste une colonne optionnelle des listes."""
         def arch(model, view_type, view=None):
             view_id = self.env.ref(view).id if view else None

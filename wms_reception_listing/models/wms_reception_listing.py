@@ -386,7 +386,7 @@ class WmsReceptionListing(models.Model):
         * INV-054 — aucun engagement destructeur : un échec partiel laisse
           l'état du listing à ``analyzed`` pour correction.
 
-        N'imprime rien (décision du 17 novembre 2026, tâche MKZ 69, qui
+        N'imprime rien (décision du 17 novembre 2026, tâche client 69, qui
         remplace celle du 8 octobre) : l'annonce peut encore changer à
         l'arrivée du camion. Les étiquettes s'impriment plus tard, à la
         demande, depuis la fiche de contrôle une fois l'arrivée vérifiée ou

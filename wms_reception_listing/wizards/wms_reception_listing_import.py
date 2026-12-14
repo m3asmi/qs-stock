@@ -107,7 +107,7 @@ _HEADER_ALIASES = {
     "weight": {
         "poids", "weight", "poids (kg)", "weight (kg)",
     },
-    # Poids et prix renseignés, la valeur déclarée en découle (tâche MKZ 69).
+    # Poids et prix renseignés, la valeur déclarée en découle (tâche client 69).
     "unit_price_kg": {
         "prix unitaire", "prix unitaire (kg)", "pu/kg", "p.u./kg",
         "unit price", "unit price (kg)", "price per kg",

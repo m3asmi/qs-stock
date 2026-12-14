@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Le contrôle de réception tel qu'un téléphone l'affiche (412 px).
 
-Relevé MKZ du 29 octobre 2026 au format Pixel 7 : la liste des contrôles
+Relevé client du 29 octobre 2026 au format Pixel 7 : la liste des contrôles
 débordait de l'écran (camion, écart et statut hors de vue) et les palettes
 d'une fiche n'étaient que des cases « 10 », « 11 ». Le client web d'Odoo
 passe en kanban sur petit écran ; seul son rendu le montre : ce test ouvre

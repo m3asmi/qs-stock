@@ -11,7 +11,7 @@ class StockPicking(models.Model):
     Une palette ajoutée par l'opérateur sur la fiche n'est liée à la réception
     (``picking_id``) qu'à la validation. Le refus de validation pour valeur
     déclarée nulle renvoie pourtant à ce bouton : elle doit y être visible et
-    comptée dès sa saisie, sans que le lien soit posé plus tôt (rejeu MKZ du
+    comptée dès sa saisie, sans que le lien soit posé plus tôt (rejeu client du
     8 novembre 2026, guide A.7).
 
     Hors brouillon, le bandeau nomme aussi les palettes déjà liées dont la

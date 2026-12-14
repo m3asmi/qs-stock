@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Le bon d'entrée (task reception-slip, 12 octobre 2026).
 
-Le papier « BON D'ENTRÉE » de MKZ porte, en plus de ce que la fiche savait
+Le papier « BON D'ENTRÉE » du client porte, en plus de ce que la fiche savait
 déjà : la pièce d'identité du chauffeur, le plomb, la température du
 véhicule, l'état du véhicule et celui de la marchandise. Décision du
 12 octobre 2026 : le numéro de pièce d'identité n'est lu que par la
@@ -208,7 +208,7 @@ class TestReceptionSlip(TransactionCase):
             self.assertIn(expected, html, expected)
 
     def test_slip_renders_in_french(self):
-        """Le bon d'entrée de MKZ s'imprime en français, par le fr.po."""
+        """Le bon d'entrée du client s'imprime en français, par le fr.po."""
         self.env["res.lang"]._activate_lang("fr_FR")
         self.env["ir.module.module"]._load_module_terms(
             ["wms_reception_control"], ["fr_FR"], overwrite=True

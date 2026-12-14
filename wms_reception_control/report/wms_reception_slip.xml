@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Bon d'entrée (12 octobre 2026) : le papier « BON D'ENTRÉE » de MKZ,
+    <!-- Bon d'entrée (12 octobre 2026) : le papier « BON D'ENTRÉE » du client,
          tiré de la fiche de contrôle. Le numéro de pièce d'identité du
          chauffeur n'est imprimé que pour qui peut le lire. -->
     <record id="action_report_wms_reception_slip" model="ir.actions.report">

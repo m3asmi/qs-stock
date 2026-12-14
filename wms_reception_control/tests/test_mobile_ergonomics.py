@@ -72,7 +72,7 @@ class TestMobileErgonomics(TransactionCase):
         """Le contrôleur pose « Avec réserve » ou « Non conforme » sur la ligne :
         le statut s'édite dans le formulaire de ligne de la fiche et dans le
         formulaire autonome qu'ouvre l'écran mobile. Le widget « badge » n'est
-        qu'un affichage, sans saisie (recette 20.0 de MKZ)."""
+        qu'un affichage, sans saisie (recette 20.0 du client)."""
         control_form = self.env.ref("wms_reception_control.wms_reception_control_form")
         line_form = self.env.ref("wms_reception_control.wms_reception_control_line_form")
         nested = etree.fromstring(
@@ -89,7 +89,7 @@ class TestMobileErgonomics(TransactionCase):
 
     def test_the_mobile_action_opens_cards_on_a_phone_and_the_list_on_a_desk(self):
         """Odoo ouvre la vue ``mobile_view_mode`` d'une action sur petit écran,
-        sa première vue ailleurs (relevé MKZ du 29 octobre 2026 à 412 px)."""
+        sa première vue ailleurs (relevé client du 29 octobre 2026 à 412 px)."""
         action = self.env.ref("wms_reception_control.wms_reception_control_mobile_action")
         view_types = [view_type for _view_id, view_type in action.views]
         self.assertEqual(view_types[0], "list")

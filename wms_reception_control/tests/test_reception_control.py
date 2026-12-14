@@ -1863,7 +1863,7 @@ class TestReceptionControl(TransactionCase):
             ["wms_reception_next_step", "wms_reception_control_count"]
         )
         # Fiche ouverte sur une réception en brouillon : la marquer à faire
-        # d'abord (recette MKZ du 29 octobre 2026), puis terminer la fiche.
+        # d'abord (recette client du 29 octobre 2026), puis terminer la fiche.
         self.assertEqual(picking.wms_reception_next_step, "make_ready")
         picking.action_confirm()
         self.assertEqual(picking.wms_reception_next_step, "finish_control")

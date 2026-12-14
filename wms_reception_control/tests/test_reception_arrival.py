@@ -158,7 +158,7 @@ class TestReceptionArrival(ReceptionListingCase):
 
     # ------------------------------------------------------------------
     # Transporteur : jamais le contact d'un utilisateur interne (recette
-    # MKZ du 29 octobre 2026 : Entrée retenait « Administrator »).
+    # client du 29 octobre 2026 : Entrée retenait « Administrator »).
     # ------------------------------------------------------------------
     def _carrier_choices(self, model, values=None):
         """Les contacts que la liste du champ propose, domaine de vue compris."""
@@ -219,7 +219,7 @@ class TestReceptionArrival(ReceptionListingCase):
 
     # ------------------------------------------------------------------
     # Réception en brouillon à quai : le bandeau dit quoi saisir et quoi
-    # cliquer (recette MKZ du 29 octobre 2026, REC-00008 → MKZ/IN/00007).
+    # cliquer (recette client du 29 octobre 2026, REC-00008 → WH/IN/00007).
     # ------------------------------------------------------------------
     def _require_declared_value(self):
         if "wms_valeur_declaree" not in self.env["stock.picking"]._fields:

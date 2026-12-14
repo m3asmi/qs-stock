@@ -77,7 +77,7 @@ class StockPicking(models.Model):
 
     @staticmethod
     def _wms_valeur_declaree_error(picking):
-        # Recette MKZ (MKZ/IN/00003) : le refus dit où la valeur se saisit.
+        # Recette client (WH/IN/00003) : le refus dit où la valeur se saisit.
         # Avec des palettes, celle de la réception est leur somme, en lecture
         # seule dans l'onglet (même condition que la vue).
         if picking.wms_pallet_ids:
@@ -140,7 +140,7 @@ class StockPicking(models.Model):
         return super().action_confirm()
 
     def _wms_check_each_pallet_valued(self, error_class):
-        """Décision de Rachid du 4 novembre 2026 (MKZ) : une valeur déclarée
+        """Décision de Rachid du 4 novembre 2026 : une valeur déclarée
         nulle est refusée sur chaque palette, pas seulement sur leur total ;
         1000 + 0 ne passe plus. Mêmes moments et mêmes conditions que la règle
         du total ; le zéro reste permis en brouillon."""
@@ -458,7 +458,7 @@ class StockPicking(models.Model):
         réception et son reliquat totalisent la valeur saisie au centime, ni
         comptée deux fois ni perdue. Si les palettes reçues l'atteignent déjà,
         le prorata des quantités manquantes, comptées dans les unités de la
-        réception (celles de ses mouvements, des cartons chez MKZ), jamais
+        réception (celles de ses mouvements, des cartons chez un client 3PL), jamais
         moins d'un centime : la valeur d'une réception confirmée doit être
         positive. Le reliquat se corrige à la main avant sa validation.
         """

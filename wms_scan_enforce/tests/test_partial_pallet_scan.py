@@ -438,7 +438,7 @@ class TestPartialPalletScan(OutboundRequestCase):
         """Un lot d'une palette à deux lots mis dans un colis d'expédition, l'autre
         pris sans colis : la palette n'est la destination d'aucune ligne. La
         sortie n'en demande qu'une partie (30 sur 40) : la palette est entamée,
-        chaque lot se saisit ; entière, son scan la prendrait toute. Chez MKZ,
+        chaque lot se saisit ; entière, son scan la prendrait toute. Chez le client,
         une palette sortie entière part entière, sans être défaite lot par lot
         dans un colis (réponse de Rachid du 2 novembre 2026)."""
         picking = self._outgoing_picking([(self.product_multi, 30)])
@@ -561,7 +561,7 @@ class TestPartialPalletScan(OutboundRequestCase):
         )
 
     def test_a_two_lot_pallet_leaves_whole_on_one_scan(self):
-        """Recette MKZ C.3 : la palette à deux lots, scannée une fois, part
+        """Recette C.3 : la palette à deux lots, scannée une fois, part
         entière, en colis ; aucun lot à choisir, chaque lot garde sa ligne
         réservée. Son scan la compte (décision de Rachid du 2 novembre 2026) :
         la prendre lot par lot, en deux confirmations, n'est plus un geste."""
@@ -706,7 +706,7 @@ class TestPartialPalletScan(OutboundRequestCase):
         self.assertFalse(picking.move_line_ids.filtered("barcode_scanned"))
 
     def test_the_lot_of_a_two_lot_pallet_is_chosen_after_its_scan(self):
-        """Recette MKZ du 31 octobre 2026 (MKZ/OUT/00008 et 00009) : la sortie
+        """Recette du 31 octobre 2026 (OUT/00008 et 00009) : la sortie
         n'entame qu'un lot d'une palette à deux lots. Le champ du lot restait
         en lecture seule hors saisie manuelle, et le crayon de la carte remplit
         l'écran depuis le mouvement, sans palette : les cartons comptés sur une
@@ -815,7 +815,7 @@ class TestPartialPalletScan(OutboundRequestCase):
         self.assertEqual(screen.message, "Scan Palette")
 
     def test_a_pallet_with_an_unreserved_lot_is_not_taken_whole(self):
-        """Rejeu MKZ du 25 octobre 2026 : la palette porte un lot que le bon ne
+        """Rejeu du 25 octobre 2026 : la palette porte un lot que le bon ne
         réserve pas sur elle ; elle ne part pas entière, le lot réservé se
         prend seul, et la palette suivante de la réservation reste prise."""
         lot_x, lot_y = self.env["stock.lot"].create(
@@ -893,7 +893,7 @@ class TestPartialPalletScan(OutboundRequestCase):
 
     # ------------------------------------------------------------------
     # La palette d'un lot, ou sans lot, que la sortie prend entière
-    # (rejeu MKZ du 29 octobre 2026, MKZ/OUT/00005, PAL-00008)
+    # (rejeu du 29 octobre 2026, OUT/00005, PAL-00008)
     # ------------------------------------------------------------------
     def test_a_one_lot_pallet_taken_whole_is_counted_at_its_scan(self):
         """La palette réservée entière : son scan la compte, son lot sur sa
@@ -1429,7 +1429,7 @@ class TestPartialPalletScan(OutboundRequestCase):
     def test_a_failed_read_of_the_shown_pallet_writes_no_scan_proof(self):
         """Le colis de la palette est déjà sur l'écran, sans stock lisible, et un
         colis du même nom en a : son code-barres n'écrit aucune preuve de scan
-        (décision du lead du 4 novembre, avant la mise en service MKZ)."""
+        (décision du lead du 4 novembre, avant la mise en service du client)."""
         package = self.pallet_30.package_id
         package.name = "COLIS-444-AFFICHE"
         picking = self._outgoing_picking([(self.product_lot, 40)])

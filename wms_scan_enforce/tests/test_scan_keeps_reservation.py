@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Ouvrir l'écran de scan d'une sortie prête garde sa réservation.
 
-Constat du 01/11/2026 (ligne 151 de la liste MKZ) : l'ouverture remettait la
+Constat du 01/11/2026 (ligne 151 de la liste du client) : l'ouverture remettait la
 quantité des lignes à 0, la palette se libérait et un second bon du même
 client la réservait. Le scan se compte désormais dans ``qty_picked``.
 """

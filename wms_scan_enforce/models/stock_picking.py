@@ -751,7 +751,7 @@ class StockPicking(models.Model):
         kanban_renderer.esm.js, ``openBarcodeScanner``) appelle cette méthode
         sans bon : OCA ouvre alors un écran rattaché à rien, où aucun mouvement
         ne se trouve. Dans une société 3PL, l'opérateur est renvoyé à une
-        opération de la liste (recette MKZ du 29 octobre 2026)."""
+        opération de la liste (recette du 29 octobre 2026)."""
         if not self and self.env.company.wms_3pl:
             return {
                 "type": "ir.actions.client",
@@ -1737,7 +1737,7 @@ class StockPicking(models.Model):
             # Sans listing, toute palette comptée sur la fiche, quel que soit le
             # moment où son colis est né : un « Valider » arrêté sur l'assistant
             # de reliquat a déjà enregistré le colis, et le bouton de
-            # l'assistant relance la validation (MKZ/IN/00010, 7 novembre 2026).
+            # l'assistant relance la validation (IN/00010, 7 novembre 2026).
             born = packages & (
                 self.sudo().wms_reception_control_ids.line_ids.pallet_id.package_id
             )
@@ -2765,7 +2765,7 @@ class StockPicking(models.Model):
 
         Sans écart à traiter (aucun, ou tous corrigés ou acceptés), le bon
         reste affiché : une notification, puis la fermeture d'action, que le
-        client web suit en rechargeant la fiche (recette MKZ du 29 octobre
+        client web suit en rechargeant la fiche (recette du 29 octobre
         2026 : la liste vide faisait quitter le bon).
         """
         self.ensure_one()

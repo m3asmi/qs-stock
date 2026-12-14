@@ -1,4 +1,4 @@
-// Écran de scan des transferts au téléphone (recette MKZ du 29 octobre 2026).
+// Écran de scan des transferts au téléphone (recette du 29 octobre 2026).
 // Les classes wms_scan_* sont posées par la vue
 // wms_view_stock_barcodes_read_picking_form_compact : rien ici ne touche un
 // autre écran, sauf la bande violette, commune aux écrans de stock_barcodes.
@@ -77,7 +77,7 @@
 
 // stock_barcodes donne au bouton de création de lot 95 % de large au
 // téléphone, par son id et avec !important : il passait seul sous le champ du
-// lot (recette MKZ du 29 octobre 2026). Sur la ligne du lot de l'écran des
+// lot (recette du 29 octobre 2026). Sur la ligne du lot de l'écran des
 // transferts, un sélecteur plus précis, qui contient l'id, lui rend sa largeur
 // propre, au bout du champ.
 .scan_fields .wms_scan_field_row > button#btn_create_lot {
@@ -304,7 +304,7 @@ div.alert.barcode-info:has(> .wms_scan_band_refusal) {
         }
 
         // Le transfert en texte blanc, aligné à gauche, sans la pastille
-        // grise du bouton qui l'entoure (revue MKZ du 16 novembre 2026) ;
+        // grise du bouton qui l'entoure (revue du 16 novembre 2026) ;
         // le bouton garde son action.
         > button[name="action_open_picking"] {
             flex: 0 1 auto;
@@ -489,7 +489,7 @@ div.alert.barcode-info:has(> .wms_scan_band_refusal) {
     }
 
     // La barre du bas reste sous le pouce, au téléphone comme au PC. Plate
-    // (revue MKZ du 16 novembre 2026) : un filet au lieu de l'ombre, une
+    // (revue du 16 novembre 2026) : un filet au lieu de l'ombre, une
     // seule taille d'icône et de libellé, un seul gris pour les boutons
     // secondaires, « Détails » compris ; « Enregistrer » reste le seul
     // bouton plein, et les boutons d'alerte (vider, forcer) gardent leur
@@ -791,7 +791,7 @@ div.alert.barcode-info:has(> .wms_scan_band_refusal) {
 }
 
 // Au téléphone et à la tablette, sous le PC (992 px) : les terminaux de scan
-// à 768 px montraient les mêmes défauts que le téléphone (revue MKZ du
+// à 768 px montraient les mêmes défauts que le téléphone (revue du
 // 16 novembre 2026, 768 × 1024). Au PC, rien ne change.
 @media (max-width: 991.98px) {
     .o_form_view.wms_scan_dense .o_form_renderer {

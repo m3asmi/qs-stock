@@ -6,7 +6,7 @@ La migration 20.0.2.4.0 n'a nommé en français que les options des écrans de
 sortie, d'entrée et de transfert interne. L'inventaire, l'écran d'un bon dont
 le type n'a pas de groupe (« Operation options ») et le groupe « Picking
 relocation options » disaient encore « Scanner Location » ou « Product est
-requis » (recette MKZ du 29 octobre 2026).
+requis » (recette du 29 octobre 2026).
 """
 
 import importlib.util

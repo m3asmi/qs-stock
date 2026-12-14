@@ -379,7 +379,7 @@ class TestBatchOwnPicking(OutboundRequestCase):
     def test_pallet_of_a_client_counted_on_its_delivery(self):
         """La même carte, la sortie d'Alpha en premier : la palette d'Alpha va
         à la sortie d'Alpha et se compte, sans motif demandé ni échange
-        enregistré (guide MKZ, C.4)."""
+        enregistré (guide du client, C.4)."""
         alpha_out, gamma_out, free, screen = self._shared_card_screen(
             self.alpha, self.gamma
         )
@@ -404,7 +404,7 @@ class TestBatchOwnPicking(OutboundRequestCase):
         Limite acceptée, non un comportement voulu : aucun bon seul ne porte la
         carte, donc rien ne juge la palette libre comme un échange (relecture 2
         de la tâche 536, point MEDIUM, acceptée par le pilote ; écrite au guide
-        MKZ, section C.4). Ce test fige le comportement d'aujourd'hui : s'il
+        du client, section C.4). Ce test fige le comportement d'aujourd'hui : s'il
         change, le guide change avec lui."""
         extra = self._make_pallet(
             self.product_x, 10, owner=self.alpha, expiry_date=date(2027, 5, 1),

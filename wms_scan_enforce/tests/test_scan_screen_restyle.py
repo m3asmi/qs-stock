@@ -1,8 +1,8 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
-"""L'écran de scan d'une réception, au téléphone, après la revue MKZ.
+"""L'écran de scan d'une réception, au téléphone, après la revue.
 
-« L'interface est trop moche » (MKZ, 16 novembre 2026, MKZ/IN/00006 à 390 px) :
+« L'interface est trop moche » (le client, 16 novembre 2026, IN/00006 à 390 px) :
 avec un seul mouvement, la barre du bas flottait à mi-écran, le bas vide ; une
 rangée ne portait qu'une icône, celle d'une destination encore vide ; l'intertitre
 « MOUVEMENTS EN ATTENTE » criait en capitales ; les icônes de la barre allaient
@@ -209,7 +209,7 @@ EMPTY_LOT = """
 
 
 class ScanScreenRestyleCase(ScanScreenDenseCase):
-    """Une réception d'un mouvement court, pour le fournisseur du cas MKZ."""
+    """Une réception d'un mouvement court, pour le fournisseur du cas du client."""
 
     @classmethod
     def setUpClass(cls):
@@ -302,7 +302,7 @@ class TestScanScreenRestyle390(ScanScreenRestyleCase):
     browser_size = "390x844"
 
     def test_a_short_receipt_keeps_the_bar_at_the_bottom(self):
-        """Le téléphone MKZ de 390 px garde les actions et la barre visibles."""
+        """Le téléphone du client (390 px) garde les actions et la barre visibles."""
         self._assert_restyled()
 
 
@@ -312,7 +312,7 @@ class TestScanScreenRestyle768(ScanScreenRestyleCase):
 
     def test_a_short_receipt_keeps_the_bar_at_the_bottom(self):
         """Les mêmes mesures à 768 px, celle des terminaux de scan en
-        tablette (revue MKZ du 16 novembre 2026) : la barre au bas de
+        tablette (revue du 16 novembre 2026) : la barre au bas de
         l'écran, aucun intitulé seul (« Empl. destination » sans
         destination), des boutons du colis de 48 px."""
         self._assert_restyled()

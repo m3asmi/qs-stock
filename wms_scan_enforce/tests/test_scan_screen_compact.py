@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """L'écran de scan des transferts tient sur un téléphone (412 px).
 
-Recette de terrain du 29 octobre 2026 : le magasinier de MKZ scanne une
+Recette de terrain du 29 octobre 2026 : le magasinier du client scanne une
 sortie sur un Pixel 7. La palette est lue, mais l'écran est jugé « pas
 correct » : un cadre photo vide prend la place de la photo absente, une barre
 orange pleine largeur sous chaque champ ne fait que vider ce champ, les
@@ -192,7 +192,7 @@ class TestScanScreenCompact(TransactionCase):
         self.assertEqual(labels["action_show_detailed_operations"], "Détails")
 
     def test_restore_to_pending_reads_in_french(self):
-        """Rejeu MKZ du 29 octobre 2026 : « Remettre à en attente », mal formé,
+        """Rejeu du 29 octobre 2026 : « Remettre à en attente », mal formé,
         vient du catalogue d'OCA, que celui de ce module ne peut pas écraser.
         Le bouton remplacé à l'identique lit la traduction de ce module."""
         self.env["res.lang"]._activate_lang("fr_FR")

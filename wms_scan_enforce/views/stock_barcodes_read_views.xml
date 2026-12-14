@@ -170,7 +170,7 @@
         </field>
     </record>
 
-    <!-- Recette MKZ du 31 octobre 2026 (MKZ/OUT/00008 et 00009) : la sortie
+    <!-- Recette du 31 octobre 2026 (OUT/00008 et 00009) : la sortie
          qui n'entame qu'un lot d'une palette à deux lots laisse le lot à
          choisir, mais le champ restait en lecture seule hors saisie manuelle,
          et le crayon de la carte remplit l'écran depuis le mouvement, sans
@@ -188,7 +188,7 @@
         </field>
     </record>
 
-    <!-- Recette de terrain du 29 octobre 2026 (sortie MKZ/OUT/00004, Pixel 7) :
+    <!-- Recette de terrain du 29 octobre 2026 (sortie OUT/00004, Pixel 7) :
          l'écran de scan des transferts doit tenir sur un téléphone. Affichage
          seul : chaque bouton garde son action et sa condition, aucune
          quantité ni précision ne change. La mise en page est dans
@@ -299,7 +299,7 @@
             <!-- La carte des mouvements en attente se lit comme la carte « à
                  faire » : « 0 / 60 Uni ». Dans le cadre flex d'OCA, chaque
                  morceau était un élément à part dont les espaces tombaient
-                 (« 0/60Unité(s) », rejeu MKZ du 29 octobre 2026) : les cartons
+                 (« 0/60Unité(s) », rejeu du 29 octobre 2026) : les cartons
                  et l'unité tiennent dans un seul span, sur une seule ligne. -->
             <xpath expr="//field[@name='pending_move_ids']//templates//div[span[@t-out='record.qty_done.raw_value']]" position="replace">
                 <div class="d-flex justify-content-start align-items-center indent h4 pt-3">
@@ -307,7 +307,7 @@
                 </div>
             </xpath>
 
-            <!-- Revue mobile du 4 novembre 2026 (MKZ/OUT/00008 et 00005, 360 px).
+            <!-- Revue mobile du 4 novembre 2026 (OUT/00008 et 00005, 360 px).
                  Une rangée ne s'affiche que si elle dit quelque chose : la
                  rangée de l'article, vide, n'était qu'une icône de liste ; et
                  la liste des mouvements en attente répétait la carte
@@ -394,7 +394,7 @@
                 <attribute name="style"/>
                 <attribute name="class" add="wms_scan_pack_result" remove="h5" separator=" "/>
             </xpath>
-            <!-- « L'interface est trop moche » (MKZ, 16 novembre 2026) : au
+            <!-- « L'interface est trop moche » (le client, 16 novembre 2026) : au
                  téléphone, la ligne du colis n'avait qu'une icône de 12 px et
                  deux boutons sans nom, dans un cadre vide. Elle dit « Colis »
                  en toutes lettres, comme le bouton du bas : le libellé est le
@@ -426,7 +426,7 @@
          Un remplacement emporte l'espace qui suivait le nœud remplacé, et le
          client web ignore un blanc qui contient un retour à la ligne : l'espace
          avant l'unité est rendue par un t-out explicite (« 0 / 60 Uni »,
-         « (0 Uni) », rejeu MKZ du 29 octobre 2026). -->
+         « (0 Uni) », rejeu du 29 octobre 2026). -->
     <record id="wms_view_stock_barcodes_read_picking_admissible" model="ir.ui.view">
         <field name="name">wms.stock.barcodes.read.picking.admissible</field>
         <field name="model">wiz.stock.barcodes.read.picking</field>
@@ -466,7 +466,7 @@
                 <attribute name="invisible">qty_done == 0</attribute>
             </xpath>
 
-            <!-- Revue mobile du 4 novembre 2026 (MKZ/OUT/00008, 360 px) : une
+            <!-- Revue mobile du 4 novembre 2026 (OUT/00008, 360 px) : une
                  carte à 0 / 1 offrait déjà trois choix de fin de ramassage,
                  avant un seul scan. Ils n'ont de sens qu'une fois une quantité
                  comptée : mêmes boutons, mêmes actions, une condition de plus.
@@ -503,7 +503,7 @@
             <!-- « Restore to pending » : le catalogue d'OCA le traduit « Remettre
                  à en attente », et Odoo 20 n'écrase pas au chargement d'un module
                  la traduction qu'un autre a posée. Le bouton est remplacé à
-                 l'identique : sa traduction est celle de ce module (rejeu MKZ
+                 l'identique : sa traduction est celle de ce module (rejeu
                  du 29 octobre 2026). Odoo refuse un attribut traduit (confirm)
                  comme sélecteur : le bouton se trouve par son contexte. -->
             <xpath expr="//templates//button[@name='action_todo_next'][contains(@context, &quot;'barcode_backorder_action': 'pending'&quot;)]" position="replace">

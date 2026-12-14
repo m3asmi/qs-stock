@@ -84,7 +84,7 @@ TAP = """
     const middle = words.top + words.height / 2;
     // Au centre du texte qu'on voit : replié, le message est coupé en points
     // et la plage de ses mots déborde sa boîte (680 px dans 326 à 18 px,
-    // revue MKZ du 16 novembre 2026) ; son centre tombait hors de la bande.
+    // revue du 16 novembre 2026) ; son centre tombait hors de la bande.
     const shown = message.getBoundingClientRect();
     const across = (Math.max(words.left, shown.left) + Math.min(words.right, shown.right)) / 2;
     const tapAt = async (dy) => {

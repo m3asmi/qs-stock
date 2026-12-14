@@ -5,7 +5,7 @@
 Un listing pose un mouvement par (article, lot) annoncé
 (``wms_reception_listing``). Au scan, chaque lot se compte sur le mouvement
 qui l'annonce, et ce mouvement quitte la liste des attentes ; ``stock_barcodes``
-rattachait toute ligne nouvelle au premier mouvement de l'article (recette MKZ
+rattachait toute ligne nouvelle au premier mouvement de l'article (recette
 du 25 octobre 2026 : 23 cartons sur une demande de 10, les deux autres lots
 restés à 0).
 """
@@ -195,7 +195,7 @@ class TestReceptionMultiLotScan(OutboundRequestCase):
         self.assertFalse(others.move_line_ids.filtered("qty_picked"))
 
     def test_scanned_pallets_fill_the_pending_line(self):
-        """Recette MKZ W.1 (05/11/2026) : entre les scans et la validation, la
+        """Recette W.1 (05/11/2026) : entre les scans et la validation, la
         réception affichait 160 pour une demande de 80 ; la ligne en attente
         restait à côté des lignes scannées. Deux palettes d'un même lot
         remplissent la demande sans la dépasser."""

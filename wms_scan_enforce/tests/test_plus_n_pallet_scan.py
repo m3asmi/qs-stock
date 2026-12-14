@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """« + N » sur une sortie armée : la palette d'abord.
 
-Sonde du 29 octobre 2026 (sortie MKZ d'une palette de 40, écran ouvert sans
+Sonde du 29 octobre 2026 (sortie d'une palette de 40, écran ouvert sans
 scan) : le bouton « + N » d'une carte de mouvement en attente comptait la
 palette réservée comme scannée, sans palette lue ; la sortie se validait et la
 palette partait. Sur une sortie armée d'une société 3PL, il ne compte plus que
@@ -240,7 +240,7 @@ class TestPlusNPalletScan(OutboundRequestCase):
     def test_plus_n_on_an_already_picked_line_goes_through(self):
         """La ligne de la palette lue déjà prélevée à sa réservation : « + N »
         met le reste libre de la palette sur une ligne neuve, scannée, et ne
-        refuse pas (relecture 13, flux MKZ du cariste, décision du lead du
+        refuse pas (relecture 13, flux du cariste du client, décision du lead du
         04/11/2026)."""
         picking = self._outgoing_picking(50)
         screen = self._scan_screen(picking)

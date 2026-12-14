@@ -126,7 +126,7 @@ MEASURE = """
     // ses boutons sur la ligne suivante. Sous 768 px, la règle du cœur qui
     // défait tout titre h5 d'une case de formulaire laissait un nom court à
     // côté des boutons (rejeu du 3 novembre 2026, PAL-00008). L'intitulé
-    // « Colis » du téléphone (revue MKZ du 16 novembre 2026) se tient à côté
+    // « Colis » du téléphone (revue du 16 novembre 2026) se tient à côté
     // de l'icône comme l'intitulé du PC : il n'est pas un voisin du nom.
     const packRow = find(".wms_scan_pack_row");
     const source = find(".wms_scan_pack_source");

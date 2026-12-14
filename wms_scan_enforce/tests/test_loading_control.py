@@ -789,8 +789,8 @@ class TestWmsLoadingControl(OutboundRequestCase):
     # ------------------------------------------------------------------
     # Le bouton « Comparer à la demande client »
     # ------------------------------------------------------------------
-    # Recette MKZ du 29 octobre 2026 : sans écart, le bouton quittait le bon
-    # pour une liste d'écarts vide (guide MKZ, fiche C.5).
+    # Recette du 29 octobre 2026 : sans écart, le bouton quittait le bon
+    # pour une liste d'écarts vide (guide du client, fiche C.5).
     def _assert_stays_on_picking(self, action, picking):
         """Rien à traiter : une notification, puis la fermeture d'action, que le
         client web suit en rechargeant la fiche du bon."""

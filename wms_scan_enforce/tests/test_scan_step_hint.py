@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """L'en-tête de l'écran de scan dit, en français, ce qu'il reste à faire.
 
-Recette MKZ du 29 octobre 2026 au téléphone (sortie MKZ/OUT/00005, palette
+Recette du 29 octobre 2026 au téléphone (sortie OUT/00005, palette
 PAL-00008) : l'en-tête lisait « Scanner Package » avant le scan, puis
 « PAL-00008 (Scanner ) » après. L'indication d'OCA joint les noms des options
 à scanner à l'étape en cours : ces noms sont des données anglaises, que le

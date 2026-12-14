@@ -1,7 +1,7 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """Au transfert interne armé, la palette entière s'enregistre au scan de sa
-destination (décision de Rachid du 12 novembre 2026, réorganisation MKZ).
+destination (décision de Rachid du 12 novembre 2026, réorganisation du client).
 
 La sortie compte déjà une palette entière à son scan
 (``_wms_whole_pallet_counted_at_scan``). Au transfert interne, la palette se
@@ -337,7 +337,7 @@ class TestInternalWholePalletAtDestination(PutawayScanCase):
         )
 
     def test_an_unarmed_internal_transfer_saves_without_proofs(self):
-        """Le type interne de MKZ, qui porte ses réorganisations, n'est pas
+        """Le type interne du client, qui porte ses réorganisations, n'est pas
         armé : la palette entière s'y enregistre aussi au scan de sa
         destination, sans preuve de scan, qu'un type désarmé n'exige pas."""
         self.putaway_type.wms_scan_required = False

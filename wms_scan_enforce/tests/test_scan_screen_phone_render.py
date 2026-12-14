@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """L'écran de scan d'une réception, au téléphone (412 px), dans un navigateur.
 
-Rejeu MKZ du 29 octobre 2026 : sur la ligne du lot, le bouton de création de
+Rejeu du 29 octobre 2026 : sur la ligne du lot, le bouton de création de
 lot prenait presque toute la largeur, sous le champ. ``stock_barcodes`` lui
 donne 95 % de large au téléphone, par son id et avec ``!important`` : seul le
 rendu du client web le montre.

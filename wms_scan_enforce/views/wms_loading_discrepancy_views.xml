@@ -7,7 +7,7 @@
         <field name="model">wms.loading.discrepancy</field>
         <field name="arch" type="xml">
             <!-- open_form_view : en liste éditable, un clic ne fait que saisir ;
-                 le bouton de ligne ouvre la fiche et son fil (recette MKZ C.6, 06/11). -->
+                 le bouton de ligne ouvre la fiche et son fil (recette C.6, 06/11). -->
             <list string="Écarts de chargement" editable="bottom" open_form_view="1" create="0"
                   decoration-danger="state == 'open'"
                   decoration-muted="state == 'resolved'">

@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """La carte « à faire » de l'écran de scan, telle que le client web l'affiche.
 
-Rejeu MKZ du 29 octobre 2026 (sortie MKZ/OUT/00005, palette PAL-00008, Pixel 7) :
+Rejeu du 29 octobre 2026 (sortie OUT/00005, palette PAL-00008, Pixel 7) :
 après la fusion 2a8ae6b, l'unité collait au nombre, « 0 / 60Uni » et « (0Uni) ».
 L'espace venait du gabarit OCA ; la vue héritée qui remplace la quantité par un
 champ l'avait perdue, et seul le rendu du client web le montre : ce test ouvre
@@ -41,7 +41,7 @@ READ_TODO_CARD = """
 
 # La carte des mouvements en attente, lue telle quelle : un cadre flex rend
 # chaque morceau sur sa ligne dans ``innerText``, comme il les colle à l'écran
-# (« 0/60Unité(s) », rejeu MKZ du 29 octobre 2026).
+# (« 0/60Unité(s) », rejeu du 29 octobre 2026).
 READ_PENDING_CARD = """
 (async () => {
     const env = odoo.__WOWL_DEBUG__.root.env;
@@ -70,7 +70,7 @@ READ_PENDING_CARD = """
 })().catch((error) => console.error(error.message));
 """
 
-# Revue mobile du 4 novembre 2026 (MKZ/OUT/00008, 360 px) : un seul mouvement
+# Revue mobile du 4 novembre 2026 (OUT/00008, 360 px) : un seul mouvement
 # en attente répète la quantité de la carte « à faire » ; la liste garde son
 # article et ses boutons, « + N » compris. Le cadre blanc vide des transferts
 # candidats (sans note) ne s'affiche pas.

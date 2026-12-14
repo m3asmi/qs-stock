@@ -240,7 +240,7 @@ class StockPickingType(models.Model):
 
         OCA ouvre un écran de scan rattaché au type, sans bon : aucune ligne
         attendue, et les gardes du scan bloquant, qui lisent le bon de l'écran,
-        n'y voient rien (recette MKZ du 29 octobre 2026). Sur un type armé, la
+        n'y voient rien (recette du 29 octobre 2026). Sur un type armé, la
         carte ouvre donc la liste des opérations prêtes du type, celle d'OCA,
         dont chaque carte ouvre l'écran de scan de son bon. De même sur un type
         interne ou de réception au groupe d'options guidé, armé ou non : aucune

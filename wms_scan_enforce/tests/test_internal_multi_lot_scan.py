@@ -1,6 +1,6 @@
 # Copyright 2026 Qamar Soft
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
-"""Ligne 134 de la liste MKZ — une palette à deux lots sur l'écran de transfert
+"""Ligne 134 de la liste du client — une palette à deux lots sur l'écran de transfert
 interne.
 
 Le transfert correctif d'une palette (et la réorganisation) passe par l'écran
@@ -8,7 +8,7 @@ de scan du type interne, groupe d'options « INT » de ``stock_barcodes`` : le
 lot y est exigé avec la palette, mais il ne se scanne pas. ``stock_barcodes``
 ne le pose que pour une palette d'un seul lot : celle qui en porte deux
 restait sur l'étape de la palette, et la destination scannée était refusée
-« introuvable » (sonde du 2 novembre 2026 sur la démo MKZ). Ces tests rejouent
+« introuvable » (sonde du 2 novembre 2026 sur la démo du client). Ces tests rejouent
 le geste du magasinier : scanner la palette, puis la destination, confirmer,
 valider.
 """

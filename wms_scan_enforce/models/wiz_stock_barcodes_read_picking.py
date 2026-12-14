@@ -1392,7 +1392,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         )
         # Rien à scanner à cette étape (la quantité, l'emplacement repris de la
         # tâche) : l'indication d'OCA, « Scanner » suivi d'une liste vide,
-        # laissait l'opérateur sans consigne (recette MKZ du 29 octobre 2026).
+        # laissait l'opérateur sans consigne (recette du 29 octobre 2026).
         # À la sortie, rien non plus quand ce qui s'y scanne est déjà lu : la
         # palette à deux lots dont la sortie n'entame qu'un lot laissait
         # « Scanner Palette » sur la palette lue, et c'est le lot qui manque
@@ -1422,7 +1422,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         ``_option_required_hook`` : le lot vide de la palette à deux lots
         prise entière gardait l'écran sur l'étape de la palette, et le
         transfert interne, dont la destination se scanne après, la refusait
-        « introuvable » (ligne 134 de la liste MKZ). L'étape suivante est
+        « introuvable » (ligne 134 de la liste du client). L'étape suivante est
         celle du premier autre champ exigé vide ; sans lui, rien ne change."""
         required = self.option_group_id.option_ids.filtered("required")
         lot_steps = required.filtered(
@@ -1457,7 +1457,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
 
     def _wms_follow_other_pallet(self):
         """Une sortie bloquante : l'écran suit la palette scannée sur une autre
-        position (recette MKZ du 31 octobre 2026).
+        position (recette du 31 octobre 2026).
 
         L'écran guidé ne cherche la palette qu'à l'emplacement de la ligne, et
         une position du plan n'a pas de code-barres : sans cela, l'échange de
@@ -1561,7 +1561,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         """L'emplacement de l'écran quand c'est celui d'une ligne de la sortie
         portant la palette scannée : une palette réservée se prend là où elle
         est, dans n'importe quel ordre, même si la carte guidée montre l'autre
-        emplacement du mouvement (rejeu MKZ/OUT/00002 du 4 novembre 2026).
+        emplacement du mouvement (rejeu OUT/00002 du 4 novembre 2026).
         L'emplacement vient de la ligne et du stock de la palette, jamais de
         l'écran, que le client peut écrire."""
         if not self.package_id or not self.product_id:
@@ -1964,7 +1964,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
     def _wms_fill_from_control_lines(self):
         """À la réception contrôlée, la palette lue remplit l'article de sa
         ligne de fiche, et son lot quand la palette n'en a qu'un (décision de
-        Rachid du 12 novembre 2026, guide MKZ A.4/A.5) : l'écran passe à
+        Rachid du 12 novembre 2026, guide du client A.4/A.5) : l'écran passe à
         l'emplacement, qui reste à scanner, jamais repris de la fiche. La
         quantité est celle que la validation garde
         (``_wms_controlled_pallet_qty``), proposée par ``_wms_process_barcode``.
@@ -2151,7 +2151,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         l'emplacement que la fiche retient ou que l'écran propose
         (``_wms_save_at_scan_destinations``), sur la quantité que la fiche a
         proposée, intacte, enregistre la ligne sans « Enregistrer » (décision
-        de Rachid du 12 novembre 2026, rangement MKZ).
+        de Rachid du 12 novembre 2026, rangement du client).
 
         Une exception à la règle du 29 octobre 2026 (« une proposition, jamais
         une prise »), comme la sortie de la palette entière
@@ -2202,7 +2202,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         de la destination d'une palette que le transfert prend entière
         l'enregistre, sans « Enregistrer », comme la sortie compte la palette
         entière à son scan, armée ou non (décision de Rachid du 12 novembre
-        2026, réorganisation MKZ, dont le type interne n'est pas armé). Armé,
+        2026, réorganisation du client, dont le type interne n'est pas armé). Armé,
         l'enregistrement note les deux preuves du scan sur les lignes.
 
         Seulement quand ce scan même a posé la preuve de la destination
@@ -2682,7 +2682,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
 
         La validation écrit cette quantité sur la ligne de chaque palette
         (``wms_reception_control``, ``_wms_align_expected_moves_on_control``) :
-        la taper au rangement ne servait à rien (rejeu MKZ du 29 octobre 2026).
+        la taper au rangement ne servait à rien (rejeu du 29 octobre 2026).
         Une palette dont une part de cet article et de ce lot est déjà scannée
         n'est pas proposée : un nouveau scan la compte (palette rangée
         ailleurs), la proposer entière la compterait deux fois ; les autres
@@ -2826,7 +2826,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
 
     def _wms_put_right_astray(self, lines):
         """Ranger à l'emplacement retenu les ``lines`` de la palette scannées
-        ailleurs (recette MKZ du 27 octobre 2026) : le nouveau scan de la
+        ailleurs (recette du 27 octobre 2026) : le nouveau scan de la
         palette remplace le précédent."""
         location = self.wms_scanned_location_dest_id
         lines.write({"location_dest_id": location.id})
@@ -3035,8 +3035,8 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         if self._wms_proposal_identity() != previous_identity:
             self.wms_proposed_qty = 0.0
         # La palette à plusieurs lots que la sortie prend entière : sa quantité
-        # est proposée, aucun lot n'est à choisir (recette MKZ C.3). Celle d'un
-        # lot, ou sans lot, l'est aussi (rejeu MKZ du 29 octobre 2026).
+        # est proposée, aucun lot n'est à choisir (recette C.3). Celle d'un
+        # lot, ou sans lot, l'est aussi (rejeu du 29 octobre 2026).
         whole = self._wms_whole_pallet_qty()
         if whole:
             self._wms_propose(whole)
@@ -3135,10 +3135,10 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         ses lots se prennent un à un, comme avant. Une palette dont un lot
         n'est pas réservé sur elle par le bon ne l'est pas non plus : la
         prendre toute sortirait ce lot hors de la réservation, et la palette
-        réservée suivante serait refusée (rejeu MKZ du 25 octobre 2026).
+        réservée suivante serait refusée (rejeu du 25 octobre 2026).
         Le transfert interne (transfert correctif, réorganisation) la prend
         de même : son écran exige le lot sans le lire, et la palette à deux
-        lots y restait à l'étape de la palette (ligne 134 de la liste MKZ).
+        lots y restait à l'étape de la palette (ligne 134 de la liste du client).
         """
         self.ensure_one()
         quants = self.env["stock.quant"]
@@ -3254,7 +3254,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             # Odoo pose la palette en destination de la ligne réservée quand
             # la réservation la prend entière ; à la réception, la ligne en
             # attente n'a pas encore de palette, et la palette scannée la
-            # laissait de côté pour en créer une autre (recette MKZ W.1 du
+            # laissait de côté pour en créer une autre (recette W.1 du
             # 5 novembre 2026 : 160 pour une demande de 80). Une ligne pas
             # encore scannée se reprend quelle que soit sa destination ; une
             # ligne scannée garde le colis où le magasinier l'a mise.
@@ -3517,7 +3517,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
         ``stock_barcodes`` la rattache au premier mouvement de l'article. Un
         listing pose un mouvement par (article, lot) annoncé
         (``wms_reception_listing``) : chaque lot scanné y était compté sur le
-        premier, les autres restaient attendus (recette MKZ du 25 octobre
+        premier, les autres restaient attendus (recette du 25 octobre
         2026).
         """
         report = issue_root_scan_report(self)

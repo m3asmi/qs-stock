@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 """L'application Code-barres n'ouvre l'écran de scan que sur une opération.
 
-Recette MKZ du 29 octobre 2026 (copie rq_mkz_maj) : l'icône code-barres de la
+Recette du 29 octobre 2026 : l'icône code-barres de la
 carte du type « Réceptions » ouvrait un écran de scan rattaché à aucune
 réception, sans ligne attendue ; les gardes du scan bloquant lisent le bon de
 l'écran et n'y voient rien. Sur un type armé d'une société 3PL, la carte ouvre

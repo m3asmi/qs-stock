@@ -394,7 +394,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self.assertEqual(pallet.package_id.quant_ids.location_id, self.bin)
 
     def test_declared_scanner_after_approval_lets_the_reception_pass(self):
-        """Constat du 7 novembre 2026 (MKZ/IN/00010) : le refus de scan ne
+        """Constat du 7 novembre 2026 (IN/00010) : le refus de scan ne
         paraît qu'à « Valider », après les approbations. La déclaration reste
         possible sur la réception approuvée, et la validation passe alors sur
         la palette et l'emplacement de la fiche."""
@@ -543,7 +543,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
 
     # ------------------------------------------------------------------
     # La quantité proposée : celle que la fiche a constatée
-    # (rejeu MKZ du 29 octobre 2026, REC-00008)
+    # (rejeu du 29 octobre 2026, REC-00008)
     # ------------------------------------------------------------------
     def _screen(self, picking):
         action = picking.with_user(self.picker).action_barcode_scan()
@@ -712,7 +712,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
 
     # ------------------------------------------------------------------
     # La palette lue remplit sa ligne de fiche (décision de Rachid du
-    # 12 novembre 2026, guide MKZ A.4/A.5)
+    # 12 novembre 2026, guide du client A.4/A.5)
     # ------------------------------------------------------------------
     def _step_of(self, screen, field_name):
         return screen.option_group_id.option_ids.filtered(
@@ -1325,7 +1325,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self.assertEqual(lines.wms_scan_location_dest_id, self.other_bin)
 
     def test_non_conform_pallet_rescanned_into_quarantine_is_put_right(self):
-        """Recette du 27 octobre 2026 (MKZ/IN/00003) : la palette non conforme
+        """Recette du 27 octobre 2026 (IN/00003) : la palette non conforme
         scannée hors de la quarantaine que l'écran proposait. L'écran nomme la
         quarantaine ; la palette y est scannée de nouveau, et la réception se
         valide, palette en quarantaine."""
@@ -1634,7 +1634,7 @@ class TestReceptionControlPutawayScan(ReceptionListingCase):
         self.assertEqual(package.location_id, self.bin)
         self.assertEqual(sum(package.quant_ids.mapped("quantity")), 10)
 
-    # Constat du 7 novembre 2026 (MKZ/IN/00010) : la dispense n'a pas joué, le
+    # Constat du 7 novembre 2026 (IN/00010) : la dispense n'a pas joué, le
     # colis de la palette étant né avant le « Valider » final. Un « Valider »
     # refusé ne laisse rien (la transaction est annulée, colis compris) ; celui
     # qui s'arrête sur l'assistant de reliquat, si.

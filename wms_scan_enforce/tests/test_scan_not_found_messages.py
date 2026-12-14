@@ -832,8 +832,8 @@ class TestScanNotFoundMessages(OutboundRequestCase):
     def test_internal_location_before_the_product_on_a_receipt_is_unchanged(self):
         """Une réception prend chez le fournisseur, pas dans le stock : un
         emplacement interne lu avant l'article reste refusé comme avant la
-        tâche 558, sans être confirmé par les lignes du bon (demande de
-        biz-mkz)."""
+        tâche 558, sans être confirmé par les lignes du bon (demande du
+        client)."""
         picking = self._armed_receipt()
         other = self.env["stock.location"].create(
             {

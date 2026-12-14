@@ -121,7 +121,7 @@ class TestPalletSwapReason(OutboundRequestCase):
         return position
 
     def test_other_pallet_on_another_position_applies_with_a_reason(self):
-        """Recette MKZ du 31 octobre 2026 : la palette prise à la place de la
+        """Recette du 31 octobre 2026 : la palette prise à la place de la
         réservée est sur une autre position, sans code-barres."""
         picking = self._outgoing_picking()
         reserved, other = self._reserved_and_other(picking)
@@ -214,7 +214,7 @@ class TestPalletSwapReason(OutboundRequestCase):
 
     def _two_locations_exit(self):
         """Une sortie de 60 qui réserve M1 et M2, sur deux emplacements : un
-        mouvement, deux lignes (rejeu MKZ/OUT/00002 du 4 novembre 2026)."""
+        mouvement, deux lignes (rejeu OUT/00002 du 4 novembre 2026)."""
         position = self._moved_to_another_position(self.pallets[1].package_id)
         picking = self._outgoing_picking(cartons=60)
         packages = self.pallets[0].package_id | self.pallets[1].package_id

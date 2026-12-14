@@ -101,7 +101,7 @@ class TestOutboundWarehouse(OutboundRequestCase):
 
     def test_warehouse_of_a_proposed_request_cannot_change(self):
         """Revue codex, point 2 : la proposition de l'ancien entrepôt restait."""
-        # Une demande ne se propose qu'avec une ligne acceptée (relevé MKZ du
+        # Une demande ne se propose qu'avec une ligne acceptée (relevé client du
         # 29 octobre 2026).
         request = self._request_a(10, warehouse=self.warehouse_2)
         request.action_propose_pallets()
@@ -206,6 +206,6 @@ class TestOutboundWarehouse(OutboundRequestCase):
         self.assertEqual(request._wms_out_picking_type(), warehouse.out_type_id)
         self.assertEqual(request._wms_required_warehouse(), warehouse)
         # La proposition ne bute plus sur l'entrepôt, seulement sur l'absence de
-        # ligne acceptée (relevé MKZ du 29 octobre 2026).
+        # ligne acceptée (relevé client du 29 octobre 2026).
         with self.assertRaisesRegex(UserError, "no accepted line"):
             request.action_propose_pallets()

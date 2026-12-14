@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """L'en-tête de la demande de sortie ne montre que ce qui peut agir.
 
-Relevé du 29 octobre 2026 sur la copie MKZ : en brouillon, sept boutons, dont
+Relevé du 29 octobre 2026 sur la copie du client : en brouillon, sept boutons, dont
 ceux qui ne pouvaient rien faire (proposer, générer, rapport d'import sans
 aucune ligne ; import refusé dès qu'une ligne existe). Et « Proposer les
 palettes » sans ligne acceptée passait la demande en « Proposée », où plus

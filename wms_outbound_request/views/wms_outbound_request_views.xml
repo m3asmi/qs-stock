@@ -36,8 +36,8 @@
                            statusbar_visible="draft,proposed,done"/>
                     <!-- Les boutons d'opération sont réservés à l'exploitation : la
                          finance ne lit les demandes qu'en lecture, chaque clic lui
-                         finissait en refus d'accès (recette MKZ D.10, 06/11). -->
-                    <!-- En brouillon, seul ce qui peut agir s'affiche (relevé MKZ
+                         finissait en refus d'accès (recette client D.10, 06/11). -->
+                    <!-- En brouillon, seul ce qui peut agir s'affiche (relevé client
                          du 29 octobre 2026) : l'import refuse une demande qui a
                          des lignes ; proposer, générer et le rapport attendent une
                          ligne. Les autres états gardent leurs boutons. -->

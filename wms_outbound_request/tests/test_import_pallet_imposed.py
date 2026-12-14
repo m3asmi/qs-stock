@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """La colonne « Palette » de l'import impose la palette, jusqu'à la réservation.
 
-Recette MKZ du 08/11 : deux fichiers HVER-10 × 40, « Palette » PAL-00015 et
+Recette client du 08/11 : deux fichiers HVER-10 × 40, « Palette » PAL-00015 et
 PAL-00016 ; chaque demande a reçu l'autre palette. Décision du 09/11 : une
 palette nommée est imposée, jamais remplacée en silence (invariants I1–I12 de
 la spécification de la tâche).

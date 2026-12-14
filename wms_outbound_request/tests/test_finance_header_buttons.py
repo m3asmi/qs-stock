@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """La finance lit les demandes de sortie sans en voir les boutons d'opération.
 
-Recette MKZ D.10 du 06/11/2026 : « Proposer les palettes », « Générer le bon
+Recette client D.10 du 06/11/2026 : « Proposer les palettes », « Générer le bon
 de sortie » et « Annuler » s'affichaient à la finance, qui n'a que la lecture
 sur la demande et ses lignes ; chaque clic finissait en erreur d'accès.
 """

@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """The cost of a put-away suggestion does not grow with the stock.
 
-Load test of 28 October 2026 on a copy of MKZ's database: one scan's suggestion
+Load test of 28 October 2026 on a copy of a 3PL client's database: one scan's suggestion
 went from 2.6 s, warehouse empty, to 50 s with about 370 pallets in stock. The
 levels holding other goods were each checked position by position before the
 level rule refused them.

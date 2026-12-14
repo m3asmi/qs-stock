@@ -85,7 +85,7 @@ class WizStockBarcodesReadPicking(models.TransientModel):
             if not wizard._wms_suggestion_wanted():
                 continue
             if not (wizard.result_package_id or wizard.package_id):
-                # Nothing scanned yet: no reason to give (MKZ replay, 28/10).
+                # Nothing scanned yet: no reason to give (client replay, 28/10).
                 continue
             pallet = wizard._wms_scanned_pallet()
             if not pallet:

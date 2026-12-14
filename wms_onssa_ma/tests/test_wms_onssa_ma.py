@@ -90,7 +90,7 @@ class TestWmsOnssa(TransactionCase):
     # ------------------------------------------------------------------
     def _annex(self):
         """Les catégories de l'annexe, celles des données de ce module. Une
-        couche client peut ajouter les siennes sous un agrément maître (MKZ :
+        couche client peut ajouter les siennes sous un agrément maître (par exemple :
         stockage positif et négatif sous PAOA_POS_NEG) : elles ne font pas
         partie de l'annexe."""
         rows = self.env["ir.model.data"].search(
@@ -290,12 +290,12 @@ class TestWmsOnssa(TransactionCase):
             unrefused = self.env["product.template"].create(
                 {"name": "Article de contrôle sans catégorie", "is_storable": True}
             )
-        # Le périmètre : les articles du test et ceux des données de wms et de
-        # mkz. Un décompte global dépendrait des autres modules installés :
+        # Le périmètre : les articles du test et ceux des données de wms.
+        # Un décompte global dépendrait des autres modules installés :
         # avec l10n_ma, leurs articles n'ont pas à porter de catégorie ONSSA.
         data = self.env["ir.model.data"].search([
             ("model", "in", ("product.template", "product.product")),
-            "|", ("module", "=like", "wms\\_%"), ("module", "=like", "mkz\\_%"),
+            ("module", "=like", "wms\\_%"),
         ])
         scope = (
             created

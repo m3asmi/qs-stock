@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """La liste « Stock client sans propriétaire » vide le dit en clair.
 
-Recette MKZ D.6 du 06/11/2026 : vide, elle s'affichait en données d'exemple,
+Recette client D.6 du 06/11/2026 : vide, elle s'affichait en données d'exemple,
 huit fausses lignes, sans message, alors que toute ligne y est une anomalie.
 """
 from odoo.tests.common import TransactionCase, tagged

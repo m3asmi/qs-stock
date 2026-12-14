@@ -138,7 +138,7 @@ class TestRelayReviewDailyOnce(TestWmsRelayZoneBase):
         )
         self.assertEqual(len(review), 1)
         self.assertNotIn("wms.relay.review", review.display_name)
-        # Le jour au format de la langue du lecteur, pas en ISO (recette MKZ
+        # Le jour au format de la langue du lecteur, pas en ISO (recette client
         # du 24 octobre 2026).
         self.env["res.lang"]._activate_lang("fr_FR")
         self.assertEqual(

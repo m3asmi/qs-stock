@@ -26,7 +26,7 @@ class TierReview(models.Model):
         readonly=True,
     )
     # OCA le stocke : « À faire par » restait dans la langue de celui qui avait
-    # demandé l'approbation (« Groupe Reception validation », recette MKZ du
+    # demandé l'approbation (« Groupe Reception validation », recette client du
     # 25 octobre 2026) ; il suit ici la langue du lecteur. Calculé en
     # superutilisateur comme le champ stocké d'OCA : le lecteur n'a pas
     # forcément accès à chaque approbateur.
@@ -115,7 +115,7 @@ class TierReview(models.Model):
     @api.depends_context("tz", "lang")
     def _compute_reviewed_formated_date(self):
         # OCA affiche la date au format ISO (« 2026-10-24 14:32:00 », recette
-        # MKZ du 24 octobre 2026) : elle suit ici la langue du lecteur.
+        # client du 24 octobre 2026) : elle suit ici la langue du lecteur.
         tz = self.env.context.get("tz") or self.env.user.partner_id.tz or "UTC"
         for review in self:
             review.reviewed_formated_date = (

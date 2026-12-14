@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Historique de la palette : un bouton de sa fiche ouvre les mouvements de son colis.
 
-CDC MKZ §3.3 : « Chaque palette doit disposer d'un identifiant unique […] avec
+CDC client §3.3 : « Chaque palette doit disposer d'un identifiant unique […] avec
 historique complet des mouvements. » Les mouvements existaient (lignes de
 mouvement du colis) mais aucun écran de la palette ne les ouvrait.
 """

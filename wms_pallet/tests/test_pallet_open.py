@@ -650,7 +650,7 @@ class TestPalletOpen(TransactionCase):
     def test_recompute_leaves_draft_pallet_not_yet_received(self):
         """Une palette annoncée, pas encore reçue, a un colis sans stock : le
         recalcul la laisse en brouillon avec ses cartons annoncés, au lieu de
-        l'écrire « épuisée » (recette 20.0 de MKZ)."""
+        l'écrire « épuisée » (recette 20.0 du client)."""
         product = self._product("Article Brouillon Recalcul")
         empty_package = self.env["stock.package"].create({"name": "PACK-BROUILLON"})
         draft = self.env["wms.pallet"].create(

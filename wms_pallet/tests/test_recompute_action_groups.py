@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """« Recalculer les palettes entamées » n'est offert qu'à l'exploitation.
 
-Recette MKZ D.10 du 06/11/2026 : l'action s'affichait dans le menu Actions
+Recette client D.10 du 06/11/2026 : l'action s'affichait dans le menu Actions
 d'une palette pour la finance, qui ne peut pas modifier les palettes, et
 finissait en erreur d'accès.
 """

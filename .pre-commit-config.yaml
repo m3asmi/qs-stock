@@ -39,7 +39,9 @@ repos:
       - id: flake8
         args:
           - "--max-line-length=99"
-          - "--extend-ignore=E203,W503"
+          # E501 (line too long) ignored, as in l10n_ma, where modules of this repository
+          # come from: they arrived unreformatted, with their history (2026-12-16).
+          - "--extend-ignore=E203,W503,E501"
           # Odoo packages import their submodules in __init__.py purely so the ORM
           # registers the models. Those imports are correctly "unused" by flake8's
           # definition, so F401 there is a guaranteed false positive on every module.

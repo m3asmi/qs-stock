@@ -44,7 +44,7 @@ Un dossier par module à la racine, arrivé avec son historique (`git log --foll
 - Un module : `bash scripts/run_module_tests.sh <module>`, sur une base neuve, sans données de
   démonstration. Le chemin des modules contient le cœur, `oca-qs`, `appstore`, `qs-base`, `qs-accounting`, `qs-sales`, `qs-purchase` et ce dépôt.
 - Tout le dépôt : `bash scripts/run_all_modules.sh`.
-- Chaque tâche passe par dev-ai (`AGENTS.md`), dans un budget de 600 secondes.
+- Chaque tâche passe par dev-ai (`AGENTS.md`), dans un budget de 1800 secondes.
 
 ## Statut du dépôt
 

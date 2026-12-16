@@ -30,7 +30,7 @@ Dépôt de domaine de QS, pour Odoo 20.0 : stock, lots, WMS. Lire aussi `README.
   - Chaque module a ses tests, lancés sur une base neuve par
     `scripts/run_module_tests.sh <module>`.
   - `dev-ai check` lance `scripts/precommit_changed.sh`, puis tous les modules installables
-    (`scripts/run_all_modules.sh`), dans un budget de 600 secondes.
+    (`scripts/run_all_modules.sh`), dans un budget de 1800 secondes.
   - Un module sans test échoue.
 - **Pas de dépôt distant** pour l'instant : jamais de push.
 

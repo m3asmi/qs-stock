@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.inherit.l10n_ma_stock</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="stock_account.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <block name="valuation_setting_container" position="inside">
+                <!-- chart_template: the company's chart, a field of account's settings view. -->
+                <setting id="l10n_ma_inventory_gain_setting" groups="account.group_account_manager"
+                         invisible="chart_template != 'ma'"
+                         string="Excédents d'inventaire (permanent)"
+                         help="Compte sous 758 crédité d'un excédent constaté à l'inventaire ; le manquant va au compte de l'emplacement d'inventaire (sous 658).">
+                    <field name="l10n_ma_inventory_gain_account_id" options="{'no_create': True}"/>
+                </setting>
+                <setting id="l10n_ma_stock_dormant_setting" groups="account.group_account_manager"
+                         invisible="chart_template != 'ma'"
+                         string="Seuil de dormance"
+                         help="Jours sans entrée ni sortie au-delà desquels un article est candidat à dépréciation ; 0 désactive ce critère.">
+                    <field name="l10n_ma_stock_dormant_days"/>
+                </setting>
+            </block>
+        </field>
+    </record>
+</odoo>

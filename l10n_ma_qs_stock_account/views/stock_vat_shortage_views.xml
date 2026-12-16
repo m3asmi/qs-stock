@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_l10n_ma_stock_vat_shortage_list" model="ir.ui.view">
+        <field name="name">l10n_ma.stock.vat.shortage.list</field>
+        <field name="model">l10n_ma.stock.vat.shortage</field>
+        <field name="arch" type="xml">
+            <list string="TVA des manquants" create="0" edit="0" delete="0">
+                <field name="date"/>
+                <field name="product_id"/>
+                <field name="lot_id" optional="hide" groups="stock.group_production_lot"/>
+                <field name="shortage_move_id" optional="hide"/>
+                <field name="reason_id" optional="hide"/>
+                <field name="entry_move_id"/>
+                <field name="bill_line_id" optional="hide"/>
+                <field name="quantity" sum="Total"/>
+                <field name="unit_tax" optional="hide"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="amount" sum="Total"/>
+                <field name="issue" optional="show"/>
+                <field name="move_id"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_l10n_ma_stock_vat_shortage_form" model="ir.ui.view">
+        <field name="name">l10n_ma.stock.vat.shortage.form</field>
+        <field name="model">l10n_ma.stock.vat.shortage</field>
+        <field name="arch" type="xml">
+            <form string="TVA des manquants" create="0" edit="0" delete="0">
+                <sheet>
+                    <group>
+                        <group string="Manquant">
+                            <field name="shortage_move_id"/>
+                            <field name="date"/>
+                            <field name="product_id"/>
+                            <field name="lot_id" groups="stock.group_production_lot"/>
+                            <field name="reason_id"/>
+                            <field name="quantity"/>
+                        </group>
+                        <group string="Taxe déduite">
+                            <field name="entry_move_id"/>
+                            <field name="bill_line_id"/>
+                            <field name="unit_tax"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="amount"/>
+                            <field name="issue"/>
+                            <field name="move_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_l10n_ma_stock_vat_shortage_pivot" model="ir.ui.view">
+        <field name="name">l10n_ma.stock.vat.shortage.pivot</field>
+        <field name="model">l10n_ma.stock.vat.shortage</field>
+        <field name="arch" type="xml">
+            <pivot string="TVA des manquants">
+                <field name="product_id" type="row"/>
+                <field name="date" interval="month" type="col"/>
+                <field name="amount" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_l10n_ma_stock_vat_shortage_graph" model="ir.ui.view">
+        <field name="name">l10n_ma.stock.vat.shortage.graph</field>
+        <field name="model">l10n_ma.stock.vat.shortage</field>
+        <field name="arch" type="xml">
+            <graph string="TVA des manquants">
+                <field name="date" interval="month"/>
+                <field name="amount" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_l10n_ma_stock_vat_shortage_search" model="ir.ui.view">
+        <field name="name">l10n_ma.stock.vat.shortage.search</field>
+        <field name="model">l10n_ma.stock.vat.shortage</field>
+        <field name="arch" type="xml">
+            <search string="TVA des manquants">
+                <field name="product_id"/>
+                <field name="lot_id" groups="stock.group_production_lot"/>
+                <field name="move_id"/>
+                <field name="reason_id"/>
+                <filter name="issue_set" string="Signalées" domain="[('issue', '!=', False)]"/>
+                <filter name="without_entry" string="Sans pièce" domain="[('move_id', '=', False)]"/>
+                <separator/>
+                <filter name="date" string="Date" date="date"/>
+                <group>
+                    <filter name="group_move" string="Pièce" context="{'group_by': 'move_id'}"/>
+                    <filter name="group_product" string="Article" context="{'group_by': 'product_id'}"/>
+                    <filter name="group_reason" string="Motif" context="{'group_by': 'reason_id'}"/>
+                    <filter name="group_issue" string="Signal" context="{'group_by': 'issue'}"/>
+                    <filter name="group_date" string="Date" context="{'group_by': 'date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- Reached from the entry it reverses, by its Action menu: the rows are its trace (D8), read by
+         the accountants; no menu of their own. -->
+    <record id="action_l10n_ma_stock_vat_shortage" model="ir.actions.act_window">
+        <field name="name">Lignes de TVA des manquants</field>
+        <field name="res_model">l10n_ma.stock.vat.shortage</field>
+        <field name="view_mode">list,form,pivot,graph</field>
+        <field name="domain">[('move_id', 'in', active_ids)]</field>
+        <field name="context">{}</field>
+        <field name="binding_model_id" ref="account.model_account_move"/>
+        <field name="binding_view_types">form</field>
+        <field name="group_ids" eval="[Command.set([ref('account.group_account_user'), ref('account.group_account_manager')])]"/>
+    </record>
+</odoo>

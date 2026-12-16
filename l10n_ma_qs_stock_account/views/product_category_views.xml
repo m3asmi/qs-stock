@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- The way to the cost method wizard, by the method it changes (account's stock properties). -->
+    <record id="view_category_property_form" model="ir.ui.view">
+        <field name="name">product.category.property.form.l10n_ma_stock</field>
+        <field name="model">product.category</field>
+        <field name="inherit_id" ref="account.view_category_property_form"/>
+        <field name="arch" type="xml">
+            <field name="property_cost_method" position="after">
+                <button name="%(action_l10n_ma_stock_cost_method_wizard)d" type="action"
+                        string="Changer la méthode de coût (incidence chiffrée)" class="btn-link"
+                        colspan="2" context="{'default_categ_id': id, 'default_scope': 'category'}"
+                        groups="account.group_account_manager"/>
+            </field>
+        </field>
+    </record>
+</odoo>

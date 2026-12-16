@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Three starting-point example views (Resolved Decisions /
+        Open Questions of TASK-086: "trois vues d'exemple seulement, livrées
+        comme point de départ et non comme réponse définitive" — the warehouse
+        has not yet formulated its own dashboard proposals for the other six
+        of the nine security profiles).
+
+        Persona assignment (a choice made here, not dictated by the task):
+          - Coordinateur logistique : "Palettes à compléter" — day-to-day
+            traceability gaps (missing lot/DLC) and open pallets.
+          - Finance : "Occupation par client" — occupancy feeds the forfait
+            overrun invoice line (wms_3pl_billing), so it is the figure
+            finance watches.
+          - Direction générale : "Dérogations du jour" — compliance/exception
+            oversight, reusing wms_zone_constraint's own model and search
+            view untouched.
+    -->
+
+    <!-- Coordinateur logistique : Palettes à compléter -->
+    <record id="action_wms_example_pallets_to_complete" model="ir.actions.act_window">
+        <field name="name">Palettes à compléter (coordinateur)</field>
+        <field name="res_model">wms.pallet</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_wms_pallet_dashboard_search"/>
+        <field name="domain">[
+            ('state', 'not in', ['shipped', 'depleted', 'cancelled']),
+            '|', '|',
+            ('is_open', '=', True),
+            '|', ('lot_line_ids', '=', False), ('lot_line_ids.lot_id', '=', False),
+            '|', ('lot_line_ids', '=', False), ('lot_line_ids.expiry_date', '=', False)
+        ]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucune palette à compléter : lots, DLC et entames sont à jour.
+            </p>
+        </field>
+    </record>
+
+    <!-- Finance : Occupation par client -->
+    <record id="action_wms_example_occupancy_by_client" model="ir.actions.act_window">
+        <field name="name">Occupation par client (finance)</field>
+        <field name="res_model">wms.occupancy.record</field>
+        <field name="view_mode">list,pivot,graph,form</field>
+        <field name="search_view_id" ref="view_wms_occupancy_dashboard_search"/>
+        <field name="context">{'search_default_group_owner': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucun relevé d'occupation sur la période.
+            </p>
+            <p>
+                Cet écran agrège l'occupation par client. Les relevés sont produits chaque heure pour les clients au forfait.
+            </p>
+        </field>
+    </record>
+
+    <!-- Direction générale : Dérogations du jour -->
+    <record id="action_wms_example_derogations_today" model="ir.actions.act_window">
+        <field name="name">Dérogations du jour (direction)</field>
+        <field name="res_model">wms.zone.derogation</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="wms_zone_constraint.view_wms_zone_derogation_search"/>
+        <field name="domain">[('derogation_datetime', '&gt;=', context_today().strftime('%Y-%m-%d 00:00:00'))]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucune dérogation aujourd'hui.
+            </p>
+            <p>
+                C'est le cas normal : aucune marchandise n'a été rangée en dérogation à une contrainte sanitaire depuis ce matin.
+            </p>
+        </field>
+    </record>
+
+    <menuitem
+        id="menu_wms_example_pallets_to_complete"
+        name="Palettes à compléter"
+        parent="menu_wms_dashboard_root"
+        action="action_wms_example_pallets_to_complete"
+        sequence="40"
+    />
+    <menuitem
+        id="menu_wms_example_occupancy_by_client"
+        name="Occupation par client"
+        parent="menu_wms_dashboard_root"
+        action="action_wms_example_occupancy_by_client"
+        sequence="41"
+    />
+    <menuitem
+        id="menu_wms_example_derogations_today"
+        name="Dérogations du jour"
+        parent="menu_wms_dashboard_root"
+        action="action_wms_example_derogations_today"
+        sequence="42"
+    />
+</odoo>

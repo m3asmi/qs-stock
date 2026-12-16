@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="stock_location_view_form_inherit_package_label" model="ir.ui.view">
+        <field name="name">stock.location.form.inherit.package.label</field>
+        <field name="model">stock.location</field>
+        <field name="inherit_id" ref="stock.view_location_form"/>
+        <field name="arch" type="xml">
+            <!-- Une rubrique à soi, et non l'onglet « Logistique » où
+                 sont rangés les autres champs métier de l'emplacement : cet
+                 onglet est créé par `wms_zone_constraint`, et en dépendre
+                 ferait entrer le moteur sanitaire ONSSA et l'audit dans les
+                 dépendances d'un module d'étiquettes — jusqu'à changer
+                 l'ordre d'installation et l'issue de ses propres tests, pour
+                 le seul bénéfice de déplacer un champ. Le sens d'impression
+                 se lit très bien à côté du groupe « Code-barres ». -->
+            <xpath expr="//group[@name='additional_info']" position="after">
+                <group string="Étiquettes palette" name="wms_package_label">
+                    <field name="wms_print_direction" invisible="usage != 'internal'"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

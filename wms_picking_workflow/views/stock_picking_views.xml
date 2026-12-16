@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Tier-validation UI (buttons, alert banner, review_ids table) is auto-injected
+    by base_tier_validation.get_view() because stock_picking_tier_validation sets
+    _tier_validation_manual_config = False on stock.picking.
+
+    Ce module ajoute seulement ce que le circuit a retenu de la règle N3 :
+    sans cela, l'exigence et la valeur sur laquelle elle a été jugée restaient
+    invisibles dans le transfert.
+-->
+<odoo>
+    <record id="view_picking_form_wms_n3" model="ir.ui.view">
+        <field name="name">stock.picking.form.wms.n3</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="wms_reception_valuation.view_picking_form_wms_valuation"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='wms_valuation']/group" position="after">
+                <group string="Circuit de validation" name="wms_n3_circuit">
+                    <field name="wms_n3_requis"/>
+                    <field name="wms_n3_verrouille"/>
+                    <field name="wms_n3_valeur_retenue" invisible="not wms_n3_verrouille"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="wms_reception_arrival_view_form" model="ir.ui.view">
+        <field name="name">wms.reception.arrival.form</field>
+        <field name="model">wms.reception.arrival</field>
+        <field name="arch" type="xml">
+            <form string="Register Arrival">
+                <group>
+                    <field name="picking_id"/>
+                    <field name="truck_plate"/>
+                    <field name="carrier_id"/>
+                    <field name="driver_name"/>
+                    <field name="driver_identity_number"/>
+                    <field name="seal_number"/>
+                    <field name="vehicle_temperature"/>
+                    <field name="vehicle_condition"/>
+                    <field name="arrival_datetime"/>
+                </group>
+                <footer>
+                    <button name="action_register" type="object"
+                            string="Register Arrival" class="btn-primary"/>
+                    <button special="cancel" string="Cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

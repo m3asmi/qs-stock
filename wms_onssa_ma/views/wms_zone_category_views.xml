@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="wms_zone_category_view_list_onssa" model="ir.ui.view">
+        <field name="name">wms.zone.category.list.onssa</field>
+        <field name="model">wms.zone.category</field>
+        <field name="inherit_id" ref="wms_zone_constraint.view_wms_zone_category_list"/>
+        <field name="arch" type="xml">
+            <field name="name" position="before">
+                <field name="code"/>
+            </field>
+            <field name="name" position="after">
+                <field name="parent_id"/>
+                <field name="temperature_regime"/>
+                <field name="onssa_master"/>
+                <field name="onssa_approval_ref"/>
+            </field>
+        </field>
+    </record>
+
+    <!-- Sans ces champs au formulaire, une catégorie ONSSA ne se crée
+         qu'en mode développeur : le code est obligatoire. -->
+    <record id="wms_zone_category_view_form_onssa" model="ir.ui.view">
+        <field name="name">wms.zone.category.form.onssa</field>
+        <field name="model">wms.zone.category</field>
+        <field name="inherit_id" ref="wms_zone_constraint.view_wms_zone_category_form"/>
+        <field name="arch" type="xml">
+            <field name="name" position="before">
+                <field name="code"/>
+            </field>
+            <field name="name" position="after">
+                <field name="parent_id"/>
+                <field name="temperature_regime"/>
+                <field name="onssa_master"/>
+                <field name="onssa_approval_ref"/>
+            </field>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Inventory → Reporting → Tableau de bord -->
+    <menuitem
+        id="menu_wms_dashboard_root"
+        name="Tableau de bord"
+        parent="stock.menu_warehouse_report"
+        sequence="60"
+    />
+
+    <menuitem
+        id="menu_wms_pallet_dashboard"
+        name="Palettes / Cartons"
+        parent="menu_wms_dashboard_root"
+        action="action_wms_pallet_dashboard"
+        sequence="10"
+    />
+
+    <menuitem
+        id="menu_wms_picking_dashboard"
+        name="Mouvements / BL"
+        parent="menu_wms_dashboard_root"
+        action="action_wms_picking_dashboard"
+        sequence="20"
+    />
+
+    <menuitem
+        id="menu_wms_occupancy_dashboard"
+        name="Occupation / Dépassement forfait"
+        parent="menu_wms_dashboard_root"
+        action="action_wms_occupancy_dashboard"
+        sequence="30"
+    />
+</odoo>

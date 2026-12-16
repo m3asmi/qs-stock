@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- CDC v3 §12.1 : le client propriétaire de l'article, à côté de sa société.
+         Hérite de la vue commune : la fiche de l'article et celle de la variante
+         (product.product_normal_form_view) le montrent toutes deux. -->
+    <record id="product_template_form_view_wms_owner" model="ir.ui.view">
+        <field name="name">product.template.form.wms_owner</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='group_standard_price']/field[@name='company_id']" position="after">
+                <field name="wms_owner_id"
+                    options="{'no_create': True}"
+                    placeholder="Shared article"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Décision du 17/11 : la fiche exige la référence interne d'un article d'une
+         société 3PL, d'un client, ou sans société sous une société courante 3PL.
+         Un article à plusieurs variantes porte ses références sur ses variantes.
+         Une fiche non enregistrée n'a pas encore de variantes (Odoo les génère à
+         l'enregistrement) : avec des attributs, elle ne demande pas la référence. -->
+    <record id="product_template_only_form_view_wms_reference" model="ir.ui.view">
+        <field name="name">product.template.product.form.wms_reference</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_only_form_view"/>
+        <field name="arch" type="xml">
+            <field name="default_code" position="attributes">
+                <attribute name="required">(wms_reference_required_ui or wms_owner_id) and product_variant_count &lt;= 1 and (id or not attribute_line_ids)</attribute>
+            </field>
+            <field name="default_code" position="after">
+                <field name="wms_reference_required_ui" invisible="1"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="product_normal_form_view_wms_reference" model="ir.ui.view">
+        <field name="name">product.product.form.wms_reference</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="product.product_normal_form_view"/>
+        <field name="arch" type="xml">
+            <field name="default_code" position="attributes">
+                <attribute name="required">wms_reference_required_ui or wms_owner_id</attribute>
+            </field>
+            <field name="default_code" position="after">
+                <field name="wms_reference_required_ui" invisible="1"/>
+            </field>
+        </field>
+    </record>
+</odoo>

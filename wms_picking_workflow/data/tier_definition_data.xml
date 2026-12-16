@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Tier definitions on stock.picking: one approval per flow (decision of
+    2026-10-15, amending the validation groups of 2026-10-08).
+
+      - Incoming pickings (reception): the reception validation, always; then
+        the final validation when `wms_n3_requis` holds (declared value above
+        the threshold or pallet gap above the rate, per the company's mode).
+      - Outgoing pickings (shipping): the shipment validation.
+      - approve_sequence = True keeps the reception validation before the
+        final validation. The holder of the final validation may approve the
+        open reception validation in its place, traced (stock_picking.py).
+
+    The first checks of reception and shipping were removed with their groups:
+    the storekeeper's part is the entry and the scan, not an approval. The tiers
+    kept keep their XML ids; only their names changed. This file is noupdate,
+    and only fresh installs exist (no installed 20.0 database, 2026-10-15).
+
+    base_tier_validation composes the reviews by DESCENDING definition
+    sequence (request_validation searches order="sequence desc"): the highest
+    sequence is asked first. The reception validation therefore carries the
+    higher sequence (20) and the final validation the lower one (10). Ranks
+    the other way round asked the last step first (seen on the acceptance
+    database, 2026-09-23).
+
+    The tiers carry no company and apply to the pickings of every company
+    flagged as a 3PL logistics company (res.company.wms_3pl, wms_security): the
+    other companies of the database receive and ship as with Odoo alone.
+    tier.definition defaults company_id to the installing company, hence the
+    explicit False. The 20.0.2.2.0 migration does the same on an existing base.
+-->
+<odoo noupdate="1">
+
+    <!-- ── INCOMING pickings ─────────────────────────────────────────── -->
+
+    <record id="tier_def_incoming_n2" model="tier.definition">
+        <field name="name">Reception validation</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="review_type">group</field>
+        <field name="reviewer_group_id" ref="wms_picking_workflow.group_n2_chef_entrepot"/>
+        <field name="sequence">20</field>
+        <field name="approve_sequence" eval="True"/>
+        <field name="company_id" eval="False"/>
+        <field name="definition_domain">[('picking_type_code', '=', 'incoming'), ('company_id.wms_3pl', '=', True)]</field>
+    </record>
+
+    <record id="tier_def_incoming_n3" model="tier.definition">
+        <field name="name">Reception final validation</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="review_type">group</field>
+        <field name="reviewer_group_id" ref="wms_picking_workflow.group_n3_resp_logistique"/>
+        <field name="sequence">10</field>
+        <field name="approve_sequence" eval="True"/>
+        <!-- Règle N3 : « Obligatoire si valeur déclarée > seuil OU écart > 5 % ».
+             La condition vit dans `wms_n3_requis`, champ calculé lu ici par
+             `filtered_domain` au moment où le circuit se compose. Son défaut
+             vaut True sur toute réception : la règle ne s'applique qu'une fois
+             le mode basculé et le seuil saisi (INV-146). -->
+        <field name="company_id" eval="False"/>
+        <field name="definition_domain">[('picking_type_code', '=', 'incoming'), ('company_id.wms_3pl', '=', True), ('wms_n3_requis', '=', True)]</field>
+    </record>
+
+    <!-- ── OUTGOING pickings ─────────────────────────────────────────── -->
+
+    <record id="tier_def_outgoing_n2" model="tier.definition">
+        <field name="name">Shipment validation</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="review_type">group</field>
+        <field name="reviewer_group_id" ref="wms_picking_workflow.group_shipping_second_check"/>
+        <field name="sequence">10</field>
+        <field name="approve_sequence" eval="True"/>
+        <field name="company_id" eval="False"/>
+        <field name="definition_domain">[('picking_type_code', '=', 'outgoing'), ('company_id.wms_3pl', '=', True)]</field>
+    </record>
+
+</odoo>

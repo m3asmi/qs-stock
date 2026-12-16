@@ -1,0 +1,130 @@
+# French translation for wms_optimizer
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# Passe de traduction intégrale de la suite : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_optimizer 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#. module: wms_optimizer
+#. odoo-python
+#: code:addons/wms_optimizer/models/wms_reorg_plan_line.py:0
+msgid ""
+"A reorganisation plan line is created without a transfer: only the plan's "
+"execution links it to one."
+msgstr ""
+"Une ligne de plan de réorganisation est créée sans transfert : seule "
+"l'exécution du plan l'y relie."
+
+
+#. module: wms_optimizer
+#. odoo-python
+#: code:addons/wms_optimizer/models/wms_reorg_plan.py:0
+msgid "Aucune destination compatible et disponible trouvée par le Location proposal engine."
+msgstr "Aucune destination compatible et disponible trouvée par le moteur de proposition d'emplacement."
+
+#. module: wms_optimizer
+#: model:ir.model.fields,help:wms_optimizer.field_wms_reorg_plan_line__owner_id
+msgid "Client owning the goods. One pallet belongs to exactly one client — several clients on a pallet is forbidden."
+msgstr "Client propriétaire de la marchandise. Une palette appartient à un seul client — plusieurs clients sur une même palette sont interdits."
+
+#. module: wms_optimizer
+#: model:ir.model,name:wms_optimizer.model_res_company
+msgid "Companies"
+msgstr "Sociétés"
+
+#. module: wms_optimizer
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan__company_id
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan_line__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: wms_optimizer
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan__create_uid
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan_line__create_uid
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_release_room_wizard__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_optimizer
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan__create_date
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan_line__create_date
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_release_room_wizard__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_optimizer
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan__display_name
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan_line__display_name
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_release_room_wizard__display_name
+#: model:ir.model.fields,field_description:wms_optimizer.field_res_company__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_optimizer
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan__write_uid
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan_line__write_uid
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_release_room_wizard__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_optimizer
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan__write_date
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan_line__write_date
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_release_room_wizard__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_optimizer
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan__line_count
+msgid "Line Count"
+msgstr "Nombre de lignes"
+
+#. module: wms_optimizer
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan__name
+msgid "Name"
+msgstr "Nom"
+
+#. module: wms_optimizer
+#. odoo-python
+#: code:addons/wms_optimizer/models/wms_reorg_plan.py:0
+msgid "New"
+msgstr "Nouveau"
+
+#. module: wms_optimizer
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan_line__pallet_id
+msgid "Pallet"
+msgstr "Palette"
+
+#. module: wms_optimizer
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan__plan_type
+msgid "Plan Type"
+msgstr "Type de plan"
+
+#. module: wms_optimizer
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan_line__sequence
+msgid "Sequence"
+msgstr "Séquence"
+
+#. module: wms_optimizer
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan__state
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan_line__state
+msgid "State"
+msgstr "Statut"
+
+#. module: wms_optimizer
+#: model:ir.model.fields,field_description:wms_optimizer.field_wms_reorg_plan__unresolved_line_count
+msgid "Unresolved Line Count"
+msgstr "Nombre de lignes sans destination"

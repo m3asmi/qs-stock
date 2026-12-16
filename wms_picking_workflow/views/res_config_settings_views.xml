@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Le seuil et l'écart qui rendent le troisième niveau de
+         validation obligatoire. Rangés dans Inventaire > Configuration >
+         Réglages, aux côtés du taux d'assurance de la réception — les deux
+         réglages portent sur la même valeur déclarée. -->
+    <record id="res_config_settings_view_form_wms_n3" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.wms.n3</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="stock.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@name='operations_setting_container']" position="inside">
+                <setting id="wms_n3_validation"
+                         string="Validation finale des réceptions"
+                         help="Le responsable logistique valide toute réception, ou seulement celles dont la valeur déclarée dépasse le seuil ou dont l'écart de palettes dépasse le taux.">
+                    <div class="content-group">
+                        <div class="mt8">
+                            <field name="wms_n3_mode" class="o_light_label"/>
+                        </div>
+                        <div class="mt8" invisible="wms_n3_mode != 'conditionnel'">
+                            <field name="wms_seuil_n3" class="o_light_label"/>
+                        </div>
+                        <div class="mt8" invisible="wms_n3_mode != 'conditionnel'">
+                            <field name="wms_taux_ecart_n3" class="o_light_label"/>
+                        </div>
+                    </div>
+                </setting>
+            </xpath>
+        </field>
+    </record>
+</odoo>

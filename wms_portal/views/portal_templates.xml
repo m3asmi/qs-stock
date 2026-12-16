@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- La carte « My Stock » de l'accueil /my est un portal.entry
+         (data/portal_entry_data.xml).
+         Odoo 20 : un t-set placé dans le corps d'un t-call n'atteint plus le
+         gabarit appelé ; les variables passent en attributs du t-call. -->
+
+    <!-- /my/stock — Live stock list -->
+    <template id="portal_my_stock" name="My Stock">
+        <t t-call="portal.portal_layout" breadcrumbs_searchbar="True">
+            <t t-call="portal.portal_searchbar" breadcrumbs_searchbar="True" title.translate="My Stock"/>
+            <t t-if="not quants">
+                <div class="alert alert-info" role="status">
+                    No stock on hand for your account.
+                </div>
+            </t>
+            <t t-if="quants">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0">Real-Time Stock</h5>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                        <table class="table table-sm table-hover mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th scope="col">Product</th>
+                                    <th scope="col">Location</th>
+                                    <th scope="col">Lot/Serial</th>
+                                    <th scope="col" class="text-end">Qty</th>
+                                    <th t-if="show_owner_column" scope="col">Owner</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <t t-foreach="quants" t-as="quant">
+                                    <tr>
+                                        <td><t t-out="quant.product_id.display_name"/></td>
+                                        <td><t t-out="quant.location_id.wms_chamber_id.name or ''"/></td>
+                                        <td><t t-out="quant.lot_id.name or ''"/></td>
+                                        <td class="text-end"><t t-out="quant.quantity" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
+                                        <td t-if="show_owner_column"><t t-out="quant.owner_id.display_name"/></td>
+                                    </tr>
+                                </t>
+                            </tbody>
+                        </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <a href="/my/stock/history" class="btn btn-primary btn-sm">
+                        View History / Download
+                    </a>
+                </div>
+            </t>
+        </t>
+    </template>
+
+    <!-- /my/stock/history — Date picker + result -->
+    <template id="portal_stock_history" name="Stock History">
+        <t t-call="portal.portal_layout" breadcrumbs_searchbar="True">
+            <t t-call="portal.portal_searchbar" breadcrumbs_searchbar="True" title.translate="Stock History"/>
+            <div class="card mb-3">
+                <div class="card-header"><h5 class="mb-0">Stock as of date</h5></div>
+                <div class="card-body">
+                    <form method="post" action="/my/stock/history">
+                        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                        <div class="row g-2 align-items-end">
+                            <div class="col-auto">
+                                <label for="history_date" class="form-label">As-of date</label>
+                                <input type="date" class="form-control form-control-sm"
+                                       id="history_date" name="history_date"
+                                       t-att-value="history_date or ''"/>
+                            </div>
+                            <div class="col-auto">
+                                <button type="submit" class="btn btn-primary btn-sm">Show</button>
+                            </div>
+                        </div>
+                    </form>
+                    <t t-if="error">
+                        <div class="alert alert-danger mt-2" role="alert"><t t-out="error"/></div>
+                    </t>
+                </div>
+            </div>
+
+            <t t-if="history_lines is not None">
+                <t t-if="not history_lines">
+                    <div class="alert alert-info" role="status">No stock found for this date.</div>
+                </t>
+                <t t-if="history_lines">
+                    <div class="card mb-3">
+                        <div class="card-header">
+                            <h5 class="mb-0">
+                                Stock as of <t t-out="history_date" t-options="{'widget': 'date'}"/>
+                            </h5>
+                        </div>
+                        <div class="card-body p-0">
+                            <div class="table-responsive">
+                            <table class="table table-sm table-hover mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th scope="col">Product</th>
+                                        <th scope="col">Location</th>
+                                        <th scope="col">Lot/Serial</th>
+                                        <th scope="col" class="text-end">Qty</th>
+                                        <th t-if="show_owner_column" scope="col">Owner</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <t t-foreach="history_lines" t-as="line">
+                                        <tr>
+                                            <td><t t-out="line.product_id.display_name"/></td>
+                                            <td><t t-out="line.location_id.wms_chamber_id.name or ''"/></td>
+                                            <td><t t-out="line.lot_id.name or ''"/></td>
+                                            <td class="text-end"><t t-out="line.quantity" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
+                                            <td t-if="show_owner_column"><t t-out="line.owner_id.display_name"/></td>
+                                        </tr>
+                                    </t>
+                                </tbody>
+                            </table>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-2">
+                        <a t-attf-href="/my/stock/history/xlsx?history_date=#{history_date}"
+                           class="btn btn-success btn-sm">
+                            Download XLSX
+                        </a>
+                        <a t-attf-href="/my/stock/history/pdf?history_date=#{history_date}"
+                           class="btn btn-secondary btn-sm ms-2">
+                            Download PDF
+                        </a>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

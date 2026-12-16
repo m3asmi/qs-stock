@@ -1,0 +1,546 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Règle : « Affichage photo produit sur PDA — obligatoire (éviter les
+         erreurs) ». La photo se place contre le champ Article de l'écran de
+         scan, dans le bandeau que l'opérateur regarde après chaque lecture de
+         code-barres. La vue de base est celle du socle abstrait : les écrans
+         de réception, d'expédition et de transfert interne en héritent tous,
+         de sorte que la photo apparaît aux trois moments de scan. Un article
+         sans image affiche le repère du widget image natif, mais seulement
+         après sélection de l'article. Le widget reste borné à 96 px. -->
+    <record id="wms_view_stock_barcodes_read_form_photo" model="ir.ui.view">
+        <field name="name">wms.stock.barcodes.read.form.photo</field>
+        <field name="model">wiz.stock.barcodes.read</field>
+        <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_read_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='product_id']" position="after">
+                <field name="wms_product_image"
+                       widget="image"
+                       options="{'size': [96, 96]}"
+                       nolabel="1"
+                       class="oe_inline ms-2 align-top wms_scan_photo"
+                       invisible="not product_id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Les variantes héritent aussi de la photo de leur modèle : filtrer les
+         deux images évite de signaler comme manquante une photo visible au scan. -->
+    <record id="wms_products_without_photo_action" model="ir.actions.act_window">
+        <field name="name">Products without photo</field>
+        <field name="res_model">product.product</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('image_variant_1920', '=', False), ('product_tmpl_id.image_1920', '=', False)]</field>
+    </record>
+    <menuitem id="wms_products_without_photo_menu"
+              name="Products without photo"
+              parent="stock.menu_product_in_config_stock"
+              action="wms_products_without_photo_action"
+              sequence="6"
+              groups="stock.group_stock_manager"/>
+
+    <!-- Décision du 11 octobre 2026 : à la sortie, une autre palette que la
+         palette réservée avertit dès le scan, nomme la palette réservée, et
+         ne s'applique qu'avec un motif. -->
+    <record id="wms_view_stock_barcodes_read_picking_form_pallet_swap" model="ir.ui.view">
+        <field name="name">wms.stock.barcodes.read.picking.form.pallet.swap</field>
+        <field name="model">wiz.stock.barcodes.read.picking</field>
+        <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_read_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='scan_fields']" position="before">
+                <field name="wms_swap_required" invisible="1"/>
+                <field name="wms_alternative_approval" invisible="1"/>
+                <div class="alert alert-warning mb-2 wms_swap_alert" role="alert"
+                     invisible="not wms_swap_required or wms_alternative_approval">
+                    <strong>This is not the reserved pallet.</strong>
+                    <div>
+                        Reserved pallet:
+                        <field name="wms_swap_reserved_package_ids"
+                               widget="many2many_tags" readonly="1"
+                               class="oe_inline"/>
+                    </div>
+                    <div>
+                        <label for="wms_swap_reason"/>
+                        <field name="wms_swap_reason" class="w-100"
+                               placeholder="Reason required to take this pallet"/>
+                    </div>
+                </div>
+                <div class="alert alert-warning mb-2 wms_swap_alert" role="alert"
+                     invisible="not wms_swap_required or not wms_alternative_approval">
+                    <strong>Alternative pallet: coordinator approval required.</strong>
+                    <div>
+                        Planned pallet:
+                        <field name="wms_swap_reserved_package_ids"
+                               widget="many2many_tags" readonly="1" class="oe_inline"/>
+                    </div>
+                    <div>
+                        <label for="wms_alternative_original_package_id"/>
+                        <field name="wms_alternative_original_package_id"
+                               domain="[('id', 'in', wms_swap_reserved_package_ids)]"
+                               class="w-100"/>
+                    </div>
+                    <div>
+                        <label for="wms_swap_reason" string="Observation"/>
+                        <field name="wms_swap_reason" class="w-100"/>
+                    </div>
+                    <div>
+                        <label for="wms_alternative_photo"/>
+                        <field name="wms_alternative_photo" widget="image"
+                               options="{'size': [160, 160]}"/>
+                    </div>
+                    <button name="action_wms_propose_alternative" type="object"
+                            string="Propose Alternative" class="btn-primary"/>
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="wms_view_stock_barcodes_read_picking_form_issue_report" model="ir.ui.view">
+        <field name="name">wms.stock.barcodes.read.picking.form.issue.report</field>
+        <field name="model">wiz.stock.barcodes.read.picking</field>
+        <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_read_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='scan_fields']" position="before">
+                <field name="wms_issue_report_enabled" invisible="1"/>
+                <button name="action_wms_open_pallet_issue_report" type="object"
+                        string="Wrong pallet"
+                        class="btn btn-warning wms_issue_report_button"
+                        invisible="not wms_issue_report_enabled"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Relecture du 30 octobre 2026 : l'écran retient la quantité qu'il a
+         proposée. En saisie manuelle, le client web ne renvoie que les champs
+         de la vue : sans celui-ci, une proposition refaite à la saisie d'un
+         lot ne serait pas retenue. -->
+    <record id="wms_view_stock_barcodes_read_picking_form_proposed_qty" model="ir.ui.view">
+        <field name="name">wms.stock.barcodes.read.picking.form.proposed.qty</field>
+        <field name="model">wiz.stock.barcodes.read.picking</field>
+        <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_read_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='scan_fields']" position="before">
+                <field name="wms_proposed_qty" invisible="1"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Tâche 534 : l'écran d'un lot de transferts est une vue primaire de
+         l'écran de lecture, pas de celui d'un bon ; il ne recevait ni l'alerte
+         ni le motif d'échange de palette, ni la quantité proposée. Le même
+         bloc que sur l'écran d'un bon, aux mêmes règles d'affichage. -->
+    <record id="wms_view_stock_barcodes_read_picking_batch_form_pallet_swap" model="ir.ui.view">
+        <field name="name">wms.stock.barcodes.read.picking.batch.form.pallet.swap</field>
+        <field name="model">wiz.stock.barcodes.read.picking</field>
+        <field name="inherit_id" ref="stock_barcodes_picking_batch.view_stock_barcodes_read_picking_batch_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='scan_fields']" position="before">
+                <field name="wms_proposed_qty" invisible="1"/>
+                <field name="wms_swap_required" invisible="1"/>
+                <div class="alert alert-warning mb-2 wms_swap_alert" role="alert"
+                     invisible="not wms_swap_required">
+                    <strong>This is not the reserved pallet.</strong>
+                    <div>
+                        Reserved pallet:
+                        <field name="wms_swap_reserved_package_ids"
+                               widget="many2many_tags" readonly="1"
+                               class="oe_inline"/>
+                    </div>
+                    <div>
+                        <label for="wms_swap_reason"/>
+                        <field name="wms_swap_reason" class="w-100"
+                               placeholder="Reason required to take this pallet"/>
+                    </div>
+                </div>
+            </xpath>
+            <!-- Tâche 559 : un refus passe la bande au rouge comme sur l'écran
+                 d'un bon (repère de la tâche 542, règle hors écran dense dans
+                 scan_screen.scss) ; rien d'autre ne change sur cet écran. -->
+            <xpath expr="//div[hasclass('barcode-info')]/field[@name='message']" position="after">
+                <span class="d-none wms_scan_band_refusal"
+                      invisible="message_type not in ('more_match', 'not_found')"/>
+                <field name="wms_scan_count_success" invisible="1" force_save="1"/>
+                <field name="wms_scan_count_receipt" readonly="1" nolabel="1"
+                       class="wms_scan_count_receipt" force_save="1"
+                       invisible="not wms_scan_count_success or not wms_scan_count_receipt"/>
+                <span class="wms_scan_band_counted oi" data-icon="check_circle"
+                      role="img" aria-label="OK"
+                      invisible="not wms_scan_count_success"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Recette du 31 octobre 2026 (OUT/00008 et 00009) : la sortie
+         qui n'entame qu'un lot d'une palette à deux lots laisse le lot à
+         choisir, mais le champ restait en lecture seule hors saisie manuelle,
+         et le crayon de la carte remplit l'écran depuis le mouvement, sans
+         palette. À la sortie, une palette lue ouvre le champ du lot, qui ne
+         propose que les lots de cette palette. -->
+    <record id="wms_view_stock_barcodes_read_picking_form_pallet_lot" model="ir.ui.view">
+        <field name="name">wms.stock.barcodes.read.picking.form.pallet.lot</field>
+        <field name="model">wiz.stock.barcodes.read.picking</field>
+        <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_read_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='scan_fields']//field[@name='lot_id']" position="attributes">
+                <attribute name="readonly">manual_entry == False and not (picking_type_code == 'outgoing' and package_id)</attribute>
+                <attribute name="domain">[('product_id', '=', product_id), ('quant_ids', 'any', [('package_id', '=', package_id), ('quantity', '&gt;', 0)])] if (picking_type_code == 'outgoing' and package_id) else [('product_id', '=', product_id)]</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Recette de terrain du 29 octobre 2026 (sortie OUT/00004, Pixel 7) :
+         l'écran de scan des transferts doit tenir sur un téléphone. Affichage
+         seul : chaque bouton garde son action et sa condition, aucune
+         quantité ni précision ne change. La mise en page est dans
+         static/src/scss/scan_screen.scss, accrochée aux classes wms_scan_*. -->
+    <record id="wms_view_stock_barcodes_read_picking_form_compact" model="ir.ui.view">
+        <field name="name">wms.stock.barcodes.read.picking.form.compact</field>
+        <field name="model">wiz.stock.barcodes.read.picking</field>
+        <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_read_picking_form"/>
+        <field name="arch" type="xml">
+            <!-- Vider un champ : une petite corbeille, plus une barre orange
+                 pleine largeur. Celles de l'article et du lot tiennent au bout
+                 de la ligne de leur champ ; celle du colis reste dans sa rangée
+                 de boutons (cadenas, corbeille, création). -->
+            <xpath expr="//button[@name='action_clean_package']" position="attributes">
+                <attribute name="class">btn btn-sm btn-link text-danger ms-1 wms_scan_clear</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_clean_product']" position="attributes">
+                <attribute name="class">btn btn-sm btn-link text-danger wms_scan_clear</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_clean_product']/.." position="attributes">
+                <attribute name="class" add="wms_scan_field_row" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_clean_lot']" position="attributes">
+                <attribute name="class">btn btn-sm btn-link text-danger wms_scan_clear</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_clean_lot']/.." position="attributes">
+                <attribute name="class" add="wms_scan_field_row" separator=" "/>
+            </xpath>
+
+            <!-- Des cartons se comptent sans décimales : 10,00 s'affiche 10.
+                 Seuls les zéros de fin tombent ; une fraction (2,5 kg) garde
+                 ses décimales, la précision du champ ne change pas. -->
+            <xpath expr="//field[@name='total_product_qty_done']" position="attributes">
+                <attribute name="options">{'hide_trailing_zeros': True}</attribute>
+            </xpath>
+            <xpath expr="//field[@name='total_product_uom_qty']" position="attributes">
+                <attribute name="options">{'hide_trailing_zeros': True}</attribute>
+            </xpath>
+            <xpath expr="//group[@name='option_qty']//field[@name='product_qty']" position="attributes">
+                <attribute name="options">{'auto_select': True, 'hide_trailing_zeros': True}</attribute>
+            </xpath>
+            <xpath expr="//group[@name='option_qty_info']//field[@name='product_qty']" position="attributes">
+                <attribute name="options">{'hide_trailing_zeros': True}</attribute>
+            </xpath>
+            <!-- La vue parente d'une base non encore actualisée peut encore afficher
+                 quantity ; la vue récente affiche qty_picked. -->
+            <xpath expr="//field[@name='move_line_ids']//templates//field[@name='qty_picked' or @name='quantity']" position="attributes">
+                <attribute name="options">{'hide_trailing_zeros': True}</attribute>
+            </xpath>
+
+            <!-- Barre du bas : un libellé court sous chaque icône, à toute
+                 largeur d'écran. Les deux coches se distinguent : « Valider »
+                 valide le transfert, « Enregistrer » enregistre la ligne lue.
+                 Les anciens libellés, masqués sous 992 px, sont remplacés : le
+                 texte d'un libellé ne change qu'en remplaçant son nœud. -->
+            <xpath expr="//button[@name='action_show_detailed_operations'][@icon='visibility']" position="attributes">
+                <attribute name="class" add="d-flex flex-column align-items-center justify-content-center wms_scan_bar_btn" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_show_detailed_operations'][@icon='visibility']" position="inside">
+                <span class="wms_scan_bar_label">Details</span>
+            </xpath>
+            <xpath expr="//button[@name='action_show_detailed_operations'][@icon='visibility_off']" position="attributes">
+                <attribute name="class" add="d-flex flex-column align-items-center justify-content-center wms_scan_bar_btn" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_show_detailed_operations'][@icon='visibility_off']" position="inside">
+                <span class="wms_scan_bar_label">Details</span>
+            </xpath>
+            <xpath expr="//button[@name='action_add_scan_manual']" position="attributes">
+                <attribute name="class" add="flex-column wms_scan_bar_btn" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_add_scan_manual']/span" position="replace">
+                <span class="wms_scan_bar_label">Add</span>
+            </xpath>
+            <xpath expr="//button[@name='action_put_in_pack']" position="attributes">
+                <attribute name="class" add="flex-column wms_scan_bar_btn" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_put_in_pack']/span" position="replace">
+                <span class="wms_scan_bar_label">Pack</span>
+            </xpath>
+            <xpath expr="//button[@name='action_validate_picking']" position="attributes">
+                <attribute name="class" add="flex-column wms_scan_bar_btn" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_validate_picking']/span" position="replace">
+                <span class="wms_scan_bar_label">Validate</span>
+            </xpath>
+            <xpath expr="//button[@name='action_clean_values']" position="attributes">
+                <attribute name="class" add="flex-column wms_scan_bar_btn" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_clean_values']/span" position="replace">
+                <span class="wms_scan_bar_label">Clear</span>
+            </xpath>
+            <xpath expr="//button[@name='action_confirm']" position="attributes">
+                <attribute name="class" add="flex-column wms_scan_bar_btn" separator=" "/>
+                <!-- Deux coches identiques (revue du 4 novembre 2026) : « Valider »
+                     garde la coche, « Enregistrer » prend la disquette. -->
+                <attribute name="icon">save</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_confirm']/span" position="replace">
+                <span class="wms_scan_bar_label">Save</span>
+            </xpath>
+            <xpath expr="//button[@name='action_force_done']" position="attributes">
+                <attribute name="class" add="flex-column wms_scan_bar_btn" separator=" "/>
+            </xpath>
+            <xpath expr="//button[@name='action_force_done']/span" position="replace">
+                <span class="wms_scan_bar_label">Force</span>
+            </xpath>
+
+            <!-- La carte des mouvements en attente se lit comme la carte « à
+                 faire » : « 0 / 60 Uni ». Dans le cadre flex d'OCA, chaque
+                 morceau était un élément à part dont les espaces tombaient
+                 (« 0/60Unité(s) », rejeu du 29 octobre 2026) : les cartons
+                 et l'unité tiennent dans un seul span, sur une seule ligne. -->
+            <xpath expr="//field[@name='pending_move_ids']//templates//div[span[@t-out='record.qty_done.raw_value']]" position="replace">
+                <div class="d-flex justify-content-start align-items-center indent h4 pt-3">
+                    <span class="wms_scan_pending_qty"><field name="qty_done" options="{'hide_trailing_zeros': True}"/> / <field name="product_uom_qty" options="{'hide_trailing_zeros': True}"/><t t-if="record.uom_id"><t t-out="' '"/><t t-out="record.uom_id.value"/></t></span>
+                </div>
+            </xpath>
+
+            <!-- Revue mobile du 4 novembre 2026 (OUT/00008 et 00005, 360 px).
+                 Une rangée ne s'affiche que si elle dit quelque chose : la
+                 rangée de l'article, vide, n'était qu'une icône de liste ; et
+                 la liste des mouvements en attente répétait la carte
+                 « à faire » quand un seul mouvement reste (la feuille de style
+                 la réduit alors à sa rangée de boutons, « + N » compris :
+                 aucune action ne disparaît). En saisie manuelle, l'article
+                 reste saisissable. Le champ de scan n'a pas d'indication : le
+                 widget de lecture (stock_barcodes_handler) ne dessine aucune
+                 saisie où la poser. -->
+            <xpath expr="//group[@name='scan_fields']//field[@name='product_id']/../.." position="attributes">
+                <attribute name="invisible">not product_id and not manual_entry</attribute>
+            </xpath>
+
+            <!-- Écran dense au téléphone (revue mobile du 2 novembre 2026,
+                 « tout, bandeau compris ») : des classes, la mise en page est
+                 dans static/src/scss/scan_screen.scss. Aucun bouton ni aucune
+                 condition ne change. L'icône du
+                 code-barres reste dans la bande : stock_barcodes y accroche le
+                 bouton caméra. -->
+            <xpath expr="/form" position="attributes">
+                <attribute name="class" add="wms_scan_dense" separator=" "/>
+            </xpath>
+            <xpath expr="//group[@name='scan_fields']" position="before">
+                <span class="d-none wms_outbound_scan_marker"
+                      invisible="not picking_id or picking_type_code != 'outgoing'"/>
+                <field name="wms_scan_count_guard_enabled" invisible="1"/>
+                <field name="wms_scan_generation" invisible="1" readonly="1"/>
+                <field name="wms_scan_intent" invisible="1" force_save="1"/>
+            </xpath>
+            <xpath expr="//button[@name='dummy_on_barcode_scanned']" position="attributes">
+                <attribute name="context">{'wms_scan_enforce_generation': wms_scan_generation, 'wms_scan_enforce_intent': wms_scan_intent}</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_confirm']" position="attributes">
+                <attribute name="context">{'wms_scan_enforce_generation': wms_scan_generation, 'wms_scan_enforce_intent': wms_scan_intent}</attribute>
+            </xpath>
+            <xpath expr="//div[@name='info']" position="attributes">
+                <attribute name="class" add="wms_scan_info" separator=" "/>
+            </xpath>
+            <xpath expr="//div[hasclass('barcode-info')]" position="attributes">
+                <attribute name="class" add="wms_scan_band" separator=" "/>
+            </xpath>
+            <xpath expr="//div[hasclass('barcode-info')]/field[@name='message']" position="attributes">
+                <attribute name="class">wms_scan_band_message</attribute>
+            </xpath>
+            <!-- Un refus se voit sans être lu (tâche 542) : rendu seulement
+                 quand le dernier message est un refus, ce repère passe la
+                 bande au rouge (scan_screen.scss). -->
+            <xpath expr="//div[hasclass('barcode-info')]/field[@name='message']" position="after">
+                <span class="d-none wms_scan_band_refusal"
+                      invisible="message_type not in ('more_match', 'not_found')"/>
+                <field name="wms_scan_count_success" invisible="1" force_save="1"/>
+                <field name="wms_scan_count_receipt" readonly="1" nolabel="1"
+                       class="wms_scan_count_receipt" force_save="1"
+                       invisible="not wms_scan_count_success or not wms_scan_count_receipt"/>
+                <span class="wms_scan_count_pending" role="status">Saving scan…</span>
+                <span class="wms_scan_count_unknown" role="alert">
+                    Scan status unconfirmed — refresh and check quantity.
+                </span>
+                <span class="wms_scan_count_refused_text" role="alert">
+                    Scan refused — check the error.
+                </span>
+                <span class="wms_scan_band_counted oi" data-icon="check_circle"
+                      role="img" aria-label="OK"
+                      invisible="not wms_scan_count_success"/>
+            </xpath>
+            <xpath expr="//div[hasclass('barcode-info')]/span[@data-icon='barcode']" position="attributes">
+                <attribute name="class">oi wms_scan_band_barcode</attribute>
+            </xpath>
+            <xpath expr="//group[@name='quant_package']/div" position="attributes">
+                <attribute name="class" add="wms_scan_pack_row" separator=" "/>
+            </xpath>
+            <!-- Sans h5 pour les deux colis : sous 768 px, la règle du cœur qui
+                 défait tout titre d'une case de formulaire (all: unset) battait
+                 la règle de la ligne du colis ; en saisie manuelle, la
+                 destination prenait la largeur de sa case de saisie et poussait
+                 la quantité sous la barre du bas (3 novembre 2026). Leurs
+                 classes gardent le titre au PC. -->
+            <xpath expr="//group[@name='quant_package']//field[@name='package_id']" position="attributes">
+                <attribute name="style"/>
+                <attribute name="class" add="wms_scan_pack_source" remove="h5" separator=" "/>
+                <attribute name="options">{'no_create': True}</attribute>
+            </xpath>
+            <xpath expr="//group[@name='quant_package']//field[@name='result_package_id']" position="attributes">
+                <attribute name="style"/>
+                <attribute name="class" add="wms_scan_pack_result" remove="h5" separator=" "/>
+            </xpath>
+            <!-- « L'interface est trop moche » (le client, 16 novembre 2026) : au
+                 téléphone, la ligne du colis n'avait qu'une icône de 12 px et
+                 deux boutons sans nom, dans un cadre vide. Elle dit « Colis »
+                 en toutes lettres, comme le bouton du bas : le libellé est le
+                 même terme, déjà traduit. Son div le tient hors du terme de
+                 l'intitulé et de l'icône qui le précèdent (un span voisin s'y
+                 joindrait et défairait leur traduction). Au-dessus de 576 px,
+                 l'intitulé du cœur reste seul. Les deux boutons gardent leur
+                 action et leur condition ; ils reçoivent un nom lu par un
+                 lecteur d'écran, le texte de leur info-bulle. -->
+            <xpath expr="//group[@name='quant_package']//span[@data-icon='package_2']" position="after">
+                <div class="d-sm-none wms_scan_pack_label"><span class="wms_scan_bar_label">Pack</span></div>
+            </xpath>
+            <xpath expr="//group[@name='quant_package']//button[@id='btn_keep_result_package_lock']" position="attributes">
+                <attribute name="aria-label">If locked keep result package</attribute>
+            </xpath>
+            <xpath expr="//group[@name='quant_package']//button[@id='btn_keep_result_package_unlock']" position="attributes">
+                <attribute name="aria-label">If locked keep result package</attribute>
+            </xpath>
+            <xpath expr="//group[@name='quant_package']//button[@name='action_create_package']" position="attributes">
+                <attribute name="aria-label">Create new package</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- La carte « à faire » du scan guidé : les mêmes cartons sans décimales.
+         `record.<champ>.value` imprime toujours la précision du champ ; seul
+         un champ de la carte lit ses options. Remplacer ces sorties par le
+         champ est donc le seul moyen d'en changer l'affichage.
+         Un remplacement emporte l'espace qui suivait le nœud remplacé, et le
+         client web ignore un blanc qui contient un retour à la ligne : l'espace
+         avant l'unité est rendue par un t-out explicite (« 0 / 60 Uni »,
+         « (0 Uni) », rejeu du 29 octobre 2026). -->
+    <record id="wms_view_stock_barcodes_read_picking_admissible" model="ir.ui.view">
+        <field name="name">wms.stock.barcodes.read.picking.admissible</field>
+        <field name="model">wiz.stock.barcodes.read.picking</field>
+        <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_read_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='scan_fields']" position="before">
+                <field name="wms_admissible_picks_html" widget="html"
+                       readonly="1" nolabel="1"
+                       class="wms_admissible_picks"
+                       invisible="not wms_admissible_picks_html"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="wms_view_stock_barcodes_todo_kanban_compact" model="ir.ui.view">
+        <field name="name">wms.stock.barcodes.todo.kanban.compact</field>
+        <field name="model">wiz.stock.barcodes.read.todo</field>
+        <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_todo_kanban"/>
+        <field name="arch" type="xml">
+            <xpath expr="//templates//span[@t-out='record.package_product_qty.value']" position="replace">
+                <field name="package_product_qty" options="{'hide_trailing_zeros': True}"/>
+                <t t-out="' '"/>
+            </xpath>
+            <xpath expr="//templates//t[@t-out='record.qty_done.value']" position="replace">
+                <field name="qty_done" options="{'hide_trailing_zeros': True}"/>
+            </xpath>
+            <xpath expr="//templates//t[@t-out='record.product_uom_qty.value']" position="replace">
+                <field name="product_uom_qty" options="{'hide_trailing_zeros': True}"/>
+                <t t-out="' '"/>
+            </xpath>
+            <!-- Remettre la carte à zéro : une petite corbeille comme celles de
+                 l'écran de scan, plus un carré jaune. Même action, même
+                 contexte, même raccourci ; toujours centrée dans sa colonne. -->
+            <xpath expr="//templates//button[@name='action_reset_lines']" position="attributes">
+                <attribute name="class">btn btn-sm btn-link text-danger mx-auto d-block</attribute>
+                <!-- Rien à remettre à zéro tant que rien n'est compté. -->
+                <attribute name="invisible">qty_done == 0</attribute>
+            </xpath>
+
+            <!-- Revue mobile du 4 novembre 2026 (OUT/00008, 360 px) : une
+                 carte à 0 / 1 offrait déjà trois choix de fin de ramassage,
+                 avant un seul scan. Ils n'ont de sens qu'une fois une quantité
+                 comptée : mêmes boutons, mêmes actions, une condition de plus.
+                 Les icônes de lot et de colis ne s'affichent que si la carte
+                 porte un lot ou un colis (« record.lot_id » est un objet, donc
+                 toujours vrai, même vide : on lit la valeur brute), et l'unité
+                 s'écrit en entier, « Unités », non coupée à trois lettres. -->
+            <xpath expr="//templates//t[@t-if='record.lot_id or record.package_id or record.result_package_id']" position="attributes">
+                <attribute name="t-if">record.lot_id.raw_value or record.package_id.raw_value or record.result_package_id.raw_value</attribute>
+            </xpath>
+            <xpath expr="//templates//t[@t-if='record.package_id']" position="attributes">
+                <attribute name="t-if">record.package_id.raw_value</attribute>
+            </xpath>
+            <!-- Chaque icône avec sa valeur : un lot sans colis ne montre pas
+                 l'icône du colis, et inversement. -->
+            <xpath expr="//templates//span[@data-icon='sell']/.." position="attributes">
+                <attribute name="t-if">record.lot_id.raw_value</attribute>
+            </xpath>
+            <xpath expr="//templates//span[@data-icon='inventory_2']" position="attributes">
+                <attribute name="t-if">record.package_id.raw_value or record.result_package_id.raw_value</attribute>
+            </xpath>
+            <xpath expr="//templates//t[@t-out='record.uom_id.value.slice(0,3)']" position="replace">
+                <t t-out="record.uom_id.value"/>
+            </xpath>
+            <xpath expr="//templates//t[@t-out='record.uom_id.value.slice(0,3)']" position="replace">
+                <t t-out="record.uom_id.value"/>
+            </xpath>
+            <xpath expr="//templates//button[@name='action_todo_next'][contains(@context, &quot;'barcode_backorder_action': 'skip_backorder'&quot;)]" position="attributes">
+                <attribute name="invisible">((is_extra_line == False) and (is_stock_move_line_origin == True)) or qty_done == 0</attribute>
+            </xpath>
+            <xpath expr="//templates//button[@name='action_todo_next'][contains(@context, &quot;'barcode_backorder_action': 'create_backorder'&quot;)]" position="attributes">
+                <attribute name="invisible">((is_extra_line == False) and (is_stock_move_line_origin == True)) or qty_done == 0</attribute>
+            </xpath>
+            <!-- « Restore to pending » : le catalogue d'OCA le traduit « Remettre
+                 à en attente », et Odoo 20 n'écrase pas au chargement d'un module
+                 la traduction qu'un autre a posée. Le bouton est remplacé à
+                 l'identique : sa traduction est celle de ce module (rejeu
+                 du 29 octobre 2026). Odoo refuse un attribut traduit (confirm)
+                 comme sélecteur : le bouton se trouve par son contexte. -->
+            <xpath expr="//templates//button[@name='action_todo_next'][contains(@context, &quot;'barcode_backorder_action': 'pending'&quot;)]" position="replace">
+                <button
+                    name="action_todo_next"
+                    type="object"
+                    class="btn btn-warning float-end btn-sm"
+                    context="{'wiz_barcode_id': parent.id, 'barcode_backorder_action': 'pending'}"
+                    data-hotkey="3"
+                    invisible="((is_extra_line == False) and (is_stock_move_line_origin == True)) or qty_done == 0"
+                    confirm="This move will be set to pending. Are you sure?"
+                >Restore to pending</button>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Tâche 544 : le réceptionnaire demande la validation de la réception
+         sans quitter l'écran de scan, une fois chaque palette prouvée. Le
+         bouton appelle la même méthode que « Demander validation » de la
+         réception ; le serveur refuse tant qu'une palette n'est pas prouvée. -->
+    <record id="wms_view_stock_barcodes_read_picking_form_request_validation" model="ir.ui.view">
+        <field name="name">wms.stock.barcodes.read.picking.form.request.validation</field>
+        <field name="model">wiz.stock.barcodes.read.picking</field>
+        <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_read_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_validate_picking']" position="after">
+                <field name="wms_can_request_validation" invisible="1"/>
+                <button
+                    name="action_wms_request_validation"
+                    type="object"
+                    string="Request Validation"
+                    icon="send" icon_class="oi-2x"
+                    class="btn btn-primary w-100 oe_kanban_action_button btn-sm text-uppercase
+                    d-flex flex-column justify-content-center align-items-center fs-2 wms_scan_bar_btn"
+                    invisible="not wms_can_request_validation"
+                />
+            </xpath>
+        </field>
+    </record>
+</odoo>

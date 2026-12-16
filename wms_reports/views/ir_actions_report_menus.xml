@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <!-- Inventaire → Analyse → Éditions
+
+         Les documents qu'on remet au client sont tous produits de la même
+         façon : on choisit un client, une période, puis on imprime. Ils
+         étaient dispersés entre le menu « Analyse » et le tableau de bord ;
+         les regrouper sous une seule entrée évite d'avoir à se rappeler dans
+         lequel des deux se trouve le document cherché. Les assistants de
+         `wms_dashboard` viennent se ranger ici — ce module dépend de
+         celui-ci, jamais l'inverse. -->
+    <menuitem
+        id="menu_wms_report_prints"
+        name="Éditions"
+        parent="stock.menu_warehouse_report"
+        sequence="61"
+        groups="stock.group_stock_manager"
+    />
+
+    <menuitem
+        id="menu_wms_report_stock_by_client"
+        name="Stock par client"
+        parent="menu_wms_report_prints"
+        action="wms_reports.action_wms_report_stock_wizard"
+        sequence="10"
+    />
+
+    <menuitem
+        id="menu_wms_report_expedition_by_client"
+        name="Expéditions par client"
+        parent="menu_wms_report_prints"
+        action="wms_reports.action_wms_report_expedition_wizard"
+        sequence="20"
+    />
+</odoo>

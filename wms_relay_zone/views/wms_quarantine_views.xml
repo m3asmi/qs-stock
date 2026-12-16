@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Sortie de quarantaine (décision du 11 octobre 2026) : le porteur de
+         la libération de quarantaine (le responsable de stock l'a par
+         implication) libère la palette ou la rend à son client. Le contrôle
+         des droits est fait par le serveur ; les groupes ci-dessous ne font
+         que masquer. -->
+    <record id="wms_pallet_view_form_quarantine_exit" model="ir.ui.view">
+        <field name="name">wms.pallet.form.quarantine.exit</field>
+        <field name="model">wms.pallet</field>
+        <field name="inherit_id" ref="wms_pallet.wms_pallet_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/field[@name='state']" position="before">
+                <button name="wms_action_open_quarantine_release"
+                        type="object"
+                        string="Release from quarantine"
+                        class="btn-primary"
+                        invisible="not wms_quarantined"
+                        groups="wms_relay_zone.group_quarantine_release"/>
+                <button name="wms_action_return_quarantine"
+                        type="object"
+                        string="Return to client"
+                        invisible="not wms_quarantined"
+                        confirm="Create an outgoing transfer returning this pallet to its client?"
+                        groups="wms_relay_zone.group_quarantine_release"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="wms_quarantine_release_view_form" model="ir.ui.view">
+        <field name="name">wms.quarantine.release.form</field>
+        <field name="model">wms.quarantine.release</field>
+        <field name="arch" type="xml">
+            <form string="Release from quarantine">
+                <group>
+                    <field name="pallet_id"/>
+                    <field name="location_dest_id" options="{'no_create': True}"/>
+                </group>
+                <footer>
+                    <button name="action_release" type="object" string="Release"
+                            class="btn-primary"/>
+                    <button string="Cancel" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+</odoo>

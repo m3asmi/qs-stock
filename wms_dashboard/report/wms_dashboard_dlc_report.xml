@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_wms_dashboard_dlc_situation" model="ir.actions.report">
+        <field name="name">Situation DLC</field>
+        <field name="model">wms.dashboard.dlc.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">wms_dashboard.report_wms_dashboard_dlc_situation</field>
+    </record>
+
+    <record id="action_report_wms_dashboard_dlc_situation_xlsx" model="ir.actions.report">
+        <field name="name">Situation DLC</field>
+        <field name="model">wms.dashboard.dlc.wizard</field>
+        <field name="report_type">xlsx</field>
+        <field name="report_name">wms_dashboard.report_wms_dashboard_dlc_situation</field>
+    </record>
+
+    <template id="report_wms_dashboard_dlc_situation">
+        <t t-call="web.html_container">
+            <t t-call="web.external_layout">
+                <div class="page">
+                    <h2>Situation DLC</h2>
+                    <p><strong><t t-out="criteria['owner_title']"/> :</strong> <span t-out="criteria['owner_label']"/></p>
+                    <p>
+                        <strong>Horizon :</strong>
+                        <span t-out="criteria['horizon_months']"/> mois
+                        (DLC au plus tard le <span t-out="criteria['limit_label']"/>)
+                    </p>
+                    <p><strong>Date de référence :</strong> <span t-out="criteria['reference_label']"/></p>
+                    <table class="table table-sm table-bordered mt-4" style="font-size: 0.8em;">
+                        <thead>
+                            <tr>
+                                <th>Client</th>
+                                <th>Référence</th>
+                                <th>Désignation</th>
+                                <th>Lot</th>
+                                <th>Palette</th>
+                                <th class="text-end">Cartons</th>
+                                <th>Chambre</th>
+                                <th>Emplacement</th>
+                                <th>Date de fabrication</th>
+                                <th>DLC</th>
+                                <th class="text-end">Jours restants</th>
+                                <th>Statut</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <t t-if="rows">
+                                <t t-foreach="rows" t-as="row">
+                                    <tr>
+                                        <td><span t-out="row['owner']"/></td>
+                                        <td><span t-out="row['reference']"/></td>
+                                        <td><span t-out="row['product']"/></td>
+                                        <td><span t-out="row['lot']"/></td>
+                                        <td><span t-out="row['pallet']"/></td>
+                                        <td class="text-end"><span t-out="row['cartons']" t-options="{'widget': 'integer'}"/></td>
+                                        <td><span t-out="row['chamber']"/></td>
+                                        <td><span t-out="row['location']"/></td>
+                                        <td><span t-if="row['production_date']" t-out="row['production_date']" t-options="{'widget': 'date'}"/></td>
+                                        <td><span t-out="row['expiry_date']" t-options="{'widget': 'date'}"/></td>
+                                        <td class="text-end"><span t-out="row['days_left']"/></td>
+                                        <td><span t-out="row['status']"/></td>
+                                    </tr>
+                                </t>
+                            </t>
+                            <t t-else="">
+                                <tr>
+                                    <td colspan="12" class="text-center text-muted">
+                                        Aucun lot avec DLC dans cet horizon.
+                                    </td>
+                                </tr>
+                            </t>
+                        </tbody>
+                    </table>
+                </div>
+            </t>
+        </t>
+    </template>
+</odoo>

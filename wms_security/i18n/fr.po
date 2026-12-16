@@ -1,0 +1,176 @@
+# French translation for wms_security
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_security 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-23 00:00+0000\n"
+"PO-Revision-Date: 2026-09-23 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#. module: wms_security
+#: model:res.groups,name:wms_security.group_declared_value_after_validation
+msgid "Declared value after validation"
+msgstr "Valeur déclarée après validation"
+
+#. module: wms_security
+#: model:res.groups,name:wms_security.group_shipment_administrator
+#: model:res.groups.privilege,name:wms_security.privilege_shipment_administration
+msgid "Shipment administration"
+msgstr "Administration de l'expédition"
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/stock_quant.py:0
+msgid ""
+"Only a stock manager can apply an inventory difference: the storekeeper "
+"counts, a manager applies."
+msgstr ""
+"Seul un responsable de stock applique un écart d'inventaire : le magasinier "
+"compte, un responsable applique."
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/stock_move.py:0
+msgid ""
+"A done stock move cannot be deleted: it belongs to the stock history."
+msgstr ""
+"Un mouvement de stock fait ne peut pas être supprimé : il appartient à "
+"l'historique du stock."
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/stock_lot.py:0
+msgid ""
+"Lot %(lots)s appears in stock moves or on pallets: it cannot be deleted, its"
+" history must stay traceable."
+msgstr ""
+"Le lot %(lots)s figure dans des mouvements de stock ou sur des palettes : il"
+" ne peut pas être supprimé, son historique doit rester traçable."
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/stock_inventory.py:0
+msgid ""
+"Only a stock manager can finish an inventory adjustment: the storekeeper "
+"counts, a manager applies the counts."
+msgstr ""
+"Seul un responsable de stock termine un ajustement d'inventaire : le "
+"magasinier compte, un responsable applique les comptages."
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/stock_lot.py:0
+msgid "Only a stock manager can delete a lot."
+msgstr "Seul un responsable de stock peut supprimer un lot."
+
+#. module: wms_security
+#: model:ir.ui.menu,name:wms_security.menu_wms_ops_reception
+msgid "Reception"
+msgstr "Réception"
+
+#. module: wms_security
+#: model:ir.ui.menu,name:wms_security.menu_wms_ops_shipping
+msgid "Shipping"
+msgstr "Expédition"
+
+#. module: wms_security
+#: model:ir.ui.menu,name:wms_security.menu_wms_ops_storage
+msgid "Storage"
+msgstr "Stockage"
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/stock_move_line.py:0
+msgid "Only a stock user can create, change or delete a move line."
+msgstr "Seul un utilisateur du stock peut créer, modifier ou supprimer une ligne de mouvement."
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/stock_move_line.py:0
+msgid "Only a stock manager can correct the stock of a done move."
+msgstr "Seul un responsable du stock peut corriger le stock d'un mouvement fait."
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/stock_move.py:0
+msgid "Only a stock manager can move a done stock move to another transfer."
+msgstr "Seul un responsable du stock peut déplacer un mouvement fait vers un autre transfert."
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/stock_move_line.py:0
+msgid "Only a stock manager can move a done move line to another transfer."
+msgstr "Seul un responsable du stock peut déplacer une ligne de mouvement faite vers un autre transfert."
+
+#. module: wms_security
+#: model:ir.ui.menu,name:stock.menu_stock_jobs
+msgid "Jobs"
+msgstr "Tâches"
+
+#. module: wms_security
+#: model:ir.ui.menu,name:stock.stock_picking_batch_menu
+msgid "Batch Transfers"
+msgstr "Transferts par lot"
+
+#. module: wms_security
+#: model:ir.model.fields,field_description:wms_security.field_product_product__wms_owner_id
+#: model:ir.model.fields,field_description:wms_security.field_product_template__wms_owner_id
+msgid "Client Owner"
+msgstr "Client propriétaire"
+
+#. module: wms_security
+#: model:ir.model.fields,help:wms_security.field_product_product__wms_owner_id
+#: model:ir.model.fields,help:wms_security.field_product_template__wms_owner_id
+msgid ""
+"The 3PL client this article belongs to. Its internal reference is unique "
+"among the client's active articles of the company. Empty: an article shared "
+"by every client."
+msgstr ""
+"Le client 3PL à qui appartient l'article. Sa référence interne est unique "
+"parmi les articles actifs du client dans la société. Vide : un article "
+"partagé par tous les clients."
+
+#. module: wms_security
+#: model_terms:ir.ui.view,arch_db:wms_security.product_template_form_view_wms_owner
+msgid "Shared article"
+msgstr "Article partagé"
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/product_product.py:0
+msgid ""
+"An internal reference is required on every article of a 3PL company or of a "
+"client. Articles without one: %(products)s"
+msgstr ""
+"Une référence interne est obligatoire sur tout article d'une société 3PL ou "
+"d'un client. Articles sans référence : %(products)s"
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/product_product.py:0
+msgid ""
+"Internal reference %(reference)s is already used by another active article "
+"of %(client)s in %(company)s."
+msgstr ""
+"La référence interne %(reference)s est déjà portée par un autre article actif "
+"de %(client)s dans %(company)s."
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/product_product.py:0
+msgid "the shared articles"
+msgstr "les articles partagés"
+
+#. module: wms_security
+#. odoo-python
+#: code:addons/wms_security/models/product_product.py:0
+msgid "every company"
+msgstr "toutes les sociétés"

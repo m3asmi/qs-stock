@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="wms_outbound_request_view_list" model="ir.ui.view">
+        <field name="name">wms.outbound.request.list</field>
+        <field name="model">wms.outbound.request</field>
+        <field name="arch" type="xml">
+            <list string="Outbound Requests">
+                <field name="name"/>
+                <field name="owner_id"/>
+                <field name="partner_id" optional="hide"/>
+                <field name="requested_date"/>
+                <field name="warehouse_id" optional="show"
+                       groups="stock.group_stock_multi_warehouses"/>
+                <field name="wms_picking_strategy"/>
+                <field name="state" widget="badge"
+                       decoration-info="state == 'proposed'"
+                       decoration-success="state == 'done'"
+                       decoration-muted="state == 'cancel'"/>
+                <field name="read_row_count" string="Lues"/>
+                <field name="accepted_count" string="Acceptées"/>
+                <field name="partial_count" string="Partielles" optional="show"/>
+                <field name="rejected_count" string="Rejetées"/>
+                <field name="picking_id" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="wms_outbound_request_view_form" model="ir.ui.view">
+        <field name="name">wms.outbound.request.form</field>
+        <field name="model">wms.outbound.request</field>
+        <field name="arch" type="xml">
+            <form string="Outbound Request">
+                <header>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="draft,proposed,done"/>
+                    <!-- Les boutons d'opération sont réservés à l'exploitation : la
+                         finance ne lit les demandes qu'en lecture, chaque clic lui
+                         finissait en refus d'accès (recette client D.10, 06/11). -->
+                    <!-- En brouillon, seul ce qui peut agir s'affiche (relevé client
+                         du 29 octobre 2026) : l'import refuse une demande qui a
+                         des lignes ; proposer, générer et le rapport attendent une
+                         ligne. Les autres états gardent leurs boutons. -->
+                    <button name="action_open_import_wizard" type="object"
+                            string="Import Excel" class="btn-primary"
+                            groups="stock.group_stock_user"
+                            invisible="state != 'draft' or line_ids"/>
+                    <button name="action_download_import_sample" type="object"
+                            string="Sample File" icon="download"
+                            groups="stock.group_stock_user"
+                            invisible="state != 'draft' or line_ids"/>
+                    <!-- Une commande sans fichier : la ligne se saisit à la main,
+                         qualifiée par la règle de l'import. -->
+                    <button name="%(wms_outbound_line_add_action)d" type="action"
+                            string="Add a Line" icon="add"
+                            groups="wms_outbound_request.group_outbound_line_entry"
+                            context="{'default_request_id': id}"
+                            invisible="state != 'draft'"/>
+                    <button name="action_propose_pallets" type="object"
+                            string="Propose pallets"
+                            groups="stock.group_stock_user"
+                            invisible="state not in ('draft', 'proposed') or (state == 'draft' and not line_ids)"/>
+                    <!-- Un seul bouton principal par état : l'import en brouillon,
+                         la génération une fois les palettes proposées. -->
+                    <button name="action_generate_picking_and_open" type="object"
+                            string="Generate delivery"
+                            groups="stock.group_stock_user"
+                            invisible="state != 'draft' or not line_ids"/>
+                    <button name="action_generate_picking_and_open" type="object"
+                            string="Generate delivery"
+                            class="btn-primary"
+                            groups="stock.group_stock_user"
+                            invisible="state != 'proposed'"/>
+                    <button name="action_open_import_report" type="object"
+                            string="Import report"
+                            invisible="state == 'draft' and not line_ids"/>
+                    <!-- Le client rappelle après la génération du bon : motif,
+                         anciennes et nouvelles valeurs, puis approbation. Caché
+                         une fois le bon clos, comme le serveur le refuse. -->
+                    <button name="action_urgent_change" type="object"
+                            string="Urgent Change"
+                            groups="wms_outbound_request.group_outbound_line_entry"
+                            invisible="state != 'done' or not picking_id or picking_state in ('done', 'cancel')"/>
+                    <button name="action_cancel" type="object" string="Cancel"
+                            groups="stock.group_stock_user"
+                            confirm="Annuler cette demande de sortie ? Le client devra en émettre une nouvelle."
+                            invisible="state in ('done', 'cancel')"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Client">
+                            <field name="owner_id" readonly="state != 'draft' or line_ids"/>
+                            <field name="partner_id" readonly="state != 'draft'"/>
+                            <field name="requested_date" readonly="state != 'draft'"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Preparation">
+                            <field name="company_id" invisible="1"/>
+                            <field name="is_3pl_company" invisible="1"/>
+                            <!-- Une société à un seul entrepôt n'a rien à choisir :
+                                 le champ s'y remplit seul, et Odoo n'active le
+                                 groupe qu'au second entrepôt. Gelé une fois choisi
+                                 si la demande a des lignes ou a quitté le
+                                 brouillon, comme le serveur le refuse ; une
+                                 demande antérieure sans entrepôt le reçoit une fois. -->
+                            <field name="warehouse_id"
+                                   groups="stock.group_stock_multi_warehouses"
+                                   readonly="state in ('done', 'cancel') or (warehouse_id and (line_ids or state != 'draft'))"/>
+                            <field name="wms_picking_strategy"
+                                   readonly="state not in ('draft', 'proposed')"/>
+                            <field name="strategy_pallet_id"
+                                   invisible="wms_picking_strategy != 'palette_precise'"
+                                   required="wms_picking_strategy == 'palette_precise'"
+                                   readonly="state not in ('draft', 'proposed')"/>
+                            <field name="picker_id" string="Stock Operator"
+                                   domain="[('all_group_ids', 'in', %(wms_security.group_cariste)d), ('company_ids', 'in', company_id), ('share', '=', False)]"
+                                   invisible="not is_3pl_company"
+                                   readonly="state in ('done', 'cancel')"
+                                   options="{'no_create': True}"/>
+                            <field name="picking_id" readonly="1"/>
+                            <field name="proposed_location_ids"
+                                   widget="many2many_tags" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Source document">
+                        <field name="filename" readonly="1" invisible="not raw_file"/>
+                        <field name="raw_file" filename="filename" readonly="1"
+                               invisible="not raw_file"/>
+                        <field name="import_datetime" readonly="1"/>
+                        <field name="user_id" readonly="1"/>
+                    </group>
+                    <notebook>
+                        <page string="Lines" name="lines">
+                            <field name="line_ids" readonly="1">
+                                <list create="0" delete="0" edit="0"
+                                      decoration-danger="state == 'rejected'"
+                                      decoration-warning="is_partial">
+                                    <field name="sequence" string="#"/>
+                                    <field name="state" widget="badge"/>
+                                    <field name="client_ref"/>
+                                    <field name="product_ref" optional="hide"/>
+                                    <field name="product_id"/>
+                                    <field name="lot_name" optional="show"/>
+                                    <field name="unit_label" optional="hide"/>
+                                    <field name="quantity_requested" optional="hide" sum="Demandé"/>
+                                    <field name="quantity_available" optional="hide" sum="Disponible"/>
+                                    <field name="quantity" sum="Quantité"/>
+                                    <field name="is_partial" string="Part."/>
+                                    <field name="pallet_id" optional="show"/>
+                                    <field name="proposed_pallet_ids"
+                                           widget="many2many_tags"/>
+                                    <field name="proposed_location_ids"
+                                           widget="many2many_tags" optional="hide"/>
+                                    <field name="rejection_reason"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Urgent Changes" name="urgent_changes"
+                              invisible="not urgent_change_ids">
+                            <field name="urgent_change_ids" readonly="1">
+                                <list create="0" delete="0">
+                                    <field name="request_datetime"/>
+                                    <field name="requester_id"/>
+                                    <field name="reason"/>
+                                    <field name="state" widget="badge"/>
+                                    <field name="approver_id"/>
+                                    <field name="decision_datetime"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Import report" name="report">
+                            <group>
+                                <group>
+                                    <field name="read_row_count"/>
+                                    <field name="blank_row_count"/>
+                                    <field name="accepted_count"/>
+                                    <field name="partial_count"/>
+                                    <field name="rejected_count"/>
+                                </group>
+                                <group>
+                                    <field name="missing_data_count"/>
+                                    <field name="duplicate_count"/>
+                                    <field name="unknown_product_count"/>
+                                    <field name="unavailable_count"/>
+                                    <field name="owner_mismatch_count"/>
+                                    <field name="invalid_unit_count"/>
+                                </group>
+                            </group>
+                            <field name="import_report" readonly="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="wms_outbound_request_view_search" model="ir.ui.view">
+        <field name="name">wms.outbound.request.search</field>
+        <field name="model">wms.outbound.request</field>
+        <field name="arch" type="xml">
+            <search string="Outbound Requests">
+                <field name="name"/>
+                <field name="owner_id"/>
+                <field name="picking_id"/>
+                <filter string="Draft" name="draft" domain="[('state', '=', 'draft')]"/>
+                <filter string="Proposed" name="proposed"
+                        domain="[('state', '=', 'proposed')]"/>
+                <filter string="Picking generated" name="done"
+                        domain="[('state', '=', 'done')]"/>
+                <filter string="With rejections" name="rejections"
+                        domain="[('rejected_count', '>', 0)]"/>
+                <separator/>
+                <filter string="Requested Date" name="filter_requested_date"
+                        date="requested_date"/>
+                <group>
+                    <filter string="Client" name="group_owner" domain="[]"
+                            context="{'group_by': 'owner_id'}"/>
+                    <filter string="Status" name="group_state" domain="[]"
+                            context="{'group_by': 'state'}"/>
+                    <filter string="Month" name="group_month" domain="[]"
+                            context="{'group_by': 'requested_date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- Analyse : des lignes de demande comptées, additives d'une demande à
+         l'autre. L'axe est la date demandée : une demande saisie à la main n'a
+         pas de date d'import. -->
+    <record id="wms_outbound_request_view_pivot" model="ir.ui.view">
+        <field name="name">wms.outbound.request.pivot</field>
+        <field name="model">wms.outbound.request</field>
+        <field name="arch" type="xml">
+            <pivot string="Outbound Requests Analysis" sample="1">
+                <field name="owner_id" type="row"/>
+                <field name="requested_date" interval="month" type="col"/>
+                <field name="accepted_count" type="measure"/>
+                <field name="rejected_count" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="wms_outbound_request_view_graph" model="ir.ui.view">
+        <field name="name">wms.outbound.request.graph</field>
+        <field name="model">wms.outbound.request</field>
+        <field name="arch" type="xml">
+            <graph string="Outbound Requests Analysis" type="bar" sample="1">
+                <field name="requested_date" interval="month"/>
+                <field name="accepted_count" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="wms_outbound_request_line_view_list" model="ir.ui.view">
+        <field name="name">wms.outbound.request.line.list</field>
+        <field name="model">wms.outbound.request.line</field>
+        <field name="arch" type="xml">
+            <list string="Outbound Request Lines" create="0" delete="0" edit="0"
+                  decoration-danger="state == 'rejected'"
+                  decoration-warning="is_partial">
+                <field name="request_id"/>
+                <field name="sequence" string="#"/>
+                <field name="state" widget="badge"/>
+                <field name="owner_id"/>
+                <field name="client_ref" optional="show"/>
+                <field name="product_ref" optional="show"/>
+                <field name="product_id"/>
+                <field name="lot_name" optional="show"/>
+                <field name="quantity_requested" sum="Demandé"/>
+                <field name="quantity_available" optional="show" sum="Disponible"/>
+                <field name="quantity" sum="Quantité"/>
+                <field name="is_partial" optional="show"/>
+                <field name="rejection_reason"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="wms_outbound_request_line_view_form" model="ir.ui.view">
+        <field name="name">wms.outbound.request.line.form</field>
+        <field name="model">wms.outbound.request.line</field>
+        <field name="arch" type="xml">
+            <form string="Outbound Request Line" create="0" edit="0">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="request_id"/>
+                            <field name="owner_id"/>
+                            <field name="state"/>
+                            <field name="rejection_reason"/>
+                        </group>
+                        <group>
+                            <field name="product_ref"/>
+                            <field name="product_id"/>
+                            <field name="lot_name"/>
+                            <field name="unit_label"/>
+                            <field name="quantity_requested"/>
+                            <field name="quantity_available"/>
+                            <field name="quantity"/>
+                            <field name="is_partial"/>
+                            <field name="move_id"/>
+                        </group>
+                    </group>
+                    <group string="Proposed preparation">
+                        <field name="pallet_id"/>
+                        <field name="proposed_pallet_ids" widget="many2many_tags"/>
+                        <field name="proposed_location_ids" widget="many2many_tags"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="wms_outbound_request_action" model="ir.actions.act_window">
+        <field name="name">Outbound Requests</field>
+        <field name="res_model">wms.outbound.request</field>
+        <field name="view_mode">list,form,pivot,graph</field>
+        <field name="search_view_id" ref="wms_outbound_request_view_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucune demande de sortie.
+            </p>
+            <p>
+                Les demandes arrivent du client, par import Excel ou par le portail, et donnent lieu à un bon de sortie.
+            </p>
+        </field>
+    </record>
+
+    <menuitem id="wms_outbound_request_menu"
+              name="Outbound Requests"
+              parent="wms_security.menu_wms_ops_shipping"
+              action="wms_outbound_request_action"
+              sequence="10"/>
+
+
+    <menuitem id="menu_wms_finance_outbound_request"
+              name="Demandes de sortie"
+              parent="wms_security.menu_wms_finance_logistics"
+              action="wms_outbound_request_action"
+              sequence="40"/>
+</odoo>

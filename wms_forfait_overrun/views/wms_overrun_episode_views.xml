@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- List view -->
+    <record id="view_wms_overrun_episode_list" model="ir.ui.view">
+        <field name="name">wms.overrun.episode.list</field>
+        <field name="model">wms.overrun.episode</field>
+        <field name="arch" type="xml">
+            <list string="Épisodes de dépassement forfaitaire"
+                  default_order="start_datetime desc"
+                  decoration-success="state == 'billable'"
+                  decoration-warning="state == 'watched'"
+                  decoration-muted="state == 'tolerated'">
+                <field name="owner_id"/>
+                <field name="contract_id" optional="hide"/>
+                <field name="start_datetime"/>
+                <field name="end_datetime"/>
+                <field name="duration_hours" sum="Durée totale" optional="hide"/>
+                <field name="peak_overrun"/>
+                <!-- Ni le soutenu ni la valeur du surplus ne s'additionnent
+                     d'un épisode à l'autre : le mois en facture le plus fort
+                     (INV-039). Pas de total de liste ; les regroupements
+                     montrent le maximum. -->
+                <field name="sustained_overrun" optional="hide"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'billable'"
+                       decoration-warning="state == 'watched'"
+                       decoration-muted="state == 'tolerated'"/>
+                <field name="billed"/>
+                <field name="surplus_declared_value"/>
+                <field name="invoice_line_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Form view -->
+    <record id="view_wms_overrun_episode_form" model="ir.ui.view">
+        <field name="name">wms.overrun.episode.form</field>
+        <field name="model">wms.overrun.episode</field>
+        <field name="arch" type="xml">
+            <form string="Épisode de dépassement forfaitaire">
+                <sheet>
+                    <widget name="web_ribbon" title="Facturé" bg_color="text-bg-success"
+                            invisible="not billed"/>
+                    <div class="oe_title">
+                        <h1>
+                            <field name="owner_id" readonly="1"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group string="Période">
+                            <field name="contract_id" readonly="1"/>
+                            <field name="start_datetime" readonly="1"/>
+                            <field name="end_datetime" readonly="1"/>
+                            <field name="duration_hours" readonly="1"/>
+                            <field name="state" readonly="1" widget="badge"
+                                   decoration-success="state == 'billable'"
+                                   decoration-warning="state == 'watched'"
+                                   decoration-muted="state == 'tolerated'"/>
+                        </group>
+                        <group string="Volume">
+                            <field name="peak_overrun" readonly="1"/>
+                            <field name="sustained_overrun" readonly="1"/>
+                            <field name="billed" readonly="1"/>
+                            <field name="invoice_line_id" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Surplus — traçabilité et valeur">
+                        <field name="currency_id" invisible="1"/>
+                        <field name="surplus_avg_declared_value" readonly="1"/>
+                        <field name="surplus_declared_value" readonly="1"/>
+                        <field name="surplus_pallet_ids" readonly="1"
+                               widget="many2many_tags"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <!-- Search view -->
+    <record id="view_wms_overrun_episode_search" model="ir.ui.view">
+        <field name="name">wms.overrun.episode.search</field>
+        <field name="model">wms.overrun.episode</field>
+        <field name="arch" type="xml">
+            <search string="Épisodes de dépassement forfaitaire">
+                <field name="owner_id"/>
+                <field name="contract_id"/>
+                <field name="start_datetime"/>
+                <filter name="billable" string="Facturable"
+                        domain="[('state', '=', 'billable')]"/>
+                <filter name="watched" string="Surveillé"
+                        domain="[('state', '=', 'watched')]"/>
+                <filter name="tolerated" string="Toléré"
+                        domain="[('state', '=', 'tolerated')]"/>
+                <separator/>
+                <filter name="billed" string="Facturé"
+                        domain="[('billed', '=', True)]"/>
+                <filter name="not_billed" string="Non facturé"
+                        domain="[('billed', '=', False)]"/>
+                <separator/>
+                <filter name="filter_start_datetime" string="Start Date" date="start_datetime"/>
+                <group>
+                    <filter name="group_owner" string="Client" domain="[]"
+                            context="{'group_by': 'owner_id'}"/>
+                    <filter name="group_state" string="Statut" domain="[]"
+                            context="{'group_by': 'state'}"/>
+                    <filter name="group_month" string="Month" domain="[]"
+                            context="{'group_by': 'start_datetime:month'}"/>
+                </group>
+                <searchpanel>
+                    <field name="owner_id" icon="person" enable_counters="1"/>
+                </searchpanel>
+            </search>
+        </field>
+    </record>
+
+    <!-- Pivot : la devise ouvre les colonnes, car l'action range déjà les lignes
+         par client et ce regroupement remplace les lignes de la vue ; les
+         colonnes restent. Une cellule ne mêle donc jamais deux devises.
+         Pics, soutenus et valeurs portent leur propre agrégat (max ou moyenne) :
+         aucun ne s'additionne. -->
+    <record id="view_wms_overrun_episode_pivot" model="ir.ui.view">
+        <field name="name">wms.overrun.episode.pivot</field>
+        <field name="model">wms.overrun.episode</field>
+        <field name="arch" type="xml">
+            <pivot string="Overrun Episodes Analysis" sample="1">
+                <field name="owner_id" type="row"/>
+                <field name="currency_id" type="col"/>
+                <field name="start_datetime" interval="month" type="col"/>
+                <field name="peak_overrun" type="measure"/>
+                <field name="sustained_overrun" type="measure"/>
+                <field name="surplus_declared_value" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <!-- Graphique en palettes seulement : ses barres ne se rangent pas par
+         devise, les valeurs monétaires n'y sont pas offertes. Non empilé : un
+         pic ne s'ajoute pas au pic d'un autre client (stacked vaut vrai par
+         défaut). -->
+    <record id="view_wms_overrun_episode_graph" model="ir.ui.view">
+        <field name="name">wms.overrun.episode.graph</field>
+        <field name="model">wms.overrun.episode</field>
+        <field name="arch" type="xml">
+            <graph string="Overrun Episodes Analysis" type="bar" stacked="0" sample="1">
+                <field name="start_datetime" interval="month"/>
+                <field name="peak_overrun" type="measure"/>
+                <field name="surplus_avg_declared_value" invisible="1"/>
+                <field name="surplus_declared_value" invisible="1"/>
+            </graph>
+        </field>
+    </record>
+
+    <!-- Action -->
+    <record id="action_wms_overrun_episode" model="ir.actions.act_window">
+        <field name="name">Épisodes de dépassement forfaitaire</field>
+        <field name="res_model">wms.overrun.episode</field>
+        <field name="view_mode">list,form,pivot,graph</field>
+        <field name="search_view_id" ref="view_wms_overrun_episode_search"/>
+        <field name="context">{'search_default_group_owner': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucun épisode de dépassement pour l'instant.
+            </p>
+            <p>
+                Un épisode démarre au premier relevé d'Occupation en
+                dépassement du seuil forfaitaire et se ferme au premier
+                retour sous le seuil. Il n'est facturable — pour son
+                volume soutenu, jamais son pic — qu'à partir de 48 h de
+                dépassement continu.
+            </p>
+        </field>
+    </record>
+
+    <menuitem
+        id="menu_wms_overrun_episode"
+        name="Épisodes de dépassement"
+        parent="wms_3pl_billing.menu_wms_billing_activity"
+        action="action_wms_overrun_episode"
+        sequence="30"/>
+
+</odoo>

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!-- Filtre stock propre / stock client (Impact Checklist de
+         TASK-063 : "vue de contrôle des quants sans owner, filtre stock
+         propre / stock client"). -->
+    <record id="search_view_quant_owner_filters" model="ir.ui.view">
+        <field name="name">stock.quant.search.wms.owner.filters</field>
+        <field name="model">stock.quant</field>
+        <field name="inherit_id" ref="stock.quant_search_view"/>
+        <field name="arch" type="xml">
+            <filter name="my_count" position="after">
+                <separator/>
+                <filter
+                    string="Stock propre"
+                    name="wms_own_stock"
+                    domain="[('owner_id', '=', False)]"
+                />
+                <filter
+                    string="Stock client"
+                    name="wms_client_stock"
+                    domain="[('owner_id', '!=', False)]"
+                />
+            </filter>
+        </field>
+    </record>
+
+    <!-- Rapport de contrôle (INV-077) : action serveur, car la liste des
+         chambres client est déterminée dynamiquement (aucun champ, aucune
+         configuration — voir models/stock_quant.py). -->
+    <record id="action_owner_zone_gaps_report" model="ir.actions.server">
+        <field name="name">Contrôle : stock client sans propriétaire</field>
+        <field name="model_id" ref="stock.model_stock_quant"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_open_client_zone_owner_gaps()</field>
+    </record>
+
+    <menuitem
+        id="menu_owner_zone_gaps_report"
+        name="Stock client sans propriétaire"
+        parent="wms_security.menu_wms_ops_storage"
+        action="action_owner_zone_gaps_report"
+        sequence="25"
+    />
+</odoo>

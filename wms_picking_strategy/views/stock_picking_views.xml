@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="view_picking_form_wms_picking_strategy" model="ir.ui.view">
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='owner_id']" position="after">
+                <field
+                    name="wms_picking_strategy"
+                    invisible="picking_type_code != 'outgoing'"
+                    readonly="state in ['cancel', 'done']"
+                />
+                <field
+                    name="wms_picking_strategy_pallet_id"
+                    invisible="picking_type_code != 'outgoing' or wms_picking_strategy != 'palette_precise'"
+                    readonly="state in ['cancel', 'done']"
+                    options="{'no_create': True}"
+                />
+                <field
+                    name="wms_native_topup"
+                    invisible="picking_type_code != 'outgoing' or not wms_native_topup"
+                />
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_picking_internal_search_wms_picking_strategy" model="ir.ui.view">
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_internal_search" />
+        <field name="arch" type="xml">
+            <field name="origin" position="after">
+                <field name="wms_picking_strategy" string="Stratégie de préparation" />
+            </field>
+            <filter name="backorder" position="after">
+                <filter
+                    name="wms_native_topup"
+                    string="Complément hors stratégie"
+                    domain="[('wms_native_topup', '=', True)]"
+                />
+            </filter>
+        </field>
+    </record>
+</odoo>

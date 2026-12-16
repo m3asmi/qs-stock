@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Réception guidée : la fiche dit ce qu'elle attend. Une réception entrante
+    ne se valide qu'après une fiche de contrôle physique ; sans ce guidage,
+    « Valider » était refusé et « Marquer comme à faire » ne menait à rien sur
+    une réception encore vide (ses mouvements naissent du contrôle).
+-->
+<odoo>
+    <record id="view_picking_form_wms_reception_guidance" model="ir.ui.view">
+        <field name="name">stock.picking.form.wms.reception.guidance</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_wms_register_arrival"
+                        type="object"
+                        string="Enregistrer l'arrivée"
+                        class="btn-primary"
+                        invisible="wms_reception_next_step != 'control'"/>
+                <button name="action_wms_control_reception"
+                        type="object"
+                        string="Ouvrir la fiche de contrôle"
+                        class="btn-primary"
+                        invisible="wms_reception_next_step not in ('make_ready', 'finish_control', 'await_approval', 'validate')"/>
+                <!-- Les étiquettes des palettes annoncées ou contrôlées. -->
+                <button name="action_wms_print_pallet_labels"
+                        type="object"
+                        string="Print Pallet Labels"
+                        icon="print"
+                        groups="stock.group_stock_user"
+                        invisible="picking_type_code != 'incoming' or not (wms_reception_listing_id or wms_reception_control_count)"/>
+            </xpath>
+            <!-- Étape métier : une réception entrante se lit Annoncée → À quai
+                 → À approuver → Reçue, pas Brouillon / Prêt / Fait. -->
+            <xpath expr="//header/field[@name='state'][1]" position="attributes">
+                <attribute name="invisible">True</attribute>
+            </xpath>
+            <xpath expr="//header/field[@name='state'][1]" position="after">
+                <field name="wms_reception_stage" widget="statusbar"
+                       invisible="picking_type_code != 'incoming' or wms_reception_stage == 'cancelled'"
+                       statusbar_visible="announced,at_dock,to_approve,received"/>
+                <field name="wms_reception_stage" widget="statusbar"
+                       invisible="picking_type_code != 'incoming' or wms_reception_stage != 'cancelled'"
+                       statusbar_visible="cancelled"/>
+            </xpath>
+            <!-- Refusé sans fiche de contrôle : on ne le propose pas. -->
+            <xpath expr="(//header/button[@name='button_validate'])[1]" position="attributes">
+                <attribute name="invisible" add="picking_type_code == 'incoming' and not wms_reception_control_count" separator=" or "/>
+            </xpath>
+            <xpath expr="(//header/button[@name='button_validate'])[2]" position="attributes">
+                <attribute name="invisible" add="picking_type_code == 'incoming' and not wms_reception_control_count" separator=" or "/>
+            </xpath>
+            <!-- Les mouvements d'une réception naissent du contrôle : sans
+                 mouvement, il n'y a rien à marquer comme à faire. -->
+            <xpath expr="//header/button[@name='action_confirm']" position="attributes">
+                <attribute name="invisible" add="picking_type_code == 'incoming' and not move_ids" separator=" or "/>
+            </xpath>
+            <div name="button_box" position="inside">
+                <button name="action_wms_open_reception_listing"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="description"
+                        string="Listing client"
+                        invisible="not wms_reception_listing_id"/>
+                <button name="action_wms_open_reception_controls"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="check_box"
+                        invisible="picking_type_code != 'incoming'">
+                    <field name="wms_reception_control_count" widget="statinfo" string="Fiches de contrôle"/>
+                </button>
+            </div>
+            <xpath expr="//sheet" position="before">
+                <field name="wms_reception_next_step" invisible="1"/>
+                <field name="wms_reception_listing_id" invisible="1"/>
+                <div class="alert alert-info mb-0" role="status"
+                     invisible="wms_reception_next_step != 'control'">
+                    <strong>Étape suivante :</strong> à l'arrivée du camion,
+                    cliquez sur « Enregistrer l'arrivée » et saisissez
+                    l'immatriculation.
+                    <span invisible="not wms_reception_listing_id">La fiche de
+                    contrôle s'ouvre déjà remplie des palettes annoncées par le
+                    listing : corrigez seulement ce qui diffère.</span>
+                    <!-- Arrivage non annoncé, saisi à la main : rien à reprendre. -->
+                    <span invisible="wms_reception_listing_id">Cette réception n'a
+                    pas de listing : la fiche de contrôle s'ouvre vide, ajoutez une
+                    ligne par palette reçue.</span>
+                </div>
+                <!-- À quai mais en brouillon : le scan ne s'ouvre qu'une fois la
+                     réception marquée à faire (recette client du 29 octobre 2026). -->
+                <div class="alert alert-warning mb-0" role="status"
+                     invisible="wms_reception_next_step != 'make_ready'">
+                    <strong>Next step:</strong> the reception is not open to scanning yet.
+                    <div invisible="not wms_reception_ready_blocker">
+                        <field name="wms_reception_ready_blocker"/>
+                    </div>
+                    Once it is complete, click "Mark as To Do" at the top of the reception: it opens to scanning.
+                </div>
+                <div class="alert alert-info mb-0" role="status"
+                     invisible="wms_reception_next_step != 'finish_control'">
+                    <strong>Étape suivante :</strong> terminez la fiche de
+                    contrôle, demandez la validation, puis validez la
+                    réception. Les lignes d'opérations naissent du contrôle à
+                    la validation.
+                </div>
+                <div class="alert alert-info mb-0" role="status"
+                     invisible="wms_reception_next_step != 'await_approval'">
+                    <strong>Étape suivante :</strong> la validation est
+                    demandée. L'utilisateur habilité clique sur le bouton vert
+                    « Approuver la réception » dans l'encart d'approbation. Ensuite, cliquez
+                    sur « Valider » en haut du bon pour recevoir les palettes.
+                </div>
+                <div class="alert alert-info mb-0" role="status"
+                     invisible="wms_reception_next_step != 'validate'">
+                    <strong>Étape suivante :</strong> la validation est
+                    approuvée : cliquez sur « Valider » pour recevoir les
+                    palettes contrôlées.
+                </div>
+            </xpath>
+        </field>
+    </record>
+</odoo>

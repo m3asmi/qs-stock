@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        TASK-075 — les cinq codes d'articles de la facturation 3PL, portés par des
+        product.product de service (jamais par une constante Python) : un
+        produit porte l'unité, le compte comptable et la traduction du
+        libellé, ce qu'une chaîne de caractères ne pourrait pas faire.
+
+        Ces produits sont le référentiel des cinq codes ; ils ne remplacent
+        pas les produits déjà configurés sur les contract.line existants
+        (dont product_id reste inchangé — voir _wms_invoice_line_command,
+        contract_contract.py) : changer ce produit changerait le compte de
+        revenu et les taxes de la ligne, donc son montant (FLOW-075).
+        wms_billing_code sur account.move.line (voir account_move.py) est
+        dérivé du qty_type du contrat d'origine, pas de ce produit.
+    -->
+    <record id="product_tmpl_wms_sto" model="product.template">
+        <field name="name">Entreposage (STO)</field>
+        <field name="default_code">STO</field>
+        <field name="type">service</field>
+        <field name="uom_id" ref="uom.product_uom_unit"/>
+        <field name="sale_ok" eval="True"/>
+        <field name="purchase_ok" eval="False"/>
+        <field name="description_sale">Entreposage — palette / mois</field>
+    </record>
+
+    <record id="product_tmpl_wms_sto_lw" model="product.template">
+        <field name="name">Entreposage — dernière semaine (STO-LW)</field>
+        <field name="default_code">STO-LW</field>
+        <field name="type">service</field>
+        <field name="uom_id" ref="uom.product_uom_unit"/>
+        <field name="sale_ok" eval="True"/>
+        <field name="purchase_ok" eval="False"/>
+        <field name="description_sale">Entreposage, entrée après le seuil de fin de mois</field>
+    </record>
+
+    <record id="product_tmpl_wms_hand" model="product.template">
+        <field name="name">Manutention (HAND)</field>
+        <field name="default_code">HAND</field>
+        <field name="type">service</field>
+        <field name="uom_id" ref="uom.product_uom_unit"/>
+        <field name="sale_ok" eval="True"/>
+        <field name="purchase_ok" eval="False"/>
+        <field name="description_sale">Manutention — palette, à réception</field>
+    </record>
+
+    <record id="product_tmpl_wms_risk" model="product.template">
+        <field name="name">Contribution à la couverture des risques (RISK)</field>
+        <field name="default_code">RISK</field>
+        <field name="type">service</field>
+        <field name="uom_id" ref="uom.product_uom_unit"/>
+        <field name="sale_ok" eval="True"/>
+        <field name="purchase_ok" eval="False"/>
+        <field name="description_sale">Couverture du risque — valeur déclarée, à la première entrée</field>
+    </record>
+
+    <record id="product_tmpl_wms_serv" model="product.template">
+        <field name="name">Services accessoires (SERV)</field>
+        <field name="default_code">SERV</field>
+        <field name="type">service</field>
+        <field name="uom_id" ref="uom.product_uom_unit"/>
+        <field name="sale_ok" eval="True"/>
+        <field name="purchase_ok" eval="False"/>
+        <field name="description_sale">Services accessoires — selon service, à la réalisation</field>
+    </record>
+
+    <!--
+        TASK-077 — sixième code, posé hors des cinq codes de base parce qu'il
+        vise autre chose : la couverture du risque portant sur le surplus d'un
+        dépassement. Un produit distinct de RISK, et non le même : les deux
+        postes cohabitent sur la même facture d'un client forfaitaire, l'un
+        en rubrique A et l'autre en rubrique B, et les confondre rendrait le
+        sous-total de chaque rubrique illisible.
+    -->
+    <record id="product_tmpl_wms_risk_ovr" model="product.template">
+        <field name="name">Couverture du risque sur dépassement (RISK-OVR)</field>
+        <field name="default_code">RISK-OVR</field>
+        <field name="type">service</field>
+        <field name="uom_id" ref="uom.product_uom_unit"/>
+        <field name="sale_ok" eval="True"/>
+        <field name="purchase_ok" eval="False"/>
+        <field name="description_sale">Couverture du risque sur le surplus d'un dépassement forfaitaire</field>
+    </record>
+</odoo>

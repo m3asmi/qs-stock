@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <!-- Le motif d'une sortie créée hors demande. Le champ
+         porte ses groupes : il n'apparaît qu'au coordinateur et au
+         responsable logistique. -->
+    <record id="view_picking_form_wms_direct_delivery" model="ir.ui.view">
+        <field name="name">stock.picking.form.wms.direct.delivery</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <field name="origin" position="after">
+                <field name="wms_outbound_request_id"
+                       invisible="picking_type_code != 'outgoing'"/>
+                <field name="return_id" invisible="1"/>
+                <field name="wms_direct_delivery_reason"
+                       invisible="picking_type_code != 'outgoing' or wms_outbound_request_id or return_id or backorder_id"
+                       readonly="state in ('done', 'cancel')"/>
+            </field>
+        </field>
+    </record>
+
+    <!-- Solde de stock du propriétaire : sous les opérations du bon, en
+         lecture seule, et seulement sur une sortie 3PL ouverte (le calcul
+         rend un tableau vide ailleurs). -->
+    <record id="view_picking_form_wms_stock_balance" model="ir.ui.view">
+        <field name="name">stock.picking.form.wms.stock.balance</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='operations']/field[@name='move_ids']" position="after">
+                <group string="Owner Stock Balance"
+                       name="wms_stock_balance"
+                       invisible="not wms_stock_balance_html"
+                       groups="stock.group_stock_user">
+                    <field name="wms_stock_last_lot" readonly="1"/>
+                    <field name="wms_stock_balance_html" readonly="1" nolabel="1" colspan="2"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="vpicktree_wms_stock_balance" model="ir.ui.view">
+        <field name="name">stock.picking.list.wms.stock.balance</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.vpicktree"/>
+        <field name="arch" type="xml">
+            <!-- Écart à la note MediExperts : pas de regroupement par chambre.
+                 Les champs du solde sont calculés, non stockés, donc non
+                 groupables ; stock.picking n'a pas de champ chambre (seul
+                 stock.location.wms_chamber_id, dans wms_warehouse_plan, dont ce
+                 module ne dépend pas). Un champ lié ou stocké est une décision
+                 à part. -->
+            <field name="origin" position="after">
+                <field name="wms_stock_balance_html" column_invisible="True"
+                       groups="stock.group_stock_user"/>
+                <field name="wms_stock_balance_cartons" optional="show"
+                       groups="stock.group_stock_user"
+                       column_invisible="context.get('restricted_picking_type_code', 'outgoing') != 'outgoing'"
+                       invisible="not wms_stock_balance_html"
+                       decoration-danger="wms_stock_last_lot"/>
+                <field name="wms_stock_last_lot" optional="show"
+                       groups="stock.group_stock_user"
+                       column_invisible="context.get('restricted_picking_type_code', 'outgoing') != 'outgoing'"
+                       invisible="not wms_stock_balance_html"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_picking_search_wms_direct_delivery" model="ir.ui.view">
+        <field name="name">stock.picking.search.wms.direct.delivery</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_internal_search"/>
+        <field name="arch" type="xml">
+            <filter name="draft" position="before">
+                <filter name="wms_direct_delivery"
+                        string="Direct Deliveries"
+                        domain="[('wms_direct_delivery_reason', '!=', False)]"
+                        groups="wms_security.group_coordinateur_logistique,wms_security.group_responsable_logistique"/>
+                <separator/>
+            </filter>
+        </field>
+    </record>
+</odoo>

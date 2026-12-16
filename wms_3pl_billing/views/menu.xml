@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Facturation 3PL (sous Facturation)
+
+         Cinq sections suivent le cycle mensuel décrit dans le guide : on
+         paramètre les tarifs (Tarification), on saisit ce qui s'est passé
+         (Activité), on constate la base facturable (Base de facturation),
+         on facture (Facturation), on contrôle (Contrôle). Les modules
+         satellites — dépassement de forfait, audit — rangent leurs entrées
+         dans la section de leur étape. Les sections n'ont pas de groupe :
+         Odoo masque une section dont aucune entrée n'est visible. -->
+    <menuitem
+        id="menu_wms_billing_root"
+        name="3PL Billing"
+        parent="account.menu_finance"
+        sequence="100"
+        groups="wms_security.group_tariff_read"/>
+
+    <menuitem id="menu_wms_billing_tariffs" name="Tariffs"
+              parent="menu_wms_billing_root" sequence="10"/>
+    <menuitem id="menu_wms_billing_activity" name="Activity"
+              parent="menu_wms_billing_root" sequence="20"/>
+    <menuitem id="menu_wms_billing_basis" name="Billing Basis"
+              parent="menu_wms_billing_root" sequence="30"/>
+    <menuitem id="menu_wms_billing_invoicing" name="Invoicing"
+              parent="menu_wms_billing_root" sequence="40"/>
+    <menuitem id="menu_wms_billing_control" name="Control"
+              parent="menu_wms_billing_root" sequence="90"/>
+
+    <!-- Paramétrage -->
+    <menuitem
+        id="menu_wms_tariff_config"
+        name="Tariff Configurations"
+        parent="menu_wms_billing_tariffs"
+        action="action_wms_tariff_config"
+        sequence="10"
+        groups="wms_security.group_tariff_read"/>
+
+    <menuitem
+        id="menu_wms_service_catalog"
+        name="Accessory Services"
+        parent="menu_wms_billing_tariffs"
+        action="action_wms_service_catalog"
+        sequence="20"
+        groups="wms_security.group_tariff_read"/>
+
+    <!-- Activité (occupation et dépassements viennent de wms_forfait_overrun) -->
+    <menuitem
+        id="menu_wms_service_event"
+        name="Services Rendered"
+        parent="menu_wms_billing_activity"
+        action="action_wms_service_event"
+        sequence="10"
+        groups="wms_security.group_tariff_read"/>
+
+    <!-- Base de facturation -->
+    <menuitem
+        id="menu_wms_billing_snapshots"
+        name="Monthly Snapshots"
+        parent="menu_wms_billing_basis"
+        action="action_wms_billing_snapshot"
+        sequence="10"
+        groups="wms_3pl_billing.group_resp_admin"/>
+
+    <menuitem
+        id="menu_wms_billing_stock_basis"
+        name="Stock facturable"
+        parent="menu_wms_billing_basis"
+        action="action_wms_billing_stock_basis"
+        sequence="20"
+        groups="wms_3pl_billing.group_resp_admin"/>
+
+    <!-- Facturation -->
+    <menuitem
+        id="menu_wms_billing_invoice_lines"
+        name="Invoice Lines (A/B)"
+        parent="menu_wms_billing_invoicing"
+        action="action_wms_billing_invoice_lines"
+        sequence="10"
+        groups="wms_3pl_billing.group_resp_admin"/>
+
+    <menuitem
+        id="menu_wms_overrun_insurance_lines"
+        name="Overrun Risk Coverage"
+        parent="menu_wms_billing_invoicing"
+        action="action_wms_overrun_insurance_lines"
+        sequence="20"
+        groups="wms_3pl_billing.group_resp_admin"/>
+
+    <!-- La fin de mois lancée à la main : le DG, seul à pouvoir la lancer,
+         relance un mois sans attendre la tâche planifiée. -->
+    <record id="action_wms_billing_month_end_manual" model="ir.actions.server">
+        <field name="name">Run Month-end Billing</field>
+        <field name="model_id" ref="contract.model_contract_contract"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_wms_billing_month_end_manual()</field>
+        <field name="group_ids" eval="[(4, ref('group_dg'))]"/>
+    </record>
+
+    <menuitem
+        id="menu_wms_billing_month_end_manual"
+        name="Run Month-end Billing"
+        parent="menu_wms_billing_invoicing"
+        action="action_wms_billing_month_end_manual"
+        sequence="30"
+        groups="wms_3pl_billing.group_dg"/>
+</odoo>

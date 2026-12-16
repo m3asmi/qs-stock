@@ -1,0 +1,4 @@
+id,name,model_id,group_id/id,operation,domain
+access_wms_package_label_print_wizard_user,wms.package.label.print.wizard user,wms.package.label.print.wizard,stock.group_stock_user,crud,
+access_wms_label_template_user,wms.label.template user,wms.label.template,stock.group_stock_user,r,
+access_wms_label_template_manager,wms.label.template manager,wms.label.template,stock.group_stock_manager,crud,

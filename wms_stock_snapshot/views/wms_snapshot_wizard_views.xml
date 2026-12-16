@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_wms_snapshot_wizard_form" model="ir.ui.view">
+        <field name="name">wms.snapshot.wizard.form</field>
+        <field name="model">wms.snapshot.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Manual Stock Snapshot">
+                <group>
+                    <field name="date"/>
+                </group>
+                <footer>
+                    <button
+                        name="action_create_snapshot"
+                        string="Create Snapshot"
+                        type="object"
+                        class="btn-primary"
+                    />
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_wms_snapshot_wizard" model="ir.actions.act_window">
+        <field name="name">Create Manual Snapshot</field>
+        <field name="res_model">wms.snapshot.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- Le relevé manuel se crée depuis la liste des relevés. Réservé aux
+         responsables, comme l'était son menu sous Analyse. -->
+    <record id="view_wms_stock_snapshot_list_wizard_button" model="ir.ui.view">
+        <field name="name">wms.stock.snapshot.list.wizard.button</field>
+        <field name="model">wms.stock.snapshot</field>
+        <field name="inherit_id" ref="view_wms_stock_snapshot_list"/>
+        <field name="arch" type="xml">
+            <xpath expr="/list" position="inside">
+                <header>
+                    <button name="%(action_wms_snapshot_wizard)d"
+                            type="action"
+                            string="Create Manual Snapshot"
+                            display="always"
+                            groups="stock.group_stock_manager"/>
+                </header>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Historique complet de la dérogation sanitaire.
+    auditlog est déjà présent et installable dans le dépôt (dependency_freshness:
+    not_required) ; aucun code neuf n'est requis pour couvrir l'exigence
+    d'historique, seulement cette règle de données — même patron que
+    wms_picking_workflow/data/auditlog_rule_data.xml.
+    La règle est créée en 'draft' : elle s'active via Réglages > Technique >
+    Audit > Règles d'audit après installation, comme le reste du repo.
+-->
+<odoo noupdate="1">
+    <record id="auditlog_rule_wms_zone_derogation" model="auditlog.rule">
+        <field name="name">Audit dérogation sanitaire</field>
+        <field name="model_id" ref="model_wms_zone_derogation"/>
+        <field name="log_read" eval="False"/>
+        <field name="log_create" eval="True"/>
+        <field name="log_write" eval="True"/>
+        <field name="log_unlink" eval="True"/>
+        <field name="log_type">fast</field>
+        <field name="state">draft</field>
+    </record>
+</odoo>

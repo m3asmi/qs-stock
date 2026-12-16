@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html). -->
+<odoo>
+    <!-- Libération de quarantaine (décision du 15 octobre 2026) : un profil
+         qualité libère une palette en quarantaine ou la rend à son client sans
+         l'administration du stock. Le contrôle est fait par le serveur
+         (_wms_check_quarantine_manager) ; le transfert est ensuite créé et
+         validé en sudo.
+
+         Son propre privilège, comme les validations de wms_picking_workflow :
+         la fiche utilisateur d'Odoo 20 montre un privilège comme une ligne
+         que l'administrateur attribue seule. -->
+    <record id="privilege_quarantine_release" model="res.groups.privilege">
+        <field name="name">Quarantine release</field>
+        <field name="category_id" ref="base.module_category_supply_chain"/>
+        <field name="sequence">37</field>
+    </record>
+    <record id="group_quarantine_release" model="res.groups">
+        <field name="name">Quarantine release</field>
+        <field name="privilege_id" ref="privilege_quarantine_release"/>
+    </record>
+
+    <!-- Le responsable de stock libérait déjà : il garde le droit par
+         implication. Ajouté par (4, ...), sans réécrire les implications du
+         groupe d'Odoo. -->
+    <record id="stock.group_stock_manager" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('group_quarantine_release'))]"/>
+    </record>
+</odoo>

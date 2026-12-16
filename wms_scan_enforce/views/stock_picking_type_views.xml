@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html). -->
+<odoo>
+    <record id="view_picking_type_form_wms_scan" model="ir.ui.view">
+        <field name="name">stock.picking.type.form.wms.scan</field>
+        <field name="model">stock.picking.type</field>
+        <field name="inherit_id" ref="stock.view_picking_type_form"/>
+        <field name="arch" type="xml">
+            <!--
+                Place the scan-required toggle after `create_backorder` in the
+                main configuration group — close to other validation-related options.
+            -->
+            <xpath expr="//field[@name='create_backorder']" position="after">
+                <field name="wms_scan_required"/>
+                <field name="wms_swap_approval_required"
+                       invisible="code != 'outgoing' or not wms_scan_required"/>
+                <field name="wms_exit_control_required"
+                       invisible="code != 'outgoing' or not wms_scan_required"/>
+                <field name="wms_alternative_approval" groups="stock.group_stock_manager"
+                       invisible="code != 'outgoing' or not company_id"/>
+            </xpath>
+        </field>
+    </record>
+    <!-- Carte du type dans l'application Code-barres : un type au groupe guidé
+         ouvre la liste de ses opérations prêtes, son « Nouveau » est caché. -->
+    <record id="stock_picking_type_kanban_wms_scan" model="ir.ui.view">
+        <field name="name">stock.picking.type.kanban.wms.scan</field>
+        <field name="model">stock.picking.type</field>
+        <field name="inherit_id" ref="stock_barcodes.stock_picking_type_kanban"/>
+        <field name="arch" type="xml">
+            <field name="barcode_option_group_id" position="after">
+                <field name="wms_barcode_ready_list" invisible="1"/>
+                <field name="wms_has_resumable_deliveries" invisible="1"/>
+            </field>
+            <xpath expr="//button[@name='action_barcode_new_picking']/.." position="attributes">
+                <attribute name="invisible">wms_barcode_ready_list</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_barcode_scan']" position="before">
+                <button name="action_wms_resumable_deliveries" type="object"
+                        t-if="record.wms_has_resumable_deliveries.raw_value"
+                        string="My deliveries to resume"
+                        class="btn btn-primary ms-2"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html). -->
+<odoo>
+    <record id="wms_loading_discrepancy_view_list" model="ir.ui.view">
+        <field name="name">wms.loading.discrepancy.list</field>
+        <field name="model">wms.loading.discrepancy</field>
+        <field name="arch" type="xml">
+            <!-- open_form_view : en liste éditable, un clic ne fait que saisir ;
+                 le bouton de ligne ouvre la fiche et son fil (recette C.6, 06/11). -->
+            <list string="Écarts de chargement" editable="bottom" open_form_view="1" create="0"
+                  decoration-danger="state == 'open'"
+                  decoration-muted="state == 'resolved'">
+                <header>
+                    <button name="wms_scan_enforce.action_wms_loading_control_wizard"
+                            type="action" string="New" display="always"
+                            groups="stock.group_stock_user"/>
+                </header>
+                <field name="picking_id" readonly="1"/>
+                <field name="request_id" readonly="1" optional="show"/>
+                <field name="product_id" readonly="1" optional="show"/>
+                <field name="dimension" readonly="1"/>
+                <field name="requested_display" string="Demandé"/>
+                <field name="loaded_display" string="Chargé"/>
+                <!-- Seul champ saisissable : le motif, et seulement tant que
+                     l'écart est à traiter. -->
+                <field name="acceptance_reason" readonly="state != 'open'"/>
+                <field name="accepted_by_id" readonly="1" optional="show"/>
+                <field name="accepted_datetime" readonly="1" optional="hide"/>
+                <field name="state" widget="badge" readonly="1"/>
+                <button name="action_accept" type="object" icon="check"
+                        string="Accepter l'écart"
+                        groups="wms_scan_enforce.group_loading_discrepancy_accept"
+                        invisible="state != 'open'"/>
+                <button name="action_revoke_acceptance" type="object"
+                        icon="undo" string="Annuler l'acceptation"
+                        groups="wms_scan_enforce.group_loading_discrepancy_accept"
+                        invisible="state != 'accepted'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="wms_loading_discrepancy_view_form" model="ir.ui.view">
+        <field name="name">wms.loading.discrepancy.form</field>
+        <field name="model">wms.loading.discrepancy</field>
+        <field name="arch" type="xml">
+            <form string="Écart de chargement">
+                <header>
+                    <button name="action_accept" type="object" string="Accepter l'écart"
+                            class="btn-primary"
+                            groups="wms_scan_enforce.group_loading_discrepancy_accept"
+                            invisible="state != 'open'"/>
+                    <button name="action_revoke_acceptance" type="object"
+                            string="Annuler l'acceptation"
+                            groups="wms_scan_enforce.group_loading_discrepancy_accept"
+                            invisible="state != 'accepted'"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="open,accepted,resolved"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-warning" role="alert"
+                         invisible="state != 'open'">
+                        Un bon de livraison définitif ne peut pas être validé
+                        tant que l'anomalie n'est pas traitée. Corrigez le chargement,
+                        ou motivez l'acceptation : le bon de livraison portera
+                        les quantités chargées, et mentionnera cet écart.
+                    </div>
+                    <group>
+                        <group string="Écart constaté">
+                            <field name="dimension" readonly="1"/>
+                            <field name="requested_display" string="Demandé"/>
+                            <field name="loaded_display" string="Chargé"/>
+                            <field name="product_id" readonly="1"/>
+                        </group>
+                        <group string="Origine">
+                            <field name="picking_id" readonly="1"/>
+                            <field name="request_id" readonly="1"/>
+                            <field name="request_line_id" readonly="1"/>
+                            <field name="company_id" groups="base.group_multi_company"
+                                   readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Traitement de l'anomalie">
+                        <field name="acceptance_reason" readonly="state != 'open'"
+                               placeholder="Ce qui justifie le départ de la marchandise malgré l'écart."/>
+                        <field name="accepted_by_id" readonly="1"
+                               invisible="state != 'accepted'"/>
+                        <field name="accepted_datetime" readonly="1"
+                               invisible="state != 'accepted'"/>
+                        <field name="resolved_datetime" readonly="1"
+                               invisible="state != 'resolved'"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="wms_loading_discrepancy_view_search" model="ir.ui.view">
+        <field name="name">wms.loading.discrepancy.search</field>
+        <field name="model">wms.loading.discrepancy</field>
+        <field name="arch" type="xml">
+            <search string="Écarts de chargement">
+                <field name="picking_id"/>
+                <field name="request_id"/>
+                <field name="product_id"/>
+                <filter name="filter_open" string="À traiter"
+                        domain="[('state', '=', 'open')]"/>
+                <filter name="filter_accepted" string="Acceptés"
+                        domain="[('state', '=', 'accepted')]"/>
+                <!-- Odoo 19 : le group n'accepte aucun attribut, et un
+                     filtre de regroupement exige un domain explicite. -->
+                <separator/>
+                <filter name="filter_resolved" string="Résolus" domain="[('state', '=', 'resolved')]"/>
+                <separator/>
+                <filter name="filter_create_date" string="Date du constat" date="create_date"/>
+                <group>
+                    <filter name="group_dimension" string="Dimension"
+                            domain="[]" context="{'group_by': 'dimension'}"/>
+                    <filter name="group_picking" string="Bon de sortie"
+                            domain="[]" context="{'group_by': 'picking_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="wms_loading_discrepancy_action" model="ir.actions.act_window">
+        <field name="name">Contrôle au chargement</field>
+        <field name="res_model">wms.loading.discrepancy</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_filter_open': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Aucun écart de chargement.</p>
+            <p>
+                Les écarts naissent de la comparaison entre la demande de sortie
+                du client et le chargement réel ; ils ne se saisissent pas.
+            </p>
+        </field>
+    </record>
+
+    <menuitem id="menu_wms_loading_discrepancy"
+              name="Contrôle au chargement"
+              parent="wms_security.menu_wms_ops_shipping"
+              action="wms_loading_discrepancy_action"
+              sequence="20"/>
+
+    <menuitem id="menu_wms_finance_loading_discrepancy"
+              name="Écarts de chargement"
+              parent="wms_security.menu_wms_finance_logistics"
+              action="wms_loading_discrepancy_action"
+              sequence="45"/>
+</odoo>

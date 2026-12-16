@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Extend stock.picking form: add Valeur & Assurance tab for incoming pickings -->
+    <record id="view_picking_form_wms_valuation" model="ir.ui.view">
+        <field name="name">stock.picking.form.wms.valuation</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <!-- Les palettes de la réception, visibles d'un coup d'œil et non
+                 plus seulement dans l'onglet « Valeur & Assurance ». -->
+            <div name="button_box" position="inside">
+                <button name="action_view_wms_pallets"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="inventory_2"
+                        invisible="picking_type_code != 'incoming'">
+                    <field name="wms_pallet_count" widget="statinfo" string="Pallets"/>
+                </button>
+            </div>
+            <xpath expr="//page[@name='extra']" position="before">
+                <page string="Valeur &amp; Assurance"
+                      name="wms_valuation"
+                      invisible="picking_type_code != 'incoming'">
+                    <group>
+                        <group>
+                            <!-- TASK-055 : agrégat calculé des palettes dès
+                                 qu'au moins une est liée (INV-034) ;
+                                 reste saisissable sinon (réceptions non
+                                 palettisées / historiques). -->
+                            <field name="wms_currency_id" invisible="1"/>
+                            <field name="wms_valeur_declaree"
+                                   widget="monetary"
+                                   options="{'currency_field': 'wms_currency_id'}"
+                                   required="picking_type_code == 'incoming'"
+                                   readonly="wms_pallet_ids"/>
+                        </group>
+                        <group>
+                            <field name="wms_montant_assurance" readonly="1"
+                                   widget="monetary"
+                                   options="{'currency_field': 'wms_currency_id'}"/>
+                        </group>
+                    </group>
+                    <!-- Seuls des champs garantis par wms_pallet lui-même
+                         apparaissent ici : wms_reception_valuation ne
+                         dépend pas de wms_3pl_billing (valuation_mode,
+                         risk_coverage_amount n'existeraient pas sans lui). -->
+                    <field name="wms_pallet_ids" readonly="1"
+                           invisible="not wms_pallet_ids">
+                        <list>
+                            <field name="name"/>
+                            <field name="weight" sum="Poids total"/>
+                            <field name="currency_id" column_invisible="1"/>
+                            <field name="declared_value" sum="Valeur totale"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

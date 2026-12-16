@@ -1,0 +1,46 @@
+# French translation for wms_picking_strategy
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# Passe de traduction intégrale de la suite : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_picking_strategy 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+
+#. module: wms_picking_strategy
+#: model:ir.model.fields,field_description:wms_picking_strategy.field_stock_move__display_name
+#: model:ir.model.fields,field_description:wms_picking_strategy.field_stock_picking__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_picking_strategy
+#: model:ir.model,name:wms_picking_strategy.model_stock_move
+msgid "Stock Move"
+msgstr "Mouvement de stock"
+
+#. module: wms_picking_strategy
+#. odoo-python
+#: code:addons/wms_picking_strategy/models/stock_move.py:0
+msgid ""
+"The imposed pallet of a stock move is set when the move is created and "
+"cannot be changed (move(s): %s)."
+msgstr ""
+"La palette imposée d'un mouvement de stock est fixée à sa création et ne "
+"peut plus être changée (mouvement(s) : %s)."
+
+#. module: wms_picking_strategy
+#: model:ir.model,name:wms_picking_strategy.model_stock_picking
+msgid "Transfer"
+msgstr "Transfert"

@@ -1,0 +1,6 @@
+id,name,model_id,group_id/id,operation,domain
+access_wms_stock_snapshot_user,wms.stock.snapshot user,wms.stock.snapshot,stock.group_stock_user,r,
+access_wms_stock_snapshot_manager,wms.stock.snapshot manager,wms.stock.snapshot,stock.group_stock_manager,crud,
+wms_stock_snapshot_company_rule,Stock snapshot: multi-company isolation,wms.stock.snapshot,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_snapshot_wizard_user,wms.snapshot.wizard user,wms.snapshot.wizard,stock.group_stock_user,r,
+access_wms_snapshot_wizard_manager,wms.snapshot.wizard manager,wms.snapshot.wizard,stock.group_stock_manager,crud,

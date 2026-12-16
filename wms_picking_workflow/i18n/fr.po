@@ -1,0 +1,87 @@
+# French translation for wms_picking_workflow
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# Traduction de la phase 9 : libellés, écrans et messages. Les textes d'aide
+# (help=) restent à traduire, ils ne bloquent pas l'usage.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_picking_workflow 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-10 00:00+0000\n"
+"PO-Revision-Date: 2026-09-10 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#. module: wms_picking_workflow
+#. odoo-python
+#: code:addons/wms_picking_workflow/models/stock_picking.py:0
+msgid "Reviews must belong to this transfer."
+msgstr "Les approbations doivent appartenir à ce transfert."
+
+#. module: wms_picking_workflow
+#: model:res.groups,name:wms_picking_workflow.group_n3_resp_logistique
+#: model:res.groups.privilege,name:wms_picking_workflow.privilege_reception_final_validation
+#: model:tier.definition,name:wms_picking_workflow.tier_def_incoming_n3
+msgid "Reception final validation"
+msgstr "Validation finale de la réception"
+
+#. module: wms_picking_workflow
+#: model:res.groups,name:wms_picking_workflow.group_n2_chef_entrepot
+#: model:res.groups.privilege,name:wms_picking_workflow.privilege_reception_second_check
+#: model:tier.definition,name:wms_picking_workflow.tier_def_incoming_n2
+msgid "Reception validation"
+msgstr "Validation de la réception"
+
+#. module: wms_picking_workflow
+#: model:res.groups,name:wms_picking_workflow.group_reception_admin
+#: model:res.groups.privilege,name:wms_picking_workflow.privilege_reception_administration
+msgid "Reception administration"
+msgstr "Administration de la réception"
+
+#. module: wms_picking_workflow
+#. odoo-python
+#: code:addons/wms_picking_workflow/models/stock_picking.py:0
+msgid "The review does not belong to this picking."
+msgstr "La validation ne concerne pas ce bon."
+
+#. module: wms_picking_workflow
+#: model:res.groups,name:wms_picking_workflow.group_shipping_second_check
+#: model:res.groups.privilege,name:wms_picking_workflow.privilege_shipping_second_check
+#: model:tier.definition,name:wms_picking_workflow.tier_def_outgoing_n2
+msgid "Shipment validation"
+msgstr "Validation de l'expédition"
+
+#. module: wms_picking_workflow
+#. odoo-python
+#: code:addons/wms_picking_workflow/models/stock_picking.py:0
+msgid "Enter a reason before rejecting this validation."
+msgstr "Indiquez un motif avant de rejeter cette validation."
+
+#. module: wms_picking_workflow
+#. odoo-python
+#: code:addons/wms_picking_workflow/models/stock_picking.py:0
+msgid "Validation rejected"
+msgstr "Validation rejetée"
+
+#. module: wms_picking_workflow
+#. odoo-python
+#: code:addons/wms_picking_workflow/models/tier_review.py:0
+msgid "Reject this validation from its picking with a reason."
+msgstr "Rejetez cette validation depuis son bon en indiquant un motif."
+
+#. module: wms_picking_workflow
+#. odoo-python
+#: code:addons/wms_picking_workflow/models/stock_picking.py:0
+msgid "The user who created this reception cannot approve its validation. Ask another authorized approver."
+msgstr "La personne qui a créé cette réception ne peut pas approuver sa validation. Demandez à une autre personne habilitée de l'approuver."
+
+#. module: wms_picking_workflow
+#. odoo-python
+#: code:addons/wms_picking_workflow/models/stock_picking.py:0
+msgid "Final reception validation is locked on this transfer; its operation type must remain a 3PL reception."
+msgstr "La validation finale de cette réception est verrouillée ; son type d'opération doit rester une réception 3PL."

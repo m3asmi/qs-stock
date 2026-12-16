@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+Copyright (C) 2026 Qamar Soft
+License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
+-->
+<odoo>
+    <record id="view_wms_package_label_print_wizard_form" model="ir.ui.view">
+        <field name="name">wms.package.label.print.wizard.form</field>
+        <field name="model">wms.package.label.print.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Print pallet labels (ordered by depth)">
+                <div class="alert alert-warning" role="status"
+                     invisible="not has_unknown_depth">
+                    <field name="unknown_depth_count" class="oe_inline"/>
+                    package(s) have no known target depth and will print
+                    last, in their natural order.
+                </div>
+                <field name="package_ids" widget="many2many_tags"/>
+                <field name="has_unknown_depth" invisible="1"/>
+                <field name="unknown_depth_count" invisible="1"/>
+                <footer>
+                    <button name="action_print_labels" type="object"
+                            string="Print labels" class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_wms_package_label_print_wizard" model="ir.actions.act_window">
+        <field name="name">Print pallet labels (batch, ordered by depth)</field>
+        <field name="res_model">wms.package.label.print.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="binding_model_id" ref="stock.model_stock_package"/>
+        <field name="binding_view_types">list</field>
+        <field name="context">{'default_package_ids': active_ids}</field>
+    </record>
+</odoo>

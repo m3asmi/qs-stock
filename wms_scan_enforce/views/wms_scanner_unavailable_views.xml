@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html). -->
+<odoo>
+    <record id="wms_scanner_unavailable_wizard_form" model="ir.ui.view">
+        <field name="name">wms.scanner.unavailable.wizard.form</field>
+        <field name="model">wms.scanner.unavailable.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <div class="alert alert-info" role="status">
+                    Les lignes saisies à la main sur ce bon compteront comme
+                    scannées, palette et emplacement compris. Le motif, votre
+                    nom et l'heure sont écrits sur le bon ; la déclaration ne
+                    s'efface pas.
+                </div>
+                <group>
+                    <field name="picking_id"/>
+                    <field name="reason" placeholder="Pourquoi le scanner est-il indisponible ?"/>
+                </group>
+                <footer>
+                    <button name="action_declare" type="object"
+                            string="Declare" class="btn-primary"/>
+                    <button special="cancel" string="Cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_picking_form_wms_scanner_unavailable" model="ir.ui.view">
+        <field name="name">stock.picking.form.wms.scanner.unavailable</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <field name="wms_type_scan_required" invisible="1"/>
+                <button name="action_wms_scanner_unavailable" type="object"
+                        string="Scanner Unavailable"
+                        groups="stock.group_stock_user"
+                        invisible="not wms_type_scan_required or picking_type_code == 'outgoing' or state in ('done', 'cancel') or wms_scanner_unavailable_datetime"/>
+            </xpath>
+            <xpath expr="//sheet/notebook" position="before">
+                <div class="alert alert-warning" role="status"
+                     invisible="not wms_scanner_unavailable_datetime">
+                    <group>
+                        <field name="wms_scanner_unavailable_reason"/>
+                        <field name="wms_scanner_unavailable_user_id"/>
+                        <field name="wms_scanner_unavailable_datetime"/>
+                    </group>
+                </div>
+            </xpath>
+        </field>
+    </record>
+</odoo>

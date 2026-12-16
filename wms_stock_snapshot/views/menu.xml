@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Inventory → Reporting → Stock Snapshots -->
+    <menuitem
+        id="menu_wms_stock_snapshot"
+        name="Stock Snapshots"
+        parent="stock.menu_warehouse_report"
+        action="action_wms_stock_snapshot"
+        sequence="65"
+    />
+
+    <!-- Inventory → Reporting → Create Manual Snapshot -->
+
+</odoo>

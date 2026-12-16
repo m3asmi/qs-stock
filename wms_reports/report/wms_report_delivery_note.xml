@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <!-- Report action: Delivery Note (PDF) on stock.picking -->
+    <record id="action_report_wms_delivery_note" model="ir.actions.report">
+        <field name="name">Warehousing Delivery Note</field>
+        <field name="model">stock.picking</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">wms_reports.report_wms_delivery_note</field>
+        <field name="binding_model_id" ref="stock.model_stock_picking" />
+        <field name="binding_type">report</field>
+    </record>
+
+    <!-- QWeb template: Delivery Note with product photo and owner filter -->
+    <template id="report_wms_delivery_note">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <!-- doc_lang: partner lang if active, else pre-validated report_lang (never fr_FR) -->
+                <t t-set="doc_lang" t-value="o.partner_id.lang if (o.partner_id.lang and o.partner_id.lang in installed_lang_codes) else report_lang" />
+                <t t-set="doc_dir" t-value="'rtl' if doc_lang.startswith('ar') else 'ltr'" />
+                <!-- Tout le document dans la langue du client, comme les rapports
+                     natifs : le corps d'un t-call est rendu dans le contexte de
+                     l'appelant, si bien qu'un t-lang posé sur web.external_layout
+                     laissait dates et nombres dans la langue de l'imprimeur. -->
+                <t t-call="wms_reports.report_wms_delivery_note_document" t-lang="doc_lang" />
+            </t>
+        </t>
+    </template>
+
+    <template id="report_wms_delivery_note_document">
+        <t t-set="o" t-value="o.with_context(lang=doc_lang)" />
+                <t t-call="web.external_layout">
+                    <!-- Scoped RTL styles — applied only when dir=rtl -->
+                    <t t-if="doc_dir == 'rtl'">
+                        <style>
+                            .wms-rtl { direction: rtl; text-align: right; }
+                            .wms-rtl table { direction: rtl; }
+                            .wms-rtl th, .wms-rtl td { text-align: right; }
+                            .wms-rtl .text-end { text-align: left !important; }
+                        </style>
+                    </t>
+                    <div class="page" t-att-dir="doc_dir" t-attf-class="#{' wms-rtl' if doc_dir == 'rtl' else ''}">
+                        <!-- Header -->
+                        <div class="row mb-4">
+                            <div class="col-6">
+                                <h2>Bon de livraison</h2>
+                                <p>
+                                    <strong>Référence :</strong>
+                                    <span t-field="o.name" />
+                                </p>
+                                <p>
+                                    <strong>Date :</strong>
+                                    <!-- Un BL non validé est daté de sa date prévue,
+                                         comme le bordereau transporteur. -->
+                                    <span t-if="o.date_done" t-field="o.date_done" />
+                                    <span t-else="" t-field="o.scheduled_date" />
+                                </p>
+                                <p t-if="o.origin">
+                                    <strong>Origine :</strong>
+                                    <span t-field="o.origin" />
+                                </p>
+                            </div>
+                            <div class="col-6">
+                                <!-- BL is a per-owner document; show owner/client logo.
+                                     The 3PL company header comes from web.external_layout above.
+                                     Owner logo falls back to nothing when partner has no image (t-if guard). -->
+                                <!-- Le propriétaire de la marchandise, lu sur
+                                     move_line_ids.owner_id (le champ de consignation d'Odoo,
+                                     déjà utilisé par wms_report_stock_by_client). Repli sur
+                                     le contact du picking quand aucun propriétaire n'est
+                                     renseigné, pour ne rien retirer aux BL existants. -->
+                                <t t-set="wms_owners" t-value="o._wms_goods_owner()" />
+                                <t t-set="wms_client" t-value="wms_owners[:1] or o.partner_id" />
+                                <t t-if="wms_client and wms_client.image_128">
+                                    <img t-att-src="image_data_uri(wms_client.image_128)"
+                                         style="max-height:48px;margin-bottom:8px;"
+                                         alt="logo client" />
+                                </t>
+                                <p t-if="wms_client">
+                                    <strong>Client (Propriétaire) :</strong>
+                                    <br />
+                                    <span t-field="wms_client.name" />
+                                    <br />
+                                    <t t-if="wms_client.street">
+                                        <span t-field="wms_client.street" /><br />
+                                    </t>
+                                    <t t-if="wms_client.city">
+                                        <span t-field="wms_client.zip" />
+                                        <span t-field="wms_client.city" />
+                                    </t>
+                                    <!-- Un picking multi-propriétaires reste imprimable : on
+                                         le signale plutôt que de le refuser (le BL livre un
+                                         document, il n'ajoute aucun blocage). -->
+                                    <t t-if="len(wms_owners) &gt; 1">
+                                        <br />
+                                        <span class="text-danger">
+                                            Attention : ce transfert porte la marchandise de
+                                            <span t-out="len(wms_owners)" /> propriétaires.
+                                        </span>
+                                    </t>
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Le destinataire physique, imprimé seulement lorsqu'il
+                             diffère du propriétaire ci-dessus. La source est l'« adresse de
+                             destination » d'Odoo (stock.move.partner_id), avec repli sur le
+                             contact du picking — jamais le même enregistrement que le bloc
+                             propriétaire, sinon le BL répète une adresse sous deux libellés
+                             sans jamais en montrer une seconde. -->
+                        <t t-set="wms_ship_to" t-value="o._wms_delivery_address()" />
+                        <t t-if="wms_ship_to and wms_ship_to != wms_client">
+                            <div class="row mb-2">
+                                <div class="col-6 offset-6">
+                                    <p>
+                                        <strong>Adresse de livraison :</strong>
+                                        <br />
+                                        <span t-field="wms_ship_to.name" />
+                                        <br />
+                                        <t t-if="wms_ship_to.street">
+                                            <span t-field="wms_ship_to.street" /><br />
+                                        </t>
+                                        <t t-if="wms_ship_to.city">
+                                            <span t-field="wms_ship_to.zip" />
+                                            <span t-field="wms_ship_to.city" />
+                                        </t>
+                                    </p>
+                                </div>
+                            </div>
+                        </t>
+
+                        <!-- Champs documentaires du transport (INV-134 : figés après validation) -->
+                        <div class="row mb-4">
+                            <div class="col-6">
+                                <p>
+                                    <strong>Immatriculation véhicule :</strong>
+                                    <span t-field="o.wms_vehicle_plate" />
+                                </p>
+                                <p>
+                                    <strong>Chauffeur :</strong>
+                                    <span t-field="o.wms_driver_name" />
+                                </p>
+                            </div>
+                            <div class="col-6">
+                                <!-- Un champ Float ne distingue pas 0 °C d'une mesure
+                                     non saisie : la ligne reste masquée à 0. -->
+                                <p t-if="o.wms_temperature">
+                                    <strong>Température relevée :</strong>
+                                    <span t-field="o.wms_temperature" /> °C
+                                </p>
+                                <p>
+                                    <strong>Référence demande client :</strong>
+                                    <!-- Facultative (TASK-082) : champ vide tant que la
+                                         demande de sortie n'existe pas encore. -->
+                                    <span t-out="o._wms_client_request_reference() or ''" />
+                                </p>
+                            </div>
+                        </div>
+                        <p t-if="o.wms_free_text">
+                            <strong>Champ libre :</strong>
+                            <span t-field="o.wms_free_text" />
+                        </p>
+
+                        <!-- Move lines table with photo column -->
+                        <table class="table table-sm table-bordered mt-4">
+                            <thead>
+                                <tr>
+                                    <th style="width:60px">Photo</th>
+                                    <th>Référence interne</th>
+                                    <th>Produit</th>
+                                    <!--
+                                        O19 migration decision (TASK-017): stock.move.line.reserved_qty was
+                                        removed in Odoo 19. The demanded quantity is now read from the parent
+                                        move via ml.move_id.product_uom_qty, which remains available on O19.
+                                    -->
+                                    <th class="text-end">Qté demandée</th>
+                                    <th class="text-end">Qté faite</th>
+                                    <th>Unité</th>
+                                    <th>Lot / N° de série</th>
+                                    <th>DLC</th>
+                                    <th>Source location</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <!-- Aucun filtre par propriétaire ici, délibérément.
+                                     Ce gabarit comparait `ml.owner_id` (la consignation
+                                     native d'Odoo) au contact du picking. Deux erreurs en
+                                     une : ce dépôt ne renseigne jamais `move_line_ids.owner_id`
+                                     — la ségrégation client est portée par `wms.pallet.owner_id`
+                                     (cf. wms_picking_strategy) — et le contact du picking
+                                     n'est de toute façon pas le propriétaire.
+                                     Le filtre était donc inerte, et serait devenu nuisible
+                                     le jour où la consignation aurait été renseignée : il
+                                     aurait fait disparaître des lignes d'un document
+                                     opposable. Le picking est déjà l'unité d'expédition ;
+                                     ses lignes lui appartiennent toutes. Un transfert
+                                     multi-propriétaires est signalé en en-tête. -->
+                                <t t-set="wms_first_lines" t-value="o._wms_move_first_lines()" />
+                                <t t-foreach="o.move_line_ids" t-as="ml">
+                                    <t t-if="True">
+                                        <!-- DLC systématique — wms.pallet.lot est la seule
+                                             source (jamais stock.lot.expiration_date, cf. modèle). -->
+                                        <t t-set="wms_dlc" t-value="o._wms_lot_expiry(ml.lot_id, ml.package_id) if ml.lot_id else False" />
+                                        <tr>
+                                            <td class="text-center align-middle">
+                                                <t t-if="ml.product_id.image_128">
+                                                    <img
+                                                        t-att-src="'data:image/png;base64,' + ml.product_id.image_128.decode('utf-8') if isinstance(ml.product_id.image_128, bytes) else '/web/image/product.product/' + str(ml.product_id.id) + '/image_128'"
+                                                        style="max-height:48px;max-width:48px;"
+                                                        alt="photo"
+                                                    />
+                                                </t>
+                                                <t t-else="">
+                                                    <span class="text-muted" style="font-size:0.7em">—</span>
+                                                </t>
+                                            </td>
+                                            <td>
+                                                <span t-field="ml.product_id.default_code" />
+                                            </td>
+                                            <td>
+                                                <span t-field="ml.product_id.name" />
+                                            </td>
+                                            <td class="text-end">
+                                                <!-- O19: reserved_qty removed; demanded qty from parent move,
+                                                     printed once per move, on its first line -->
+                                                <span t-if="ml in wms_first_lines" t-field="ml.move_id.product_uom_qty" />
+                                            </td>
+                                            <td class="text-end">
+                                                <!-- O19: qty_done renamed to quantity -->
+                                                <span t-field="ml.quantity" />
+                                            </td>
+                                            <td>
+                                                <span t-field="ml.uom_id.name" />
+                                            </td>
+                                            <td>
+                                                <span t-if="ml.lot_id" t-field="ml.lot_id.name" />
+                                            </td>
+                                            <td>
+                                                <span t-if="wms_dlc" t-out="wms_dlc" t-options="{'widget': 'date'}" />
+                                            </td>
+                                            <td style="word-break:break-word;overflow-wrap:anywhere;">
+                                                <span t-out="ml.location_id.barcode or ml.location_id.name" />
+                                            </td>
+                                        </tr>
+                                    </t>
+                                </t>
+                                <t t-if="not o.move_line_ids">
+                                    <tr>
+                                        <td colspan="9" class="text-center text-muted">
+                                            Aucun mouvement de stock.
+                                        </td>
+                                    </tr>
+                                </t>
+                            </tbody>
+                        </table>
+
+                        <!-- INV-133 : double lecture palette et carton.
+                             wms.pallet est la seule source de l'unité logistique : ce
+                             gabarit ne fait que lire les cartons que CE picking a fait
+                             sortir de chaque palette (o._wms_pallet_lines()). -->
+                        <t t-set="wms_pallet_lines" t-value="o._wms_pallet_lines()" />
+                        <t t-if="wms_pallet_lines">
+                            <!-- Le compte est fait côté Python (o._wms_pallet_totals()),
+                                 jamais recalculé ici : un total agrégé dans le gabarit
+                                 pourrait diverger silencieusement du détail des lignes. -->
+                            <t t-set="wms_pallet_totals" t-value="o._wms_pallet_totals()" />
+                            <table class="table table-sm table-bordered mt-2">
+                                <thead>
+                                    <tr>
+                                        <th>Palette</th>
+                                        <th class="text-end">Cartons</th>
+                                        <th>État</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <t t-foreach="wms_pallet_lines" t-as="pline">
+                                        <tr>
+                                            <td t-out="pline['pallet'].display_name" />
+                                            <td class="text-end" t-out="pline['carton_qty']" t-options="{'widget': 'integer'}" />
+                                            <td>
+                                                <span t-if="pline['is_open']" class="badge text-bg-warning">Palette entamée</span>
+                                                <span t-else="" class="badge text-bg-secondary">Palette pleine</span>
+                                            </td>
+                                        </tr>
+                                    </t>
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <th colspan="3">
+                                            Total :
+                                            <span t-out="wms_pallet_totals[0]" t-options="{'widget': 'integer'}" /> palette(s) —
+                                            <span t-out="wms_pallet_totals[1]" t-options="{'widget': 'integer'}" /> carton(s)
+                                        </th>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </t>
+
+                        <!-- Signature block -->
+                        <div class="row mt-5">
+                            <div class="col-6">
+                                <p><strong>Signature Expéditeur :</strong></p>
+                                <div style="border-bottom:1px solid #000;height:40px;margin-top:10px;"> </div>
+                            </div>
+                            <div class="col-6">
+                                <p><strong>Signature Destinataire :</strong></p>
+                                <div style="border-bottom:1px solid #000;height:40px;margin-top:10px;"> </div>
+                            </div>
+                        </div>
+                    </div>
+                </t>
+    </template>
+</odoo>

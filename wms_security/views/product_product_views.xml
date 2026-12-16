@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Le responsable logistique voit les totaux comptables, pas les écritures :
+         le bouton qui ouvre les écritures n'est montré qu'à ceux qui peuvent les lire. -->
+    <record id="view_stock_product_tree2" model="ir.ui.view">
+        <field name="name">product.stock.list.2 (journal items for accounting readers)</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="stock_account_valuation_report.view_stock_product_tree2"/>
+        <field name="arch" type="xml">
+            <button name="action_view_amls" position="attributes">
+                <attribute name="groups">account.group_account_readonly,account.group_account_invoice</attribute>
+            </button>
+        </field>
+    </record>
+</odoo>

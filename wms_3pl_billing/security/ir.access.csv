@@ -1,0 +1,15 @@
+id,name,model_id,group_id/id,operation,domain
+access_wms_tariff_config_read,wms.tariff.config read,wms.tariff.config,wms_security.group_tariff_read,r,
+access_wms_tariff_config_propose,wms.tariff.config propose,wms.tariff.config,wms_security.group_tariff_propose,cru,
+access_wms_tariff_config_validate,wms.tariff.config validate,wms.tariff.config,wms_security.group_tariff_validate,crud,
+access_wms_service_catalog_read,wms.service.catalog read,wms.service.catalog,wms_security.group_tariff_read,r,
+access_wms_service_catalog_manage,wms.service.catalog manage,wms.service.catalog,wms_security.group_tariff_validate,crud,
+access_wms_service_event_read,wms.service.event read,wms.service.event,wms_security.group_tariff_read,r,
+access_wms_service_event_propose,wms.service.event propose,wms.service.event,wms_security.group_tariff_propose,cru,
+access_wms_service_event_manage,wms.service.event manage,wms.service.event,wms_security.group_tariff_validate,crud,
+access_wms_billing_stock_basis_read,wms.billing.stock.basis read,wms.billing.stock.basis,wms_security.group_tariff_read,r,
+access_wms_billing_stock_basis_stock,wms.billing.stock.basis stock,wms.billing.stock.basis,stock.group_stock_manager,r,
+access_wms_stock_snapshot_billing,wms.stock.snapshot billing read,wms.stock.snapshot,wms_3pl_billing.group_resp_admin,r,
+wms_service_event_company_rule,Service events: allowed companies,wms.service.event,,crud,"[('company_id', 'in', company_ids)]"
+wms_billing_stock_basis_company_rule,Billing stock basis: allowed companies,wms.billing.stock.basis,,crud,"[('company_id', 'in', company_ids)]"
+wms_tariff_config_company_rule,Tariffs: companies of their contract,wms.tariff.config,,crud,"[('contract_id.company_id', 'in', company_ids)]"

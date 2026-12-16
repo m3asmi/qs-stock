@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html). -->
+<odoo>
+    <!--
+        INV-131 — le BL porte le chargé, jamais le demandé ; un écart accepté
+        se traduit dans le document, il ne s'y masque pas.
+
+        Le gabarit du bon de livraison (TASK-084) affiche déjà la quantité faite : le
+        chargé y est. Ce qui lui manquait, c'est de dire qu'un écart a été
+        *accepté* — un document exact sur les quantités mais muet sur la
+        décision serait exact et pourtant trompeur, et c'est justement la
+        pièce que le client contestera. Le gabarit d'origine n'est pas
+        modifié : cette tâche n'en possède pas le périmètre (TASK-084), elle
+        s'y greffe.
+    -->
+    <template id="report_wms_delivery_note_discrepancy"
+              inherit_id="wms_reports.report_wms_delivery_note_document">
+        <xpath expr="//div[hasclass('row', 'mt-5')]" position="before">
+            <t t-set="wms_accepted_gaps"
+               t-value="o._wms_accepted_loading_discrepancies()"/>
+            <t t-if="wms_accepted_gaps">
+                <div class="mt-4">
+                    <h5>Écarts au chargement acceptés</h5>
+                    <table class="table table-sm table-bordered">
+                        <thead>
+                            <tr>
+                                <th>Dimension</th>
+                                <th>Demandé</th>
+                                <th>Chargé</th>
+                                <th>Accepté par</th>
+                                <th>Motif</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <t t-foreach="wms_accepted_gaps" t-as="wms_gap">
+                                <tr>
+                                    <td t-out="o._wms_discrepancy_dimension_label(wms_gap.dimension)"/>
+                                    <!-- Une DLC au format de la langue du document
+                                         (`o` y est lu) ; l'écart enregistré la garde en ISO. -->
+                                    <td t-out="o._wms_gap_display_value(wms_gap.dimension, wms_gap.requested_value)"/>
+                                    <td t-out="o._wms_gap_display_value(wms_gap.dimension, wms_gap.loaded_value)"/>
+                                    <td t-out="wms_gap.accepted_by_id.display_name"/>
+                                    <td t-out="wms_gap.acceptance_reason"/>
+                                </tr>
+                            </t>
+                        </tbody>
+                    </table>
+                </div>
+            </t>
+        </xpath>
+    </template>
+    <template id="report_wms_delivery_note_return_proof"
+              inherit_id="wms_reports.report_wms_delivery_note_document">
+        <xpath expr="//div[hasclass('row', 'mt-5')]" position="before">
+            <t t-set="wms_return_proofs"
+               t-value="o._wms_alternative_return_proofs()"/>
+            <t t-if="wms_return_proofs">
+                <div class="mt-4">
+                    <h5>Original pallet return</h5>
+                    <table class="table table-sm table-bordered">
+                        <thead>
+                            <tr>
+                                <th>Pallet</th>
+                                <th>Original position</th>
+                                <th>Physical status</th>
+                                <th>Recorded by</th>
+                                <th>Recorded on</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <t t-foreach="wms_return_proofs" t-as="wms_proof">
+                                <tr>
+                                    <td t-out="wms_proof['pallet']"/>
+                                    <td t-out="wms_proof['location']"/>
+                                    <td>
+                                        <t t-if="wms_proof['returned']">Returned</t>
+                                        <t t-else="">Never moved</t>
+                                    </td>
+                                    <td t-out="wms_proof['user']"/>
+                                    <td t-out="wms_proof['when']"/>
+                                </tr>
+                            </t>
+                        </tbody>
+                    </table>
+                </div>
+            </t>
+        </xpath>
+    </template>
+</odoo>

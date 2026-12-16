@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_wms_dashboard_pallet_situation" model="ir.actions.report">
+        <field name="name">Pallet / Lot Situation</field>
+        <field name="model">wms.dashboard.pallet.report.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">wms_dashboard.report_wms_dashboard_pallet_situation</field>
+    </record>
+
+    <record id="action_report_wms_dashboard_pallet_situation_xlsx" model="ir.actions.report">
+        <field name="name">Pallet / Lot Situation</field>
+        <field name="model">wms.dashboard.pallet.report.wizard</field>
+        <field name="report_type">xlsx</field>
+        <field name="report_name">wms_dashboard.report_wms_dashboard_pallet_situation</field>
+    </record>
+
+    <template id="report_wms_dashboard_pallet_situation">
+        <t t-call="web.html_container">
+            <t t-call="web.external_layout">
+                <div class="page">
+                    <h2>Situation Palettes / Lots</h2>
+                    <p><strong><t t-out="owner_title"/> :</strong> <span t-out="owner_label"/></p>
+                    <p><strong>Uniquement en stock :</strong> <span t-out="'oui' if only_in_stock else 'non'"/></p>
+                    <table class="table table-sm table-bordered mt-4">
+                        <thead>
+                            <tr>
+                                <th t-if="show_owner">Client</th>
+                                <th>Palette</th>
+                                <th>Lot</th>
+                                <th>Article</th>
+                                <th class="text-end">Cartons restants</th>
+                                <th>Entamée</th>
+                                <th>DLC</th>
+                                <th>Emplacement</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <t t-if="docs">
+                                <t t-foreach="docs" t-as="line">
+                                    <t t-set="pallet" t-value="line['pallet']"/>
+                                    <tr>
+                                        <td t-if="show_owner"><span t-out="pallet.owner_id.name or ''"/></td>
+                                        <td><span t-out="pallet.name"/></td>
+                                        <td><span t-out="line['lot'].name or ''"/></td>
+                                        <td><span t-out="pallet.product_id.display_name"/></td>
+                                        <td class="text-end"><span t-out="line['residual_carton_qty']" t-options="{'widget': 'integer'}"/></td>
+                                        <td><span t-out="'Oui' if pallet.is_open else 'Non'"/></td>
+                                        <td><span t-if="line['expiry_date']" t-out="line['expiry_date']" t-options="{'widget': 'date'}"/></td>
+                                        <td><span t-out="pallet.location_id.complete_name or ''"/></td>
+                                    </tr>
+                                </t>
+                            </t>
+                            <t t-else="">
+                                <tr>
+                                    <td colspan="7" class="text-center text-muted">
+                                        Aucune palette pour les critères choisis.
+                                    </td>
+                                </tr>
+                            </t>
+                        </tbody>
+                    </table>
+                </div>
+            </t>
+        </t>
+    </template>
+</odoo>

@@ -1,0 +1,22 @@
+id,name,model_id,group_id/id,operation,domain
+access_wms_outbound_request_user,wms.outbound.request user,wms.outbound.request,stock.group_stock_user,cru,
+access_wms_outbound_request_manager,wms.outbound.request manager,wms.outbound.request,stock.group_stock_manager,crud,
+access_wms_outbound_request_finance,wms.outbound.request finance read,wms.outbound.request,wms_security.group_finance,r,
+wms_outbound_request_company_rule,Outbound request multi-company isolation,wms.outbound.request,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_outbound_request_line_user,wms.outbound.request.line user,wms.outbound.request.line,stock.group_stock_user,cru,
+access_wms_outbound_request_line_manager,wms.outbound.request.line manager,wms.outbound.request.line,stock.group_stock_manager,crud,
+access_wms_outbound_request_line_finance,wms.outbound.request.line finance read,wms.outbound.request.line,wms_security.group_finance,r,
+wms_outbound_request_line_company_rule,Outbound request line multi-company isolation,wms.outbound.request.line,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_outbound_request_import_user,wms.outbound.request.import user,wms.outbound.request.import,stock.group_stock_user,cru,
+wms_outbound_request_import_company_rule,Outbound request import multi-company isolation,wms.outbound.request.import,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_outbound_line_add_line_entry,wms.outbound.line.add line entry,wms.outbound.line.add,wms_outbound_request.group_outbound_line_entry,cru,
+access_wms_outbound_change_user,wms.outbound.change user read,wms.outbound.change,stock.group_stock_user,r,
+access_wms_outbound_change_line_entry,wms.outbound.change requester,wms.outbound.change,wms_outbound_request.group_outbound_line_entry,cru,
+access_wms_outbound_change_approve,wms.outbound.change approver read,wms.outbound.change,wms_outbound_request.group_outbound_urgent_change_approve,r,
+access_wms_outbound_change_finance,wms.outbound.change finance read,wms.outbound.change,wms_security.group_finance,r,
+wms_outbound_change_company_rule,Outbound urgent change multi-company isolation,wms.outbound.change,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_outbound_change_line_user,wms.outbound.change.line user read,wms.outbound.change.line,stock.group_stock_user,r,
+access_wms_outbound_change_line_line_entry,wms.outbound.change.line requester,wms.outbound.change.line,wms_outbound_request.group_outbound_line_entry,crud,
+access_wms_outbound_change_line_approve,wms.outbound.change.line approver read,wms.outbound.change.line,wms_outbound_request.group_outbound_urgent_change_approve,r,
+access_wms_outbound_change_line_finance,wms.outbound.change.line finance read,wms.outbound.change.line,wms_security.group_finance,r,
+wms_outbound_change_line_company_rule,Outbound urgent change line multi-company isolation,wms.outbound.change.line,,crud,"[('company_id', 'in', company_ids)]"

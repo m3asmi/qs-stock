@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="view_wms_report_stock_wizard_form" model="ir.ui.view">
+        <field name="name">wms.report.stock.wizard.form</field>
+        <field name="model">wms.report.stock.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Stock par client">
+                <group>
+                    <field name="owner_ids" widget="many2many_tags" placeholder="Tous les clients" />
+                    <field name="date" />
+                </group>
+                <footer>
+                    <button
+                        name="action_print_pdf"
+                        string="Imprimer PDF"
+                        type="object"
+                        class="btn-primary"
+                    />
+                    <button
+                        name="action_print_xlsx"
+                        string="Exporter XLSX"
+                        type="object"
+                        class="btn-secondary"
+                    />
+                    <button string="Annuler" class="btn-secondary" special="cancel" />
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_wms_report_stock_wizard" model="ir.actions.act_window">
+        <field name="name">Stock par Client</field>
+        <field name="res_model">wms.report.stock.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

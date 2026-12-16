@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <!-- Bordereau transporteur, distinct du bon de livraison. -->
+    <record id="action_report_wms_carrier_note" model="ir.actions.report">
+        <field name="name">Bordereau transporteur</field>
+        <field name="model">stock.picking</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">wms_reports.report_wms_carrier_note</field>
+        <field name="binding_model_id" ref="stock.model_stock_picking" />
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_wms_carrier_note">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <t t-set="wms_weight" t-value="o._wms_shipment_weight()" />
+                    <t t-set="wms_totals" t-value="o._wms_pallet_totals()" />
+                    <t t-set="wms_recipient" t-value="o._wms_delivery_address()" />
+                    <div class="page">
+
+                        <div class="row mb-4">
+                            <div class="col-7">
+                                <h2>Bordereau transporteur</h2>
+                                <p>
+                                    <strong>Expédition :</strong>
+                                    <span t-field="o.name" />
+                                </p>
+                                <p>
+                                    <strong>Date :</strong>
+                                    <span t-if="o.date_done" t-field="o.date_done" />
+                                    <span t-else="" t-field="o.scheduled_date" />
+                                </p>
+                                <p t-if="o.origin">
+                                    <strong>Origine :</strong>
+                                    <span t-field="o.origin" />
+                                </p>
+                            </div>
+                            <div class="col-5">
+                                <strong>Destinataire</strong>
+                                <div t-if="wms_recipient">
+                                    <div t-field="wms_recipient.name" />
+                                    <div t-if="wms_recipient.street" t-field="wms_recipient.street" />
+                                    <div t-if="wms_recipient.street2" t-field="wms_recipient.street2" />
+                                    <div>
+                                        <span t-field="wms_recipient.zip" />
+                                        <span t-field="wms_recipient.city" />
+                                    </div>
+                                    <div t-if="wms_recipient.country_id" t-field="wms_recipient.country_id.name" />
+                                    <div t-if="wms_recipient.phone">
+                                        Tél. <span t-field="wms_recipient.phone" />
+                                    </div>
+                                </div>
+                                <div t-else="" class="text-muted">
+                                    Aucun destinataire renseigné sur cette expédition.
+                                </div>
+                            </div>
+                        </div>
+
+                        <table class="table table-sm mb-4">
+                            <tr>
+                                <th style="width: 30%;">Transporteur</th>
+                                <td>
+                                    <span t-if="o.wms_carrier_name" t-field="o.wms_carrier_name" />
+                                    <span t-else="" class="text-muted">non renseigné</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>Immatriculation véhicule</th>
+                                <td>
+                                    <span t-if="o.wms_vehicle_plate" t-field="o.wms_vehicle_plate" />
+                                    <span t-else="" class="text-muted">non renseignée</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>Chauffeur</th>
+                                <td>
+                                    <span t-if="o.wms_driver_name" t-field="o.wms_driver_name" />
+                                    <span t-else="" class="text-muted">non renseigné</span>
+                                </td>
+                            </tr>
+                            <tr t-if="o.wms_temperature">
+                                <th>Température relevée au chargement</th>
+                                <td><span t-field="o.wms_temperature" /> °C</td>
+                            </tr>
+                        </table>
+
+                        <h4>Charge emportée</h4>
+                        <table class="table table-sm mb-4">
+                            <tr>
+                                <th style="width: 30%;">Palettes</th>
+                                <td><span t-out="wms_totals[0]" t-options="{'widget': 'integer'}" /></td>
+                            </tr>
+                            <tr>
+                                <th>Cartons</th>
+                                <td><span t-out="wms_totals[1]" t-options="{'widget': 'integer'}" /></td>
+                            </tr>
+                            <!-- Un poids partiel annoncé comme total est un poids faux :
+                                 le bordereau que le transporteur signe ne le présente
+                                 comme un total que lorsqu'il en est un. -->
+                            <tr t-if="wms_weight['complete']">
+                                <th>Poids total</th>
+                                <td><span t-out="wms_weight['value']" t-options="{'widget': 'float', 'decimal_precision': 'Stock Weight'}" /> kg</td>
+                            </tr>
+                            <tr t-else="">
+                                <th>Poids</th>
+                                <td>
+                                    <span class="text-danger">Total indisponible — </span>
+                                    <t t-if="wms_weight['source'] == 'pallet'">
+                                        <span t-out="wms_weight['value']" t-options="{'widget': 'float', 'decimal_precision': 'Stock Weight'}" /> kg pesés sur
+                                        <span t-out="wms_weight['weighed']" t-options="{'widget': 'integer'}" /> palette(s) ;
+                                        <span t-out="wms_weight['missing']" t-options="{'widget': 'integer'}" /> palette(s) sans poids déclaré.
+                                        Le tonnage réel est supérieur.
+                                    </t>
+                                    <t t-else="">aucun poids renseigné sur cette expédition.</t>
+                                </td>
+                            </tr>
+                        </table>
+
+                        <p t-if="o.wms_free_text">
+                            <strong>Observations :</strong>
+                            <span t-field="o.wms_free_text" />
+                        </p>
+
+                        <div class="row mt-5">
+                            <div class="col-6">
+                                <p><strong>Pour <t t-out="o.company_id.name"/></strong></p>
+                                <p class="text-muted">Nom, date et signature</p>
+                                <div style="border-bottom: 1px solid #000; height: 48px;" />
+                            </div>
+                            <div class="col-6">
+                                <p><strong>Pour le transporteur</strong></p>
+                                <p class="text-muted">Nom, date et signature</p>
+                                <div style="border-bottom: 1px solid #000; height: 48px;" />
+                            </div>
+                        </div>
+
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+</odoo>

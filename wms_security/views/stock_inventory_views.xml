@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Le magasinier compte, un responsable termine : le bouton « Set to Done »
+         n'est montré qu'aux responsables de stock.
+         La règle elle-même est dans stock.inventory.action_state_to_done. -->
+    <record id="view_inventory_group_form" model="ir.ui.view">
+        <field name="name">stock.inventory.form (finish by a stock manager)</field>
+        <field name="model">stock.inventory</field>
+        <field name="inherit_id" ref="stock_inventory.view_inventory_group_form"/>
+        <field name="arch" type="xml">
+            <button name="action_state_to_done" position="attributes">
+                <attribute name="groups">stock.group_stock_manager</attribute>
+            </button>
+        </field>
+    </record>
+</odoo>

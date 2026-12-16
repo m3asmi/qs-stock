@@ -1,0 +1,5 @@
+id,name,model_id,group_id/id,operation,domain
+access_wms_initial_stock_import_manager,wms.initial.stock.import manager,wms.initial.stock.import,stock.group_stock_manager,crud,
+wms_initial_stock_import_company_rule,Initial stock import: multi-company,wms.initial.stock.import,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_initial_stock_import_line_manager,wms.initial.stock.import.line manager,wms.initial.stock.import.line,stock.group_stock_manager,cru,
+wms_initial_stock_import_line_company_rule,Initial stock import line: multi-company,wms.initial.stock.import.line,,crud,"[('company_id', 'in', company_ids)]"

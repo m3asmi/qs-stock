@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- List view.
+         Liste par défaut du modèle : l'action des relevés et celle que renvoie
+         l'assistant de relevé manuel ne nomment aucune vue. À priorité égale,
+         Odoo prend la vue primaire de plus petit nom, et la liste en lecture
+         seule de wms_3pl_billing (« wms.stock.snapshot.billing.tree ») passait
+         devant : elle ne porte pas le bouton « Créer un relevé manuel ».
+         Pas de « Nouveau » : les relevés sont produits par les tâches
+         planifiées et par l'assistant. Une ligne quotidienne tapée à la main
+         prenait sans message la place de celle de la tâche du jour, qui saute
+         une ligne déjà présente. Le module n'a pas de formulaire de relevé :
+         cette liste était le seul chemin vers une création à l'écran. -->
+    <record id="view_wms_stock_snapshot_list" model="ir.ui.view">
+        <field name="name">wms.stock.snapshot.list</field>
+        <field name="model">wms.stock.snapshot</field>
+        <field name="priority">10</field>
+        <field name="arch" type="xml">
+            <list string="Stock Snapshots" default_group_by="owner_id" create="0">
+                <field name="date"/>
+                <field name="owner_id"/>
+                <field name="location_id"/>
+                <field name="product_id"/>
+                <field name="lot_id" optional="hide"/>
+                <field name="qty" sum="Total Qty"/>
+                <field name="snapshot_type" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Pivot view -->
+    <record id="view_wms_stock_snapshot_pivot" model="ir.ui.view">
+        <field name="name">wms.stock.snapshot.pivot</field>
+        <field name="model">wms.stock.snapshot</field>
+        <field name="arch" type="xml">
+            <pivot string="Stock Snapshots" disable_linking="True">
+                <field name="date" type="row"/>
+                <field name="owner_id" type="row"/>
+                <field name="location_id" type="col"/>
+                <field name="qty" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <!-- Search view -->
+    <record id="view_wms_stock_snapshot_search" model="ir.ui.view">
+        <field name="name">wms.stock.snapshot.search</field>
+        <field name="model">wms.stock.snapshot</field>
+        <field name="arch" type="xml">
+            <search string="Stock Snapshots">
+                <field name="date"/>
+                <field name="owner_id"/>
+                <field name="location_id"/>
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <separator/>
+                <filter name="filter_date" string="Date du relevé" date="date"/>
+                <group>
+                    <filter name="monthly" string="Monthly" domain="[('snapshot_type','=','monthly')]"/>
+                    <filter name="daily" string="Daily" domain="[('snapshot_type','=','daily')]"/>
+                    <filter name="manual" string="Manual" domain="[('snapshot_type','=','manual')]"/>
+                    <separator/>
+                    <filter name="group_owner" string="Group by Owner" context="{'group_by': 'owner_id'}"/>
+                    <filter name="group_date" string="Group by Date" context="{'group_by': 'date'}"/>
+                    <filter name="group_location" string="Group by Location" context="{'group_by': 'location_id'}"/>
+                </group>
+                <searchpanel>
+                    <field name="owner_id" icon="person" enable_counters="1"/>
+                </searchpanel>
+            </search>
+        </field>
+    </record>
+
+    <!--
+      Unique porte du verrou d'immuabilité du relevé mensuel.
+      Elle refait le relevé entier d'une date plutôt que d'ouvrir la
+      modification ligne à ligne, et la méthode appelée trace l'opération.
+    -->
+    <record id="action_wms_snapshot_regenerate_server" model="ir.actions.server">
+        <field name="name">Reprendre le relevé mensuel</field>
+        <field name="model_id" ref="model_wms_stock_snapshot"/>
+        <field name="binding_model_id" ref="model_wms_stock_snapshot"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="group_ids" eval="[(4, ref('stock.group_stock_manager'))]"/>
+        <field name="state">code</field>
+        <field name="code">
+monthly = (records or model.browse()).filtered(lambda row: row.snapshot_type == 'monthly')
+for company in monthly.mapped('company_id'):
+    dates = sorted(set(monthly.filtered(lambda row: row.company_id == company).mapped('date')))
+    for snapshot_date in dates:
+        model.with_company(company).action_wms_regenerate_monthly_snapshot(snapshot_date)
+        </field>
+    </record>
+
+    <!-- Action -->
+    <record id="action_wms_stock_snapshot" model="ir.actions.act_window">
+        <field name="name">Stock Snapshots</field>
+        <field name="res_model">wms.stock.snapshot</field>
+        <field name="view_mode">list,pivot</field>
+        <field name="search_view_id" ref="view_wms_stock_snapshot_search"/>
+        <!--
+          Le filtre de type est posé par défaut, et non laissé libre : la liste
+          porte un sum="Total Qty" et le pivot mesure qty. Depuis que le relevé
+          mensuel coexiste avec le relevé quotidien du même jour (INV-149), une
+          vue sans type additionnerait deux fois le même stock le dernier jour
+          du mois — sur un écran que wms_billing_stock_basis désigne comme
+          preuve d'inventaire. Le facette reste levable d'un clic : les trois
+          types demeurent consultables.
+        -->
+        <field name="context">{'search_default_group_owner': 1, 'search_default_monthly': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No stock snapshots yet.
+            </p>
+            <p>
+                Run the monthly cron or use the manual wizard to create snapshots.
+            </p>
+        </field>
+    </record>
+
+</odoo>

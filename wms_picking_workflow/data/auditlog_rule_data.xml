@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Auditlog rule for stock.picking — logs write operations so that tier
+    validation actions (approve/reject) are traced.
+    log_type "fast" stores only changed field values (lighter I/O than "full").
+    The rule is created in 'draft' state; activate it to 'confirmed' via
+    Settings > Technical > Audit > Audit Rules after installation, or run
+    rule.subscribe() from code to subscribe it automatically.
+-->
+<odoo noupdate="1">
+    <record id="auditlog_rule_stock_picking" model="auditlog.rule">
+        <field name="name">Audit validation des transferts (écriture)</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="log_read" eval="False"/>
+        <field name="log_create" eval="False"/>
+        <field name="log_write" eval="True"/>
+        <field name="log_unlink" eval="False"/>
+        <field name="log_type">fast</field>
+        <field name="state">draft</field>
+    </record>
+</odoo>

@@ -1,0 +1,227 @@
+# French translation for wms_dashboard
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# Passe de traduction intégrale des modules : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_dashboard 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+
+#. module: wms_dashboard
+#. odoo-python
+#: code:addons/wms_dashboard/wizards/wms_dashboard_movement_wizard.py:0
+msgid "'From Date' must be earlier than or equal to 'To Date'."
+msgstr "La date de début doit être antérieure ou égale à la date de fin."
+
+#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_dlc_wizard__owner_ids
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_expiry_alert_wizard__owner_ids
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_month_end_wizard__owner_ids
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_movement_wizard__owner_ids
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_pallet_report_wizard__owner_ids
+msgid "Clients (Owners)"
+msgstr "Clients (propriétaires)"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_dlc_wizard__create_uid
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_expiry_alert_wizard__create_uid
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_month_end_wizard__create_uid
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_movement_wizard__create_uid
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_pallet_report_wizard__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_dlc_wizard__create_date
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_expiry_alert_wizard__create_date
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_month_end_wizard__create_date
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_movement_wizard__create_date
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_pallet_report_wizard__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_dlc_wizard__display_name
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_expiry_alert_wizard__display_name
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_month_end_wizard__display_name
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_movement_wizard__display_name
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_pallet_report_wizard__display_name
+#: model:ir.model.fields,field_description:wms_dashboard.field_report_wms_dashboard_report_wms_dashboard_dlc_situation__display_name
+#: model:ir.model.fields,field_description:wms_dashboard.field_report_wms_dashboard_report_wms_dashboard_expiry_alert__display_name
+#: model:ir.model.fields,field_description:wms_dashboard.field_report_wms_dashboard_report_wms_dashboard_month_end__display_name
+#: model:ir.model.fields,field_description:wms_dashboard.field_report_wms_dashboard_report_wms_dashboard_movement__display_name
+#: model:ir.model.fields,field_description:wms_dashboard.field_report_wms_dashboard_report_wms_dashboard_pallet_situation__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_dlc_wizard__only_in_stock
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_month_end_wizard__only_in_stock
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_pallet_report_wizard__only_in_stock
+msgid "Exclude shipped/depleted pallets — leave unchecked for a full historical listing."
+msgstr "Exclut les palettes expédiées ou épuisées — laisser décoché pour un listing historique complet."
+
+#. module: wms_dashboard
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_dlc_wizard__owner_ids
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_expiry_alert_wizard__owner_ids
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_month_end_wizard__owner_ids
+msgid "Show the lot lines of these clients only. Leave empty for all clients."
+msgstr "Affiche les lignes de lot de ces clients seulement. Laisser vide pour tous les clients."
+
+#. module: wms_dashboard
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_pallet_report_wizard__owner_ids
+msgid "Show the pallets of these clients only. Leave empty for all clients."
+msgstr "Affiche les palettes de ces clients seulement. Laisser vide pour tous les clients."
+
+#. module: wms_dashboard
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_movement_wizard__owner_ids
+msgid "Show the validated moves of these clients only. Leave empty for all clients."
+msgstr "Affiche les mouvements validés de ces clients seulement. Laisser vide pour tous les clients."
+
+#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_movement_wizard__date_from
+msgid "From Date"
+msgstr "Date de début"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_dlc_wizard__write_uid
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_expiry_alert_wizard__write_uid
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_month_end_wizard__write_uid
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_movement_wizard__write_uid
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_pallet_report_wizard__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_dlc_wizard__write_date
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_expiry_alert_wizard__write_date
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_month_end_wizard__write_date
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_movement_wizard__write_date
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_pallet_report_wizard__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_dashboard
+#: model:ir.model,name:wms_dashboard.model_report_wms_dashboard_report_wms_dashboard_dlc_situation
+msgid "DLC Situation Report"
+msgstr "Rapport situation DLC"
+
+#. module: wms_dashboard
+#: model:ir.model,name:wms_dashboard.model_wms_dashboard_dlc_wizard
+msgid "DLC Situation Report Wizard"
+msgstr "Assistant rapport situation DLC"
+
+#. module: wms_dashboard
+#: model:ir.model,name:wms_dashboard.model_report_wms_dashboard_report_wms_dashboard_expiry_alert
+msgid "Expiry Alert Report (proche péremption / périmé)"
+msgstr "Rapport alerte péremption (proche péremption / périmé)"
+
+#. module: wms_dashboard
+#: model:ir.model,name:wms_dashboard.model_wms_dashboard_expiry_alert_wizard
+msgid "Expiry Alert Report Wizard"
+msgstr "Assistant rapport alerte péremption"
+
+#. module: wms_dashboard
+#: model:ir.model,name:wms_dashboard.model_report_wms_dashboard_report_wms_dashboard_month_end
+msgid "Month-End Inventory Report"
+msgstr "Rapport inventaire fin de mois"
+
+#. module: wms_dashboard
+#: model:ir.model,name:wms_dashboard.model_wms_dashboard_month_end_wizard
+msgid "Month-End Inventory Report Wizard"
+msgstr "Assistant rapport inventaire fin de mois"
+
+#. module: wms_dashboard
+#: model:ir.model,name:wms_dashboard.model_report_wms_dashboard_report_wms_dashboard_movement
+msgid "Movement Report (Entrées / Sorties)"
+msgstr "Rapport mouvements (entrées / sorties)"
+
+#. module: wms_dashboard
+#: model:ir.model,name:wms_dashboard.model_wms_dashboard_movement_wizard
+msgid "Movement Report Wizard (Entrées / Sorties / Mouvements)"
+msgstr "Assistant rapport mouvements (entrées / sorties / mouvements)"
+
+#. module: wms_dashboard
+#: model:ir.actions.report,name:wms_dashboard.action_report_wms_dashboard_movement
+#: model:ir.actions.report,name:wms_dashboard.action_report_wms_dashboard_movement_xlsx
+msgid "Movements"
+msgstr "Mouvements"
+
+#. module: wms_dashboard
+#: model:ir.actions.report,name:wms_dashboard.action_report_wms_dashboard_pallet_situation
+#: model:ir.actions.report,name:wms_dashboard.action_report_wms_dashboard_pallet_situation_xlsx
+msgid "Pallet / Lot Situation"
+msgstr "Situation palettes / lots"
+
+#. module: wms_dashboard
+#: model:ir.model,name:wms_dashboard.model_report_wms_dashboard_report_wms_dashboard_pallet_situation
+msgid "Pallet / Lot Situation Report"
+msgstr "Rapport situation palettes / lots"
+
+#. module: wms_dashboard
+#: model:ir.model,name:wms_dashboard.model_wms_dashboard_pallet_report_wizard
+msgid "Pallet / Lot Situation Report Wizard"
+msgstr "Assistant rapport situation palettes / lots"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_movement_wizard__date_to
+msgid "To Date"
+msgstr "Date de fin"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_movement_wizard__product_id
+msgid "Product"
+msgstr "Article"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_movement_wizard__lot_id
+msgid "Lot"
+msgstr "Lot"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_movement_wizard__product_id
+msgid "Show movements of this article only. Leave empty for all articles."
+msgstr "Affiche uniquement les mouvements de cet article. Laisser vide pour tous les articles."
+
+#. module: wms_dashboard
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_movement_wizard__lot_id
+msgid "Show movements of this lot only. Leave empty for all lots."
+msgstr "Affiche uniquement les mouvements de ce lot. Laisser vide pour tous les lots."
+
+#. module: wms_dashboard
+#. odoo-python
+#: code:addons/wms_dashboard/wizards/wms_dashboard_dlc_wizard.py:0
+msgid "The horizon cannot be negative."
+msgstr "L'horizon ne peut pas être négatif."
+
+#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_dlc_wizard__horizon_months
+msgid "Horizon (months)"
+msgstr "Horizon (mois)"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_dlc_wizard__horizon_months
+msgid "Lists the lots whose expiry date falls on or before the reference date plus this number of calendar months, expired lots included."
+msgstr "Liste les lots dont la DLC tombe au plus tard à la date de référence augmentée de ce nombre de mois calendaires, DLC dépassées comprises."
+
+#. module: wms_dashboard
+#: model:ir.model.fields,field_description:wms_dashboard.field_wms_dashboard_dlc_wizard__reference_date
+msgid "Reference Date"
+msgstr "Date de référence"
+
+#. module: wms_dashboard
+#: model:ir.model.fields,help:wms_dashboard.field_wms_dashboard_dlc_wizard__reference_date
+msgid "The day the horizon is counted from. Defaults to today, in the time zone of the user."
+msgstr "Le jour à partir duquel l'horizon est compté. Par défaut aujourd'hui, dans le fuseau de l'utilisateur."

@@ -1,0 +1,90 @@
+# French translation for wms_forfait_overrun
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# Passe de traduction intégrale de la suite : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_forfait_overrun 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+
+#. module: wms_forfait_overrun
+#: model:ir.model.fields,field_description:wms_forfait_overrun.field_wms_occupancy_record__company_id
+#: model:ir.model.fields,field_description:wms_forfait_overrun.field_wms_overrun_episode__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: wms_forfait_overrun
+#: model:ir.model.fields,field_description:wms_forfait_overrun.field_wms_occupancy_record__create_uid
+#: model:ir.model.fields,field_description:wms_forfait_overrun.field_wms_overrun_episode__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_forfait_overrun
+#: model:ir.model.fields,field_description:wms_forfait_overrun.field_wms_occupancy_record__create_date
+#: model:ir.model.fields,field_description:wms_forfait_overrun.field_wms_overrun_episode__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_forfait_overrun
+#: model:ir.model.fields,field_description:wms_forfait_overrun.field_wms_occupancy_record__currency_id
+#: model:ir.model.fields,field_description:wms_forfait_overrun.field_wms_overrun_episode__currency_id
+msgid "Currency"
+msgstr "Devise"
+
+#. module: wms_forfait_overrun
+#: model:ir.model.fields,field_description:wms_forfait_overrun.field_account_move__display_name
+#: model:ir.model.fields,field_description:wms_forfait_overrun.field_wms_occupancy_record__display_name
+#: model:ir.model.fields,field_description:wms_forfait_overrun.field_wms_overrun_episode__display_name
+#: model:ir.model.fields,field_description:wms_forfait_overrun.field_wms_pallet__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_forfait_overrun
+#: model:ir.model,name:wms_forfait_overrun.model_account_move
+msgid "Journal Entry"
+msgstr "Écriture comptable"
+
+#. module: wms_forfait_overrun
+#: model:ir.model.fields,field_description:wms_forfait_overrun.field_wms_occupancy_record__write_uid
+#: model:ir.model.fields,field_description:wms_forfait_overrun.field_wms_overrun_episode__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_forfait_overrun
+#: model:ir.model.fields,field_description:wms_forfait_overrun.field_wms_occupancy_record__write_date
+#: model:ir.model.fields,field_description:wms_forfait_overrun.field_wms_overrun_episode__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_forfait_overrun
+#: model_terms:ir.ui.view,arch_db:wms_forfait_overrun.view_wms_overrun_episode_search
+msgid "Month"
+msgstr "Mois"
+
+#. module: wms_forfait_overrun
+#: model_terms:ir.ui.view,arch_db:wms_forfait_overrun.view_wms_overrun_episode_graph
+#: model_terms:ir.ui.view,arch_db:wms_forfait_overrun.view_wms_overrun_episode_pivot
+msgid "Overrun Episodes Analysis"
+msgstr "Analyse des épisodes de dépassement"
+
+#. module: wms_forfait_overrun
+#: model_terms:ir.ui.view,arch_db:wms_forfait_overrun.view_wms_overrun_episode_search
+msgid "Start Date"
+msgstr "Date de début"
+
+#. module: wms_forfait_overrun
+#: model:ir.model,name:wms_forfait_overrun.model_wms_pallet
+msgid "Pallet"
+msgstr "Palette"

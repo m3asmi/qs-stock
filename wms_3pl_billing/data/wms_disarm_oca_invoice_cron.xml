@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+      Désarmement du générateur de factures d'OCA `contract`.
+
+      `contract.contract_cron_for_invoice` est livré actif et quotidien. Il
+      sélectionne les mêmes lignes de contrat que la facturation 3PL, mais
+      par ses propres bornes (`recurring_next_date`), et sa méthode
+      `_prepare_invoice` ne pose aucun champ `x_wms_*` : la facture qu'il
+      produirait n'aurait ni identité 3PL, ni clé d'unicité de période, ni
+      passage par le circuit d'approbation — tout en consommant au passage
+      les drapeaux à sens unique (`risk_coverage_invoiced`, `episode.billed`).
+
+      Sur la base de travail il échoue chaque jour, mais seulement parce que
+      les contrats sont en brouillon : le jour où la direction en valide un,
+      il émet. Deux générateurs sur les mêmes lignes n'est pas une
+      redondance, c'est un défaut de contrôle interne.
+
+      `action_wms_billing_month_end` est le seul générateur. Pour revenir en
+      arrière, retirer ce fichier des données du module — le désarmement est
+      réappliqué à chaque mise à jour, délibérément.
+    -->
+    <record id="contract.contract_cron_for_invoice" model="ir.cron">
+        <field name="active" eval="False"/>
+    </record>
+</odoo>

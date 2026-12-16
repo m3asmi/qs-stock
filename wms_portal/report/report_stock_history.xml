@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- XLSX report action -->
+    <record id="action_report_stock_history_xlsx" model="ir.actions.report">
+        <field name="name">Stock History XLSX</field>
+        <field name="model">wms.portal.stock.history</field>
+        <field name="report_type">xlsx</field>
+        <field name="report_name">wms_portal.stock_history_xlsx</field>
+        <field name="binding_model_id" ref="model_wms_portal_stock_history"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <!-- QWeb PDF report action -->
+    <record id="action_report_stock_history_pdf" model="ir.actions.report">
+        <field name="name">Stock History PDF</field>
+        <field name="model">wms.portal.stock.history</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">wms_portal.report_stock_history_pdf</field>
+        <field name="binding_model_id" ref="model_wms_portal_stock_history"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <!-- QWeb PDF report template -->
+    <template id="report_stock_history_pdf">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Stock History — <t t-out="doc.history_date" t-options="{'widget': 'date'}"/></h2>
+                        <!-- Garde de périmètre appliquée une fois : l'en-tête, la colonne
+                             et les lignes lisent les mêmes lignes. -->
+                        <t t-set="doc_lines" t-value="[l for l in doc._wms_lines() if l.owner_id in doc.owner_partner_ids]"/>
+                        <!-- Seuls les propriétaires dont le stock est imprimé, chacun une fois :
+                             le périmètre compte aussi chaque contact du client. -->
+                        <p>Owners: <t t-out="', '.join(sorted(doc.env['res.partner'].union(*[line.owner_id for line in doc_lines]).mapped('display_name')))"/></p>
+                        <!-- La colonne Propriétaire ne s'affiche que si les lignes
+                             rendues couvrent plusieurs propriétaires. -->
+                        <t t-set="show_owner_column" t-value="len(set(l.owner_id.id for l in doc_lines)) > 1"/>
+                        <div class="table-responsive">
+                        <table class="table table-sm table-bordered">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Product</th>
+                                    <th scope="col">Location</th>
+                                    <th scope="col">Lot/Serial</th>
+                                    <th t-if="show_owner_column" scope="col">Owner</th>
+                                    <th scope="col">Qty</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <t t-foreach="doc_lines" t-as="line">
+                                    <!-- Defence-in-depth: only emit if owner in allowed set -->
+                                    <t t-if="line.owner_id in doc.owner_partner_ids">
+                                        <tr>
+                                            <td><t t-out="line.product_id.display_name"/></td>
+                                            <td><t t-out="line.location_id.wms_chamber_id.name or ''"/></td>
+                                            <td><t t-out="line.lot_id.name or ''"/></td>
+                                            <td t-if="show_owner_column"><t t-out="line.owner_id.display_name"/></td>
+                                            <td><t t-out="line.quantity" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
+                                        </tr>
+                                    </t>
+                                </t>
+                            </tbody>
+                        </table>
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

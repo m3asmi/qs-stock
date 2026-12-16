@@ -1,0 +1,126 @@
+# French translation for wms_reception_valuation
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# Passe de traduction intégrale de la suite : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_reception_valuation 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+
+#. module: wms_reception_valuation
+#: model:ir.model,name:wms_reception_valuation.model_res_company
+msgid "Companies"
+msgstr "Sociétés"
+
+#. module: wms_reception_valuation
+#: model:ir.model,name:wms_reception_valuation.model_res_config_settings
+msgid "Config Settings"
+msgstr "Paramètres de configuration"
+
+#. module: wms_reception_valuation
+#: model:ir.model.fields,help:wms_reception_valuation.field_stock_picking__wms_valeur_saisie
+msgid ""
+"Declared value written for the truck, by hand, import or RPC, kept apart "
+"from the pallet total. The backorder of a reception counted short starts "
+"from it."
+msgstr ""
+"Valeur déclarée saisie pour le camion, à la main, par import ou par RPC, "
+"gardée à part de la somme des palettes. Le reliquat d'une réception comptée "
+"court en part."
+
+#. module: wms_reception_valuation
+#: model:ir.model.fields,field_description:wms_reception_valuation.field_wms_pallet__display_name
+#: model:ir.model.fields,field_description:wms_reception_valuation.field_res_company__display_name
+#: model:ir.model.fields,field_description:wms_reception_valuation.field_res_config_settings__display_name
+#: model:ir.model.fields,field_description:wms_reception_valuation.field_stock_picking__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_reception_valuation
+#: model:ir.model.fields,help:wms_reception_valuation.field_res_company__wms_taux_assurance
+#: model:ir.model.fields,help:wms_reception_valuation.field_res_config_settings__wms_taux_assurance
+msgid "Insurance rate applied to the declared value on incoming pickings."
+msgstr "Taux de couverture du risque appliqué à la valeur déclarée sur les réceptions entrantes."
+
+#. module: wms_reception_valuation
+#: model:ir.model.fields,help:wms_reception_valuation.field_res_config_settings__wms_missing_value_recipient_ids
+#: model_terms:ir.ui.view,arch_db:wms_reception_valuation.res_config_settings_view_form_wms_valuation
+msgid "Internal users emailed each day with the overdue receptions that still have no declared value. Empty list: the digest goes to the logistics managers with an email, else to the company contact."
+msgstr "Utilisateurs internes qui reçoivent chaque jour la liste des réceptions en retard encore sans valeur déclarée. Liste vide : le relevé part aux responsables logistiques dotés d'une adresse, à défaut au contact de la société."
+
+#. module: wms_reception_valuation
+#: model:ir.model.fields,field_description:wms_reception_valuation.field_res_config_settings__wms_missing_value_recipient_ids
+#: model_terms:ir.ui.view,arch_db:wms_reception_valuation.res_config_settings_view_form_wms_valuation
+msgid "Missing Declared Value Digest Recipients"
+msgstr "Destinataires du relevé des réceptions sans valeur déclarée"
+
+#. module: wms_reception_valuation
+#. odoo-python
+#: code:addons/wms_reception_valuation/models/wms_pallet.py:0
+msgid "Only a stock manager can change the reception of a pallet."
+msgstr "Seul un responsable du stock peut changer la réception d'une palette."
+
+#. module: wms_reception_valuation
+#. odoo-python
+#: code:addons/wms_reception_valuation/models/stock_picking.py:0
+msgid "Only a stock manager can delete a reception that carries pallets."
+msgstr ""
+"Seul un responsable du stock peut supprimer une réception qui porte des "
+"palettes."
+
+#. module: wms_reception_valuation
+#. odoo-python
+#: code:addons/wms_reception_valuation/models/res_config_settings.py:0
+msgid "Only contacts of internal users, with no portal user, can receive the digest of receptions without a declared value, which lists the receptions of every client: %s"
+msgstr "Seuls les contacts d'utilisateurs internes, sans utilisateur du portail, peuvent recevoir le relevé des réceptions sans valeur déclarée, qui liste les réceptions de tous les clients : %s"
+
+#. module: wms_reception_valuation
+#: model:ir.model,name:wms_reception_valuation.model_wms_pallet
+msgid "Pallet"
+msgstr "Palette"
+
+#. module: wms_reception_valuation
+#: model:ir.model,name:wms_reception_valuation.model_stock_picking
+msgid "Transfer"
+msgstr "Transfert"
+
+#. module: wms_reception_valuation
+#: model:ir.model.fields,field_description:wms_reception_valuation.field_stock_picking__wms_pallet_count
+msgid "Pallet Count"
+msgstr "Nombre de palettes"
+
+#. module: wms_reception_valuation
+#. odoo-python
+#: code:addons/wms_reception_valuation/models/stock_picking.py:0
+#: model_terms:ir.ui.view,arch_db:wms_reception_valuation.view_picking_form_wms_valuation
+msgid "Pallets"
+msgstr "Palettes"
+
+#. module: wms_reception_valuation
+#. odoo-python
+#: code:addons/wms_reception_valuation/models/wms_pallet.py:0
+#: model_terms:ir.ui.view,arch_db:wms_reception_valuation.wms_pallet_view_search_picking
+msgid "Reception"
+msgstr "Réception"
+
+#. module: wms_reception_valuation
+#: model_terms:ir.ui.view,arch_db:wms_reception_valuation.wms_pallet_view_form_picking
+msgid "<span class=\"o_stat_text\">Reception</span>"
+msgstr "<span class=\"o_stat_text\">Réception</span>"
+
+#. module: wms_reception_valuation
+#: model:ir.model.fields,field_description:wms_reception_valuation.field_stock_picking__wms_valeur_saisie
+msgid "Typed Value"
+msgstr "Valeur saisie"

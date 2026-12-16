@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Carte « My Stock » de l'accueil /my. Odoo 20 : une carte d'accueil est un
+         portal.entry ; son compteur stock_count vient de
+         _prepare_portal_counter_values (controllers/portal.py). -->
+    <record id="portal_entry_my_stock" model="portal.entry">
+        <field name="name">My Stock</field>
+        <field name="url">/my/stock</field>
+        <field name="placeholder_count">stock_count</field>
+        <field name="category">client_category</field>
+    </record>
+</odoo>

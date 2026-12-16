@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ── Catalogue des prestations ──────────────────────────────── -->
+    <record id="view_wms_service_catalog_list" model="ir.ui.view">
+        <field name="name">wms.service.catalog.list</field>
+        <field name="model">wms.service.catalog</field>
+        <field name="arch" type="xml">
+            <list string="Services accessoires" editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="unit_label"/>
+                <field name="trigger_label"/>
+                <field name="show_when_zero"/>
+                <field name="propose_on_repalletisation"/>
+                <field name="active" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_wms_service_catalog_form" model="ir.ui.view">
+        <field name="name">wms.service.catalog.form</field>
+        <field name="model">wms.service.catalog</field>
+        <field name="arch" type="xml">
+            <form string="Service accessoire">
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="Prestation"/></h1>
+                    </div>
+                    <group>
+                        <group string="Référentiel">
+                            <field name="code"/>
+                            <field name="unit_label"/>
+                            <field name="trigger_label"/>
+                            <field name="sequence"/>
+                            <field name="active"/>
+                        </group>
+                        <group string="Règles de facturation">
+                            <field name="show_when_zero"/>
+                            <field name="propose_on_repalletisation"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_wms_service_catalog_search" model="ir.ui.view">
+        <field name="name">wms.service.catalog.search</field>
+        <field name="model">wms.service.catalog</field>
+        <field name="arch" type="xml">
+            <search string="Accessory Services">
+                <field name="name"/>
+                <field name="code"/>
+                <field name="unit_label"/>
+                <filter name="inactive" string="Archived" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_wms_service_catalog" model="ir.actions.act_window">
+        <field name="name">Services accessoires</field>
+        <field name="res_model">wms.service.catalog</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_wms_service_catalog_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucun service accessoire au catalogue.
+            </p>
+            <p>
+                Créez ici les prestations facturables hors stockage : filmage, étiquetage, manutention exceptionnelle.
+            </p>
+        </field>
+    </record>
+
+    <!-- ── Prestations rendues ──────────────────────────────────────────── -->
+    <record id="view_wms_service_event_list" model="ir.ui.view">
+        <field name="name">wms.service.event.list</field>
+        <field name="model">wms.service.event</field>
+        <field name="arch" type="xml">
+            <list string="Prestations rendues">
+                <field name="date"/>
+                <field name="catalog_id"/>
+                <field name="partner_id"/>
+                <field name="contract_id"/>
+                <field name="quantity"/>
+                <field name="pallet_id" optional="show"/>
+                <field name="picking_id" optional="hide"/>
+                <field name="motif" optional="show"/>
+                <field name="user_id"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'confirmed'"
+                       decoration-warning="state == 'proposed'"
+                       decoration-muted="state == 'discarded'"/>
+                <field name="invoice_line_id" optional="hide"/>
+                <field name="company_id" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_wms_service_event_form" model="ir.ui.view">
+        <field name="name">wms.service.event.form</field>
+        <field name="model">wms.service.event</field>
+        <field name="arch" type="xml">
+            <form string="Prestation rendue">
+                <header>
+                    <button name="action_confirm" type="object"
+                            string="Confirmer" class="btn-primary"
+                            invisible="state in ('confirmed', 'discarded')"/>
+                    <button name="action_discard" type="object"
+                            string="Écarter"
+                            invisible="state == 'discarded'"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="proposed,confirmed"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group string="Prestation">
+                            <field name="catalog_id"/>
+                            <field name="date"/>
+                            <field name="quantity"/>
+                            <field name="motif"/>
+                        </group>
+                        <group string="Rattachement">
+                            <field name="contract_id"/>
+                            <field name="partner_id"/>
+                            <field name="user_id"/>
+                            <field name="pallet_id"/>
+                            <field name="picking_id"/>
+                            <field name="invoice_line_id" invisible="not invoice_line_id"/>
+                            <field name="company_id"
+                                   groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="note" placeholder="Contexte de la prestation…"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_wms_service_event_search" model="ir.ui.view">
+        <field name="name">wms.service.event.search</field>
+        <field name="model">wms.service.event</field>
+        <field name="arch" type="xml">
+            <search string="Prestations rendues">
+                <field name="catalog_id"/>
+                <field name="partner_id"/>
+                <field name="contract_id"/>
+                <field name="pallet_id"/>
+                <filter name="filter_proposed" string="À confirmer"
+                        domain="[('state', '=', 'proposed')]"/>
+                <filter name="filter_confirmed" string="Facturables"
+                        domain="[('state', '=', 'confirmed')]"/>
+                <filter name="filter_not_invoiced" string="Non facturées"
+                        domain="[('state', '=', 'confirmed'), '|', ('invoice_line_id', '=', False), ('invoice_line_id.parent_state', '=', 'cancel')]"/>
+                <separator/>
+                <filter name="filter_date" string="Date de prestation" date="date"/>
+                <group>
+                    <filter name="group_catalog" string="Prestation"
+                            domain="[]" context="{'group_by': 'catalog_id'}"/>
+                    <filter name="group_partner" string="Client"
+                            domain="[]" context="{'group_by': 'partner_id'}"/>
+                    <filter name="group_state" string="Statut"
+                            domain="[]" context="{'group_by': 'state'}"/>
+                    <filter name="group_month" string="Month"
+                            domain="[]" context="{'group_by': 'date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- Chaque prestation a son unité (wms.service.catalog.unit_label) : la
+         prestation ouvre les colonnes, si bien qu'aucune cellule n'additionne
+         deux unités, même sous un regroupement de la recherche, qui remplace
+         les lignes de la vue et laisse ses colonnes. -->
+    <record id="view_wms_service_event_pivot" model="ir.ui.view">
+        <field name="name">wms.service.event.pivot</field>
+        <field name="model">wms.service.event</field>
+        <field name="arch" type="xml">
+            <pivot string="Rendered Services Analysis" sample="1">
+                <field name="date" interval="month" type="row"/>
+                <field name="catalog_id" type="col"/>
+                <field name="quantity" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <!-- Le graphique compte les prestations : ses barres mêleraient les unités. -->
+    <record id="view_wms_service_event_graph" model="ir.ui.view">
+        <field name="name">wms.service.event.graph</field>
+        <field name="model">wms.service.event</field>
+        <field name="arch" type="xml">
+            <graph string="Rendered Services Analysis" type="bar" sample="1">
+                <field name="date" interval="month"/>
+                <field name="catalog_id"/>
+                <field name="quantity" invisible="1"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="action_wms_service_event" model="ir.actions.act_window">
+        <field name="name">Prestations rendues</field>
+        <field name="res_model">wms.service.event</field>
+        <field name="view_mode">list,form,pivot,graph</field>
+        <field name="search_view_id" ref="view_wms_service_event_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucune prestation rendue enregistrée.
+            </p>
+            <p>
+                Enregistrez une prestation pour qu'elle soit reprise dans la prochaine facture du client.
+            </p>
+        </field>
+    </record>
+
+    <!-- ── Proposition à la re-palettisation (FLOW-077) ─────────────────── -->
+    <record id="view_wms_pallet_form_service_events" model="ir.ui.view">
+        <field name="name">wms.pallet.form.wms_service_events</field>
+        <field name="model">wms.pallet</field>
+        <field name="inherit_id" ref="wms_pallet.wms_pallet_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_wms_propose_service_events" type="object"
+                        string="Proposer les prestations"
+                        groups="wms_security.group_tariff_propose"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

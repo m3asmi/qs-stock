@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Vue tablette / PDA pour la saisie terrain : une ligne par
+         palette, statut visuel mis en avant, emplacement modifiable. -->
+    <record id="wms_reception_control_mobile_form" model="ir.ui.view">
+        <field name="name">wms.reception.control.mobile.form</field>
+        <field name="model">wms.reception.control</field>
+        <field name="mode">primary</field>
+        <field name="arch" type="xml">
+            <form string="Contrôle de réception">
+                <!-- La barre d'état doit être dans un `header` : hors de lui,
+                     elle se rend comme un champ ordinaire au fil du
+                     formulaire, sans le bandeau ni les étapes cliquables. -->
+                <header>
+                    <!-- Les deux boutons de la fiche de bureau
+                         (wms_reception_control_form), mêmes groupes, même
+                         visibilité, mêmes libellés : le contrôleur termine son
+                         constat au terminal (tâche 584). Le serveur refuse le
+                         reste (action_validate_control, action_reopen_control). -->
+                    <button name="action_validate_control" string="Validate Control"
+                            type="object" class="btn-primary"
+                            groups="stock.group_stock_user"
+                            invisible="control_validated_date or state == 'validated' or not line_ids"/>
+                    <button name="action_reopen_control" string="Reopen Control"
+                            type="object"
+                            groups="stock.group_stock_manager"
+                            invisible="not control_validated_date or state == 'validated'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="to_check,checking,with_reserves,validated"/>
+                </header>
+                <sheet>
+                    <field name="pallet_value_blocker" invisible="1"/>
+                    <div class="alert alert-warning" role="status"
+                         invisible="not pallet_value_blocker">
+                        <strong>Valeurs déclarées à compléter avant le scan.</strong>
+                        <div><field name="pallet_value_blocker" readonly="1" nolabel="1"/></div>
+                        <button name="action_open_reception_pallets" type="object"
+                                string="Renseigner les valeurs des palettes"
+                                class="btn-secondary"/>
+                    </div>
+                    <!-- Le contrôleur scanne l'étiquette d'une palette au lieu
+                         de chercher sa ligne : le widget écoute le lecteur et
+                         ouvre la ligne, sans champ ni bouton (tâche 523). Non
+                         rendu, il n'écoute pas : fiche validée, lignes figées
+                         pour l'utilisateur par « Valider le contrôle » (le scan
+                         ouvrirait une ligne que le serveur refuse d'enregistrer,
+                         tâche 584), ou utilisateur hors du groupe Utilisateur de
+                         l'inventaire (stock.group_stock_user). -->
+                    <widget name="wms_reception_pallet_scan"
+                            invisible="state == 'validated' or lines_locked"
+                            groups="stock.group_stock_user"/>
+                    <group>
+                        <field name="picking_id"/>
+                        <field name="listing_id"/>
+                        <field name="truck_plate" string="Camion"/>
+                        <field name="announced_pallet_qty" string="Annoncées"/>
+                        <field name="received_pallet_qty" string="Reçues"/>
+                        <field name="gap_pallet_qty" string="Écart"/>
+                        <field name="control_validated_by" readonly="1"
+                               invisible="not control_validated_date"/>
+                        <field name="control_validated_date" readonly="1"
+                               invisible="not control_validated_date"/>
+                    </group>
+                    <field name="line_ids" mode="list,form"
+                           readonly="state == 'validated' or lines_locked">
+                        <!-- Cinq colonnes toujours visibles sur mobile
+                             (Palette, Cartons, DLC, Hors gabarit, Statut) — Article, Lot et
+                             Emplacement restent accessibles via le sélecteur de
+                             colonnes optionnelles, sans surcharger l'écran de
+                             poche. -->
+                        <!-- Le formulaire de ligne n'est plus imbriqué ici : sur
+                             une liste editable="bottom", open_form_view="1"
+                             ouvre toujours la vue autonome du modèle
+                             (wms_reception_control_line_form), jamais une copie
+                             locale — voir l'analyse du client web 19 dans
+                             wms_reception_control/tests/test_suggestion_reachable.py.
+                             Une copie imbriquée ici n'était donc jamais rendue. -->
+                        <list string="Palettes" editable="bottom" open_form_view="1">
+                            <field name="pallet_id" string="Palette"/>
+                            <field name="pallet_lot_id" options="{'no_create': True}" optional="hide"/>
+                            <field name="product_id" string="Article" optional="hide"/>
+                            <field name="carton_qty" string="Cartons" sum="Cartons"/>
+                            <field name="lot_id" context="{'default_product_id': product_id}" domain="[('product_id', '=', product_id)]" string="Lot" optional="hide"/>
+                            <field name="expiry_date" string="DLC"/>
+                            <field name="oversized_pallet"/>
+                            <field name="validated_location_id" string="Emplacement" optional="hide"/>
+                            <field name="line_status" string="Statut" widget="badge"
+                                   decoration-success="line_status == 'conform'"
+                                   decoration-warning="line_status in ('to_complete', 'with_reserve')"
+                                   decoration-danger="line_status == 'non_conform'"/>
+                            <!-- Ce qui manque à une ligne « À compléter ». -->
+                            <field name="missing_reason" class="text-warning"
+                                   invisible="line_status != 'to_complete'"/>
+                        </list>
+                    </field>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <!-- Au téléphone, l'action mobile s'ouvre sur cette vue (mobile_view_mode
+         d'Odoo, « kanban » par défaut) : la liste de bureau débordait de
+         l'écran, camion, écart et statut hors de vue (relevé client du
+         29 octobre 2026 à 412 px). -->
+    <record id="wms_reception_control_mobile_kanban" model="ir.ui.view">
+        <field name="name">wms.reception.control.mobile.kanban</field>
+        <field name="model">wms.reception.control</field>
+        <field name="arch" type="xml">
+            <kanban class="o_kanban_mobile">
+                <templates>
+                    <t t-name="card">
+                        <div class="d-flex">
+                            <field name="name" class="fw-bold"/>
+                            <field name="state" widget="badge" class="ms-auto"
+                                   decoration-info="state == 'checking'"
+                                   decoration-warning="state == 'with_reserves'"
+                                   decoration-success="state == 'validated'"/>
+                        </div>
+                        <field name="picking_id"/>
+                        <field name="owner_id"/>
+                        <div class="d-flex">
+                            <field name="truck_plate"/>
+                            <span class="ms-auto">Écart <field name="gap_pallet_qty"/></span>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <!-- Les palettes d'une fiche au téléphone. Un champ de lignes en
+         mode="list,form" passe en kanban sur petit écran ; sans vue kanban du
+         modèle, Odoo n'affichait que le nom technique de la ligne, « 10 »,
+         « 11 ». Vue du modèle, pas copie imbriquée : elle sert la fiche
+         mobile comme la fiche de bureau, et une carte touchée ouvre le
+         formulaire autonome de la ligne. -->
+    <record id="wms_reception_control_line_kanban" model="ir.ui.view">
+        <field name="name">wms.reception.control.line.kanban</field>
+        <field name="model">wms.reception.control.line</field>
+        <field name="arch" type="xml">
+            <kanban class="o_kanban_mobile">
+                <templates>
+                    <t t-name="card">
+                        <div class="d-flex">
+                            <field name="pallet_id" class="fw-bold"/>
+                            <field name="line_status" widget="badge" class="ms-auto"
+                                   decoration-success="line_status == 'conform'"
+                                   decoration-warning="line_status in ('to_complete', 'with_reserve')"
+                                   decoration-danger="line_status == 'non_conform'"/>
+                        </div>
+                        <div class="d-flex">
+                            <span><field name="carton_qty"/> cartons</span>
+                            <field name="oversized_pallet"/>
+                            <span class="ms-auto">DLC <field name="expiry_date"/></span>
+                        </div>
+                        <field name="missing_reason" class="text-warning"
+                               invisible="line_status != 'to_complete'"/>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="wms_reception_control_mobile_action" model="ir.actions.act_window">
+        <field name="name">Mobile reception controls</field>
+        <field name="res_model">wms.reception.control</field>
+        <field name="view_mode">list,kanban,form</field>
+        <!-- Une fiche validée n'a plus rien à faire sur l'écran de saisie
+             terrain : l'opérateur mobile ne traite que ce qui reste à
+             contrôler. -->
+        <field name="domain">[('state', '!=', 'validated')]</field>
+        <field name="view_ids" eval="[
+            (5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('wms_reception_control_tree')}),
+            (0, 0, {'view_mode': 'kanban', 'view_id': ref('wms_reception_control_mobile_kanban')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('wms_reception_control_mobile_form')})
+        ]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucun contrôle à traiter.
+            </p>
+            <p>
+                Cet écran est prévu pour le terminal mobile. Un contrôle apparaît dès qu'un camion est annoncé.
+            </p>
+        </field>
+    </record>
+
+    <menuitem id="wms_reception_control_mobile_menuitem"
+              name="Contrôle mobile"
+              parent="wms_security.menu_wms_ops_reception"
+              action="wms_reception_control_mobile_action"
+              sequence="30"/>
+</odoo>

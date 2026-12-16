@@ -1,0 +1,1873 @@
+# French translation for wms_outbound_request
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# Passe de traduction intégrale de la suite : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_outbound_request 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "  duplicates: %s"
+msgstr "doublons : %s"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "  missing data: %s"
+msgstr "données manquantes : %s"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "  owner mismatch: %s"
+msgstr "propriétaire différent : %s"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "  unavailable for this owner: %s"
+msgstr "indisponible pour ce client : %s"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "  unknown article: %s"
+msgstr "article inconnu : %s"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "  unusable unit: %s"
+msgstr "unité inutilisable : %s"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid " article '%s' is not in the catalogue."
+msgstr "l'article '%s' n'existe pas dans le catalogue."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid " article reference is required."
+msgstr "la référence article est obligatoire."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid ""
+" an earlier line of the file already asks for this article and lot: merge "
+"the two quantities into one line."
+msgstr ""
+"une ligne précédente du fichier demande déjà cet article et ce lot : "
+"regroupez les deux quantités sur une seule ligne."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid " for lot '%s'"
+msgstr "pour le lot '%s'"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid " lot '%s' is unknown for this article."
+msgstr "le lot '%s' est inconnu pour cet article."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid " pallet '%(pallet)s': lot '%(lot)s' is unknown for this article."
+msgstr "palette '%(pallet)s' : le lot '%(lot)s' est inconnu pour cet article."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid " no stock of '%(product)s'%(lot)s belongs to %(owner)s."
+msgstr "aucun stock de '%(product)s'%(lot)s n'appartient à %(owner)s."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid ""
+" pallet '%(pallet)s' has no carton of '%(product)s'%(lot)s left to serve."
+msgstr ""
+"la palette '%(pallet)s' n'a plus aucun carton de '%(product)s'%(lot)s à "
+"servir."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid ""
+" pallet '%(pallet)s' holds no '%(product)s'%(lot)s of %(owner)s that can be "
+"served: unknown pallet, other client, other article or lot, or pallet not "
+"available."
+msgstr ""
+"la palette '%(pallet)s' ne porte aucun '%(product)s'%(lot)s de %(owner)s qui "
+"puisse être servi : palette inconnue, d'un autre client, d'un autre article "
+"ou lot, ou non disponible."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid ""
+" pallet '%s' designates several pallets of this client (reference or client "
+"reference): write the pallet reference."
+msgstr ""
+"la palette '%s' désigne plusieurs palettes de ce client (référence palette "
+"ou référence client) : indiquez la référence palette."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid " quantity is not a whole number of cartons."
+msgstr "la quantité n'est pas un nombre entier de cartons."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid " quantity must be positive."
+msgstr "la quantité doit être positive."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid " the file names '%(file_client)s' while the request belongs to %(owner)s."
+msgstr "le fichier désigne '%(file_client)s' alors que la demande appartient à %(owner)s."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid " article '%(product)s' belongs to another client than %(owner)s."
+msgstr "l'article '%(product)s' appartient à un autre client que %(owner)s."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid ""
+" article '%s' has no internal reference: set it on the article before using "
+"it."
+msgstr ""
+"l'article '%s' n'a pas de référence interne : saisissez-la sur sa fiche avant "
+"de l'utiliser."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid " unit '%(unit)s' cannot be resolved into cartons for '%(product)s'."
+msgstr "l'unité '%(unit)s' ne peut pas être convertie en cartons pour '%(product)s'."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request_line.py:0
+msgid "(no reference)"
+msgstr "(sans référence)"
+
+#. module: wms_outbound_request
+#: model:ir.model.constraint,message:wms_outbound_request.constraint_wms_outbound_request_line_quantity_requested_non_negative
+msgid "A request line cannot request a negative quantity."
+msgstr "Une ligne de demande ne peut pas demander une quantité négative."
+
+#. module: wms_outbound_request
+#: model:ir.model.constraint,message:wms_outbound_request.constraint_wms_outbound_request_line_quantity_non_negative
+msgid "A request line cannot retain a negative quantity."
+msgstr "Une ligne de demande ne peut pas retenir une quantité négative."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "A request that already produced a picking can no longer be altered — it is the reference the loading control compares to."
+msgstr "Une demande qui a déjà produit un bon de sortie ne peut plus être modifiée : elle sert de référence au contrôle au chargement."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields.selection,name:wms_outbound_request.selection__wms_outbound_request_line__state__accepted
+msgid "Accepted"
+msgstr "Accepté"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__accepted_count
+msgid "Accepted Count"
+msgstr "Acceptées"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Accepted: %(accepted)s (partial: %(partial)s)"
+msgstr "Acceptées : %(accepted)s (partielles : %(partial)s)"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__message_needaction
+msgid "Action Needed"
+msgstr "Nécessite une action"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__activity_ids
+msgid "Activities"
+msgstr "Activités"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__activity_exception_decoration
+msgid "Activity Exception Decoration"
+msgstr "Indicateur d’exception d’activité"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__activity_state
+msgid "Activity State"
+msgstr "Statut de l'activité"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__activity_type_icon
+msgid "Activity Type Icon"
+msgstr "Icône de type d'activité"
+
+#. module: wms_outbound_request
+#: model:ir.model.constraint,message:wms_outbound_request.constraint_wms_outbound_request_name_uniq
+msgid "An outbound request reference must be unique."
+msgstr "La référence d'une demande de sortie doit être unique."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__message_attachment_count
+msgid "Attachment Count"
+msgstr "Nombre de pièces jointes"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__quantity_available
+msgid "Available (cartons)"
+msgstr "Disponible (cartons)"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__blank_row_count
+msgid "Blank Rows"
+msgstr "Lignes vides"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Blank rows skipped: %s"
+msgstr "Lignes vides ignorées : %s"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_line_add_view_form
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_import_view_form
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
+msgid "Cancel"
+msgstr "Annuler"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields.selection,name:wms_outbound_request.selection__wms_outbound_request__state__cancel
+msgid "Cancelled"
+msgstr "Annulé"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Choose the warehouse of request %(name)s: company %(company)s has several warehouses."
+msgstr "Choisissez l'entrepôt de la demande %(name)s : la société %(company)s a plusieurs entrepôts."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__owner_id
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_import__owner_id
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__owner_id
+msgid "Client (Owner)"
+msgstr "Client (propriétaire)"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_line_add__client_ref
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__client_ref
+msgid "Client Reference"
+msgstr "Référence client"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_stock_picking__wms_outbound_request_id
+msgid "Client Request"
+msgstr "Demande client"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__company_id
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_import__company_id
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__company_id
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__company_id
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change_line__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__user_id
+msgid "Created By"
+msgstr "Créé par"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__create_uid
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_import__create_uid
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__create_date
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_import__create_date
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__partner_id
+msgid "Delivery Address"
+msgstr "Adresse de livraison"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid ""
+"Delivery %s was cancelled: the request is back to draft, it can be generated"
+" again or cancelled."
+msgstr ""
+"Le bon de sortie %s a été annulé : la demande revient en brouillon, elle "
+"peut être générée de nouveau ou annulée."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__product_name
+msgid "Designation"
+msgstr "Désignation"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__display_name
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_import__display_name
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__display_name
+#: model:ir.model.fields,field_description:wms_outbound_request.field_stock_picking__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields.selection,name:wms_outbound_request.selection__wms_outbound_request_import__state__done
+msgid "Done"
+msgstr "Terminé"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields.selection,name:wms_outbound_request.selection__wms_outbound_request__state__draft
+#: model:ir.model.fields.selection,name:wms_outbound_request.selection__wms_outbound_request_import__state__draft
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_search
+msgid "Draft"
+msgstr "Brouillon"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__duplicate_count
+msgid "Duplicate Count"
+msgstr "Doublons"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_import__file
+msgid "File"
+msgstr "Fichier"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__filename
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_import__filename
+msgid "Filename"
+msgstr "Nom de fichier"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__message_follower_ids
+msgid "Followers"
+msgstr "Abonnés"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__message_partner_ids
+msgid "Followers (Partners)"
+msgstr "Abonnés (Partenaires)"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_wms_outbound_request__activity_type_icon
+msgid "Font awesome icon e.g. fa-tasks"
+msgstr "Icône Font Awesome par ex. fa-tasks"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
+msgid "Generate delivery"
+msgstr "Générer le bon de sortie"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__move_id
+msgid "Generated Move"
+msgstr "Mouvement généré"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__picking_id
+msgid "Generated Picking"
+msgstr "Bon de sortie généré"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__has_message
+msgid "Has Message"
+msgstr "A un message"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__activity_exception_icon
+msgid "Icon"
+msgstr "Icône"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_wms_outbound_request__activity_exception_icon
+msgid "Icon to indicate an exception activity."
+msgstr "Icône pour indiquer une activité d'exception."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_wms_outbound_request__message_needaction
+msgid "If checked, new messages require your attention."
+msgstr "Si coché, de nouveaux messages demandent votre attention."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_wms_outbound_request__message_has_error
+#: model:ir.model.fields,help:wms_outbound_request.field_wms_outbound_request__message_has_sms_error
+msgid "If checked, some messages have a delivery error."
+msgstr "Si coché, certains messages ont une erreur de livraison."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__pallet_id
+msgid "Imposed Pallet"
+msgstr "Palette imposée"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_import_view_form
+msgid "Import Client Listing"
+msgstr "Import du listing client"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__import_datetime
+msgid "Import Date/Time"
+msgstr "Date/heure d'import"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
+msgid "Import Excel"
+msgstr "Importer Excel"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__import_report
+msgid "Import Report"
+msgstr "Rapport d'import"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
+msgid "Import report"
+msgstr "Rapport d'import"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__invalid_unit_count
+msgid "Invalid Unit Count"
+msgstr "Unités invalides"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__message_is_follower
+msgid "Is Follower"
+msgstr "Est un abonné"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__write_uid
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_import__write_uid
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__write_date
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_import__write_date
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__line_ids
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__line_ids
+msgid "Lines"
+msgstr "Lignes"
+
+#. module: wms_outbound_request
+#: model:ir.model,name:wms_outbound_request.model_wms_outbound_request
+msgid "Outbound Client Request"
+msgstr "Demande de sortie client"
+
+#. module: wms_outbound_request
+#: model:ir.model,name:wms_outbound_request.model_wms_outbound_request_import
+msgid "Outbound Request Import Wizard"
+msgstr "Assistant d'import de demande de sortie"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__message_has_error
+msgid "Message Delivery error"
+msgstr "Erreur d'envoi du message"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__missing_data_count
+msgid "Missing Data Count"
+msgstr "Données manquantes"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__my_activity_date_deadline
+msgid "My Activity Deadline"
+msgstr "Échéance de mon activité"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__name
+msgid "Name"
+msgstr "Nom"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "New"
+msgstr "Nouveau"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__activity_date_deadline
+msgid "Next Activity Deadline"
+msgstr "Date limite de l'activité à venir"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__activity_summary
+msgid "Next Activity Summary"
+msgstr "Résumé de l'activité suivante"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__activity_type_id
+msgid "Next Activity Type"
+msgstr "Type d'activités à venir"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "No outgoing picking type found for company %s. Configure a warehouse before generating a delivery."
+msgstr "Aucun type d'opération sortant trouvé pour la société %s. Configurez un entrepôt avant de générer une sortie."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid "No usable column header found: the article reference column is required to interpret a client outbound listing."
+msgstr "Aucun en-tête de colonne exploitable trouvé : la colonne de référence article est nécessaire pour interpréter un listing de sortie client."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__message_needaction_counter
+msgid "Number of Actions"
+msgstr "Nombre d'actions"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__message_has_error_counter
+msgid "Number of errors"
+msgstr "Nombre d'erreurs"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_wms_outbound_request__message_needaction_counter
+msgid "Number of messages requiring action"
+msgstr "Nombre de messages nécessitant une action"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_wms_outbound_request__message_has_error_counter
+msgid "Number of messages with delivery error"
+msgstr "Nombre de messages avec des erreurs d'envoi"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_import__request_id
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__request_id
+msgid "Outbound Request"
+msgstr "Demande de sortie"
+
+#. module: wms_outbound_request
+#: model:ir.model,name:wms_outbound_request.model_wms_outbound_request_line
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_line_view_form
+msgid "Outbound Request Line"
+msgstr "Ligne de demande de sortie"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_line_view_list
+msgid "Outbound Request Lines"
+msgstr "Lignes de demande de sortie"
+
+#. module: wms_outbound_request
+#: model:ir.actions.act_window,name:wms_outbound_request.wms_outbound_request_action
+#: model:ir.ui.menu,name:wms_outbound_request.wms_outbound_request_menu
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_list
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_search
+msgid "Outbound Requests"
+msgstr "Demandes de sortie"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_graph
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_pivot
+msgid "Outbound Requests Analysis"
+msgstr "Analyse des demandes de sortie"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_search
+msgid "Month"
+msgstr "Mois"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request_line.py:0
+msgid "Outbound request lines are created by the import wizard only."
+msgstr "Les lignes de demande de sortie ne sont créées que par l'assistant d'import."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request_line.py:0
+msgid "Outbound request lines cannot be deleted outside the import workflow."
+msgstr "Les lignes de demande de sortie ne peuvent pas être supprimées en dehors du circuit d'import."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request_line.py:0
+msgid "Outbound request lines transcribe the client file and are server-managed."
+msgstr "Les lignes de demande de sortie retranscrivent le fichier client et sont gérées par le serveur."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Outbound request state and import results are server-managed."
+msgstr "L'état de la demande de sortie et les résultats d'import sont gérés par le serveur."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Outbound request transitions are server-managed."
+msgstr "Les transitions de la demande de sortie sont gérées par le serveur."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__owner_id
+msgid "Owner (Client)"
+msgstr "Client (propriétaire)"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__owner_mismatch_count
+msgid "Owner Mismatch Count"
+msgstr "Propriétaires différents"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__pallet_ref
+msgid "Pallet Reference"
+msgstr "Référence palette"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__is_partial
+msgid "Partial"
+msgstr "Partiel"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__partial_count
+msgid "Partial Count"
+msgstr "Partielles"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields.selection,name:wms_outbound_request.selection__wms_outbound_request__state__done
+msgid "Picking Generated"
+msgstr "Bon de sortie généré"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_search
+msgid "Picking generated"
+msgstr "Bon de sortie généré"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__picking_state
+msgid "Picking Status"
+msgstr "État du bon de sortie"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
+msgid "Preparation"
+msgstr "Préparation"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__product_ref
+msgid "Product Reference"
+msgstr "Référence article"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
+msgid "Propose pallets"
+msgstr "Proposer les palettes"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields.selection,name:wms_outbound_request.selection__wms_outbound_request__state__proposed
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_search
+msgid "Proposed"
+msgstr "Proposé"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__proposed_location_ids
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__proposed_location_ids
+msgid "Proposed Locations"
+msgstr "Emplacements proposés"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__proposed_pallet_ids
+msgid "Proposed Pallets"
+msgstr "Palettes proposées"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_line_view_form
+msgid "Proposed preparation"
+msgstr "Préparation proposée"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields.selection,name:wms_outbound_request.selection__wms_outbound_request_line__state__rejected
+msgid "Rejected"
+msgstr "Rejeté"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__rejected_count
+msgid "Rejected Count"
+msgstr "Rejetées"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Rejected: %s"
+msgstr "Rejetées : %s"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__rejection_reason
+msgid "Rejection Reason"
+msgstr "Motif de rejet"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_line_add__request_id
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__request_id
+msgid "Request"
+msgstr "Demande"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Request %(name)s already generated the picking %(picking)s."
+msgstr "La demande %(name)s a déjà généré le bon de sortie %(picking)s."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid "Request %s already carries imported lines. Create a new request rather than merging two client files into one."
+msgstr "La demande %s comporte déjà des lignes importées. Créez une nouvelle demande plutôt que de fusionner deux fichiers client en un seul."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Request %s already produced a picking and cannot be cancelled."
+msgstr "La demande %s a déjà produit un bon de sortie et ne peut plus être annulée."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Request %(name)s can no longer be proposed: its state is %(state)s."
+msgstr "La demande %(name)s ne peut plus être proposée : son état est « %(state)s »."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Request %s has already been closed (%s)."
+msgstr "La demande %s est déjà close (%s)."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Request %s has no accepted line: nothing to propose."
+msgstr "La demande %s n'a aucune ligne acceptée : rien à proposer."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid ""
+"Request %(name)s names the precise pallet %(precise)s, while its line "
+"%(sequence)s imposes the pallet %(pallet)s for the same article: choose one "
+"of the two."
+msgstr ""
+"La demande %(name)s désigne la palette précise %(precise)s, alors que sa "
+"ligne %(sequence)s impose la palette %(pallet)s pour le même article : "
+"choisissez l'une des deux."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Request %s has no servable line: nothing to prepare."
+msgstr "La demande %s n'a aucune ligne exécutable : rien à préparer."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid ""
+"Request %(name)s uses articles without an internal reference: %(products)s. "
+"Set their internal reference on the article first."
+msgstr ""
+"La demande %(name)s utilise des articles sans référence interne : "
+"%(products)s. Saisissez d'abord leur référence interne sur leur fiche."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid "Request %s is no longer a draft: it cannot be re-imported."
+msgstr "La demande %s n'est plus à l'état brouillon : elle ne peut plus être réimportée."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__quantity_requested
+msgid "Requested (cartons)"
+msgstr "Demandé (cartons)"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__requested_date
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_search
+msgid "Requested Date"
+msgstr "Date demandée"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__activity_user_id
+msgid "Responsible User"
+msgstr "Utilisateur responsable"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__quantity
+msgid "Retained (cartons)"
+msgstr "Retenu (cartons)"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__read_row_count
+msgid "Rows Read"
+msgstr "Lignes lues"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Rows read: %s"
+msgstr "Lignes lues : %s"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__message_has_sms_error
+msgid "SMS Delivery error"
+msgstr "Erreur d'envoi SMS"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__raw_file
+msgid "Source Document"
+msgstr "Document d'origine"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
+msgid "Source document"
+msgstr "Document source"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__state
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_import__state
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__state
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__state
+msgid "State"
+msgstr "Statut"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_search
+msgid "Status"
+msgstr "Statut"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_wms_outbound_request__activity_state
+msgid "Status based on activities\nOverdue: Due date is already passed\nToday: Activity date is today\nPlanned: Future activities."
+msgstr "Statut basé sur les activités\nEn retard : la date d'échéance est déjà dépassée\nAujourd'hui : la date d'activité est aujourd'hui\nPlanifiée : activités futures"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__lot_id
+msgid "Stock Lot"
+msgstr "Lot de stock"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "The company of request %s can no longer change: its lines were checked against this company's stock. Cancel it and create a new request in the other company."
+msgstr "La société de la demande %s ne peut plus changer : ses lignes ont été vérifiées contre le stock de cette société. Annulez-la et créez une nouvelle demande dans l'autre société."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "The client of request %s can no longer change: its lines were checked against this client's stock. Cancel it and create a new request for the other client."
+msgstr "Le client de la demande %s ne peut plus changer : ses lignes ont été vérifiées contre le stock de ce client. Annulez-la et créez une nouvelle demande pour l'autre client."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid "The file has more rows than permitted."
+msgstr "Le fichier comporte plus de lignes que la limite autorisée."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid "The request and the import must belong to the same company."
+msgstr "La demande et l'import doivent appartenir à la même société."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid "The uploaded file could not be parsed."
+msgstr "Le fichier importé n'a pas pu être analysé."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid "The uploaded file is empty."
+msgstr "Le fichier importé est vide."
+
+#. module: wms_outbound_request
+#: model:ir.model,name:wms_outbound_request.model_stock_picking
+msgid "Transfer"
+msgstr "Transfert"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/stock_picking.py:0
+msgid "Transfer %(picking)s already serves the client request %(request)s: the link cannot be moved or cleared."
+msgstr "Le transfert %(picking)s sert déjà la demande client %(request)s : le lien ne peut pas être déplacé ni supprimé."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_wms_outbound_request__activity_exception_decoration
+msgid "Type of the exception activity on record."
+msgstr "Type d'activité d'exception enregistrée."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__unavailable_count
+msgid "Unavailable Count"
+msgstr "Indisponibles"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request_line__unit_label
+msgid "Unit (file)"
+msgstr "Unité (fichier)"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__unknown_product_count
+msgid "Unknown Product Count"
+msgstr "Articles inconnus"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid "Unsupported file type '%s'. Expected .xlsx or .csv."
+msgstr "Type de fichier non pris en charge : '%s'. Attendu : .xlsx ou .csv."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "The warehouse of request %s can no longer change: its lines were checked against this warehouse's stock. Cancel it and create a new request from the other warehouse."
+msgstr "L'entrepôt de la demande %s ne peut plus changer : ses lignes ont été vérifiées contre le stock de cet entrepôt. Annulez-la et créez une nouvelle demande depuis l'autre entrepôt."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__warehouse_id
+msgid "Warehouse"
+msgstr "Entrepôt"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Warehouse %(warehouse)s cannot serve request %(name)s: %(lines)s. Choose another warehouse, or cancel the request and create a new one."
+msgstr "L'entrepôt %(warehouse)s ne peut pas servir la demande %(name)s : %(lines)s. Choisissez un autre entrepôt, ou annulez la demande et créez-en une nouvelle."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "line %(sequence)s (%(product)s): %(asked)s cartons asked, %(available)s available"
+msgstr "ligne %(sequence)s (%(product)s) : %(asked)s cartons demandés, %(available)s disponibles"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__website_message_ids
+msgid "Website Messages"
+msgstr "Messages du site web"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_wms_outbound_request__website_message_ids
+msgid "Website communication history"
+msgstr "Historique de communication du site web"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_search
+msgid "With rejections"
+msgstr "Avec rejets"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "You cannot create an outbound request for another company."
+msgstr "Impossible de créer une demande de sortie pour une autre société."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "You cannot move an outbound request to another company."
+msgstr "Impossible de déplacer une demande de sortie vers une autre société."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request_line.py:0
+msgid "accepted: %s carton(s)."
+msgstr "accepté : %s carton(s)."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request_line.py:0
+msgid "partial: %(kept)s carton(s) retained out of %(asked)s requested."
+msgstr "partiel : %(kept)s carton(s) retenu(s) sur %(asked)s demandé(s)."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request_line.py:0
+msgid "rejected"
+msgstr "rejeté"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_stock_picking__wms_direct_delivery_reason
+msgid "Direct Delivery Reason"
+msgstr "Motif de sortie hors demande"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_stock_picking__wms_direct_delivery_reason
+msgid ""
+"Why this delivery was created without a client request. Required for any "
+"delivery that is neither generated by a request, a return nor a backorder."
+msgstr ""
+"Pourquoi cette sortie a été créée sans demande client. Obligatoire pour "
+"toute sortie qui n'est issue ni d'une demande, ni d'un retour, ni d'un "
+"reliquat."
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.view_picking_search_wms_direct_delivery
+msgid "Direct Deliveries"
+msgstr "Sorties hors demande"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/stock_picking.py:0
+msgid ""
+"Delivery %(picking)s must be generated from a client request. Only a "
+"logistics coordinator or manager may create it directly, by giving the "
+"reason."
+msgstr ""
+"La sortie %(picking)s doit être générée depuis une demande de sortie. Seul "
+"un coordinateur ou un responsable logistique peut la créer directement, en "
+"indiquant le motif."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/stock_picking.py:0
+msgid ""
+"The origin of a transfer (client request, backorder, return) is set by the "
+"operation that creates it, never by hand."
+msgstr ""
+"L'origine d'un transfert (demande client, reliquat, retour) est posée par "
+"l'opération qui le crée, jamais à la main."
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
+msgid "Sample File"
+msgstr "Fichier exemple"
+
+#. module: wms_outbound_request
+#: model:ir.actions.act_window,name:wms_outbound_request.wms_outbound_line_add_action
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_line_add_view_form
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
+msgid "Add a Line"
+msgstr "Ajouter une ligne"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_line_add_view_form
+msgid "Add"
+msgstr "Ajouter"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_line_add__quantity
+msgid "Quantity (cartons)"
+msgstr "Quantité (cartons)"
+
+#. module: wms_outbound_request
+#: model:ir.model,name:wms_outbound_request.model_wms_outbound_line_add
+msgid "Outbound Request — Add a Line"
+msgstr "Demande de sortie — ajout d'une ligne"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_line_add.py:0
+msgid "Request %s is no longer a draft: lines can no longer be added."
+msgstr "La demande %s n'est plus en brouillon : on ne peut plus y ajouter de ligne."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid ""
+"Outbound request %s is being modified by another user. Please try again in "
+"a moment."
+msgstr ""
+"La demande de sortie %s est en cours de modification par un autre "
+"utilisateur. Réessayez dans un instant."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/wizards/wms_outbound_import.py:0
+msgid ""
+" the request already has an accepted line for this article and lot: change "
+"the quantity of that line instead."
+msgstr ""
+"la demande a déjà une ligne acceptée pour cet article et ce lot : modifiez "
+"plutôt la quantité de cette ligne."
+
+#. module: wms_outbound_request
+#: model:res.groups,name:wms_outbound_request.group_outbound_line_entry
+#: model:res.groups.privilege,name:wms_outbound_request.privilege_outbound_line_entry
+msgid "Outbound request: add a line"
+msgstr "Demande de sortie : ajout d'une ligne"
+
+#. module: wms_outbound_request
+#: model:ir.model,name:wms_outbound_request.model_wms_outbound_change
+msgid "Outbound Request Urgent Change"
+msgstr "Modification urgente de demande de sortie"
+
+#. module: wms_outbound_request
+#: model:ir.model,name:wms_outbound_request.model_wms_outbound_change_line
+msgid "Outbound Request Urgent Change Line"
+msgstr "Ligne de modification urgente de demande de sortie"
+
+#. module: wms_outbound_request
+#: model:res.groups,name:wms_outbound_request.group_outbound_urgent_change_approve
+#: model:res.groups.privilege,name:wms_outbound_request.privilege_outbound_urgent_change_approve
+msgid "Outbound request: approve urgent changes"
+msgstr "Demande de sortie : approbation des modifications urgentes"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__reason
+msgid "Reason"
+msgstr "Motif"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_wms_outbound_change__reason
+msgid ""
+"Required: why the client's request changes after its delivery was generated."
+msgstr ""
+"Obligatoire : pourquoi la demande du client change après la génération de "
+"son bon de sortie."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__requester_id
+msgid "Requested By"
+msgstr "Demandé par"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__request_datetime
+msgid "Requested On"
+msgstr "Demandé le"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__approver_id
+msgid "Decided By"
+msgstr "Décidé par"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__decision_datetime
+msgid "Decided On"
+msgstr "Décidé le"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__cancelled_picking_id
+msgid "Cancelled Delivery"
+msgstr "Bon de sortie annulé"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__picking_id
+msgid "Delivery When Requested"
+msgstr "Bon de sortie à la demande"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__generated_picking_id
+msgid "Regenerated Delivery"
+msgstr "Bon de sortie régénéré"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__old_partner_id
+msgid "Old Delivery Address"
+msgstr "Adresse de livraison avant"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__new_partner_id
+msgid "New Delivery Address"
+msgstr "Adresse de livraison après"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__old_requested_date
+msgid "Old Requested Date"
+msgstr "Date demandée avant"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__new_requested_date
+msgid "New Requested Date"
+msgstr "Date demandée après"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__old_wms_picking_strategy
+msgid "Old Picking Strategy"
+msgstr "Stratégie de préparation avant"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__new_wms_picking_strategy
+msgid "New Picking Strategy"
+msgstr "Stratégie de préparation après"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__old_strategy_pallet_id
+msgid "Old Specific Pallet"
+msgstr "Palette précise avant"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change__new_strategy_pallet_id
+msgid "New Specific Pallet"
+msgstr "Palette précise après"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields.selection,name:wms_outbound_request.selection__wms_outbound_change__state__requested
+msgid "Requested"
+msgstr "Demandée"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields.selection,name:wms_outbound_request.selection__wms_outbound_change__state__approved
+msgid "Approved"
+msgstr "Approuvée"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields.selection,name:wms_outbound_request.selection__wms_outbound_change__state__refused
+msgid "Refused"
+msgstr "Refusée"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields.selection,name:wms_outbound_request.selection__wms_outbound_change__state__applied
+msgid "Applied"
+msgstr "Appliquée"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change_line__change_id
+msgid "Change"
+msgstr "Modification"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change_line__request_line_id
+msgid "Request Line"
+msgstr "Ligne de la demande"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change_line__operation
+msgid "Operation"
+msgstr "Opération"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields.selection,name:wms_outbound_request.selection__wms_outbound_change_line__operation__unchanged
+msgid "Unchanged"
+msgstr "Inchangée"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields.selection,name:wms_outbound_request.selection__wms_outbound_change_line__operation__update
+msgid "Modified"
+msgstr "Modifiée"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields.selection,name:wms_outbound_request.selection__wms_outbound_change_line__operation__add
+msgid "Added"
+msgstr "Ajoutée"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields.selection,name:wms_outbound_request.selection__wms_outbound_change_line__operation__remove
+msgid "Removed"
+msgstr "Retirée"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change_line__remove
+msgid "Remove"
+msgstr "Retirer"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change_line__old_product_id
+msgid "Old Article"
+msgstr "Article avant"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change_line__old_quantity
+msgid "Old Quantity (cartons)"
+msgstr "Quantité avant (cartons)"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change_line__new_quantity
+msgid "New Quantity (cartons)"
+msgstr "Quantité après (cartons)"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change_line__old_lot_id
+msgid "Old Lot"
+msgstr "Lot avant"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change_line__new_lot_id
+msgid "New Lot"
+msgstr "Lot après"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change_line__old_expiry_date
+msgid "Old DLC"
+msgstr "DLC avant"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_change_line__new_expiry_date
+msgid "New DLC"
+msgstr "DLC après"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__urgent_change_ids
+#: model:ir.actions.act_window,name:wms_outbound_request.wms_outbound_change_action
+#: model:ir.ui.menu,name:wms_outbound_request.wms_outbound_change_menu
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_change_view_list
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_change_view_search
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
+msgid "Urgent Changes"
+msgstr "Modifications urgentes"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_change_view_form
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_request_view_form
+msgid "Urgent Change"
+msgstr "Modification urgente"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_change_view_form
+msgid "Approve"
+msgstr "Approuver"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_change_view_form
+msgid "Refuse"
+msgstr "Refuser"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_change_view_form
+msgid ""
+"Approve this urgent change? The current delivery is cancelled and a new one "
+"is generated."
+msgstr ""
+"Approuver cette modification urgente ? Le bon de sortie actuel est annulé "
+"et un nouveau est généré."
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_change_view_form
+msgid "Before"
+msgstr "Avant"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_change_view_form
+msgid "After"
+msgstr "Après"
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.wms_outbound_change_view_search
+msgid "To Decide"
+msgstr "À décider"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid ""
+"Request %s has no open delivery: only a request whose delivery is neither "
+"done nor cancelled can receive an urgent change."
+msgstr ""
+"La demande %s n'a pas de bon de sortie ouvert : seule une demande dont le "
+"bon n'est ni fait ni annulé peut recevoir une modification urgente."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid ""
+"Goods of delivery %s have already been scanned or loaded: the request can "
+"no longer change. Handle the difference at loading, through the loading "
+"control and its discrepancies."
+msgstr ""
+"Des marchandises du bon de sortie %s sont déjà scannées ou chargées : la "
+"demande ne peut plus changer. Traitez l'écart au chargement, par le "
+"contrôle au chargement et ses écarts."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid "%(request)s — urgent change #%(number)s"
+msgstr "%(request)s — modification urgente n° %(number)s"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"The state, the decision, the owner and the old values of an urgent change "
+"are set by the server."
+msgstr ""
+"L'état, la décision, le propriétaire et les anciennes valeurs d'une "
+"modification urgente sont posés par le serveur."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid "An urgent change belongs to one outbound request."
+msgstr "Une modification urgente porte sur une seule demande de sortie."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"Request %s already has an urgent change waiting for a decision: have it "
+"approved or refused first."
+msgstr ""
+"La demande %s a déjà une modification urgente en attente de décision : "
+"faites-la d'abord approuver ou refuser."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid "Urgent change requested."
+msgstr "Modification urgente demandée."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"The request, the state, the decision, the owner and the old values of an "
+"urgent change are set by the server."
+msgstr ""
+"La demande, l'état, la décision, le propriétaire et les anciennes valeurs "
+"d'une modification urgente sont posés par le serveur."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"Only a member of the group allowed to add outbound request lines may "
+"request an urgent change."
+msgstr ""
+"Seul un membre du groupe autorisé à ajouter des lignes de demande de sortie "
+"peut demander une modification urgente."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid "An urgent change needs a reason: say why the client's request changes."
+msgstr ""
+"Une modification urgente exige un motif : indiquez pourquoi la demande du "
+"client change."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"Urgent change %s has been decided: it is the record of that decision and "
+"can no longer be edited."
+msgstr ""
+"La modification urgente %s a été décidée : elle est la trace de cette "
+"décision et ne se modifie plus."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid "Only its requester may edit urgent change %s."
+msgstr "Seul son demandeur peut modifier la modification urgente %s."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid "A request line appears twice in the urgent change."
+msgstr "Une ligne de la demande figure deux fois dans la modification urgente."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid "This urgent change changes nothing on the request."
+msgstr "Cette modification urgente ne change rien à la demande."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"The urgent change serves %(product)s%(lot)s twice: keep one line per "
+"article and lot."
+msgstr ""
+"La modification urgente sert deux fois %(product)s%(lot)s : gardez une "
+"ligne par article et par lot."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"The imposed pallet %(pallet)s holds no %(product)s%(lot)s of %(owner)s that "
+"can be served: keep the article and lot of its line."
+msgstr ""
+"La palette imposée %(pallet)s ne porte aucun %(product)s%(lot)s de "
+"%(owner)s qui puisse être servi : gardez l'article et le lot de sa ligne."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"The imposed pallet %(pallet)s has %(available)s carton(s) of "
+"%(product)s%(lot)s, the urgent change asks for %(quantity)s."
+msgstr ""
+"La palette imposée %(pallet)s a %(available)s carton(s) de "
+"%(product)s%(lot)s, la modification urgente en demande %(quantity)s."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"%(owner)s has %(available)s carton(s) of %(product)s%(lot)s, the urgent "
+"change asks for %(quantity)s."
+msgstr ""
+"%(owner)s a %(available)s carton(s) de %(product)s%(lot)s, la modification "
+"urgente en demande %(quantity)s."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid "Urgent change %s has already been decided."
+msgstr "La modification urgente %s a déjà été décidée."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"Only a member of the group approving urgent outbound changes may decide on "
+"%s."
+msgstr ""
+"Seul un membre du groupe qui approuve les modifications urgentes de sortie "
+"peut décider de %s."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid "You requested urgent change %s: another approver must decide on it."
+msgstr ""
+"Vous avez demandé la modification urgente %s : un autre approbateur doit en "
+"décider."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"Urgent change approved by %(user)s: delivery %(old)s cancelled, delivery "
+"%(new)s generated."
+msgstr ""
+"Modification urgente approuvée par %(user)s : bon de sortie %(old)s annulé, "
+"bon de sortie %(new)s généré."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid "Urgent change refused by %s."
+msgstr "Modification urgente refusée par %s."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid "Urgent change lapsed: delivery %s was cancelled."
+msgstr "Modification urgente caduque : le bon de sortie %s a été annulé."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"Urgent change %(change)s was requested on delivery %(picking)s, which has "
+"since been replaced: request a new change."
+msgstr ""
+"La modification urgente %(change)s a été demandée sur le bon de sortie "
+"%(picking)s, remplacé depuis : demandez une nouvelle modification."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid "Reason: %s"
+msgstr "Motif : %s"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change_line.py:0
+msgid "The old values of an urgent change are copied by the server."
+msgstr ""
+"Les anciennes valeurs d'une modification urgente sont recopiées par le "
+"serveur."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change_line.py:0
+msgid ""
+"The request line and the old values of an urgent change are set by the "
+"server."
+msgstr ""
+"La ligne de la demande et les anciennes valeurs d'une modification urgente "
+"sont posées par le serveur."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change_line.py:0
+msgid ""
+"The article of a request line does not change: remove the line and add "
+"another one."
+msgstr ""
+"L'article d'une ligne de la demande ne change pas : retirez la ligne et "
+"ajoutez-en une autre."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change_line.py:0
+msgid "Line %s is not a served line of this request."
+msgstr "La ligne %s n'est pas une ligne servie de cette demande."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change_line.py:0
+msgid "An added line cannot be removed: delete it instead."
+msgstr "Une ligne ajoutée ne se retire pas : supprimez-la."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change_line.py:0
+msgid ""
+"%s: the new quantity must be at least one carton; tick Remove to take the "
+"line out."
+msgstr ""
+"%s : la nouvelle quantité est d'au moins un carton ; cochez Retirer pour "
+"sortir la ligne."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change_line.py:0
+msgid ""
+"Article %(product)s belongs to another client than %(owner)s: it cannot be "
+"added to this request."
+msgstr ""
+"L'article %(product)s appartient à un autre client que %(owner)s : il ne "
+"peut pas être ajouté à cette demande."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change_line.py:0
+msgid ""
+"Article %s has no internal reference: set it on the article before adding it"
+" to this request."
+msgstr ""
+"L'article %s n'a pas de référence interne : saisissez-la sur sa fiche avant "
+"de l'ajouter à cette demande."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"Article %s has no internal reference: set it on the article before the urgent"
+" change keeps it on this request."
+msgstr ""
+"L'article %s n'a pas de référence interne : saisissez-la sur sa fiche avant "
+"que la modification urgente ne le garde sur cette demande."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change.py:0
+msgid ""
+"Article %(product)s now belongs to another client than %(owner)s: the urgent "
+"change cannot keep it on this request."
+msgstr ""
+"L'article %(product)s appartient désormais à un autre client que %(owner)s : "
+"la modification urgente ne peut pas le garder sur cette demande."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/product_template.py:0
+msgid ""
+"Article %(product)s is used by outbound request %(document)s of another "
+"client: it cannot be given to %(owner)s while that request is open."
+msgstr ""
+"L'article %(product)s est utilisé par la demande de sortie %(document)s d'un "
+"autre client : il ne peut pas être attribué à %(owner)s tant que cette "
+"demande est ouverte."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change_line.py:0
+msgid "Lot %(lot)s is not a lot of %(product)s."
+msgstr "Le lot %(lot)s n'est pas un lot de %(product)s."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change_line.py:0
+msgid "Added: %(product)s, %(quantity)s carton(s)%(lot)s%(expiry)s"
+msgstr "Ajoutée : %(product)s, %(quantity)s carton(s)%(lot)s%(expiry)s"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change_line.py:0
+msgid "Removed: %(product)s, %(quantity)s carton(s)%(lot)s%(expiry)s"
+msgstr "Retirée : %(product)s, %(quantity)s carton(s)%(lot)s%(expiry)s"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change_line.py:0
+msgid ", DLC %s"
+msgstr ", DLC %s"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_change_line.py:0
+msgid ""
+"%(product)s: %(old_quantity)s → %(new_quantity)s carton(s), lot %(old_lot)s "
+"→ %(new_lot)s, DLC %(old_expiry)s → %(new_expiry)s"
+msgstr ""
+"%(product)s : %(old_quantity)s → %(new_quantity)s carton(s), lot "
+"%(old_lot)s → %(new_lot)s, DLC %(old_expiry)s → %(new_expiry)s"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_wms_outbound_request__picker_id
+msgid "Stock Operator"
+msgstr "Cariste"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_wms_outbound_request__picker_id
+msgid "Operator responsible for the generated delivery. The request creator and the person generating the delivery remain separate."
+msgstr "Cariste responsable du bon de sortie généré. Le créateur de la demande et la personne qui génère le bon restent distincts."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Choose an active internal stock operator allowed in the delivery company."
+msgstr "Choisissez un cariste interne actif autorisé dans la société du bon de sortie."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/wms_outbound_request.py:0
+msgid "Choose the stock operator before generating the delivery."
+msgstr "Choisissez le cariste avant de générer le bon de sortie."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_stock_picking__wms_stock_balance_html
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.view_picking_form_wms_stock_balance
+msgid "Owner Stock Balance"
+msgstr "Solde de stock du client"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_stock_picking__wms_stock_balance_html
+msgid ""
+"For each article and lot of this delivery: the owner's cartons and "
+"pallets available before it (reservations of other transfers deducted), "
+"the cartons planned on it and the balance left."
+msgstr ""
+"Pour chaque article et lot de ce bon : les cartons et palettes du client "
+"disponibles avant lui (réservations des autres transferts déduites), les "
+"cartons prévus sur ce bon et le solde restant."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_stock_picking__wms_stock_balance_cartons
+msgid "Lowest Balance (cartons)"
+msgstr "Solde le plus bas (cartons)"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_stock_picking__wms_stock_balance_cartons
+msgid ""
+"The lowest balance in cartons among the articles and lots of this "
+"delivery, once it is shipped."
+msgstr ""
+"Le plus bas des soldes en cartons des articles et lots de ce bon, une "
+"fois expédié."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_stock_picking__wms_stock_last_lot
+msgid "Last Lot"
+msgstr "Dernier lot"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_stock_picking__wms_stock_last_lot
+msgid ""
+"Set when a balance in cartons of this delivery is at or below the last "
+"lot threshold of its company."
+msgstr ""
+"Coché quand un solde en cartons de ce bon est inférieur ou égal au seuil "
+"« dernier lot » de sa société."
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,field_description:wms_outbound_request.field_res_company__wms_last_lot_threshold
+#: model:ir.model.fields,field_description:wms_outbound_request.field_res_config_settings__wms_last_lot_threshold
+msgid "Last Lot Threshold (cartons)"
+msgstr "Seuil « dernier lot » (cartons)"
+
+#. module: wms_outbound_request
+#: model:ir.model.fields,help:wms_outbound_request.field_res_company__wms_last_lot_threshold
+#: model:ir.model.fields,help:wms_outbound_request.field_res_config_settings__wms_last_lot_threshold
+msgid ""
+"A delivery is flagged as last lot when, for one of its articles and lots, "
+"the owner's balance in cartons after it is at or below this number. 0: "
+"flagged only when the stock is used up."
+msgstr ""
+"Un bon de sortie est signalé « dernier lot » quand, pour l'un de ses "
+"articles et lots, le solde en cartons du client après lui est inférieur "
+"ou égal à ce nombre. 0 : signalé seulement quand le stock est épuisé."
+
+#. module: wms_outbound_request
+#: model_terms:ir.ui.view,arch_db:wms_outbound_request.res_config_settings_view_form_wms_last_lot
+msgid ""
+"A delivery is flagged as last lot when an owner's balance in cartons "
+"after it is at or below this number."
+msgstr ""
+"Un bon de sortie est signalé « dernier lot » quand le solde en cartons "
+"d'un client après lui est inférieur ou égal à ce nombre."
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/stock_picking.py:0
+msgid "Article"
+msgstr "Article"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/stock_picking.py:0
+msgid "Lot"
+msgstr "Lot"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/stock_picking.py:0
+msgid "Available Cartons"
+msgstr "Cartons disponibles"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/stock_picking.py:0
+msgid "Available Pallets"
+msgstr "Palettes disponibles"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/stock_picking.py:0
+msgid "Planned Cartons"
+msgstr "Cartons prévus"
+
+#. module: wms_outbound_request
+#. odoo-python
+#: code:addons/wms_outbound_request/models/stock_picking.py:0
+msgid "Balance (cartons)"
+msgstr "Solde (cartons)"

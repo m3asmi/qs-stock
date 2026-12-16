@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html). -->
+<!--
+    L'écran de scan d'une réception rangée sur le bon même, pour un type de
+    réception où « Scan bloquant » est coché. Le groupe « IN » de
+    stock_barcodes ne lit aucun colis et ne propose jamais son emplacement de
+    destination au scan : celui-ci lit, par étapes requises, la palette (colis
+    de destination, encore vide), l'article et son lot, l'emplacement de
+    destination, puis la quantité, que le magasinier confirme. Sur une
+    réception contrôlée, la palette lue remplit l'article et le lot de sa
+    ligne de fiche (le lot quand elle n'en a qu'un) : l'écran passe à
+    l'emplacement, toujours scanné (décision du 12 novembre 2026).
+
+    Proposé, jamais imposé : aucun type d'opération ne le reçoit d'office
+    (hooks.py inchangé) ; la couche du client le choisit sur son type de
+    réception.
+-->
+<odoo noupdate="1">
+    <record
+        id="stock_barcodes_option_group_reception_putaway"
+        model="stock.barcodes.option.group"
+    >
+        <field name="name">Réception rangée</field>
+        <field name="code">IN</field>
+        <field name="barcode_guided_mode" eval="False" />
+        <field name="auto_put_in_pack" eval="False" />
+        <!-- La quantité se confirme : une palette entière se range en une
+             confirmation. Sur une réception contrôlée, la palette, l'article
+             et le lot lus, l'écran propose la quantité de la fiche ; sinon,
+             elle se tape. « + N » de stock_barcodes recopie la ligne prévue et
+             efface la palette et l'emplacement scannés. -->
+        <field name="is_manual_qty" eval="True" />
+        <field name="is_manual_confirm" eval="True" />
+        <field name="show_pending_moves" eval="True" />
+        <field name="source_pending_moves">move_line_ids</field>
+        <field name="fill_fields_from_lot" eval="False" />
+        <!-- Un lot reçu peut être nouveau : son nom lu le crée. -->
+        <field name="create_lot" eval="True" />
+    </record>
+    <record
+        id="stock_barcodes_option_result_package_reception_putaway"
+        model="stock.barcodes.option"
+    >
+        <field name="name">Palette</field>
+        <field name="step">1</field>
+        <field name="sequence">10</field>
+        <field name="field_name">result_package_id</field>
+        <field name="to_scan" eval="True" />
+        <field name="required" eval="True" />
+        <field name="clean_after_done" eval="True" />
+        <field name="option_group_id" ref="stock_barcodes_option_group_reception_putaway" />
+    </record>
+    <record
+        id="stock_barcodes_option_product_reception_putaway"
+        model="stock.barcodes.option"
+    >
+        <field name="name">Article</field>
+        <field name="step">2</field>
+        <field name="sequence">20</field>
+        <field name="field_name">product_id</field>
+        <field name="to_scan" eval="True" />
+        <field name="required" eval="True" />
+        <field name="clean_after_done" eval="True" />
+        <field name="option_group_id" ref="stock_barcodes_option_group_reception_putaway" />
+    </record>
+    <!-- Requis pour un article suivi par lot seulement (stock_barcodes). -->
+    <record
+        id="stock_barcodes_option_lot_reception_putaway"
+        model="stock.barcodes.option"
+    >
+        <field name="name">Lot</field>
+        <field name="step">2</field>
+        <field name="sequence">30</field>
+        <field name="field_name">lot_id</field>
+        <field name="to_scan" eval="True" />
+        <field name="required" eval="True" />
+        <field name="clean_after_done" eval="True" />
+        <field name="option_group_id" ref="stock_barcodes_option_group_reception_putaway" />
+    </record>
+    <record
+        id="stock_barcodes_option_location_dest_reception_putaway"
+        model="stock.barcodes.option"
+    >
+        <field name="name">Emplacement</field>
+        <field name="step">3</field>
+        <field name="sequence">40</field>
+        <field name="field_name">location_dest_id</field>
+        <field name="to_scan" eval="True" />
+        <field name="filled_default" eval="False" />
+        <field name="required" eval="True" />
+        <field name="clean_after_done" eval="True" />
+        <field name="option_group_id" ref="stock_barcodes_option_group_reception_putaway" />
+    </record>
+    <record
+        id="stock_barcodes_option_product_qty_reception_putaway"
+        model="stock.barcodes.option"
+    >
+        <field name="name">Quantité</field>
+        <field name="step">4</field>
+        <field name="sequence">50</field>
+        <field name="field_name">product_qty</field>
+        <field name="required" eval="True" />
+        <field name="clean_after_done" eval="True" />
+        <field name="option_group_id" ref="stock_barcodes_option_group_reception_putaway" />
+    </record>
+</odoo>

@@ -1,0 +1,332 @@
+# French translation for wms_reports
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# Passe de traduction intégrale des modules : tout ce qui s'affiche est
+# en français. Une chaîne dont la source est déjà française a quand même
+# son entrée dès que en.po la traduit : en.po réécrit la valeur anglaise
+# de la vue, et le français retomberait sinon sur cette valeur anglaise.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_reports 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+
+#. module: wms_reports
+#. odoo-python
+#: code:addons/wms_reports/wizard/wms_report_expedition_wizard.py:0
+msgid "'From Date' must be earlier than or equal to 'To Date'."
+msgstr "La date de début doit être antérieure ou égale à la date de fin."
+
+#. module: wms_reports
+#: model:ir.model.fields,field_description:wms_reports.field_wms_report_expedition_wizard__owner_ids
+#: model:ir.model.fields,field_description:wms_reports.field_wms_report_stock_wizard__owner_ids
+msgid "Clients (Owners)"
+msgstr "Clients (propriétaires)"
+
+#. module: wms_reports
+#: model:ir.model.fields,field_description:wms_reports.field_wms_report_expedition_wizard__create_uid
+#: model:ir.model.fields,field_description:wms_reports.field_wms_report_stock_wizard__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_reports
+#: model:ir.model.fields,field_description:wms_reports.field_wms_report_expedition_wizard__create_date
+#: model:ir.model.fields,field_description:wms_reports.field_wms_report_stock_wizard__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_reports
+#: model:ir.model.fields,field_description:wms_reports.field_wms_report_expedition_wizard__display_name
+#: model:ir.model.fields,field_description:wms_reports.field_wms_report_stock_wizard__display_name
+#: model:ir.model.fields,field_description:wms_reports.field_report_wms_reports_report_wms_delivery_note__display_name
+#: model:ir.model.fields,field_description:wms_reports.field_report_wms_reports_report_wms_expedition_by_client__display_name
+#: model:ir.model.fields,field_description:wms_reports.field_report_wms_reports_report_wms_stock_by_client__display_name
+#: model:ir.model.fields,field_description:wms_reports.field_stock_picking__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_reports
+#: model:ir.model.fields,help:wms_reports.field_wms_report_expedition_wizard__owner_ids
+msgid "Show the outgoing moves of these clients only. Leave empty for all clients."
+msgstr "Affiche les mouvements sortants de ces clients seulement. Laisser vide pour tous les clients."
+
+#. module: wms_reports
+#: model:ir.model.fields,help:wms_reports.field_wms_report_stock_wizard__owner_ids
+msgid "Show stock quantities of these clients only. Leave empty for all clients."
+msgstr "Affiche les quantités en stock de ces clients seulement. Laisser vide pour tous les clients."
+
+#. module: wms_reports
+#: model:ir.model.fields,field_description:wms_reports.field_wms_report_expedition_wizard__date_from
+msgid "From Date"
+msgstr "Date de début"
+
+#. module: wms_reports
+#: model:ir.model.fields,field_description:wms_reports.field_wms_report_expedition_wizard__write_uid
+#: model:ir.model.fields,field_description:wms_reports.field_wms_report_stock_wizard__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_reports
+#: model:ir.model.fields,field_description:wms_reports.field_wms_report_expedition_wizard__write_date
+#: model:ir.model.fields,field_description:wms_reports.field_wms_report_stock_wizard__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_reports
+#: model:ir.model,name:wms_reports.model_report_wms_reports_report_wms_carrier_note
+msgid "Carrier Note Report"
+msgstr "Bordereau transporteur"
+
+#. module: wms_reports
+#: model:ir.actions.report,name:wms_reports.action_report_wms_delivery_note
+msgid "Warehousing Delivery Note"
+msgstr "Bon de livraison entreposage"
+
+#. module: wms_reports
+#: model:ir.model,name:wms_reports.model_report_wms_reports_report_wms_delivery_note
+msgid "Delivery Note Report"
+msgstr "Rapport bon de livraison"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+msgid "Source location"
+msgstr "Emplacement prélevé"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+msgid "Bon de livraison"
+msgstr "Bon de livraison"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+msgid "Référence"
+msgstr "Référence"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_stock_by_client
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Date"
+msgstr "Date"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+msgid "Origine"
+msgstr "Origine"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+msgid "Client (Propriétaire)"
+msgstr "Client (Propriétaire)"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+msgid "Photo"
+msgstr "Photo"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+msgid "Référence interne"
+msgstr "Référence interne"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+msgid "Produit"
+msgstr "Produit"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+msgid "Qté demandée"
+msgstr "Qté demandée"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+msgid "Qté faite"
+msgstr "Qté faite"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+msgid "Unité"
+msgstr "Unité"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+msgid "Lot / N° de série"
+msgstr "Lot / N° de série"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+msgid "Aucun mouvement de stock."
+msgstr "Aucun mouvement de stock."
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+msgid "Signature Expéditeur"
+msgstr "Signature Expéditeur"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+msgid "Signature Destinataire"
+msgstr "Signature Destinataire"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_delivery_note_document
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_stock_by_client
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Client"
+msgstr "Client"
+
+#. module: wms_reports
+#: model:ir.actions.report,name:wms_reports.action_report_wms_expedition_by_client
+msgid "Expedition Report (by client)"
+msgstr "Rapport d'expéditions (par client)"
+
+#. module: wms_reports
+#: model:ir.actions.report,name:wms_reports.action_report_wms_expedition_by_client_xlsx
+msgid "Expedition Report (by client) XLSX"
+msgstr "Rapport d'expéditions (par client) XLSX"
+
+#. module: wms_reports
+#: model:ir.model,name:wms_reports.model_wms_report_expedition_wizard
+msgid "Expedition Report by Client Wizard"
+msgstr "Assistant rapport expéditions par client"
+
+#. module: wms_reports
+#: model:ir.model,name:wms_reports.model_report_wms_reports_report_wms_expedition_by_client
+msgid "Expedition by Client Report"
+msgstr "Rapport expéditions par client"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Expéditions par client"
+msgstr "Expéditions par client"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Période"
+msgstr "Période"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Référence BL"
+msgstr "Référence BL"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Qté Expédiée"
+msgstr "Qté Expédiée"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Destination"
+msgstr "Destination"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Aucune expédition pour les critères choisis."
+msgstr "Aucune expédition pour les critères choisis."
+
+#. module: wms_reports
+#: model:ir.actions.report,name:wms_reports.action_report_wms_stock_by_client
+msgid "Stock Report (by client)"
+msgstr "Rapport de stock (par client)"
+
+#. module: wms_reports
+#: model:ir.actions.report,name:wms_reports.action_report_wms_stock_by_client_xlsx
+msgid "Stock Report (by client) XLSX"
+msgstr "Rapport de stock (par client) XLSX"
+
+#. module: wms_reports
+#: model:ir.model,name:wms_reports.model_wms_report_stock_wizard
+msgid "Stock Report by Client Wizard"
+msgstr "Assistant rapport stock par client"
+
+#. module: wms_reports
+#: model:ir.model,name:wms_reports.model_report_wms_reports_report_wms_stock_by_client
+msgid "Stock by Client Report"
+msgstr "Rapport stock par client"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_stock_by_client
+msgid "Stock par client"
+msgstr "Stock par client"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_stock_by_client
+msgid "Emplacement"
+msgstr "Emplacement"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_stock_by_client
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_expedition_by_client
+msgid "Quantité"
+msgstr "Quantité"
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.report_wms_stock_by_client
+msgid "Aucune donnée de stock pour les critères choisis."
+msgstr "Aucune donnée de stock pour les critères choisis."
+
+#. module: wms_reports
+#: model:ir.model.fields,help:wms_reports.field_wms_report_stock_wizard__date
+msgid "Show stock quantities as of this date."
+msgstr "Affiche les quantités en stock à cette date."
+
+#. module: wms_reports
+#: model:ir.model.fields,field_description:wms_reports.field_wms_report_stock_wizard__date
+msgid "Stock Date"
+msgstr "Date de référence"
+
+#. module: wms_reports
+#: model:ir.model.fields,field_description:wms_reports.field_wms_report_expedition_wizard__date_to
+msgid "To Date"
+msgstr "Date de fin"
+
+#. module: wms_reports
+#: model:ir.model,name:wms_reports.model_stock_picking
+msgid "Transfer"
+msgstr "Transfert"
+
+#. module: wms_reports
+#: model:ir.model.fields,field_description:wms_reports.field_res_company__wms_require_outgoing_transport
+#: model:ir.model.fields,field_description:wms_reports.field_res_config_settings__wms_require_outgoing_transport
+#: model_terms:ir.ui.view,arch_db:wms_reports.res_config_settings_view_form_outgoing_transport
+msgid "Require Transport Details on Outgoing Transfers"
+msgstr "Exiger les informations de transport avant la sortie"
+
+#. module: wms_reports
+#: model:ir.model.fields,help:wms_reports.field_res_company__wms_require_outgoing_transport
+msgid "Require a carrier name and vehicle plate before an outgoing transfer is validated. The driver's name remains optional."
+msgstr "Exige le transporteur et l'immatriculation avant la validation d'une sortie. Le nom du chauffeur reste facultatif."
+
+#. module: wms_reports
+#: model_terms:ir.ui.view,arch_db:wms_reports.res_config_settings_view_form_outgoing_transport
+msgid "Require a carrier name and vehicle plate before validating an outgoing transfer. The driver's name remains optional."
+msgstr "Exige le transporteur et l'immatriculation avant la validation d'une sortie. Le nom du chauffeur reste facultatif."
+
+#. module: wms_reports
+#. odoo-python
+#: code:addons/wms_reports/models/stock_picking.py:0
+msgid "Carrier and vehicle plate are required before validating an outgoing transfer."
+msgstr "Le transporteur et l'immatriculation sont obligatoires avant de valider une sortie."
+
+#. module: wms_reports
+#. odoo-python
+#: code:addons/wms_reports/models/stock_picking.py:0
+msgid "Carrier is required before validating an outgoing transfer."
+msgstr "Le transporteur est obligatoire avant de valider une sortie."
+
+#. module: wms_reports
+#. odoo-python
+#: code:addons/wms_reports/models/stock_picking.py:0
+msgid "Vehicle plate is required before validating an outgoing transfer."
+msgstr "L'immatriculation est obligatoire avant de valider une sortie."

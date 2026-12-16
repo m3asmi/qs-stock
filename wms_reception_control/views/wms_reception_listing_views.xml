@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Le listing mène à ses fiches de contrôle. -->
+    <record id="wms_reception_listing_view_form_controls" model="ir.ui.view">
+        <field name="name">wms.reception.listing.form.controls</field>
+        <field name="model">wms.reception.listing</field>
+        <field name="inherit_id" ref="wms_reception_listing.wms_reception_listing_view_form"/>
+        <field name="arch" type="xml">
+            <div name="button_box" position="inside">
+                <button name="action_wms_open_controls" type="object"
+                        class="oe_stat_button" icon="check_box"
+                        invisible="not wms_control_count">
+                    <field name="wms_control_count" widget="statinfo" string="Control Sheets"/>
+                </button>
+            </div>
+        </field>
+    </record>
+
+</odoo>

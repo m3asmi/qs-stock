@@ -1,0 +1,2 @@
+id,name,model_id,group_id/id,operation,domain
+access_wms_location_generator_stock_manager,wms.location.generator stock manager,wms.location.generator,stock.group_stock_manager,crud,

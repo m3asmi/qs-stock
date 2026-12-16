@@ -1,0 +1,440 @@
+// Warehouse 2D Map — SCSS styles
+// Copyright 2026 Qamar Soft — LGPL-3.0
+
+$wms-empty-color: #4caf50;
+$wms-partial-color: #ff9800;
+$wms-full-color: #f44336;
+// Règle du plan : « Gris : emplacement bloqué ou en quarantaine ». L'état inconnu —
+// un emplacement dont la position n'est pas renseignée — garde un gris plus
+// clair : les deux ne veulent pas dire la même chose au cariste.
+$wms-blocked-color: #757575;
+$wms-unknown-color: #bdbdbd;
+// Couleur par âge du stock : une échelle bleue, pour ne jamais se lire comme
+// le vert/orange/rouge du remplissage.
+$wms-age-fresh-color: #4fc3f7;
+$wms-age-aging-color: #1976d2;
+$wms-age-old-color: #0d2a6b;
+$wms-age-none-color: #cfd8dc;
+$wms-highlighted-border: #1565c0;
+$wms-grayed-opacity: 0.35;
+
+.wms-warehouse-map {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 16px;
+    overflow: hidden;
+
+    .wms-map-toolbar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+
+        .wms-search-input {
+            min-width: 200px;
+            flex: 1 1 200px;
+        }
+
+        .wms-owner-select {
+            min-width: 180px;
+            flex: 1 1 180px;
+        }
+
+        .wms-refresh-control {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.85rem;
+            color: #666;
+            white-space: nowrap;
+        }
+    }
+
+    .wms-map-legend {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 12px;
+        font-size: 0.8rem;
+
+        .wms-legend-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .wms-legend-dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 3px;
+            flex-shrink: 0;
+
+            &.empty { background: $wms-empty-color; }
+            &.partial { background: $wms-partial-color; }
+            &.full { background: $wms-full-color; }
+            &.blocked { background: $wms-blocked-color; }
+            &.unknown { background: $wms-unknown-color; }
+            &.age-fresh { background: $wms-age-fresh-color; }
+            &.age-aging { background: $wms-age-aging-color; }
+            &.age-old { background: $wms-age-old-color; }
+            &.age-none { background: $wms-age-none-color; }
+        }
+    }
+
+    .wms-zone-bars {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 20px;
+        margin-bottom: 12px;
+        font-size: 0.8rem;
+        // Beaucoup de zones ne repoussent pas le plan hors de l'écran.
+        max-height: 6.5rem;
+        overflow-y: auto;
+
+        .wms-zone-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 220px;
+            flex: 1 1 220px;
+            max-width: 320px;
+
+            &.fill-empty .wms-zone-bar-value { background: $wms-empty-color; }
+            &.fill-partial .wms-zone-bar-value { background: $wms-partial-color; }
+            &.fill-full .wms-zone-bar-value { background: $wms-full-color; }
+            &.fill-blocked .wms-zone-bar-value { background: $wms-blocked-color; }
+            &.fill-unknown .wms-zone-bar-value { background: $wms-unknown-color; }
+        }
+
+        .wms-zone-bar-name {
+            flex: 0 0 120px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .wms-zone-bar-track {
+            flex: 1;
+            height: 8px;
+            border-radius: 4px;
+            background: #e0e0e0;
+            overflow: hidden;
+        }
+
+        .wms-zone-bar-value {
+            height: 100%;
+        }
+
+        .wms-zone-bar-percent {
+            flex: 0 0 auto;
+            min-width: 38px;
+            text-align: right;
+        }
+    }
+
+    .wms-map-error-banner {
+        background: #fff3e0;
+        border: 1px solid #ffe0b2;
+        border-radius: 4px;
+        padding: 10px 16px;
+        color: #e65100;
+        margin-bottom: 12px;
+        font-size: 0.9rem;
+    }
+
+    .wms-map-loading {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 200px;
+        color: #666;
+        font-size: 1rem;
+    }
+
+    .wms-map-grid-wrapper {
+        flex: 1;
+        overflow: auto;
+        border: 1px solid #e0e0e0;
+        border-radius: 4px;
+        background: #fafafa;
+        padding: 8px;
+    }
+
+    .wms-map-grid {
+        display: grid;
+        gap: 4px;
+
+        .wms-corridor-label {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: #444;
+            text-align: center;
+            padding: 2px 4px;
+            background: #eeeeee;
+            border-radius: 2px;
+        }
+
+        .wms-rack-label {
+            font-size: 0.7rem;
+            color: #666;
+            text-align: center;
+            writing-mode: vertical-rl;
+            text-orientation: mixed;
+            padding: 4px 2px;
+        }
+    }
+
+    // Le bloc d'un rayonnage : sa propre case, l'état d'ensemble, puis une
+    // case par position — un niveau par colonne, une profondeur par ligne,
+    // P01 (côté allée) en tête.
+    .wms-rack-block {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 56px;
+        padding: 1px;
+        border: 2px solid transparent;
+        border-radius: 4px;
+
+        &.highlighted {
+            border-color: $wms-highlighted-border;
+            box-shadow: 0 0 0 2px rgba(21, 101, 192, 0.5);
+        }
+
+        // Rayonnage entièrement hors du filtre : le surlignage de la
+        // recherche s'estompe avec ses cases, comme l'ancienne case grisée.
+        &.highlighted.grayed-out {
+            border-color: rgba($wms-highlighted-border, $wms-grayed-opacity);
+            box-shadow: none;
+        }
+    }
+
+    .wms-rack-tile {
+        min-height: 28px;
+        border-radius: 3px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        transition: opacity 0.2s;
+        font-size: 0.68rem;
+        font-weight: 500;
+        color: #fff;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+        padding: 1px 2px;
+        text-align: center;
+        line-height: 1.2;
+
+        &.fill-empty    { background: $wms-empty-color; }
+        &.fill-partial  { background: $wms-partial-color; }
+        &.fill-full     { background: $wms-full-color; }
+        &.fill-blocked  { background: $wms-blocked-color; }
+        &.fill-unknown  { background: $wms-unknown-color; }
+        &.age-fresh     { background: $wms-age-fresh-color; }
+        &.age-aging     { background: $wms-age-aging-color; }
+        &.age-old       { background: $wms-age-old-color; }
+        &.age-none      { background: $wms-age-none-color; }
+
+        &.grayed-out {
+            opacity: $wms-grayed-opacity;
+        }
+
+        .wms-cell-name {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 100%;
+            font-size: 0.66rem;
+        }
+
+        .wms-cell-fill {
+            font-size: 0.6rem;
+            opacity: 0.88;
+        }
+    }
+
+    .wms-rack-positions {
+        display: grid;
+        gap: 1px;
+    }
+
+    .wms-position-cell {
+        border-radius: 1px;
+        cursor: pointer;
+
+        &.fill-empty    { background: $wms-empty-color; }
+        &.fill-partial  { background: $wms-partial-color; }
+        &.fill-full     { background: $wms-full-color; }
+        &.fill-blocked  { background: $wms-blocked-color; }
+        &.fill-unknown  { background: $wms-unknown-color; }
+        &.age-fresh     { background: $wms-age-fresh-color; }
+        &.age-aging     { background: $wms-age-aging-color; }
+        &.age-old       { background: $wms-age-old-color; }
+        &.age-none      { background: $wms-age-none-color; }
+
+        &.highlighted {
+            outline: 2px solid $wms-highlighted-border;
+            position: relative;
+            z-index: 1;
+        }
+
+        &.grayed-out {
+            // Estompée, pas désactivée : la case reste cliquable (le
+            // filtre de contenu ne retire jamais de case), donc
+            // elle garde le curseur pointeur.
+            opacity: $wms-grayed-opacity;
+        }
+
+        &:hover,
+        &:focus-visible {
+            outline: 2px solid #212121;
+            position: relative;
+            z-index: 2;
+        }
+    }
+
+    .wms-popover-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 999;
+        background: transparent;
+    }
+
+    .wms-popover {
+        position: fixed;
+        z-index: 1000;
+        background: #fff;
+        border: 1px solid #ddd;
+        border-radius: 6px;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.18);
+        padding: 14px 18px;
+        min-width: 240px;
+        max-width: 340px;
+        font-size: 0.88rem;
+        // Le contenu d'une position (articles, propriétaires, palettes) peut
+        // dépasser l'écran : il défile dans le popover.
+        max-height: calc(100vh - 16px);
+        overflow-y: auto;
+
+        .wms-popover-header {
+            font-weight: 700;
+            font-size: 1rem;
+            margin-bottom: 8px;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+
+            .wms-popover-close {
+                cursor: pointer;
+                color: #999;
+                font-size: 1.1rem;
+                line-height: 1;
+
+                &:hover { color: #333; }
+            }
+        }
+
+        .wms-popover-fill-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: #fff;
+            margin-bottom: 10px;
+
+            &.fill-empty   { background: $wms-empty-color; }
+            &.fill-partial { background: $wms-partial-color; }
+            &.fill-full    { background: $wms-full-color; }
+            &.fill-blocked { background: $wms-blocked-color; }
+            &.fill-unknown { background: $wms-unknown-color; }
+        }
+
+        .wms-popover-section-title {
+            font-weight: 600;
+            margin: 8px 0 4px;
+            color: #555;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .wms-popover-product-row,
+        .wms-popover-owner-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 2px 0;
+            border-bottom: 1px solid #f5f5f5;
+            gap: 8px;
+
+            .wms-popover-product-name,
+            .wms-popover-owner-name {
+                flex: 1;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .wms-popover-product-qty,
+            .wms-popover-owner-qty {
+                font-weight: 600;
+                white-space: nowrap;
+                color: #333;
+            }
+        }
+
+        .wms-popover-empty-note {
+            color: #aaa;
+            font-style: italic;
+            font-size: 0.82rem;
+        }
+    }
+
+    .wms-map-footer {
+        margin-top: 10px;
+        font-size: 0.78rem;
+        color: #888;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    // Terminal de poche (téléphone en portrait). La barre de filtres
+    // s'empile pour rester lisible, les cases de position gardent une cible
+    // tactile d'au moins 44px (WCAG 2.5.5), et le popover de détail ne
+    // dépasse jamais la largeur de l'écran.
+    @media (max-width: 576px) {
+        .wms-map-toolbar {
+            flex-direction: column;
+            align-items: stretch;
+
+            .wms-search-input,
+            .wms-owner-select,
+            .wms-refresh-control {
+                width: 100%;
+                flex: 1 1 auto;
+                min-width: 0;
+            }
+
+            .wms-refresh-control input {
+                flex: 1;
+                width: auto;
+            }
+        }
+
+        .wms-position-cell {
+            min-width: 44px;
+            min-height: 44px;
+        }
+
+        .wms-popover {
+            min-width: 0;
+            width: unquote("min(340px, calc(100vw - 16px))");
+            max-width: unquote("min(340px, calc(100vw - 16px))");
+        }
+    }
+}

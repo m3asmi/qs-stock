@@ -1,0 +1,305 @@
+# French translation for wms_relay_zone
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# Passe de traduction intégrale de la suite : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_relay_zone 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+
+#. module: wms_relay_zone
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review__create_uid
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review_line__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_relay_zone
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review__create_date
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review_line__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_relay_zone
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_pallet__display_name
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review__display_name
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review_line__display_name
+#: model:ir.model.fields,field_description:wms_relay_zone.field_stock_location__display_name
+#: model:ir.model.fields,field_description:wms_relay_zone.field_stock_package__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_relay_zone
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review__write_uid
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review_line__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_relay_zone
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review__write_date
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_relay_review_line__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_relay_zone
+#: model:ir.model,name:wms_relay_zone.model_wms_pallet
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_quarantine_release__pallet_id
+msgid "Pallet"
+msgstr "Palette"
+
+#. module: wms_relay_zone
+#: model:ir.model,name:wms_relay_zone.model_stock_package
+msgid "Package"
+msgstr "Colis"
+
+#. module: wms_relay_zone
+#: model:mail.activity.type,name:wms_relay_zone.mail_activity_type_relay_stagnation
+#: model:mail.activity.type,summary:wms_relay_zone.mail_activity_type_relay_stagnation
+msgid "Relay zone stagnation"
+msgstr "Stagnation en zone relais"
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_relay_review.py:0
+msgid "Pallet %(pallet)s in %(zone)s for %(days)s day(s)"
+msgstr "Palette %(pallet)s en %(zone)s depuis %(days)s jour(s)"
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet.py:0
+msgid "The pallet left the relay zone for %(location)s."
+msgstr "La palette a quitté la zone relais pour %(location)s."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet.py:0
+msgid "no location"
+msgstr "aucun emplacement"
+
+#. module: wms_relay_zone
+#: model:ir.model,name:wms_relay_zone.model_wms_quarantine_release
+msgid "Release a pallet from quarantine"
+msgstr "Libérer une palette de la quarantaine"
+
+#. module: wms_relay_zone
+#: model:ir.model.fields,field_description:wms_relay_zone.field_stock_picking__wms_quarantine_pallet_id
+msgid "Quarantined pallet"
+msgstr "Palette en quarantaine"
+
+#. module: wms_relay_zone
+#: model:ir.model.fields,help:wms_relay_zone.field_stock_picking__wms_quarantine_pallet_id
+msgid ""
+"Pallet released from quarantine or returned to its client by this transfer."
+msgstr ""
+"Palette libérée de la quarantaine ou rendue à son client par ce transfert."
+
+#. module: wms_relay_zone
+#: model:ir.model.fields,field_description:wms_relay_zone.field_wms_quarantine_release__location_dest_id
+msgid "Release to"
+msgstr "Libérer vers"
+
+#. module: wms_relay_zone
+#: model:ir.model.fields,help:wms_relay_zone.field_wms_quarantine_release__location_dest_id
+msgid "Internal storage location the pallet is moved to; never a relay zone."
+msgstr ""
+"Emplacement de stockage interne où la palette est déplacée ; jamais une zone "
+"relais."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet_quarantine.py:0
+#: model_terms:ir.ui.view,arch_db:wms_relay_zone.wms_pallet_view_form_quarantine_exit
+#: model_terms:ir.ui.view,arch_db:wms_relay_zone.wms_quarantine_release_view_form
+msgid "Release from quarantine"
+msgstr "Libérer de la quarantaine"
+
+#. module: wms_relay_zone
+#: model_terms:ir.ui.view,arch_db:wms_relay_zone.wms_pallet_view_form_quarantine_exit
+msgid "Return to client"
+msgstr "Rendre au client"
+
+#. module: wms_relay_zone
+#: model_terms:ir.ui.view,arch_db:wms_relay_zone.wms_pallet_view_form_quarantine_exit
+msgid "Create an outgoing transfer returning this pallet to its client?"
+msgstr "Créer un transfert sortant qui rend cette palette à son client ?"
+
+#. module: wms_relay_zone
+#: model_terms:ir.ui.view,arch_db:wms_relay_zone.wms_quarantine_release_view_form
+msgid "Release"
+msgstr "Libérer"
+
+#. module: wms_relay_zone
+#: model_terms:ir.ui.view,arch_db:wms_relay_zone.wms_quarantine_release_view_form
+msgid "Cancel"
+msgstr "Annuler"
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet_quarantine.py:0
+msgid "Warehouse %(warehouse)s has no outgoing operation type."
+msgstr "L'entrepôt %(warehouse)s n'a pas de type d'opération sortant."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet_quarantine.py:0
+msgid "Warehouse %(warehouse)s has no internal operation type."
+msgstr "L'entrepôt %(warehouse)s n'a pas de type d'opération interne."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet_quarantine.py:0
+msgid "Return to the client created by %(user)s: %(picking)s."
+msgstr "Retour au client créé par %(user)s : %(picking)s."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet_quarantine.py:0
+msgid "Choose the location pallet %(pallet)s is released to."
+msgstr "Choisissez l'emplacement vers lequel la palette %(pallet)s est libérée."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet_quarantine.py:0
+msgid ""
+"Pallet %(pallet)s can only be released to an internal storage location "
+"outside any relay zone, not to %(location)s."
+msgstr ""
+"La palette %(pallet)s ne peut être libérée que vers un emplacement de "
+"stockage interne hors de toute zone relais, pas vers %(location)s."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet_quarantine.py:0
+msgid ""
+"The release transfer %(picking)s of pallet %(pallet)s could not be "
+"validated."
+msgstr ""
+"Le transfert de libération %(picking)s de la palette %(pallet)s n'a pas pu "
+"être validé."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/stock_picking.py:0
+msgid "Left quarantine: returned to its client by %(picking)s."
+msgstr "Sortie de quarantaine : rendue à son client par %(picking)s."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet_quarantine.py:0
+msgid "Released from quarantine by %(user)s to %(location)s: %(picking)s."
+msgstr "Libérée de la quarantaine par %(user)s vers %(location)s : %(picking)s."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet_quarantine.py:0
+msgid ""
+"Only a user allowed to release quarantine can release a quarantined pallet "
+"or return it to its client."
+msgstr ""
+"Seul un utilisateur autorisé à la libération de quarantaine peut libérer une "
+"palette en quarantaine ou la rendre à son client."
+
+#. module: wms_relay_zone
+#: model:res.groups,name:wms_relay_zone.group_quarantine_release
+#: model:res.groups.privilege,name:wms_relay_zone.privilege_quarantine_release
+msgid "Quarantine release"
+msgstr "Libération de quarantaine"
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet_quarantine.py:0
+msgid "Pallet %(pallet)s is not in quarantine."
+msgstr "La palette %(pallet)s n'est pas en quarantaine."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet_quarantine.py:0
+msgid "Pallet %(pallet)s is not in a quarantine zone."
+msgstr "La palette %(pallet)s n'est pas dans une zone de quarantaine."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet_quarantine.py:0
+msgid ""
+"Pallet %(pallet)s already has an open return to its client: %(picking)s."
+msgstr ""
+"La palette %(pallet)s a déjà un retour ouvert vers son client : %(picking)s."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet_quarantine.py:0
+msgid "Pallet %(pallet)s holds no stock to move."
+msgstr "La palette %(pallet)s ne porte aucun stock à déplacer."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/wms_pallet_quarantine.py:0
+msgid "Pallet %(pallet)s is already reserved by another transfer."
+msgstr "La palette %(pallet)s est déjà réservée par un autre transfert."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/stock_picking.py:0
+msgid ""
+"The quarantined pallet of a transfer is set by its release or return, never "
+"by hand."
+msgstr ""
+"La palette en quarantaine d'un transfert est posée par sa libération ou son "
+"retour, jamais à la main."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/stock_picking.py:0
+msgid ""
+"Transfer %(picking)s moves pallet %(pallet)s only: it cannot take package "
+"%(package)s."
+msgstr ""
+"Le transfert %(picking)s ne déplace que la palette %(pallet)s : il ne peut "
+"pas prendre le colis %(package)s."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/stock_picking.py:0
+msgid ""
+"Transfer %(picking)s moves pallet %(pallet)s of %(owner)s: its owner cannot "
+"be changed."
+msgstr ""
+"Le transfert %(picking)s déplace la palette %(pallet)s de %(owner)s : son "
+"propriétaire ne peut pas être changé."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/stock_picking.py:0
+msgid ""
+"Transfer %(picking)s returns pallet %(pallet)s to its client %(owner)s: it "
+"cannot go to another client."
+msgstr ""
+"Le transfert %(picking)s rend la palette %(pallet)s à son client %(owner)s : "
+"il ne peut pas aller à un autre client."
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/stock_picking.py:0
+msgid "without package"
+msgstr "sans colis"
+
+#. module: wms_relay_zone
+#. odoo-python
+#: code:addons/wms_relay_zone/models/stock_picking.py:0
+msgid ""
+"Pallet %(pallet)s is in quarantine: it leaves the quarantine zone only by its "
+"release or its return to its client."
+msgstr ""
+"La palette %(pallet)s est en quarantaine : elle ne quitte la zone de "
+"quarantaine que par sa libération ou son retour à son client."

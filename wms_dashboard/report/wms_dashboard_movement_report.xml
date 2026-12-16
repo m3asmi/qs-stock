@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_wms_dashboard_movement" model="ir.actions.report">
+        <field name="name">Movements</field>
+        <field name="model">wms.dashboard.movement.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">wms_dashboard.report_wms_dashboard_movement</field>
+    </record>
+
+    <record id="action_report_wms_dashboard_movement_xlsx" model="ir.actions.report">
+        <field name="name">Movements</field>
+        <field name="model">wms.dashboard.movement.wizard</field>
+        <field name="report_type">xlsx</field>
+        <field name="report_name">wms_dashboard.report_wms_dashboard_movement</field>
+    </record>
+
+    <template id="report_wms_dashboard_movement">
+        <t t-call="web.html_container">
+            <t t-call="web.external_layout">
+                <div class="page">
+                    <h2>Mouvements</h2>
+                    <p><strong><t t-out="owner_title"/> :</strong> <span t-out="owner_label"/></p>
+                    <p><strong>Période :</strong> <span t-out="period_from"/> — <span t-out="period_to"/></p>
+                    <p><strong>Critères :</strong> <span t-out="criteria"/></p>
+                    <table class="table table-sm table-bordered mt-4">
+                        <thead>
+                            <tr>
+                                <th t-if="show_owner">Client</th>
+                                <th>Date</th>
+                                <th>Sens</th>
+                                <th>Référence</th>
+                                <th>Produit</th>
+                                <th class="text-end">Quantité</th>
+                                <th>Destination</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <t t-if="docs">
+                                <t t-foreach="docs" t-as="line">
+                                    <tr>
+                                        <td t-if="show_owner"><span t-out="line_owners[line.id].name or ''"/></td>
+                                        <td><span t-field="line.date" t-options="{'tz_name': day_tz}"/></td>
+                                        <td>
+                                            <span t-out="'Entrée' if line.picking_id.picking_type_code == 'incoming'
+                                                         else ('Sortie' if line.picking_id.picking_type_code == 'outgoing' else '')"/>
+                                        </td>
+                                        <td><span t-out="line.picking_id.name or ''"/></td>
+                                        <td><span t-out="line.product_id.display_name"/></td>
+                                        <td class="text-end"><span t-out="line.quantity" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
+                                        <td><span t-out="line.location_dest_id.complete_name or ''"/></td>
+                                    </tr>
+                                </t>
+                            </t>
+                            <t t-else="">
+                                <tr>
+                                    <td colspan="6" class="text-center text-muted">
+                                        Aucun mouvement pour les critères choisis.
+                                    </td>
+                                </tr>
+                            </t>
+                        </tbody>
+                    </table>
+                    <p class="mt-2">
+                        <strong>Palettes entrées :</strong> <span t-out="pallets_in"/>
+                        <strong class="ms-4">Palettes sorties :</strong> <span t-out="pallets_out"/>
+                    </p>
+                </div>
+            </t>
+        </t>
+    </template>
+</odoo>

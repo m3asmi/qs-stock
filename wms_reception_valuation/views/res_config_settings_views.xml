@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Extend res.config.settings: add wms_taux_assurance in Inventory > Operations,
+         and the recipients of the digest of receptions without a declared value. Their
+         domain offers only contacts of internal users; the model constraint refuses
+         the others on save. -->
+    <record id="res_config_settings_view_form_wms_valuation" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.wms.valuation</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="stock.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@name='operations_setting_container']" position="inside">
+                <setting id="wms_taux_assurance"
+                         string="Taux d'assurance réception"
+                         help="Taux (%) appliqué à la valeur déclarée pour calculer l'assurance estimée des réceptions.">
+                    <div class="content-group">
+                        <div class="mt8">
+                            <field name="wms_taux_assurance"
+                                   class="o_light_label"
+                                   widget="float"/>
+                            <span>%</span>
+                        </div>
+                    </div>
+                </setting>
+                <setting id="wms_missing_value_recipient_ids"
+                         string="Missing Declared Value Digest Recipients"
+                         help="Internal users emailed each day with the overdue receptions that still have no declared value. Empty list: the digest goes to the logistics managers with an email, else to the company contact.">
+                    <field name="wms_missing_value_recipient_ids"
+                           widget="many2many_tags"
+                           options="{'no_create': True}"
+                           domain="[('user_ids.share', '=', False)]"/>
+                </setting>
+            </xpath>
+        </field>
+    </record>
+</odoo>

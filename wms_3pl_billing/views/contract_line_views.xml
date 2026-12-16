@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Une ligne de contrat au type « Prestation accessoire (SERV) » doit
+        nommer la prestation du catalogue qu'elle tarife : la contrainte
+        _check_wms_service_catalog la refuse sans. Or `wms_service_catalog_id`
+        ne figurait dans aucune vue. L'option restait donc proposée dans la
+        liste déroulante `qty_type`, sans aucun moyen de la compléter :
+        l'utilisateur ne découvrait l'exigence qu'au moment de l'erreur, sans
+        champ à l'écran pour y répondre.
+
+        Le champ est posé à côté de `qty_formula_id`, qui suit la même logique
+        (visible pour le seul type qui l'exige), dans les deux listes de lignes
+        du formulaire de contrat.
+    -->
+    <record id="contract_contract_form_view_wms_service" model="ir.ui.view">
+        <field name="name">contract.contract.form.wms.service.catalog</field>
+        <field name="model">contract.contract</field>
+        <field name="inherit_id" ref="contract_variable_quantity.contract_contract_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='contract_line_ids']/list/field[@name='qty_formula_id']"
+                   position="after">
+                <field name="wms_service_catalog_id"
+                       invisible="qty_type != 'wms_service'"
+                       required="qty_type == 'wms_service'"
+                       options="{'no_create': True}"/>
+            </xpath>
+            <xpath expr="//field[@name='contract_line_fixed_ids']/list/field[@name='qty_formula_id']"
+                   position="after">
+                <field name="wms_service_catalog_id"
+                       invisible="qty_type != 'wms_service'"
+                       required="qty_type == 'wms_service'"
+                       options="{'no_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

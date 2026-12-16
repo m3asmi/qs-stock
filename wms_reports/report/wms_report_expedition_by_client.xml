@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <!-- Report action: Expedition by Client (PDF) -->
+    <record id="action_report_wms_expedition_by_client" model="ir.actions.report">
+        <field name="name">Expedition Report (by client)</field>
+        <field name="model">wms.report.expedition.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">wms_reports.report_wms_expedition_by_client</field>
+    </record>
+
+    <!-- Report action: Expedition by Client (XLSX) -->
+    <record id="action_report_wms_expedition_by_client_xlsx" model="ir.actions.report">
+        <field name="name">Expedition Report (by client) XLSX</field>
+        <field name="model">wms.report.expedition.wizard</field>
+        <field name="report_type">xlsx</field>
+        <field name="report_name">wms_reports.report_wms_expedition_by_client</field>
+    </record>
+
+    <!-- QWeb template: Per-client expedition report -->
+    <template id="report_wms_expedition_by_client">
+        <t t-call="web.html_container">
+            <!-- report_lang and report_dir are injected by _get_report_values (always active) -->
+            <t t-set="doc_lang" t-value="report_lang" />
+            <t t-set="doc_dir" t-value="report_dir or 'ltr'" />
+            <t t-call="web.external_layout" t-lang="doc_lang">
+                <!-- Scoped RTL styles -->
+                <t t-if="doc_dir == 'rtl'">
+                    <style>
+                        .wms-rtl { direction: rtl; text-align: right; }
+                        .wms-rtl table { direction: rtl; }
+                        .wms-rtl th, .wms-rtl td { text-align: right; }
+                        .wms-rtl .text-end { text-align: left !important; }
+                    </style>
+                </t>
+                <div class="page" t-att-dir="doc_dir" t-attf-class="#{' wms-rtl' if doc_dir == 'rtl' else ''}">
+                    <h2>Expéditions par client</h2>
+                    <p>
+                        <strong><t t-out="owner_title" /> :</strong>
+                        <span t-out="owner_label" />
+                    </p>
+                    <p>
+                        <strong>Période :</strong>
+                        <span t-out="date_from" t-options="{'widget': 'date'}" />
+                        —
+                        <span t-out="date_to" t-options="{'widget': 'date'}" />
+                    </p>
+
+                    <table class="table table-sm table-bordered mt-4">
+                        <thead>
+                            <tr>
+                                <th t-if="show_owner">Client</th>
+                                <th>Date</th>
+                                <th>Référence BL</th>
+                                <th>Produit</th>
+                                <th class="text-end">Qté Expédiée</th>
+                                <th>Unité</th>
+                                <th>Destination</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <t t-if="docs">
+                                <t t-foreach="docs" t-as="ml">
+                                    <tr>
+                                        <td t-if="show_owner">
+                                            <span t-out="line_owners[ml.id].name or ''" />
+                                        </td>
+                                        <td>
+                                            <span t-out="ml.date" t-options="{'widget': 'datetime', 'tz_name': report_tz, 'hide_seconds': True}" />
+                                        </td>
+                                        <td>
+                                            <span t-out="ml.picking_id.name" />
+                                        </td>
+                                        <td>
+                                            <span t-out="ml.product_id.display_name" />
+                                        </td>
+                                        <td class="text-end">
+                                            <!-- O19: qty_done renamed to quantity -->
+                                            <span t-out="ml.quantity" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}" />
+                                        </td>
+                                        <td>
+                                            <span t-out="ml.uom_id.name" />
+                                        </td>
+                                        <td>
+                                            <span t-out="ml.location_dest_id.complete_name" />
+                                        </td>
+                                    </tr>
+                                </t>
+                            </t>
+                            <t t-else="">
+                                <tr>
+                                    <td colspan="6" class="text-center text-muted">
+                                        Aucune expédition pour les critères choisis.
+                                    </td>
+                                </tr>
+                            </t>
+                        </tbody>
+                    </table>
+                </div>
+            </t>
+        </t>
+    </template>
+</odoo>

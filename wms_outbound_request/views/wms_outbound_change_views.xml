@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="wms_outbound_change_view_form" model="ir.ui.view">
+        <field name="name">wms.outbound.change.form</field>
+        <field name="model">wms.outbound.change</field>
+        <field name="arch" type="xml">
+            <form string="Urgent Change">
+                <header>
+                    <!-- La décision : le serveur refuse aussi le demandeur et
+                         quiconque hors du groupe d'approbation. -->
+                    <button name="action_approve" type="object" string="Approve"
+                            class="btn-primary"
+                            groups="wms_outbound_request.group_outbound_urgent_change_approve"
+                            confirm="Approve this urgent change? The current delivery is cancelled and a new one is generated."
+                            invisible="state != 'requested' or not id"/>
+                    <button name="action_refuse" type="object" string="Refuse"
+                            groups="wms_outbound_request.group_outbound_urgent_change_approve"
+                            invisible="state != 'requested' or not id"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="requested,applied"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="request_id" readonly="id"
+                                   options="{'no_create': True}"/>
+                            <field name="owner_id"/>
+                            <field name="reason" readonly="state != 'requested'"/>
+                        </group>
+                        <group>
+                            <field name="requester_id"/>
+                            <field name="request_datetime"/>
+                            <field name="approver_id"/>
+                            <field name="decision_datetime"/>
+                            <field name="cancelled_picking_id"/>
+                            <field name="generated_picking_id"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group string="Before">
+                            <field name="old_partner_id"/>
+                            <field name="old_requested_date"/>
+                            <field name="old_wms_picking_strategy"/>
+                            <field name="old_strategy_pallet_id"/>
+                        </group>
+                        <group string="After">
+                            <field name="new_partner_id"
+                                   readonly="state != 'requested'"/>
+                            <field name="new_requested_date"
+                                   readonly="state != 'requested'"/>
+                            <field name="new_wms_picking_strategy"
+                                   readonly="state != 'requested'"/>
+                            <field name="new_strategy_pallet_id"
+                                   invisible="new_wms_picking_strategy != 'palette_precise'"
+                                   readonly="state != 'requested'"/>
+                        </group>
+                    </group>
+                    <field name="line_ids" readonly="state != 'requested'">
+                        <list editable="bottom">
+                            <field name="request_line_id" column_invisible="1"/>
+                            <field name="old_product_id" column_invisible="1"/>
+                            <field name="operation" widget="badge"/>
+                            <field name="product_id" readonly="request_line_id"/>
+                            <field name="old_quantity"/>
+                            <field name="new_quantity"/>
+                            <field name="old_lot_id"/>
+                            <field name="new_lot_id"
+                                   domain="[('product_id', '=', product_id)]"/>
+                            <field name="old_expiry_date"/>
+                            <field name="new_expiry_date"/>
+                            <field name="remove" readonly="not request_line_id"/>
+                        </list>
+                    </field>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="wms_outbound_change_view_list" model="ir.ui.view">
+        <field name="name">wms.outbound.change.list</field>
+        <field name="model">wms.outbound.change</field>
+        <field name="arch" type="xml">
+            <list string="Urgent Changes">
+                <field name="request_id"/>
+                <field name="owner_id"/>
+                <field name="requester_id"/>
+                <field name="request_datetime"/>
+                <field name="reason"/>
+                <field name="state" widget="badge"
+                       decoration-warning="state == 'requested'"
+                       decoration-success="state == 'applied'"
+                       decoration-muted="state == 'refused'"/>
+                <field name="approver_id" optional="show"/>
+                <field name="decision_datetime" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="wms_outbound_change_view_search" model="ir.ui.view">
+        <field name="name">wms.outbound.change.search</field>
+        <field name="model">wms.outbound.change</field>
+        <field name="arch" type="xml">
+            <search string="Urgent Changes">
+                <field name="request_id"/>
+                <field name="owner_id"/>
+                <field name="requester_id"/>
+                <filter string="To Decide" name="to_decide"
+                        domain="[('state', '=', 'requested')]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="wms_outbound_change_action" model="ir.actions.act_window">
+        <field name="name">Urgent Changes</field>
+        <field name="res_model">wms.outbound.change</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="wms_outbound_change_view_search"/>
+        <field name="context">{'search_default_to_decide': 1}</field>
+    </record>
+
+    <menuitem id="wms_outbound_change_menu"
+              name="Urgent Changes"
+              parent="wms_security.menu_wms_ops_shipping"
+              action="wms_outbound_change_action"
+              sequence="11"/>
+</odoo>

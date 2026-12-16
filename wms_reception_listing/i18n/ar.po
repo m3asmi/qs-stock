@@ -1,0 +1,29 @@
+# Arabic translation for wms_reception_listing
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# Le motif d'un doublon dans un listing, importé ou saisi, et sa catégorie.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_reception_listing 20.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-05 00:00+0000\n"
+"PO-Revision-Date: 2026-11-05 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: Arabic\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "Duplicate: "
+msgstr "تكرار: "
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "duplicate of an earlier line in the same listing."
+msgstr "تكرار لسطر سابق في القائمة نفسها."

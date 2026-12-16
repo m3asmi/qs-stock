@@ -1,0 +1,24 @@
+id,name,model_id,group_id/id,operation,domain
+access_wms_loading_discrepancy_user,wms.loading.discrepancy stock user,wms.loading.discrepancy,stock.group_stock_user,ru,
+access_wms_loading_discrepancy_manager,wms.loading.discrepancy stock manager,wms.loading.discrepancy,stock.group_stock_manager,rud,
+access_wms_loading_discrepancy_finance,wms.loading.discrepancy finance read,wms.loading.discrepancy,wms_security.group_finance,r,
+wms_loading_discrepancy_company_rule,Loading discrepancy: multi-company,wms.loading.discrepancy,,crud,"[('company_id', 'in', company_ids + [False])]"
+access_wms_scanner_unavailable_wizard_user,wms.scanner.unavailable.wizard stock user,wms.scanner.unavailable.wizard,stock.group_stock_user,cru,
+access_wms_loading_control_wizard_user,wms.loading.control.wizard stock user,wms.loading.control.wizard,stock.group_stock_user,cru,
+access_wms_pallet_issue_report_user,wms.pallet.issue.report stock user,wms.pallet.issue.report,stock.group_stock_user,r,
+wms_pallet_issue_report_company_rule,Pallet issue report: multi-company,wms.pallet.issue.report,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_pallet_issue_decision_user,wms.pallet.issue.decision stock user,wms.pallet.issue.decision,stock.group_stock_user,r,
+wms_pallet_issue_decision_company_rule,Pallet issue decision: multi-company,wms.pallet.issue.decision,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_pallet_issue_partial_authorization_user,wms.pallet.issue.partial.authorization stock user,wms.pallet.issue.partial.authorization,stock.group_stock_user,r,
+wms_pallet_issue_partial_authorization_company_rule,Pallet issue partial authorization: multi-company,wms.pallet.issue.partial.authorization,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_pallet_issue_wizard_user,wms.pallet.issue.wizard stock user,wms.pallet.issue.wizard,stock.group_stock_user,cru,
+access_wms_pallet_issue_refusal_wizard_user,wms.pallet.issue.refusal.wizard stock user,wms.pallet.issue.refusal.wizard,stock.group_stock_user,cru,
+access_wms_pallet_issue_original_wizard_user,wms.pallet.issue.original.wizard stock user,wms.pallet.issue.original.wizard,stock.group_stock_user,cru,
+access_wms_pallet_issue_return_wizard_user,wms.pallet.issue.return.wizard stock user,wms.pallet.issue.return.wizard,stock.group_stock_user,cru,
+access_wms_pallet_issue_partial_wizard_user,wms.pallet.issue.partial.wizard stock user,wms.pallet.issue.partial.wizard,stock.group_stock_user,cru,
+access_wms_pallet_issue_approval_wizard_coordinator,wms.pallet.issue.approval.wizard coordinator,wms.pallet.issue.approval.wizard,wms_scan_enforce.group_loading_discrepancy_accept,cru,
+access_wms_alternative_proposal_user,wms.alternative.pallet.proposal stock user,wms.alternative.pallet.proposal,stock.group_stock_user,cru,
+access_wms_alternative_proposal_coordinator,wms.alternative.pallet.proposal coordinator,wms.alternative.pallet.proposal,wms_scan_enforce.group_loading_discrepancy_accept,cru,
+access_wms_alternative_return_proof_wizard_user,wms.alternative.return.proof.wizard stock user,wms.alternative.return.proof.wizard,stock.group_stock_user,cru,
+wms_alternative_return_proof_wizard_company_rule,Physical return proof wizard: multi-company,wms.alternative.return.proof.wizard,,crud,"[('company_id', 'in', company_ids)]"
+wms_alternative_proposal_company_rule,Alternative pallet proposal: multi-company,wms.alternative.pallet.proposal,,crud,"[('company_id', 'in', company_ids)]"

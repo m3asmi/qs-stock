@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html). -->
+<odoo>
+    <record id="mt_scanner_unavailable" model="mail.message.subtype">
+        <field name="name">Scanner unavailable</field>
+        <field name="description">Scanner unavailable</field>
+        <field name="res_model">stock.picking</field>
+        <field name="default">False</field>
+        <field name="internal">True</field>
+        <field name="hidden">True</field>
+    </record>
+</odoo>

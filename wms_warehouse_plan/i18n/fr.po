@@ -1,0 +1,414 @@
+# French translation for wms_warehouse_plan
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# Passe de traduction intégrale de la suite : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_warehouse_plan 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-20 00:00+0000\n"
+"PO-Revision-Date: 2026-09-20 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/wizards/wms_location_generator.py:0
+msgid "%(chamber)s — %(created)s position(s) created, %(skipped)s already there"
+msgstr "%(chamber)s — %(created)s emplacement(s) créé(s), %(skipped)s déjà présent(s)"
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_move_line.py:0
+msgid "%(location)s is inactive (%(reason)s): %(item)s cannot be put there."
+msgstr "%(location)s est inactive (%(reason)s) : %(item)s ne peut pas y être rangé."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/wizards/wms_location_generator.py:0
+msgid "%(location)s already exists in chamber %(chamber)s but is not a storage rack. Rename or move it before generating, so that the rack is not created a second time beside it."
+msgstr "%(location)s existe déjà dans la chambre %(chamber)s mais n'est pas un rayonnage de stockage. Renommez-le ou déplacez-le avant de générer, pour que le rayonnage ne soit pas créé une seconde fois à côté."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/wizards/wms_location_generator.py:0
+msgid "%(location)s is not a chamber. Generation starts from a chamber, which is the zone every position hangs under."
+msgstr "%(location)s n'est pas une chambre. La génération part d'une chambre, la zone sous laquelle toutes les positions sont rattachées."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.constraint,message:wms_warehouse_plan.constraint_stock_location_wms_chamber_code_uniq
+msgid "A chamber code must be unique."
+msgstr "Le code d'une chambre doit être unique."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,help:wms_warehouse_plan.field_wms_location_generator__storage_category_id
+msgid "Carries the capacity of each generated position. The Location proposal engine proposes a position without a category, or whose category allows new products only if the location is empty, only while it is empty."
+msgstr "Porte la capacité de chaque position générée. Le moteur de proposition d'emplacement ne propose une position sans catégorie, ou dont la catégorie n'accepte de nouveaux produits que si l'emplacement est vide, que tant qu'elle est vide."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,help:wms_warehouse_plan.field_stock_location__wms_effective_zone_category_id
+msgid "Category used by location proposals. Conflicting chamber and location categories resolve to no category and are rejected."
+msgstr "Catégorie utilisée par le moteur de proposition d'emplacement. Un conflit entre la catégorie de la chambre et celle de l'emplacement aboutit à une absence de catégorie et est rejeté."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_wms_location_generator__chamber_id
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_stock_location__wms_chamber_id
+#: model_terms:ir.ui.view,arch_db:wms_warehouse_plan.stock_location_view_search_inherit
+msgid "Chamber"
+msgstr "Chambre"
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/wizards/wms_location_generator.py:0
+msgid "Chamber %(chamber)s declares no wall position, so it has no depth to generate: only a storage chamber holds numbered positions. Preparation and fictive relay chambers are addressed through their relay zones instead."
+msgstr "La chambre %(chamber)s ne déclare aucune position au mur : elle n'a donc aucune profondeur à générer. Seule une chambre de stockage porte des positions numérotées ; les chambres de préparation et les relais fictifs s'adressent par leurs zones relais."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location.py:0
+msgid "Chamber %(chamber)s ends at P%(wall)02d; location %(location)s cannot use P%(depth)02d."
+msgstr "La chambre %(chamber)s se termine à P%(wall)02d ; l'emplacement %(location)s ne peut pas utiliser P%(depth)02d."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location.py:0
+msgid "Chamber %(chamber)s ends at P%(wall)02d; location %(location)s is already at P%(depth)02d."
+msgstr "La chambre %(chamber)s se termine à P%(wall)02d ; l'emplacement %(location)s est déjà à P%(depth)02d."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location.py:0
+msgid "Chamber %(chamber)s must also be a zone: positions below a location that is not a zone are never proposed. Tick “Is a Zone Location?”."
+msgstr "La chambre %(chamber)s doit aussi être une zone : les positions situées sous un emplacement qui n'est pas une zone ne sont jamais proposées. Cochez « Est un emplacement de zone ? »."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location.py:0
+msgid "Chamber %(chamber)s must declare a code: it opens the address of every position it holds."
+msgstr "La chambre %(chamber)s doit déclarer un code : il ouvre l'adresse de chacune de ses positions."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/wizards/wms_location_generator.py:0
+msgid "Chamber %(chamber)s runs from P01 to P%(wall)02d; P%(depth)02d is outside it."
+msgstr "La chambre %(chamber)s va de P01 à P%(wall)02d ; P%(depth)02d est en dehors."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_stock_location__wms_chamber_code
+msgid "Chamber code"
+msgstr "Code de la chambre"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_stock_location__wms_chamber_sequence
+msgid "Chamber sequence"
+msgstr "Séquence de la chambre"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_wms_location_generator__chamber_type
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_stock_location__wms_chamber_type
+msgid "Chamber type"
+msgstr "Type de chambre"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_wms_location_generator__wall_position
+msgid "Chamber wall position"
+msgstr "Position au mur de la chambre"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_wms_location_generator__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_wms_location_generator__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_stock_location__wms_depth_position
+msgid "Depth position"
+msgstr "Position en profondeur"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_wms_location_engine__display_name
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_wms_location_generator__display_name
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_stock_location__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,help:wms_warehouse_plan.field_stock_location__wms_chamber_sequence
+msgid "Display order of the chambers, which a location tree does not otherwise carry."
+msgstr "Ordre d'affichage des chambres, qu'une arborescence d'emplacements ne porte pas d'elle-même."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_stock_location__wms_effective_zone_category_id
+msgid "Effective ONSSA Category"
+msgstr "Catégorie sanitaire effective"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,help:wms_warehouse_plan.field_stock_location__wms_chamber_location_ids
+msgid "Everything this chamber contains, the chamber itself included."
+msgstr "Tout ce que cette chambre contient, la chambre elle-même comprise."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields.selection,name:wms_warehouse_plan.selection__stock_location__wms_chamber_type__relay
+msgid "Fictive relay chamber"
+msgstr "Chambre relais fictive"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_wms_location_generator__rack_start
+msgid "First rack number"
+msgstr "Premier rayonnage"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,help:wms_warehouse_plan.field_wms_location_generator__depth_to
+msgid "Generation always starts at P01, on the corridor side. It stops here, at the chamber wall unless a shorter rack is declared."
+msgstr "La génération commence toujours à P01, côté couloir. Elle s'arrête ici : au mur de la chambre, sauf si ce rayonnage s'arrête avant."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,help:wms_warehouse_plan.field_wms_location_generator__wall_position
+#: model:ir.model.fields,help:wms_warehouse_plan.field_stock_location__wms_wall_position
+msgid "Highest depth position in this chamber. P01 is always on the corridor side and this position is always at the wall."
+msgstr "Position de profondeur la plus élevée de cette chambre. P01 est toujours du côté du couloir, et cette position est toujours au mur."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_stock_location__wms_inactive_reason
+msgid "Inactive reason"
+msgstr "Motif d'inactivité"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields.selection,name:wms_warehouse_plan.selection__stock_location__wms_inactive_reason__maintenance
+#: model_terms:ir.ui.view,arch_db:wms_warehouse_plan.stock_location_view_search_inherit
+msgid "Inactive – maintenance"
+msgstr "Inactif – maintenance"
+
+#. module: wms_warehouse_plan
+#: model:ir.model,name:wms_warehouse_plan.model_stock_location
+msgid "Inventory Locations"
+msgstr "Emplacements de l'inventaire"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_stock_location__wms_is_chamber
+msgid "Is a chamber"
+msgstr "Est une chambre"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_wms_location_generator__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_wms_location_generator__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_wms_location_generator__depth_to
+msgid "Last depth position"
+msgstr "Dernière profondeur"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_wms_location_generator__level_count
+msgid "Levels per rack"
+msgstr "Étages par rayonnage"
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location.py:0
+msgid "Location %(location)s declares a depth but sits in no chamber. Move it under one, or clear the depth."
+msgstr "L'emplacement %(location)s déclare une profondeur sans se trouver dans une chambre. Déplacez-le sous une chambre, ou effacez la profondeur."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location.py:0
+msgid "Location %(location)s must start at P01: depth positions increase from the corridor toward the wall."
+msgstr "L'emplacement %(location)s doit commencer à P01 : les positions en profondeur augmentent du couloir vers le mur."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_stock_location__wms_chamber_location_ids
+msgid "Locations"
+msgstr "Emplacements"
+
+#. module: wms_warehouse_plan
+#: model:ir.model,name:wms_warehouse_plan.model_wms_location_generator
+msgid "Chamber Location Generator"
+msgstr "Générateur d'emplacements de chambre"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,help:wms_warehouse_plan.field_stock_location__wms_is_chamber
+msgid "Marks this location as a physical chamber: the level between the warehouse and its zones. Everything stored below belongs to it, however deep the tree goes."
+msgstr "Désigne cet emplacement comme une chambre physique : le niveau entre l'entrepôt et ses zones. Tout ce qui est rangé dessous lui appartient, à n'importe quelle profondeur d'arborescence."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,help:wms_warehouse_plan.field_stock_location__wms_inactive_reason
+msgid "Neutralizes this physical position for new storage proposals without archiving it or deleting existing stock."
+msgstr "Neutralise cette position physique pour les nouvelles propositions de rangement, sans l'archiver ni supprimer le stock existant."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_wms_location_generator__position_count
+msgid "Positions to generate"
+msgstr "Emplacements à créer"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields.selection,name:wms_warehouse_plan.selection__stock_location__wms_chamber_type__preparation
+msgid "Preparation chamber"
+msgstr "Chambre de préparation"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_wms_location_generator__rack_count
+msgid "Racks"
+msgstr "Nombre de rayonnages"
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/wizards/wms_location_generator.py:0
+msgid "Rack %(rack)s of chamber %(chamber)s is held by several locations: %(locations)s. Gather its positions under one of them before generating."
+msgstr "Le rayonnage %(rack)s de la chambre %(chamber)s est porté par plusieurs emplacements : %(locations)s. Regroupez ses positions sous l'un d'eux avant de générer."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,help:wms_warehouse_plan.field_wms_location_generator__rack_start
+msgid "Racks already generated are kept: raise this to extend a chamber."
+msgstr "Les rayonnages déjà générés sont conservés : augmentez cette valeur pour agrandir une chambre."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/wizards/wms_location_generator.py:0
+msgid "Racks and levels are numbered from 1: none of them can be zero."
+msgstr "Les rayonnages et les étages sont numérotés à partir de 1 : aucun ne peut valoir zéro."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,help:wms_warehouse_plan.field_wms_location_generator__position_count
+msgid "Racks x levels x depths, before skipping what already exists."
+msgstr "Rayonnages × étages × profondeurs, avant déduction de ce qui existe déjà."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,help:wms_warehouse_plan.field_stock_location__wms_chamber_code
+msgid "Short code opening every position address: C1 in C1-R10-E3-P07."
+msgstr "Code court qui ouvre l'adresse de chaque position : C1 dans C1-R10-E3-P07."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_wms_location_generator__storage_category_id
+msgid "Storage category"
+msgstr "Catégorie de stockage"
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields.selection,name:wms_warehouse_plan.selection__stock_location__wms_chamber_type__storage
+msgid "Storage chamber"
+msgstr "Chambre de stockage"
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location.py:0
+msgid "Storage chamber %(chamber)s must declare a positive wall position."
+msgstr "La chambre de stockage %(chamber)s doit déclarer une position au mur positive."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,help:wms_warehouse_plan.field_stock_location__wms_depth_position
+msgid "Structured P coordinate. P01 is the corridor side and numbering increases toward the wall."
+msgstr "Coordonnée P structurée. P01 correspond au côté couloir, et la numérotation augmente vers le mur."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,help:wms_warehouse_plan.field_stock_location__wms_chamber_id
+msgid "The chamber containing this position, read from the tree. A chamber is its own, which is what carries the answer downward."
+msgstr "Chambre physique contenant cette position."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location.py:0
+msgid "The wall position of chamber %(chamber)s cannot be negative."
+msgstr "La position au mur de la chambre %(chamber)s ne peut pas être négative."
+
+#. module: wms_warehouse_plan
+#: model:ir.model.fields,field_description:wms_warehouse_plan.field_stock_location__wms_wall_position
+msgid "Wall position"
+msgstr "Position au mur"
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid "%(product)s, lot %(lot)s, owner %(owner)s"
+msgstr "%(product)s, lot %(lot)s, propriétaire %(owner)s"
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid ""
+"Level %(level)s already holds %(content)s: it takes no other owner, product "
+"or lot."
+msgstr ""
+"Le niveau %(level)s contient déjà %(content)s : il n'accepte aucun autre "
+"propriétaire, article ou lot."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid ""
+"Level %(level)s is full: no free position can be reached from the corridor."
+msgstr ""
+"Le niveau %(level)s est plein : aucune position libre n'est accessible "
+"depuis l'allée."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid ""
+"Pallet %(pallet)s carries several lots (%(lots)s): a plan level holds one lot "
+"only. Store it in a relay zone or at a location chosen by hand outside the "
+"plan."
+msgstr ""
+"La palette %(pallet)s porte plusieurs lots (%(lots)s) : un niveau du plan ne "
+"garde qu'un seul lot. Rangez-la dans une zone relais ou à un emplacement "
+"choisi à la main hors du plan."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid ""
+"Position %(position)s is taken or can no longer be reached from the corridor "
+"of level %(level)s: have the control sheet retain another location "
+"(« Suggérer » on the pallet's control line)."
+msgstr ""
+"La position %(position)s est prise ou n'est plus accessible depuis l'allée "
+"du niveau %(level)s : faites retenir un autre emplacement à la fiche de "
+"contrôle (« Suggérer » sur la ligne de la palette)."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid "none"
+msgstr "aucun"
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid "unknown"
+msgstr "inconnu"
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid ""
+"No plan level under %(locations)s: level labels are printed for a chamber or "
+"a rack whose positions were generated."
+msgstr ""
+"Aucun niveau du plan sous %(locations)s : les étiquettes de niveau "
+"s'impriment pour une chambre ou un casier dont les positions ont été "
+"générées."
+
+#. module: wms_warehouse_plan
+#. odoo-python
+#: code:addons/wms_warehouse_plan/models/stock_location_level.py:0
+msgid ""
+"The scan resolves no level for %(codes)s: another rack bears the same name. "
+"Rename one of them before printing."
+msgstr ""
+"Le scan ne reconnaît aucun niveau pour %(codes)s : un autre casier porte le "
+"même nom. Renommez l'un d'eux avant d'imprimer."

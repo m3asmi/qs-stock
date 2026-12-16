@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- La référence de l'import est aussi celle des mouvements d'inventaire
+         qu'il crée : l'historique du stock d'ouverture y renvoie. -->
+    <record id="seq_wms_initial_stock_import" model="ir.sequence">
+        <field name="name">Initial stock import</field>
+        <field name="code">wms.initial.stock.import</field>
+        <field name="prefix">STOCK-INIT/</field>
+        <field name="padding">4</field>
+        <field name="company_id" eval="False"/>
+    </record>
+</odoo>

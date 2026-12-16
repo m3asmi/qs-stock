@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La palette et sa réception d'origine : bouton intelligent, champ placé
+     à côté du client, colonne, recherche et regroupement dans la liste. -->
+<odoo>
+    <record id="wms_pallet_view_form_picking" model="ir.ui.view">
+        <field name="name">wms.pallet.form.picking</field>
+        <field name="model">wms.pallet</field>
+        <field name="inherit_id" ref="wms_pallet.wms_pallet_view_form"/>
+        <field name="arch" type="xml">
+            <div name="button_box" position="inside">
+                    <button name="action_view_reception"
+                            type="object"
+                            class="oe_stat_button"
+                            icon="local_shipping"
+                            invisible="not picking_id">
+                        <div class="o_stat_info">
+                            <span class="o_stat_text">Reception</span>
+                            <span class="o_stat_value">
+                                <field name="picking_id" readonly="1"
+                                       options="{'no_open': True}"/>
+                            </span>
+                        </div>
+                    </button>
+            </div>
+            <field name="owner_id" position="after">
+                <field name="picking_id"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="wms_pallet_view_list_picking" model="ir.ui.view">
+        <field name="name">wms.pallet.list.picking</field>
+        <field name="model">wms.pallet</field>
+        <field name="inherit_id" ref="wms_pallet.wms_pallet_view_list"/>
+        <field name="arch" type="xml">
+            <field name="owner_id" position="after">
+                <field name="picking_id" optional="show"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="wms_pallet_view_search_picking" model="ir.ui.view">
+        <field name="name">wms.pallet.search.picking</field>
+        <field name="model">wms.pallet</field>
+        <field name="inherit_id" ref="wms_pallet.wms_pallet_view_search"/>
+        <field name="arch" type="xml">
+            <field name="owner_id" position="after">
+                <field name="picking_id"/>
+            </field>
+            <filter name="group_owner" position="after">
+                <filter name="group_picking" string="Reception" domain="[]"
+                        context="{'group_by': 'picking_id'}"/>
+            </filter>
+        </field>
+    </record>
+</odoo>

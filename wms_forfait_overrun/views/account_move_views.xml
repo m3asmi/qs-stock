@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- TASK-057 : justification du dépassement forfaitaire, consultable
+         depuis la facture (module_map). -->
+    <record id="view_account_move_wms_overrun_form" model="ir.ui.view">
+        <field name="name">account.move.wms_overrun.form</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[hasclass('oe_button_box')]" position="inside">
+                <button name="action_wms_view_overrun_episodes" type="object"
+                        class="oe_stat_button" icon="show_chart"
+                        groups="stock.group_stock_user,wms_3pl_billing.group_resp_admin"
+                        invisible="wms_overrun_episode_count == 0">
+                    <field name="wms_overrun_episode_count" widget="statinfo"
+                           string="Dépassement"/>
+                </button>
+            </xpath>
+        </field>
+    </record>
+</odoo>

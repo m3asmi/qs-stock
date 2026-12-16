@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html). -->
+<odoo>
+    <record id="view_picking_kanban_wms_resume" model="ir.ui.view">
+        <field name="name">stock.picking.kanban.wms.resume</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock_barcodes.stock_picking_kanban"/>
+        <field name="mode">primary</field>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="attributes">
+                <attribute name="type">object</attribute>
+                <attribute name="action">action_wms_resume_card</attribute>
+                <attribute name="js_class">wms_resume_kanban</attribute>
+            </xpath>
+            <xpath expr="//t[@t-name='card']/*[1]" position="before">
+                <a name="action_wms_resume_card" type="object"
+                   class="oe_kanban_global_click visually-hidden"
+                   string="Open delivery actions" tabindex="-1"/>
+            </xpath>
+            <xpath expr="//field[@name='picking_properties']" position="after">
+                <field name="wms_resume_actions" invisible="1"/>
+                <div t-if="record.wms_resume_actions.raw_value" class="mt-2">
+                    <t t-foreach="record.wms_resume_actions.raw_value" t-as="action" t-key="action.report_id">
+                        <button name="action_wms_resume" type="object"
+                                t-att-context="{wms_resume_kind: action.kind, wms_resume_report_id: action.report_id}"
+                                class="btn btn-primary w-100 py-3 mb-2">
+                            <t t-out="action.label"/>
+                        </button>
+                    </t>
+                </div>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_picking_form_wms_loading_control" model="ir.ui.view">
+        <field name="name">stock.picking.form.wms.loading.control</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_wms_exit_control" type="object"
+                        string="Controlled" class="btn-primary"
+                        groups="wms_scan_enforce.group_loading_discrepancy_accept"
+                        invisible="wms_exit_control_state != 'prepared' or state in ('done', 'cancel')"/>
+            </xpath>
+            <xpath expr="//sheet/notebook" position="inside">
+                <page string="Alternative Pallets" name="wms_alternative_pallets"
+                      invisible="picking_type_code != 'outgoing' or not wms_alternative_proposals_available">
+                    <field name="wms_alternative_proposals_available" invisible="1"/>
+                    <button name="action_wms_alternative_proposals" type="object"
+                            string="Open Pallet Proposals" class="btn-primary"/>
+                    <field name="wms_alternative_proposal_ids" readonly="1">
+                        <list>
+                            <field name="original_package_id"/>
+                            <field name="proposed_package_id"/>
+                            <field name="quantity"/>
+                            <field name="proposed_by_id"/>
+                            <field name="state" widget="badge"/>
+                            <field name="decided_by_id"/>
+                        </list>
+                    </field>
+                </page>
+                <page string="Contrôle au chargement"
+                      name="wms_loading_control">
+                    <group string="Exit Control" invisible="not wms_exit_control_state">
+                        <field name="wms_exit_control_state" widget="badge"
+                               decoration-warning="wms_exit_control_state == 'prepared'"
+                               decoration-success="wms_exit_control_state == 'controlled'"/>
+                        <field name="wms_exit_controller_id"
+                               invisible="not wms_exit_controller_id"/>
+                        <field name="wms_exit_control_datetime"
+                               invisible="not wms_exit_control_datetime"/>
+                    </group>
+                    <div class="alert alert-danger" role="alert"
+                         invisible="wms_open_discrepancy_count == 0">
+                        Des écarts entre la demande du client et le chargement
+                        restent à traiter : la validation du bon de livraison
+                        définitif est bloquée tant qu'ils ne sont pas corrigés
+                        ou acceptés avec un motif.
+                    </div>
+                    <group>
+                        <group string="Écarts">
+                            <field name="wms_open_discrepancy_count"/>
+                            <field name="wms_accepted_discrepancy_count"/>
+                        </group>
+                    </group>
+                    <button name="action_wms_loading_control" type="object"
+                            string="Comparer à la demande client"
+                            class="btn-primary" invisible="state == 'done'"/>
+                    <group string="Pallet Changes at Scan"
+                           invisible="not wms_pallet_swap_line_ids">
+                        <field name="wms_pallet_swap_line_ids" nolabel="1"
+                               colspan="2" readonly="1">
+                            <list>
+                                <field name="product_id"/>
+                                <field name="package_id" string="Pallet Taken"/>
+                                <field name="wms_swap_replaced_package_id"/>
+                                <field name="wms_swap_reason"/>
+                                <field name="wms_swap_user_id"/>
+                                <field name="wms_swap_datetime"/>
+                                <field name="wms_swap_approval_state"
+                                       widget="badge" optional="show"
+                                       decoration-warning="wms_swap_approval_state == 'pending'"
+                                       decoration-success="wms_swap_approval_state == 'approved'"
+                                       decoration-danger="wms_swap_approval_state == 'refused'"/>
+                                <field name="wms_swap_decided_by_id" optional="show"/>
+                                <field name="wms_swap_decided_datetime" optional="hide"/>
+                                <button name="action_wms_swap_approve" type="object"
+                                        string="Approve" icon="fa-check"
+                                        groups="wms_scan_enforce.group_loading_discrepancy_accept"
+                                        invisible="wms_swap_approval_state != 'pending'"/>
+                                <button name="action_wms_swap_refuse" type="object"
+                                        string="Refuse" icon="fa-times"
+                                        groups="wms_scan_enforce.group_loading_discrepancy_accept"
+                                        invisible="wms_swap_approval_state != 'pending'"/>
+                            </list>
+                        </field>
+                    </group>
+                    <field name="wms_loading_discrepancy_ids" nolabel="1"
+                           readonly="1"
+                           context="{'default_picking_id': id}">
+                        <list decoration-danger="state == 'open'"
+                              decoration-muted="state == 'resolved'">
+                            <field name="dimension"/>
+                            <field name="product_id"/>
+                            <field name="requested_display" string="Demandé"/>
+                            <field name="loaded_display" string="Chargé"/>
+                            <field name="acceptance_reason"/>
+                            <field name="accepted_by_id"/>
+                            <field name="state" widget="badge"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <!-- Exits whose pallet change waits for approval; a cancelled exit blocks
+         nothing, so it is not listed. -->
+    <record id="view_picking_search_wms_swap_approval" model="ir.ui.view">
+        <field name="name">stock.picking.search.wms.swap.approval</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_internal_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='available']" position="after">
+                <filter name="wms_swap_to_approve" string="To Approve"
+                        domain="[('move_line_ids.wms_swap_approval_state', '=', 'pending'), ('state', '!=', 'cancel')]"/>
+                <!-- Prepared exits waiting for their exit control. -->
+                <filter name="wms_exit_to_control" string="To Control"
+                        domain="[('wms_exit_control_state', '=', 'prepared')]"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Sans cette règle, quelqu'un pourrait abaisser le seuil de
+    valeur déclarée, faire valider une réception avec deux approbations, puis
+    remonter le seuil — sans que rien n'en garde la trace.
+
+    `tracking=True` ne réglerait rien : `res.company` n'hérite pas de
+    `mail.thread`. Seule une règle `auditlog` journalise ces écritures.
+
+    log_type="full" est la seule valeur qui conserve la valeur d'avant, et
+    state="confirmed" la seule qui abonne réellement la règle : une règle
+    laissée en brouillon donne l'apparence d'une couverture sans rien
+    journaliser.
+
+    `auditlog.rule` impose unique(model_id) : aucune autre règle du dépôt ne
+    vise `res.company`.
+-->
+<odoo noupdate="1">
+
+    <record id="auditlog_rule_res_company_n3" model="auditlog.rule">
+        <field name="name">Réglages de validation hiérarchique (société)</field>
+        <field name="model_id" ref="base.model_res_company"/>
+        <field name="log_type">full</field>
+        <field name="log_create" eval="True"/>
+        <field name="log_write" eval="True"/>
+        <field name="log_unlink" eval="True"/>
+        <field name="state">confirmed</field>
+    </record>
+
+</odoo>

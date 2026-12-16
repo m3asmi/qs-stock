@@ -1,0 +1,390 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- WarehouseMap root template -->
+    <t t-name="wms_warehouse_2d.WarehouseMap">
+        <div class="wms-warehouse-map o_action">
+
+            <!-- Toolbar -->
+            <div class="wms-map-toolbar">
+                <input
+                    type="text"
+                    class="o_input wms-search-input"
+                    placeholder="Search by product or pallet ID..."
+                    t-on-input="this.onSearchInput"
+                    t-att-value="this.state.searchQuery"
+                />
+                <select
+                    class="o_input wms-owner-select"
+                    t-on-change="this.onOwnerChange"
+                >
+                    <option value="">All owners</option>
+                    <t t-foreach="this.state.owners" t-as="owner" t-key="owner.id">
+                        <option
+                            t-att-value="owner.id"
+                            t-att-selected="this.state.selectedOwnerId === owner.id"
+                        >
+                            <t t-out="owner.display_name"/>
+                        </option>
+                    </t>
+                </select>
+                <select
+                    class="o_input wms-owner-select"
+                    t-on-change="this.onChamberChange"
+                >
+                    <option value="">All chambers</option>
+                    <t t-foreach="this.state.chambers" t-as="chamber" t-key="chamber.id">
+                        <option
+                            t-att-value="chamber.id"
+                            t-att-selected="this.state.selectedChamberId === chamber.id"
+                        >
+                            <t t-out="chamber.display_name"/>
+                        </option>
+                    </t>
+                </select>
+                <select
+                    class="o_input wms-owner-select"
+                    t-on-change="this.onZoneChange"
+                >
+                    <option value="">All zones</option>
+                    <t t-foreach="this.state.zones" t-as="zone" t-key="zone.id">
+                        <option
+                            t-att-value="zone.id"
+                            t-att-selected="this.state.selectedZoneId === zone.id"
+                        >
+                            <t t-out="zone.display_name"/>
+                        </option>
+                    </t>
+                </select>
+                <select
+                    class="o_input wms-owner-select"
+                    t-on-change="this.onColorByChange"
+                >
+                    <option value="fill" t-att-selected="this.state.colorBy === 'fill'">Colour by fill</option>
+                    <option value="age" t-att-selected="this.state.colorBy === 'age'">Colour by stock age</option>
+                </select>
+                <select
+                    class="o_input wms-owner-select"
+                    t-on-change="this.onLevelChange"
+                >
+                    <option value="">All levels</option>
+                    <t t-foreach="this.state.levels" t-as="level" t-key="level">
+                        <option
+                            t-att-value="level"
+                            t-att-selected="this.state.selectedLevel === level"
+                        >
+                            <t t-out="level"/>
+                        </option>
+                    </t>
+                </select>
+                <select
+                    class="o_input wms-owner-select"
+                    t-on-change="this.onCategoryChange"
+                >
+                    <option value="">All product categories</option>
+                    <t t-foreach="this.state.productCategories" t-as="categ" t-key="categ.id">
+                        <option
+                            t-att-value="categ.id"
+                            t-att-selected="this.state.selectedCategoryId === categ.id"
+                        >
+                            <t t-out="categ.display_name"/>
+                        </option>
+                    </t>
+                </select>
+                <div class="wms-refresh-control">
+                    <span>Refresh (s):</span>
+                    <input
+                        type="number"
+                        class="o_input"
+                        style="width:65px;"
+                        t-att-value="this.state.refreshInterval"
+                        min="10"
+                        t-on-change="this.onRefreshIntervalChange"
+                    />
+                    <button class="btn btn-sm btn-outline-secondary" t-on-click="this.onManualRefresh"
+                            title="Refresh now" aria-label="Refresh now">
+                        ↺
+                    </button>
+                    <span t-if="this.state.lastRefreshed" class="text-muted">
+                        Last: <t t-out="this.state.lastRefreshed"/>
+                    </span>
+                </div>
+            </div>
+
+            <!-- Fill bars: all zones, then one per zone -->
+            <div t-if="this.state.zoneFill and this.state.zoneFill.all and !this.state.errorMessage" class="wms-zone-bars">
+                <div t-attf-class="wms-zone-bar fill-{{ this.state.zoneFill.all.fill_state }}">
+                    <span class="wms-zone-bar-name">All zones</span>
+                    <div class="wms-zone-bar-track">
+                        <div class="wms-zone-bar-value" t-attf-style="width:{{ this.state.zoneFill.all.fill_percent || 0 }}%"/>
+                    </div>
+                    <span class="wms-zone-bar-percent">
+                        <t t-if="this.state.zoneFill.all.fill_percent === null"><t t-out="this.state.zoneFill.all.fill_state_label"/></t>
+                        <t t-else=""><t t-out="this.state.zoneFill.all.fill_percent"/>%</t>
+                    </span>
+                </div>
+                <t t-foreach="this.state.zoneFill.zones" t-as="zone" t-key="zone.id">
+                    <div t-attf-class="wms-zone-bar fill-{{ zone.fill_state }}">
+                        <span class="wms-zone-bar-name" t-att-title="zone.name"><t t-out="zone.short_name"/></span>
+                        <div class="wms-zone-bar-track">
+                            <div class="wms-zone-bar-value" t-attf-style="width:{{ zone.fill_percent || 0 }}%"/>
+                        </div>
+                        <span class="wms-zone-bar-percent">
+                            <t t-if="zone.fill_percent === null"><t t-out="zone.fill_state_label"/></t>
+                            <t t-else=""><t t-out="zone.fill_percent"/>%</t>
+                        </span>
+                    </div>
+                </t>
+            </div>
+
+            <!-- Legend -->
+            <div class="wms-map-legend">
+                <t t-if="this.state.colorBy === 'age'">
+                    <t t-foreach="this.state.ageLegend" t-as="item" t-key="item.state">
+                        <div class="wms-legend-item">
+                            <div t-attf-class="wms-legend-dot age-{{ item.state }}"/>
+                            <span><t t-out="item.label"/></span>
+                        </div>
+                    </t>
+                </t>
+                <t t-else="">
+                <div class="wms-legend-item">
+                    <div class="wms-legend-dot empty"/>
+                    <span>Empty</span>
+                </div>
+                <div class="wms-legend-item">
+                    <div class="wms-legend-dot partial"/>
+                    <span>Partial</span>
+                </div>
+                <div class="wms-legend-item">
+                    <div class="wms-legend-dot full"/>
+                    <span>Full</span>
+                </div>
+                <div class="wms-legend-item">
+                    <div class="wms-legend-dot blocked"/>
+                    <span>Blocked</span>
+                </div>
+                <div class="wms-legend-item">
+                    <div class="wms-legend-dot unknown"/>
+                    <span>Unknown</span>
+                </div>
+                </t>
+                <span class="text-muted">
+                    Each rack: its overall state, then one column per level and one row per depth, from the corridor.
+                </span>
+                <span class="text-muted" style="margin-left:auto;font-size:0.78rem;">
+                    <t t-out="this.state.total"/> locations
+                </span>
+            </div>
+
+            <!-- Error banner -->
+            <div t-if="this.state.errorMessage" class="wms-map-error-banner">
+                <t t-out="this.state.errorMessage"/>
+            </div>
+
+            <!-- Loading state -->
+            <div t-if="this.state.loading and !this.state.errorMessage" class="wms-map-loading">
+                <span>Loading warehouse map...</span>
+            </div>
+
+            <!-- Grid -->
+            <t t-if="!this.state.loading and !this.state.errorMessage">
+                <div class="wms-map-grid-wrapper">
+                    <t t-if="this.state.corridors.length === 0">
+                        <div class="wms-map-loading">
+                            <t t-if="this.state.emptyReason === 'no_match'">
+                                No location matches the current filters.
+                            </t>
+                            <t t-else="">
+                                No locations with position data found. Assign corridor/rack to stock locations first.
+                            </t>
+                        </div>
+                    </t>
+                    <t t-else="">
+                        <t t-set="view" t-value="this.mapView"/>
+                        <div
+                            class="wms-map-grid"
+                            t-ref="this.mapGridRef"
+                            t-on-click="this.onGridClick"
+                            t-on-keydown="this.onGridKeydown"
+                            t-attf-style="
+                                grid-template-columns: 48px repeat({{ this.state.racks.length }}, minmax(56px, max-content));
+                                grid-template-rows: 28px repeat({{ this.state.corridors.length }}, max-content);
+                            "
+                        >
+                            <!-- Corner cell -->
+                            <div/>
+
+                            <!-- Rack header row -->
+                            <t t-foreach="this.state.racks" t-as="rack" t-key="rack">
+                                <div class="wms-corridor-label">
+                                    <t t-out="rack or '—'"/>
+                                </div>
+                            </t>
+
+                            <!-- Corridor rows -->
+                            <t t-foreach="this.state.corridors" t-as="corridor" t-key="corridor">
+                                <!-- Corridor label -->
+                                <div class="wms-rack-label">
+                                    <t t-out="corridor or '—'"/>
+                                </div>
+
+                                <!-- One block per corridor × rack: the rack's own
+                                     tile, then one tile per position, a level
+                                     per column and a depth per row. -->
+                                <t t-foreach="this.state.racks" t-as="rack" t-key="rack">
+                                    <t t-set="cellKey" t-value="corridor + '__' + rack"/>
+                                    <t t-set="tile" t-value="view.grid[cellKey]"/>
+                                    <t t-if="tile">
+                                        <div t-att-class="this.rackClass(tile, view)">
+                                            <div
+                                                t-att-class="this.rackTileClass(tile, view)"
+                                                t-att-title="this.cellAriaLabel(tile)"
+                                                role="img"
+                                                t-att-aria-label="this.cellAriaLabel(tile)"
+                                            >
+                                                <span class="wms-cell-name">
+                                                    <t t-out="tile.name ? tile.name.substring(0, 8) : ''"/>
+                                                </span>
+                                                <span class="wms-cell-fill">
+                                                    <t t-out="tile.fill_percent"/>%
+                                                </span>
+                                            </div>
+                                            <div
+                                                class="wms-rack-positions"
+                                                t-att-style="this.rackPositionsStyle(tile)"
+                                            >
+                                                <t t-foreach="tile.positions" t-as="position" t-key="position.location_id">
+                                                    <t t-set="label" t-value="this.cellAriaLabel(view.byId.get(position.location_id))"/>
+                                                    <div
+                                                        t-att-class="this.positionClass(position, view)"
+                                                        t-att-style="this.positionStyle(position)"
+                                                        t-att-data-location-id="position.location_id"
+                                                        t-att-title="label"
+                                                        tabindex="0"
+                                                        role="button"
+                                                        t-att-aria-label="label"
+                                                    />
+                                                </t>
+                                            </div>
+                                        </div>
+                                    </t>
+                                    <t t-else="">
+                                        <!-- Empty grid cell (no location at this position) -->
+                                        <div style="border-radius:4px;background:#f0f0f0;min-height:48px;"/>
+                                    </t>
+                                </t>
+                            </t>
+                        </div>
+                    </t>
+                </div>
+            </t>
+
+            <!-- Footer -->
+            <div class="wms-map-footer">
+                <span>
+                    <t t-if="this.state.searchQuery">
+                        Search: "<t t-out="this.state.searchQuery"/>" —
+                        <t t-out="this.highlightedIds.size"/> match(es) highlighted.
+                    </t>
+                </span>
+                <span>
+                    Auto-refresh every <t t-out="this.state.refreshInterval"/>s
+                </span>
+            </div>
+
+            <!-- Popover overlay (closes on click) -->
+            <t t-if="this.state.popoverLocation">
+                <div class="wms-popover-overlay" t-on-click="this.onOverlayClick"/>
+                <LocationPopover
+                    location="this.state.popoverLocation"
+                    anchor="this.state.popoverAnchor"
+                    onClose.bind="this.onPopoverClose"
+                    onPrint.bind="this.onPrintLocationSheet"
+                />
+            </t>
+        </div>
+    </t>
+
+    <!-- LocationPopover template -->
+    <t t-name="wms_warehouse_2d.LocationPopover">
+        <div class="wms-popover" t-ref="this.rootRef" t-att-style="this.state.style" t-on-click.stop="">
+            <!-- La position cliquée, et elle seule. -->
+            <t t-set="location" t-value="this.props.location"/>
+            <div class="wms-popover-header">
+                <span t-out="location.name"/>
+                <span class="wms-popover-close" t-on-click="this.props.onClose"
+                      t-on-keydown="this.onCloseKeydown"
+                      role="button" tabindex="0" title="Close" aria-label="Close">✕</span>
+            </div>
+
+            <div t-attf-class="wms-popover-fill-badge fill-{{ location.fill_state }}">
+                <t t-out="location.fill_state_label"/>
+                (<t t-out="location.fill_percent"/>%)
+            </div>
+            <div t-if="location.blocked_reason" class="wms-popover-empty-note">
+                <t t-out="location.blocked_reason"/>
+            </div>
+
+            <t t-if="location.top_products.length > 0">
+                <!-- Products -->
+                <div class="wms-popover-section-title">Products</div>
+                <t t-foreach="location.top_products" t-as="product" t-key="product.id">
+                    <div class="wms-popover-product-row">
+                        <span class="wms-popover-product-name" t-out="product.name"/>
+                        <span class="wms-popover-product-qty">
+                            <t t-out="product.qty_display"/>
+                        </span>
+                    </div>
+                    <div
+                        class="wms-popover-empty-note"
+                        t-if="product.expiry or product.in_date"
+                    >
+                        <t t-if="product.in_date">
+                            Entered: <t t-out="product.in_date"/>
+                        </t>
+                        <t t-if="product.expiry">
+                            · Expiry: <t t-out="product.expiry"/>
+                        </t>
+                    </div>
+                </t>
+
+                <!-- Owners -->
+                <div class="wms-popover-section-title">Owners</div>
+                <t t-if="location.owner_breakdown.length > 0">
+                    <t t-foreach="location.owner_breakdown" t-as="owner" t-key="owner.id">
+                        <div class="wms-popover-owner-row">
+                            <span class="wms-popover-owner-name" t-out="owner.name"/>
+                            <span class="wms-popover-owner-qty">
+                                <t t-out="owner.qty_display"/>
+                            </span>
+                        </div>
+                    </t>
+                </t>
+                <t t-else="">
+                    <div class="wms-popover-empty-note">No owner-tagged stock.</div>
+                </t>
+
+                <!-- Palettes présentes : ce que l'opérateur lit sur l'étiquette -->
+                <t t-if="location.pallet_refs and location.pallet_refs.length > 0">
+                    <div class="wms-popover-section-title">Pallets</div>
+                    <div class="wms-popover-empty-note">
+                        <t t-out="location.pallet_refs.join(' · ')"/>
+                    </div>
+                </t>
+            </t>
+            <t t-else="">
+                <div class="wms-popover-empty-note">No stock in this location.</div>
+            </t>
+
+            <!-- Export PDF de la fiche de localisation -->
+            <button
+                class="btn btn-sm btn-outline-secondary mt-2"
+                t-on-click="() => this.props.onPrint(location)"
+            >
+                Print location sheet
+            </button>
+        </div>
+    </t>
+
+</templates>

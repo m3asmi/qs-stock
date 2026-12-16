@@ -1,0 +1,10 @@
+id,name,model_id,group_id/id,operation,domain
+access_wms_reception_control_user,wms.reception.control.user,wms.reception.control,stock.group_stock_user,cru,
+access_wms_reception_control_manager,wms.reception.control.manager,wms.reception.control,stock.group_stock_manager,crud,
+access_wms_reception_control_finance,wms.reception.control.finance,wms.reception.control,wms_security.group_finance,r,
+wms_reception_control_company_rule,Reception control multi-company isolation,wms.reception.control,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_reception_control_line_user,wms.reception.control.line.user,wms.reception.control.line,stock.group_stock_user,cru,
+access_wms_reception_control_line_manager,wms.reception.control.line.manager,wms.reception.control.line,stock.group_stock_manager,crud,
+access_wms_reception_control_line_finance,wms.reception.control.line.finance,wms.reception.control.line,wms_security.group_finance,r,
+wms_reception_control_line_company_rule,Reception control line multi-company isolation,wms.reception.control.line,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_reception_arrival_user,wms.reception.arrival.user,wms.reception.arrival,stock.group_stock_user,crud,

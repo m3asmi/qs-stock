@@ -1,0 +1,295 @@
+# French translation for wms_warehouse_2d
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# Passe de traduction intégrale de la suite : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_warehouse_2d 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "All owners"
+msgstr "Tous les propriétaires"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Auto-refresh every"
+msgstr "Actualisation automatique toutes les"
+
+#. module: wms_warehouse_2d
+#: model:ir.model.fields,field_description:wms_warehouse_2d.field_report_wms_warehouse_2d_report_wms_location_sheet__display_name
+#: model:ir.model.fields,field_description:wms_warehouse_2d.field_wms_warehouse_map__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid ""
+"Each rack: its overall state, then one column per level and one row per "
+"depth, from the corridor."
+msgstr ""
+"Chaque rayonnage : son état d'ensemble, puis une colonne par niveau et une "
+"ligne par profondeur, depuis l'allée."
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#. odoo-python
+#: code:addons/wms_warehouse_2d/models/wms_warehouse_map.py:0
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Empty"
+msgstr "Vide"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#. odoo-python
+#: code:addons/wms_warehouse_2d/models/wms_warehouse_map.py:0
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Full"
+msgstr "Complet"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Last:"
+msgstr "Dernière actualisation :"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Loading warehouse map..."
+msgstr "Chargement du plan de l'entrepôt..."
+
+#. module: wms_warehouse_2d
+#: model:ir.model,name:wms_warehouse_2d.model_report_wms_warehouse_2d_report_wms_location_sheet
+msgid "Location Sheet Report"
+msgstr "Fiche d'emplacement"
+
+#. module: wms_warehouse_2d
+#: model:ir.model,name:wms_warehouse_2d.model_wms_warehouse_map
+msgid "Warehouse Map Data Service"
+msgstr "Service de données du plan de l'entrepôt"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "No locations with position data found. Assign corridor/rack to stock locations first."
+msgstr "Aucun emplacement avec données de position trouvé. Attribuez d'abord un couloir/rayonnage aux emplacements de stock."
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "No owner-tagged stock."
+msgstr "Aucun stock associé à un propriétaire."
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "No stock in this location."
+msgstr "Aucun stock dans cet emplacement."
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Owners"
+msgstr "Propriétaires"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#. odoo-python
+#: code:addons/wms_warehouse_2d/models/wms_warehouse_map.py:0
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Partial"
+msgstr "Partiel"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Products"
+msgstr "Produits"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Refresh (s):"
+msgstr "Actualisation (s) :"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Search: \""
+msgstr "Recherche : \""
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#. odoo-python
+#: code:addons/wms_warehouse_2d/models/wms_warehouse_map.py:0
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Unknown"
+msgstr "Inconnu"
+
+#. module: wms_warehouse_2d
+#: model:ir.actions.client,name:wms_warehouse_2d.action_wms_warehouse_map
+#: model:ir.ui.menu,name:wms_warehouse_2d.menu_wms_warehouse_map
+msgid "Warehouse Map"
+msgstr "Plan de l'entrepôt"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "locations"
+msgstr "emplacements"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "match(es) highlighted."
+msgstr "correspondance(s) surlignée(s)."
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Search by product or pallet ID..."
+msgstr "Rechercher par article ou identifiant de palette..."
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "All chambers"
+msgstr "Toutes les chambres"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "All levels"
+msgstr "Tous les niveaux"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "All zones"
+msgstr "Toutes les zones"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "All product categories"
+msgstr "Toutes les catégories d'articles"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#. odoo-python
+#: code:addons/wms_warehouse_2d/models/wms_warehouse_map.py:0
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Blocked"
+msgstr "Bloqué"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Pallets"
+msgstr "Palettes"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Print location sheet"
+msgstr "Imprimer la fiche de localisation"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Entered:"
+msgstr "Entrée le :"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "· Expiry:"
+msgstr "· DLC :"
+
+#. module: wms_warehouse_2d
+#. odoo-python
+#: code:addons/wms_warehouse_2d/models/wms_warehouse_map.py:0
+msgid "Quarantine"
+msgstr "Quarantaine"
+
+#. module: wms_warehouse_2d
+#: model:ir.actions.report,name:wms_warehouse_2d.action_report_wms_location_sheet
+msgid "Location Sheet"
+msgstr "Fiche de localisation"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Refresh now"
+msgstr "Actualiser maintenant"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Close"
+msgstr "Fermer"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "No location matches the current filters."
+msgstr "Aucun emplacement ne correspond aux filtres en cours."
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.js:0
+msgid "%(name)s, %(fill)s%"
+msgstr "%(name)s, %(fill)s %"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Colour by fill"
+msgstr "Colorer par remplissage"
+
+#. module: wms_warehouse_2d
+#. odoo-javascript
+#: code:addons/wms_warehouse_2d/static/src/warehouse_map/warehouse_map.xml:0
+msgid "Colour by stock age"
+msgstr "Colorer par âge du stock"
+
+#. module: wms_warehouse_2d
+#. odoo-python
+#: code:addons/wms_warehouse_2d/models/wms_warehouse_map.py:0
+msgid "%(low)s to %(high)s days"
+msgstr "%(low)s à %(high)s jours"
+
+#. module: wms_warehouse_2d
+#. odoo-python
+#: code:addons/wms_warehouse_2d/models/wms_warehouse_map.py:0
+msgid "No stock"
+msgstr "Aucun stock"
+
+#. module: wms_warehouse_2d
+#. odoo-python
+#: code:addons/wms_warehouse_2d/models/wms_warehouse_map.py:0
+msgid "%(days)s days or more"
+msgstr "%(days)s jours ou plus"
+
+#. module: wms_warehouse_2d
+#. odoo-python
+#: code:addons/wms_warehouse_2d/models/wms_warehouse_map.py:0
+msgid "Under %(days)s days"
+msgstr "Moins de %(days)s jours"

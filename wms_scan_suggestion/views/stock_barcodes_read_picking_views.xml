@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html). -->
+<odoo>
+    <!-- Sous le bloc « Dest. Location » de l'écran de scan, en réception et
+         au rangement interne armé : la proposition, son motif, et le report
+         en un geste. Le calcul décide où elle s'affiche. -->
+    <record id="view_stock_barcodes_read_picking_form_wms_suggestion" model="ir.ui.view">
+        <field name="name">wiz.stock.barcodes.read.picking.form.wms.suggestion</field>
+        <field name="model">wiz.stock.barcodes.read.picking</field>
+        <field name="inherit_id" ref="stock_barcodes.view_stock_barcodes_read_picking_form"/>
+        <field name="arch" type="xml">
+            <field name="location_dest_id" position="after">
+                <!-- Dépasser avertit et reste possible (décision du
+                     11 octobre 2026) : rien ne bloque la confirmation. -->
+                <div invisible="not wms_destination_warning"
+                     class="alert alert-warning py-1 my-1" role="alert">
+                    <field name="wms_destination_warning" readonly="1" nolabel="1"
+                           class="d-block"/>
+                </div>
+                <div invisible="not wms_suggestion_reason"
+                     class="alert alert-info py-1 my-1" role="status">
+                    <!-- Jusqu'à trois propositions, dans l'ordre du moteur,
+                         chacune avec sa capacité (CDC v3 §4.2) ; le motif est
+                         celui de la première. -->
+                    <field name="wms_suggested_location_id" readonly="1" nolabel="1"
+                           options="{'no_open': True}" class="fw-bold"/>
+                    <field name="wms_suggested_capacity" readonly="1" nolabel="1"
+                           class="ms-2 text-muted"
+                           invisible="not wms_suggested_capacity"/>
+                    <field name="wms_suggestion_reason" readonly="1" nolabel="1"
+                           class="d-block"/>
+                    <button name="action_wms_use_suggestion" type="object"
+                            string="Utiliser la proposition"
+                            class="btn btn-secondary w-100"
+                            invisible="not wms_suggested_location_id"/>
+                    <div invisible="not wms_suggested_location_2_id" class="mt-2">
+                        <field name="wms_suggested_location_2_id" readonly="1"
+                               nolabel="1" options="{'no_open': True}" class="fw-bold"/>
+                        <field name="wms_suggested_capacity_2" readonly="1" nolabel="1"
+                               class="ms-2 text-muted"
+                               invisible="not wms_suggested_capacity_2"/>
+                        <button name="action_wms_use_suggestion_2" type="object"
+                                string="Utiliser la proposition"
+                                class="btn btn-secondary w-100"/>
+                    </div>
+                    <div invisible="not wms_suggested_location_3_id" class="mt-2">
+                        <field name="wms_suggested_location_3_id" readonly="1"
+                               nolabel="1" options="{'no_open': True}" class="fw-bold"/>
+                        <field name="wms_suggested_capacity_3" readonly="1" nolabel="1"
+                               class="ms-2 text-muted"
+                               invisible="not wms_suggested_capacity_3"/>
+                        <button name="action_wms_use_suggestion_3" type="object"
+                                string="Utiliser la proposition"
+                                class="btn btn-secondary w-100"/>
+                    </div>
+                </div>
+            </field>
+        </field>
+    </record>
+</odoo>

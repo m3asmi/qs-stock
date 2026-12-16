@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <!-- L'onglet « Logistique » de la fiche emplacement.
+
+         Cinq modules de la suite ajoutent des champs à `stock.location`. Chacun les
+         empilait dans le groupe natif « Informations supplémentaires », déjà
+         garni par Odoo et par plusieurs modules OCA : la colonne devenait une
+         longue liste sans rubrique, où plus rien ne se trouvait.
+
+         Cet onglet est créé ici, et non dans le module qui en pose le plus de
+         champs, parce que `wms_zone_constraint` est le module de la suite le plus bas
+         qui parle d'emplacements : `wms_warehouse_plan`, `wms_location_engine`
+         et `wms_relay_zone` en dépendent déjà, par `wms_onssa_ma` ou par
+         `wms_pallet`. `wms_package_label` est le seul qui n'en dépend pas, et
+         il garde donc sa propre rubrique hors de l'onglet : voir le pourquoi
+         dans sa vue. La `priority` basse n'est pas décorative — Odoo applique
+         les vues héritées dans l'ordre (priority, id), donc elle garantit que
+         l'onglet existe avant que quiconque y pose un groupe, quel que soit
+         l'ordre d'installation des modules.
+
+         Les modules qui remplissent l'onglet visent toujours
+         `//page[@name='wms_logistics']`, jamais `//notebook` : si un jour un
+         module OCA ajoute son propre carnet à cette fiche, rien ne bouge. -->
+    <record id="view_stock_location_wms_page" model="ir.ui.view">
+        <field name="name">stock.location.form.wms.page</field>
+        <field name="model">stock.location</field>
+        <field name="inherit_id" ref="stock.view_location_form" />
+        <field name="priority">8</field>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <notebook>
+                    <page string="Logistique" name="wms_logistics">
+                        <group name="wms_groups">
+                            <group string="Sanitaire ONSSA" name="wms_sanitary">
+                                <field
+                                    name="wms_zone_category_id"
+                                    invisible="not is_zone"
+                                />
+                            </group>
+                        </group>
+                    </page>
+                </notebook>
+            </xpath>
+        </field>
+    </record>
+</odoo>

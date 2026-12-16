@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_wms_dashboard_expiry_alert" model="ir.actions.report">
+        <field name="name">Alerte péremption</field>
+        <field name="model">wms.dashboard.expiry.alert.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">wms_dashboard.report_wms_dashboard_expiry_alert</field>
+    </record>
+
+    <record id="action_report_wms_dashboard_expiry_alert_xlsx" model="ir.actions.report">
+        <field name="name">Alerte péremption</field>
+        <field name="model">wms.dashboard.expiry.alert.wizard</field>
+        <field name="report_type">xlsx</field>
+        <field name="report_name">wms_dashboard.report_wms_dashboard_expiry_alert</field>
+    </record>
+
+    <template id="report_wms_dashboard_expiry_alert">
+        <t t-call="web.html_container">
+            <t t-call="web.external_layout">
+                <div class="page">
+                    <h2>Alerte péremption</h2>
+                    <p><strong><t t-out="owner_title"/> :</strong> <span t-out="owner_label"/></p>
+
+                    <h4>Produits périmés</h4>
+                    <table class="table table-sm table-bordered">
+                        <thead>
+                            <tr>
+                                <th t-if="show_owner">Client</th>
+                                <th>DLC</th>
+                                <th>Lot</th>
+                                <th>Article</th>
+                                <th>Palette</th>
+                                <th class="text-end">Cartons restants</th>
+                                <th>Emplacement</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <t t-if="expired">
+                                <t t-foreach="expired" t-as="line">
+                                    <tr>
+                                        <td t-if="show_owner"><span t-out="line.owner_id.name or ''"/></td>
+                                        <td><span t-field="line.expiry_date"/></td>
+                                        <td><span t-out="line.lot_id.name or ''"/></td>
+                                        <td><span t-out="line.product_id.display_name"/></td>
+                                        <td><span t-out="line.pallet_id.name or ''"/></td>
+                                        <td class="text-end"><span t-out="line.residual_carton_qty" t-options="{'widget': 'integer'}"/></td>
+                                        <td><span t-out="line.pallet_id.location_id.complete_name or ''"/></td>
+                                    </tr>
+                                </t>
+                            </t>
+                            <t t-else="">
+                                <tr>
+                                    <td t-att-colspan="7 if show_owner else 6" class="text-center text-muted">Aucun produit périmé.</td>
+                                </tr>
+                            </t>
+                        </tbody>
+                    </table>
+
+                    <h4>Produits proches péremption (<span t-out="horizon_days"/> jours)</h4>
+                    <table class="table table-sm table-bordered">
+                        <thead>
+                            <tr>
+                                <th t-if="show_owner">Client</th>
+                                <th>DLC</th>
+                                <th>Lot</th>
+                                <th>Article</th>
+                                <th>Palette</th>
+                                <th class="text-end">Cartons restants</th>
+                                <th>Emplacement</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <t t-if="near_expiry">
+                                <t t-foreach="near_expiry" t-as="line">
+                                    <tr>
+                                        <td t-if="show_owner"><span t-out="line.owner_id.name or ''"/></td>
+                                        <td><span t-field="line.expiry_date"/></td>
+                                        <td><span t-out="line.lot_id.name or ''"/></td>
+                                        <td><span t-out="line.product_id.display_name"/></td>
+                                        <td><span t-out="line.pallet_id.name or ''"/></td>
+                                        <td class="text-end"><span t-out="line.residual_carton_qty" t-options="{'widget': 'integer'}"/></td>
+                                        <td><span t-out="line.pallet_id.location_id.complete_name or ''"/></td>
+                                    </tr>
+                                </t>
+                            </t>
+                            <t t-else="">
+                                <tr>
+                                    <td t-att-colspan="7 if show_owner else 6" class="text-center text-muted">
+                                        Aucun produit proche de la péremption.
+                                    </td>
+                                </tr>
+                            </t>
+                        </tbody>
+                    </table>
+                </div>
+            </t>
+        </t>
+    </template>
+</odoo>

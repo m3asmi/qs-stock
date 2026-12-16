@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="res_config_settings_view_form_wms_relay" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.wms.relay</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="stock.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@name='operations_setting_container']" position="inside">
+                <setting id="wms_relay_stagnation_days"
+                         string="Seuil de stagnation en zone relais"
+                         help="Au-delà de ce nombre de jours passés en zone relais, une palette est signalée comme stagnante par la revue quotidienne.">
+                    <field name="wms_relay_stagnation_days" class="o_light_label"/>
+                    <span class="text-muted"> jour(s)</span>
+                </setting>
+                <setting id="wms_relay_stagnation_recipient_ids"
+                         string="Destinataires de l'alerte de stagnation"
+                         help="Chef d'entrepôt et toute personne à prévenir. Liste vide : l'alerte part au contact de la société.">
+                    <field name="wms_relay_stagnation_recipient_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                </setting>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

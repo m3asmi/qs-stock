@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+
+        <!-- Palette qui stagne en zone relais : une activité au chef
+             d'entrepôt, ouverte jusqu'à la sortie de la palette. -->
+        <record id="mail_activity_type_relay_stagnation" model="mail.activity.type">
+            <field name="name">Relay zone stagnation</field>
+            <field name="summary">Relay zone stagnation</field>
+            <field name="icon">hourglass_bottom</field>
+            <field name="res_model">wms.pallet</field>
+            <field name="delay_count">0</field>
+        </record>
+
+    </data>
+</odoo>

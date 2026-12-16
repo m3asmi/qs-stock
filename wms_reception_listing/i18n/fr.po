@@ -1,0 +1,1216 @@
+# French translation for wms_reception_listing
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# Passe de traduction intégrale de la suite : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_reception_listing 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/product_template.py:0
+msgid ""
+"Article %(product)s is used by listing %(document)s of another client: it "
+"cannot be given to %(owner)s while that listing is open."
+msgstr ""
+"L'article %(product)s est utilisé par le listing %(document)s d'un autre "
+"client : il ne peut pas être attribué à %(owner)s tant que ce listing est "
+"ouvert."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "A concurrent confirmation was detected. Please retry."
+msgstr "Une confirmation concurrente a été détectée. Veuillez réessayer."
+
+#. module: wms_reception_listing
+#: model:ir.model.constraint,message:wms_reception_listing.constraint_wms_reception_listing_line_qty_non_negative
+msgid "A line cannot declare a negative quantity."
+msgstr "Une ligne ne peut pas déclarer une quantité négative."
+
+#. module: wms_reception_listing
+#: model:ir.model.constraint,message:wms_reception_listing.constraint_wms_reception_listing_name_uniq
+msgid "A reception listing reference must be unique."
+msgstr "La référence d'un listing de réception doit être unique."
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__message_needaction
+msgid "Action Needed"
+msgstr "Nécessite une action"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__activity_ids
+msgid "Activities"
+msgstr "Activités"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__activity_exception_decoration
+msgid "Activity Exception Decoration"
+msgstr "Indicateur d’exception d’activité"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__activity_state
+msgid "Activity State"
+msgstr "Statut de l'activité"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__activity_type_icon
+msgid "Activity Type Icon"
+msgstr "Icône de type d'activité"
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_line_add_view_form
+msgid "Add"
+msgstr "Ajouter"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_line_add_view_form
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Add a Line"
+msgstr "Ajouter une ligne"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "An analyzed reception listing cannot be altered."
+msgstr "Un listing de réception analysé ne peut pas être modifié."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "An analyzed valid listing line cannot be altered, except its declared value. Only rejected lines may be corrected and requalified."
+msgstr "Une ligne de listing valide et analysée ne peut pas être modifiée, sauf sa valeur déclarée. Seules les lignes rejetées peuvent être corrigées puis requalifiées."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "An imported listing line cannot be altered."
+msgstr "Une ligne de listing importée ne peut pas être modifiée."
+
+#. module: wms_reception_listing
+#: model:ir.model.fields.selection,name:wms_reception_listing.selection__wms_reception_listing__state__analyzed
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_search
+msgid "Analyzed"
+msgstr "Analysé"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__message_attachment_count
+msgid "Attachment Count"
+msgstr "Nombre de pièces jointes"
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_import_view_form
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_line_add_view_form
+msgid "Cancel"
+msgstr "Annuler"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__cartons_per_pallet
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__cartons_per_pallet
+msgid "Cartons per Pallet"
+msgstr "Cartons par palette"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__owner_id
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__owner_id
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__owner_id
+msgid "Client (Owner)"
+msgstr "Client (propriétaire)"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__client_ref
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__client_ref
+msgid "Client Reference"
+msgstr "Référence client"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__company_id
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__company_id
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Confirm"
+msgstr "Confirmer"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields.selection,name:wms_reception_listing.selection__wms_reception_listing__state__confirmed
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_search
+msgid "Confirmed"
+msgstr "Confirmé"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields.selection,name:wms_reception_listing.selection__wms_reception_listing__state__cancelled
+#: model:ir.model.fields.selection,name:wms_reception_listing.selection__wms_reception_listing_line__state__cancelled
+msgid "Cancelled"
+msgstr "Annulé"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid ""
+"Reception %(picking)s was cancelled: its announced pallets are cancelled "
+"(%(pallets)s). The pallets already received are kept."
+msgstr ""
+"La réception %(picking)s a été annulée : ses palettes annoncées sont annulées "
+"(%(pallets)s). Les palettes déjà reçues sont conservées."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid ""
+"Reception %(picking)s was cancelled: this listing, its lines and its pallets "
+"are cancelled (%(pallets)s). The client can announce these goods again."
+msgstr ""
+"La réception %(picking)s a été annulée : ce listing, ses lignes et ses "
+"palettes sont annulés (%(pallets)s). Le client peut annoncer de nouveau "
+"cette marchandise."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid ""
+"Reception %(picking)s was closed without backorder: the announced pallets "
+"that did not arrive are cancelled (%(pallets)s)."
+msgstr ""
+"La réception %(picking)s a été close sans reliquat : les palettes annoncées "
+"qui ne sont pas arrivées sont annulées (%(pallets)s)."
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__listing_id
+msgid "Created Listing"
+msgstr "Listing créé"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__create_uid
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__create_uid
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__create_uid
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__create_date
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__create_date
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__create_date
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__declared_value
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__declared_value
+msgid "Declared Value"
+msgstr "Valeur déclarée"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__declared_value_entered
+msgid "Declared Value (file or typed)"
+msgstr "Valeur déclarée (fichier ou saisie)"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__product_name
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__product_name
+msgid "Designation"
+msgstr "Désignation"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__display_name
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__display_name
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__display_name
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields.selection,name:wms_reception_listing.selection__wms_reception_listing_import__state__done
+msgid "Done"
+msgstr "Terminé"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields.selection,name:wms_reception_listing.selection__wms_reception_listing__state__draft
+#: model:ir.model.fields.selection,name:wms_reception_listing.selection__wms_reception_listing_import__state__draft
+msgid "Draft"
+msgstr "Brouillon"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__duplicate_client_ref_key
+msgid "Duplicate Client Ref Key"
+msgstr "Clé de doublon de la référence client"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__duplicate_lot_key
+msgid "Duplicate Lot Key"
+msgstr "Clé de doublon du lot"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__duplicate_count
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Duplicates"
+msgstr "Doublons"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__inconsistent_count
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Inconsistent"
+msgstr "Incohérentes"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "This listing belongs to a company you are not allowed to work in."
+msgstr "Ce listing appartient à une société dans laquelle vous n'êtes pas autorisé à travailler."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "The company of a listing line always follows its listing."
+msgstr "La société d'une ligne de listing est toujours celle de son listing."
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_line_view_list
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Total declared value"
+msgstr "Valeur déclarée totale"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__unknown_product_count
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Unknown Product"
+msgstr "Article inconnu"
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Exportable import report"
+msgstr "Rapport d'import exportable"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__file
+msgid "File"
+msgstr "Fichier"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__filename
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__filename
+msgid "Filename"
+msgstr "Nom de fichier"
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Finish Entry"
+msgstr "Terminer la saisie"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__message_follower_ids
+msgid "Followers"
+msgstr "Abonnés"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__message_partner_ids
+msgid "Followers (Partners)"
+msgstr "Abonnés (Partenaires)"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,help:wms_reception_listing.field_wms_reception_listing__activity_type_icon
+msgid "Font awesome icon e.g. fa-tasks"
+msgstr "Icône Font Awesome par ex. fa-tasks"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__has_message
+msgid "Has Message"
+msgstr "A un message"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__activity_exception_icon
+msgid "Icon"
+msgstr "Icône"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,help:wms_reception_listing.field_wms_reception_listing__activity_exception_icon
+msgid "Icon to indicate an exception activity."
+msgstr "Icône pour indiquer une activité d'exception."
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,help:wms_reception_listing.field_wms_reception_listing__message_needaction
+msgid "If checked, new messages require your attention."
+msgstr "Si coché, de nouveaux messages demandent votre attention."
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,help:wms_reception_listing.field_wms_reception_listing__message_has_error
+#: model:ir.model.fields,help:wms_reception_listing.field_wms_reception_listing__message_has_sms_error
+msgid "If checked, some messages have a delivery error."
+msgstr "Si coché, certains messages ont une erreur de livraison."
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__import_datetime
+msgid "Import Date/Time"
+msgstr "Date/heure d'import"
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_list_import_button
+msgid "Import Listing"
+msgstr "Importer un listing"
+
+#. module: wms_reception_listing
+#: model:ir.actions.act_window,name:wms_reception_listing.wms_reception_listing_import_action
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_import_view_form
+msgid "Import Reception Listing"
+msgstr "Importer un listing de réception"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Import Report"
+msgstr "Rapport d'import"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__imported_count
+#: model:ir.model.fields.selection,name:wms_reception_listing.selection__wms_reception_listing_line__state__imported
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Imported"
+msgstr "Importées"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__user_id
+msgid "Imported By"
+msgstr "Importé par"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__message_is_follower
+msgid "Is Follower"
+msgstr "Est un abonné"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__write_uid
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__write_uid
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__write_uid
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__write_date
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__write_date
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__write_date
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__line_ids
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Lines"
+msgstr "Lignes"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_line_add.py:0
+msgid "Listing %(listing)s already has the maximum number of lines (%(max)s)."
+msgstr "Le listing %(listing)s a déjà le nombre maximal de lignes (%(max)s)."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Listing %s can only requalify rejected lines while it is analyzed."
+msgstr "Le listing %s ne peut requalifier des lignes rejetées que lorsqu'il est à l'état analysé."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Listing %s cannot be confirmed: state is %s, expected 'analyzed'."
+msgstr "Le listing %s ne peut pas être confirmé : état actuel %s, état attendu 'analyzed'."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Listing %s has no line: add a line before finishing the entry."
+msgstr "Le listing %s n'a aucune ligne : ajoutez une ligne avant de terminer la saisie."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Listing %s has no rejected line to requalify."
+msgstr "Le listing %s ne contient aucune ligne rejetée à requalifier."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Pallet %s: the declared values of its lines add up to an invalid amount."
+msgstr "Palette %s : la somme des valeurs déclarées de ses lignes donne un montant invalide."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Pallet %s: the weights of its lines add up to an invalid weight."
+msgstr "Palette %s : la somme des poids de ses lignes donne un poids invalide."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Listing %s has no valid line to import."
+msgstr "Le listing %s ne contient aucune ligne valide à importer."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid ""
+"Listing %(name)s uses articles without an internal reference: %(products)s. "
+"Set their internal reference on the article first."
+msgstr ""
+"Le listing %(name)s utilise des articles sans référence interne : "
+"%(products)s. Saisissez d'abord leur référence interne sur leur fiche."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_line_add.py:0
+msgid "Listing %s is no longer a draft: lines can no longer be entered by hand."
+msgstr "Le listing %s n'est plus un brouillon : on ne peut plus y saisir de ligne à la main."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Listing %s is not a draft: its entry is already finished."
+msgstr "Le listing %s n'est pas un brouillon : sa saisie est déjà terminée."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Listing analysis must be performed by the import wizard."
+msgstr "L'analyse du listing doit être effectuée par l'assistant d'import."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "Listing line qualification and import state are server-managed."
+msgstr "La qualification de la ligne et son état d'import sont gérés par le serveur."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "Listing lines can only be created by the import wizard."
+msgstr "Les lignes de listing ne peuvent être créées que par l'assistant d'import."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "Listing lines cannot be deleted outside the import workflow."
+msgstr "Les lignes de listing ne peuvent pas être supprimées en dehors du processus d'import."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Listing state and reception picking are server-managed."
+msgstr "L'état du listing et la réception associée sont gérés par le serveur."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Listing transitions are server-managed."
+msgstr "Les transitions du listing sont gérées par le serveur."
+
+#. module: wms_reception_listing
+#: model:ir.model,name:wms_reception_listing.model_wms_reception_listing_import
+msgid "Reception Listing Import Wizard"
+msgstr "Assistant d'import de listing de réception"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__message_has_error
+msgid "Message Delivery error"
+msgstr "Erreur d'envoi du message"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__missing_dlc_count
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Missing DLC"
+msgstr "DLC manquantes"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__missing_data_count
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Missing Data"
+msgstr "Données manquantes"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__missing_lot_count
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Missing Lot"
+msgstr "Lots manquants"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__my_activity_date_deadline
+msgid "My Activity Deadline"
+msgstr "Échéance de mon activité"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__name
+msgid "Name"
+msgstr "Nom"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "New"
+msgstr "Nouveau"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__activity_date_deadline
+msgid "Next Activity Deadline"
+msgstr "Date limite de l'activité à venir"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__activity_summary
+msgid "Next Activity Summary"
+msgstr "Résumé de l'activité suivante"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__activity_type_id
+msgid "Next Activity Type"
+msgstr "Type d'activités à venir"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "No incoming picking type found for company %s. Configure a warehouse before confirming a reception listing."
+msgstr "Aucun type d'opération d'entrée trouvé pour la société %s. Configurez un entrepôt avant de confirmer un listing de réception."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "No recognised column header in the file."
+msgstr "Aucun en-tête de colonne reconnu dans le fichier."
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__message_needaction_counter
+msgid "Number of Actions"
+msgstr "Nombre d'actions"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__message_has_error_counter
+msgid "Number of errors"
+msgstr "Nombre d'erreurs"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,help:wms_reception_listing.field_wms_reception_listing__message_needaction_counter
+msgid "Number of messages requiring action"
+msgstr "Nombre de messages nécessitant une action"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,help:wms_reception_listing.field_wms_reception_listing__message_has_error_counter
+msgid "Number of messages with delivery error"
+msgstr "Nombre de messages avec des erreurs d'envoi"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "Only lines of an analyzed listing can be requalified."
+msgstr "Seules les lignes d'un listing analysé peuvent être requalifiées."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "Only rejected listing lines can be requalified."
+msgstr "Seules les lignes de listing rejetées peuvent être requalifiées."
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__raw_file
+msgid "Original File"
+msgstr "Fichier d'origine"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__pallet_id
+msgid "Pallet"
+msgstr "Palette"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__pallet_ref
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__pallet_ref
+msgid "Pallet Reference"
+msgstr "Référence palette"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__pallet_count
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Pallets Created"
+msgstr "Palettes créées"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__product_ref
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__product_ref
+msgid "Product Reference"
+msgstr "Référence article"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__production_date
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__production_date
+msgid "Production Date"
+msgstr "Date de production"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__quantity
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__quantity
+msgid "Quantity (cartons)"
+msgstr "Quantité (cartons)"
+
+#. module: wms_reception_listing
+#: model:ir.model,name:wms_reception_listing.model_wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Reception Listing"
+msgstr "Listing de réception"
+
+#. module: wms_reception_listing
+#: model:ir.model,name:wms_reception_listing.model_wms_reception_listing_line
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_line_view_form
+msgid "Reception Listing Line"
+msgstr "Ligne de listing de réception"
+
+#. module: wms_reception_listing
+#: model:ir.model,name:wms_reception_listing.model_wms_reception_listing_line_add
+msgid "Reception Listing — Add a Line"
+msgstr "Listing de réception — Ajouter une ligne"
+
+#. module: wms_reception_listing
+#: model:ir.actions.act_window,name:wms_reception_listing.wms_reception_listing_action
+#: model:ir.ui.menu,name:wms_reception_listing.wms_reception_listing_menu
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_list
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_search
+msgid "Reception Listings"
+msgstr "Listings de réception"
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_graph
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_pivot
+msgid "Reception Listings Analysis"
+msgstr "Analyse des listings de réception"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__picking_id
+msgid "Reception Picking"
+msgstr "Réception"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Reception listing %s already has lines: its client, company and file can no longer be changed."
+msgstr "Le listing de réception %s a déjà des lignes : son client, sa société et son fichier ne peuvent plus être changés."
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_stock_move__wms_announced_lot_id
+msgid "Announced Lot"
+msgstr "Lot annoncé"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,help:wms_reception_listing.field_stock_move__wms_announced_lot_id
+msgid "Lot annoncé par le listing client pour cette demande."
+msgstr "Lot annoncé par le listing client pour cette demande."
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__wms_split_delivery
+msgid "Split Delivery"
+msgstr "Livraison en plusieurs fois"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__rejected_count
+#: model:ir.model.fields.selection,name:wms_reception_listing.selection__wms_reception_listing_line__state__rejected
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Rejected"
+msgstr "Rejeté"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__rejection_message
+msgid "Rejection Reason"
+msgstr "Motif de rejet"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__rejection_reason
+msgid "Rejection Code and Reason"
+msgstr "Motif de rejet (code)"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__rejection_detail
+msgid "Rejection Detail"
+msgstr "Détail du motif de rejet"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__listing_state
+msgid "Listing Status"
+msgstr "État du listing"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "Missing data: "
+msgstr "Donnée manquante : "
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "Duplicate: "
+msgstr "Doublon : "
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "Unknown product: "
+msgstr "Article inconnu : "
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "Inconsistency: "
+msgstr "Incohérence : "
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Report"
+msgstr "Rapport"
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Requalify corrected lines"
+msgstr "Requalifier les lignes corrigées"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__activity_user_id
+msgid "Responsible User"
+msgstr "Utilisateur responsable"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__message_has_sms_error
+msgid "SMS Delivery error"
+msgstr "Erreur d'envoi SMS"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__state
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__state
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__state
+msgid "State"
+msgstr "Statut"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,help:wms_reception_listing.field_wms_reception_listing__activity_state
+msgid "Status based on activities\nOverdue: Due date is already passed\nToday: Activity date is today\nPlanned: Future activities."
+msgstr "Statut basé sur les activités\nEn retard : la date d'échéance est déjà dépassée\nAujourd'hui : la date d'activité est aujourd'hui\nPlanifiée : activités futures"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__lot_id
+msgid "Stock Lot"
+msgstr "Lot de stock"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "The XLSX archive contains an oversized XML entry."
+msgstr "L'archive XLSX contient une entrée XML trop volumineuse."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "The XLSX archive contains an oversized entry."
+msgstr "L'archive XLSX contient une entrée trop volumineuse."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "The XLSX archive contains oversized shared strings."
+msgstr "L'archive XLSX contient des chaînes partagées trop volumineuses."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "The XLSX archive expands beyond the permitted limit."
+msgstr "L'archive XLSX dépasse la limite de décompression autorisée."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "The XLSX archive has too many entries."
+msgstr "L'archive XLSX contient trop d'entrées."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "The XLSX archive is not permitted."
+msgstr "L'archive XLSX n'est pas autorisée."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "The XLSX workbook could not be parsed."
+msgstr "Le classeur XLSX n'a pas pu être lu."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "The file contains a cell exceeding the permitted length."
+msgstr "Le fichier contient une cellule dépassant la longueur autorisée."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "The file contains no row."
+msgstr "Le fichier ne contient aucune ligne."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "The file has more rows than permitted."
+msgstr "Le fichier comporte plus de lignes que la limite autorisée."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "The file has too many columns."
+msgstr "Le fichier contient trop de colonnes."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_line_add.py:0
+msgid "The line is empty: enter its client reference, product reference and quantity."
+msgstr "La ligne est vide : saisissez sa référence client, sa référence article et sa quantité."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "The uploaded file could not be parsed."
+msgstr "Le fichier importé n'a pas pu être analysé."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/limits.py:0
+msgid "The uploaded file exceeds the configured size limit."
+msgstr "Le fichier envoyé dépasse la taille limite configurée."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "The uploaded file is empty."
+msgstr "Le fichier importé est vide."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/limits.py:0
+msgid "The uploaded file is not valid base64 data."
+msgstr "Le fichier envoyé n'est pas une donnée base64 valide."
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,help:wms_reception_listing.field_wms_reception_listing__activity_exception_decoration
+msgid "Type of the exception activity on record."
+msgstr "Type d'activité d'exception enregistrée."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "Unsupported file type '%s'. Expected .xlsx or .csv."
+msgstr "Type de fichier non pris en charge : '%s'. Attendu : .xlsx ou .csv."
+
+#. module: wms_reception_listing
+#: model:ir.model.fields.selection,name:wms_reception_listing.selection__wms_reception_listing_line__state__valid
+msgid "Valid"
+msgstr "Valide"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__valid_count
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Valid (awaiting confirm)"
+msgstr "Valides (en attente de confirmation)"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__website_message_ids
+msgid "Website Messages"
+msgstr "Messages du site web"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,help:wms_reception_listing.field_wms_reception_listing__website_message_ids
+msgid "Website communication history"
+msgstr "Historique de communication du site web"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__weight
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__weight
+msgid "Weight (kg)"
+msgstr "Poids (kg)"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__unit_price_kg
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line_add__unit_price_kg
+msgid "Unit Price (kg)"
+msgstr "Prix unitaire (kg)"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "XLSX support requires the 'openpyxl' Python package."
+msgstr "La prise en charge XLSX nécessite le paquet Python 'openpyxl'."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "You cannot create a listing for another company."
+msgstr "Impossible de créer un listing pour une autre société."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "You cannot move a listing to another company."
+msgstr "Impossible de déplacer un listing vers une autre société."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "already imported in another listing."
+msgstr "déjà importée dans un autre listing."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid ""
+"Lot %(lot)s already exists with expiry date %(lot_date)s, which it keeps; "
+"the file's expiry date %(file_date)s is not applied."
+msgstr ""
+"Le lot %(lot)s existe déjà avec la DLC %(lot_date)s, qu'il garde ; la DLC "
+"du fichier, %(file_date)s, n'est pas appliquée."
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_line__wms_warning
+msgid "Warning"
+msgstr "Avertissement"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "article '%s' is not in the catalogue (ONSSA category is required and cannot be inferred)."
+msgstr "article '%s' absent du catalogue (la catégorie ONSSA est obligatoire et ne peut pas être déduite)."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "client reference is required."
+msgstr "référence client obligatoire."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "duplicate of an earlier line in the same listing."
+msgstr "doublon d'une ligne précédente de la même liste."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "duplicate of another line in this listing."
+msgstr "doublon d'une autre ligne de ce listing."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "lines for pallet '%(ref)s' sum %(total)s cartons but declared total is %(declared)s (INV-064)."
+msgstr "les lignes de la palette '%(ref)s' totalisent %(total)s cartons, mais le total déclaré est %(declared)s."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "pallet '%s' contains multiple products; a pallet can contain only one article."
+msgstr "la palette '%s' contient plusieurs articles ; une palette ne peut contenir qu'un seul article."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "pallet '%s' has conflicting declared carton totals."
+msgstr "la palette '%s' présente des totaux de cartons déclarés contradictoires."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "row is not interpretable (no value in any recognised column)."
+msgstr "la ligne n'est pas interprétable (aucune valeur dans une colonne reconnue)."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "numeric value is invalid for: %s."
+msgstr "valeur numérique invalide pour : %s."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "value cannot be negative for: %s."
+msgstr "valeur négative interdite pour : %s."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "The weight times the unit price per kg is too large to be a declared value."
+msgstr "Le poids multiplié par le prix unitaire au kilo est trop grand pour une valeur déclarée."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "The unit price per kg is too large."
+msgstr "Le prix unitaire au kilo est trop grand."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "The declared value is too large."
+msgstr "La valeur déclarée est trop grande."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing_line.py:0
+msgid "A rejected listing line can only be corrected while its listing is analyzed."
+msgstr ""
+"Une ligne rejetée ne se corrige que tant que son listing est analysé."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "product reference is required."
+msgstr "référence article obligatoire."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "quantity must be positive."
+msgstr "la quantité doit être positive."
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_list_import_button
+msgid "Sample File"
+msgstr "Fichier exemple"
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Import the File"
+msgstr "Importer le fichier"
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Open the Reception"
+msgstr "Ouvrir la réception"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing__rejected_line_ids
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Lines to Correct"
+msgstr "Lignes à corriger"
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "To Correct"
+msgstr "À corriger"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Pallets"
+msgstr "Palettes"
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "<span class=\"o_stat_text\">Reception</span>"
+msgstr "<span class=\"o_stat_text\">Réception</span>"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_wms_reception_listing_import__target_listing_id
+msgid "Listing to Fill"
+msgstr "Listing à remplir"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid "Reception listing %s is being modified by another user. Please try again in a moment."
+msgstr "Le listing de réception %s est en cours de modification par un autre utilisateur. Réessayez dans un instant."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "Listing %s has already been imported: import the file into a new listing."
+msgstr "Le listing %s a déjà été importé : importez le fichier dans un nouveau listing."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/wizards/wms_reception_listing_import.py:0
+msgid "The file must be imported for the client and company of listing %s."
+msgstr "Le fichier doit être importé pour le client et la société du listing %s."
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.wms_reception_listing_view_form
+msgid "Print Pallet Labels"
+msgstr "Imprimer les étiquettes palette"
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_pallet.py:0
+msgid "There is no pallet to label."
+msgstr "Aucune palette à étiqueter."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_pallet.py:0
+msgid "These pallets have no package yet and cannot be labelled: %s"
+msgstr "Ces palettes n'ont pas encore de colis et ne peuvent pas être étiquetées : %s"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,field_description:wms_reception_listing.field_res_company__wms_accept_multi_lot_pallet
+#: model:ir.model.fields,field_description:wms_reception_listing.field_res_config_settings__wms_accept_multi_lot_pallet
+msgid "Accept multi-lot pallets"
+msgstr "Accepter les palettes multi-lots"
+
+#. module: wms_reception_listing
+#: model:ir.model.fields,help:wms_reception_listing.field_res_company__wms_accept_multi_lot_pallet
+#: model:ir.model.fields,help:wms_reception_listing.field_res_config_settings__wms_accept_multi_lot_pallet
+msgid ""
+"When enabled, reception listing lines that share a pallet reference and an "
+"article but announce different lots form one pallet with one allocation per "
+"lot. When disabled, these lines are rejected as inconsistent."
+msgstr ""
+"Activé : les lignes d'un listing de réception qui partagent une référence de "
+"palette et un article mais annoncent des lots différents forment une seule "
+"palette, avec une affectation par lot. Désactivé : ces lignes sont rejetées "
+"comme incohérentes."
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.res_config_settings_view_form_wms_reception_listing
+msgid "Multi-lot pallets in reception listings"
+msgstr "Palettes multi-lots dans les listings de réception"
+
+#. module: wms_reception_listing
+#: model_terms:ir.ui.view,arch_db:wms_reception_listing.res_config_settings_view_form_wms_reception_listing
+msgid ""
+"Accept listing lines that share a pallet reference and an article with "
+"different lots. Disabled: these lines are rejected as inconsistent."
+msgstr ""
+"Accepter les lignes d'un listing qui partagent une référence de palette et un "
+"article avec des lots différents. Désactivé : ces lignes sont rejetées comme "
+"incohérentes."
+
+#. module: wms_reception_listing
+#. odoo-python
+#: code:addons/wms_reception_listing/models/wms_reception_listing.py:0
+msgid ""
+"pallet '%s' announces several lots; this company does not accept multi-lot "
+"pallets."
+msgstr ""
+"la palette '%s' annonce plusieurs lots ; cette société n'accepte pas les "
+"palettes multi-lots."

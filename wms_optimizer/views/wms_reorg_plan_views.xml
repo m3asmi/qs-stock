@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_wms_reorg_plan_list" model="ir.ui.view">
+        <field name="name">wms.reorg.plan.list</field>
+        <field name="model">wms.reorg.plan</field>
+        <field name="arch" type="xml">
+            <list string="Plans de réorganisation">
+                <field name="name"/>
+                <field name="date"/>
+                <field name="plan_type"/>
+                <field name="room_id"/>
+                <field name="line_count"/>
+                <field name="unresolved_line_count"/>
+                <field name="state" widget="badge"
+                       decoration-info="state == 'accepted'"
+                       decoration-warning="state == 'in_progress'"
+                       decoration-success="state == 'done'"
+                       decoration-muted="state == 'cancelled'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_wms_reorg_plan_form" model="ir.ui.view">
+        <field name="name">wms.reorg.plan.form</field>
+        <field name="model">wms.reorg.plan</field>
+        <field name="arch" type="xml">
+            <form string="Plan de réorganisation">
+                <header>
+                    <button
+                        name="action_accept"
+                        string="Accepter"
+                        type="object"
+                        class="btn-primary"
+                        invisible="state != 'proposed'"
+                    />
+                    <button
+                        name="action_execute"
+                        string="Exécuter (générer les transferts)"
+                        type="object"
+                        class="btn-primary"
+                        invisible="state != 'accepted'"
+                    />
+                    <button
+                        name="action_mark_done"
+                        string="Marquer terminé"
+                        type="object"
+                        class="btn-primary"
+                        invisible="state != 'in_progress'"
+                    />
+                    <button
+                        name="action_cancel"
+                        string="Abandonner"
+                        type="object"
+                        confirm="Abandonner ce plan annulera les transferts de réorganisation déjà lancés et non terminés. Continuer ?"
+                        invisible="state in ('done', 'cancelled')"
+                    />
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="date"/>
+                            <field name="plan_type"/>
+                            <field name="room_id" invisible="plan_type != 'release_room'"/>
+                        </group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="line_count"/>
+                            <field name="unresolved_line_count"/>
+                        </group>
+                    </group>
+                    <group string="Note du plan" invisible="not note">
+                        <field name="note" nolabel="1"/>
+                    </group>
+                    <notebook>
+                        <page string="Lignes de transfert">
+                            <field name="line_ids">
+                                <list editable="bottom" create="0">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="pallet_id"/>
+                                    <field name="owner_id"/>
+                                    <field name="source_location_id"/>
+                                    <field name="dest_location_id"/>
+                                    <field name="reason"/>
+                                    <field name="state" widget="badge"
+                                           decoration-danger="state == 'unresolved'"
+                                           decoration-warning="state == 'in_progress'"
+                                           decoration-success="state == 'done'"
+                                           decoration-muted="state == 'cancelled'"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_wms_reorg_plan_search" model="ir.ui.view">
+        <field name="name">wms.reorg.plan.search</field>
+        <field name="model">wms.reorg.plan</field>
+        <field name="arch" type="xml">
+            <search string="Plans de réorganisation">
+                <field name="name"/>
+                <field name="room_id"/>
+                <filter name="to_handle" string="À traiter"
+                        domain="[('state', 'in', ('proposed', 'accepted', 'in_progress'))]"/>
+                <!-- `unresolved_line_count` est calculé sans stockage : il ne
+                     se cherche pas. On interroge les lignes elles-mêmes. -->
+                <filter name="unresolved" string="Avec ligne sans destination"
+                        domain="[('line_ids.state', '=', 'unresolved')]"/>
+                <separator/>
+                <filter name="daily" string="Consolidation quotidienne"
+                        domain="[('plan_type', '=', 'daily')]"/>
+                <filter name="weekly" string="Regroupement client"
+                        domain="[('plan_type', '=', 'weekly')]"/>
+                <filter name="release_room" string="Libération de chambre"
+                        domain="[('plan_type', '=', 'release_room')]"/>
+                <separator/>
+                <filter name="filter_done" string="Terminés" domain="[('state', '=', 'done')]"/>
+                <filter name="filter_cancelled" string="Annulés" domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="filter_date" string="Date du plan" date="date"/>
+                <group>
+                    <filter name="group_state" string="Statut" domain="[]"
+                            context="{'group_by': 'state'}"/>
+                    <filter name="group_type" string="Type de plan" domain="[]"
+                            context="{'group_by': 'plan_type'}"/>
+                    <filter name="group_room" string="Chambre" domain="[]"
+                            context="{'group_by': 'room_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_wms_reorg_plan" model="ir.actions.act_window">
+        <field name="name">Plans de réorganisation</field>
+        <field name="res_model">wms.reorg.plan</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_to_handle': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucun plan de réorganisation.
+            </p>
+            <p>
+                Les plans sont proposés automatiquement pour regrouper la marchandise d'un même client ou libérer une chambre.
+            </p>
+        </field>
+    </record>
+
+    <menuitem
+        id="menu_wms_reorg_plan"
+        name="Plans de réorganisation"
+        parent="wms_security.menu_wms_ops_storage"
+        action="action_wms_reorg_plan"
+        sequence="40"
+        groups="stock.group_stock_manager"
+    />
+
+</odoo>

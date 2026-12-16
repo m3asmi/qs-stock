@@ -1,0 +1,891 @@
+// Écran de scan des transferts au téléphone (recette du 29 octobre 2026).
+// Les classes wms_scan_* sont posées par la vue
+// wms_view_stock_barcodes_read_picking_form_compact : rien ici ne touche un
+// autre écran, sauf la bande violette, commune aux écrans de stock_barcodes.
+
+// La bande violette (div.alert.barcode-info.text-white de stock_barcodes) :
+// le transfert et le client y sont des champs many2one, rendus en lien, dont
+// la couleur l'emporte sur text-white : violet sur violet, contraste 1,17:1
+// (revue du 2 novembre 2026, « même les textes ne sont pas visibles »).
+.barcode-info .o_field_many2one {
+    a,
+    span {
+        color: inherit !important;
+    }
+}
+
+// Le champ et sa corbeille sur une même ligne. Au-dessus, l'intitulé (bureau)
+// ou l'icône (téléphone) ; en dessous, la photo de l'article, s'il en a une.
+.wms_scan_field_row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+
+    > strong,
+    > .oe_span_small_icon {
+        flex-basis: 100%;
+    }
+
+    > .wms_scan_photo {
+        order: 1;
+        flex-basis: 100%;
+        margin-left: 0 !important;
+    }
+}
+
+// stock_barcodes fixe l'article et le lot à 90 % de large, avec !important
+// (.oe_stock_barcordes_form div[name=…]) : il faut un sélecteur plus précis
+// pour que le champ prenne la place que la corbeille lui laisse. Sa base n'est
+// pas nulle : au bureau, un champ de base nulle tenait sur la ligne de
+// l'intitulé (100 %) et n'y avait aucune largeur (revue du 2 novembre 2026).
+.oe_stock_barcordes_form .wms_scan_field_row > .o_field_widget:not(.wms_scan_photo) {
+    flex: 1 1 8rem !important;
+    min-width: 0;
+    width: auto !important;
+}
+
+// stock_barcodes impose aux boutons « vider » de l'article et du lot une
+// largeur de 95 % au téléphone (5 % au bureau), avec !important : cette règle,
+// plus précise, en fait une petite corbeille à toute largeur.
+.scan_fields button.wms_scan_clear {
+    flex: 0 0 auto;
+    width: auto !important;
+    margin-top: 0 !important;
+    padding: 0.25rem 0.5rem !important;
+}
+
+// Barre du bas : le libellé sous l'icône, court et lisible.
+.oe_stock_barcodes_bottombar button.wms_scan_bar_btn {
+    padding-left: 0.25rem !important;
+    padding-right: 0.25rem !important;
+
+    .wms_scan_bar_label {
+        display: block;
+        font-size: 0.8125rem;
+        line-height: 1.1;
+        text-transform: none;
+        white-space: nowrap;
+    }
+
+    // Blanc sur le vert $o-success (#28a745) : 3,13:1. Le vert foncé de
+    // Bootstrap le porte à 5,1:1 (revue du 2 novembre 2026).
+    &.btn-success {
+        background-color: #1e7e34;
+        border-color: #1e7e34;
+    }
+}
+
+// stock_barcodes donne au bouton de création de lot 95 % de large au
+// téléphone, par son id et avec !important : il passait seul sous le champ du
+// lot (recette du 29 octobre 2026). Sur la ligne du lot de l'écran des
+// transferts, un sélecteur plus précis, qui contient l'id, lui rend sa largeur
+// propre, au bout du champ.
+.scan_fields .wms_scan_field_row > button#btn_create_lot {
+    flex: 0 0 auto;
+    width: auto !important;
+    margin-top: 0 !important;
+}
+
+// ── Écran dense (revue mobile du 2 novembre 2026, « trop de marges », puis
+// « tout, bandeau compris ») ─────────────────────────────────────────────
+// Les classes wms_scan_dense, wms_scan_band… sont posées par la vue
+// wms_view_stock_barcodes_read_picking_form_compact : l'écran de scan des
+// transferts seul. Les valeurs tiennent dans ces variables. En 20.0, la
+// classe du <form> va sur la racine de la vue (.o_form_view), pas sur
+// .o_form_renderer.
+$wms-scan-edge: 8px; // marge extérieure
+$wms-scan-gap: 6px; // espace entre deux blocs
+$wms-scan-target: 48px; // cible tactile minimale
+$wms-scan-band: #5b4b8a; // bande violette assombrie : 7,9:1 avec le blanc
+$wms-scan-refusal: #b02a37; // bande d'un refus, rouge foncé
+$wms-scan-counted: #146c43; // quantité réellement ajoutée, blanc lisible
+$wms-scan-muted: #4a5058; // texte secondaire : 7,6:1 sur le gris clair
+$wms-scan-neutral: #e9ecef; // fond des boutons secondaires ($gray-200)
+$wms-scan-ink: #212529; // leur texte : 13,9:1 sur ce fond
+$wms-scan-line: #dee2e6; // filet du haut de la barre ($gray-300)
+$wms-scan-icon: 24px; // une seule taille d'icône dans la barre du bas
+
+.wms_issue_report_button {
+    min-height: 56px;
+    min-width: 56px;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+// Sur un bon d'expédition, les deux actions de repli sont accessibles avec
+// des gants. Le composant caméra garde son montage et sa condition Odoo.
+.wms_scan_dense:has(.wms_outbound_scan_marker:not(.o_invisible_modifier)) {
+    .barcode-info.wms_scan_band [name="action_open_picking"] {
+        flex: 1 1 64px !important;
+    }
+
+    .wms_issue_report_button:not(.o_invisible_modifier) {
+        display: block;
+        width: 100%;
+        min-height: 64px;
+        margin: 4px 0;
+    }
+
+    .barcode-info.wms_scan_band > span:has(.o_mobile_barcode) {
+        flex: 0 0 clamp(128px, 40vw, 168px);
+        order: 1;
+        width: clamp(128px, 40vw, 168px);
+
+        .o_barcode_mobile_container,
+        .o_mobile_barcode {
+            width: 100%;
+        }
+
+        .o_mobile_barcode {
+            min-height: 48px;
+            height: 48px;
+            gap: 8px;
+            border: 2px solid #fff !important;
+            font-size: 1rem;
+            font-weight: 600;
+        }
+    }
+
+    @media (max-width: 399px) {
+        .barcode-info.wms_scan_band [name="action_open_picking"] {
+            max-width: 80px;
+        }
+
+        .barcode-info.wms_scan_band > span:has(.o_mobile_barcode) {
+            flex-basis: 104px;
+            width: 104px;
+        }
+    }
+}
+
+// L'écran d'un lot de transferts (tâche 559) n'est pas dense : sa bande garde
+// la couleur et le texte blanc de stock_barcodes, et seul le repère de refus
+// la passe au rouge foncé (blanc : 6,5:1). Plus précise que la règle de
+// stock_barcodes, moins que celle de l'écran dense, qui reste la même.
+div.alert.barcode-info:has(> .wms_scan_band_counted) {
+    background-color: $wms-scan-counted !important;
+}
+
+div.alert.barcode-info:has(> .wms_scan_band_refusal) {
+    background-color: $wms-scan-refusal !important;
+}
+
+.barcode-info > .wms_scan_band_counted {
+    font-size: 1.25rem;
+}
+
+.barcode-info > .wms_scan_count_receipt {
+    flex: 1 1 100%;
+    width: 100%;
+    font-weight: 700;
+    white-space: normal;
+}
+
+.wms_scan_count_pending,
+.wms_scan_count_unknown,
+.wms_scan_count_refused_text {
+    display: none;
+}
+
+// Native Odoo disables the form buttons for the full object action, including
+// its reload. A prior green receipt cannot describe a read still in flight.
+.o_form_view.wms_scan_dense:has(
+    #dummy_on_barcode_scanned:disabled,
+    button[name="action_confirm"]:disabled
+),
+.o_form_view.wms_scan_dense.wms_scan_count_updating {
+    .wms_scan_band {
+        background-color: $wms-scan-band !important;
+    }
+
+    .wms_scan_count_receipt,
+    .wms_scan_band_counted {
+        display: none !important;
+    }
+
+    .wms_scan_count_pending {
+        display: inline !important;
+        font-weight: 700;
+    }
+}
+
+.o_form_view.wms_scan_dense.wms_scan_count_refused {
+    .wms_scan_band {
+        background-color: $wms-scan-refusal !important;
+    }
+
+    .wms_scan_count_receipt,
+    .wms_scan_band_counted,
+    .wms_scan_count_pending {
+        display: none !important;
+    }
+
+    .wms_scan_count_refused_text {
+        display: inline !important;
+        font-weight: 700;
+    }
+}
+
+.o_form_view.wms_scan_dense.wms_scan_count_uncertain {
+    .wms_scan_band {
+        background-color: $wms-scan-refusal !important;
+    }
+
+    .wms_scan_count_receipt,
+    .wms_scan_band_counted,
+    .wms_scan_count_pending {
+        display: none !important;
+    }
+
+    .wms_scan_count_unknown {
+        display: inline !important;
+        font-weight: 700;
+    }
+}
+
+// La bande : une ligne d'actions (retour, transfert, caméra, cadenas), le
+// client sur une ligne, l'étape ou le refus sur une ligne tronquée. 203 px
+// avant, une centaine après.
+.o_form_view.wms_scan_dense .o_form_renderer {
+    .wms_scan_info {
+        font-size: 1rem;
+        margin-bottom: $wms-scan-gap !important;
+    }
+
+    .barcode-info.wms_scan_band {
+        display: flex !important;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2px 4px;
+        padding: 4px $wms-scan-edge;
+        background-color: $wms-scan-band !important;
+        text-align: start;
+
+        &:has(> .wms_scan_band_counted) {
+            background-color: $wms-scan-counted !important;
+        }
+
+        // Le dernier message est un refus (repère wms_scan_band_refusal de la
+        // vue, tâche 542) : la bande passe au rouge foncé, le blanc y reste
+        // au-dessus de 4,5:1.
+        &:has(> .wms_scan_band_refusal) {
+            background-color: $wms-scan-refusal !important;
+        }
+
+        // Tout le texte de la bande en blanc plein, « Toucher pour scanner »
+        // compris (3,77:1 sous l'opacité du cœur).
+        &,
+        * {
+            color: #fff !important;
+            opacity: 1 !important;
+        }
+
+        > button {
+            min-width: $wms-scan-target;
+            min-height: $wms-scan-target;
+            float: none !important;
+            margin: 0 !important;
+        }
+
+        // Les boutons de la bande (retour, cadenas, caméra) : un même
+        // traitement plat, sans fond ni bordure ni ombre, 48 px.
+        > button,
+        .o_barcode_mobile_container .o_mobile_barcode {
+            background: transparent !important;
+            border: 0 !important;
+            box-shadow: none !important;
+            border-radius: 8px;
+        }
+
+        > button:focus-visible,
+        .o_barcode_mobile_container .o_mobile_barcode:focus-visible {
+            outline: 3px solid #ffdf6b !important;
+            outline-offset: -2px;
+        }
+
+        // Le transfert en texte blanc, aligné à gauche, sans la pastille
+        // grise du bouton qui l'entoure (revue du 16 novembre 2026) ;
+        // le bouton garde son action.
+        > button[name="action_open_picking"] {
+            flex: 0 1 auto;
+            min-width: 0;
+            margin-right: auto !important;
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+            overflow: hidden;
+            text-align: start;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 1.125rem;
+            font-weight: 600;
+        }
+
+        > span:has(> .o_barcode_mobile_container) {
+            order: 1;
+            margin: 0 !important;
+        }
+
+        > button[name="action_unlock_picking"],
+        > button[name="action_lock_picking"] {
+            order: 2;
+        }
+
+        > .o_field_widget[name="partner_id"],
+        > .wms_scan_band_message {
+            flex: 1 1 100%;
+            min-width: 0;
+            margin: 0 !important;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        > .o_field_widget[name="partner_id"] {
+            order: 3;
+            font-size: 0.9375rem;
+            font-weight: 400;
+        }
+
+        // L'étape à gauche, plus grande que le client : c'est elle qu'on lit.
+        // stock_barcodes centre la bande au téléphone, avec !important.
+        > .o_field_widget[name="partner_id"],
+        > .wms_scan_band_message {
+            text-align: start !important;
+        }
+
+        > .wms_scan_band_message {
+            order: 4;
+            font-size: 1.125rem;
+            font-weight: 600;
+            cursor: pointer;
+            // Le message se touche pour s'ouvrir (scan_band_message_tap.js) :
+            // sa zone de toucher fait 26 px de haut (au moins 24, WCAG 2.5.8),
+            // sans changer la mise en page. La marge intérieure est compensée
+            // par une marge négative, sur la place libre seulement : 2 px
+            // au-dessus (l'écart sous le client), 5 px au-dessous (le bas de la
+            // bande et l'écart qui la suit). Hors de la boîte, le débordement
+            // caché couperait le toucher : la zone reste donc dans la boîte.
+            padding: 2px 0 5px;
+            margin: -2px 0 -5px !important;
+
+            > * {
+                display: inline;
+            }
+
+            // Touché, le message s'affiche en entier, sur autant de lignes
+            // qu'il lui en faut (scan_band_message_tap.js).
+            &.wms_scan_band_message_open {
+                white-space: normal;
+                overflow-wrap: anywhere;
+                text-overflow: clip;
+            }
+        }
+
+        > .wms_scan_count_receipt {
+            order: 5;
+            text-align: start;
+        }
+
+        // L'icône du code-barres ne sert que d'ancre au bouton caméra : elle
+        // s'efface quand le bouton est là, et reste l'indice du scan sinon
+        // (navigateur sans caméra).
+        > .wms_scan_band_barcode:has(+ span .o_mobile_barcode) {
+            display: none;
+        }
+
+        // Le bouton caméra : l'icône seule, 48 px, sans le dessin du
+        // code-barres ni le laser. Son libellé reste lu par un lecteur d'écran.
+        .o_barcode_mobile_container {
+            display: flex;
+            min-height: 0;
+
+            > img,
+            > .o_barcode_laser {
+                display: none !important;
+            }
+
+            .o_mobile_barcode {
+                position: static !important;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                width: $wms-scan-target;
+                height: $wms-scan-target;
+                padding: 0 !important;
+                font-size: 0;
+
+                .o_barcode_mobile_camera {
+                    font-size: 1.5rem;
+                }
+            }
+        }
+    }
+
+    // Le bloc colis : le colis pris sur sa ligne, son nom entier ; la
+    // destination et ses trois boutons sur la ligne suivante.
+    .wms_scan_pack_row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+
+        > strong,
+        > .oe_span_small_icon {
+            flex: 0 0 auto;
+        }
+
+        // 99 % : stock_barcodes pose 1 % de marge à gauche du colis ; à 100 %,
+        // le nom passait sous son icône au téléphone.
+        > .wms_scan_pack_source {
+            flex: 1 1 calc(99% - 2rem);
+            width: auto !important;
+            min-width: 0;
+        }
+
+        > .wms_scan_pack_source + span {
+            display: none;
+        }
+
+        > .wms_scan_pack_result {
+            flex: 1 1 6rem;
+            width: auto !important;
+            min-width: 0;
+            margin: 0 !important;
+        }
+
+        // En lecture seule, le cœur tronque le nom des deux colis
+        // (text-truncate) : un nom long passe à la ligne au lieu de finir en
+        // points.
+        > .wms_scan_pack_source,
+        > .wms_scan_pack_result {
+            .o_form_uri,
+            span {
+                white-space: normal !important;
+                overflow-wrap: anywhere;
+                overflow: visible !important;
+            }
+        }
+
+        // Au PC, l'allure du titre h5 que la vue retire aux deux colis : sous
+        // 768 px, le cœur défait tout titre d'une case de formulaire (all:
+        // unset), et cette règle-là battait la ligne du colis.
+        @media (min-width: 768px) {
+            > .wms_scan_pack_source,
+            > .wms_scan_pack_result {
+                font-size: 1.1em;
+                font-weight: 500;
+                line-height: 1.2;
+            }
+        }
+
+        > button {
+            margin: 0 !important;
+        }
+    }
+
+    .text-muted,
+    .o_form_label {
+        color: $wms-scan-muted !important;
+    }
+
+    // La barre du bas reste sous le pouce, au téléphone comme au PC. Plate
+    // (revue du 16 novembre 2026) : un filet au lieu de l'ombre, une
+    // seule taille d'icône et de libellé, un seul gris pour les boutons
+    // secondaires, « Détails » compris ; « Enregistrer » reste le seul
+    // bouton plein, et les boutons d'alerte (vider, forcer) gardent leur
+    // couleur.
+    .oe_stock_barcodes_bottombar {
+        position: sticky !important;
+        bottom: 0;
+        z-index: 10;
+        height: auto !important;
+        gap: 4px;
+        padding: 4px;
+        border-top: 1px solid $wms-scan-line;
+        box-shadow: none !important;
+
+        > .dropup:has(> button:not(.o_invisible_modifier):not(.d-none)) {
+            flex: 1 1 max-content;
+            min-width: $wms-scan-target;
+            display: flex;
+        }
+
+        > .dropup:not(:has(> button:not(.o_invisible_modifier):not(.d-none))) {
+            display: none;
+        }
+
+        button.wms_scan_bar_btn {
+            flex: 1 1 max-content;
+            width: auto !important;
+            min-width: $wms-scan-target;
+            min-height: 52px;
+            margin: 0 !important;
+            gap: 2px;
+            border: 0 !important;
+            border-radius: 6px;
+            box-shadow: none !important;
+            font-size: 0.8125rem !important;
+            font-weight: 600;
+            line-height: 1.1;
+            text-transform: none !important;
+
+            &:not(.btn-success):not(.btn-warning):not(.btn-danger) {
+                background-color: $wms-scan-neutral !important;
+                color: $wms-scan-ink !important;
+            }
+
+            .o_button_icon {
+                margin: 0 !important;
+                font-size: $wms-scan-icon !important;
+                line-height: 1;
+            }
+
+            .wms_scan_bar_label,
+            > span {
+                font-size: 0.8125rem !important;
+                font-weight: 600;
+                text-transform: none !important;
+            }
+
+            .wms_scan_bar_label {
+                white-space: normal;
+                overflow-wrap: anywhere;
+            }
+        }
+
+        button.wms_scan_bar_btn:focus-visible {
+            outline: 3px solid $wms-scan-ink !important;
+            outline-offset: -2px;
+        }
+
+        // Six actions en saisie manuelle à 360 px : leurs largeurs suivent
+        // leurs libellés traduits, avec une cible de 48 px au minimum.
+        @media (max-width: 480px) {
+            &:has(> button[name="action_confirm"]:not(.o_invisible_modifier):not(.d-none)) {
+                gap: 3px;
+
+                button.wms_scan_bar_btn {
+                    padding-left: 2px !important;
+                    padding-right: 2px !important;
+                }
+            }
+        }
+    }
+
+    .wms_scan_pack_row > button:focus-visible {
+        outline: 3px solid $wms-scan-ink !important;
+        outline-offset: -2px;
+    }
+
+    // « Mouvements en attente » : un intertitre en minuscules, sans filet,
+    // de l'espace pour le détacher.
+    .o_horizontal_separator {
+        margin: 12px 0 6px !important;
+        padding: 0 !important;
+        border: 0 !important;
+        // Le filet du cœur est une ombre de 1 px, pas une bordure.
+        box-shadow: none !important;
+        color: $wms-scan-ink;
+        font-size: 1rem !important;
+        font-weight: 600 !important;
+        text-transform: none !important;
+    }
+}
+
+// Au téléphone : 8 px au bord, 4 px entre les champs, l'icône d'un champ à
+// gauche de sa valeur, et des cibles de 48 px.
+@media (max-width: 767.98px) {
+    .o_form_view.wms_scan_dense .o_form_renderer {
+        padding: $wms-scan-edge $wms-scan-edge 0 !important;
+
+        // Le transfert, le client et le colis pris restent des liens qui
+        // ouvrent leur fiche, de 48 px au moins pour le doigt, même pour un
+        // nom court. Le bouton autour du transfert n'ouvre rien lui-même.
+        .barcode-info > button[name="action_open_picking"] a.o_form_uri,
+        .barcode-info > [name="partner_id"] a.o_form_uri,
+        .wms_scan_pack_source a.o_form_uri {
+            display: inline-flex !important;
+            align-items: center;
+            min-height: 48px;
+            min-width: 48px;
+        }
+
+        // Le lien de 48 px remplit le bouton du transfert, sans marge ni
+        // bordure au-dessus et au-dessous ; la bande garde 2 px en haut et
+        // en bas.
+        .barcode-info.wms_scan_band {
+            padding-top: 2px;
+            padding-bottom: 2px;
+        }        .barcode-info > button[name="action_open_picking"] {
+            padding-top: 0 !important;
+            padding-bottom: 0 !important;
+            border-top-width: 0 !important;
+            border-bottom-width: 0 !important;
+        }
+
+        .o_group,
+        .o_inner_group {
+            padding: 0 !important;
+            margin: 0 !important;
+        }
+
+        .o_inner_group {
+            row-gap: 4px !important;
+        }
+
+        // L'écart de 4 px entre les rangées sépare déjà les champs.
+        .o_cell.o_cell_custom {
+            margin: 0 !important;
+            padding: 0 $wms-scan-edge !important;
+        }
+
+        // L'en-tête de la quantité est une rangée de grille, aux marges de
+        // côté négatives que les groupes, sans leur retrait, ne compensent
+        // plus : sans marge, il tient dans sa case et le volet de scan ne
+        // défile pas sur le côté (7 px à 360 et 412 px avant).
+        [name="option_qty_header"] {
+            margin: 0 !important;
+        }
+
+        // Les trois boutons de la ligne à faire (reliquat, attente) sur une
+        // seule rangée, dans le même ordre, le libellé à la ligne s'il le
+        // faut : une rangée de 48 px de moins, pour que la barre du bas ne
+        // couvre pas la quantité à 360 px.
+        [name="action_extra"] {
+            margin-top: 4px !important;
+
+            > .col-12 {
+                display: flex;
+                flex-direction: row-reverse;
+                gap: 4px;
+
+                > .btn {
+                    float: none !important;
+                    margin: 0 !important;
+                    flex: 1 1 0;
+                    min-width: 0;
+                    white-space: normal;
+                    line-height: 1.15;
+                }
+            }
+        }
+
+        // La carte de la ligne à faire : 2 px au lieu de 8 au-dessus et
+        // au-dessous.
+        .o_kanban_record:has([name="action"]) {
+            padding-top: 2px !important;
+            padding-bottom: 2px !important;
+        }
+
+        .o_cell > .mt-1 {
+            margin: 0 !important;
+            display: flex;
+            align-items: center;
+            gap: $wms-scan-edge;
+
+            > .oe_span_small_icon {
+                flex: 0 0 auto;
+            }
+
+            > .o_field_widget {
+                flex: 1 1 0;
+                min-width: 0;
+            }
+        }
+
+        .wms_scan_field_row > .oe_span_small_icon {
+            flex-basis: auto !important;
+        }
+
+        button,
+        .btn,
+        input {
+            min-height: $wms-scan-target;
+        }
+
+        button,
+        .btn {
+            min-width: $wms-scan-target;
+        }
+
+        // Le bouton qui ouvre la fiche d'un champ (le colis choisi en saisie
+        // manuelle) : une règle du cœur, plus précise, lui donne 24 px de
+        // large (rejeu du 3 novembre 2026).
+        .o_external_button {
+            min-width: $wms-scan-target !important;
+        }
+
+        .o_field_widget[name="product_qty"] input {
+            font-size: 1.5rem;
+            font-weight: 600;
+        }
+
+        .oe_stock_barcodes_bottombar {
+            margin: $wms-scan-gap (-$wms-scan-edge) 0 !important;
+        }
+
+        // La ligne du colis : l'icône, « Colis », le colis pris s'il y en a
+        // un, puis les boutons, de 48 px, au bout de la ligne. Un colis vide
+        // en lecture seule ne dessine aucune case, et la case du cœur autour
+        // de la ligne (.o_cell encadrée du formulaire au téléphone) non plus.
+        .o_cell:has(> .wms_scan_pack_row) {
+            border-color: transparent !important;
+        }
+
+        .wms_scan_pack_row {
+            min-height: $wms-scan-target;
+            gap: $wms-scan-edge;
+
+            > .oe_span_small_icon {
+                width: auto;
+                font-size: 1.5rem;
+                line-height: 1;
+            }
+
+            > .wms_scan_pack_label {
+                flex: 0 0 auto;
+                margin-right: auto;
+                font-size: 1rem;
+                font-weight: 600;
+
+                > .wms_scan_bar_label {
+                    font-size: inherit;
+                }
+            }
+
+            // Le colis pris remplit toujours sa ligne, à côté de l'icône et de
+            // « Colis » (6rem leur suffit) : la destination et ses boutons
+            // restent sur la ligne suivante, comme sans l'intitulé.
+            > .wms_scan_pack_source {
+                flex: 1 1 calc(99% - 6rem);
+            }
+
+            > .o_field_empty.o_readonly_modifier {
+                display: none !important;
+            }
+        }
+    }
+}
+
+.wms_admissible_picks {
+    .wms_admissible_pick {
+        min-height: 48px;
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--o-border-color);
+        font-size: 1rem;
+
+        strong {
+            font-size: 1.15rem;
+        }
+    }
+
+    .wms_admissible_pick_pending {
+        background: var(--bs-warning-bg-subtle, #fff3cd);
+        border-left: 4px solid var(--bs-warning, #ffc107);
+    }
+
+    .wms_admissible_pick_refused {
+        background: var(--bs-danger-bg-subtle, #f8d7da);
+        border-left: 4px solid var(--bs-danger, #dc3545);
+    }
+}
+
+// Au téléphone et à la tablette, sous le PC (992 px) : les terminaux de scan
+// à 768 px montraient les mêmes défauts que le téléphone (revue du
+// 16 novembre 2026, 768 × 1024). Au PC, rien ne change.
+@media (max-width: 991.98px) {
+    .o_form_view.wms_scan_dense .o_form_renderer {
+        // La barre au bas de l'écran, quelle que soit la hauteur du contenu
+        // (avec un seul mouvement, elle flottait à mi-écran, le bas vide). La
+        // colonne de stock_barcodes (d-flex flex-column h-100) occupe au
+        // moins la hauteur de la vue : le contenu y prend la place libre
+        // (flex-fill), la barre collée tombe en bas. Un contenu plus long
+        // défile, la barre reste collée et le dernier mouvement se lit
+        // au-dessus d'elle.
+        & {
+            display: flex !important;
+            flex-direction: column;
+            min-height: 100%;
+            padding-bottom: 0 !important;
+        }
+
+        > .d-flex.flex-column:has(> .oe_stock_barcodes_bottombar) {
+            flex: 1 0 auto;
+            height: auto !important;
+        }
+
+        // La destination sans destination (une réception dont l'emplacement
+        // se scanne plus tard) : sa rangée n'était qu'une icône au téléphone,
+        // qu'un intitulé « Empl. destination » à la tablette. Le bloc se
+        // reconnaît à l'icône de la destination, présente à toute largeur ;
+        // icône et intitulé ne s'effacent que si le champ est vide en lecture
+        // seule, ou absent ; avec une destination, ou en saisie manuelle, ils
+        // restent. Le reste du bloc (l'avis de wms_scan_suggestion) n'est pas
+        // touché.
+        .scan_fields
+            > div:has(> [data-icon="share"]):not(:has(> [name="location_dest_id"]:not(.o_field_empty.o_readonly_modifier)))
+            > :is([data-icon="share"], strong),
+        .scan_fields > div > [name="location_dest_id"].o_field_empty.o_readonly_modifier {
+            display: none !important;
+        }
+
+        // Un lot encore vide en lecture seule n'a pas de valeur à annoncer.
+        .scan_fields
+            .wms_scan_field_row:has(> [data-icon="sell"]):has(> [name="lot_id"].o_field_empty.o_readonly_modifier):not(:has(> [name="lot_name"]:not(.o_invisible_modifier)))
+            > :is([data-icon="sell"], strong) {
+            display: none !important;
+        }
+
+        // Les boutons du colis (cadenas, vider, nouveau), de 48 px, plats.
+        .wms_scan_pack_row > button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: $wms-scan-target;
+            min-height: $wms-scan-target;
+            border: 0 !important;
+            box-shadow: none !important;
+            font-size: 1.25rem;
+        }
+    }
+}
+
+// Un seul mouvement en attente (revue du 4 novembre 2026, 360 px) : la carte
+// « à faire » en montre déjà la quantité, la liste n'en garde que l'article et
+// ses boutons (modifier, « + N »). L'article reste : rien ne prouve que les deux
+// cartes parlent du même mouvement (le « Précédent » de la carte « à faire »
+// peut ouvrir un autre). Aucun bouton ne disparaît ; avec plusieurs mouvements,
+// ou sans carte « à faire » (hors mode guidé), rien ne change.
+.o_form_view:has([name="todo_line_display_ids"] .o_kanban_record:not(.o_kanban_ghost))
+    [name="pending_move_ids"] {
+    // Les cases vides du kanban portent aussi la classe « o_kanban_record ».
+    .o_kanban_record:nth-child(1 of :not(.o_kanban_ghost)):nth-last-child(1 of :not(.o_kanban_ghost)) {
+        .indent {
+            display: none !important;
+        }
+    }
+}
+
+// Le cadre blanc vide sous l'en-tête (revue du 4 novembre 2026, 360 px) : la
+// liste des transferts candidats d'OCA dessine sa carte même quand le texte de
+// la note est masqué (contexte « hide_note ») : un cadre vide. Sans texte, on ne
+// l'affiche pas ; avec un texte, rien ne change.
+.o_form_view [name="candidate_picking_ids"]:not(:has(.oe_kanban_details .fw-bold:not(:empty))) {
+    display: none;
+}
+
+// L'avertissement de palette (revue du 4 novembre 2026, 360 px) : l'intitulé
+// du motif se lit à la taille du texte de l'alerte, comme les lignes qui
+// l'entourent, et sans le « ? » seul de l'aide du champ : le champ dit déjà,
+// en indication, ce qu'on attend de lui.
+.wms_swap_alert {
+    .o_form_label {
+        font-size: inherit;
+        font-weight: normal;
+        margin-bottom: 0;
+
+        sup {
+            display: none;
+        }
+    }
+}

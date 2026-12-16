@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!-- TASK-063 : active le mode Consignment (group_stock_tracking_owner) pour
+         tous les utilisateurs internes, sans intervention manuelle post-
+         déploiement. Le champ owner_id (stock.picking / stock.move.line /
+         stock.quant) est le mécanisme natif que ce module rend obligatoire à
+         la réception client — il doit être saisissable dès l'installation. -->
+    <record id="base.group_user" model="res.groups">
+        <field name="implied_ids" eval="[Command.link(ref('stock.group_tracking_owner'))]"/>
+    </record>
+</odoo>

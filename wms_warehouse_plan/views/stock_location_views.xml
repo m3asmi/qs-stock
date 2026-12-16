@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Les champs de chambre et de position rejoignent l'onglet
+         « Logistique » (créé par wms_zone_constraint) au lieu du groupe
+         natif « Informations supplémentaires », où ils se perdaient parmi les
+         champs d'Odoo et des modules OCA. Posés avant le groupe sanitaire :
+         la chambre est ce qu'on vient lire en premier sur cette fiche. -->
+    <record id="stock_location_view_form_inherit" model="ir.ui.view">
+        <field name="name">stock.location.form.inherit.warehouse.plan</field>
+        <field name="model">stock.location</field>
+        <field name="inherit_id" ref="stock.view_location_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='wms_sanitary']" position="before">
+                <group string="Chambre" name="wms_chamber">
+                    <field name="wms_is_chamber" invisible="usage != 'internal'"/>
+                    <field
+                        name="wms_chamber_code"
+                        invisible="not wms_is_chamber"
+                        required="wms_is_chamber"
+                    />
+                    <field name="wms_chamber_type" invisible="not wms_is_chamber"/>
+                    <field
+                        name="wms_wall_position"
+                        invisible="not wms_is_chamber"
+                        required="wms_chamber_type == 'storage'"
+                    />
+                </group>
+                <group string="Position dans la chambre" name="wms_position">
+                    <!-- Calculé depuis l'arbre : la chambre d'une position est
+                         l'ancêtre le plus proche qui en est une, jamais une saisie. -->
+                    <field
+                        name="wms_chamber_id"
+                        invisible="usage != 'internal'"
+                        readonly="1"
+                    />
+                    <!-- Sans `required` : sous une chambre vivent aussi des niveaux
+                         intermédiaires — rayonnages, allées — qui n'ont pas de
+                         profondeur propre. -->
+                    <field name="wms_depth_position" invisible="usage != 'internal'"/>
+                    <field name="wms_inactive_reason" invisible="usage != 'internal'"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="stock_location_view_list_inherit" model="ir.ui.view">
+        <field name="name">stock.location.list.inherit.warehouse.plan</field>
+        <field name="model">stock.location</field>
+        <field name="inherit_id" ref="stock.view_location_tree2"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='storage_category_id']" position="after">
+                <field name="wms_chamber_id" optional="show"/>
+                <field name="wms_depth_position" optional="show"/>
+                <field name="wms_inactive_reason" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="stock_location_view_search_inherit" model="ir.ui.view">
+        <field name="name">stock.location.search.inherit.warehouse.plan</field>
+        <field name="model">stock.location</field>
+        <field name="inherit_id" ref="stock.view_location_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='warehouse_id']" position="after">
+                <field name="wms_chamber_id"/>
+                <filter
+                    name="wms_is_chamber"
+                    string="Chambres"
+                    domain="[('wms_is_chamber', '=', True)]"
+                />
+                <filter
+                    name="inactive_maintenance"
+                    string="Inactive – maintenance"
+                    domain="[('wms_inactive_reason', '=', 'maintenance')]"
+                />
+            </xpath>
+            <xpath expr="//group/filter[@name='warehouse']" position="after">
+                <filter
+                    name="group_by_wms_chamber"
+                    string="Chamber"
+                    domain="[]"
+                    context="{'group_by': 'wms_chamber_id'}"
+                />
+            </xpath>
+        </field>
+    </record>
+</odoo>

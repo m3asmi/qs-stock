@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- F2: Expose wms_package_type_id on the pallet dimension form.
+         This is the single link that makes criterion 7 (dimension) work:
+         the engine queries stock.storage.category.capacity_ids keyed on
+         package_type_id to know which storage categories accept this
+         pallet format. -->
+    <record id="wms_pallet_dimension_view_form_location_engine" model="ir.ui.view">
+        <field name="name">wms.pallet.dimension.form.location.engine</field>
+        <field name="model">wms.pallet.dimension</field>
+        <field name="arch" type="xml">
+            <form string="Pallet Dimension">
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="Dimension Name"/></h1>
+                    </div>
+                    <group>
+                        <group string="Physical Dimensions">
+                            <field name="length_mm"/>
+                            <field name="width_mm"/>
+                            <field name="height_mm"/>
+                            <field name="thickness_mm"/>
+                            <field name="empty_weight_kg"/>
+                        </group>
+                        <group string="Odoo Integration">
+                            <field name="wms_package_type_id"/>
+                            <field name="active" widget="boolean_toggle"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- F2: Override the action to include form view mode.
+         Cannot use inherit_id on ir.actions.act_window; we recreate
+         the record with the extended view_mode. -->
+    <record id="wms_pallet_dimension_action_with_form" model="ir.actions.act_window">
+        <field name="name">Pallet Dimensions</field>
+        <field name="res_model">wms.pallet.dimension</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucun format de palette défini.
+            </p>
+            <p>
+                Les formats servent au moteur de proposition d'emplacement. Sans eux, aucun emplacement ne peut être suggéré.
+            </p>
+        </field>
+    </record>
+
+    <!-- F2: Add the wms_package_type_id to the list view too. -->
+    <record id="wms_pallet_dimension_view_list_location_engine" model="ir.ui.view">
+        <field name="name">wms.pallet.dimension.list.location.engine</field>
+        <field name="model">wms.pallet.dimension</field>
+        <field name="inherit_id" ref="wms_pallet.wms_pallet_dimension_view_list"/>
+        <field name="arch" type="xml">
+            <field name="active" position="after">
+                <field name="wms_package_type_id"/>
+            </field>
+        </field>
+    </record>
+
+    <!-- Affiche la suggestion du moteur sur la palette. Purement
+         indicative : les deux champs sont en lecture seule, le rangement réel
+         se fait via `location_id` sans jamais être contraint par ceux-ci
+         (INV-042). Réservée aux utilisateurs du stock : le moteur lit le stock
+         et les emplacements, qu'un lecteur de la palette (libération de
+         quarantaine, finance) n'a pas à lire ; pour lui, la fiche s'ouvre
+         sans la suggestion. -->
+    <record id="wms_pallet_view_form_location_engine" model="ir.ui.view">
+        <field name="name">wms.pallet.form.location.engine</field>
+        <field name="model">wms.pallet</field>
+        <field name="inherit_id" ref="wms_pallet.wms_pallet_view_form"/>
+        <field name="arch" type="xml">
+            <field name="location_id" position="after">
+                <field name="wms_suggested_location_id" readonly="1"
+                       groups="stock.group_stock_user"/>
+                <field name="wms_suggested_location_explanation" readonly="1"
+                       groups="stock.group_stock_user"/>
+            </field>
+        </field>
+    </record>
+
+    <!-- Réservation contractuelle d'une zone à un client. Se pose
+         normalement sur la zone ; posée sur une alvéole, elle vaut aussi. -->
+    <record id="stock_location_view_form_reserved_owner" model="ir.ui.view">
+        <field name="name">stock.location.form.wms.reserved.owner</field>
+        <field name="model">stock.location</field>
+        <field name="inherit_id" ref="stock.view_location_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='wms_groups']" position="inside">
+                <group string="Réservation client" name="wms_reserved_owner">
+                    <field name="wms_reserved_owner_id"
+                           invisible="usage != 'internal'"
+                           options="{'no_create': True}"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="stock_location_view_search_reserved_owner" model="ir.ui.view">
+        <field name="name">stock.location.search.wms.reserved.owner</field>
+        <field name="model">stock.location</field>
+        <field name="inherit_id" ref="stock.view_location_search"/>
+        <field name="arch" type="xml">
+            <field name="location_id" position="after">
+                <field name="wms_reserved_owner_id" string="Client réservataire"/>
+            </field>
+        </field>
+    </record>
+</odoo>

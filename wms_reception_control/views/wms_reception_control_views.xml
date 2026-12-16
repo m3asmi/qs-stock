@@ -1,0 +1,425 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Liste des fiches de contrôle (section A) -->
+    <record id="wms_reception_control_tree" model="ir.ui.view">
+        <field name="name">wms.reception.control.tree</field>
+        <field name="model">wms.reception.control</field>
+        <field name="arch" type="xml">
+            <list string="Reception Controls">
+                <field name="name"/>
+                <field name="picking_id" string="Réception"/>
+                <field name="owner_id"/>
+                <field name="truck_plate" string="Camion"/>
+                <field name="arrival_datetime"/>
+                <field name="announced_pallet_qty" string="Annoncées" optional="hide" sum="Palettes annoncées"/>
+                <field name="received_pallet_qty" string="Reçues" optional="hide" sum="Palettes reçues"/>
+                <field name="gap_pallet_qty" string="Écart" sum="Écart total"/>
+                <field name="state" string="Statut" widget="badge"
+                       decoration-info="state == 'checking'"
+                       decoration-warning="state == 'with_reserves'"
+                       decoration-success="state == 'validated'"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Fiche de contrôle : en-tête (section A) + lignes par palette (section B) -->
+    <record id="wms_reception_control_form" model="ir.ui.view">
+        <field name="name">wms.reception.control.form</field>
+        <field name="model">wms.reception.control</field>
+        <field name="arch" type="xml">
+            <form string="Reception Control Sheet">
+                <header>
+                    <!-- Pas de bouton « Passer en contrôle » (décision du
+                         15 octobre 2026) : la première ligne saisie fait passer
+                         la fiche en contrôle (wms_reception_control_line.py). -->
+                    <button name="action_print_pallet_labels" string="Print Pallet Labels"
+                            type="object" icon="print"
+                            groups="stock.group_stock_user"
+                            invisible="not line_ids"/>
+                    <!-- Le constat à quai est terminé (tâche 69, point 3) : les
+                         lignes se figent pour les non-responsables. La fiche
+                         garde ses états, la réception sa validation. -->
+                    <button name="action_validate_control" string="Validate Control"
+                            type="object" class="btn-primary"
+                            groups="stock.group_stock_user"
+                            invisible="control_validated_date or state == 'validated' or not line_ids"/>
+                    <button name="action_reopen_control" string="Reopen Control"
+                            type="object"
+                            groups="stock.group_stock_manager"
+                            invisible="not control_validated_date or state == 'validated'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="to_check,checking,with_reserves,validated"/>
+                </header>
+                <sheet>
+                    <field name="pallet_value_blocker" invisible="1"/>
+                    <div class="alert alert-warning" role="status"
+                         invisible="not pallet_value_blocker">
+                        <strong>Valeurs déclarées à compléter avant le scan.</strong>
+                        <div><field name="pallet_value_blocker" readonly="1" nolabel="1"/></div>
+                        <button name="action_open_reception_pallets" type="object"
+                                string="Renseigner les valeurs des palettes"
+                                class="btn-secondary"/>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group string="Section A — Réception">
+                            <field name="picking_id" string="Réception"/>
+                            <field name="listing_id" string="Listing client"/>
+                            <field name="owner_id"/>
+                            <field name="arrival_datetime"/>
+                            <field name="client_bl_number" string="N° BL client"/>
+                            <field name="bl_attachment_ids" string="Document d'origine"
+                                   widget="many2many_binary"/>
+                            <field name="truck_plate" string="Matriculation camion"/>
+                            <field name="carrier_id"/>
+                            <field name="driver_name"/>
+                            <field name="driver_identity_number"/>
+                            <field name="client_order_number"/>
+                            <field name="seal_number"/>
+                            <field name="receptionist_id"/>
+                            <field name="control_validated_by" readonly="1"
+                                   invisible="not control_validated_date"/>
+                            <field name="control_validated_date" readonly="1"
+                                   invisible="not control_validated_date"/>
+                        </group>
+                        <group>
+                            <group string="Rapprochement annoncé / reçu" colspan="2">
+                                <field name="announced_pallet_qty" string="Palettes annoncées"/>
+                                <field name="received_pallet_qty" string="Palettes reçues"/>
+                                <field name="gap_pallet_qty" string="Écart annoncé / reçu"/>
+                            </group>
+                            <group string="État à l'arrivée" colspan="2">
+                                <field name="vehicle_temperature"/>
+                                <field name="vehicle_condition"/>
+                                <field name="pallet_condition"/>
+                                <field name="arrangement_condition"/>
+                                <field name="temperature_condition"/>
+                            </group>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Contrôle par palette (Section B)">
+                            <field name="line_ids" mode="list,form"
+                                   readonly="state == 'validated' or lines_locked">
+                                <list string="Control Lines" editable="bottom" open_form_view="1">
+                                    <field name="sequence" string="#"/>
+                                    <field name="pallet_id" string="Palette"/>
+                                    <field name="pallet_lot_id" options="{'no_create': True}" optional="hide"/>
+                                    <field name="product_id" string="Article"/>
+                                    <field name="product_default_code" optional="show"/>
+                                    <field name="quantity" string="Quantité" sum="Quantité totale"/>
+                                    <field name="uom_id" string="Unité" options="{'no_create': True}" optional="hide"/>
+                                    <field name="carton_qty" string="Cartons" sum="Cartons"/>
+                                    <field name="lot_id" context="{'default_product_id': product_id}" domain="[('product_id', '=', product_id)]" string="Lot"/>
+                                    <field name="expiry_date" string="DLC"/>
+                                    <field name="weight" string="Poids (kg)" optional="hide" sum="Poids total (kg)"/>
+                                    <field name="unit_price_kg" string="PU/kg" optional="show" readonly="1" force_save="1"/>
+                                    <field name="suggested_location_id" string="Emplacement suggéré" optional="hide"/>
+                                    <field name="validated_location_id" string="Emplacement validé"/>
+                                    <field name="missing_lot" string="Lot à compléter" readonly="1" optional="hide"/>
+                                    <field name="missing_dlc" string="DLC à compléter" readonly="1" optional="hide"/>
+                                    <!-- Colonnes du tableau papier du contrôle à quai
+                                         (tâche 69, point 3). -->
+                                    <field name="control_date" optional="show"/>
+                                    <field name="temperature" optional="show"/>
+                                    <field name="quality_status" optional="show"/>
+                                    <field name="observation" optional="show"/>
+                                    <field name="preparation_status" optional="show"/>
+                                    <field name="oversized_pallet" optional="show"/>
+                                    <field name="line_status" string="Statut de contrôle" widget="badge"
+                                           decoration-success="line_status == 'conform'"
+                                           decoration-warning="line_status in ('to_complete', 'with_reserve')"
+                                           decoration-danger="line_status == 'non_conform'"/>
+                                    <!-- Ce qui manque à une ligne « À compléter ». -->
+                                    <field name="missing_reason" class="text-warning"
+                                           invisible="line_status != 'to_complete'"/>
+                                </list>
+                                <form string="Control Line">
+                                    <group>
+                                        <group>
+                                            <field name="pallet_id"/>
+                                            <field name="pallet_lot_id" options="{'no_create': True}"/>
+                                            <field name="product_id"/>
+                                            <field name="product_default_code"/>
+                                            <field name="quantity"/>
+                                            <field name="uom_id" options="{'no_create': True}"/>
+                                            <field name="carton_qty"/>
+                                        </group>
+                                        <group>
+                                            <field name="lot_id" context="{'default_product_id': product_id}" domain="[('product_id', '=', product_id)]"/>
+                                            <field name="expiry_date"/>
+                                            <field name="weight"/>
+                                            <field name="unit_price_kg" readonly="1" force_save="1"/>
+                                            <field name="line_status" widget="badges_selection"/>
+                                            <div colspan="2" class="text-warning small" role="status"
+                                                 invisible="line_status != 'to_complete'">
+                                                <span invisible="not missing_lot">Lot manquant. </span>
+                                                <span invisible="not missing_dlc">DLC manquante.</span>
+                                            </div>
+                                            <field name="control_date"/>
+                                            <field name="temperature"/>
+                                            <field name="quality_status"/>
+                                            <field name="preparation_status"/>
+                                            <field name="oversized_pallet"/>
+                                        </group>
+                                    </group>
+                                    <group string="Contrôle Emplacement">
+                                        <button name="action_suggest_location" string="Suggérer" type="object" class="btn-secondary" colspan="2"/>
+                                        <label for="suggested_location_id" string="Proposition 1"/>
+                                        <div>
+                                            <field name="suggested_location_id" nolabel="1" readonly="1" class="oe_inline"/>
+                                            <field name="suggested_capacity" nolabel="1" readonly="1" class="oe_inline ms-2 text-muted"/>
+                                            <button name="action_choose_suggestion_1" string="Choisir" type="object" class="btn-link" invisible="not suggested_location_id"/>
+                                        </div>
+                                        <label for="suggested_location_2_id" string="Proposition 2" invisible="not suggested_location_2_id"/>
+                                        <div invisible="not suggested_location_2_id">
+                                            <field name="suggested_location_2_id" nolabel="1" readonly="1" class="oe_inline"/>
+                                            <field name="suggested_capacity_2" nolabel="1" readonly="1" class="oe_inline ms-2 text-muted"/>
+                                            <button name="action_choose_suggestion_2" string="Choisir" type="object" class="btn-link"/>
+                                        </div>
+                                        <label for="suggested_location_3_id" string="Proposition 3" invisible="not suggested_location_3_id"/>
+                                        <div invisible="not suggested_location_3_id">
+                                            <field name="suggested_location_3_id" nolabel="1" readonly="1" class="oe_inline"/>
+                                            <field name="suggested_capacity_3" nolabel="1" readonly="1" class="oe_inline ms-2 text-muted"/>
+                                            <button name="action_choose_suggestion_3" string="Choisir" type="object" class="btn-link"/>
+                                        </div>
+                                        <field name="validated_location_id"/>
+                                    </group>
+                                    <field name="missing_lot"/>
+                                    <field name="missing_dlc"/>
+                                    <field name="observation"/>
+                                </form>
+                            </field>
+                        </page>
+                        <page string="Observations">
+                            <field name="gap_observation" readonly="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <!-- Le modèle hérite de `mail.thread` : sans cette balise, les
+                     réserves échangées sur une réception s'enregistrent mais
+                     restent introuvables depuis la fiche. -->
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <!-- Sans vue de recherche, l'écran le plus fréquenté de la réception
+         n'offrait que la recherche par défaut sur la référence : ni filtre
+         d'état, ni regroupement par client. -->
+    <record id="wms_reception_control_view_search" model="ir.ui.view">
+        <field name="name">wms.reception.control.search</field>
+        <field name="model">wms.reception.control</field>
+        <field name="arch" type="xml">
+            <search string="Contrôles de réception">
+                <field name="name"/>
+                <field name="picking_id"/>
+                <field name="owner_id"/>
+                <field name="truck_plate"/>
+                <filter name="to_check" string="À contrôler"
+                        domain="[('state', '=', 'to_check')]"/>
+                <filter name="checking" string="En contrôle"
+                        domain="[('state', '=', 'checking')]"/>
+                <filter name="with_reserves" string="Avec réserves"
+                        domain="[('state', '=', 'with_reserves')]"/>
+                <separator/>
+                <filter name="with_gap" string="Avec écart de palettes"
+                        domain="[('gap_pallet_qty', '!=', 0)]"/>
+                <filter name="oversized_pallet" string="Oversized pallets"
+                        domain="[('line_ids.oversized_pallet', '=', True)]"/>
+                <separator/>
+                <filter name="today" string="Arrivées aujourd'hui"
+                        domain="[('arrival_datetime', '&gt;=', context_today().strftime('%Y-%m-%d 00:00:00'))]"/>
+                <separator/>
+                <filter name="validated" string="Validées" domain="[('state', '=', 'validated')]"/>
+                <separator/>
+                <filter name="filter_arrival_datetime" string="Date d'arrivée" date="arrival_datetime"/>
+                <group>
+                    <filter name="group_owner" string="Client" domain="[]"
+                            context="{'group_by': 'owner_id'}"/>
+                    <filter name="group_state" string="Statut" domain="[]"
+                            context="{'group_by': 'state'}"/>
+                    <filter name="group_day" string="Jour d'arrivée" domain="[]"
+                            context="{'group_by': 'arrival_datetime:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="wms_reception_control_view_pivot" model="ir.ui.view">
+        <field name="name">wms.reception.control.pivot</field>
+        <field name="model">wms.reception.control</field>
+        <field name="arch" type="xml">
+            <pivot string="Reception Controls Analysis" sample="1">
+                <field name="owner_id" type="row"/>
+                <field name="arrival_datetime" interval="month" type="col"/>
+                <field name="received_pallet_qty" type="measure"/>
+                <field name="announced_pallet_qty" type="measure"/>
+                <field name="gap_pallet_qty" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="wms_reception_control_view_graph" model="ir.ui.view">
+        <field name="name">wms.reception.control.graph</field>
+        <field name="model">wms.reception.control</field>
+        <field name="arch" type="xml">
+            <graph string="Reception Controls Analysis" type="bar" sample="1">
+                <field name="arrival_datetime" interval="month"/>
+                <field name="received_pallet_qty" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="wms_reception_control_action" model="ir.actions.act_window">
+        <field name="name">Reception Controls</field>
+        <field name="res_model">wms.reception.control</field>
+        <field name="view_mode">list,form,pivot,graph</field>
+        <field name="search_view_id" ref="wms_reception_control_view_search"/>
+        <field name="domain">[]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Aucune fiche de contrôle de réception.
+            </p>
+            <p>
+                Une fiche est ouverte à l'arrivée d'un camion pour comparer ce qui était annoncé et ce qui est réellement reçu.
+            </p>
+        </field>
+    </record>
+
+    <menuitem id="wms_reception_control_action_menuitem"
+              name="Fiches de contrôle"
+              parent="wms_security.menu_wms_ops_reception"
+              action="wms_reception_control_action"
+              sequence="20"/>
+
+    <!-- Vue formulaire autonome de la ligne de contrôle.
+         Le `<form>` imbriqué dans un x2many n'est pas une vue enregistrée :
+         quand `open_form_view` ouvre la ligne en pleine page, Odoo cherche
+         une vue du modèle et, faute d'en trouver une, génère un formulaire
+         par défaut — tous les champs en vrac, et surtout aucun bouton. Le
+         bouton « Suggérer » et les trois rangs de proposition restaient donc
+         hors de portée alors même que la ligne s'ouvrait. Constaté à l'écran
+         le 2026-09-20 sur la base de recette. -->
+    <record id="wms_reception_control_line_form" model="ir.ui.view">
+        <field name="name">wms.reception.control.line.form</field>
+        <field name="model">wms.reception.control.line</field>
+        <field name="arch" type="xml">
+            <form string="Ligne de contrôle">
+                <sheet>
+                            <group>
+                                <group>
+                                    <field name="pallet_id"/>
+                                    <field name="pallet_lot_id" options="{'no_create': True}"/>
+                                    <field name="product_id"/>
+                                    <field name="product_default_code"/>
+                                    <field name="quantity"/>
+                                    <field name="uom_id" options="{'no_create': True}"/>
+                                    <field name="carton_qty"/>
+                                </group>
+                                <group>
+                                    <field name="lot_id" context="{'default_product_id': product_id}" domain="[('product_id', '=', product_id)]"/>
+                                    <field name="expiry_date"/>
+                                    <field name="weight"/>
+                                    <field name="unit_price_kg" readonly="1" force_save="1"/>
+                                    <field name="line_status" widget="badges_selection"/>
+                                    <div colspan="2" class="text-warning small" role="status"
+                                         invisible="line_status != 'to_complete'">
+                                        <span invisible="not missing_lot">Lot manquant. </span>
+                                        <span invisible="not missing_dlc">DLC manquante.</span>
+                                    </div>
+                                    <field name="control_date"/>
+                                    <field name="temperature"/>
+                                    <field name="quality_status"/>
+                                    <field name="preparation_status"/>
+                                    <field name="oversized_pallet"/>
+                                </group>
+                            </group>
+                            <group string="Contrôle Emplacement">
+                                <button name="action_suggest_location" string="Suggérer" type="object" class="btn-secondary" colspan="2"/>
+                                <label for="suggested_location_id" string="Proposition 1"/>
+                                <div>
+                                    <field name="suggested_location_id" nolabel="1" readonly="1" class="oe_inline"/>
+                                    <field name="suggested_capacity" nolabel="1" readonly="1" class="oe_inline ms-2 text-muted"/>
+                                    <button name="action_choose_suggestion_1" string="Choisir" type="object" class="btn-link" invisible="not suggested_location_id"/>
+                                </div>
+                                <label for="suggested_location_2_id" string="Proposition 2" invisible="not suggested_location_2_id"/>
+                                <div invisible="not suggested_location_2_id">
+                                    <field name="suggested_location_2_id" nolabel="1" readonly="1" class="oe_inline"/>
+                                    <field name="suggested_capacity_2" nolabel="1" readonly="1" class="oe_inline ms-2 text-muted"/>
+                                    <button name="action_choose_suggestion_2" string="Choisir" type="object" class="btn-link"/>
+                                </div>
+                                <label for="suggested_location_3_id" string="Proposition 3" invisible="not suggested_location_3_id"/>
+                                <div invisible="not suggested_location_3_id">
+                                    <field name="suggested_location_3_id" nolabel="1" readonly="1" class="oe_inline"/>
+                                    <field name="suggested_capacity_3" nolabel="1" readonly="1" class="oe_inline ms-2 text-muted"/>
+                                    <button name="action_choose_suggestion_3" string="Choisir" type="object" class="btn-link"/>
+                                </div>
+                                <field name="validated_location_id"/>
+                            </group>
+                            <field name="missing_lot"/>
+                            <field name="missing_dlc"/>
+                            <field name="observation"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- Liste autonome des lignes de contrôle : un scan d'une palette
+         multi-lots ouvre ses lignes, une par lot (tâche 523). Sans elle, Odoo
+         génère une liste du seul identifiant (ir.ui.view
+         _get_default_list_view, la ligne n'ayant pas de champ « name »). Mêmes
+         colonnes visibles que la liste de la fiche mobile, le lot de palette
+         en tête pour distinguer les lignes. create="0" : une ligne naît sur sa
+         fiche, jamais seule depuis cette liste. Priorité 32 : propre au scan,
+         qui la nomme, elle n'est pas la liste par défaut du modèle
+         (tâche 525). -->
+    <record id="wms_reception_control_line_list" model="ir.ui.view">
+        <field name="name">wms.reception.control.line.list</field>
+        <field name="model">wms.reception.control.line</field>
+        <field name="priority">32</field>
+        <field name="arch" type="xml">
+            <list string="Control Lines" create="0">
+                <field name="pallet_lot_id"/>
+                <field name="pallet_id" optional="hide"/>
+                <field name="product_id" optional="hide"/>
+                <field name="lot_id" optional="hide"/>
+                <field name="carton_qty" sum="Cartons"/>
+                <field name="expiry_date"/>
+                <field name="line_status" widget="badge"
+                       decoration-success="line_status == 'conform'"
+                       decoration-warning="line_status in ('to_complete', 'with_reserve')"
+                       decoration-danger="line_status == 'non_conform'"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Liste par défaut des lignes de contrôle (tâche 525) : celle de toute
+         action qui ne nomme pas de vue, avec la fiche de chaque ligne. -->
+    <record id="wms_reception_control_line_list_default" model="ir.ui.view">
+        <field name="name">wms.reception.control.line.list.default</field>
+        <field name="model">wms.reception.control.line</field>
+        <field name="priority">16</field>
+        <field name="arch" type="xml">
+            <list string="Control Lines" create="0">
+                <field name="control_id"/>
+                <field name="pallet_id"/>
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <field name="carton_qty" sum="Cartons"/>
+                <field name="line_status" widget="badge"
+                       decoration-success="line_status == 'conform'"
+                       decoration-warning="line_status in ('to_complete', 'with_reserve')"
+                       decoration-danger="line_status == 'non_conform'"/>
+            </list>
+        </field>
+    </record>
+
+
+    <menuitem id="menu_wms_finance_reception_control"
+              name="Fiches de contrôle"
+              parent="wms_security.menu_wms_finance_logistics"
+              action="wms_reception_control_action"
+              sequence="30"/>
+</odoo>

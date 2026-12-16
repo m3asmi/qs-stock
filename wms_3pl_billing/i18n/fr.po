@@ -1,0 +1,1849 @@
+# French translation for wms_3pl_billing
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# Passe de traduction intégrale de la suite 3PL : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_3pl_billing 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+
+#. module: wms_3pl_billing
+#: model:res.groups,comment:wms_3pl_billing.group_resp_admin
+msgid "\n                Can validate contracts and invoice drafts before DG confirmation.\n            "
+msgstr "\n                Peut valider les contrats et les brouillons de facture avant la confirmation de la DG.\n            "
+
+#. module: wms_3pl_billing
+#: model:res.groups,comment:wms_3pl_billing.group_dg
+msgid "\n                Final authority for contract and invoice confirmation.\n                Inherits all Resp. Admin permissions.\n            "
+msgstr "\n                Autorité finale pour la confirmation des contrats et des factures.\n                Hérite de toutes les permissions du Resp. Admin.\n            "
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "%(name)s — month-end reduced rate"
+msgstr "%(name)s — tarif réduit fin de mois"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_contract_contract_wms_billing_form
+msgid "3PL Contract"
+msgstr "Contrat 3PL"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "A posted 3PL invoice must have completed the 3PL approval workflow."
+msgstr "Une facture 3PL comptabilisée doit avoir terminé le circuit de validation."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "A new version is created from a validated tariff."
+msgstr "Une nouvelle version se crée à partir d'un tarif validé."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "A validated tariff version cannot be modified: create a new version from it, then validate it."
+msgstr "Une version de tarif validée ne se modifie pas : créez-en une nouvelle version, puis validez-la."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "Contract '%(contract)s' already has a draft version of this tariff model: validate or delete it first."
+msgstr "Le contrat « %(contract)s » a déjà une version brouillon de ce modèle tarifaire : validez-la ou supprimez-la d'abord."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "Contract '%(contract)s' already has a version of this tariff model validated for that month: validate the new one next month."
+msgstr "Le contrat « %(contract)s » a déjà une version de ce modèle tarifaire validée pour ce mois : validez la nouvelle le mois prochain."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__effective_month
+msgid "Effective Month"
+msgstr "Mois d'entrée en vigueur"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_wms_tariff_config__effective_month
+msgid "First day of the billing month from which this validated version applies. Empty: since always, the first validated version of this tariff model on the contract."
+msgstr "Premier jour du mois de facturation à partir duquel cette version validée s'applique. Vide : depuis toujours, la première version validée de ce modèle tarifaire sur le contrat."
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_tariff_config_form
+msgid "New Version"
+msgstr "Nouvelle version"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "A contract with a validated tariff version cannot be deleted: archive it instead."
+msgstr "Un contrat qui porte une version de tarif validée ne se supprime pas : archivez-le."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_line.py:0
+msgid "A contract line that has billed cannot be deleted: cancel it instead."
+msgstr "Une ligne de contrat qui a déjà facturé ne se supprime pas : annulez-la."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "A validated tariff version cannot be deleted; only a draft can."
+msgstr "Une version de tarif validée ne se supprime pas ; seul un brouillon le peut."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "A tariff must be created as a draft."
+msgstr "Un tarif doit être créé à l'état brouillon."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_line__wms_service_catalog_id
+msgid "Accessory Service"
+msgstr "Prestation accessoire"
+
+#. module: wms_3pl_billing
+#: model:ir.ui.menu,name:wms_3pl_billing.menu_wms_service_catalog
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_service_catalog_search
+msgid "Accessory Services"
+msgstr "Services accessoires"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_service_catalog_search
+msgid "Archived"
+msgstr "Archivé"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_billing_stock_basis_graph
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_billing_stock_basis_pivot
+msgid "Billable Stock Analysis"
+msgstr "Analyse du stock facturable"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_service_event_search
+msgid "Month"
+msgstr "Mois"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_service_event_graph
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_service_event_pivot
+msgid "Rendered Services Analysis"
+msgstr "Analyse des prestations rendues"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_catalog__active
+msgid "Active"
+msgstr "Actif"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_allowed_category_ids
+msgid "Allowed Product Categories"
+msgstr "Catégories de produits autorisées"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "A 3PL invoice requires a complete contract and period identity."
+msgstr "Une facture 3PL nécessite une identité de contrat et de période complète."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "A 3PL invoice requires contract-generated invoice lines belonging to its source contract."
+msgstr "Une facture 3PL nécessite des lignes de facture générées par le contrat et appartenant à son contrat d'origine."
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_contract_contract_wms_billing_form
+msgid "Apply Tacit Renewal"
+msgstr "Appliquer le renouvellement tacite"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_contract_contract_wms_billing_form
+msgid "Approve (DG)"
+msgstr "Approuver (DG)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__contract_contract__x_wms_validation_state__validated
+msgid "Approved (DG)"
+msgstr "Approuvé (DG)"
+
+#. module: wms_3pl_billing
+#: model:ir.model,name:wms_3pl_billing.model_wms_billing_stock_basis
+msgid "Assiette du Stock facturable"
+msgstr "Assiette du stock facturable"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_event__user_id
+msgid "Author"
+msgstr "Auteur"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__account_move__x_wms_validation_state__draft
+msgid "Billing Draft"
+msgstr "Brouillon"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_bank_statement_line__x_wms_period_end
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move__x_wms_period_end
+msgid "Billing Period End"
+msgstr "Fin de période de facturation"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.report_invoice_document
+msgid "<strong>Billing Period</strong>"
+msgstr "<strong>Période de facturation</strong>"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.report_invoice_document
+msgid "<strong>Client Code</strong>"
+msgstr "<strong>Code client</strong>"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.report_invoice_document
+msgid "<strong>Origin</strong>"
+msgstr "<strong>Origine</strong>"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.report_invoice_document
+msgid "<span>This invoice is closed at the sum of:</span>"
+msgstr "<span>Arrêtée la présente facture à la somme de :</span>"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "From %(start)s to %(end)s"
+msgstr "Du %(start)s au %(end)s"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_bank_statement_line__x_wms_period_start
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move__x_wms_period_start
+msgid "Billing Period Start"
+msgstr "Début de période de facturation"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_contract_type
+msgid "Billing Regime"
+msgstr "Régime de facturation"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_billing_snapshot_tree
+msgid "Billing Snapshots"
+msgstr "Relevés de stock (facturation)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_res_partner__wms_client_category
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_res_users__wms_client_category
+msgid "Client Category"
+msgstr "Catégorie client"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_res_partner__wms_client_code
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_res_users__wms_client_code
+msgid "Client Code"
+msgstr "Code client"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_res_partner__wms_client_level
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_res_users__wms_client_level
+msgid "Client Level"
+msgstr "Niveau client"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/res_partner.py:0
+msgid "Client code '%(code)s' appears twice in the same creation batch."
+msgstr "Le code client « %(code)s » apparaît deux fois dans le même lot de création."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/res_partner.py:0
+msgid "Client code '%(code)s' is already held by '%(holder)s'."
+msgstr "Le code client « %(code)s » est déjà détenu par « %(holder)s »."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid ""
+"Client '%(client)s' already has the active billing contract '%(other)s' on "
+"these dates in company '%(company)s': contract '%(contract)s' cannot overlap"
+" it."
+msgstr ""
+"Le client « %(client)s » a déjà le contrat de facturation actif "
+"« %(other)s » à ces dates dans la société « %(company)s » : le contrat "
+"« %(contract)s » ne peut pas le chevaucher."
+
+#. module: wms_3pl_billing
+#: model:ir.model,name:wms_3pl_billing.model_res_company
+msgid "Companies"
+msgstr "Sociétés"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_event__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_account_move_wms_billing_form
+msgid "Confirm and Post (DG)"
+msgstr "Confirmer et comptabiliser (DG)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__wms_service_event__state__confirmed
+msgid "Confirmed"
+msgstr "Confirmé"
+
+#. module: wms_3pl_billing
+#: model:ir.model,name:wms_3pl_billing.model_contract_contract
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_event__contract_id
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__contract_id
+msgid "Contract"
+msgstr "Contrat"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Contract '%(contract)s' bills 3PL services, so it must be in %(currency)s, the currency of its company '%(company)s', and not in %(other)s: its tariffs are amounts in %(currency)s. Check its currency, journal and pricelist."
+msgstr "Le contrat « %(contract)s » facture des prestations 3PL : il doit être en %(currency)s, la devise de sa société « %(company)s », et non en %(other)s, car ses tarifs sont des montants en %(currency)s. Vérifiez sa devise, son journal et sa liste de prix."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_coverage_rate.py:0
+msgid "Contract '%(contract)s' bills risk coverage: its risk coverage rate must be greater than zero."
+msgstr "Le contrat « %(contract)s » facture la couverture du risque : son taux de couverture du risque doit être supérieur à zéro."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Contract '%(contract)s' cannot be archived until month-end billing has billed it up to its end date: set its end date, let month-end bill its last month, then archive it."
+msgstr "Le contrat « %(contract)s » ne peut être archivé qu'une fois facturé par la fin de mois jusqu'à sa date de fin : posez sa date de fin, laissez la fin de mois facturer son dernier mois, puis archivez-le."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Contract '%(contract)s' ends before it starts."
+msgstr "Le contrat « %(contract)s » se termine avant de commencer."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Contract '%(contract)s' has 3PL billing lines: only the month-end billing invoices it, for its period and through the Resp. Admin and DG approval."
+msgstr "Le contrat « %(contract)s » a des lignes de facturation 3PL : seule la facturation de fin de mois le facture, pour sa période et après l'approbation du Resp. Admin et de la DG."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Contract '%(contract)s' has a non-positive renewal term; a tacit renewal can only move the end date forward."
+msgstr "Le contrat « %(contract)s » a une durée de renouvellement non positive : un renouvellement tacite ne peut que reporter la date de fin en avant."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Contract '%(contract)s' has no approved tariff for the month starting %(month)s: the month is not billed, and the following months wait until the tariff is approved."
+msgstr "Le contrat « %(contract)s » n'a pas de tarif approuvé pour le mois commençant le %(month)s : le mois n'est pas facturé, et les mois suivants attendent l'approbation du tarif."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "Contract '%(contract)s' is Forfaitaire, so its validated forfait tariff must carry its %(missing)s."
+msgstr "Le contrat « %(contract)s » est Forfaitaire, son tarif forfait validé doit donc porter son %(missing)s."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "Contract '%(contract)s': the month-end late rule is active, so the tariff needs a late rate above zero. Enter the late rate, or choose no month-end rule."
+msgstr "Contrat « %(contract)s » : la règle de fin de mois est active, le tarif doit donc porter un tarif réduit fin de mois supérieur à zéro. Saisissez ce tarif réduit, ou choisissez « Aucune » comme règle de fin de mois."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Contract '%(contract)s' is not marked for tacit renewal; no silent extension is possible."
+msgstr "Le contrat « %(contract)s » n'est pas marqué pour le renouvellement tacite : aucune prolongation silencieuse n'est possible."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Contract '%(contract)s' needs both a start and an end date before it can be renewed."
+msgstr "Le contrat « %(contract)s » doit avoir une date de début et une date de fin avant de pouvoir être renouvelé."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_line.py:0
+msgid "Contract '%s' must be validated by the DG before billing quantities can be computed. Current state: %s"
+msgstr "Le contrat « %s » doit être validé par la DG avant que les quantités de facturation puissent être calculées. État actuel : %s"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_date_end
+msgid "Contract End"
+msgstr "Fin de contrat"
+
+#. module: wms_3pl_billing
+#: model:ir.model,name:wms_3pl_billing.model_contract_line
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__line_id
+msgid "Contract Line"
+msgstr "Ligne de contrat"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_date_start
+msgid "Contract Start"
+msgstr "Début de contrat"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Contract is already in state '%s'."
+msgstr "Le contrat est déjà à l'état « %s »."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_pallet_dimension_ids
+msgid "Contractual Pallet Dimensions"
+msgstr "Dimensions de palette contractuelles"
+
+#. module: wms_3pl_billing
+#: model:product.template,name:wms_3pl_billing.product_tmpl_wms_risk
+msgid "Contribution à la couverture des risques (RISK)"
+msgstr "Contribution à la couverture du risque (RISK)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_account_bank_statement_line__x_wms_validation_state
+#: model:ir.model.fields,help:wms_3pl_billing.field_account_move__x_wms_validation_state
+msgid "Controls the approval workflow for 3PL invoices. The DG confirmation posts the invoice."
+msgstr "Pilote le circuit d'approbation des factures 3PL. La confirmation de la DG comptabilise la facture."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_billing_stock_basis__create_uid
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_catalog__create_uid
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_event__create_uid
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_billing_stock_basis__create_date
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_catalog__create_date
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_event__create_date
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_pallet__declared_value
+msgid "Declared Value"
+msgstr "Valeur déclarée"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__wms_service_event__state__discarded
+msgid "Discarded"
+msgstr "Ignoré"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move__display_name
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move_line__display_name
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__display_name
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_line__display_name
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_billing_stock_basis__display_name
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_pallet__display_name
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_catalog__display_name
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_event__display_name
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__display_name
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_res_company__display_name
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_res_partner__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__contract_contract__x_wms_validation_state__draft
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__wms_tariff_config__validation_state__draft
+msgid "Draft"
+msgstr "Brouillon"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_wms_tariff_config__forfait_amount
+msgid "Fixed monthly amount regardless of pallet count."
+msgstr "Montant mensuel fixe, indépendant du nombre de palettes."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__wms_tariff_config__tariff_model__forfait
+msgid "Flat-rate forfait"
+msgstr "Forfait (tarif fixe)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__forfait_amount
+msgid "Forfait Amount (DH/month)"
+msgstr "Montant du forfait (DH/mois)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__forfait_threshold
+msgid "Forfait Threshold (pallets)"
+msgstr "Seuil du forfait (palettes)"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_tariff_config_form
+msgid "General"
+msgstr "Général"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_general_conditions
+msgid "General Conditions"
+msgstr "Conditions générales"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_tariff_config_form
+msgid "Handling"
+msgstr "Manutention"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_line.py:0
+msgid "Handling for contract '%(contract)s' cannot be billed: done lines of %(pickings)s carry no pallet."
+msgstr "La manutention du contrat « %(contract)s » ne peut pas être facturée : des lignes faites de %(pickings)s ne portent aucune palette."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__wms_tariff_config__tariff_model__handling
+msgid "Handling in/out"
+msgstr "Manutention (entrée/sortie)"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_line.py:0
+msgid "Handling records for contract '%s' contain missing or inconsistent owner evidence."
+msgstr "Les enregistrements de manutention du contrat « %s » contiennent des données de client propriétaire manquantes ou incohérentes."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__rate_handling_in
+msgid "Handling-in Rate (DH/pallet received)"
+msgstr "Tarif de manutention entrante (DH/palette reçue)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__rate_handling_out
+msgid "Handling-out Rate (DH/pallet shipped)"
+msgstr "Tarif de manutention sortante (DH/palette expédiée)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_initial_date_end
+msgid "Initial Contract End"
+msgstr "Fin de contrat initiale"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_initial_date_start
+msgid "Initial Contract Start"
+msgstr "Début de contrat initial"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_tariff_config_form
+msgid "Insurance"
+msgstr "Couverture du risque"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__wms_tariff_config__tariff_model__insurance
+msgid "Insurance (% declared value)"
+msgstr "Couverture du risque (% valeur déclarée)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__rate_insurance
+msgid "Insurance Rate (%)"
+msgstr "Taux de couverture du risque (%)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_res_company__wms_insurance_rate
+msgid "Insurance rate applied to the declared value on incoming pickings."
+msgstr "Taux de couverture du risque appliqué à la valeur déclarée sur les réceptions entrantes."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "Insurance rate must be between 0 and 100 percent."
+msgstr "Le taux de couverture du risque doit être compris entre 0 et 100 %."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "Invoice '%s' cannot be posted. It must first be validated by Resp. Admin and confirmed by DG. Current billing state: %s"
+msgstr "La facture « %s » ne peut pas être comptabilisée. Elle doit d'abord être validée par le Resp. Admin puis confirmée par la DG. État de facturation actuel : %s"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"Invoice %(invoice)s is already fully credited: there is nothing left to "
+"reverse."
+msgstr ""
+"La facture %(invoice)s est déjà entièrement couverte par ses avoirs : il ne "
+"reste rien à extourner."
+
+#. module: wms_3pl_billing
+#: model:ir.ui.menu,name:wms_3pl_billing.menu_wms_billing_invoice_lines
+msgid "Invoice Lines (A/B)"
+msgstr "Lignes de facturation 3PL (A/B)"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "Invoice is already in state '%s'."
+msgstr "La facture est déjà à l'état « %s »."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "Invoice must be validated by Resp. Admin before DG can confirm. Current state: %s"
+msgstr "La facture doit être validée par le Resp. Admin avant que la DG puisse confirmer. État actuel : %s"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__account_move__x_wms_validation_state__invoiced
+msgid "Invoiced (DG confirmed)"
+msgstr "Facturé (DG)"
+
+#. module: wms_3pl_billing
+#: model:ir.model,name:wms_3pl_billing.model_account_move
+msgid "Journal Entry"
+msgstr "Écriture comptable"
+
+#. module: wms_3pl_billing
+#: model:ir.model,name:wms_3pl_billing.model_account_move_line
+msgid "Journal Item"
+msgstr "Écriture comptable"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_billing_stock_basis__write_uid
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_catalog__write_uid
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_event__write_uid
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_billing_stock_basis__write_date
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_catalog__write_date
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_event__write_date
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_line.py:0
+msgid "Line '%(line)s' bills an amount (risk coverage or forfait): its unit price must be 1, entered on the line and not taken from a pricelist."
+msgstr "La ligne « %(line)s » facture un montant (couverture du risque ou forfait) : son prix unitaire doit être 1, saisi sur la ligne et non tiré d'une liste de prix."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "Lines cannot be added to an invoice that is immutable financial evidence."
+msgstr "Aucune ligne ne peut être ajoutée à une facture qui est une preuve comptable immuable."
+
+#. module: wms_3pl_billing
+#: model:ir.ui.menu,name:wms_3pl_billing.menu_wms_billing_root
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_account_move_wms_billing_form
+msgid "3PL Billing"
+msgstr "Facturation 3PL"
+
+#. module: wms_3pl_billing
+#: model:ir.model,name:wms_3pl_billing.model_wms_tariff_config
+msgid "3PL Tariff Configuration"
+msgstr "Configuration tarifaire 3PL"
+
+#. module: wms_3pl_billing
+#: model:ir.actions.server,name:wms_3pl_billing.ir_cron_wms_billing_month_end_ir_actions_server
+msgid "3PL — Month-end Billing"
+msgstr "3PL — Facturation de fin de mois"
+
+#. module: wms_3pl_billing
+#: model:ir.model,name:wms_3pl_billing.model_wms_service_catalog
+msgid "Accessory Service Catalog"
+msgstr "Catalogue des prestations accessoires"
+
+#. module: wms_3pl_billing
+#: model:ir.model,name:wms_3pl_billing.model_wms_service_event
+msgid "Accessory Service Event"
+msgstr "Prestation rendue"
+
+#. module: wms_3pl_billing
+#: model:res.groups,name:wms_3pl_billing.group_resp_admin
+msgid "Billing Admin (Resp. Admin)"
+msgstr "Administrateur de facturation (Resp. Admin)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move_line__wms_billing_code
+msgid "3PL Billing Code"
+msgstr "Code de facturation"
+
+#. module: wms_3pl_billing
+#: model:res.groups,name:wms_3pl_billing.group_dg
+msgid "Direction"
+msgstr "Direction"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__x_wms_validation_state
+msgid "3PL Billing State"
+msgstr "État de facturation"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move_line__wms_contract_type_at_issue
+msgid "3PL Contract Type at Issue"
+msgstr "Régime contractuel à l'émission"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__contract_line__qty_type__wms_forfait
+msgid "Forfait (flat-rate)"
+msgstr "Forfait (tarif fixe)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move_line__wms_forfait_portion
+msgid "3PL Forfait Portion"
+msgstr "Portion forfait"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__contract_line__qty_type__wms_handling
+msgid "Handling in/out (HAND)"
+msgstr "Manutention (HAND)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__contract_line__qty_type__wms_insurance
+msgid "Insurance (RISK)"
+msgstr "Couverture du risque (RISK)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move_line__wms_invoice_rubric
+msgid "3PL Invoice Rubric"
+msgstr "Rubrique de facture"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_bank_statement_line__x_wms_validation_state
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move__x_wms_validation_state
+msgid "3PL Invoice State"
+msgstr "État de la facture 3PL"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "3PL invoice '%(invoice)s' must be in %(currency)s, the currency of its company '%(company)s', and not in %(other)s: 3PL tariffs are amounts in %(currency)s."
+msgstr "La facture 3PL « %(invoice)s » doit être en %(currency)s, la devise de sa société « %(company)s », et non en %(other)s : les tarifs 3PL sont des montants en %(currency)s."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move_line__wms_period_end
+msgid "3PL Period End"
+msgstr "Fin de période de facturation"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move_line__wms_period_start
+msgid "3PL Period Start"
+msgstr "Début de période de facturation"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__contract_line__qty_type__wms_service
+msgid "Service Accessoire (SERV)"
+msgstr "Prestation accessoire (SERV)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move_line__wms_contract_origin_id
+msgid "3PL Source Contract"
+msgstr "Contrat d'origine"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__contract_line__qty_type__wms_storage
+msgid "Storage (pallet/month)"
+msgstr "Entreposage (palette/mois)"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_contract_contract_wms_billing_form
+msgid "Tariff Config"
+msgstr "Configuration tarifaire"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_tariff_config_form
+msgid "Tariff Configuration"
+msgstr "Configuration tarifaire"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "3PL contract billing state cannot be changed directly."
+msgstr "L'état de facturation du contrat ne peut pas être modifié directement."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "3PL contract billing state cannot be forged directly."
+msgstr "L'état de facturation du contrat ne peut pas être forgé directement."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "3PL invoice identity cannot be changed directly."
+msgstr "L'identité de la facture 3PL ne peut pas être modifiée directement."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "3PL invoice identity cannot be forged directly."
+msgstr "L'identité de la facture 3PL ne peut pas être forgée directement."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "3PL invoice validation state cannot be changed directly."
+msgstr "L'état de validation de la facture 3PL ne peut pas être modifié directement."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_line__wms_active_forfait_contract_id
+msgid "Wms Active Forfait Contract"
+msgstr "Contrat forfait actif"
+
+#. module: wms_3pl_billing
+#: model:ir.ui.menu,name:wms_3pl_billing.menu_wms_billing_snapshots
+msgid "Monthly Snapshots"
+msgstr "Relevés de stock mensuels"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__x_wms_month_end_done_until
+msgid "Month-end Billing Done Until"
+msgstr "Fin de mois traitée jusqu'au"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_contract_contract__x_wms_month_end_done_until
+msgid "Last day of the last month the month-end billing processed for this contract, with or without an invoice. The next run bills the months after it."
+msgstr "Dernier jour du dernier mois que la facturation de fin de mois a traité pour ce contrat, avec ou sans facture. L'exécution suivante facture les mois d'après."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Only the month-end billing records its progress."
+msgstr "Seule la facturation de fin de mois note son avancement."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_catalog__name
+msgid "Name"
+msgstr "Nom"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/res_partner.py:0
+msgid "One client code cannot be assigned to %(count)s partners at once."
+msgstr "Un même code client ne peut pas être attribué à %(count)s partenaires à la fois."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Only DG users can reset contract validation state."
+msgstr "Seuls les utilisateurs du groupe DG peuvent réinitialiser l'état de validation du contrat."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Only Billing DG or the configured system service may run month-end billing."
+msgstr "Seule la DG de facturation ou le service système configuré peut exécuter la facturation de fin de mois."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "Only draft tariffs may be validated."
+msgstr "Seuls les tarifs à l'état brouillon peuvent être validés."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_line.py:0
+msgid ""
+"Only one active \"%(type)s\" billing line is allowed per contract: a second "
+"one would bill the same pallets twice."
+msgstr ""
+"Une seule ligne de facturation « %(type)s » active est autorisée par "
+"contrat : une seconde facturerait les mêmes palettes deux fois."
+
+#. module: wms_3pl_billing
+#: model:ir.model.constraint,message:wms_3pl_billing.constraint_contract_line_wms_unique_active_pallet_line
+msgid ""
+"Only one active storage, handling or insurance billing line of each type is "
+"allowed per contract."
+msgstr ""
+"Une seule ligne de facturation active par type (entreposage, manutention, "
+"assurance) est autorisée par contrat."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_line.py:0
+#: model:ir.model.constraint,message:wms_3pl_billing.constraint_contract_line_wms_unique_active_forfait_contract
+msgid "Only one active forfait billing line is allowed per contract."
+msgstr "Une seule ligne de facturation au forfait active est autorisée par contrat."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+#: model:ir.model.constraint,message:wms_3pl_billing.constraint_account_move_wms_unique_active_contract_period
+msgid "Only one non-cancelled 3PL invoice is allowed per contract and period."
+msgstr "Une seule facture 3PL non annulée est autorisée par contrat et par période."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "Only tariff proposers may create tariff drafts."
+msgstr "Seuls les proposeurs de tarifs peuvent créer des brouillons de tarif."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "Only tariff proposers may modify tariff drafts."
+msgstr "Seuls les proposeurs de tarifs peuvent modifier des brouillons de tarif."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "Only tariff validators may delete tariffs."
+msgstr "Seuls les validateurs de tarifs peuvent supprimer des tarifs."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "Only tariff validators may modify validated tariffs."
+msgstr "Seuls les validateurs de tarifs peuvent modifier des tarifs validés."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "Only tariff validators may validate tariffs."
+msgstr "Seuls les validateurs de tarifs peuvent valider des tarifs."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "Only users in the Billing Admin group can validate invoices."
+msgstr "Seuls les utilisateurs du groupe Administrateur de facturation peuvent valider les factures."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Only users in the Billing DG group can approve contracts."
+msgstr "Seuls les utilisateurs du groupe DG de facturation peuvent approuver les contrats."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "Only users in the Billing DG group can confirm invoices."
+msgstr "Seuls les utilisateurs du groupe DG de facturation peuvent confirmer les factures."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "Only users in the Billing DG group can reset an approved invoice."
+msgstr "Seuls les utilisateurs du groupe DG de facturation peuvent remettre en brouillon une facture approuvée."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_wms_tariff_config__line_id
+msgid "Optional: link to a specific contract line for this tariff."
+msgstr "Facultatif : lien vers une ligne de contrat précise pour ce tarif."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__rate_overflow
+msgid "Overflow Rate (DH/pallet over threshold)"
+msgstr "Tarif de dépassement (DH/palette au-delà du seuil)"
+
+#. module: wms_3pl_billing
+#: model:ir.ui.menu,name:wms_3pl_billing.menu_wms_overrun_insurance_lines
+msgid "Overrun Risk Coverage"
+msgstr "Couverture du risque sur dépassement"
+
+#. module: wms_3pl_billing
+#: model:ir.model,name:wms_3pl_billing.model_wms_pallet
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_event__pallet_id
+msgid "Pallet"
+msgstr "Palette"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_pallet_valuation.py:0
+msgid "Pallets %(pallets)s cannot be deleted because their risk coverage is immutable financial evidence."
+msgstr "Les palettes %(pallets)s ne peuvent pas être supprimées car leur couverture du risque est une preuve comptable immuable."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_particular_conditions
+msgid "Particular Conditions"
+msgstr "Conditions particulières"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_wms_tariff_config__rate_overflow
+msgid "Per-pallet rate for pallets exceeding the forfait threshold."
+msgstr "Tarif par palette appliqué aux palettes dépassant le seuil du forfait."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_wms_tariff_config__rate_insurance
+msgid "History only: risk coverage is billed at the contract's negotiated rate (Risk Coverage Rate), not at this one."
+msgstr "Historique seulement : la couverture du risque se facture au taux négocié du contrat (Taux de couverture du risque), pas à celui-ci."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_event__picking_id
+msgid "Picking"
+msgstr "Transfert"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_catalog__propose_on_repalletisation
+msgid "Propose on re-palletisation"
+msgstr "Proposer à la re-palettisation"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__wms_service_event__state__proposed
+msgid "Proposed"
+msgstr "Proposé"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_line__qty_type
+msgid "Qty. type"
+msgstr "Type de quantité"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_event__quantity
+msgid "Quantity"
+msgstr "Quantité"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__account_move_line__wms_billing_code__risk
+msgid "RISK — Couverture des risques"
+msgstr "RISK — Couverture du risque"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_event__motif
+msgid "Re-palletisation motive"
+msgstr "Motif de re-palettisation"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_contract_contract_wms_billing_form
+msgid "Reset to Draft"
+msgstr "Remettre en brouillon"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_contract_contract__x_wms_validation_state
+msgid "The DG approves the contract. Month-end billing bills approved contracts only."
+msgstr "La DG approuve le contrat. La facturation de fin de mois ne facture que les contrats approuvés."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_risk_coverage_rate
+msgid "Risk Coverage Rate (%)"
+msgstr "Taux de couverture du risque (%)"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_pallet_valuation.py:0
+msgid "Risk coverage can only transition once from unbilled to billed with its definitive invoice line."
+msgstr "La couverture du risque ne peut passer qu'une seule fois de non facturée à facturée, avec sa ligne de facture définitive."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_pallet_valuation.py:0
+msgid "Risk-coverage billing fields are server-managed and cannot be supplied when creating a pallet."
+msgstr "Les champs de facturation de la couverture du risque sont gérés par le serveur et ne peuvent pas être fournis à la création d'une palette."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_pallet_valuation.py:0
+msgid "Risk-coverage billing fields can only be set by the internal invoice-linking transition."
+msgstr "Les champs de facturation de la couverture du risque ne peuvent être renseignés que par la transition interne de rattachement à la facture."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_catalog__sequence
+msgid "Sequence"
+msgstr "Séquence"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_event__date
+msgid "Service Date"
+msgstr "Date de prestation"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_service_catalog_form
+msgid "Service accessoire"
+msgstr "Prestation accessoire"
+
+#. module: wms_3pl_billing
+#: model:ir.ui.menu,name:wms_3pl_billing.menu_wms_service_event
+msgid "Services Rendered"
+msgstr "Prestations rendues"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_catalog__show_when_zero
+msgid "Show at zero tariff"
+msgstr "Afficher à tarif nul"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_bank_statement_line__x_wms_contract_id
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move__x_wms_contract_id
+msgid "Source Contract"
+msgstr "Contrat d'origine"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_wms_tariff_config__rate_storage
+msgid "Standard rate per palette per month (billing Modèle 1)."
+msgstr "Tarif standard par palette et par mois (facturation Modèle 1)."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_event__state
+msgid "State"
+msgstr "Statut"
+
+#. module: wms_3pl_billing
+#: model:ir.actions.act_window,name:wms_3pl_billing.action_wms_billing_snapshot
+msgid "Stock Snapshots (Billing)"
+msgstr "Relevés de stock (facturation)"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_tariff_config_form
+msgid "Storage"
+msgstr "Stockage"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__wms_tariff_config__tariff_model__storage
+msgid "Storage (per pallet/month)"
+msgstr "Entreposage (palette/mois)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__rate_storage
+msgid "Storage Rate (DH/pallet/month)"
+msgstr "Tarif d'entreposage (DH/palette/mois)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_tacit_renewal
+msgid "Tacit Renewal"
+msgstr "Renouvellement tacite"
+
+#. module: wms_3pl_billing
+#: model:ir.actions.act_window,name:wms_3pl_billing.action_wms_tariff_config
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_contract_contract__wms_tariff_config_ids
+#: model:ir.ui.menu,name:wms_3pl_billing.menu_wms_tariff_config
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_tariff_config_tree
+msgid "Tariff Configurations"
+msgstr "Configurations tarifaires"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__tariff_model
+msgid "Tariff Model"
+msgstr "Modèle tarifaire"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "Tariff field '%s' cannot be negative."
+msgstr "Le champ tarifaire « %s » ne peut pas être négatif."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "The 3PL billing period start must not exceed its end."
+msgstr "Le début de la période de facturation ne doit pas dépasser sa fin."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "The 3PL invoice %(field)s must match source contract '%(contract)s'."
+msgstr "Le champ %(field)s de la facture 3PL doit correspondre au contrat d'origine « %(contract)s »."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "The 3PL invoice journal must be a sales journal of the contract company."
+msgstr "Le journal de la facture 3PL doit être un journal de vente de la société du contrat."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "The 3PL source contract does not exist."
+msgstr "Le contrat d'origine n'existe pas."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "The existing 3PL invoice does not have the expected contract-generated invoice-line shape."
+msgstr "La facture 3PL existante n'a pas la structure de lignes générées par contrat attendue."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "The existing 3PL invoice has a different source identity."
+msgstr "La facture 3PL existante a une identité d'origine différente."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "The month-end stock snapshot for company '%(company)s' is stale or incomplete. Billing was rolled back; regenerate the snapshot after correcting its source evidence."
+msgstr "Le relevé de stock de fin de mois de la société « %(company)s » est obsolète ou incomplet. La facturation a été annulée ; régénérez le relevé après avoir corrigé ses données sources."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_account_bank_statement_line__x_wms_contract_id
+#: model:ir.model.fields,help:wms_3pl_billing.field_account_move__x_wms_contract_id
+msgid "The recurring contract that generated this invoice."
+msgstr "Contrat récurrent à l'origine de cette facture."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "The risk coverage rate cannot be negative."
+msgstr "Le taux de couverture du risque ne peut pas être négatif."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "The risk coverage rate cannot exceed 100 percent."
+msgstr "Le taux de couverture du risque ne peut pas dépasser 100 %."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Only tariff validators may change the risk coverage rate of an approved contract."
+msgstr "Seul un validateur des tarifs peut changer le taux de couverture du risque d'un contrat approuvé."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "This invoice cannot be %(operation)s because it is immutable financial evidence."
+msgstr "Cette facture ne peut pas être %(operation)s parce qu'elle est une preuve comptable immuable."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "This invoice is immutable financial evidence: %(fields)s."
+msgstr "Cette facture est une preuve comptable immuable : %(fields)s."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "This invoice line belongs to immutable financial evidence: %(fields)s."
+msgstr "Cette ligne de facture appartient à une preuve comptable immuable : %(fields)s."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "This invoice line bills a 3PL contract line: its link cannot change before the Resp. Admin and DG approval of its invoice."
+msgstr "Cette ligne de facture facture une ligne de contrat 3PL : son lien ne peut pas changer avant l'approbation de sa facture par le Resp. Admin et la DG."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "The 3PL approval requirement of an invoice cannot be lifted."
+msgstr "L'exigence d'approbation 3PL d'une facture ne peut pas être levée."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "The real surplus value declared by the customer cannot be negative."
+msgstr "La valeur réelle du surplus déclarée par le client ne peut pas être négative."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "The regularisation origin of an invoice line is set by the regularisation action only."
+msgstr "L'origine de régularisation d'une ligne de facture n'est posée que par l'action de régularisation."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_bank_statement_line__x_wms_needs_approval
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move__x_wms_needs_approval
+msgid "Needs 3PL Approval"
+msgstr "Approbation 3PL requise"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_account_bank_statement_line__x_wms_needs_approval
+#: model:ir.model.fields,help:wms_3pl_billing.field_account_move__x_wms_needs_approval
+msgid "A 3PL invoice: posted only by the DG confirmation."
+msgstr "Une facture 3PL : seule la confirmation de la DG la comptabilise."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "This invoice line cannot be deleted because its invoice is immutable financial evidence."
+msgstr "Cette ligne de facture ne peut pas être supprimée car sa facture est une preuve comptable immuable."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_catalog__trigger_label
+msgid "Trigger"
+msgstr "Déclencheur"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_catalog__unit_label
+msgid "Unit"
+msgstr "Unité"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "Use the Validate action to validate a tariff."
+msgstr "Utilisez l'action Valider pour valider un tarif."
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_wms_tariff_config_form
+msgid "Validate"
+msgstr "Valider"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_account_move_wms_billing_form
+msgid "Validate Invoice (Resp. Admin)"
+msgstr "Valider la facture (Resp. Admin)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__wms_tariff_config__validation_state__validated
+msgid "Validated"
+msgstr "Validé"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields.selection,name:wms_3pl_billing.selection__account_move__x_wms_validation_state__validated
+msgid "Validated (resp. admin)"
+msgstr "Validé (Resp. Admin)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_tariff_config__validation_state
+msgid "Validation State"
+msgstr "État de validation"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_wms_tariff_config__forfait_threshold
+msgid "When actual pallets exceed this, the overflow is billed at rate_overflow."
+msgstr "Au-delà de ce nombre de palettes réelles, le dépassement est facturé au tarif rate_overflow."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_bank_statement_line__x_wms_active_contract_period_key
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move__x_wms_active_contract_period_key
+msgid "X Wms Active Contract Period Key"
+msgstr "Clé période de contrat actif"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "cancelled"
+msgstr "annulé(s)"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "company"
+msgstr "société"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "currency"
+msgstr "devise"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "deleted"
+msgstr "supprimée"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "invoice date"
+msgstr "date de facture"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "monthly amount"
+msgstr "montant mensuel"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "overrun tariff"
+msgstr "tarif de dépassement"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "pallet threshold"
+msgstr "seuil de palettes"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "partner"
+msgstr "partenaire"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "payment term"
+msgstr "condition de paiement"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "reset to draft"
+msgstr "remise en brouillon"
+
+#. module: wms_3pl_billing
+#: model:ir.ui.menu,name:wms_3pl_billing.menu_wms_billing_tariffs
+msgid "Tariffs"
+msgstr "Tarification"
+
+#. module: wms_3pl_billing
+#: model:ir.ui.menu,name:wms_3pl_billing.menu_wms_billing_activity
+msgid "Activity"
+msgstr "Activité"
+
+#. module: wms_3pl_billing
+#: model:ir.ui.menu,name:wms_3pl_billing.menu_wms_billing_basis
+msgid "Billing Basis"
+msgstr "Base de facturation"
+
+#. module: wms_3pl_billing
+#: model:ir.ui.menu,name:wms_3pl_billing.menu_wms_billing_invoicing
+msgid "Invoicing"
+msgstr "Facturation"
+
+#. module: wms_3pl_billing
+#: model:ir.ui.menu,name:wms_3pl_billing.menu_wms_billing_control
+msgid "Control"
+msgstr "Contrôle"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_account_move_wms_billing_form
+msgid "Confirm this invoice and post it?"
+msgstr "Confirmer cette facture et la comptabiliser ?"
+
+#. module: wms_3pl_billing
+#: model_terms:ir.ui.view,arch_db:wms_3pl_billing.view_contract_contract_wms_billing_form
+msgid "Renew the contract for an identical period?"
+msgstr "Reconduire le contrat pour une période identique ?"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_account_move_line__wms_origin_month
+msgid "3PL Month of Origin"
+msgstr "Mois d'origine"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_account_move_line__wms_origin_month
+msgid ""
+"First day of the month a late item belongs to: entered after that month's "
+"invoice, it is billed on this one. Empty for the items of the invoice "
+"period."
+msgstr ""
+"Premier jour du mois auquel appartient un élément arrivé en retard : saisi "
+"après la facture de ce mois, il est facturé sur celle-ci. Vide pour les "
+"éléments de la période facturée."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_wms_service_event__invoice_line_id
+msgid "Invoice Line"
+msgstr "Ligne de facture"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_wms_service_event__invoice_line_id
+msgid ""
+"Invoice line that billed this service, set by billing only. While its "
+"invoice is not cancelled, the service is billed and can no longer be "
+"changed."
+msgstr ""
+"Ligne de facture qui a facturé cette prestation, posée par la facturation "
+"seule. Tant que sa facture n'est pas annulée, la prestation est facturée et "
+"ne peut plus être modifiée."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_service_event.py:0
+msgid "Only billing links a service to an invoice line."
+msgstr "Seule la facturation rattache une prestation à une ligne de facture."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_service_event.py:0
+msgid ""
+"The service %(service)s is already invoiced and can no longer be changed, "
+"discarded or deleted."
+msgstr ""
+"La prestation %(service)s est déjà facturée : elle ne peut plus être "
+"modifiée, écartée ni supprimée."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The invoice %(move)s cannot be reset to draft: its services changed or were "
+"billed again since it was cancelled."
+msgstr ""
+"La facture %(move)s ne peut pas revenir en brouillon : ses prestations ont "
+"changé ou ont été refacturées depuis son annulation."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "This invoice line billed services: cancel its invoice before deleting it."
+msgstr ""
+"Cette ligne de facture a facturé des prestations : annulez sa facture avant "
+"de la supprimer."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "This invoice line billed services: cancel its invoice before changing it."
+msgstr ""
+"Cette ligne de facture a facturé des prestations : annulez sa facture avant "
+"de la modifier."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"This 3PL invoice line is computed by the month-end billing: %(fields)s cannot "
+"be changed by hand. Cancel the invoice and bill the month again."
+msgstr ""
+"Cette ligne de facture 3PL est calculée par la facturation de fin de mois : "
+"%(fields)s ne se modifie pas à la main. Annulez la facture et facturez le mois "
+"à nouveau."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"This 3PL invoice is computed by the month-end billing: %(fields)s cannot be "
+"changed by hand. Cancel the invoice and bill the month again."
+msgstr ""
+"Cette facture 3PL est calculée par la facturation de fin de mois : "
+"%(fields)s ne se modifie pas à la main. Annulez la facture et facturez le mois "
+"à nouveau."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"This 3PL invoice line is computed by the month-end billing: it cannot be "
+"deleted by hand. Cancel the invoice and bill the month again."
+msgstr ""
+"Cette ligne de facture 3PL est calculée par la facturation de fin de mois : "
+"elle ne se supprime pas à la main. Annulez la facture et facturez le mois à "
+"nouveau."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"A 3PL invoice computed by the month-end billing only takes, by hand, new "
+"product, section or note lines without amounts, tax data or 3PL links of "
+"their own, or a new label on a line, one change at a time. Cancel the invoice "
+"and bill the month again."
+msgstr ""
+"Une facture 3PL calculée par la facturation de fin de mois ne reçoit à la "
+"main que de nouvelles lignes d'article, de section ou de note, sans montants, "
+"données de taxe ni liens 3PL qui leur soient propres, ou un nouveau libellé "
+"sur une ligne, une modification à la fois. Annulez la facture et facturez le "
+"mois à nouveau."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The 3PL invoice %(move)s is cancelled and cannot come back: the month-end "
+"billing bills its period again."
+msgstr ""
+"La facture 3PL %(move)s est annulée et ne peut pas revenir : la facturation "
+"de fin de mois facture à nouveau sa période."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_pallet_valuation.py:0
+msgid ""
+"Risk coverage can only be released by the cancellation of a draft invoice "
+"that was never posted."
+msgstr ""
+"La couverture du risque n'est rendue à la facturation que par l'annulation "
+"d'une facture brouillon jamais comptabilisée."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_pallet_valuation.py:0
+msgid ""
+"Risk coverage can only be released by a change of client once its invoice is "
+"fully credited."
+msgstr ""
+"La couverture du risque n'est rendue à la facturation par un changement de "
+"client qu'une fois sa facture entièrement créditée."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_pallet_valuation.py:0
+msgid ""
+"The risk coverage of pallet %(pallet)s is billed to %(client)s on invoice "
+"%(invoice)s, which is not credited: its client cannot change. Credit that "
+"invoice first (or cancel it if it is a draft that was never posted), then "
+"change the client."
+msgstr ""
+"La couverture du risque de la palette %(pallet)s est facturée à %(client)s "
+"sur la facture %(invoice)s, qui n'est pas créditée : son client ne peut pas "
+"changer. Établissez d'abord un avoir de cette facture (ou annulez-la si c'est "
+"un brouillon jamais comptabilisé), puis changez le client."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_line.py:0
+msgid ""
+"Contract '%(contract)s' has a forfait line but no validated forfait tariff "
+"for %(month)s: validate its forfait tariff before billing."
+msgstr ""
+"Le contrat « %(contract)s » a une ligne de forfait mais aucun tarif forfait "
+"validé pour %(month)s : validez son tarif forfait avant de facturer."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "Only users in the Billing DG group can reverse and replace a 3PL invoice."
+msgstr "Seuls les utilisateurs du groupe DG de facturation peuvent annuler et remplacer une facture 3PL."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The amounts of the posted 3PL entry %(move)s cannot change: %(fields)s."
+msgstr ""
+"Les montants de la pièce 3PL comptabilisée %(move)s ne peuvent pas changer : "
+"%(fields)s."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The invoice credited by %(move)s cannot change: the credit notes of a 3PL "
+"invoice are capped on its total."
+msgstr ""
+"La facture que crédite %(move)s ne peut pas changer : les avoirs d'une "
+"facture 3PL sont plafonnés à son total."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The credit notes of invoice %(invoice)s would total %(credited)s, more than "
+"its %(total)s."
+msgstr ""
+"Les avoirs de la facture %(invoice)s atteindraient %(credited)s, plus que "
+"son total de %(total)s."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The credit notes of invoice %(invoice)s would credit %(credited)s on "
+"%(part)s, more than its %(total)s."
+msgstr ""
+"Les avoirs de la facture %(invoice)s créditeraient %(credited)s sur "
+"%(part)s, plus que ses %(total)s."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The credit notes of invoice %(invoice)s already credit more than it charged "
+"on %(part)s: it cannot be reversed."
+msgstr ""
+"Les avoirs de la facture %(invoice)s créditent déjà plus qu'elle n'a facturé "
+"sur %(part)s : elle ne peut pas être extournée."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The reversal of invoice %(invoice)s would credit %(credited)s on %(part)s, "
+"not the %(remaining)s that its credit notes leave."
+msgstr ""
+"L'extourne de la facture %(invoice)s créditerait %(credited)s sur %(part)s, "
+"et non les %(remaining)s que laissent ses avoirs."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The rounding left by the reversal of invoice %(invoice)s on %(part)s does "
+"not fall on a single line: it cannot be reversed."
+msgstr ""
+"L'arrondi que laisse l'extourne de la facture %(invoice)s sur %(part)s ne "
+"tombe pas sur une seule ligne : elle ne peut pas être extournée."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "the untaxed amount"
+msgstr "le montant hors taxes"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"%(move)s cannot be %(operation)s: it is a posted entry of a 3PL invoice or "
+"of its credit notes, which is corrected by a reversal only."
+msgstr ""
+"%(move)s ne peut pas être %(operation)s : c'est une pièce comptabilisée "
+"d'une facture 3PL ou de ses avoirs, qui ne se corrige que par une extourne."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"%(move)s cannot be deleted: it is reversed by %(reversals)s, which count "
+"against a 3PL invoice."
+msgstr ""
+"%(move)s ne peut pas être supprimée : elle est extournée par %(reversals)s, "
+"qui comptent sous le plafond d'une facture 3PL."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid ""
+"The lines of the posted entry %(move)s cannot be %(operation)s: it counts "
+"under the credit cap of a 3PL invoice."
+msgstr ""
+"Les lignes de la pièce comptabilisée %(move)s ne peuvent pas être "
+"%(operation)s : elle compte sous le plafond des avoirs d'une facture 3PL."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "added"
+msgstr "ajoutées"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "changed"
+msgstr "modifiée"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/account_move.py:0
+msgid "switched to another type"
+msgstr "changée de type"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_billing_stock_basis.py:0
+msgid "Only a stock manager can change the exit date of pallet %s."
+msgstr "Seul un responsable du stock peut changer la date de sortie de la palette %s."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_billing_stock_basis.py:0
+msgid "Only a stock manager can give a pallet an exit date."
+msgstr "Seul un responsable du stock peut donner une date de sortie à une palette."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_billing_stock_basis.py:0
+msgid "Pallet %s has left the warehouse: its exit date cannot be removed."
+msgstr "La palette %s a quitté l'entrepôt : sa date de sortie ne peut pas être retirée."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_tariff_config.py:0
+msgid "This contract belongs to a company you are not allowed to work in."
+msgstr "Ce contrat appartient à une société dans laquelle vous n'êtes pas autorisé à travailler."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "A contract cannot be moved to a company you are not allowed to work in."
+msgstr "Un contrat ne peut pas passer dans une société dans laquelle vous n'êtes pas autorisé à travailler."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_service_event.py:0
+msgid "The company of a service always follows its contract."
+msgstr "La société d'une prestation est toujours celle de son contrat."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/wms_pallet_valuation.py:0
+msgid ""
+"Pallet %(name)s has a zero declared value: its risk coverage would be billed"
+" at zero. Enter its declared value, or switch it to the weight mode."
+msgstr ""
+"La palette %(name)s a une valeur déclarée nulle : sa couverture du risque "
+"serait facturée à zéro. Saisissez sa valeur déclarée, ou passez-la en mode "
+"« Poids »."
+
+#. module: wms_3pl_billing
+#: model:ir.actions.server,name:wms_3pl_billing.action_wms_billing_month_end_manual
+#: model:ir.ui.menu,name:wms_3pl_billing.menu_wms_billing_month_end_manual
+msgid "Run Month-end Billing"
+msgstr "Lancer la facturation de fin de mois"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Month-end billing"
+msgstr "Facturation de fin de mois"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "%(created)s invoice(s) created, %(errors)s contract(s) in error, for %(companies)s."
+msgstr "%(created)s facture(s) créée(s), %(errors)s contrat(s) en erreur, pour %(companies)s."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "In error: %(failures)s"
+msgstr "En erreur : %(failures)s"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "%(contract)s (%(client)s, %(month)s): %(cause)s"
+msgstr "%(contract)s (%(client)s, %(month)s) : %(cause)s"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Technical error; the server log gives the detail."
+msgstr "Erreur technique ; le journal du serveur en donne le détail."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Stock without a covering contract"
+msgstr "Stock sans contrat couvrant la période"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "Stock without a covering contract: %(rows)s"
+msgstr "Stock sans contrat couvrant la période : %(rows)s"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "%(owner)s (%(company)s, %(month)s, from %(day)s)"
+msgstr "%(owner)s (%(company)s, %(month)s, depuis le %(day)s)"
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "The stock contract coverage check failed for: %(companies)s. Review the server log before closing this month."
+msgstr "Le contrôle de couverture contractuelle du stock a échoué pour : %(companies)s. Consultez le journal du serveur avant de clore ce mois."
+
+#. module: wms_3pl_billing
+#. odoo-python
+#: code:addons/wms_3pl_billing/models/contract_contract.py:0
+msgid "The stock contract coverage check failed. Review the server log before closing this month."
+msgstr "Le contrôle de couverture contractuelle du stock a échoué. Consultez le journal du serveur avant de clore ce mois."
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_res_company__wms_insurance_rate
+msgid "Insurance Rate (contracts)"
+msgstr "Taux de couverture du risque (contrats)"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,field_description:wms_3pl_billing.field_res_company__wms_month_end_auto
+msgid "Automatic Month-end Billing"
+msgstr "Facturation de fin de mois automatique"
+
+#. module: wms_3pl_billing
+#: model:ir.model.fields,help:wms_3pl_billing.field_res_company__wms_month_end_auto
+msgid ""
+"The scheduled month-end billing bills this company. The month-end run by "
+"hand by the DG bills it either way."
+msgstr ""
+"La facturation de fin de mois planifiée facture cette société. La fin de "
+"mois lancée à la main par le DG la facture dans tous les cas."

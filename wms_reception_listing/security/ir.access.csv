@@ -1,0 +1,12 @@
+id,name,model_id,group_id/id,operation,domain
+access_wms_reception_listing_user,wms.reception.listing user,wms.reception.listing,stock.group_stock_user,cru,
+access_wms_reception_listing_manager,wms.reception.listing manager,wms.reception.listing,stock.group_stock_manager,crud,
+access_wms_reception_listing_finance,wms.reception.listing finance read,wms.reception.listing,wms_security.group_finance,r,
+wms_reception_listing_company_rule,Reception listing multi-company isolation,wms.reception.listing,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_reception_listing_line_user,wms.reception.listing.line user,wms.reception.listing.line,stock.group_stock_user,cru,
+access_wms_reception_listing_line_manager,wms.reception.listing.line manager,wms.reception.listing.line,stock.group_stock_manager,crud,
+access_wms_reception_listing_line_finance,wms.reception.listing.line finance read,wms.reception.listing.line,wms_security.group_finance,r,
+wms_reception_listing_line_company_rule,Reception listing line multi-company isolation,wms.reception.listing.line,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_reception_listing_import_user,wms.reception.listing.import user,wms.reception.listing.import,stock.group_stock_user,cru,
+wms_reception_listing_import_company_rule,Reception listing import multi-company isolation,wms.reception.listing.import,,crud,"[('company_id', 'in', company_ids)]"
+access_wms_reception_listing_line_add_user,wms.reception.listing.line.add user,wms.reception.listing.line.add,stock.group_stock_user,cru,

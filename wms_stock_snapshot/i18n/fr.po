@@ -1,0 +1,298 @@
+# French translation for wms_stock_snapshot
+# Copyright 2026 Qamar Soft
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
+# Passe de traduction intégrale de la suite : tout ce qui s'affiche est
+# en français. Les chaînes dont la source est déjà française n'ont pas
+# d'entrée — elles s'affichent telles quelles.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo wms_stock_snapshot 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-11 00:00+0000\n"
+"PO-Revision-Date: 2026-09-11 00:00+0000\n"
+"Last-Translator: Qamar Soft\n"
+"Language-Team: French <fr@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+
+#. module: wms_stock_snapshot
+#: model:ir.model.constraint,message:wms_stock_snapshot.constraint_wms_stock_snapshot_unique_snapshot_line
+msgid "A snapshot already exists for this date/owner/location/product/lot combination."
+msgstr "Un relevé existe déjà pour cette combinaison date/client propriétaire/emplacement/produit/lot."
+
+#. module: wms_stock_snapshot
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_snapshot_wizard_form
+msgid "Cancel"
+msgstr "Annuler"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,help:wms_stock_snapshot.field_wms_stock_snapshot__owner_id
+msgid "Client owner of the stock (3PL multi-owner segregation)."
+msgstr "Client propriétaire du stock (ségrégation multi-clients 3PL)."
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_stock_snapshot__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: wms_stock_snapshot
+#: model:ir.model,name:wms_stock_snapshot.model_res_config_settings
+msgid "Config Settings"
+msgstr "Paramètres de configuration"
+
+#. module: wms_stock_snapshot
+#: model:ir.actions.act_window,name:wms_stock_snapshot.action_wms_snapshot_wizard
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_stock_snapshot_list_wizard_button
+msgid "Create Manual Snapshot"
+msgstr "Créer un relevé manuel"
+
+#. module: wms_stock_snapshot
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_snapshot_wizard_form
+msgid "Create Snapshot"
+msgstr "Créer le relevé"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_snapshot_wizard__create_uid
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_stock_snapshot__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_snapshot_wizard__create_date
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_stock_snapshot__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: wms_stock_snapshot
+#. odoo-python
+#: code:addons/wms_stock_snapshot/models/wms_stock_snapshot.py:0
+msgid "DLC: %(lot)s expire le %(date)s"
+msgstr "DLC : %(lot)s expire le %(date)s"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields.selection,name:wms_stock_snapshot.selection__wms_stock_snapshot__snapshot_type__daily
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_stock_snapshot_search
+msgid "Daily"
+msgstr "Journalière"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,help:wms_stock_snapshot.field_wms_snapshot_wizard__date
+msgid "Date at which to freeze stock quantities."
+msgstr "Date à laquelle les quantités de stock sont figées."
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_snapshot_wizard__display_name
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_stock_snapshot__display_name
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_res_config_settings__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_res_config_settings__wms_dlc_recipient_ids
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.res_config_settings_view_form_wms_snapshot
+msgid "Expiry Alert Recipients"
+msgstr "Destinataires de l'alerte DLC"
+
+#. module: wms_stock_snapshot
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.res_config_settings_view_form_wms_snapshot
+msgid "Expiry Alert Threshold"
+msgstr "Seuil de l'alerte DLC"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_res_config_settings__wms_dlc_alert_days
+msgid "Expiry Alert Threshold (days)"
+msgstr "Seuil de l'alerte DLC (jours)"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,help:wms_stock_snapshot.field_res_config_settings__wms_dlc_alert_days
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.res_config_settings_view_form_wms_snapshot
+msgid "A lot on a pallet still in stock is alerted when its expiry date falls within this number of days, expired lots included."
+msgstr "Un lot sur une palette encore en stock est signalé quand sa DLC tombe dans ce nombre de jours, lots périmés compris."
+
+#. module: wms_stock_snapshot
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.res_config_settings_view_form_wms_snapshot
+msgid "day(s)"
+msgstr "jour(s)"
+
+#. module: wms_stock_snapshot
+#. odoo-python
+#: code:addons/wms_stock_snapshot/models/res_config_settings.py:0
+msgid "The expiry alert threshold must be between 1 and %s days."
+msgstr "Le seuil de l'alerte DLC doit être compris entre 1 et %s jours."
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_stock_lot__wms_dlc_alerts
+msgid "Expiry Alerts"
+msgstr "Alertes DLC"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,help:wms_stock_snapshot.field_stock_lot__wms_dlc_alerts
+msgid ""
+"Per company, the expiry date for which the expiry alert last scheduled an "
+"activity, and that activity."
+msgstr ""
+"Par société, la DLC pour laquelle l'alerte DLC a posé sa dernière activité, "
+"et cette activité."
+
+#. module: wms_stock_snapshot
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_stock_snapshot_search
+msgid "Group by Date"
+msgstr "Regrouper par date"
+
+#. module: wms_stock_snapshot
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_stock_snapshot_search
+msgid "Group by Location"
+msgstr "Regrouper par emplacement"
+
+#. module: wms_stock_snapshot
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_stock_snapshot_search
+msgid "Group by Owner"
+msgstr "Regrouper par client propriétaire"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,help:wms_stock_snapshot.field_res_config_settings__wms_dlc_recipient_ids
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.res_config_settings_view_form_wms_snapshot
+msgid "Internal users emailed about each lot that expires within the expiry alert threshold. Empty list: the alert goes to the warehouse contact, else to the company contact."
+msgstr "Utilisateurs internes prévenus par courriel de chaque lot qui expire dans le seuil de l'alerte DLC. Liste vide : l'alerte part au contact de l'entrepôt, à défaut à celui de la société."
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_snapshot_wizard__write_uid
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_stock_snapshot__write_uid
+msgid "Last Updated by"
+msgstr "Mis à jour par"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_snapshot_wizard__write_date
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_stock_snapshot__write_date
+msgid "Last Updated on"
+msgstr "Mis à jour le"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_stock_snapshot__location_id
+msgid "Location"
+msgstr "Emplacement"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_stock_snapshot__lot_id
+msgid "Lot/Serial"
+msgstr "Lot/série"
+
+#. module: wms_stock_snapshot
+#: model:ir.actions.server,name:wms_stock_snapshot.ir_cron_wms_dlc_alert_daily_ir_actions_server
+msgid "Daily DLC Expiry Alert"
+msgstr "Alerte quotidienne de péremption (DLC)"
+
+#. module: wms_stock_snapshot
+#: model:ir.actions.server,name:wms_stock_snapshot.ir_cron_wms_threshold_alert_daily_ir_actions_server
+msgid "Daily Forfait Threshold Alert"
+msgstr "Alerte quotidienne de seuil forfaitaire"
+
+#. module: wms_stock_snapshot
+#: model:ir.actions.server,name:wms_stock_snapshot.ir_cron_wms_snapshot_daily_ir_actions_server
+msgid "Daily Stock Snapshot"
+msgstr "Relevé de stock quotidien"
+
+#. module: wms_stock_snapshot
+#: model:ir.actions.server,name:wms_stock_snapshot.ir_cron_wms_snapshot_monthly_ir_actions_server
+msgid "Monthly Stock Snapshot"
+msgstr "Relevé de stock mensuel"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields.selection,name:wms_stock_snapshot.selection__wms_stock_snapshot__snapshot_type__manual
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_stock_snapshot_search
+msgid "Manual"
+msgstr "Manuelle"
+
+#. module: wms_stock_snapshot
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_snapshot_wizard_form
+msgid "Manual Stock Snapshot"
+msgstr "Relevé de stock manuel"
+
+#. module: wms_stock_snapshot
+#: model:ir.model,name:wms_stock_snapshot.model_wms_snapshot_wizard
+msgid "Manual Stock Snapshot Wizard"
+msgstr "Assistant de relevé de stock manuel"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields.selection,name:wms_stock_snapshot.selection__wms_stock_snapshot__snapshot_type__monthly
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_stock_snapshot_search
+msgid "Monthly"
+msgstr "Mensuelle"
+
+#. module: wms_stock_snapshot
+#. odoo-python
+#: code:addons/wms_stock_snapshot/wizards/wms_snapshot_wizard.py:0
+msgid "No new snapshot lines were created for %(date)s. Either no stock found or all lines already exist."
+msgstr "Aucune nouvelle ligne de relevé n'a été créée pour %(date)s. Soit aucun stock trouvé, soit toutes les lignes existent déjà."
+
+#. module: wms_stock_snapshot
+#: model_terms:ir.actions.act_window,help:wms_stock_snapshot.action_wms_stock_snapshot
+msgid "No stock snapshots yet."
+msgstr "Aucun relevé de stock pour l'instant."
+
+#. module: wms_stock_snapshot
+#. odoo-python
+#: code:addons/wms_stock_snapshot/models/res_config_settings.py:0
+msgid "Only contacts of internal users, with no portal user, can receive the expiry alert, which reports the lots of every client: %s"
+msgstr "Seuls les contacts d'utilisateurs internes, sans utilisateur du portail, peuvent recevoir l'alerte DLC, qui signale les lots de tous les clients : %s"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,help:wms_stock_snapshot.field_wms_stock_snapshot__lot_id
+msgid "Optional — set when product is tracked by lot or serial number."
+msgstr "Facultatif — renseigné quand l'article est suivi par lot ou numéro de série."
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_stock_snapshot__owner_id
+msgid "Owner"
+msgstr "Client (propriétaire)"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_stock_snapshot__product_id
+msgid "Product"
+msgstr "Produit"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_stock_snapshot__qty
+msgid "Quantity"
+msgstr "Quantité"
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,help:wms_stock_snapshot.field_wms_stock_snapshot__qty
+msgid "Quantity on hand at snapshot date."
+msgstr "Quantité en stock à la date du relevé."
+
+#. module: wms_stock_snapshot
+#: model_terms:ir.actions.act_window,help:wms_stock_snapshot.action_wms_stock_snapshot
+msgid "Run the monthly cron or use the manual wizard to create snapshots."
+msgstr "Lancez le cron mensuel ou utilisez l'assistant manuel pour créer des relevés."
+
+#. module: wms_stock_snapshot
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_snapshot_wizard__date
+#: model:ir.model.fields,field_description:wms_stock_snapshot.field_wms_stock_snapshot__date
+msgid "Snapshot Date"
+msgstr "Date du relevé"
+
+#. module: wms_stock_snapshot
+#: model:ir.model,name:wms_stock_snapshot.model_wms_stock_snapshot
+msgid "Stock Snapshot"
+msgstr "Relevé de stock"
+
+#. module: wms_stock_snapshot
+#. odoo-python
+#: code:addons/wms_stock_snapshot/wizards/wms_snapshot_wizard.py:0
+#: model:ir.actions.act_window,name:wms_stock_snapshot.action_wms_stock_snapshot
+#: model:ir.ui.menu,name:wms_stock_snapshot.menu_wms_stock_snapshot
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_stock_snapshot_list
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_stock_snapshot_pivot
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_stock_snapshot_search
+msgid "Stock Snapshots"
+msgstr "Relevés de stock"
+
+#. module: wms_stock_snapshot
+#: model_terms:ir.ui.view,arch_db:wms_stock_snapshot.view_wms_stock_snapshot_list
+msgid "Total Qty"
+msgstr "Qté totale"

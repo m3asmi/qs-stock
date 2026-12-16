@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="res_config_settings_view_form_lot_recall" model="ir.ui.view">
+        <field name="name">res.config.settings.form.qs.lot.recall</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="stock.res_config_settings_view_form" />
+        <field name="arch" type="xml">
+            <block id="production_lot_info" position="inside">
+                <setting
+                    id="qs_lot_recall_notification"
+                    string="Notification of a Risk"
+                    company_dependent="1"
+                    help="Default recipients of a notification, internal delay and deputies alerted when an alert is not notified in time"
+                >
+                    <div class="content-group">
+                        <div class="row mt-2">
+                            <label for="qs_recall_notification_partner_ids" class="col-lg-4 o_light_label" />
+                            <field name="qs_recall_notification_partner_ids" widget="many2many_tags" />
+                        </div>
+                        <div class="row">
+                            <label for="qs_recall_deputy_delay" class="col-lg-4 o_light_label" />
+                            <field name="qs_recall_deputy_delay" />
+                        </div>
+                        <div class="row">
+                            <label for="qs_recall_deputy_ids" class="col-lg-4 o_light_label" />
+                            <field name="qs_recall_deputy_ids" widget="many2many_tags" />
+                        </div>
+                    </div>
+                </setting>
+            </block>
+        </field>
+    </record>
+</odoo>

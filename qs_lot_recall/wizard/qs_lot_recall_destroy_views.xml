@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="qs_lot_recall_destroy_view_form" model="ir.ui.view">
+        <field name="name">qs.lot.recall.destroy.form</field>
+        <field name="model">qs.lot.recall.destroy</field>
+        <field name="arch" type="xml">
+            <form string="Record a Destruction">
+                <group>
+                    <field name="recall_id" invisible="1" force_save="1" />
+                    <field name="allowed_partner_ids" invisible="1" />
+                    <field name="line_id" options="{'no_create': True, 'no_open': True}" />
+                    <field name="partner_id" options="{'no_create': True}" />
+                    <label for="quantity" />
+                    <div class="o_row">
+                        <field name="quantity" />
+                        <field name="uom_id" />
+                    </div>
+                    <field name="attestation_name" invisible="1" />
+                    <field name="attestation" filename="attestation_name" />
+                </group>
+                <footer>
+                    <button
+                        name="action_confirm"
+                        type="object"
+                        string="Record"
+                        class="btn-primary"
+                    />
+                    <button special="cancel" string="Cancel" class="btn-secondary" />
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

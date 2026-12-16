@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl). -->
+<odoo>
+    <record id="qs_stock_commitment_availability_view_list" model="ir.ui.view">
+        <field name="name">qs.stock.commitment.availability.list</field>
+        <field name="model">qs.stock.commitment.availability</field>
+        <field name="arch" type="xml">
+            <list create="false" edit="false" delete="false">
+                <field name="product_id" />
+                <field name="lot_id" />
+                <field name="location_id" />
+                <field name="company_id" groups="base.group_multi_company" />
+                <field name="physical_qty" sum="Total" />
+                <field name="committed_qty" sum="Total" />
+                <field name="other_reserved_qty" sum="Total" />
+                <field name="available_qty" sum="Total" />
+                <field name="uom_id" />
+            </list>
+        </field>
+    </record>
+
+    <!-- A row of the list opens its line, read only. -->
+    <record id="qs_stock_commitment_availability_view_form" model="ir.ui.view">
+        <field name="name">qs.stock.commitment.availability.form</field>
+        <field name="model">qs.stock.commitment.availability</field>
+        <field name="arch" type="xml">
+            <form create="false" edit="false" delete="false">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="product_id" />
+                            <field name="lot_id" />
+                            <field name="location_id" />
+                            <field name="company_id" groups="base.group_multi_company" />
+                        </group>
+                        <group>
+                            <field name="physical_qty" />
+                            <field name="committed_qty" />
+                            <field name="other_reserved_qty" />
+                            <field name="available_qty" />
+                            <field name="uom_id" />
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="qs_stock_commitment_availability_view_search" model="ir.ui.view">
+        <field name="name">qs.stock.commitment.availability.search</field>
+        <field name="model">qs.stock.commitment.availability</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_id" />
+                <field name="lot_id" />
+                <field name="location_id" />
+                <filter
+                    name="committed"
+                    string="Committed"
+                    domain="[('committed_qty', '>', 0)]"
+                />
+                <group>
+                    <filter
+                        name="group_product"
+                        string="Product"
+                        context="{'group_by': 'product_id'}"
+                    />
+                    <filter
+                        name="group_location"
+                        string="Location"
+                        context="{'group_by': 'location_id'}"
+                    />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="qs_stock_commitment_availability_action" model="ir.actions.act_window">
+        <field name="name">Committed Stock Availability</field>
+        <field name="res_model">qs.stock.commitment.availability</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="qs_stock_commitment_availability_view_search" />
+    </record>
+
+    <menuitem
+        id="qs_stock_commitment_availability_menu"
+        name="Committed Stock Availability"
+        parent="stock.menu_stock_inventory_control"
+        action="qs_stock_commitment_availability_action"
+        sequence="50"
+    />
+</odoo>

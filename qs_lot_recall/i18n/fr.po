@@ -1,0 +1,2639 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* qs_lot_recall
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0\n"
+"Report-Msgid-Bugs-To: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/wizard/qs_lot_recall_destroy.py:0
+msgid ""
+"%(customer)s did not receive lot %(lot)s, as the dossier of the opening "
+"shows."
+msgstr ""
+"%(customer)s n'a pas reçu le lot %(lot)s, d'après le dossier de l'ouverture."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+msgid ""
+"%(lot)s: %(distributed)s distributed = %(returned)s returned + %(destroyed)s"
+" destroyed + %(unrecovered)s unrecovered"
+msgstr ""
+"%(lot)s : %(distributed)s distribués = %(returned)s retournés + "
+"%(destroyed)s détruits + %(unrecovered)s non récupérés"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/wizard/qs_lot_recall_destroy.py:0
+msgid ""
+"%(quantity)s of lot %(lot)s destroyed at %(customer)s, with attestation "
+"(%(move)s)."
+msgstr ""
+"%(quantity)s du lot %(lot)s détruits chez %(customer)s, avec attestation "
+"(%(move)s)."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/stock_location.py:0
+msgid "%(reason)s (exposed in %(location)s from %(start)s to %(end)s)"
+msgstr "%(reason)s (exposé dans %(location)s du %(start)s au %(end)s)"
+
+#. module: qs_lot_recall
+#: model:ir.actions.report,print_report_name:qs_lot_recall.action_report_lot_recall_dossier
+msgid "'Traceability Dossier - %s' % object.lot_id.name"
+msgstr "'Dossier de traçabilité - %s' % object.lot_id.name"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_form
+msgid "<span class=\"o_stat_text\">Dossiers</span>"
+msgstr "<span class=\"o_stat_text\">Dossiers</span>"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_form
+msgid "<span class=\"o_stat_text\">Notifications</span>"
+msgstr "<span class=\"o_stat_text\">Notifications</span>"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_form
+msgid "<span class=\"o_stat_text\">Recalls</span>"
+msgstr "<span class=\"o_stat_text\">Rappels</span>"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_document
+msgid "<strong>Author:</strong>"
+msgstr "<strong>Auteur :</strong>"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_document
+msgid "<strong>Company:</strong>"
+msgstr "<strong>Société :</strong>"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_document
+msgid "<strong>Dossier Date:</strong>"
+msgstr "<strong>Date du dossier :</strong>"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_document
+msgid "<strong>Lot Properties:</strong>"
+msgstr "<strong>Propriétés du lot :</strong>"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_document
+msgid "<strong>Lot Reference:</strong>"
+msgstr "<strong>Référence du lot :</strong>"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_document
+msgid "<strong>Product:</strong>"
+msgstr "<strong>Article :</strong>"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_destroy__partner_id
+msgid ""
+"A customer the lot was delivered to, as its dossier at the opening shows."
+msgstr ""
+"Un client à qui le lot a été livré, d'après son dossier à l'ouverture."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/wizard/qs_lot_recall_destroy.py:0
+msgid "A destroyed quantity is above zero."
+msgstr "Une quantité détruite est supérieure à zéro."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/wizard/qs_lot_recall_destroy.py:0
+msgid "A destruction at a customer needs its attestation."
+msgstr "Une destruction chez un client demande son attestation."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_record.py:0
+msgid "A destruction is never changed."
+msgstr "Une destruction n'est jamais modifiée."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_record.py:0
+msgid "A destruction is never deleted."
+msgstr "Une destruction n'est jamais supprimée."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/wizard/qs_lot_recall_destroy.py:0
+msgid "A destruction is recorded on an open recall, for its lots."
+msgstr "Une destruction s'enregistre sur un rappel ouvert, pour ses lots."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_record.py:0
+msgid "A destruction is recorded with Record a Destruction only."
+msgstr ""
+"Une destruction ne s'enregistre que par Enregistrer une destruction."
+
+#. module: qs_lot_recall
+#: model:ir.model.constraint,message:qs_lot_recall.constraint_qs_lot_recall_line_one_open_recall_per_lot
+msgid "A lot is in one open recall of its company at a time."
+msgstr "Un lot n'est que dans un seul rappel ouvert de sa société à la fois."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_line.py:0
+msgid "A lot of a recall is never removed from it."
+msgstr "Un lot d'un rappel n'en est jamais retiré."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_exposure_line__hold_state
+msgid ""
+"A pending or blocked lot is neither reserved nor moved, except by the "
+"dedicated operation and inventory adjustments."
+msgstr ""
+"Un lot en attente ou bloqué n'est ni réservé ni déplacé, sauf par "
+"l'opération dédiée et les corrections d'inventaire."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+msgid "A recall is never deleted."
+msgstr "Un rappel n'est jamais supprimé."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+msgid "The state of a recall is written alone."
+msgstr "L'état d'un rappel s'écrit seul."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+msgid "A recall is opened from an alert."
+msgstr "Un rappel s'ouvre depuis une alerte."
+
+#. module: qs_lot_recall
+#: model_terms:ir.actions.act_window,help:qs_lot_recall.qs_lot_recall_action
+msgid ""
+"A recall is opened from an alert: its lots are blocked, then returned, destroyed\n"
+"                at the customers or justified as not recovered before it is closed."
+msgstr ""
+"Un rappel s'ouvre depuis une alerte : ses lots sont bloqués, puis retournés, détruits\n"
+"                chez les clients ou justifiés comme non récupérés avant sa clôture."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+msgid "A recall is opened from its alert: %(fields)s are set by the opening."
+msgstr ""
+"Un rappel s'ouvre depuis son alerte : %(fields)s sont fixés par l'ouverture."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_record.py:0
+msgid "A record of a recall never changes recall."
+msgstr "Un enregistrement d'un rappel ne change jamais de rappel."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_dossier.py:0
+msgid ""
+"A traceability dossier is assembled from its lot, never written by hand."
+msgstr ""
+"Un dossier de traçabilité est assemblé depuis son lot, jamais écrit à la "
+"main."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__message_needaction
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__message_needaction
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__message_needaction
+msgid "Action Needed"
+msgstr "Nécessite une action"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__activity_ids
+msgid "Activities"
+msgstr "Activités"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__activity_exception_decoration
+msgid "Activity Exception Decoration"
+msgstr "Indicateur d’exception d’activité"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__activity_plans_ids
+msgid "Activity Plans"
+msgstr "Plans d'activité"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__activity_state
+msgid "Activity State"
+msgstr "Statut de l'activité"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__activity_type_icon
+msgid "Activity Type Icon"
+msgstr "Icône de type d'activité"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destroy__allowed_partner_ids
+msgid "Allowed Partner"
+msgstr "Partenaires permis"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_cost__amount
+msgid "Amount"
+msgstr "Montant"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_alert.py:0
+msgid "An alert a recall was opened from cannot be deleted."
+msgstr "Une alerte dont un rappel a été ouvert ne peut pas être supprimée."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+msgid "An open recall is only ever closed; a closed recall stays closed."
+msgstr ""
+"Un rappel ouvert ne peut que se clôturer ; un rappel clôturé le reste."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+msgid ""
+"A closed recall does not change: its unrecovered quantities, costs and "
+"destructions are those of its closing."
+msgstr ""
+"Un rappel clôturé ne change plus : ses quantités non récupérées, ses coûts "
+"et ses destructions sont ceux de sa clôture."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_record.py:0
+msgid "An unrecovered quantity is above zero."
+msgstr "Une quantité non récupérée est supérieure à zéro."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_record.py:0
+msgid "An unrecovered quantity needs its justification."
+msgstr "Une quantité non récupérée demande sa justification."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_cost__cost_type__analysis
+msgid "Analyses"
+msgstr "Analyses"
+
+#. module: qs_lot_recall
+#: model_terms:ir.actions.act_window,help:qs_lot_recall.qs_lot_recall_dossier_action
+msgid ""
+"Assemble the dossier of a lot from the lot itself (Traceability Dossier)."
+msgstr ""
+"Assemblez le dossier d'un lot depuis le lot lui-même (Dossier de "
+"traçabilité)."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__message_attachment_count
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__message_attachment_count
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__message_attachment_count
+msgid "Attachment Count"
+msgstr "Nombre de pièces jointes"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destroy__attestation_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destruction__attestation_name
+msgid "Attestation File Name"
+msgstr "Nom du fichier de l'attestation"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__user_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__user_id
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_search
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_search
+msgid "Author"
+msgstr "Auteur"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_view_form
+msgid "Close the Recall"
+msgstr "Clôturer le rappel"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_view_form
+msgid "Close the recall? Its figures are recorded and it no longer changes."
+msgstr ""
+"Clôturer le rappel ? Ses chiffres sont enregistrés et il ne change plus."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall__state__closed
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_view_search
+msgid "Closed"
+msgstr "Clôturé"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__closed_by_id
+msgid "Closed By"
+msgstr "Clôturé par"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__date_closed
+msgid "Closed On"
+msgstr "Clôturé le"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__company_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destroy__company_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__company_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure__company_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__company_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__company_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_exposure_line__kind__consumed
+msgid "Consumed"
+msgstr "Consommé"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__upstream_line_ids
+msgid "Consumed Lots"
+msgstr "Lots consommés"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__cost_ids
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_view_form
+msgid "Costs"
+msgstr "Coûts"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__create_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__create_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__create_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__create_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification_ack__create_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure__create_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure_line__create_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__create_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_cost__create_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destroy__create_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destruction__create_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__create_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_unrecovered__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__create_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__create_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__create_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__create_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification_ack__create_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure__create_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure_line__create_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__create_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_cost__create_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destroy__create_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destruction__create_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__create_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_unrecovered__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__currency_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_cost__currency_id
+msgid "Currency"
+msgstr "Devise"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure_line__partner_id
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_dossier_line__direction__customer
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_form
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destroy__partner_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destruction__partner_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_unrecovered__partner_id
+msgid "Customer"
+msgstr "Client"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__customer_line_ids
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_line_view_search
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_form
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_document
+msgid "Customers"
+msgstr "Clients"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure_line__date
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_search
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_lines
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_cost__date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destruction__date
+msgid "Date"
+msgstr "Date"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_dossier__uom_id
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_dossier_line__uom_id
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_exposure_line__uom_id
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_destroy__uom_id
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_destruction__uom_id
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_line__uom_id
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_unrecovered__uom_id
+msgid "Default unit of measure used for all stock operations."
+msgstr ""
+"Unité de mesure par défaut utilisée pour toutes les opérations de stock."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_exposure_line__kind__delivered
+msgid "Delivered"
+msgstr "Livré"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_line__qty_distributed
+msgid "Delivered to customers net of their returns, at the opening."
+msgstr "Livré aux clients, net de leurs retours, à l'ouverture."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__qty_delivered
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_form
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_document
+msgid "Delivered, Net of Returns"
+msgstr "Livré, net des retours"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__partner_shipping_id
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_lines
+msgid "Delivery Address"
+msgstr "Adresse de livraison"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_cost__description
+msgid "Description"
+msgstr "Description"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__qty_destroyed
+msgid "Destroyed"
+msgstr "Détruit"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_line__qty_destroyed
+msgid "Destroyed at customers, with an attestation."
+msgstr "Détruit chez les clients, avec attestation."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__closed_qty_destroyed
+msgid "Destroyed at the Closing"
+msgstr "Détruit à la clôture"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_cost__cost_type__destruction
+msgid "Destruction"
+msgstr "Destruction"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destroy__attestation
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destruction__attestation
+msgid "Destruction Attestation"
+msgstr "Attestation de destruction"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__destruction_ids
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_view_form
+msgid "Destructions"
+msgstr "Destructions"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__direction
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_line_view_search
+msgid "Direction"
+msgstr "Sens"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification_ack__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_mail_message__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_res_company__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_res_config_settings__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure_line__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_stock_location__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_stock_lot__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_stock_picking__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_cost__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destroy__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destruction__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__display_name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_unrecovered__display_name
+msgid "Display Name"
+msgstr "Nom affiché"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__qty_distributed
+msgid "Distributed"
+msgstr "Distribué"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_line__qty_gap
+msgid "Distributed, less returned, destroyed and unrecovered: zero to close."
+msgstr ""
+"Distribué, moins retourné, détruit et non récupéré : zéro pour clôturer."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__dossier_id
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_line_view_list
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_form
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_exposure_view_form
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.stock_lot_view_list_transfer
+msgid "Dossier"
+msgstr "Dossier"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__dossier_id
+msgid "Dossier at the Opening"
+msgstr "Dossier à l'ouverture"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__dossier_date
+msgid "Dossier Date"
+msgstr "Date du dossier"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_line_view_form
+msgid "Dossier of the Lot"
+msgstr "Dossier du lot"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_stock_lot__qs_recall_dossier_count
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_form
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.stock_lot_view_form_recall
+msgid "Dossiers"
+msgstr "Dossiers"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_dossier_line__direction__downstream
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_line_view_search
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_form
+msgid "Downstream"
+msgstr "Aval"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_document
+msgid "Downstream: Produced Lots"
+msgstr "Aval : lots produits"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+msgid ""
+"Every lot of alert %(alert)s is already in a recall of this alert or in an "
+"open recall of its company."
+msgstr ""
+"Chaque lot de l'alerte %(alert)s est déjà dans un rappel de cette alerte ou "
+"dans un rappel ouvert de sa société."
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_qs_lot_recall_exposure_line
+msgid "Exposed Lot"
+msgstr "Lot exposé"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__message_follower_ids
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__message_follower_ids
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__message_follower_ids
+msgid "Followers"
+msgstr "Abonnés"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__message_partner_ids
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__message_partner_ids
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__message_partner_ids
+msgid "Followers (Partners)"
+msgstr "Abonnés (Partenaires)"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__has_message
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__has_message
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__has_message
+msgid "Has Message"
+msgstr "A un message"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__activity_exception_icon
+msgid "Icon"
+msgstr "Icône"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_alert__activity_exception_icon
+msgid "Icon to indicate an exception activity."
+msgstr "Icône pour indiquer une activité d'exception."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall__message_needaction
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_alert__message_needaction
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_notification__message_needaction
+msgid "If checked, new messages require your attention."
+msgstr "Si coché, de nouveaux messages demandent votre attention."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall__message_has_error
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall__message_has_sms_error
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_alert__message_has_error
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_alert__message_has_sms_error
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_notification__message_has_error
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_notification__message_has_sms_error
+msgid "If checked, some messages have a delivery error."
+msgstr "Si coché, certains messages ont une erreur de livraison."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__qty_in_stock
+msgid "In Stock at the Opening"
+msgstr "En stock à l'ouverture"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__qty_initial
+msgid "Initial Quantity"
+msgstr "Quantité initiale"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__message_is_follower
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__message_is_follower
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__message_is_follower
+msgid "Is Follower"
+msgstr "Est un abonné"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_unrecovered__justification
+msgid "Justification"
+msgstr "Justification"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+msgid ""
+"Left out, already in a recall of this alert or in an open recall: %(lots)s."
+msgstr ""
+"Laissés de côté, déjà dans un rappel de cette alerte ou dans un rappel "
+"ouvert : %(lots)s."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__qty_gap
+msgid "Left to Account For"
+msgstr "Reste à justifier"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_record.py:0
+msgid "Lot %(lot)s is not a lot of recall %(recall)s."
+msgstr "Le lot %(lot)s n'est pas un lot du rappel %(recall)s."
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_qs_lot_recall
+msgid "Lot Recall"
+msgstr "Rappel de lots"
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_qs_lot_recall_cost
+msgid "Lot Recall Cost"
+msgstr "Coût d'un rappel de lots"
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_qs_lot_recall_destruction
+msgid "Lot Recall Destruction"
+msgstr "Destruction d'un rappel de lots"
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_qs_lot_recall_line
+msgid "Lot Recall Line"
+msgstr "Ligne d'un rappel de lots"
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_qs_lot_recall_unrecovered
+msgid "Lot Recall Unrecovered Quantity"
+msgstr "Quantité non récupérée d'un rappel de lots"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__same_risk_lot_ids
+msgid "Lots at the Same Risk"
+msgstr "Lots au même risque"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall__same_risk_lot_ids
+msgid ""
+"Lots made from the recalled lots or from the materials they consumed, as the"
+" stock moves read by the user show them. To recall them, add them to the "
+"alert and open a recall from it again."
+msgstr ""
+"Lots fabriqués à partir des lots rappelés ou des matières qu'ils ont "
+"consommées, d'après les mouvements de stock que l'utilisateur lit. Pour les "
+"rappeler, les ajouter à l'alerte et ouvrir de nouveau un rappel depuis elle."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_alert__activity_type_icon
+msgid "Material Symbols icon e.g. checklist"
+msgstr "Icône Material Symbols, par exemple checklist"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__message_has_error
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__message_has_error
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__message_has_error
+msgid "Message Delivery error"
+msgstr "Erreur d'envoi du message"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__message_ids
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__message_ids
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__message_ids
+msgid "Messages"
+msgstr "Messages"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__my_activity_date_deadline
+msgid "My Activity Deadline"
+msgstr "Échéance de mon activité"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__activity_date_deadline
+msgid "Next Activity Deadline"
+msgstr "Date limite de l'activité à venir"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__activity_summary
+msgid "Next Activity Summary"
+msgstr "Résumé de l'activité suivante"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__activity_type_id
+msgid "Next Activity Type"
+msgstr "Type d'activités à venir"
+
+#. module: qs_lot_recall
+#: model_terms:ir.actions.act_window,help:qs_lot_recall.qs_lot_recall_action
+msgid "No recall yet"
+msgstr "Aucun rappel pour l'instant"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_line__qty_unrecovered
+msgid "Not recovered, with a justification."
+msgstr "Non récupéré, avec une justification."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__message_needaction_counter
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__message_needaction_counter
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__message_needaction_counter
+msgid "Number of Actions"
+msgstr "Nombre d'actions"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__message_has_error_counter
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__message_has_error_counter
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__message_has_error_counter
+msgid "Number of errors"
+msgstr "Nombre d'erreurs"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall__message_needaction_counter
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_alert__message_needaction_counter
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_notification__message_needaction_counter
+msgid "Number of messages requiring action"
+msgstr "Nombre de messages nécessitant une action"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall__message_has_error_counter
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_alert__message_has_error_counter
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_notification__message_has_error_counter
+msgid "Number of messages with delivery error"
+msgstr "Nombre de messages avec des erreurs d'envoi"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/wizard/qs_lot_recall_destroy.py:0
+msgid "Only %(gap)s of lot %(lot)s are left to account for."
+msgstr "Il ne reste que %(gap)s du lot %(lot)s à justifier."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+msgid "Only Recalls: Executive closes a recall."
+msgstr "Seul Rappels : direction clôture un rappel."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/wizard/qs_lot_recall_destroy.py:0
+msgid "Only Recalls: Manager records a destruction."
+msgstr "Seul Rappels : responsable enregistre une destruction."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall__state__open
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_view_search
+msgid "Open"
+msgstr "Ouvert"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_form
+msgid "Open a Recall"
+msgstr "Ouvrir un rappel"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_form
+msgid ""
+"Open a recall of the lots of this alert not recalled yet? They are blocked."
+msgstr ""
+"Ouvrir un rappel des lots de cette alerte qui ne sont pas encore rappelés ? "
+"Ils sont bloqués."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__user_id
+msgid "Opened By"
+msgstr "Ouvert par"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__date_open
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_view_search
+msgid "Opened On"
+msgstr "Ouvert le"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_cost__recall_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destroy__recall_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destruction__recall_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__recall_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_unrecovered__recall_id
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_view_form
+msgid "Recall"
+msgstr "Rappel"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+msgid ""
+"Recall %(recall)s cannot be closed: lot %(lot)s has %(distributed)s "
+"distributed for %(returned)s returned, %(destroyed)s destroyed and "
+"%(unrecovered)s unrecovered with a justification (gap: %(gap)s)."
+msgstr ""
+"Le rappel %(recall)s ne peut pas être clôturé : le lot %(lot)s a "
+"%(distributed)s distribués pour %(returned)s retournés, %(destroyed)s "
+"détruits et %(unrecovered)s non récupérés avec une justification (écart : "
+"%(gap)s)."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+msgid "Recall %(recall)s opened."
+msgstr "Rappel %(recall)s ouvert."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+msgid "Recall closed."
+msgstr "Rappel clôturé."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+msgid "Recall opened on %(lots)s; lots blocked by the opening: %(blocked)s."
+msgstr ""
+"Rappel ouvert sur %(lots)s ; lots bloqués par l'ouverture : %(blocked)s."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__lot_ids
+msgid "Recalled Lots"
+msgstr "Lots rappelés"
+
+#. module: qs_lot_recall
+#: model:ir.actions.act_window,name:qs_lot_recall.qs_lot_recall_action
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__recall_ids
+#: model:ir.ui.menu,name:qs_lot_recall.qs_lot_recall_menu
+msgid "Recalls"
+msgstr "Rappels"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_line__qty_returned
+msgid "Received back from customers into the warehouses after the opening."
+msgstr "Reçu en retour des clients dans les entrepôts après l'ouverture."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_line__dossier_date
+msgid "Returns are counted from this date: the dossier nets those before it."
+msgstr ""
+"Les retours sont comptés à partir de cette date : le dossier déduit ceux "
+"d'avant."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_line__qty_initial
+msgid "Received or produced, at the opening."
+msgstr "Reçu ou produit, à l'ouverture."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_destroy_view_form
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_view_form
+msgid "Record a Destruction"
+msgstr "Enregistrer une destruction"
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_qs_lot_recall_destroy
+msgid "Record a Destruction at a Customer"
+msgstr "Enregistrer une destruction chez un client"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destruction__user_id
+msgid "Recorded By"
+msgstr "Enregistré par"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__activity_user_id
+msgid "Responsible User"
+msgstr "Utilisateur responsable"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__qty_returned
+msgid "Returned"
+msgstr "Retourné"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__closed_qty_returned
+msgid "Returned at the Closing"
+msgstr "Retourné à la clôture"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__message_has_sms_error
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__message_has_sms_error
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__message_has_sms_error
+msgid "SMS Delivery error"
+msgstr "Erreur d'envoi SMS"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_view_form
+msgid "Same Risk"
+msgstr "Même risque"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destruction__move_id
+msgid "Scrap Move"
+msgstr "Mouvement de mise au rebut"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_alert__activity_state
+msgid ""
+"Status based on activities\n"
+"Overdue: Due date is already passed\n"
+"Today: Activity date is today\n"
+"Planned: Future activities."
+msgstr ""
+"Statut basé sur les activités\n"
+"En retard : l'échéance est déjà dépassée\n"
+"Aujourd'hui : la date d'activité est aujourd'hui\n"
+"Planifié : activités futures."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/stock_move.py:0
+msgid ""
+"Stock move %(move)s is done: it cannot be deleted, its traceability would be"
+" lost."
+msgstr ""
+"Le mouvement de stock %(move)s est fait : il ne peut pas être supprimé, sa "
+"traçabilité serait perdue."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_cost__cost_type__storage
+msgid "Storage"
+msgstr "Stockage"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/wizard/qs_lot_recall_destroy.py:0
+msgid ""
+"The customer location of %(customer)s or the scrap location of %(company)s "
+"is missing."
+msgstr ""
+"L'emplacement client de %(customer)s ou l'emplacement de rebut de "
+"%(company)s manque."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_line.py:0
+msgid ""
+"The lots of a recall and their figures are those of its opening and its "
+"closing."
+msgstr ""
+"Les lots d'un rappel et leurs chiffres sont ceux de son ouverture et de sa "
+"clôture."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_line.py:0
+msgid "The lots of a recall are those of its opening."
+msgstr "Les lots d'un rappel sont ceux de son ouverture."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+msgid ""
+"The lots, the alert, the state and the dates of a recall are set by its "
+"opening and its closing only."
+msgstr ""
+"Les lots, l'alerte, l'état et les dates d'un rappel ne sont fixés que par "
+"son ouverture et sa clôture."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/wizard/qs_lot_recall_exposure.py:0
+msgid "The results of a search are written by the search only."
+msgstr "Les résultats d'une recherche ne sont écrits que par la recherche."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure__lot_count
+msgid "Exposed Lot Count"
+msgstr "Nombre de lots exposés"
+
+#. module: qs_lot_recall
+#: model:ir.actions.act_window,name:qs_lot_recall.qs_lot_recall_exposure_action
+#: model:ir.model,name:qs_lot_recall.model_qs_lot_recall_exposure
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure__line_ids
+#: model:ir.ui.menu,name:qs_lot_recall.qs_lot_recall_exposure_menu
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_exposure_view_form
+msgid "Exposed Lots"
+msgstr "Lots exposés"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure_line__exposure_id
+msgid "Exposure"
+msgstr "Exposition"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure_line__kind
+msgid "Exposure Kind"
+msgstr "Nature de l'exposition"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure__date_from
+msgid "From"
+msgstr "Du"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure_line__hold_state
+msgid "Hold State"
+msgstr "État du lot"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification_ack__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_mail_message__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_res_company__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_res_config_settings__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure_line__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_stock_location__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_stock_lot__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_stock_picking__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_cost__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destroy__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destruction__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_unrecovered__id
+msgid "ID"
+msgstr "ID"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__qty_in_stock
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_document
+msgid "In Stock at the Dossier Date"
+msgstr "En stock à la date du dossier"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_exposure_line__kind__present
+msgid "In the Location"
+msgstr "Dans l'emplacement"
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_stock_location
+msgid "Inventory Location"
+msgstr "Emplacement d'inventaire"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_form
+msgid "Last Delivery"
+msgstr "Dernière livraison"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__write_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__write_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__write_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__write_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification_ack__write_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure__write_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure_line__write_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__write_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_cost__write_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destroy__write_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destruction__write_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__write_uid
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_unrecovered__write_uid
+msgid "Last Updated by"
+msgstr "Dernière mise à jour par"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__write_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__write_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__write_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__write_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification_ack__write_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure__write_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure_line__write_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__write_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_cost__write_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destroy__write_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destruction__write_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__write_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_unrecovered__write_date
+msgid "Last Updated on"
+msgstr "Dernière mise à jour le"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__line_count
+msgid "Line Count"
+msgstr "Nombre de lignes"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__line_ids
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_form
+msgid "Lines"
+msgstr "Lignes"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure__location_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure_line__location_id
+msgid "Location"
+msgstr "Emplacement"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__lot_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__lot_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure_line__lot_id
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_alert__source_type__lot
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_line_view_search
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_search
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_lines
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destroy__line_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destruction__lot_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__lot_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_unrecovered__lot_id
+msgid "Lot"
+msgstr "Lot"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/stock_lot.py:0
+msgid ""
+"Lot %(lot)s carries done stock moves: it cannot be deleted, its traceability"
+" would be lost."
+msgstr ""
+"Le lot %(lot)s porte des mouvements de stock faits : il ne peut pas être "
+"supprimé, sa traçabilité serait perdue."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__lot_properties
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__lot_properties
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_lines
+msgid "Lot Properties"
+msgstr "Propriétés du lot"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__lot_ref
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__lot_ref
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_lines
+msgid "Lot Reference"
+msgstr "Référence du lot"
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_qs_lot_recall_dossier
+msgid "Lot Traceability Dossier"
+msgstr "Dossier de traçabilité de lot"
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_qs_lot_recall_dossier_line
+msgid "Lot Traceability Dossier Line"
+msgstr "Ligne de dossier de traçabilité de lot"
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_stock_lot
+msgid "Lot/Serial"
+msgstr "Lot/numéro de série"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__lot_ids
+#: model:ir.model.fields,field_description:qs_lot_recall.field_stock_picking__qs_recall_lot_count
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.stock_picking_view_form_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__line_ids
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_view_form
+msgid "Lots"
+msgstr "Lots"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/stock_picking.py:0
+msgid "Lots of %(transfer)s"
+msgstr "Lots de %(transfer)s"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_exposure_line__kind__moved
+msgid "Moved to Another Location"
+msgstr "Déplacé vers un autre emplacement"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_search
+msgid "My Dossiers"
+msgstr "Mes dossiers"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/stock_lot.py:0
+msgid "No"
+msgstr "Non"
+
+#. module: qs_lot_recall
+#: model_terms:ir.actions.act_window,help:qs_lot_recall.qs_lot_recall_dossier_action
+msgid "No traceability dossier yet"
+msgstr "Aucun dossier de traçabilité pour l'instant"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__picking_type_id
+msgid "Operation Type"
+msgstr "Type d'opération"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__partner_id
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_line_view_search
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_lines
+msgid "Partner"
+msgstr "Partenaire"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_form
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_notification_view_form
+msgid "Print"
+msgstr "Imprimer"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__downstream_line_ids
+msgid "Produced Lots"
+msgstr "Lots produits"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_exposure_line__kind__produced
+msgid "Produced from an Exposed Lot"
+msgstr "Produit à partir d'un lot exposé"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__product_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__product_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure_line__product_id
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_lines
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__product_id
+msgid "Product"
+msgstr "Article"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_dossier__lot_properties
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_dossier_line__lot_properties
+msgid ""
+"Properties of the lot (origin, production date...), as displayed when the "
+"dossier was assembled."
+msgstr ""
+"Propriétés du lot (origine, date de production...), telles qu'affichées à "
+"l'assemblage du dossier."
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_exposure_view_form
+msgid "Put All on Hold"
+msgstr "Tout mettre en attente"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_exposure_view_form
+msgid "Put every exposed lot on hold, wherever it is?"
+msgstr "Mettre en attente chaque lot exposé, où qu'il soit ?"
+
+#. module: qs_lot_recall
+#: model:ir.module.module,shortdesc:base.module_qs_lot_recall
+msgid "QS Lot Recall"
+msgstr "QS Rappel de lots"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_form
+msgid "Quantities"
+msgstr "Quantités"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__quantity
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure_line__quantity
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_lines
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destroy__quantity
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destruction__quantity
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_unrecovered__quantity
+msgid "Quantity"
+msgstr "Quantité"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_form
+msgid "Quantity Produced"
+msgstr "Quantité produite"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_stock_lot__qs_recall_picking_qty
+msgid "Quantity in the Transfer"
+msgstr "Quantité dans le transfert"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_dossier__qty_delivered
+msgid ""
+"Quantity of the lot delivered to customers less their returns: the sum of "
+"its customer lines."
+msgstr ""
+"Quantité du lot livrée aux clients moins leurs retours : la somme de ses "
+"lignes clients."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_dossier__qty_in_stock
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_line__qty_in_stock
+msgid ""
+"Quantity of the lot in the warehouses of the company at the date of the "
+"dossier."
+msgstr ""
+"Quantité du lot dans les entrepôts de la société à la date du dossier."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_dossier__qty_received
+msgid ""
+"Quantity of the lot received from suppliers or produced, up to the date of "
+"the dossier."
+msgstr ""
+"Quantité du lot reçue des fournisseurs ou produite, jusqu'à la date du "
+"dossier."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure__reason
+msgid "Reason for the Hold"
+msgstr "Motif de la mise en attente"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_form
+msgid "Receipt"
+msgstr "Réception"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__qty_received
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_document
+msgid "Received or Produced"
+msgstr "Reçu ou produit"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_dossier__lot_ref
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_dossier_line__lot_ref
+msgid ""
+"Reference of the lot (the supplier's lot), as it was when the dossier was "
+"assembled."
+msgstr ""
+"Référence du lot (le lot du fournisseur), telle qu'elle était à l'assemblage"
+" du dossier."
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_exposure_view_form
+msgid "Search"
+msgstr "Rechercher"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_form
+msgid "Supplier"
+msgstr "Fournisseur"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_dossier_line__partner_id
+msgid "Supplier of a receipt or of a consumed lot; customer of a delivery."
+msgstr ""
+"Fournisseur d'une réception ou d'un lot consommé ; client d'une livraison."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_dossier_line__direction__lot
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_line_view_search
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_form
+msgid "The Lot"
+msgstr "Le lot"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_dossier_line__direction
+msgid ""
+"The Lot: a transfer of the lot itself. Upstream: a lot consumed to produce "
+"it, or a receipt of that lot from a supplier. Downstream: a lot produced from "
+"it. Customer: a customer of the lot or of a lot produced from it."
+msgstr ""
+"Le lot : un transfert du lot lui-même. Amont : un lot consommé pour le "
+"produire, ou une réception de ce lot d'un fournisseur. Aval : un lot produit "
+"à partir de lui. Client : un client du lot ou d'un lot produit à partir de "
+"lui."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_dossier_line__quantity
+msgid ""
+"The Lot: quantity of the transfer. Upstream: quantity consumed (line without "
+"transfer) or received (line of a receipt). Downstream: quantity produced. "
+"Customer: quantity delivered, net of returns."
+msgstr ""
+"Le lot : quantité du transfert. Amont : quantité consommée (ligne sans "
+"transfert) ou reçue (ligne d'une réception). Aval : quantité produite. "
+"Client : quantité livrée, nette des retours."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/stock_location.py:0
+msgid "The exposure period needs a start before its end."
+msgstr "La période d'exposition doit commencer avant sa fin."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure__date_to
+msgid "To"
+msgstr "Au"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_view_form
+msgid "Total"
+msgstr "Total"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__cost_total
+msgid "Total Costs"
+msgstr "Coût total"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_dossier.py:0
+#: model:ir.actions.report,name:qs_lot_recall.action_report_lot_recall_dossier
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_form
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_document
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.stock_lot_view_form_recall
+msgid "Traceability Dossier"
+msgstr "Dossier de traçabilité"
+
+#. module: qs_lot_recall
+#: model:ir.actions.act_window,name:qs_lot_recall.qs_lot_recall_dossier_line_action
+msgid "Traceability Dossier Lines"
+msgstr "Lignes de dossiers de traçabilité"
+
+#. module: qs_lot_recall
+#: model:ir.actions.act_window,name:qs_lot_recall.qs_lot_recall_dossier_action
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__dossier_ids
+#: model:ir.ui.menu,name:qs_lot_recall.qs_lot_recall_dossier_menu
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_form
+msgid "Traceability Dossiers"
+msgstr "Dossiers de traçabilité"
+
+#. module: qs_lot_recall
+#: model:ir.module.module,summary:base.module_qs_lot_recall
+msgid ""
+"Traceability dossier of a lot assembled on the server (materials, suppliers,"
+" produced lots, customers net of returns), lots of a transfer, exposed lots "
+"of a location put on hold at once, lots with done moves kept, alert on a "
+"risk and its notification with proof and deputies, recall with returns, "
+"destructions, unrecovered quantities, costs and closing."
+msgstr ""
+"Dossier de traçabilité d'un lot assemblé sur le serveur (matières, "
+"fournisseurs, lots produits, clients nets des retours), lots d'un transfert,"
+" lots exposés d'un emplacement mis en attente d'un coup, lots portant des "
+"mouvements faits conservés, alerte sur un risque et sa notification avec "
+"preuve et suppléants, rappel avec retours, destructions, quantités non "
+"récupérées, coûts et clôture."
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_stock_picking
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__picking_id
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_lines
+msgid "Transfer"
+msgstr "Transfert"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__lot_line_ids
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_document
+msgid "Transfers of the Lot"
+msgstr "Transferts du lot"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_cost__cost_type__transport
+msgid "Transport"
+msgstr "Transport"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_cost__cost_type
+msgid "Type"
+msgstr "Type"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_alert__activity_exception_decoration
+msgid "Type of the exception activity on record."
+msgstr "Type d'activité d'exception enregistrée."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier__uom_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_dossier_line__uom_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_exposure_line__uom_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destroy__uom_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_destruction__uom_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__uom_id
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_unrecovered__uom_id
+msgid "Unit"
+msgstr "Unité"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__qty_unrecovered
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_view_form
+msgid "Unrecovered"
+msgstr "Non récupéré"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__unrecovered_ids
+msgid "Unrecovered Quantities"
+msgstr "Quantités non récupérées"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__closed_qty_unrecovered
+msgid "Unrecovered at the Closing"
+msgstr "Non récupéré à la clôture"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_dossier_line__direction__upstream
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_line_view_search
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_dossier_view_form
+msgid "Upstream"
+msgstr "Amont"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_dossier_document
+msgid "Upstream: Consumed Lots"
+msgstr "Amont : lots consommés"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_exposure__reason
+msgid "Written in the hold decision of each exposed lot."
+msgstr "Écrit dans la décision de mise en attente de chaque lot exposé."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/stock_lot.py:0
+msgid "Yes"
+msgstr "Oui"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_exposure_view_form
+msgid "e.g. Cold room temperature out of range"
+msgstr "ex. Température de la chambre froide hors limites"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid " (supplier's lot %(ref)s)"
+msgstr " (lot du fournisseur %(ref)s)"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/res_company.py:0
+msgid ""
+"%(user)s cannot be a notification deputy of %(company)s: a deputy belongs to"
+" the group Recalls: Notification and to the company."
+msgstr ""
+"%(user)s ne peut pas être suppléant de notification de %(company)s : un "
+"suppléant appartient au groupe « Rappels : notification » et à la société."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "%(product)s, lot %(lot)s"
+msgstr "%(product)s, lot %(lot)s"
+
+#. module: qs_lot_recall
+#: model:ir.actions.report,print_report_name:qs_lot_recall.action_report_lot_recall_notification
+msgid "'Notification - %s' % object.alert_id.name"
+msgstr "'Notification - %s' % object.alert_id.name"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_notification_document
+msgid "1. Identification of the Product or Lot"
+msgstr "1. Identification du produit ou du lot"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_notification_document
+msgid "2. Description of the Risk"
+msgstr "2. Description du risque"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_notification_document
+msgid "3. Traceability Information"
+msgstr "3. Informations de traçabilité"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_notification_document
+msgid "4. Measures Taken or Planned"
+msgstr "4. Mesures prises ou prévues"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_notification_document
+msgid "<strong>Acknowledged On:</strong>"
+msgstr "<strong>Accusé de réception le :</strong>"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_notification_document
+msgid "<strong>Channel:</strong>"
+msgstr "<strong>Moyen :</strong>"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_notification_document
+msgid "<strong>Known Since:</strong>"
+msgstr "<strong>Connu depuis :</strong>"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_notification_document
+msgid "<strong>Recipients:</strong>"
+msgstr "<strong>Destinataires :</strong>"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_notification_document
+msgid "<strong>Sent By:</strong>"
+msgstr "<strong>Envoyée par :</strong>"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_notification_document
+msgid "<strong>Sent On:</strong>"
+msgstr "<strong>Envoyée le :</strong>"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_notification_document
+msgid "<strong>Emailed To:</strong>"
+msgstr "<strong>Envoyée par courriel à :</strong>"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid ""
+"A notification is created as a draft, without sending nor acknowledgement."
+msgstr ""
+"Une notification est créée en brouillon, sans envoi ni accusé de réception."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_alert.py:0
+msgid "A notified alert stays notified, from its first sending."
+msgstr "Une alerte notifiée le reste, depuis son premier envoi."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_alert.py:0
+msgid ""
+"An alert is created without dossiers, deputy activity nor notification."
+msgstr ""
+"Une alerte est créée sans dossiers, sans activité des suppléants ni "
+"notification."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_alert.py:0
+msgid "An alert is marked notified by the sending of a notification only."
+msgstr "Une alerte n'est marquée notifiée que par l'envoi d'une notification."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__properties_text
+msgid "Complementary Fields as Sent"
+msgstr "Champs complémentaires tels qu'envoyés"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_notification__properties_snapshot
+msgid "Definition and values of the complementary fields, taken at the sending."
+msgstr "Définition et valeurs des champs complémentaires, prises à l'envoi."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__dossier_ids
+msgid "Dossiers Sent"
+msgstr "Dossiers envoyés"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__mailed_emails
+msgid "Email Addresses"
+msgstr "Adresses courriel"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__mailed_partner_ids
+msgid "Mailed To"
+msgstr "Envoyée par courriel à"
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_mail_message
+msgid "Message"
+msgstr "Message"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__properties_snapshot
+msgid "Properties Snapshot"
+msgstr "Instantané des champs complémentaires"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_notification__mailed_emails
+msgid "The addresses the emails were sent to, as they were at the sending."
+msgstr "Les adresses auxquelles les courriels sont partis, telles qu'à l'envoi."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_notification__mailed_partner_ids
+msgid "The recipients an email was sent to, one each."
+msgstr "Les destinataires à qui un courriel est parti, un chacun."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_notification__dossier_ids
+msgid ""
+"The traceability dossiers assembled at the sending, one per lot of the "
+"alert."
+msgstr ""
+"Les dossiers de traçabilité assemblés à l'envoi, un par lot de l'alerte."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_alert.py:0
+msgid "A notified alert cannot be deleted."
+msgstr "Une alerte notifiée ne peut pas être supprimée."
+
+#. module: qs_lot_recall
+#: model_terms:ir.actions.act_window,help:qs_lot_recall.qs_lot_recall_notification_action
+msgid "A notification is prepared from an alert (Notify)."
+msgstr "Une notification se prépare depuis une alerte (Notifier)."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_alert__notified
+msgid "A notification of the alert was sent."
+msgstr "Une notification de l'alerte a été envoyée."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "A notification is acknowledged after its sending and not in the future."
+msgstr ""
+"L'accusé de réception d'une notification est daté après son envoi et pas "
+"dans le futur."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "A notification needs at least one recipient."
+msgstr "Une notification a besoin d'au moins un destinataire."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_alert.py:0
+msgid "A risk cannot become known in the future."
+msgstr "Un risque ne peut pas être connu dans le futur."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "A sent notification is evidence: it cannot be deleted."
+msgstr "Une notification envoyée est une preuve : elle ne peut pas être supprimée."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "A sent notification is evidence: it cannot be modified."
+msgstr "Une notification envoyée est une preuve : elle ne peut pas être modifiée."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__ack_filename
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification_ack__ack_filename
+msgid "Ack Filename"
+msgstr "Nom du fichier de l'accusé"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__ack_date
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification_ack__ack_date
+msgid "Acknowledged On"
+msgstr "Accusé de réception le"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__ack_file
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification_ack__ack_file
+msgid "Acknowledgement"
+msgstr "Accusé de réception"
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_qs_lot_recall_notification_ack
+msgid "Acknowledgement of a Lot Recall Notification"
+msgstr "Accusé de réception d'une notification de rappel de lot"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_notification_ack_view_form
+msgid "Acknowledgement of Receipt"
+msgstr "Accusé de réception"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_form
+msgid "Affected"
+msgstr "Touchés"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__customer_ids
+msgid "Affected Customers"
+msgstr "Clients touchés"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__affected_lot_ids
+msgid "Affected Lots"
+msgstr "Lots touchés"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__supplier_ids
+msgid "Affected Suppliers"
+msgstr "Fournisseurs touchés"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/stock_lot.py:0
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__alert_id
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_form
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__alert_id
+msgid "Alert"
+msgstr "Alerte"
+
+#. module: qs_lot_recall
+#: model:ir.actions.act_window,name:qs_lot_recall.qs_lot_recall_alert_action
+#: model:ir.ui.menu,name:qs_lot_recall.qs_lot_recall_alert_menu
+msgid "Alerts"
+msgstr "Alertes"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_alert.py:0
+msgid "An alert cannot come from a %(model)s."
+msgstr "Une alerte ne peut pas venir de ce type de pièce : %(model)s."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_alert.py:0
+msgid "An alert concerns at least one lot."
+msgstr "Une alerte porte sur au moins un lot."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_alert.py:0
+msgid "An alert from a document names that document."
+msgstr "Une alerte née d'une pièce nomme cette pièce."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_alert.py:0
+msgid "An alert from external information says where it came from."
+msgstr "Une alerte née d'une information extérieure dit d'où elle vient."
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_form
+msgid "Assemble Dossiers"
+msgstr "Assembler les dossiers"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_notification_ack_view_form
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_destroy_view_form
+msgid "Cancel"
+msgstr "Annuler"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__channel
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_notification_view_search
+msgid "Channel"
+msgstr "Moyen"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_notification__risk_description
+msgid "Complete description of the risk."
+msgstr "Description complète du risque."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_res_company__qs_recall_notification_properties_definition
+msgid "Complementary fields of the notifications of a risk of the company."
+msgstr "Champs complémentaires des notifications d'un risque de la société."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__properties
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_notification_document
+msgid "Complementary Fields"
+msgstr "Champs complémentaires"
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_res_company
+msgid "Companies"
+msgstr "Sociétés"
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_res_config_settings
+msgid "Config Settings"
+msgstr "Paramètres de configuration"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "Customer %(customer)s (%(address)s): lot %(lot)s, %(quantity)s."
+msgstr "Client %(customer)s (%(address)s) : lot %(lot)s, %(quantity)s."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__deputies_alerted
+msgid "Deputies Alerted"
+msgstr "Suppléants alertés"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_res_company__qs_recall_notification_partner_ids
+#: model:ir.model.fields,field_description:qs_lot_recall.field_res_config_settings__qs_recall_notification_partner_ids
+msgid "Default Notification Recipients"
+msgstr "Destinataires par défaut des notifications"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.res_config_settings_view_form_lot_recall
+msgid ""
+"Default recipients of a notification, internal delay and deputies alerted "
+"when an alert is not notified in time"
+msgstr ""
+"Destinataires par défaut d'une notification, délai interne et suppléants "
+"alertés quand une alerte n'est pas notifiée à temps"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__risk_description
+msgid "Description of the Risk"
+msgstr "Description du risque"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_form
+msgid "Description of the risk..."
+msgstr "Description du risque..."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_alert__source_type__document
+msgid "Document"
+msgstr "Pièce"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_notification__state__draft
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_notification_view_search
+msgid "Draft"
+msgstr "Brouillon"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_notification__channel__email
+msgid "Email"
+msgstr "Courriel"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_notification__product_identification
+msgid "Exact identification of the product or of the lot."
+msgstr "Identification exacte du produit ou du lot."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__source_info
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_alert__source_type__external
+msgid "External Information"
+msgstr "Information extérieure"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__date_notified
+msgid "First Notified On"
+msgstr "Notifiée la première fois le"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_notification__channel__hand_delivery
+msgid "Hand Delivery"
+msgstr "Remise en main propre"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_res_company__qs_recall_deputy_delay
+#: model:ir.model.fields,help:qs_lot_recall.field_res_config_settings__qs_recall_deputy_delay
+msgid ""
+"Hours after the time a risk became known after which the deputies get an "
+"activity on an alert not notified yet; 0 for none. It never replaces the "
+"duty to notify at once."
+msgstr ""
+"Heures après le moment où un risque a été connu au-delà desquelles les "
+"suppléants reçoivent une activité sur une alerte pas encore notifiée ; 0 "
+"pour aucun. Il ne remplace jamais l'obligation de notifier aussitôt."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__identification_prefill
+msgid "Identification Prefill"
+msgstr "Identification préparée"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__product_identification
+msgid "Identification of the Product or Lot"
+msgstr "Identification du produit ou du lot"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_res_company__qs_recall_deputy_delay
+#: model:ir.model.fields,field_description:qs_lot_recall.field_res_config_settings__qs_recall_deputy_delay
+msgid "Internal Notification Delay (Hours)"
+msgstr "Délai interne de notification (heures)"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__date_known
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__date_known
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_search
+msgid "Known Since"
+msgstr "Connu depuis"
+
+#. module: qs_lot_recall
+#: model:ir.actions.server,name:qs_lot_recall.ir_cron_lot_recall_alert_deputies_ir_actions_server
+msgid "Lot recall: alert the deputies of the alerts not notified in time"
+msgstr "Rappel de lots : alerter les suppléants des alertes non notifiées à temps"
+
+#. module: qs_lot_recall
+#: model:res.groups.privilege,name:qs_lot_recall.res_groups_privilege_lot_recall
+msgid "Lot recall"
+msgstr "Rappel de lots"
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_qs_lot_recall_alert
+msgid "Lot Recall Alert"
+msgstr "Alerte de rappel de lot"
+
+#. module: qs_lot_recall
+#: model:ir.model,name:qs_lot_recall.model_qs_lot_recall_notification
+msgid "Lot Recall Notification"
+msgstr "Notification de rappel de lot"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid ""
+"Lot %(lot)s (dossier of %(date)s): received or produced %(received)s, "
+"delivered net of returns %(delivered)s, in stock %(stock)s."
+msgstr ""
+"Lot %(lot)s (dossier du %(date)s) : reçu ou produit %(received)s, livré net "
+"des retours %(delivered)s, en stock %(stock)s."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "Lots consumed: %(lots)s."
+msgstr "Lots consommés : %(lots)s."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "Lots produced: %(lots)s."
+msgstr "Lots produits : %(lots)s."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_notification__measures
+msgid "Measures taken or planned to prevent the risk."
+msgstr "Mesures prises ou prévues pour prévenir le risque."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__measures
+msgid "Measures Taken or Planned"
+msgstr "Mesures prises ou prévues"
+
+#. module: qs_lot_recall
+#: model_terms:ir.actions.act_window,help:qs_lot_recall.qs_lot_recall_alert_action
+msgid "No alert yet"
+msgstr "Aucune alerte pour l'instant"
+
+#. module: qs_lot_recall
+#: model_terms:ir.actions.act_window,help:qs_lot_recall.qs_lot_recall_notification_action
+msgid "No notification yet"
+msgstr "Aucune notification pour l'instant"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_notification_view_search
+msgid "Not Acknowledged"
+msgstr "Sans accusé de réception"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_search
+msgid "Not Notified"
+msgstr "Non notifiées"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__notified
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_form
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_search
+msgid "Notified"
+msgstr "Notifiée"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_res_company__qs_recall_deputy_ids
+#: model:ir.model.fields,help:qs_lot_recall.field_res_config_settings__qs_recall_deputy_ids
+msgid ""
+"Users of the group Recalls: Notification alerted when the internal delay is "
+"over."
+msgstr ""
+"Utilisateurs du groupe « Rappels : notification » alertés quand le délai "
+"interne est dépassé."
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_form
+msgid "Notify"
+msgstr "Notifier"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_alert.py:0
+msgid "Notify the risk of alert %(alert)s"
+msgstr "Notifier le risque de l'alerte %(alert)s"
+
+#. module: qs_lot_recall
+#: model:res.groups,comment:qs_lot_recall.group_lot_recall_notification
+msgid ""
+"Notifies a risk from an alert, before or without a recall (deputy of the "
+"quality manager)."
+msgstr ""
+"Notifie un risque depuis une alerte, avant ou sans rappel (suppléant du "
+"responsable qualité)."
+
+#. module: qs_lot_recall
+#: model:res.groups,comment:qs_lot_recall.group_lot_recall_manager
+msgid "Notifies a risk, and opens and conducts a recall (quality manager)."
+msgstr "Notifie un risque, ouvre et conduit un rappel (responsable qualité)."
+
+#. module: qs_lot_recall
+#: model:res.groups,comment:qs_lot_recall.group_lot_recall_direction
+msgid "Notifies a risk, reads the recalls and closes them (management)."
+msgstr "Notifie un risque, lit les rappels et les clôt (direction)."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification_ack__notification_id
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_notification_view_form
+msgid "Notification"
+msgstr "Notification"
+
+#. module: qs_lot_recall
+#: model:ir.actions.report,name:qs_lot_recall.action_report_lot_recall_notification
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_notification_document
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.res_config_settings_view_form_lot_recall
+msgid "Notification of a Risk"
+msgstr "Notification d'un risque"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "Notification of a risk: %(alert)s"
+msgstr "Notification d'un risque : %(alert)s"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid ""
+"Notification of the risk of alert %(alert)s sent by %(channel)s to "
+"%(partners)s."
+msgstr ""
+"Notification du risque de l'alerte %(alert)s envoyée par %(channel)s à "
+"%(partners)s."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_res_company__qs_recall_deputy_ids
+#: model:ir.model.fields,field_description:qs_lot_recall.field_res_config_settings__qs_recall_deputy_ids
+msgid "Notification Deputies"
+msgstr "Suppléants de notification"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_res_company__qs_recall_notification_properties_definition
+msgid "Notification Properties"
+msgstr "Propriétés des notifications"
+
+#. module: qs_lot_recall
+#: model:ir.actions.act_window,name:qs_lot_recall.qs_lot_recall_notification_action
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__notification_ids
+#: model:ir.ui.menu,name:qs_lot_recall.qs_lot_recall_notification_menu
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_form
+msgid "Notifications"
+msgstr "Notifications"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_notification_view_form
+msgid "Once sent, the notification can no longer change. Send it now?"
+msgstr ""
+"Une fois envoyée, la notification ne peut plus changer. L'envoyer "
+"maintenant ?"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "Only a sent notification is acknowledged."
+msgstr "Seule une notification envoyée reçoit un accusé de réception."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid ""
+"Only the notification deputies, the manager and the executive notify a "
+"risk."
+msgstr ""
+"Seuls les suppléants de notification, le responsable et la direction "
+"notifient un risque."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_notification__channel__other
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_cost__cost_type__other
+msgid "Other"
+msgstr "Autre"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_notification__channel__portal
+msgid "Portal"
+msgstr "Portail"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_notification_view_form
+msgid "Proof"
+msgstr "Preuve"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.stock_lot_view_form_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.stock_lot_view_form_hold_quality_recall
+msgid "Raise Alert"
+msgstr "Lancer une alerte"
+
+#. module: qs_lot_recall
+#: model:res.groups,name:qs_lot_recall.group_lot_recall_direction
+msgid "Recalls: Executive"
+msgstr "Rappels : direction"
+
+#. module: qs_lot_recall
+#: model:res.groups,name:qs_lot_recall.group_lot_recall_manager
+msgid "Recalls: Manager"
+msgstr "Rappels : responsable"
+
+#. module: qs_lot_recall
+#: model:res.groups,name:qs_lot_recall.group_lot_recall_notification
+msgid "Recalls: Notification"
+msgstr "Rappels : notification"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__partner_ids
+msgid "Recipients"
+msgstr "Destinataires"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_res_company__qs_recall_notification_partner_ids
+#: model:ir.model.fields,help:qs_lot_recall.field_res_config_settings__qs_recall_notification_partner_ids
+msgid ""
+"Recipients a new notification of a risk starts with (authorities, "
+"customers...)."
+msgstr ""
+"Destinataires dont part une nouvelle notification d'un risque (autorités, "
+"clients...)."
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_notification_ack_view_form
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_destroy_view_form
+msgid "Record"
+msgstr "Enregistrer"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_notification_view_form
+msgid "Record Acknowledgement"
+msgstr "Enregistrer l'accusé de réception"
+
+#. module: qs_lot_recall
+#: model_terms:ir.actions.act_window,help:qs_lot_recall.qs_lot_recall_alert_action
+msgid ""
+"Record the time a risk on lots became known, then notify it, before or "
+"without any recall."
+msgstr ""
+"Enregistrez le moment où un risque sur des lots a été connu, puis "
+"notifiez-le, avant ou sans rappel."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__name
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__name
+msgid "Reference"
+msgstr "Référence"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_notification__channel__registered_mail
+msgid "Registered Letter"
+msgstr "Lettre recommandée"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__risk_description
+msgid "Risk Description"
+msgstr "Description du risque"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_notification_view_form
+msgid "Send"
+msgstr "Envoyer"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields.selection,name:qs_lot_recall.selection__qs_lot_recall_notification__state__sent
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_notification_view_search
+msgid "Sent"
+msgstr "Envoyée"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__sender_id
+msgid "Sent By"
+msgstr "Envoyée par"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__date_sent
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_notification_view_search
+msgid "Sent On"
+msgstr "Envoyée le"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__source_type
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_alert_view_search
+msgid "Source"
+msgstr "Source"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_alert__source_ref
+msgid "Source Document"
+msgstr "Pièce d'origine"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__state
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall__state
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_line__state
+msgid "State"
+msgstr "État"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_notification_view_search
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_view_search
+msgid "Status"
+msgstr "État"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "Suppliers: %(partners)s."
+msgstr "Fournisseurs : %(partners)s."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "The acknowledgement of a notification never changes."
+msgstr "L'accusé de réception d'une notification ne change jamais."
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.qs_lot_recall_notification_ack_view_form
+msgid "The acknowledgement can no longer change once recorded. Record it?"
+msgstr ""
+"L'accusé de réception ne peut plus changer une fois enregistré. "
+"L'enregistrer ?"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "The alert of a notification never changes."
+msgstr "L'alerte d'une notification ne change jamais."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_alert.py:0
+msgid "The company of an alert never changes."
+msgstr "La société d'une alerte ne change jamais."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_alert__deputies_alerted
+msgid "The deputies got their activity, the internal delay being over."
+msgstr "Les suppléants ont reçu leur activité, le délai interne étant dépassé."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_alert__source_ref
+msgid "The document of another module the alert comes from."
+msgstr "La pièce d'un autre module dont vient l'alerte."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_notification__traceability_info
+msgid ""
+"The information to trace the product: lots, suppliers, customers, "
+"quantities."
+msgstr ""
+"Les informations qui permettent de tracer le produit : lots, fournisseurs, "
+"clients, quantités."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/res_company.py:0
+msgid "The internal notification delay cannot be negative."
+msgstr "Le délai interne de notification ne peut pas être négatif."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/mail_message.py:0
+msgid "The messages of a sent notification cannot be modified."
+msgstr "Les messages d'une notification envoyée ne peuvent pas être modifiés."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "The notification cannot be sent without: %(rubrics)s."
+msgstr "La notification ne peut pas partir sans : %(rubrics)s."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_alert.py:0
+msgid ""
+"The reference, author, dossiers and deputy activity of an alert are set by "
+"the server only."
+msgstr ""
+"La référence, l'auteur, les dossiers et l'activité des suppléants d'une "
+"alerte ne sont posés que par le serveur."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_alert.py:0
+msgid ""
+"The source document belongs to %(company)s, not to the company of the "
+"alert."
+msgstr ""
+"La pièce d'origine appartient à %(company)s, pas à la société de l'alerte."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid ""
+"The state, the times, the sender and the acknowledgement of a notification "
+"are set by its sending and its acknowledgement only."
+msgstr ""
+"L'état, les heures, l'expéditeur et l'accusé de réception d'une "
+"notification ne sont posés que par son envoi et son accusé de réception."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_alert.py:0
+msgid "The time the risk became known cannot change once the alert is notified."
+msgstr ""
+"Le moment où le risque a été connu ne change plus une fois l'alerte "
+"notifiée."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_alert.py:0
+msgid ""
+"The internal delay of %(hours)s hours is over and the alert is not notified "
+"yet."
+msgstr ""
+"Le délai interne de %(hours)s heures est dépassé et l'alerte n'est pas "
+"encore notifiée."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "These recipients have no email address: %(partners)s."
+msgstr "Ces destinataires n'ont pas d'adresse courriel : %(partners)s."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "This notification is already sent."
+msgstr "Cette notification est déjà envoyée."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_notification__date_sent
+msgid "Time of the server at the sending; never entered."
+msgstr "Heure du serveur à l'envoi ; jamais saisie."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__traceability_info
+msgid "Traceability Information"
+msgstr "Informations de traçabilité"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_alert__date_known
+msgid ""
+"When the risk became known; never in the future. It cannot change once the "
+"alert is notified."
+msgstr ""
+"Moment où le risque a été connu ; jamais dans le futur. Il ne change plus "
+"une fois l'alerte notifiée."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_notification__date_known
+msgid "When the risk became known, from the alert, frozen at the sending."
+msgstr "Moment où le risque a été connu, repris de l'alerte, figé à l'envoi."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_alert__source_info
+msgid ""
+"Where the information came from (an authority, a supplier, the press...)."
+msgstr ""
+"D'où vient l'information (une autorité, un fournisseur, la presse...)."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__dispatch_file
+msgid "Proof of Dispatch"
+msgstr "Preuve d'expédition"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,help:qs_lot_recall.field_qs_lot_recall_notification__dispatch_file
+msgid ""
+"The proof that the notification left by a channel other than email: the "
+"registered letter receipt, the hand delivery slip, the portal filing "
+"receipt..."
+msgstr ""
+"La preuve que la notification est partie par un autre moyen que le courriel "
+": le récépissé de la lettre recommandée, le bordereau de remise en main "
+"propre, l'accusé de dépôt sur le portail..."
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__dispatch_filename
+msgid "Dispatch Filename"
+msgstr "Nom du fichier de la preuve d'expédition"
+
+#. module: qs_lot_recall
+#: model:ir.model.fields,field_description:qs_lot_recall.field_qs_lot_recall_notification__traceability_prefill
+msgid "Traceability Prefill"
+msgstr "Traçabilité préparée"
+
+#. module: qs_lot_recall
+#: model_terms:ir.ui.view,arch_db:qs_lot_recall.report_lot_recall_notification_document
+msgid "<strong>Proof of Dispatch:</strong>"
+msgstr "<strong>Preuve d'expédition :</strong>"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid ""
+"A notification sent by another channel than email needs its proof of "
+"dispatch (registered letter receipt, hand delivery slip...)."
+msgstr ""
+"Une notification envoyée par un autre moyen que le courriel a besoin de sa "
+"preuve d'expédition (récépissé de la lettre recommandée, bordereau de remise "
+"en main propre...)."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid ""
+"The notification was not sent: no email could leave (%(failures)s). Nothing "
+"is recorded; send it again once the mail server delivers."
+msgstr ""
+"La notification n'est pas envoyée : aucun courriel n'a pu partir "
+"(%(failures)s). Rien n'est enregistré ; envoyez-la de nouveau quand le "
+"serveur de courriel délivre."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid ""
+"The email could not leave for %(failures)s. A new draft notification was "
+"prepared for them."
+msgstr ""
+"Le courriel n'a pas pu partir pour %(failures)s. Une nouvelle notification "
+"en brouillon a été préparée pour eux."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "Send again the notification of alert %(alert)s"
+msgstr "Renvoyer la notification de l'alerte %(alert)s"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "Not delivered to %(partners)s; the new draft is %(draft)s."
+msgstr "Non remise à %(partners)s ; le nouveau brouillon est %(draft)s."
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall.py:0
+msgid "none"
+msgstr "aucun"
+
+#. module: qs_lot_recall
+#. odoo-python
+#: code:addons/qs_lot_recall/models/qs_lot_recall_notification.py:0
+msgid "proof-of-dispatch"
+msgstr "preuve-d-expedition"

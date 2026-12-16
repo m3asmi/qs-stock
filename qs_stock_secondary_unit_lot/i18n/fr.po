@@ -1,0 +1,113 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* qs_stock_secondary_unit_lot
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0\n"
+"Report-Msgid-Bugs-To: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: qs_stock_secondary_unit_lot
+#: model:ir.model.fields,field_description:qs_stock_secondary_unit_lot.field_qs_stock_secondary_quantity__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: qs_stock_secondary_unit_lot
+#: model:ir.model.fields,field_description:qs_stock_secondary_unit_lot.field_qs_stock_secondary_quantity__display_name
+#: model:ir.model.fields,field_description:qs_stock_secondary_unit_lot.field_stock_move__display_name
+msgid "Display Name"
+msgstr "Nom affiché"
+
+#. module: qs_stock_secondary_unit_lot
+#: model:ir.model.fields,field_description:qs_stock_secondary_unit_lot.field_qs_stock_secondary_quantity__id
+#: model:ir.model.fields,field_description:qs_stock_secondary_unit_lot.field_stock_move__id
+msgid "ID"
+msgstr "ID"
+
+#. module: qs_stock_secondary_unit_lot
+#: model:ir.model.fields,field_description:qs_stock_secondary_unit_lot.field_qs_stock_secondary_quantity__location_id
+#: model_terms:ir.ui.view,arch_db:qs_stock_secondary_unit_lot.qs_stock_secondary_quantity_view_search
+msgid "Location"
+msgstr "Emplacement"
+
+#. module: qs_stock_secondary_unit_lot
+#: model:ir.model.fields,field_description:qs_stock_secondary_unit_lot.field_qs_stock_secondary_quantity__lot_id
+#: model_terms:ir.ui.view,arch_db:qs_stock_secondary_unit_lot.qs_stock_secondary_quantity_view_search
+msgid "Lot"
+msgstr "Lot"
+
+#. module: qs_stock_secondary_unit_lot
+#: model:ir.model.fields,field_description:qs_stock_secondary_unit_lot.field_qs_stock_secondary_quantity__quantity
+msgid "On Hand"
+msgstr "En stock"
+
+#. module: qs_stock_secondary_unit_lot
+#: model:ir.model.fields,field_description:qs_stock_secondary_unit_lot.field_qs_stock_secondary_quantity__product_id
+#: model_terms:ir.ui.view,arch_db:qs_stock_secondary_unit_lot.qs_stock_secondary_quantity_view_search
+msgid "Product"
+msgstr "Article"
+
+#. module: qs_stock_secondary_unit_lot
+#: model:ir.module.module,shortdesc:base.module_qs_stock_secondary_unit_lot
+msgid "QS Stock per Lot and Location in Secondary Units"
+msgstr "QS Stock par lot et par emplacement en seconde unité"
+
+#. module: qs_stock_secondary_unit_lot
+#: model:ir.model.fields,field_description:qs_stock_secondary_unit_lot.field_stock_move__qs_secondary_quantity
+msgid "Quantity in Second Unit"
+msgstr "Quantité en seconde unité"
+
+#. module: qs_stock_secondary_unit_lot
+#: model:ir.model.fields,field_description:qs_stock_secondary_unit_lot.field_qs_stock_secondary_quantity__secondary_uom_id
+#: model_terms:ir.ui.view,arch_db:qs_stock_secondary_unit_lot.qs_stock_secondary_quantity_view_search
+msgid "Second Unit"
+msgstr "Seconde unité"
+
+#. module: qs_stock_secondary_unit_lot
+#: model:ir.module.module,summary:base.module_qs_stock_secondary_unit_lot
+msgid ""
+"Secondary quantity of a move summed from its lines, and the stock of each "
+"lot per location in its secondary unit, counted from the done move lines."
+msgstr ""
+"Seconde quantité d'un mouvement, somme de ses lignes, et stock de chaque lot"
+" par emplacement dans sa seconde unité, compté sur les lignes de mouvement "
+"faites."
+
+#. module: qs_stock_secondary_unit_lot
+#: model:ir.model.fields,help:qs_stock_secondary_unit_lot.field_qs_stock_secondary_quantity__quantity
+msgid ""
+"Secondary quantity of the done move lines entering the location, minus those"
+" leaving it, in the second unit of the row."
+msgstr ""
+"Seconde quantité des lignes de mouvement faites qui entrent dans "
+"l'emplacement, moins celles qui en sortent, dans la seconde unité de la "
+"ligne."
+
+#. module: qs_stock_secondary_unit_lot
+#: model:ir.model,name:qs_stock_secondary_unit_lot.model_stock_move
+msgid "Stock Move"
+msgstr "Mouvement de stock"
+
+#. module: qs_stock_secondary_unit_lot
+#: model:ir.actions.act_window,name:qs_stock_secondary_unit_lot.qs_stock_secondary_quantity_action
+#: model:ir.model,name:qs_stock_secondary_unit_lot.model_qs_stock_secondary_quantity
+#: model:ir.ui.menu,name:qs_stock_secondary_unit_lot.qs_stock_secondary_quantity_menu
+msgid "Stock in Secondary Units"
+msgstr "Stock en seconde unité"
+
+#. module: qs_stock_secondary_unit_lot
+#: model:ir.model.fields,help:qs_stock_secondary_unit_lot.field_stock_move__qs_secondary_quantity
+msgid ""
+"Sum of the secondary quantities of the move's lines in the move's second "
+"unit, as Quantity sums their quantities. A line in another unit is left out."
+msgstr ""
+"Somme des secondes quantités des lignes du mouvement dans sa seconde unité, "
+"comme Quantité fait la somme de leurs quantités. Une ligne dans une autre "
+"unité n'y entre pas."

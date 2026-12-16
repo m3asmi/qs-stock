@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+
+     Own privilege, not stock.res_groups_privilege_inventory: the inventory
+     administrator gets neither group, a storekeeper does not release a lot.
+     Hold makes an internal user, without inventory rights: a quality user reads
+     the lots and moves a held lot through the module's own operation only
+     (ir.access.csv). The (3, ...) drops, on upgrade, the Inventory User that the
+     versions before 20.0.1.3.0 implied. -->
+<odoo>
+    <record id="res_groups_privilege_lot_hold" model="res.groups.privilege">
+        <field name="name">Lot hold</field>
+        <field name="category_id" ref="base.module_category_supply_chain" />
+    </record>
+
+    <record id="group_lot_hold" model="res.groups">
+        <field name="name">Hold</field>
+        <field name="sequence">10</field>
+        <field name="privilege_id" ref="res_groups_privilege_lot_hold" />
+        <field
+            name="implied_ids"
+            eval="[(3, ref('stock.group_stock_user')), (4, ref('base.group_user'))]"
+        />
+        <field
+            name="comment"
+        >Puts a lot on hold or blocks it, and moves a held lot to quarantine, a sample or a destructive analysis.</field>
+    </record>
+
+    <record id="group_lot_release" model="res.groups">
+        <field name="name">Release</field>
+        <field name="sequence">20</field>
+        <field name="privilege_id" ref="res_groups_privilege_lot_hold" />
+        <field name="implied_ids" eval="[(4, ref('group_lot_hold'))]" />
+        <field
+            name="comment"
+        >Also releases a lot or grants a derogation, and returns a held lot to its supplier or destroys it.</field>
+    </record>
+</odoo>

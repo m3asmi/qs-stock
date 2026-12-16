@@ -1,0 +1,3 @@
+id,name,model_id,group_id/id,operation,domain
+access_secondary_quantity_stock_user,stock.secondary.quantity.stock.user,qs.stock.secondary.quantity,stock.group_stock_user,r,
+rule_secondary_quantity_company,stock secondary quantity multi-company,qs.stock.secondary.quantity,,crud,"[('company_id', 'in', company_ids + [False])]"

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="action_report_lot_recall_notification" model="ir.actions.report">
+        <field name="name">Notification of a Risk</field>
+        <field name="model">qs.lot.recall.notification</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">qs_lot_recall.report_lot_recall_notification</field>
+        <field name="print_report_name">'Notification - %s' % object.alert_id.name</field>
+        <field name="binding_model_id" ref="model_qs_lot_recall_notification" />
+        <field name="binding_type">report</field>
+    </record>
+
+    <!-- The four rubrics, the complementary fields and the proof (CM-13, MA-4). -->
+    <template id="report_lot_recall_notification_document">
+        <t t-call="web.external_layout">
+            <div class="page">
+                <h2>Notification of a Risk <span t-field="o.alert_id.name" /></h2>
+                <div class="row mt-3 mb-3">
+                    <div class="col-6">
+                        <div><strong>Company:</strong> <span t-field="o.company_id" /></div>
+                        <div>
+                            <strong>Recipients:</strong>
+                            <t t-out="', '.join(o.partner_ids.mapped('display_name'))" />
+                        </div>
+                        <div><strong>Channel:</strong> <span t-field="o.channel" /></div>
+                    </div>
+                    <div class="col-6">
+                        <div><strong>Known Since:</strong> <span t-field="o.date_known" /></div>
+                        <div><strong>Sent On:</strong> <span t-field="o.date_sent" /></div>
+                        <div><strong>Sent By:</strong> <span t-field="o.sender_id" /></div>
+                        <div t-if="o.mailed_emails">
+                            <strong>Emailed To:</strong>
+                            <span t-field="o.mailed_emails" />
+                        </div>
+                        <div t-if="o.channel != 'email' and o.dispatch_filename">
+                            <strong>Proof of Dispatch:</strong>
+                            <span t-field="o.dispatch_filename" />
+                        </div>
+                        <div t-if="o.ack_date">
+                            <strong>Acknowledged On:</strong> <span t-field="o.ack_date" />
+                        </div>
+                    </div>
+                </div>
+                <h4>1. Identification of the Product or Lot</h4>
+                <p t-field="o.product_identification" style="white-space: pre-line;" />
+                <h4>2. Description of the Risk</h4>
+                <p t-field="o.risk_description" style="white-space: pre-line;" />
+                <h4>3. Traceability Information</h4>
+                <p t-field="o.traceability_info" style="white-space: pre-line;" />
+                <h4>4. Measures Taken or Planned</h4>
+                <p t-field="o.measures" style="white-space: pre-line;" />
+                <t t-set="property_lines" t-value="o._qs_properties_lines()" />
+                <t t-if="property_lines">
+                    <h4>Complementary Fields</h4>
+                    <table class="table table-sm">
+                        <tbody>
+                            <tr t-foreach="property_lines" t-as="line">
+                                <td><strong t-out="line[0]" /></td>
+                                <td t-out="line[1]" />
+                            </tr>
+                        </tbody>
+                    </table>
+                </t>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_lot_recall_notification">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="qs_lot_recall.report_lot_recall_notification_document" />
+            </t>
+        </t>
+    </template>
+</odoo>

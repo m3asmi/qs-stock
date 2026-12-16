@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo noupdate="1">
+    <record id="seq_qs_lot_recall" model="ir.sequence">
+        <field name="name">Lot Recall</field>
+        <field name="code">qs.lot.recall</field>
+        <field name="prefix">RECALL/%(year)s/</field>
+        <field name="padding">4</field>
+        <field name="company_id" eval="False" />
+    </record>
+</odoo>

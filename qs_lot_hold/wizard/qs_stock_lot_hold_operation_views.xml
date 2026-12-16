@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="qs_stock_lot_hold_operation_view_form" model="ir.ui.view">
+        <field name="name">qs.stock.lot.hold.operation.form</field>
+        <field name="model">qs.stock.lot.hold.operation</field>
+        <field name="arch" type="xml">
+            <form string="Lot Hold Operation">
+                <group>
+                    <field name="lot_id" readonly="1" />
+                    <field name="product_id" />
+                    <field name="company_id" invisible="1" />
+                    <field name="purpose" />
+                    <label for="quantity" />
+                    <div class="o_row">
+                        <field name="quantity" />
+                        <field name="uom_id" groups="uom.group_uom" />
+                    </div>
+                    <field name="location_id" />
+                    <field name="location_dest_id" />
+                </group>
+                <footer>
+                    <button
+                        name="action_confirm"
+                        type="object"
+                        string="Confirm"
+                        class="btn-primary"
+                    />
+                    <button string="Cancel" special="cancel" class="btn-secondary" />
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="qs_stock_lot_hold_operation_action" model="ir.actions.act_window">
+        <field name="name">Lot Hold Operation</field>
+        <field name="res_model">qs.stock.lot.hold.operation</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

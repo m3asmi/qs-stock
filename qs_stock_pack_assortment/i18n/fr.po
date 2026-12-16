@@ -1,0 +1,643 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* qs_stock_pack_assortment
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-10-14 16:59+0000\n"
+"PO-Revision-Date: 2026-10-14 16:59+0000\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: qs_stock_pack_assortment
+#. odoo-python
+#: code:addons/qs_stock_pack_assortment/models/qs_stock_pack_assortment.py:0
+msgid "%(code)s (copy)"
+msgstr "%(code)s (copie)"
+
+#. module: qs_stock_pack_assortment
+#. odoo-python
+#: code:addons/qs_stock_pack_assortment/wizard/qs_stock_assortment_pack.py:0
+msgid ""
+"%(full)s full cartons and %(incomplete)s incomplete carton(s), with their "
+"pieces: %(cartons)s."
+msgstr ""
+"%(full)s cartons complets et %(incomplete)s carton(s) incomplet(s), avec "
+"leurs pièces : %(cartons)s."
+
+#. module: qs_stock_pack_assortment
+#: model:ir.actions.report,print_report_name:qs_stock_pack_assortment.action_report_carton_label
+msgid "'Carton - %s' % object.name"
+msgstr "'Carton - %s' % object.name"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.actions.report,print_report_name:qs_stock_pack_assortment.action_report_carton_packing_list
+msgid "'Carton Packing List - %s' % object.name"
+msgstr "'Liste de colisage par carton - %s' % object.name"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_label_document
+msgid "<span class=\"text-muted\">Customer</span>"
+msgstr "<span class=\"text-muted\">Client</span>"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_label_document
+msgid "<span class=\"text-muted\">Dimensions</span>"
+msgstr "<span class=\"text-muted\">Dimensions</span>"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_label_document
+msgid "<span class=\"text-muted\">Gross weight</span>"
+msgstr "<span class=\"text-muted\">Poids brut</span>"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_label_document
+msgid "<span class=\"text-muted\">Net weight</span>"
+msgstr "<span class=\"text-muted\">Poids net</span>"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_label_document
+msgid "<span class=\"text-muted\">Order</span>"
+msgstr "<span class=\"text-muted\">Commande</span>"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_label_document
+msgid "<span class=\"text-muted\">Transfer</span>"
+msgstr "<span class=\"text-muted\">Transfert</span>"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "<span>Packing List</span>"
+msgstr "<span>Liste de colisage</span>"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "<span>Total:</span>"
+msgstr "<span>Total :</span>"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "<span>cartons</span>"
+msgstr "<span>cartons</span>"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "<strong>Cartons:</strong>"
+msgstr "<strong>Cartons :</strong>"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "<strong>Customer:</strong>"
+msgstr "<strong>Client :</strong>"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "<strong>Gross Weight:</strong>"
+msgstr "<strong>Poids brut :</strong>"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "<strong>Net Weight:</strong>"
+msgstr "<strong>Poids net :</strong>"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "<strong>Order:</strong>"
+msgstr "<strong>Commande :</strong>"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "<strong>Pieces:</strong>"
+msgstr "<strong>Pièces :</strong>"
+
+#. module: qs_stock_pack_assortment
+#. odoo-python
+#: code:addons/qs_stock_pack_assortment/models/stock_picking.py:0
+msgid "A draft, done or cancelled transfer cannot be put in cartons."
+msgstr ""
+"Un transfert en brouillon, fait ou annulé ne peut pas être mis en cartons."
+
+#. module: qs_stock_pack_assortment
+#. odoo-python
+#: code:addons/qs_stock_pack_assortment/models/qs_stock_pack_assortment.py:0
+msgid "A line of an assortment gives one value per attribute."
+msgstr "Une ligne d'assortiment donne une seule valeur par attribut."
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment__active
+msgid "Active"
+msgstr "Actif"
+
+#. module: qs_stock_pack_assortment
+#. odoo-python
+#: code:addons/qs_stock_pack_assortment/models/qs_stock_pack_assortment.py:0
+msgid "All the lines of an assortment give values of the same attributes."
+msgstr ""
+"Toutes les lignes d'un assortiment donnent des valeurs des mêmes attributs."
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.constraint,message:qs_stock_pack_assortment.constraint_qs_stock_pack_assortment_code_company_uniq
+msgid "An assortment code can only be used once per company."
+msgstr "Un code d'assortiment ne sert qu'une fois par société."
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.actions.act_window,help:qs_stock_pack_assortment.action_pack_assortment
+msgid ""
+"An assortment says how many pieces of each variant go in one carton, for\n"
+"                instance 1 S, 2 M, 2 L and 1 XL. A transfer is then put in assortment\n"
+"                cartons from its form."
+msgstr ""
+"Un assortiment dit combien de pièces de chaque variante vont dans un carton,"
+" par exemple 1 S, 2 M, 2 L et 1 XL. Un transfert est ensuite mis en cartons "
+"d'assortiment depuis son formulaire."
+
+#. module: qs_stock_pack_assortment
+#. odoo-python
+#: code:addons/qs_stock_pack_assortment/models/qs_stock_pack_assortment.py:0
+msgid "An assortment's lines only use attributes that create variants."
+msgstr ""
+"Les lignes d'un assortiment n'utilisent que des attributs qui créent des "
+"variantes."
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.qs_stock_pack_assortment_view_form
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.qs_stock_pack_assortment_view_search
+msgid "Archived"
+msgstr "Archivé"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_assortment_pack__assortment_id
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment_line__assortment_id
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_package__qs_assortment_id
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "Assortment"
+msgstr "Assortiment"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.actions.act_window,name:qs_stock_pack_assortment.action_carton_list
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.stock_package_view_list_carton
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.view_picking_form
+msgid "Assortment Cartons"
+msgstr "Cartons d'assortiment"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.module.module,summary:base.module_qs_stock_pack_assortment
+msgid ""
+"Assortment cartons (prepacks): cartons formed on a transfer by assortment, "
+"one native package per carton, carton label and packing list per carton."
+msgstr ""
+"Cartons d'assortiment (prepacks) : cartons formés sur un transfert par "
+"assortiment, un colis natif par carton, étiquette de carton et liste de "
+"colisage par carton."
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment_line__value_ids
+msgid "Attribute Values"
+msgstr "Valeurs d'attributs"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,help:qs_stock_pack_assortment.field_qs_stock_pack_assortment__repeat_attribute_ids
+msgid ""
+"Attributes of the product that the lines leave out: the assortment is formed"
+" for each of their values (for instance color by color when the lines give "
+"sizes)."
+msgstr ""
+"Attributs de l'article que les lignes laissent de côté : l'assortiment est "
+"formé pour chacune de leurs valeurs (par exemple couleur par couleur quand "
+"les lignes donnent les tailles)."
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.qs_stock_assortment_pack_view_form
+msgid "Cancel"
+msgstr "Annuler"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.stock_package_view_list_carton
+msgid "Carton"
+msgstr "Carton"
+
+#. module: qs_stock_pack_assortment
+#. odoo-python
+#: code:addons/qs_stock_pack_assortment/models/stock_package.py:0
+msgid "Carton %(number)s of %(total)s"
+msgstr "Carton %(number)s sur %(total)s"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model,name:qs_stock_pack_assortment.model_qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.qs_stock_pack_assortment_view_form
+msgid "Carton Assortment"
+msgstr "Assortiment de cartons"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model,name:qs_stock_pack_assortment.model_qs_stock_pack_assortment_line
+msgid "Carton Assortment Line"
+msgstr "Ligne d'assortiment de cartons"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.actions.act_window,name:qs_stock_pack_assortment.action_pack_assortment
+#: model:ir.ui.menu,name:qs_stock_pack_assortment.menu_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.qs_stock_pack_assortment_view_list
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.qs_stock_pack_assortment_view_search
+msgid "Carton Assortments"
+msgstr "Assortiments de cartons"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.actions.report,name:qs_stock_pack_assortment.action_report_carton_label
+msgid "Carton Label"
+msgstr "Étiquette de carton"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_package__qs_carton_number
+msgid "Carton No."
+msgstr "N° de carton"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.actions.report,name:qs_stock_pack_assortment.action_report_carton_packing_list
+msgid "Carton Packing List"
+msgstr "Liste de colisage par carton"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_package__qs_carton_picking_id
+msgid "Carton Transfer"
+msgstr "Transfert du carton"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment__package_type_id
+msgid "Carton Type"
+msgstr "Type de carton"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_picking__qs_carton_warning
+msgid "Carton Warning"
+msgstr "Alerte de carton"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_package__qs_carton_total
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_picking__qs_carton_count
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.view_picking_form
+msgid "Cartons"
+msgstr "Cartons"
+
+#. module: qs_stock_pack_assortment
+#. odoo-python
+#: code:addons/qs_stock_pack_assortment/models/stock_picking.py:0
+msgid "Choose an assortment of the transfer's company."
+msgstr "Choisissez un assortiment de la société du transfert."
+
+#. module: qs_stock_pack_assortment
+#. odoo-python
+#: code:addons/qs_stock_pack_assortment/models/stock_picking.py:0
+msgid ""
+"A line of %(product)s is in %(unit)s: set it in %(product_unit)s, the "
+"product's unit, before putting it in cartons."
+msgstr ""
+"Une ligne de %(product)s est en %(unit)s : passez-la en %(product_unit)s, "
+"l'unité de l'article, avant la mise en cartons."
+
+#. module: qs_stock_pack_assortment
+#. odoo-python
+#: code:addons/qs_stock_pack_assortment/models/stock_package.py:0
+msgid "The carton %(carton)s cannot take an assortment of another company."
+msgstr "Le carton %(carton)s ne peut pas recevoir un assortiment d'une autre société."
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment__code
+msgid "Code"
+msgstr "Code"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_assortment_pack__company_id
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_package__qs_carton_complete
+msgid "Complete"
+msgstr "Complet"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_package__qs_carton_content
+msgid "Content"
+msgstr "Contenu"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_assortment_pack__create_uid
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment__create_uid
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment_line__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_assortment_pack__create_date
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment__create_date
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment_line__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment__partner_id
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.qs_stock_pack_assortment_view_search
+msgid "Customer"
+msgstr "Client"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,help:qs_stock_pack_assortment.field_qs_stock_pack_assortment__partner_id
+msgid "Customer or principal the assortment is made for; empty for any."
+msgstr ""
+"Client ou donneur d'ordre pour lequel l'assortiment est fait ; vide pour "
+"tous."
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,help:qs_stock_pack_assortment.field_qs_stock_pack_assortment_line__uom_id
+msgid "Default unit of measure used for all stock operations."
+msgstr ""
+"Unité de mesure par défaut utilisée pour toutes les opérations de stock."
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.actions.act_window,help:qs_stock_pack_assortment.action_pack_assortment
+msgid "Define a carton assortment"
+msgstr "Définir un assortiment de cartons"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_package__qs_carton_dimensions
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "Dimensions"
+msgstr "Dimensions"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_assortment_pack__display_name
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment__display_name
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment_line__display_name
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_package__display_name
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_picking__display_name
+msgid "Display Name"
+msgstr "Nom affiché"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_package__qs_carton_gross_weight
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "Gross Weight"
+msgstr "Poids brut"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_assortment_pack__id
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment__id
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment_line__id
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_package__id
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_picking__id
+msgid "ID"
+msgstr "ID"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_label_document
+msgid "INCOMPLETE CARTON"
+msgstr "CARTON INCOMPLET"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "Incomplete"
+msgstr "Incomplet"
+
+#. module: qs_stock_pack_assortment
+#. odoo-python
+#: code:addons/qs_stock_pack_assortment/models/stock_picking.py:0
+msgid "Incomplete assortment cartons: %(cartons)s."
+msgstr "Cartons d'assortiment incomplets : %(cartons)s."
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_assortment_pack__write_uid
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment__write_uid
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment_line__write_uid
+msgid "Last Updated by"
+msgstr "Dernière mise à jour par"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_assortment_pack__write_date
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment__write_date
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment_line__write_date
+msgid "Last Updated on"
+msgstr "Dernière mise à jour le"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment__line_ids
+msgid "Lines"
+msgstr "Lignes"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_package__qs_carton_lots
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "Lots"
+msgstr "Lots"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment__name
+msgid "Name"
+msgstr "Nom"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,help:qs_stock_pack_assortment.field_qs_stock_pack_assortment__package_type_id
+msgid ""
+"Native package type of the cartons: its dimensions and its own weight (tare)"
+" go on the label and the packing list."
+msgstr ""
+"Type de colis natif des cartons : ses dimensions et son propre poids (tare) "
+"vont sur l'étiquette et la liste de colisage."
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_package__qs_carton_net_weight
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "Net Weight"
+msgstr "Poids net"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "No."
+msgstr "N°"
+
+#. module: qs_stock_pack_assortment
+#. odoo-python
+#: code:addons/qs_stock_pack_assortment/models/stock_package.py:0
+msgid "Only the cartons of an assortment have a carton label."
+msgstr "Seuls les cartons d'un assortiment ont une étiquette de carton."
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model,name:qs_stock_pack_assortment.model_stock_package
+msgid "Package"
+msgstr "Colis"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_package__qs_carton_quantity
+msgid "Pieces"
+msgstr "Pièces"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment__pieces_per_carton
+msgid "Pieces per Carton"
+msgstr "Pièces par carton"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,help:qs_stock_pack_assortment.field_qs_stock_pack_assortment__code
+msgid "Printed on the carton labels."
+msgstr "Imprimé sur les étiquettes des cartons."
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment__product_tmpl_id
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment_line__product_tmpl_id
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.qs_stock_pack_assortment_view_search
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "Product"
+msgstr "Article"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_assortment_pack__product_tmpl_ids
+msgid "Products"
+msgstr "Articles"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.actions.act_window,name:qs_stock_pack_assortment.qs_stock_assortment_pack_action
+#: model:ir.model,name:qs_stock_pack_assortment.model_qs_stock_assortment_pack
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.qs_stock_assortment_pack_view_form
+msgid "Put in Assortment Cartons"
+msgstr "Mettre en cartons d'assortiment"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.qs_stock_assortment_pack_view_form
+msgid "Put in Cartons"
+msgstr "Mettre en cartons"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.module.module,shortdesc:base.module_qs_stock_pack_assortment
+msgid "QS Stock Pack Assortment"
+msgstr "QS Cartons d'assortiment"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.report_carton_packing_list_document
+msgid "Quantity"
+msgstr "Quantité"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment_line__quantity
+msgid "Quantity per Carton"
+msgstr "Quantité par carton"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment__repeat_attribute_ids
+msgid "Repeated for Each"
+msgstr "Répété pour chaque"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment_line__sequence
+msgid "Sequence"
+msgstr "Séquence"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,help:qs_stock_pack_assortment.field_stock_package__qs_assortment_id
+msgid "Set on the cartons formed by an assortment."
+msgstr "Renseigné sur les cartons formés par un assortiment."
+
+#. module: qs_stock_pack_assortment
+#. odoo-python
+#: code:addons/qs_stock_pack_assortment/models/stock_picking.py:0
+msgid "The assortment %(assortment)s has no line."
+msgstr "L'assortiment %(assortment)s n'a aucune ligne."
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,help:qs_stock_pack_assortment.field_stock_package__qs_carton_complete
+msgid ""
+"The carton holds exactly one assortment: each line's quantity, of one group."
+msgstr ""
+"Le carton contient exactement un assortiment : la quantité de chaque ligne, "
+"d'un seul groupe."
+
+#. module: qs_stock_pack_assortment
+#. odoo-python
+#: code:addons/qs_stock_pack_assortment/models/qs_stock_pack_assortment.py:0
+msgid "The quantity per carton must be positive."
+msgstr "La quantité par carton doit être positive."
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.qs_stock_assortment_pack_view_form
+msgid ""
+"The unpacked quantities of the assortment's product go into full cartons,\n"
+"                    as many as the rarest variant allows, then the rest into one incomplete\n"
+"                    carton. Run it again after a change: the full cartons stay, the incomplete\n"
+"                    one is formed again."
+msgstr ""
+"Les quantités non emballées de l'article de l'assortiment vont dans des "
+"cartons complets, autant que la variante la plus rare le permet, puis le "
+"reste dans un carton incomplet. Relancez après un changement : les cartons "
+"complets restent, le carton incomplet est formé à nouveau."
+
+#. module: qs_stock_pack_assortment
+#. odoo-python
+#: code:addons/qs_stock_pack_assortment/models/qs_stock_pack_assortment.py:0
+msgid "The values of an assortment's lines must be values of its product."
+msgstr ""
+"Les valeurs des lignes d'un assortiment doivent être des valeurs de son "
+"article."
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,help:qs_stock_pack_assortment.field_qs_stock_pack_assortment_line__value_ids
+msgid ""
+"The variant of each carton: its values for the attributes the lines give."
+msgstr ""
+"La variante de chaque carton : ses valeurs pour les attributs que donnent "
+"les lignes."
+
+#. module: qs_stock_pack_assortment
+#. odoo-python
+#: code:addons/qs_stock_pack_assortment/models/stock_picking.py:0
+msgid "There is no unpacked quantity of %(product)s on this transfer."
+msgstr "Il n'y a aucune quantité non emballée de %(product)s sur ce transfert."
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.stock_package_view_form
+msgid "This carton does not hold exactly one assortment: it is incomplete."
+msgstr ""
+"Ce carton ne contient pas exactement un assortiment : il est incomplet."
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.stock_package_view_list_carton
+msgid "Total"
+msgstr "Total"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model,name:qs_stock_pack_assortment.model_stock_picking
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_assortment_pack__picking_id
+msgid "Transfer"
+msgstr "Transfert"
+
+#. module: qs_stock_pack_assortment
+#. odoo-python
+#: code:addons/qs_stock_pack_assortment/models/qs_stock_pack_assortment.py:0
+msgid "Two lines of an assortment cannot have the same values."
+msgstr "Deux lignes d'un assortiment ne peuvent pas avoir les mêmes valeurs."
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_qs_stock_pack_assortment_line__uom_id
+msgid "Unit"
+msgstr "Unité"
+
+#. module: qs_stock_pack_assortment
+#: model:ir.model.fields,field_description:qs_stock_pack_assortment.field_stock_package__qs_weight_uom_name
+msgid "Weight Unit"
+msgstr "Unité de poids"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.qs_stock_pack_assortment_view_form
+msgid "e.g. AS-6"
+msgstr "ex. AS-6"
+
+#. module: qs_stock_pack_assortment
+#: model_terms:ir.ui.view,arch_db:qs_stock_pack_assortment.qs_stock_pack_assortment_view_form
+msgid "e.g. Shirts, 1 S, 2 M, 2 L, 1 XL"
+msgstr "ex. Chemises, 1 S, 2 M, 2 L, 1 XL"

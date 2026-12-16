@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <!-- Beside Lots/Serial Numbers (Inventory > Products), with its group. -->
+    <menuitem
+        id="qs_lot_recall_dossier_menu"
+        action="qs_lot_recall_dossier_action"
+        parent="stock.menu_stock_inventory_control"
+        sequence="102"
+        groups="stock.group_production_lot"
+    />
+    <menuitem
+        id="qs_lot_recall_exposure_menu"
+        action="qs_lot_recall_exposure_action"
+        parent="stock.menu_stock_inventory_control"
+        sequence="103"
+        groups="stock.group_production_lot"
+    />
+    <menuitem
+        id="qs_lot_recall_alert_menu"
+        action="qs_lot_recall_alert_action"
+        parent="stock.menu_stock_inventory_control"
+        sequence="104"
+        groups="stock.group_production_lot"
+    />
+    <menuitem
+        id="qs_lot_recall_notification_menu"
+        action="qs_lot_recall_notification_action"
+        parent="stock.menu_stock_inventory_control"
+        sequence="105"
+        groups="qs_lot_recall.group_lot_recall_notification"
+    />
+    <menuitem
+        id="qs_lot_recall_menu"
+        action="qs_lot_recall_action"
+        parent="stock.menu_stock_inventory_control"
+        sequence="106"
+        groups="stock.group_production_lot"
+    />
+</odoo>

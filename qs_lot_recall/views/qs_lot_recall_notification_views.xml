@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="qs_lot_recall_notification_view_list" model="ir.ui.view">
+        <field name="name">qs.lot.recall.notification.list</field>
+        <field name="model">qs.lot.recall.notification</field>
+        <field name="arch" type="xml">
+            <list create="0">
+                <field name="alert_id" />
+                <field name="state" widget="badge" decoration-success="state == 'sent'" />
+                <field name="channel" />
+                <field name="partner_ids" widget="many2many_tags" />
+                <field name="date_known" />
+                <field name="date_sent" />
+                <field name="sender_id" widget="many2one_avatar_user" optional="show" />
+                <field name="ack_date" optional="show" />
+                <field name="product_identification" optional="hide" />
+                <field name="risk_description" optional="hide" />
+                <field name="traceability_info" optional="hide" />
+                <field name="measures" optional="hide" />
+                <field name="company_id" groups="base.group_multi_company" optional="show" />
+            </list>
+        </field>
+    </record>
+
+    <record id="qs_lot_recall_notification_view_form" model="ir.ui.view">
+        <field name="name">qs.lot.recall.notification.form</field>
+        <field name="model">qs.lot.recall.notification</field>
+        <field name="arch" type="xml">
+            <form string="Notification" create="0">
+                <header>
+                    <button
+                        name="action_send"
+                        type="object"
+                        string="Send"
+                        class="btn-primary"
+                        invisible="state != 'draft'"
+                        confirm="Once sent, the notification can no longer change. Send it now?"
+                    />
+                    <button
+                        name="action_record_ack"
+                        type="object"
+                        string="Record Acknowledgement"
+                        invisible="state != 'sent' or ack_date"
+                    />
+                    <button
+                        name="%(action_report_lot_recall_notification)d"
+                        type="action"
+                        string="Print"
+                    />
+                    <field name="state" widget="statusbar" />
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <label for="alert_id" />
+                        <h1>
+                            <field name="alert_id" />
+                        </h1>
+                    </div>
+                    <group>
+                        <group name="sending">
+                            <field
+                                name="partner_ids"
+                                widget="many2many_tags"
+                                readonly="state != 'draft'"
+                            />
+                            <field name="channel" readonly="state != 'draft'" />
+                            <field name="dispatch_filename" invisible="1" />
+                            <field
+                                name="dispatch_file"
+                                filename="dispatch_filename"
+                                invisible="channel == 'email'"
+                                required="channel != 'email' and state == 'draft'"
+                                readonly="state != 'draft'"
+                            />
+                            <field name="company_id" groups="base.group_multi_company" />
+                        </group>
+                        <group name="proof" string="Proof">
+                            <field name="date_known" />
+                            <field name="date_sent" />
+                            <field name="sender_id" widget="many2one_avatar_user" />
+                            <field
+                                name="mailed_partner_ids"
+                                widget="many2many_tags"
+                                invisible="not mailed_partner_ids"
+                            />
+                            <field name="mailed_emails" invisible="not mailed_emails" />
+                            <field
+                                name="dossier_ids"
+                                widget="many2many_tags"
+                                invisible="not dossier_ids"
+                            />
+                            <field name="ack_date" />
+                            <field name="ack_filename" invisible="1" />
+                            <field name="ack_file" filename="ack_filename" />
+                        </group>
+                    </group>
+                    <group name="rubrics">
+                        <field name="product_identification" readonly="state != 'draft'" />
+                        <field name="risk_description" readonly="state != 'draft'" />
+                        <field name="traceability_info" readonly="state != 'draft'" />
+                        <field name="measures" readonly="state != 'draft'" />
+                        <field name="properties_text" invisible="state != 'sent'" />
+                    </group>
+                    <field
+                        name="properties"
+                        nolabel="1"
+                        columns="2"
+                        invisible="state != 'draft'"
+                    />
+                </sheet>
+                <chatter />
+            </form>
+        </field>
+    </record>
+
+    <record id="qs_lot_recall_notification_view_search" model="ir.ui.view">
+        <field name="name">qs.lot.recall.notification.search</field>
+        <field name="model">qs.lot.recall.notification</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="alert_id" />
+                <field name="partner_ids" />
+                <filter name="draft" string="Draft" domain="[('state', '=', 'draft')]" />
+                <filter name="sent" string="Sent" domain="[('state', '=', 'sent')]" />
+                <filter
+                    name="not_acknowledged"
+                    string="Not Acknowledged"
+                    domain="[('state', '=', 'sent'), ('ack_date', '=', False)]"
+                />
+                <filter name="date_sent" string="Sent On" date="date_sent" />
+                <group>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}" />
+                    <filter name="group_channel" string="Channel" context="{'group_by': 'channel'}" />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="qs_lot_recall_notification_action" model="ir.actions.act_window">
+        <field name="name">Notifications</field>
+        <field name="res_model">qs.lot.recall.notification</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'create': False}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No notification yet</p>
+            <p>A notification is prepared from an alert (Notify).</p>
+        </field>
+    </record>
+
+    <record id="qs_lot_recall_notification_ack_view_form" model="ir.ui.view">
+        <field name="name">qs.lot.recall.notification.ack.form</field>
+        <field name="model">qs.lot.recall.notification.ack</field>
+        <field name="arch" type="xml">
+            <form string="Acknowledgement of Receipt">
+                <group>
+                    <field name="notification_id" />
+                    <field name="ack_date" />
+                    <field name="ack_filename" invisible="1" />
+                    <field name="ack_file" filename="ack_filename" />
+                </group>
+                <footer>
+                    <button
+                        name="action_confirm"
+                        type="object"
+                        string="Record"
+                        class="btn-primary"
+                        confirm="The acknowledgement can no longer change once recorded. Record it?"
+                    />
+                    <button string="Cancel" special="cancel" />
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

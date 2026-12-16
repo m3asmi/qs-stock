@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl). -->
+<odoo>
+    <record id="qs_stock_commitment_view_list" model="ir.ui.view">
+        <field name="name">qs.stock.commitment.list</field>
+        <field name="model">qs.stock.commitment</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name" />
+                <field name="origin" />
+                <field name="partner_id" optional="show" />
+                <field name="user_id" optional="show" widget="many2one_avatar_user" />
+                <field name="alert_date" optional="show" />
+                <field name="company_id" groups="base.group_multi_company" />
+                <field
+                    name="state"
+                    widget="badge"
+                    decoration-info="state == 'draft'"
+                    decoration-success="state == 'committed'"
+                    decoration-muted="state in ('released', 'cancelled')"
+                />
+            </list>
+        </field>
+    </record>
+
+    <record id="qs_stock_commitment_view_form" model="ir.ui.view">
+        <field name="name">qs.stock.commitment.form</field>
+        <field name="model">qs.stock.commitment</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button
+                        name="action_commit"
+                        type="object"
+                        string="Commit"
+                        class="btn-primary"
+                        invisible="state != 'draft'"
+                        groups="qs_stock_reservation.group_stock_commitment"
+                    />
+                    <button
+                        name="action_release"
+                        type="object"
+                        string="Release"
+                        invisible="state != 'committed'"
+                        groups="qs_stock_reservation.group_stock_commitment,stock.group_stock_manager"
+                    />
+                    <button
+                        name="action_cancel"
+                        type="object"
+                        string="Cancel"
+                        invisible="state not in ('draft', 'committed')"
+                        groups="qs_stock_reservation.group_stock_commitment,stock.group_stock_manager"
+                    />
+                    <field
+                        name="state"
+                        widget="statusbar"
+                        statusbar_visible="draft,committed,handed_over,released"
+                    />
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" /></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="origin" />
+                            <field name="partner_id" />
+                            <field name="alert_date" />
+                        </group>
+                        <group>
+                            <field name="user_id" widget="many2one_avatar_user" />
+                            <field
+                                name="company_id"
+                                groups="base.group_multi_company"
+                                readonly="state != 'draft'"
+                            />
+                            <field name="res_model" invisible="not res_model" />
+                            <field name="res_id" invisible="not res_id" />
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Lines" name="lines">
+                            <field name="line_ids" readonly="state != 'draft'">
+                                <list editable="bottom">
+                                    <field name="company_id" column_invisible="True" />
+                                    <field name="product_id" />
+                                    <field name="lot_id" />
+                                    <field name="location_id" />
+                                    <field name="quantity" />
+                                    <field
+                                        name="reserved_quantity"
+                                        column_invisible="parent.state != 'committed'"
+                                        decoration-danger="reserved_quantity &lt; quantity"
+                                    />
+                                    <field name="uom_id" />
+                                    <field name="reservation_id" optional="hide" />
+                                    <field name="handover_move_id" optional="hide" />
+                                    <field name="state" optional="show" />
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter />
+            </form>
+        </field>
+    </record>
+
+    <record id="qs_stock_commitment_view_search" model="ir.ui.view">
+        <field name="name">qs.stock.commitment.search</field>
+        <field name="model">qs.stock.commitment</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" />
+                <field name="origin" />
+                <field name="partner_id" />
+                <field name="line_ids" string="Product" filter_domain="[('line_ids.product_id', 'ilike', self)]" />
+                <filter name="draft" string="Draft" domain="[('state', '=', 'draft')]" />
+                <filter
+                    name="committed"
+                    string="Committed"
+                    domain="[('state', '=', 'committed')]"
+                />
+                <group>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}" />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="qs_stock_commitment_action" model="ir.actions.act_window">
+        <field name="name">Stock Commitments</field>
+        <field name="res_model">qs.stock.commitment</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="qs_stock_commitment_view_search" />
+    </record>
+
+    <menuitem
+        id="qs_stock_commitment_menu"
+        name="Stock Commitments"
+        parent="stock.menu_stock_warehouse_mgmt"
+        action="qs_stock_commitment_action"
+        sequence="5"
+    />
+</odoo>

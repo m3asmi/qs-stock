@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <!-- One page per pallet of the transfer; the values come from
+         stock.picking._qs_pallet_packing_lists(). -->
+    <template id="report_pallet_packing_list_document">
+        <div class="page qs_packing_list" style="page-break-after: always;">
+            <h3>
+                <span>Packing List</span>
+                <span t-out="packing['pallet'].name" class="qs_pallet_name"/>
+            </h3>
+            <div class="row mb-3">
+                <div class="col-6">
+                    <div><strong>Transfer:</strong> <span t-out="o.name"/></div>
+                    <div t-if="o.partner_id"><strong>Partner:</strong>
+                        <span t-out="o.partner_id.display_name"/></div>
+                    <div t-if="packing['pallet'].package_type_id"><strong>Pallet Type:</strong>
+                        <span t-out="packing['pallet'].package_type_id.name"/></div>
+                </div>
+                <div class="col-6 text-end">
+                    <div><strong>Packages:</strong>
+                        <span t-out="len(packing['packages'])" class="qs_package_count"/></div>
+                    <div><strong>Total Weight:</strong>
+                        <span t-out="packing['weight']"
+                              t-options="{'widget': 'float', 'precision': 2}"
+                              class="qs_pallet_weight"/>
+                        <span t-out="weight_uom"/></div>
+                </div>
+            </div>
+            <table class="table table-sm o_main_table">
+                <thead>
+                    <tr>
+                        <th>Package</th>
+                        <th>Product</th>
+                        <th groups="stock.group_production_lot">Lot/Serial Number</th>
+                        <th class="text-end">Quantity</th>
+                        <th class="text-end">Weight</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <t t-foreach="packing['packages']" t-as="package">
+                        <tr t-foreach="package['lines']" t-as="line" class="qs_package_line">
+                            <td><span t-if="line_first" t-out="package['package'].name"/></td>
+                            <td><span t-out="line.product_id.display_name"/></td>
+                            <td groups="stock.group_production_lot">
+                                <span t-out="line.lot_id.name or line.lot_name or ''"/></td>
+                            <td class="text-end"><span t-out="line.quantity"/>
+                                <span t-out="line.uom_id.name"/></td>
+                            <td class="text-end">
+                                <t t-if="line_first">
+                                    <span t-out="package['weight']"
+                                          t-options="{'widget': 'float', 'precision': 2}"/>
+                                    <span t-out="weight_uom"/>
+                                </t>
+                            </td>
+                        </tr>
+                    </t>
+                    <tr t-foreach="packing['loose_lines']" t-as="line">
+                        <td><span t-out="packing['pallet'].name"/></td>
+                        <td><span t-out="line.product_id.display_name"/></td>
+                        <td groups="stock.group_production_lot">
+                            <span t-out="line.lot_id.name or line.lot_name or ''"/></td>
+                        <td class="text-end"><span t-out="line.quantity"/>
+                            <span t-out="line.uom_id.name"/></td>
+                        <td/>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </template>
+
+    <template id="report_pallet_packing_list">
+        <t t-call="web.html_container">
+            <t t-set="weight_uom"
+               t-value="env['product.template']._get_weight_uom_name_from_ir_config_parameter()"/>
+            <t t-foreach="docs" t-as="o">
+                <t t-foreach="o._qs_pallet_packing_lists()" t-as="packing">
+                    <t t-call="web.external_layout">
+                        <t t-call="qs_stock_pallet.report_pallet_packing_list_document"/>
+                    </t>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

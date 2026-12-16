@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="qs_stock_variance_reason_view_list" model="ir.ui.view">
+        <field name="name">qs.stock.variance.reason.list</field>
+        <field name="model">qs.stock.variance.reason</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle" />
+                <field name="name" />
+                <field name="justifies_shortage" />
+                <field name="company_id" groups="base.group_multi_company" />
+                <field name="active" column_invisible="True" />
+            </list>
+        </field>
+    </record>
+
+    <record id="qs_stock_variance_reason_view_search" model="ir.ui.view">
+        <field name="name">qs.stock.variance.reason.search</field>
+        <field name="model">qs.stock.variance.reason</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" />
+                <filter
+                    name="inactive"
+                    string="Archived"
+                    domain="[('active', '=', False)]"
+                />
+            </search>
+        </field>
+    </record>
+
+    <record id="qs_stock_variance_reason_action" model="ir.actions.act_window">
+        <field name="name">Stock Variance Reasons</field>
+        <field name="res_model">qs.stock.variance.reason</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <menuitem
+        id="qs_stock_variance_reason_menu"
+        action="qs_stock_variance_reason_action"
+        parent="stock.menu_warehouse_config"
+        sequence="91"
+        groups="stock.group_stock_manager"
+    />
+</odoo>

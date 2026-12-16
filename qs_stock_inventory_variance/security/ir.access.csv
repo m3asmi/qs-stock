@@ -1,0 +1,6 @@
+id,name,model_id,group_id/id,operation,domain
+access_variance_reason_stock_user,variance.reason.stock.user,qs.stock.variance.reason,stock.group_stock_user,r,
+access_variance_reason_stock_manager,variance.reason.stock.manager,qs.stock.variance.reason,stock.group_stock_manager,crud,
+rule_variance_reason_company,variance reason multi-company,qs.stock.variance.reason,,crud,"[('company_id', 'in', company_ids)]"
+access_inventory_variance_stock_user,inventory.variance.stock.user,qs.stock.inventory.variance,stock.group_stock_user,r,
+rule_inventory_variance_company,inventory variance multi-company,qs.stock.inventory.variance,,crud,"[('company_id', 'in', company_ids)]"

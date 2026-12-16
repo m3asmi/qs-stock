@@ -1,0 +1,42 @@
+id,name,model_id,group_id/id,operation,domain
+access_qs_lot_recall_dossier_stock_user,qs.lot.recall.dossier.stock.user,qs.lot.recall.dossier,stock.group_stock_user,cr,
+rule_qs_lot_recall_dossier_company,lot recall dossier multi-company,qs.lot.recall.dossier,,crud,"[('company_id', 'in', company_ids)]"
+access_qs_lot_recall_dossier_line_stock_user,qs.lot.recall.dossier.line.stock.user,qs.lot.recall.dossier.line,stock.group_stock_user,cr,
+rule_qs_lot_recall_dossier_line_company,lot recall dossier line multi-company,qs.lot.recall.dossier.line,,crud,"[('dossier_id.company_id', 'in', company_ids)]"
+access_qs_lot_recall_exposure_stock_user,qs.lot.recall.exposure.stock.user,qs.lot.recall.exposure,stock.group_stock_user,crud,
+access_qs_lot_recall_exposure_line_stock_user,qs.lot.recall.exposure.line.stock.user,qs.lot.recall.exposure.line,stock.group_stock_user,crud,
+rule_qs_lot_recall_exposure_own,lot recall exposure search: its author only and the company it ran in,qs.lot.recall.exposure,,crud,"[('create_uid', '=', user.id), ('company_id', 'in', company_ids)]"
+rule_qs_lot_recall_exposure_line_own,lot recall exposure result: its search's author only and the company it ran in,qs.lot.recall.exposure.line,,crud,"[('exposure_id.create_uid', '=', user.id), ('exposure_id.company_id', 'in', company_ids)]"
+access_qs_lot_recall_alert_stock_user,qs.lot.recall.alert.stock.user,qs.lot.recall.alert,stock.group_stock_user,cru,
+access_qs_lot_recall_alert_recall_manager,qs.lot.recall.alert.recall.manager,qs.lot.recall.alert,qs_lot_recall.group_lot_recall_manager,crud,
+access_qs_lot_recall_alert_recall_direction,qs.lot.recall.alert.recall.direction,qs.lot.recall.alert,qs_lot_recall.group_lot_recall_direction,crud,
+rule_qs_lot_recall_alert_company,lot recall alert multi-company,qs.lot.recall.alert,,crud,"[('company_id', 'in', company_ids)]"
+access_qs_lot_recall_notification_notification,qs.lot.recall.notification.notification,qs.lot.recall.notification,qs_lot_recall.group_lot_recall_notification,crud,
+rule_qs_lot_recall_notification_company,lot recall notification multi-company,qs.lot.recall.notification,,crud,"[('company_id', 'in', company_ids)]"
+rule_qs_lot_recall_notification_sent,lot recall notification sent is evidence,qs.lot.recall.notification,,ud,"[('state', '=', 'draft')]"
+access_qs_lot_recall_notification_ack_notification,qs.lot.recall.notification.ack.notification,qs.lot.recall.notification.ack,qs_lot_recall.group_lot_recall_notification,crud,
+access_qs_lot_recall_stock_user,qs.lot.recall.stock.user,qs.lot.recall,stock.group_stock_user,r,
+access_qs_lot_recall_recall_manager,qs.lot.recall.recall.manager,qs.lot.recall,qs_lot_recall.group_lot_recall_manager,cru,
+access_qs_lot_recall_recall_direction,qs.lot.recall.recall.direction,qs.lot.recall,qs_lot_recall.group_lot_recall_direction,ru,
+rule_qs_lot_recall_company,lot recall multi-company,qs.lot.recall,,crud,"[('company_id', 'in', company_ids)]"
+access_qs_lot_recall_line_stock_user,qs.lot.recall.line.stock.user,qs.lot.recall.line,stock.group_stock_user,r,
+rule_qs_lot_recall_line_company,lot recall line multi-company,qs.lot.recall.line,,crud,"[('recall_id.company_id', 'in', company_ids)]"
+access_qs_lot_recall_destruction_stock_user,qs.lot.recall.destruction.stock.user,qs.lot.recall.destruction,stock.group_stock_user,r,
+rule_qs_lot_recall_destruction_company,lot recall destruction multi-company,qs.lot.recall.destruction,,crud,"[('recall_id.company_id', 'in', company_ids)]"
+access_qs_lot_recall_unrecovered_stock_user,qs.lot.recall.unrecovered.stock.user,qs.lot.recall.unrecovered,stock.group_stock_user,r,
+access_qs_lot_recall_unrecovered_recall_manager,qs.lot.recall.unrecovered.recall.manager,qs.lot.recall.unrecovered,qs_lot_recall.group_lot_recall_manager,crud,
+rule_qs_lot_recall_unrecovered_company,lot recall unrecovered multi-company,qs.lot.recall.unrecovered,,crud,"[('recall_id.company_id', 'in', company_ids)]"
+rule_qs_lot_recall_unrecovered_open,lot recall unrecovered of an open recall only,qs.lot.recall.unrecovered,,cud,"[('recall_id.state', '=', 'open')]"
+access_qs_lot_recall_cost_notification,qs.lot.recall.cost.notification,qs.lot.recall.cost,qs_lot_recall.group_lot_recall_notification,r,
+access_qs_lot_recall_cost_recall_manager,qs.lot.recall.cost.recall.manager,qs.lot.recall.cost,qs_lot_recall.group_lot_recall_manager,crud,
+rule_qs_lot_recall_cost_company,lot recall cost multi-company,qs.lot.recall.cost,,crud,"[('recall_id.company_id', 'in', company_ids)]"
+rule_qs_lot_recall_cost_open,lot recall cost of an open recall only,qs.lot.recall.cost,,cud,"[('recall_id.state', '=', 'open')]"
+access_qs_lot_recall_destroy_recall_manager,qs.lot.recall.destroy.recall.manager,qs.lot.recall.destroy,qs_lot_recall.group_lot_recall_manager,crud,
+rule_qs_lot_recall_destroy_company,lot recall destroy multi-company,qs.lot.recall.destroy,,crud,"[('company_id', 'in', company_ids)]"
+access_qs_lot_recall_exposure_lot_hold,qs.lot.recall.exposure.lot.hold,qs.lot.recall.exposure,qs_lot_hold.group_lot_hold,crud,
+access_qs_lot_recall_exposure_line_lot_hold,qs.lot.recall.exposure.line.lot.hold,qs.lot.recall.exposure.line,qs_lot_hold.group_lot_hold,crud,
+access_qs_lot_recall_alert_lot_hold,qs.lot.recall.alert.lot.hold,qs.lot.recall.alert,qs_lot_hold.group_lot_hold,cr,
+access_qs_lot_recall_lot_hold,qs.lot.recall.lot.hold,qs.lot.recall,qs_lot_hold.group_lot_hold,r,
+access_qs_lot_recall_line_lot_hold,qs.lot.recall.line.lot.hold,qs.lot.recall.line,qs_lot_hold.group_lot_hold,r,
+access_qs_lot_recall_destruction_lot_hold,qs.lot.recall.destruction.lot.hold,qs.lot.recall.destruction,qs_lot_hold.group_lot_hold,r,
+access_qs_lot_recall_unrecovered_lot_hold,qs.lot.recall.unrecovered.lot.hold,qs.lot.recall.unrecovered,qs_lot_hold.group_lot_hold,r,

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl). -->
+<odoo>
+    <record id="stock_lot_view_form" model="ir.ui.view">
+        <field name="name">stock.lot.form.qs.stock.lot.asset</field>
+        <field name="model">stock.lot</field>
+        <field name="inherit_id" ref="stock.view_production_lot_form" />
+        <field name="arch" type="xml">
+            <!-- groups of the field: removed from the view of a user who may not read assets. -->
+            <field name="ref" position="after">
+                <field
+                    name="qs_asset_ids"
+                    widget="many2many_tags"
+                    invisible="not qs_asset_ids"
+                />
+            </field>
+        </field>
+    </record>
+</odoo>

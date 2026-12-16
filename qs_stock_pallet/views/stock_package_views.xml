@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="stock_package_view_form" model="ir.ui.view">
+        <field name="name">stock.package.form.qs.pallet</field>
+        <field name="model">stock.package</field>
+        <field name="inherit_id" ref="stock.stock_package_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[hasclass('oe_title')]" position="before">
+                <div class="alert alert-warning" role="alert" invisible="not qs_sscc_warning">
+                    <field name="qs_sscc_warning"/>
+                </div>
+            </xpath>
+            <xpath expr="//field[@name='pack_date']" position="after">
+                <field name="qs_sscc_company_id" invisible="not qs_sscc_company_id"
+                       groups="base.group_multi_company"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

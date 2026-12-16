@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="qs_lot_recall_view_list" model="ir.ui.view">
+        <field name="name">qs.lot.recall.list</field>
+        <field name="model">qs.lot.recall</field>
+        <field name="arch" type="xml">
+            <list create="0" decoration-muted="state == 'closed'">
+                <field name="name" decoration-bf="1" />
+                <field name="alert_id" />
+                <field name="lot_ids" widget="many2many_tags" />
+                <field name="date_open" />
+                <field name="user_id" widget="many2one_avatar_user" optional="show" />
+                <field name="date_closed" optional="show" />
+                <field
+                    name="state"
+                    widget="badge"
+                    decoration-info="state == 'open'"
+                    decoration-success="state == 'closed'"
+                />
+                <field name="company_id" groups="base.group_multi_company" optional="show" />
+            </list>
+        </field>
+    </record>
+
+    <record id="qs_lot_recall_view_form" model="ir.ui.view">
+        <field name="name">qs.lot.recall.form</field>
+        <field name="model">qs.lot.recall</field>
+        <field name="arch" type="xml">
+            <form string="Recall" create="0" delete="0">
+                <header>
+                    <button
+                        name="action_record_destruction"
+                        type="object"
+                        string="Record a Destruction"
+                        groups="qs_lot_recall.group_lot_recall_manager"
+                        invisible="state != 'open'"
+                    />
+                    <button
+                        name="action_close"
+                        type="object"
+                        string="Close the Recall"
+                        class="btn-primary"
+                        groups="qs_lot_recall.group_lot_recall_direction"
+                        invisible="state != 'open'"
+                        confirm="Close the recall? Its figures are recorded and it no longer changes."
+                    />
+                    <field name="state" widget="statusbar" />
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1>
+                            <field name="name" />
+                        </h1>
+                    </div>
+                    <group>
+                        <group name="recall">
+                            <field name="alert_id" />
+                            <field name="date_open" />
+                            <field name="user_id" widget="many2one_avatar_user" />
+                            <field name="company_id" groups="base.group_multi_company" />
+                            <field name="lot_ids" invisible="1" />
+                        </group>
+                        <group name="closing">
+                            <field name="date_closed" invisible="state != 'closed'" />
+                            <field
+                                name="closed_by_id"
+                                widget="many2one_avatar_user"
+                                invisible="state != 'closed'"
+                            />
+                            <field name="currency_id" invisible="1" />
+                            <field
+                                name="cost_total"
+                                groups="qs_lot_recall.group_lot_recall_notification"
+                            />
+                        </group>
+                    </group>
+                    <notebook>
+                        <page name="lots" string="Lots">
+                            <field name="line_ids">
+                                <list>
+                                    <field name="lot_id" />
+                                    <field name="product_id" optional="show" />
+                                    <field name="qty_initial" />
+                                    <field name="qty_distributed" />
+                                    <field name="qty_in_stock" />
+                                    <field name="qty_returned" />
+                                    <field name="qty_destroyed" />
+                                    <field name="qty_unrecovered" />
+                                    <field name="qty_gap" decoration-danger="qty_gap != 0" />
+                                    <field name="uom_id" optional="show" />
+                                    <field name="dossier_id" optional="hide" />
+                                </list>
+                            </field>
+                        </page>
+                        <page name="destructions" string="Destructions">
+                            <field name="destruction_ids">
+                                <list>
+                                    <field name="date" />
+                                    <field name="lot_id" />
+                                    <field name="partner_id" />
+                                    <field name="quantity" />
+                                    <field name="uom_id" optional="show" />
+                                    <field name="attestation_name" column_invisible="1" />
+                                    <field
+                                        name="attestation"
+                                        widget="binary"
+                                        filename="attestation_name"
+                                    />
+                                    <field name="move_id" optional="hide" />
+                                    <field
+                                        name="user_id"
+                                        widget="many2one_avatar_user"
+                                        optional="show"
+                                    />
+                                </list>
+                            </field>
+                        </page>
+                        <page name="unrecovered" string="Unrecovered">
+                            <field name="unrecovered_ids" readonly="state != 'open'">
+                                <list editable="bottom">
+                                    <field name="lot_id" domain="[('id', 'in', parent.lot_ids)]" />
+                                    <field name="partner_id" />
+                                    <field name="quantity" />
+                                    <field name="uom_id" optional="show" />
+                                    <field name="justification" />
+                                </list>
+                            </field>
+                        </page>
+                        <page
+                            name="costs"
+                            string="Costs"
+                            groups="qs_lot_recall.group_lot_recall_notification"
+                        >
+                            <field name="cost_ids" readonly="state != 'open'">
+                                <list editable="bottom">
+                                    <field name="date" />
+                                    <field name="cost_type" />
+                                    <field name="description" />
+                                    <field name="currency_id" column_invisible="1" />
+                                    <field name="amount" sum="Total" />
+                                </list>
+                            </field>
+                        </page>
+                        <page name="same_risk" string="Same Risk">
+                            <field name="same_risk_lot_ids" readonly="1">
+                                <list>
+                                    <field name="name" />
+                                    <field name="product_id" />
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter />
+            </form>
+        </field>
+    </record>
+
+    <record id="qs_lot_recall_view_search" model="ir.ui.view">
+        <field name="name">qs.lot.recall.search</field>
+        <field name="model">qs.lot.recall</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" />
+                <field name="alert_id" />
+                <field name="lot_ids" />
+                <filter name="open" string="Open" domain="[('state', '=', 'open')]" />
+                <filter name="closed" string="Closed" domain="[('state', '=', 'closed')]" />
+                <filter name="date_open" string="Opened On" date="date_open" />
+                <group>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}" />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="qs_lot_recall_action" model="ir.actions.act_window">
+        <field name="name">Recalls</field>
+        <field name="res_model">qs.lot.recall</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No recall yet</p>
+            <p>A recall is opened from an alert: its lots are blocked, then returned, destroyed
+                at the customers or justified as not recovered before it is closed.</p>
+        </field>
+    </record>
+</odoo>

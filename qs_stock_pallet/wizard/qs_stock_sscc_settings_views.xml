@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="qs_stock_sscc_settings_view_form" model="ir.ui.view">
+        <field name="name">qs.stock.sscc.settings.form</field>
+        <field name="model">qs.stock.sscc.settings</field>
+        <field name="arch" type="xml">
+            <form string="SSCC Settings">
+                <group>
+                    <field name="company_id" options="{'no_create': True, 'no_open': True}"/>
+                    <field name="gs1_company_prefix"/>
+                    <field name="sscc_extension_digit"/>
+                </group>
+                <footer>
+                    <button name="action_save" string="Save" type="object" class="btn-primary"
+                            data-hotkey="q"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="qs_stock_sscc_settings_action" model="ir.actions.act_window">
+        <field name="name">SSCC Settings</field>
+        <field name="res_model">qs.stock.sscc.settings</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem id="qs_stock_sscc_settings_menu" name="SSCC Settings"
+              parent="stock.menu_stock_config_settings" action="qs_stock_sscc_settings_action"
+              groups="stock.group_stock_manager" sequence="90"/>
+</odoo>

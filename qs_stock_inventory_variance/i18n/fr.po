@@ -1,0 +1,641 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* qs_stock_inventory_variance
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0\n"
+"Report-Msgid-Bugs-To: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: qs_stock_inventory_variance
+#. odoo-python
+#: code:addons/qs_stock_inventory_variance/models/stock_quant.py:0
+msgid ""
+"%(campaign)s has lines beyond the recount threshold (%(lines)s): only a "
+"member of Inventory variances / Validation who counted or recounted none of "
+"them applies it."
+msgstr ""
+"%(campaign)s porte des lignes au-delà du seuil de recomptage (%(lines)s) : "
+"seul un membre d'Écarts d'inventaire / Validation qui n'en a compté ni "
+"recompté aucune l'applique."
+
+#. module: qs_stock_inventory_variance
+#. odoo-python
+#: code:addons/qs_stock_inventory_variance/models/stock_inventory.py:0
+msgid ""
+"%(campaign)s still has counted lines that are not applied (%(lines)s): apply"
+" them or clear their count first."
+msgstr ""
+"%(campaign)s a encore des lignes comptées non appliquées (%(lines)s) : "
+"appliquez-les ou effacez d'abord leur comptage."
+
+#. module: qs_stock_inventory_variance
+#. odoo-python
+#: code:addons/qs_stock_inventory_variance/models/stock_quant.py:0
+msgid ""
+"%(line)s differs from the on-hand quantity: give it a variance reason of "
+"%(company)s before applying it."
+msgstr ""
+"%(line)s diffère de la quantité en stock : donnez-lui un motif d'écart de "
+"%(company)s avant de l'appliquer."
+
+#. module: qs_stock_inventory_variance
+#. odoo-python
+#: code:addons/qs_stock_inventory_variance/models/stock_quant.py:0
+msgid ""
+"%(line)s has no count entered in %(campaign)s: count it before applying it."
+msgstr ""
+"%(line)s n'a aucun comptage saisi dans %(campaign)s : comptez-la avant de "
+"l'appliquer."
+
+#. module: qs_stock_inventory_variance
+#. odoo-python
+#: code:addons/qs_stock_inventory_variance/models/stock_quant.py:0
+msgid ""
+"%(line)s lies in the scope of %(campaign)s, in progress: count it in that "
+"campaign."
+msgstr ""
+"%(line)s se trouve dans le périmètre de %(campaign)s, en cours : comptez-la "
+"dans cette campagne."
+
+#. module: qs_stock_inventory_variance
+#. odoo-python
+#: code:addons/qs_stock_inventory_variance/models/stock_picking.py:0
+msgid ""
+"%s cannot be validated without a reason: its operation type requires one."
+msgstr ""
+"%s ne peut pas être validé sans motif : son type d'opération en exige un."
+
+#. module: qs_stock_inventory_variance
+#. odoo-python
+#: code:addons/qs_stock_inventory_variance/models/stock_inventory.py:0
+msgid ""
+"%s has applied variances: a campaign with its history is kept, never "
+"deleted."
+msgstr ""
+"%s a des écarts appliqués : une campagne et son historique sont gardés, "
+"jamais supprimés."
+
+#. module: qs_stock_inventory_variance
+#. odoo-python
+#: code:addons/qs_stock_inventory_variance/models/stock_quant.py:0
+msgid "%s does not wait for a recount."
+msgstr "%s n'attend pas de recomptage."
+
+#. module: qs_stock_inventory_variance
+#. odoo-python
+#: code:addons/qs_stock_inventory_variance/models/stock_quant.py:0
+msgid ""
+"%s varies by more than the recount threshold: a recount must be entered "
+"before applying it."
+msgstr ""
+"%s s'écarte au-delà du seuil de recomptage : un recomptage doit être saisi "
+"avant de l'appliquer."
+
+#. module: qs_stock_inventory_variance
+#: model:ir.actions.report,print_report_name:qs_stock_inventory_variance.action_report_inventory_variance
+msgid "'Inventory variances - %s' % (object.name)"
+msgstr "\"Écarts d'inventaire - %s\" % (object.name)"
+
+#. module: qs_stock_inventory_variance
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "(recounted by"
+msgstr "(recompté par"
+
+#. module: qs_stock_inventory_variance
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "<strong>Date:</strong>"
+msgstr "<strong>Date :</strong>"
+
+#. module: qs_stock_inventory_variance
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "<strong>Locations:</strong>"
+msgstr "<strong>Emplacements :</strong>"
+
+#. module: qs_stock_inventory_variance
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "<strong>Status:</strong>"
+msgstr "<strong>Statut :</strong>"
+
+#. module: qs_stock_inventory_variance
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "<strong>Total</strong>"
+msgstr "<strong>Total</strong>"
+
+#. module: qs_stock_inventory_variance
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.res_config_settings_view_form
+msgid ""
+"A count differing from the on-hand quantity by more than this percentage "
+"needs a recount and a variance validator who did not count it"
+msgstr ""
+"Un comptage qui diffère de la quantité en stock de plus de ce pourcentage "
+"exige un recomptage et un valideur des écarts qui ne l'a pas compté"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,help:qs_stock_inventory_variance.field_stock_quant__qs_recount_required
+msgid ""
+"A count of this line went beyond the recount threshold during its campaign: "
+"it needs a recount, and the campaign a variance validator who counted none "
+"of these lines."
+msgstr ""
+"Un comptage de cette ligne a dépassé le seuil de recomptage pendant sa "
+"campagne : elle exige un recomptage, et la campagne un valideur des écarts "
+"qui n'a compté aucune de ces lignes."
+
+#. module: qs_stock_inventory_variance
+#. odoo-python
+#: code:addons/qs_stock_inventory_variance/models/stock_quant.py:0
+msgid ""
+"A quant joins or leaves an inventory campaign through the campaign's own "
+"actions only."
+msgstr ""
+"Un quant n'entre dans une campagne d'inventaire ou n'en sort que par les "
+"actions de la campagne."
+
+#. module: qs_stock_inventory_variance
+#. odoo-python
+#: code:addons/qs_stock_inventory_variance/models/stock_picking.py:0
+msgid "A validated transfer keeps the reason its operation type requires."
+msgstr "Un transfert validé garde le motif qu'exige son type d'opération."
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_variance_reason__active
+msgid "Active"
+msgstr "Actif"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,help:qs_stock_inventory_variance.field_res_company__qs_inventory_recount_threshold
+#: model:ir.model.fields,help:qs_stock_inventory_variance.field_res_config_settings__qs_inventory_recount_threshold
+msgid ""
+"An inventory count that differs from the on-hand quantity by more than this "
+"percentage needs a recount, and its campaign is applied only by a variance "
+"validator who counted none of these lines. A count on a zero on-hand "
+"quantity differs by 100 %."
+msgstr ""
+"Un comptage d'inventaire qui diffère de la quantité en stock de plus de ce "
+"pourcentage exige un recomptage, et sa campagne ne s'applique que par un "
+"valideur des écarts qui n'a compté aucune de ces lignes. Un comptage sur une"
+" quantité en stock nulle diffère de 100 %."
+
+#. module: qs_stock_inventory_variance
+#. odoo-python
+#: code:addons/qs_stock_inventory_variance/models/qs_stock_inventory_variance.py:0
+msgid ""
+"An inventory variance is recorded when its campaign line is applied: it is "
+"neither created, modified nor deleted by hand."
+msgstr ""
+"Un écart d'inventaire est enregistré quand sa ligne de campagne s'applique :"
+" il n'est ni créé, ni modifié, ni supprimé à la main."
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__applied_by_id
+msgid "Applied By"
+msgstr "Appliqué par"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__date
+msgid "Applied On"
+msgstr "Appliqué le"
+
+#. module: qs_stock_inventory_variance
+#: model:res.groups,comment:qs_stock_inventory_variance.group_inventory_variance_validator
+msgid ""
+"Applies an inventory campaign whose counted lines go beyond the recount "
+"threshold, provided the member counted or recounted none of them."
+msgstr ""
+"Applique une campagne d'inventaire dont des lignes comptées dépassent le "
+"seuil de recomptage, à condition que le membre n'en ait compté ni recompté "
+"aucune."
+
+#. module: qs_stock_inventory_variance
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.qs_stock_variance_reason_view_search
+msgid "Archived"
+msgstr "Archivé"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__recount_required
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.qs_stock_inventory_variance_view_search
+msgid "Beyond Threshold"
+msgstr "Au-delà du seuil"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__inventory_id
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.qs_stock_inventory_variance_view_search
+msgid "Campaign"
+msgstr "Campagne"
+
+#. module: qs_stock_inventory_variance
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "Category"
+msgstr "Catégorie"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model,name:qs_stock_inventory_variance.model_res_company
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__company_id
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_variance_reason__company_id
+msgid "Company"
+msgstr "Société"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model,name:qs_stock_inventory_variance.model_res_config_settings
+msgid "Config Settings"
+msgstr "Paramètres de configuration"
+
+#. module: qs_stock_inventory_variance
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.view_stock_quant_tree_inventory_editable
+msgid "Confirm Recount"
+msgstr "Confirmer le recomptage"
+
+#. module: qs_stock_inventory_variance
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "Counted"
+msgstr "Compté"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__counter_id
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_quant__qs_counter_id
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.qs_stock_inventory_variance_view_search
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "Counted By"
+msgstr "Compté par"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__counted_qty
+msgid "Counted Quantity"
+msgstr "Quantité comptée"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__count_user_ids
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_quant__qs_count_user_ids
+msgid "Counts Entered By"
+msgstr "Comptages saisis par"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__create_uid
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_variance_reason__create_uid
+msgid "Created by"
+msgstr "Créé par"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__create_date
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_variance_reason__create_date
+msgid "Created on"
+msgstr "Créé le"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__currency_id
+msgid "Currency"
+msgstr "Devise"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,help:qs_stock_inventory_variance.field_qs_stock_inventory_variance__uom_id
+msgid "Default unit of measure used for all stock operations."
+msgstr "Unité de mesure par défaut utilisée pour toutes les opérations de stock."
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__display_name
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_variance_reason__display_name
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_res_company__display_name
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_res_config_settings__display_name
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_inventory__display_name
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_move__display_name
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_picking__display_name
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_picking_type__display_name
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_quant__display_name
+msgid "Display Name"
+msgstr "Nom d'affichage"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__first_count_qty
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_quant__qs_first_count_qty
+msgid "First Count"
+msgstr "Premier comptage"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__id
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_variance_reason__id
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_res_company__id
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_res_config_settings__id
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_inventory__id
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_move__id
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_picking__id
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_picking_type__id
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_quant__id
+msgid "ID"
+msgstr "ID"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model,name:qs_stock_inventory_variance.model_stock_inventory
+msgid "Inventory Adjustment Group"
+msgstr "Groupe Ajustement de Stock"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__move_id
+msgid "Inventory Move"
+msgstr "Mouvement d'inventaire"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model,name:qs_stock_inventory_variance.model_qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_move__qs_inventory_variance_id
+msgid "Inventory Variance"
+msgstr "Écart d'inventaire"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.actions.act_window,name:qs_stock_inventory_variance.qs_stock_inventory_variance_action
+#: model:ir.actions.report,name:qs_stock_inventory_variance.action_report_inventory_variance
+#: model:ir.ui.menu,name:qs_stock_inventory_variance.qs_stock_inventory_variance_menu
+msgid "Inventory Variances"
+msgstr "Écarts d'inventaire"
+
+#. module: qs_stock_inventory_variance
+#: model:res.groups.privilege,name:qs_stock_inventory_variance.res_groups_privilege_inventory_variance
+msgid "Inventory variances"
+msgstr "Écarts d'inventaire"
+
+#. module: qs_stock_inventory_variance
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "Inventory variances:"
+msgstr "Écarts d'inventaire :"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__write_uid
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_variance_reason__write_uid
+msgid "Last Updated by"
+msgstr "Dernière mise à jour par"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__write_date
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_variance_reason__write_date
+msgid "Last Updated on"
+msgstr "Dernière mise à jour le"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__location_id
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.qs_stock_inventory_variance_view_search
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "Location"
+msgstr "Emplacement"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__lot_id
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "Lot/Serial Number"
+msgstr "Lot/numéro de série"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_variance_reason__name
+msgid "Name"
+msgstr "Nom"
+
+#. module: qs_stock_inventory_variance
+#: model:res.groups.privilege,placeholder:qs_stock_inventory_variance.res_groups_privilege_inventory_variance
+msgid "No"
+msgstr "Non"
+
+#. module: qs_stock_inventory_variance
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "No variance."
+msgstr "Aucun écart."
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model,name:qs_stock_inventory_variance.model_stock_picking_type
+msgid "Picking Type"
+msgstr "Type de transfert"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__product_id
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.qs_stock_inventory_variance_view_search
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "Product"
+msgstr "Article"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__product_categ_id
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.qs_stock_inventory_variance_view_search
+msgid "Product Category"
+msgstr "Catégorie d'article"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.module.module,shortdesc:base.module_qs_stock_inventory_variance
+msgid "QS Stock Inventory Variance"
+msgstr "QS Écarts d'inventaire"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model,name:qs_stock_inventory_variance.model_stock_quant
+msgid "Quant"
+msgstr "Qté"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__reason_id
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_picking__qs_variance_reason_id
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.qs_stock_inventory_variance_view_search
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "Reason"
+msgstr "Motif"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_picking__qs_variance_reason_required
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_picking_type__qs_variance_reason_required
+msgid "Reason Required"
+msgstr "Motif obligatoire"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_quant__qs_recount_required
+msgid "Recount Required"
+msgstr "Recomptage requis"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_res_company__qs_inventory_recount_threshold
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_res_config_settings__qs_inventory_recount_threshold
+msgid "Recount Threshold (%)"
+msgstr "Seuil de recomptage (%)"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__recount_user_id
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_quant__qs_recount_user_id
+msgid "Recounted By"
+msgstr "Recompté par"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_variance_reason__sequence
+msgid "Sequence"
+msgstr "Séquence"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model,name:qs_stock_inventory_variance.model_stock_move
+msgid "Stock Move"
+msgstr "Mouvement de stock"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_variance_reason__justifies_shortage
+msgid "Justifies Shortage"
+msgstr "Justifie le manquant"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,help:qs_stock_inventory_variance.field_qs_stock_variance_reason__justifies_shortage
+msgid ""
+"A shortage recorded with this reason is backed by a document (for example a "
+"destruction report). Read by country modules, for instance for tax "
+"regularisations."
+msgstr ""
+"Un manquant enregistré avec ce motif est appuyé par une pièce (par exemple un "
+"procès-verbal de destruction). Lu par les modules de pays, par exemple pour "
+"les régularisations fiscales."
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model,name:qs_stock_inventory_variance.model_qs_stock_variance_reason
+msgid "Stock Variance Reason"
+msgstr "Motif d'écart de stock"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.actions.act_window,name:qs_stock_inventory_variance.qs_stock_variance_reason_action
+#: model:ir.ui.menu,name:qs_stock_inventory_variance.qs_stock_variance_reason_menu
+msgid "Stock Variance Reasons"
+msgstr "Motifs d'écart de stock"
+
+#. module: qs_stock_inventory_variance
+#. odoo-python
+#: code:addons/qs_stock_inventory_variance/models/res_company.py:0
+msgid "The recount threshold cannot be negative."
+msgstr "Le seuil de recomptage ne peut pas être négatif."
+
+#. module: qs_stock_inventory_variance
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "Theoretical"
+msgstr "Théorique"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__theoretical_qty
+msgid "Theoretical Quantity"
+msgstr "Quantité théorique"
+
+#. module: qs_stock_inventory_variance
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.qs_stock_inventory_variance_view_list
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.view_inventory_group_form
+msgid "Total"
+msgstr "Total"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model,name:qs_stock_inventory_variance.model_stock_picking
+msgid "Transfer"
+msgstr "Transfert"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,help:qs_stock_inventory_variance.field_stock_picking__qs_variance_reason_required
+#: model:ir.model.fields,help:qs_stock_inventory_variance.field_stock_picking_type__qs_variance_reason_required
+msgid ""
+"Transfers of this type are validated only with a reason from the stock "
+"variance reasons of their company: entries and exits without an origin "
+"document."
+msgstr ""
+"Les transferts de ce type ne se valident qu'avec un motif d'écart de stock "
+"de leur société : entrées et sorties sans document d'origine."
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__uom_id
+msgid "Unit"
+msgstr "Unité"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,help:qs_stock_inventory_variance.field_stock_quant__qs_counter_id
+msgid "User who wrote the count of this line in its inventory campaign."
+msgstr ""
+"Utilisateur qui a saisi le comptage de cette ligne dans sa campagne "
+"d'inventaire."
+
+#. module: qs_stock_inventory_variance
+#: model:res.groups,name:qs_stock_inventory_variance.group_inventory_variance_validator
+msgid "Validation"
+msgstr "Validation"
+
+#. module: qs_stock_inventory_variance
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "Value"
+msgstr "Valeur"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,help:qs_stock_inventory_variance.field_qs_stock_inventory_variance__value
+msgid ""
+"Value of the inventory move created by the application: negative for a loss."
+" At average cost, the quantity times the average cost of the day."
+msgstr ""
+"Valeur du mouvement d'inventaire créé par l'application : négative pour un "
+"manquant. Au coût moyen pondéré, la quantité multipliée par le coût moyen du"
+" jour."
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__variance_qty
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "Variance"
+msgstr "Écart"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__variance_percent
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_quant__qs_variance_percent
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.report_inventory_variance_document
+msgid "Variance (%)"
+msgstr "Écart (%)"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_quant__qs_variance_reason_id
+msgid "Variance Reason"
+msgstr "Motif d'écart"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_qs_stock_inventory_variance__value
+msgid "Variance Value"
+msgstr "Écart en valeur"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.module.module,summary:base.module_qs_stock_inventory_variance
+msgid ""
+"Variance lines kept per inventory campaign with their value, recount beyond "
+"a threshold, application by a validator who did not count, variance reasons,"
+" variance report, reason required on entries and exits without origin."
+msgstr ""
+"Écarts gardés par campagne d'inventaire avec leur valeur, recomptage au-delà"
+" d'un seuil, application par un valideur qui n'a pas compté, motifs d'écart,"
+" état des écarts, motif obligatoire sur les entrées et sorties sans "
+"document d'origine."
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_inventory__qs_variance_line_ids
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.view_inventory_group_form
+msgid "Variances"
+msgstr "Écarts"
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,field_description:qs_stock_inventory_variance.field_stock_quant__qs_recount_waiting
+msgid "Waiting for a Recount"
+msgstr "En attente de recomptage"
+
+#. module: qs_stock_inventory_variance
+#. odoo-python
+#: code:addons/qs_stock_inventory_variance/models/stock_quant.py:0
+msgid ""
+"Who counted an inventory line is recorded from the user who writes its "
+"counted quantity, never given."
+msgstr ""
+"Le compteur d'une ligne d'inventaire est l'utilisateur qui écrit sa quantité"
+" comptée : il ne se donne jamais."
+
+#. module: qs_stock_inventory_variance
+#: model:ir.model.fields,help:qs_stock_inventory_variance.field_stock_picking__qs_variance_reason_id
+msgid ""
+"Why goods enter or leave without an origin document; required by the "
+"operation type to validate the transfer."
+msgstr ""
+"Pourquoi des marchandises entrent ou sortent sans document d'origine ; exigé"
+" par le type d'opération pour valider le transfert."
+
+#. module: qs_stock_inventory_variance
+#: model_terms:ir.ui.view,arch_db:qs_stock_inventory_variance.qs_stock_inventory_variance_view_search
+msgid "With Variance"
+msgstr "Avec écart"

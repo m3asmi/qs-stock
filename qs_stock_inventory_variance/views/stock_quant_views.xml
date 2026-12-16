@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl).
+
+     Columns shown on the counted lines of a campaign: OCA stock_inventory opens
+     them with inventory_id in the context. -->
+<odoo>
+    <record id="view_stock_quant_tree_inventory_editable" model="ir.ui.view">
+        <field name="name">stock.quant.inventory.list.qs.inventory.variance</field>
+        <field name="model">stock.quant</field>
+        <field name="inherit_id" ref="stock.view_stock_quant_tree_inventory_editable" />
+        <field name="arch" type="xml">
+            <field name="inventory_diff_quantity" position="after">
+                <field
+                    name="qs_variance_percent"
+                    column_invisible="not context.get('inventory_id')"
+                    invisible="not inventory_quantity_set"
+                    decoration-danger="qs_recount_required"
+                />
+                <field
+                    name="qs_recount_required"
+                    column_invisible="not context.get('inventory_id')"
+                />
+                <field name="qs_recount_waiting" column_invisible="True" />
+                <field
+                    name="qs_counter_id"
+                    column_invisible="not context.get('inventory_id')"
+                    optional="show"
+                />
+                <field
+                    name="qs_recount_user_id"
+                    column_invisible="not context.get('inventory_id')"
+                    optional="show"
+                />
+                <field
+                    name="qs_variance_reason_id"
+                    column_invisible="not context.get('inventory_id')"
+                    options="{'no_create': True}"
+                />
+            </field>
+            <button name="action_apply_inventory" position="before">
+                <button
+                    name="action_qs_confirm_recount"
+                    type="object"
+                    string="Confirm Recount"
+                    class="btn btn-link"
+                    icon="redo"
+                    invisible="not qs_recount_waiting"
+                />
+            </button>
+        </field>
+    </record>
+</odoo>

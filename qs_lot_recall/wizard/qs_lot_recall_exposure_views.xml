@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="qs_lot_recall_exposure_view_form" model="ir.ui.view">
+        <field name="name">qs.lot.recall.exposure.form</field>
+        <field name="model">qs.lot.recall.exposure</field>
+        <field name="arch" type="xml">
+            <form string="Exposed Lots">
+                <header>
+                    <button name="action_search" type="object" string="Search" class="btn-primary" />
+                    <button
+                        name="action_hold_all"
+                        type="object"
+                        string="Put All on Hold"
+                        groups="qs_lot_hold.group_lot_hold"
+                        invisible="not line_ids"
+                        confirm="Put every exposed lot on hold, wherever it is?"
+                    />
+                </header>
+                <sheet>
+                    <group>
+                        <group name="exposure">
+                            <field name="location_id" options="{'no_create': True}" />
+                            <field name="date_from" />
+                            <field name="date_to" />
+                        </group>
+                        <group name="hold">
+                            <field name="lot_count" />
+                            <field
+                                name="reason"
+                                groups="qs_lot_hold.group_lot_hold"
+                                placeholder="e.g. Cold room temperature out of range"
+                            />
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list>
+                            <field name="lot_id" />
+                            <field name="product_id" />
+                            <field name="kind" />
+                            <field name="location_id" />
+                            <field name="partner_id" />
+                            <field name="quantity" />
+                            <field name="uom_id" groups="uom.group_uom" />
+                            <field name="date" />
+                            <field
+                                name="hold_state"
+                                widget="badge"
+                                decoration-warning="hold_state == 'pending'"
+                                decoration-danger="hold_state == 'blocked'"
+                            />
+                            <button
+                                name="action_lot_dossier"
+                                type="object"
+                                string="Dossier"
+                                icon="account_tree"
+                            />
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="qs_lot_recall_exposure_action" model="ir.actions.act_window">
+        <field name="name">Exposed Lots</field>
+        <field name="res_model">qs.lot.recall.exposure</field>
+        <field name="view_mode">form</field>
+        <field name="target">current</field>
+    </record>
+</odoo>

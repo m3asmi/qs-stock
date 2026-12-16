@@ -1,0 +1,8 @@
+id,name,model_id,group_id/id,operation,domain
+access_assortment_stock_user,qs.stock.pack.assortment.stock.user,qs.stock.pack.assortment,stock.group_stock_user,r,
+access_assortment_stock_manager,qs.stock.pack.assortment.stock.manager,qs.stock.pack.assortment,stock.group_stock_manager,crud,
+rule_assortment_company,qs.stock.pack.assortment multi-company,qs.stock.pack.assortment,,crud,"[('company_id', 'in', company_ids)]"
+access_assortment_line_stock_user,qs.stock.pack.assortment.line.stock.user,qs.stock.pack.assortment.line,stock.group_stock_user,r,
+access_assortment_line_stock_manager,qs.stock.pack.assortment.line.stock.manager,qs.stock.pack.assortment.line,stock.group_stock_manager,crud,
+rule_assortment_line_company,qs.stock.pack.assortment.line multi-company,qs.stock.pack.assortment.line,,crud,"[('assortment_id.company_id', 'in', company_ids)]"
+access_assortment_pack_stock_user,qs.stock.assortment.pack.stock.user,qs.stock.assortment.pack,stock.group_stock_user,crud,

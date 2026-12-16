@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl). -->
+<odoo noupdate="1">
+    <!-- The alert's own type: another to-do on the commitment never hides it. -->
+    <record id="mail_activity_type_commitment_review" model="mail.activity.type">
+        <field name="name">Commitment to review</field>
+        <field name="summary">To review</field>
+        <field name="res_model">qs.stock.commitment</field>
+        <field name="delay_count">0</field>
+    </record>
+    <!-- Odoo freed part of a commitment's reservation (forced validation,
+         inventory count): its own type, one open per commitment. -->
+    <record id="mail_activity_type_commitment_shortage" model="mail.activity.type">
+        <field name="name">Commitment short of stock</field>
+        <field name="summary">Short of stock</field>
+        <field name="res_model">qs.stock.commitment</field>
+        <field name="delay_count">0</field>
+    </record>
+</odoo>

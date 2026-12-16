@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Qamar Soft
+     License LGPL-3 or later (https://www.gnu.org/licenses/lgpl). -->
+<odoo>
+    <record id="view_picking_type_form_lot_hold" model="ir.ui.view">
+        <field name="name">stock.picking.type.form.qs.lot.hold</field>
+        <field name="model">stock.picking.type</field>
+        <field name="inherit_id" ref="stock.view_picking_type_form" />
+        <field name="arch" type="xml">
+            <!-- Outside the lots section (stock.group_production_lot): every
+                 inventory administrator sees it. -->
+            <field name="create_backorder" position="after">
+                <field name="qs_hold_done_lots" />
+            </field>
+        </field>
+    </record>
+</odoo>

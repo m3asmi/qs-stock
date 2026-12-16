@@ -1,0 +1,111 @@
+# Pre-commit for qs-stock, from the business-repository kit (taken from qs-socle) -- code we
+# AUTHOR, so the rules are stricter than oca-qs.
+#
+# The distinction is deliberate. oca-qs vendors upstream OCA modules verbatim and must
+# keep byte-identity with the release, so nothing there may rewrite a file. Here we own
+# every line, so auto-fixers are welcome: they are cheaper than review comments about
+# trailing whitespace.
+#
+# First run of the pylint_odoo hook builds an isolated environment and will take a
+# minute. Subsequent runs are cached.
+
+exclude: |
+  (?x)
+  ^[^/]+/(static/lib|static/src/lib)/|
+  /migrations/
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      # These two stay: this is authored code, and they only touch trailing spaces and a
+      # missing final newline. Neither fights git.
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      # No mixed-line-ending --fix=lf: with `core.autocrlf = true` set globally on this
+      # machine, it rewrites the tree to LF, git converts it back to CRLF, and the hook
+      # fails forever. That deadlocked branch 14.0 of l10n_ma completely. This repository
+      # sets core.autocrlf=false locally, but a clone elsewhere would not.
+      - id: check-yaml
+      - id: check-xml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=2048"]
+      - id: debug-statements
+
+  - repo: https://github.com/pycqa/flake8
+    rev: 7.1.1
+    hooks:
+      - id: flake8
+        args:
+          - "--max-line-length=99"
+          - "--extend-ignore=E203,W503"
+          # Odoo packages import their submodules in __init__.py purely so the ORM
+          # registers the models. Those imports are correctly "unused" by flake8's
+          # definition, so F401 there is a guaranteed false positive on every module.
+          - "--per-file-ignores=__init__.py:F401"
+
+  - repo: https://github.com/OCA/pylint-odoo
+    rev: v9.1.0
+    hooks:
+      - id: pylint_odoo
+        # Configuration lives in .pylintrc, not here. The upstream hook runs a bare
+        # `pylint` with no --load-plugins, so the 49 Odoo checks are inert until the
+        # rcfile loads the plugin; and --valid-odoo-versions passed as an arg fails
+        # with "Unrecognized option" because the plugin registers it too late.
+        args: ["--rcfile=.pylintrc"]
+      - id: pylint_odoo
+        alias: pylint-odoo-alive
+        name: pylint-odoo still reports known defects
+        # A hook that reports nothing reads as a pass: .pylintrc silenced the one above from
+        # 2026-10-06 to 2026-10-31. Under this repository, so in its environment: the only one
+        # that holds the plugin, with no install of its own. Runs on every commit, like the
+        # other global hooks: the plugin can go silent without any Python file changing.
+        entry: python scripts/check_pylint_alive.py
+        always_run: true
+        pass_filenames: false
+
+  - repo: local
+    hooks:
+      - id: check-manifest-series
+        name: manifest series matches the target Odoo server
+        # Belt and braces with pylint-odoo above, and intentionally so: this one uses
+        # Odoo's OWN check_version()/adapt_version() from the actual server tree, so it
+        # cannot drift from what the server will do at load time. pylint-odoo checks a
+        # string format; this checks the runtime decision.
+        #
+        # Absolute script paths (both hooks): a dev-ai worktree lives in
+        # .dev-ai/worktrees/<task>, where ../scripts does not exist.
+        # --core names the server: left to itself the hook follows the branch, and the
+        # branch of a dev-ai worktree (dev-ai/<task>) names no series, so it would judge
+        # against its 19.0 default. Its Python must import Odoo 20.0.
+        entry: /home/rachid/01_Workspace/odoo/venv/o20-3.14/bin/python /home/rachid/01_Workspace/odoo/qs/scripts/check_manifest_series.py --core /home/rachid/01_Workspace/odoo/servers/20.0
+        language: system
+        files: (^|/)__manifest__\.py$
+        pass_filenames: true
+
+      - id: check-installability-closure
+        name: dependency closure has not regressed versus the recorded baseline
+        # check-manifest-series above answers "will Odoo accept this manifest".
+        # That is necessary, not sufficient: a module with a perfect 20.0 manifest
+        # whose dependency is absent from the workspace is equally uninstallable.
+        # This computes the fixed point over both rules.
+        #
+        # Baseline-RELATIVE on purpose: the workspace already carries non-installable
+        # modules (comarev's Odoo-8-era versions, appstore modules needing Enterprise
+        # or undownloaded vendor layers). An absolute gate would fail on day one and
+        # be switched off within a day. So it fails only on NEW breakage.
+        #
+        # Exit codes: 0 = no regression, 1 = regression (module named),
+        # 2 = CANNOT CHECK (baseline missing/malformed, Odoo won't import). Exit 2
+        # blocks the commit too, but says "could not run", never "passed".
+        #
+        # Closure is global, so the staged filenames are irrelevant to the result.
+        # It runs on every commit (0.2 s): pre-commit leaves deleted files out of its
+        # list (pre_commit/git.py, --diff-filter=ACMRTUXB), so a `files` filter on
+        # __manifest__.py would skip the commit that deletes a module, the one that
+        # can leave its dependents uninstallable (seen by real_estate, 2026-10-06).
+        entry: /home/rachid/01_Workspace/odoo/venv/o20-3.14/bin/python /home/rachid/01_Workspace/odoo/qs/scripts/audit_installability_closure.py --series 20.0 --check --baseline /home/rachid/01_Workspace/odoo/qs/scripts/closure-baseline-workspace-20.0.json
+        language: system
+        always_run: true
+        pass_filenames: false

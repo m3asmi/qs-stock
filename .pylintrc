@@ -1,0 +1,94 @@
+# pylint config for qs-stock, from the business-repository kit (taken from qs-socle) -- code we
+# author.
+#
+# Two things were wrong with the previous setup, and both made the gate a placebo:
+#
+#  1. The upstream pylint_odoo pre-commit hook runs a bare `pylint` with NO
+#     --load-plugins, so none of the 49 Odoo-specific checks were active. The hook
+#     reported on generic Python only. Loading the plugin here fixes that.
+#  2. Passing --valid-odoo-versions on the command line failed with "Unrecognized
+#     option", because the option is registered by the plugin and the plugin had not
+#     been loaded yet at argument-parse time. Setting it in this file avoids the
+#     ordering problem entirely.
+
+[MAIN]
+load-plugins=pylint_odoo
+
+[ODOOLINT]
+# Required to stop FALSE POSITIVES, not to gain a check. pylint-odoo 9.1.0 ships a
+# default version list that stops at 17.0, so without this line every correct 20.0
+# manifest is reported as "Wrong Version Format" -- the check fires backwards.
+#
+# MUST be hyphenated. `valid_odoo_versions` (underscores) parses without complaint and
+# is then SILENTLY IGNORED, leaving the stale default in force. Do not "normalise" it.
+#
+# MUST hold two versions, though 20.0 is the only target. With exactly one, the plugin keeps a
+# message only if that version is within its default list, which stops at 17.0: 20.0 alone drops
+# every Odoo message and the hook passes on any code (is_odoo_message_enabled, in
+# pylint_odoo/checkers/odoo_base_checker.py). The pylint-odoo-alive hook fails if that comes back.
+# The pair (the previous series, then 20.0) is built by new_business_repo.py from SERIES.
+valid-odoo-versions=19.0,20.0
+
+[MESSAGES CONTROL]
+# Start from nothing and enable deliberately. Turning on the full pylint ruleset over
+# Odoo code produces hundreds of findings about conventions Odoo itself does not follow;
+# the predictable result is that someone adds `--no-verify` to their muscle memory and
+# the gate stops existing. Every entry below is either a real defect class or a rule
+# this workspace has already been bitten by.
+disable=all
+
+# NOTE ON FORMATTING -- do not add `#` comment lines inside the `enable=` value below.
+# configparser treats an indented continuation as part of the value, and a `#` line in
+# the middle of it corrupts the parse SILENTLY: the option still loads, but entries
+# after the comment are mangled, so checks you believe are on are simply off.
+#
+# Groups, in the order they appear below:
+#   1. Odoo-specific correctness  (sql-injection ... attribute-deprecated)
+#   2. Manifest hygiene           (manifest-* , license-allowed)
+#   3. API misuse that misbehaves rather than crashing (method-*, missing-return, ...)
+#   4. Translations that break at runtime, not at load
+#   5. Plain Python errors worth keeping
+# DELIBERATELY ABSENT: manifest-version-format. Measured on pylint-odoo 9.1.0 with
+# valid-odoo-versions=19.0, it reports NOTHING for manifest versions Odoo 19 refuses.
+# Not measured on 20.0: the check-manifest-series hook stays the real gate.
+# The real gate is the check-manifest-series hook in .pre-commit-config.yaml, which
+# calls Odoo's own check_version()/adapt_version().
+enable=sql-injection,
+    invalid-commit,
+    no-raise-unlink,
+    no-write-in-compute,
+    external-request-timeout,
+    resource-not-exist,
+    manifest-behind-migrations,
+    test-folder-imported,
+    bad-builtin-groupby,
+    deprecated-odoo-model-method,
+    attribute-deprecated,
+    manifest-required-key,
+    manifest-deprecated-key,
+    manifest-author-string,
+    manifest-data-duplicated,
+    license-allowed,
+    method-required-super,
+    missing-return,
+    renamed-field-parameter,
+    context-overridden,
+    method-compute,
+    method-inverse,
+    method-search,
+    translation-format-truncated,
+    translation-too-few-args,
+    translation-too-many-args,
+    translation-unsupported-format,
+    translation-not-lazy,
+    translation-contains-variable,
+    used-before-assignment,
+    undefined-variable,
+    unused-import,
+    duplicate-key,
+    return-in-init,
+    print-used,
+    except-pass
+
+[REPORTS]
+score=no

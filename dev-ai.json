@@ -1,0 +1,5 @@
+{
+  "test_command": "bash scripts/precommit_changed.sh && bash scripts/run_all_modules.sh",
+  "test_timeout": 600,
+  "review_timeout": 2400
+}
